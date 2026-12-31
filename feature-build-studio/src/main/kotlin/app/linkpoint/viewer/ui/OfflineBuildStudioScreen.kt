@@ -77,6 +77,7 @@ import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -1343,15 +1344,21 @@ fun OfflineBuildStudioScreen(
     ) {
         CompositionLocalProvider(LocalBuildStudioFocusCoordinator provides focusCoordinator) {
             if (useUnifiedCompactScroll) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(inspectorScrollState)
-                        .testTag("offline_build_split_compact"),
-                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                HingeSafeModalFrame(
+                    modifier = Modifier.fillMaxSize(),
+                    fillWindowWhenUnconstrained = true,
+                    paneTestTag = "hinge_safe_offline_build_studio_pane",
                 ) {
-                    movableViewportPane(Modifier.fillMaxWidth(), false)
-                    movableInspectorPane(Modifier.fillMaxWidth(), false)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(inspectorScrollState)
+                            .testTag("offline_build_split_compact"),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        movableViewportPane(Modifier.fillMaxWidth(), false)
+                        movableInspectorPane(Modifier.fillMaxWidth(), false)
+                    }
                 }
             } else {
                 FoldableTwoPaneScaffold(
@@ -1372,10 +1379,14 @@ fun OfflineBuildStudioScreen(
                     stackVerticallyWhenCompact = true,
                     compactVerticalSpacing = density.listSpacing,
                     primaryContent = { paneModifier ->
-                        movableViewportPane(paneModifier, fillViewportHeight)
+                        Box(modifier = paneModifier.testTag("hinge_safe_offline_build_viewport_pane")) {
+                            movableViewportPane(Modifier.fillMaxSize(), fillViewportHeight)
+                        }
                     },
                     secondaryContent = { paneModifier ->
-                        movableInspectorPane(paneModifier, true)
+                        Box(modifier = paneModifier.testTag("hinge_safe_offline_build_inspector_pane")) {
+                            movableInspectorPane(Modifier.fillMaxSize(), true)
+                        }
                     },
                 )
             }

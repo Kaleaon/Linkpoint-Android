@@ -35,6 +35,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LocalHingeSafeModalPaneMetrics
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -145,7 +146,9 @@ fun BuildStudioGridFrameBar(
             }
 
             val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
-            val stackGridActionControls = currentEffectiveFontScale() >= 1.5f
+            val hingePaneMetrics = LocalHingeSafeModalPaneMetrics.current
+            val stackGridActionControls = currentEffectiveFontScale() >= 1.5f ||
+                (hingePaneMetrics != null && hingePaneMetrics.isConstrained && hingePaneMetrics.paneWidthDp < 320.dp)
             val snapChip: @Composable (Modifier) -> Unit = { chipModifier ->
                 ThemedChip(
                     selected = settings.snapEnabled,
