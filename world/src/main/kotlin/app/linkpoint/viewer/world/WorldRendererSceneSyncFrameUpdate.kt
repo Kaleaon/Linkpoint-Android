@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.env.AuroraAtmosphere
+import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.PrecipitationKind
 import app.linkpoint.core.env.UnderwaterCaustics
 import app.linkpoint.core.env.UnderwaterCausticsConfig
@@ -507,55 +508,16 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
         if (sunShadowsDirty) {
             syncSunShadows()
         }
-        val safeAspect = aspect.toFloat().coerceAtLeast(0.2f)
-        val auroraFrame = AuroraAtmosphere.evaluate(
-            sample = latestEnvSample,
+        val auroraFrame = applyAuroraAndGodRaysForAspect(
+            aspectRatio = aspect,
+            powerPolicy = powerPolicy,
             cameraPose = pose,
-            aspectRatio = safeAspect,
             waterHeight = waterH,
             timeSeconds = elapsedSeconds,
-            settings = auroraSettings,
-            glowEnabled = glowOn,
+            studioOverride = lookSnap.studioBackdrop.overridesWorldSky,
         )
-        latestAuroraFrame = auroraFrame
         val studioOverride = lookSnap.studioBackdrop.overridesWorldSky
         val showSkyLayer = renderDebugFilter.showSky && renderDebugFilter.isolatedLocalId == null && !studioOverride
-        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-        val capOptionalPostFx = !powerPolicy.allowOptionalPostFx || tierPolicy.capOptionalPostFx
-        val effectiveAuroraStrength = FilamentRenderPolicy.resolveSkyAuroraStrength(
-            rawStrength = auroraFrame.auroraStrength,
-            showSky = showSkyLayer,
-            filter = renderDebugFilter,
-            capOptionalPostFx = capOptionalPostFx,
-        )
-        val effectiveGodRaysStrength = FilamentRenderPolicy.resolveGodRaysStrength(
-            rawStrength = auroraFrame.godRaysStrength,
-            showSky = showSkyLayer,
-            filter = renderDebugFilter,
-            capOptionalPostFx = capOptionalPostFx,
-        )
-        val godRaysSampleCount = FilamentRenderPolicy.resolveGodRaysSampleCount(
-            deviceTier = deviceTier,
-            thermalPreThrottle = appliedThermalTier == ThermalHeadroomTier.PRE_THROTTLE,
-            thermalThrottled = appliedThermalTier == ThermalHeadroomTier.THROTTLED,
-            budgetTier = currentBudget.tier.toOffscreenPassBudgetTier(),
-        )
-        environmentRenderer.updateAurora(
-            aurora = auroraFrame,
-            timeSeconds = elapsedSeconds,
-            aspect = safeAspect,
-            showSky = showSkyLayer,
-            effectiveAuroraStrength = effectiveAuroraStrength,
-            effectiveGodRaysStrength = effectiveGodRaysStrength,
-            godRaysSampleCount = godRaysSampleCount,
-        )
-        godRaysPass.syncUniforms(
-            aurora = auroraFrame,
-            timeSeconds = elapsedSeconds,
-            aspect = safeAspect,
-            effectiveStrength = effectiveGodRaysStrength,
-            sampleCount = godRaysSampleCount,
-        )
         syncStudioBackdrop(lookSnap.studioBackdrop)
 
         if (!frozen) {
@@ -1171,4 +1133,69 @@ internal fun WorldRendererSceneSyncDelegate.updateDynamicBlendOrders(pose: Camer
             }
         }
     }
+}
+
+/**
+ * Evaluates [AuroraAtmosphere] for [aspectRatio] and applies the resulting sky aurora and
+ * crepuscular god-ray screen uniforms to both [WorldRenderer.environmentRenderer] and
+ * [WorldRenderer.godRaysPass]. Reused for live-frame updates as well as snapshot-aspect
+ * refreshes and `finally` restoration.
+ */
+internal fun WorldRenderer.applyAuroraAndGodRaysForAspect(
+    aspectRatio: Double,
+    powerPolicy: FilamentPowerLoadPolicy,
+    cameraPose: CameraPose = lastCameraPose,
+    waterHeight: Float = environmentRenderer.currentRegionWaterHeight,
+    timeSeconds: Float = elapsedSeconds,
+    studioOverride: Boolean = cinematicLook.studioBackdrop.overridesWorldSky,
+): AuroraAtmosphereFrame {
+    val safeAspect = aspectRatio.toFloat().coerceAtLeast(0.2f)
+    val auroraFrame = AuroraAtmosphere.evaluate(
+        sample = latestEnvSample,
+        cameraPose = cameraPose,
+        aspectRatio = safeAspect,
+        waterHeight = waterHeight,
+        timeSeconds = timeSeconds,
+        settings = auroraSettings,
+        glowEnabled = glowOn,
+    )
+    latestAuroraFrame = auroraFrame
+    val showSkyLayer = renderDebugFilter.showSky && renderDebugFilter.isolatedLocalId == null && !studioOverride
+    val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+    val capOptionalPostFx = !powerPolicy.allowOptionalPostFx || tierPolicy.capOptionalPostFx
+    val effectiveAuroraStrength = FilamentRenderPolicy.resolveSkyAuroraStrength(
+        rawStrength = auroraFrame.auroraStrength,
+        showSky = showSkyLayer,
+        filter = renderDebugFilter,
+        capOptionalPostFx = capOptionalPostFx,
+    )
+    val effectiveGodRaysStrength = FilamentRenderPolicy.resolveGodRaysStrength(
+        rawStrength = auroraFrame.godRaysStrength,
+        showSky = showSkyLayer,
+        filter = renderDebugFilter,
+        capOptionalPostFx = capOptionalPostFx,
+    )
+    val godRaysSampleCount = FilamentRenderPolicy.resolveGodRaysSampleCount(
+        deviceTier = deviceTier,
+        thermalPreThrottle = appliedThermalTier == ThermalHeadroomTier.PRE_THROTTLE,
+        thermalThrottled = appliedThermalTier == ThermalHeadroomTier.THROTTLED,
+        budgetTier = currentBudget.tier.toOffscreenPassBudgetTier(),
+    )
+    environmentRenderer.updateAurora(
+        aurora = auroraFrame,
+        timeSeconds = timeSeconds,
+        aspect = safeAspect,
+        showSky = showSkyLayer,
+        effectiveAuroraStrength = effectiveAuroraStrength,
+        effectiveGodRaysStrength = effectiveGodRaysStrength,
+        godRaysSampleCount = godRaysSampleCount,
+    )
+    godRaysPass.syncUniforms(
+        aurora = auroraFrame,
+        timeSeconds = timeSeconds,
+        aspect = safeAspect,
+        effectiveStrength = effectiveGodRaysStrength,
+        sampleCount = godRaysSampleCount,
+    )
+    return auroraFrame
 }
