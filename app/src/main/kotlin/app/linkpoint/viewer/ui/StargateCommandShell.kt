@@ -162,6 +162,7 @@ internal fun StargateCommandShell(
             .testTag("shell_stargate_root"),
     ) {
         if (compactPolicy.useStartRail) {
+            val railLabelLineHeight = currentRailLabelLineHeight()
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier = Modifier
@@ -177,8 +178,15 @@ internal fun StargateCommandShell(
                 itemCount = state.navLayout.wideItems.size,
                 baseItemHeight = if (compactPolicy.isCompactHeight) SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT else 68.dp,
                 baseHeaderHeight = railBudget.baseHeaderHeight,
+                primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                    fontScale = currentEffectiveFontScale(),
+                    labelLineHeight = railLabelLineHeight,
+                    iconHeight = 15.dp,
+                    extraChromeHeight = 2.5.dp,
+                ),
                 minHeaderHeight = railBudget.minHeaderHeight,
                 extraFixedHeight = railBudget.extraFixedHeight,
+                labelLineHeight = railLabelLineHeight,
                 horizontalAlignment = Alignment.CenterHorizontally,
                 overflowFadeColor = cs.surfaceContainerLow,
             ) {
