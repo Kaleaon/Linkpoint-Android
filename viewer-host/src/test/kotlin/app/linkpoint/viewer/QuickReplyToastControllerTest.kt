@@ -321,4 +321,46 @@ class QuickReplyToastControllerTest {
             resolveQuickReplyAvailabilityFailure(baseItem, ConnectionState.CONNECTED, true) { true },
         )
     }
+
+    @Test
+    fun scaledTtlAndUnfocusGraceHonorConfiguredAccessibilityTimeouts() {
+        val controller = QuickReplyToastController()
+        offer(controller, nowMs = 100_000L)
+        val key = controller.items.value.single().coalesceKey
+
+        // Extending timeouts after arrival updates already-visible toast expiry.
+        controller.setTimeouts(toastTtlMs = 30_000L, unfocusGraceMs = 9_000L)
+        assertEquals(130_000L, controller.nextExpiryMs())
+        assertTrue(controller.pruneExpired(110_000L).isEmpty())
+
+        // Focus then unfocus applies scaled 9s grace period.
+        controller.setReplyFocused(key, focused = true, nowMs = 125_000L)
+        assertNull(controller.nextExpiryMs())
+        controller.setReplyFocused(key, focused = false, nowMs = 135_000L)
+        assertEquals(144_000L, controller.nextExpiryMs())
+        assertTrue(controller.pruneExpired(143_999L).isEmpty())
+        assertEquals(1, controller.pruneExpired(144_000L).size)
+        assertTrue(controller.items.value.isEmpty())
+    }
+
+    @Test
+    fun indefiniteLongMaxValueTimeoutNeverExpiresOrPrunes() {
+        val controller = QuickReplyToastController()
+        offer(controller, nowMs = 100_000L)
+        val key = controller.items.value.single().coalesceKey
+
+        controller.setTimeouts(toastTtlMs = Long.MAX_VALUE, unfocusGraceMs = Long.MAX_VALUE)
+        assertEquals(Long.MAX_VALUE, controller.items.value.single().expiresAtMs)
+        assertNull(controller.nextExpiryMs())
+        assertTrue(controller.pruneExpired(Long.MAX_VALUE - 1L).isEmpty())
+        assertEquals(1, controller.items.value.size)
+
+        // Focus and unfocus preserve indefinite retention.
+        controller.setReplyFocused(key, focused = true, nowMs = 200_000L)
+        controller.setReplyFocused(key, focused = false, nowMs = 205_000L)
+        assertEquals(Long.MAX_VALUE, controller.items.value.single().expiresAtMs)
+        assertNull(controller.nextExpiryMs())
+        assertTrue(controller.pruneExpired(Long.MAX_VALUE - 1L).isEmpty())
+        assertEquals(1, controller.items.value.size)
+    }
 }

@@ -29,6 +29,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -270,6 +271,21 @@ fun GraphicsSettingsPanel(
         GraphicsSavePresetDialog(
             host = host,
             state = state,
+        )
+    }
+
+    state.pendingDeletePresetName?.let { presetName ->
+        ConfirmDestructiveDialog(
+            title = stringResource(FeatureSettingsR.string.settings_graphics_confirm_delete_preset_title),
+            message = stringResource(FeatureSettingsR.string.settings_graphics_confirm_delete_preset_message, presetName),
+            confirmLabel = stringResource(FeatureSettingsR.string.settings_graphics_confirm_delete_preset_action),
+            onConfirm = {
+                state.pendingDeletePresetName = null
+                host.deleteSavedGraphicsPreset(presetName)
+            },
+            onDismiss = { state.pendingDeletePresetName = null },
+            confirmTestTag = "settings_delete_preset_confirm",
+            dismissTestTag = "settings_delete_preset_dismiss",
         )
     }
 }

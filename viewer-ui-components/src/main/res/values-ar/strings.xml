@@ -1725,6 +1725,7 @@
     <string name="inventory_hygiene_badge_keep">إبقاء</string>
     <string name="inventory_hygiene_badge_no_copy_protected">غير قابل للنسخ · محمي</string>
     <string name="inventory_hygiene_badge_worn_protected">مُرتدى · محمي</string>
+    <string name="inventory_hygiene_batch_limit_notice">عرض أهم %1$d من %2$d — نظّف هذه الدفعة لإظهار النتائج المتبقية.</string>
     <string name="inventory_hygiene_bloat_counts">%1$s · %2$s</string>
     <string name="inventory_hygiene_bloat_empty">لا توجد مجلدات شخصية مأهولة للترتيب بعد.</string>
     <string name="inventory_hygiene_bloat_rank">#%1$d</string>

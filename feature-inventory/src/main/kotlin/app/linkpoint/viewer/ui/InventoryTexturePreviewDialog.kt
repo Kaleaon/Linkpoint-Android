@@ -77,8 +77,8 @@ import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
 private const val TEXTURE_PREVIEW_COMPACT_HEIGHT_FRACTION: Float = 0.34f
 private val TEXTURE_PREVIEW_COMPACT_MIN_HEIGHT = 112.dp
-private val TEXTURE_PREVIEW_PORTRAIT_MIN_HEIGHT = 260.dp
-private val TEXTURE_PREVIEW_PORTRAIT_MAX_HEIGHT = 300.dp
+private val TEXTURE_PREVIEW_PORTRAIT_MIN_HEIGHT = 200.dp
+private val TEXTURE_PREVIEW_PORTRAIT_MAX_HEIGHT = 240.dp
 
 /**
  * Inline zoomable J2K Texture Preview modal for Inventory texture items (`assetType == 0`).
@@ -325,6 +325,7 @@ fun InventoryTexturePreviewDialog(
     ThemedDialog(
         title = item.name,
         onDismissRequest = onDismiss,
+        enableReaderTypographyToggle = true,
         modifier = Modifier.testTag("inventory_texture_preview_dialog"),
         confirmButton = {
             when {

@@ -78,6 +78,9 @@ class ViewportTouchController(
     private val onMarqueeMove: (view: View, x: Float, y: Float) -> Unit = { _, _, _ -> },
     private val onMarqueeCommit: (view: View, startX: Float, startY: Float, endX: Float, endY: Float) -> Unit = { _, _, _, _, _ -> },
     private val onMarqueeCancel: () -> Unit = {},
+    private val isTouchExplorationEnabled: (view: View) -> Boolean = { view ->
+        (view as? WorldSurfaceView)?.isTouchExplorationEnabled() == true
+    },
 ) : View.OnTouchListener {
     private enum class ActiveMouseGesture(val isAltPrimary: Boolean = false) {
         NONE,
@@ -561,7 +564,7 @@ class ViewportTouchController(
         val ownedCount = handlePointerDown(pointerId, x, y, eventTimeMs)
         if (ownedCount == 1) {
             worldSv?.onViewportTouchDown?.invoke()
-            if (onWorldGrabHold != null && !isHudEditActive() && !isCameraPassthroughActive() && worldSv?.isTouchExplorationEnabled() != true) {
+            if (shouldSchedulePendingWorldGrab(v)) {
                 schedulePendingWorldGrab(v, pointerId, x, y)
             }
         }
@@ -628,6 +631,9 @@ class ViewportTouchController(
         val ownedCount = handlePointerDown(pointerId, x, y, eventTimeMs)
         if (ownedCount == 1) {
             worldSv?.onViewportTouchDown?.invoke()
+            if (shouldSchedulePendingWorldGrab(v)) {
+                schedulePendingWorldGrab(v, pointerId, x, y)
+            }
         } else if (ownedCount == 2) {
             WorldHostBridge.performHaptic(v, WorldHapticCue.GESTURE_START, isHapticsEnabled())
         }
@@ -1003,6 +1009,11 @@ class ViewportTouchController(
         resetTwoFingerPanState()
     }
 
+    private fun shouldSchedulePendingWorldGrab(view: View): Boolean = onWorldGrabHold != null &&
+        !isHudEditActive() &&
+        !isCameraPassthroughActive() &&
+        !isTouchExplorationEnabled(view)
+
     private fun schedulePendingWorldGrab(
         view: View,
         pointerId: Int,
@@ -1031,8 +1042,7 @@ class ViewportTouchController(
                 gizmoGrabPointerId != MotionEvent.INVALID_POINTER_ID ||
                 stylusPrimaryButtonPointerId != MotionEvent.INVALID_POINTER_ID ||
                 activeMouseGesture != ActiveMouseGesture.NONE ||
-                isHudEditActive() ||
-                isCameraPassthroughActive()
+                !shouldSchedulePendingWorldGrab(view)
             ) {
                 return@Runnable
             }

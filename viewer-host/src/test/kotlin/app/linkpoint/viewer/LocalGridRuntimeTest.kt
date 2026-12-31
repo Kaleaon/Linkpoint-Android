@@ -24,9 +24,11 @@ import app.linkpoint.core.sim.PfsBundledAsset
 import app.linkpoint.core.sim.PfsManifest
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
+import app.linkpoint.core.sim.StudioJournalEntry
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -608,6 +610,87 @@ class LocalGridRuntimeTest {
         } finally {
             LocalGridRuntime.update(LocalGridStatus.Stopped)
             server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun recoverProjectSavesAtomicSnapshotAndClearsJournalSoRecoveryDataBecomesFalse() {
+        val dir = Files.createTempDirectory("local-grid-runtime-recover-clean").toFile()
+        try {
+            val store = LocalGridRuntime.studioProjectStore(dir)
+            val basePrim = LocalScenePrim(101L, "Base Crate", 128f, 128f, 25f, 1f, 1f, 1f)
+            val initialProject = PrimforgeProject(
+                manifest = PfsManifest(projectName = "Recovery Test"),
+                regionName = LocalGridServer.REGION_NAME,
+                prims = listOf(basePrim),
+            )
+            // Save twice so a backup file exists, then delete primary project.pfs and append a journal entry.
+            val _ = store.saveAtomic(initialProject, clearJournal = true)
+            val _ = store.saveAtomic(initialProject, clearJournal = true)
+            assertTrue(store.projectFile.delete())
+            store.appendJournalEntry(
+                StudioJournalEntry(
+                    sequence = 1L,
+                    localId = basePrim.localId,
+                    editKind = "rename",
+                    beforeJson = "",
+                    afterJson = "",
+                ),
+            )
+
+            val beforeStatus = LocalGridRuntime.inspectProjectRecovery(dir)
+            assertTrue(beforeStatus.hasRecoveryData)
+            assertFalse(beforeStatus.hasProjectFile)
+            assertTrue(beforeStatus.hasBackupFile)
+            assertEquals(1, beforeStatus.journalEntryCount)
+
+            val recovered = LocalGridRuntime.recoverProject(dir)
+            assertNotNull(recovered.project)
+            assertTrue(recovered.recoveredFromBackup)
+            assertEquals(listOf(basePrim), recovered.project?.prims)
+
+            val afterStatus = LocalGridRuntime.inspectProjectRecovery(dir)
+            assertFalse(
+                "Expected hasRecoveryData to be false after recoverProject commits snapshot and clears journal",
+                afterStatus.hasRecoveryData,
+            )
+            assertTrue(afterStatus.hasProjectFile)
+            assertEquals(0, afterStatus.journalEntryCount)
+        } finally {
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun recoverProjectClearsJournalWhenRecoveredProjectIsNull() {
+        val dir = Files.createTempDirectory("local-grid-runtime-recover-null").toFile()
+        try {
+            val store = LocalGridRuntime.studioProjectStore(dir)
+            store.appendJournalEntry(
+                StudioJournalEntry(
+                    sequence = 1L,
+                    localId = 42L,
+                    editKind = "noop",
+                    beforeJson = "",
+                    afterJson = "",
+                ),
+            )
+
+            val beforeStatus = LocalGridRuntime.inspectProjectRecovery(dir)
+            assertTrue(beforeStatus.hasRecoveryData)
+            assertEquals(1, beforeStatus.journalEntryCount)
+
+            val recovered = LocalGridRuntime.recoverProject(dir)
+            assertNull(recovered.project)
+
+            val afterStatus = LocalGridRuntime.inspectProjectRecovery(dir)
+            assertFalse(
+                "Expected hasRecoveryData to be false after clearing journal for null recovered project",
+                afterStatus.hasRecoveryData,
+            )
+            assertEquals(0, afterStatus.journalEntryCount)
+        } finally {
             val _ = dir.deleteRecursively()
         }
     }

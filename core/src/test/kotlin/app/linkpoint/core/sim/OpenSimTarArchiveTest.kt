@@ -268,6 +268,52 @@ class OpenSimTarArchiveTest {
         assertEquals("Ada's \"best\" & <finest> coat", parsed.items.single().description)
     }
 
+    @Test
+    fun `TarWriter measures UTF-8 bytes excludes trailing slashes from splits and emits GNU LongLink when needed`() {
+        // Directory path of 108 ASCII bytes with trailing slash must split before leaf dir, never leaving ustar name empty.
+        val dirPrefix = "inventory/" + "segment_".repeat(11)
+        val dirPath = "$dirPrefix/leaf_dir/"
+        assertTrue(dirPath.toByteArray(Charsets.UTF_8).size in 100..155)
+        // Multi-byte UTF-8 file path whose char count is <= 99 but UTF-8 byte length is > 99
+        val utf8Path = "inventory/" + "é".repeat(50) + "/item.xml"
+        assertTrue(utf8Path.length <= 99)
+        assertTrue(utf8Path.toByteArray(Charsets.UTF_8).size > 99)
+        // Over-260-byte path with multi-byte UTF-8 characters requiring GNU LongLink
+        val veryLongPath = "inventory/" + "café_".repeat(45) + "deep_item.xml"
+        assertTrue(veryLongPath.toByteArray(Charsets.UTF_8).size > 260)
+
+        val buffer = ByteArrayOutputStream()
+        val writer = OpenSimTarArchive.TarWriter(buffer)
+        writer.addDirectory(dirPath)
+        writer.add(utf8Path, "utf8".toByteArray(Charsets.UTF_8))
+        writer.add(veryLongPath, "deep".toByteArray(Charsets.UTF_8))
+        writer.finish()
+        val tarBytes = buffer.toByteArray()
+
+        // Entry 0: split directory must have non-empty ustar name ending in '/'
+        assertEquals("leaf_dir/", OpenSimTarArchive.extractString(tarBytes, 0, 100))
+        assertEquals(dirPrefix, OpenSimTarArchive.extractString(tarBytes, 345, 155))
+
+        val seen = ArrayList<Pair<String, String>>()
+        readEntries(gzip(tarBytes), strictEof = true) { entry ->
+            val text = if (entry.isDirectory) {
+                entry.skip()
+                ""
+            } else {
+                String(entry.readBytes(), Charsets.UTF_8)
+            }
+            seen += entry.name to text
+        }
+        assertEquals(
+            listOf(
+                dirPath to "",
+                utf8Path to "utf8",
+                veryLongPath to "deep",
+            ),
+            seen,
+        )
+    }
+
     private fun gzip(tarBytes: ByteArray): ByteArray {
         val out = ByteArrayOutputStream()
         GZIPOutputStream(out).use { it.write(tarBytes) }
