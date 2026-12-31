@@ -64,6 +64,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.metadataFontSize
@@ -291,8 +292,15 @@ fun ScriptDebugConsoleSheet(
     }
 
     BoxWithConstraints(modifier = modifier) {
+        val effectiveFontScale = currentEffectiveFontScale()
         val useUnifiedScroll = LocalCompactChromeUnifiedScroll.current ||
-            (constraints.hasBoundedHeight && shouldUseCompactScriptConsoleUnifiedScroll(maxHeight))
+            (
+                constraints.hasBoundedHeight &&
+                    shouldUseCompactScriptConsoleUnifiedScroll(
+                        availableHeight = maxHeight,
+                        effectiveFontScale = effectiveFontScale,
+                    )
+                )
         ThemedToolPanel(
             title = stringResource(R.string.world_lsl_console_title),
             accentColor = lp.warn,

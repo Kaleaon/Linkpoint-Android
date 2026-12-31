@@ -1,2 +1,0 @@
-alt_account_switcher_dialog|overlay_catalog_font_scale_1.5x|text_mid_word_wrap|text='Auto-Reply'
-alt_account_switcher_dialog|overlay_catalog_font_scale_2.0x|text_mid_word_wrap|text='Auto-Reply'

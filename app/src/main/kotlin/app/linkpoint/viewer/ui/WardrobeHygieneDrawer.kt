@@ -36,6 +36,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -156,9 +157,11 @@ internal fun WardrobeHygieneDrawer(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
+                ThemedFlowActionRow(
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                    fillMaxWidth = false,
                     modifier = Modifier.weight(1f),
                 ) {
                     Text(

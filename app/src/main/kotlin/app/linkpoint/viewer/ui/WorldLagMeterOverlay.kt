@@ -60,6 +60,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.CyberpunkTelemetryHeaderRule
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -541,11 +542,12 @@ private fun LagStatusIndicator(
                 .clip(badgeShape)
                 .background(lampColor),
         )
+        val highFontScale = currentEffectiveFontScale() >= 1.5f
         Text(
             text = text,
             style = textStyle,
             color = textColor,
-            maxLines = 1,
+            maxLines = if (highFontScale) 2 else 1,
             overflow = TextOverflow.Ellipsis,
         )
     }

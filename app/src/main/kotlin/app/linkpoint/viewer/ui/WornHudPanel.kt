@@ -734,37 +734,37 @@ internal fun WornHudPanel(
 
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = "${stringResource(R.string.world_hud_macros_section)} (${hudTapMacros.size})",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.testTag("world_hud_macros_section"),
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
+        AdaptiveContentActionRow(
+            content = {
                 Text(
-                    text = stringResource(R.string.world_hud_macro_strip_toggle_label),
-                    style = MaterialTheme.typography.labelSmall,
+                    text = "${stringResource(R.string.world_hud_macros_section)} (${hudTapMacros.size})",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
                     color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("world_hud_macros_section"),
                 )
-                val stripToggleCd = stringResource(R.string.world_hud_macro_strip_toggle_label)
-                ThemedSwitch(
-                    checked = macroStripVisible,
-                    onCheckedChange = onToggleMacroStripVisible,
-                    modifier = Modifier
-                        .semantics { contentDescription = stripToggleCd }
-                        .testTag("world_hud_macro_strip_switch"),
-                )
-            }
-        }
+            },
+            actions = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_hud_macro_strip_toggle_label),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                    val stripToggleCd = stringResource(R.string.world_hud_macro_strip_toggle_label)
+                    ThemedSwitch(
+                        checked = macroStripVisible,
+                        onCheckedChange = onToggleMacroStripVisible,
+                        modifier = Modifier
+                            .semantics { contentDescription = stripToggleCd }
+                            .testTag("world_hud_macro_strip_switch"),
+                    )
+                }
+            },
+        )
 
         if (hudTapMacros.isEmpty()) {
             Text(

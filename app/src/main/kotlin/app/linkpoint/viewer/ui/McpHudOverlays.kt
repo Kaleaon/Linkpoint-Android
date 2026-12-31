@@ -51,6 +51,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.NonModalPanelFocusEffect
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -417,33 +418,33 @@ fun McpApprovalOverlayCard(
                         .testTag("mcp_approval_extension_status"),
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                ) {
-                    Icon(LinkpointIcons.System.AutomationBot, contentDescription = null, tint = cs.primary, modifier = Modifier.size(18.dp))
+            AdaptiveContentActionRow(
+                content = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    ) {
+                        Icon(LinkpointIcons.System.AutomationBot, contentDescription = null, tint = cs.primary, modifier = Modifier.size(18.dp))
+                        Text(
+                            text = cardTitle,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.linkpointFocusableHeader(headerFocusRequester),
+                        )
+                    }
+                },
+                actions = {
                     Text(
-                        text = cardTitle,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.linkpointFocusableHeader(headerFocusRequester),
+                        text = if (queueCount > 1) {
+                            pluralStringResource(R.plurals.shell_mcp_hud_queued_countdown, queueCount - 1, remainingSec, queueCount - 1)
+                        } else {
+                            "${remainingSec}s"
+                        },
+                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+                        color = if (isWarningPhase) cs.error else cs.tertiary,
                     )
-                }
-                Text(
-                    text = if (queueCount > 1) {
-                        pluralStringResource(R.plurals.shell_mcp_hud_queued_countdown, queueCount - 1, remainingSec, queueCount - 1)
-                    } else {
-                        "${remainingSec}s"
-                    },
-                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                    color = if (isWarningPhase) cs.error else cs.tertiary,
-                )
-            }
+                },
+            )
 
             Text(
                 text = stringResource(

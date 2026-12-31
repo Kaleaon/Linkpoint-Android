@@ -26,6 +26,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -369,30 +370,30 @@ fun NotecardEditorDialog(
                     .testTag("notecard_editor_attachments_section"),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ThemedSectionTitle(
-                        title = stringResource(R.string.notecard_embedded_items_header, attachments.size),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("notecard_editor_attachments_header"),
-                    )
-                    ThemedButton(
-                        onClick = { showAttachPicker = true },
-                        enabled = !saving,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("notecard_editor_attach_button"),
-                    ) {
-                        Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.notecard_editor_attach_item))
-                    }
-                }
+                AdaptiveContentActionRow(
+                    content = {
+                        ThemedSectionTitle(
+                            title = stringResource(R.string.notecard_embedded_items_header, attachments.size),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("notecard_editor_attachments_header"),
+                        )
+                    },
+                    actions = {
+                        ThemedButton(
+                            onClick = { showAttachPicker = true },
+                            enabled = !saving,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("notecard_editor_attach_button"),
+                        ) {
+                            Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.notecard_editor_attach_item))
+                        }
+                    },
+                )
                 if (attachments.isNotEmpty()) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),

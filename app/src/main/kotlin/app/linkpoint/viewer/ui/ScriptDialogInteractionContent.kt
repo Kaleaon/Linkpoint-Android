@@ -43,6 +43,7 @@ import app.linkpoint.viewer.data.ScriptDialogMacro
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -276,7 +277,19 @@ internal fun ScriptDialogInteractionContent(
                 )
             }
 
-            val rows = remember(dialog) { ScriptDialogLayoutLogic.buildButtonRows(dialog) }
+            val effectiveColumns = if (currentEffectiveFontScale() >= 1.5f) {
+                1
+            } else {
+                ScriptDialogLayoutLogic.GRID_COLUMNS
+            }
+            val rows = remember(dialog, effectiveColumns) {
+                val baseRows = ScriptDialogLayoutLogic.buildButtonRows(dialog)
+                if (effectiveColumns == ScriptDialogLayoutLogic.GRID_COLUMNS) {
+                    baseRows
+                } else {
+                    baseRows.flatten().chunked(effectiveColumns)
+                }
+            }
             val pinnedIndicatorCd = stringResource(R.string.script_dialog_pinned_indicator_cd)
             Column(
                 modifier = Modifier
@@ -419,7 +432,7 @@ internal fun ScriptDialogInteractionContent(
                                 }
                             }
                         }
-                        repeat(ScriptDialogLayoutLogic.GRID_COLUMNS - row.size) {
+                        repeat(effectiveColumns - row.size) {
                             Spacer(Modifier.weight(1f))
                         }
                     }

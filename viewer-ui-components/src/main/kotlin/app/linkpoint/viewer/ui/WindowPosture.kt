@@ -613,9 +613,17 @@ fun shouldUseCompactScriptEditorBodyScroll(availableHeight: Dp): Boolean = avail
 
 /**
  * Returns `true` when the script debug console should enable unified outer scrolling on short
- * or IME-reduced viewports (`< 600.dp`) so the log list and command bar are not crushed.
+ * or IME-reduced viewports (`< 600.dp`) or at large font scale (`>= 1.5x`) so the log list and
+ * command bar are not crushed.
  */
-fun shouldUseCompactScriptConsoleUnifiedScroll(availableHeight: Dp): Boolean = availableHeight < COMPACT_SCRIPT_CONSOLE_UNIFIED_SCROLL_MIN_HEIGHT
+fun shouldUseCompactScriptConsoleUnifiedScroll(
+    availableHeight: Dp,
+    effectiveFontScale: Float = 1.0f,
+): Boolean {
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
+    return availableHeight < COMPACT_SCRIPT_CONSOLE_UNIFIED_SCROLL_MIN_HEIGHT ||
+        safeScale >= LARGE_FONT_COLLAPSE_SCALE_THRESHOLD
+}
 
 /**
  * Returns `true` when the post-disconnect chat sheet should render a unified compact list in

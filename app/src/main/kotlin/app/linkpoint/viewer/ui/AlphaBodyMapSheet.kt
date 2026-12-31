@@ -84,6 +84,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
@@ -872,44 +873,42 @@ internal fun AlphaBodyMapSheet(
                         .linkpointPoliteStatus("$channelSummaryText. $previewStatusText", mergeDescendants = true)
                         .testTag("alpha_body_map_channel_strip"),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(density.cardContentPadding),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = channelSummaryText,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = contentCs.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                        ) {
-                            if (isPreviewLoading) {
-                                CrystalLoader(modifier = Modifier.size(14.dp), variant = CrystalLoaderVariant.Inline)
-                            } else if (modifiedChannels.isNotEmpty()) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(look.hudStatusIndicatorShape)
-                                        .background(contentCs.primary),
-                                )
-                            }
+                    AdaptiveContentActionRow(
+                        contentPadding = density.cardContentPadding,
+                        content = {
                             Text(
-                                text = previewStatusText,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = contentCs.onSurfaceVariant,
+                                text = channelSummaryText,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = contentCs.onSurface,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                        }
-                    }
+                        },
+                        actions = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                            ) {
+                                if (isPreviewLoading) {
+                                    CrystalLoader(modifier = Modifier.size(14.dp), variant = CrystalLoaderVariant.Inline)
+                                } else if (modifiedChannels.isNotEmpty()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(look.hudStatusIndicatorShape)
+                                            .background(contentCs.primary),
+                                    )
+                                }
+                                Text(
+                                    text = previewStatusText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = contentCs.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        },
+                    )
                 }
 
                 if (!isConnected) {

@@ -1,2 +1,0 @@
-report_abuse_dialog|overlay_catalog_font_scale_2.0x|collapsed_node|text='Ahern (128, 128, 24)'
-report_abuse_dialog|overlay_catalog_font_scale_2.0x|text_mid_word_wrap|text='Example Resident (22222222-3333-4444-555'
