@@ -95,17 +95,26 @@ internal fun GraphicsPowerAndFramePacingSection(
     val governorDegradationPriority by host.governorDegradationPriority.collectAsStateWithLifecycle()
     val displayTelemetry = runtimePolicy.displayTelemetry
     val previewVSyncDecision = runtimePolicy.vsyncDecision
-    val thermalProtectionActive = runtimePolicy.capabilities.thermalProtectionActive
+    val controlCap = runtimePolicy.capabilities
+    val thermalProtectionActive = controlCap.thermalProtectionActive
 
+    val batterySaverBadgeLabel = controlCap.batterySaverBadgeKey?.localizedLabel()
+    val batterySaverSystemSummary = batterySaverQuickPrefsSummaryText(
+        controlCap.batterySaverSummaryKey(batterySaver),
+    )
     ThemedSwitchRow(
         title = viewerStringResource("settings_graphics_badge_battery_saver", "Battery Saver"),
-        summary = if (batterySaver) {
+        summary = batterySaverSystemSummary ?: if (batterySaver) {
             viewerStringResource("settings_graphics_battery_saver_summary_active", "Active — 3D resolution reduced (50%–72% scale) and framerate capped at 30 FPS to extend mobile battery life")
         } else {
             viewerStringResource("settings_graphics_battery_saver_summary_off", "Off — reduces 3D render resolution and caps framerate to 30 FPS for mobile power efficiency")
         },
-        checked = batterySaver,
+        checked = controlCap.effectiveBatterySaverChecked(batterySaver),
+        enabled = controlCap.isBatterySaverControlEnabled,
         onCheckedChange = { host.setBatterySaverEnabled(it) },
+        titleAccessory = batterySaverBadgeLabel?.let { badgeLabel ->
+            { BackendCapabilityBadge(badgeLabel) }
+        },
         modifier = Modifier.testTag("settings_battery_saver_toggle"),
     )
 
@@ -176,7 +185,24 @@ internal fun GraphicsPowerAndFramePacingSection(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
-        ThemedSectionTitle(viewerStringResource("frame_rate_cap_title", "Frame Rate Cap"))
+        val frameRateCapBadgeLabel = runtimePolicy.frameRateCapBadgeKey?.localizedLabel()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.compactSpacing),
+        ) {
+            ThemedSectionTitle(
+                title = viewerStringResource("frame_rate_cap_title", "Frame Rate Cap"),
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            frameRateCapBadgeLabel?.let { badgeLabel ->
+                BackendCapabilityBadge(
+                    label = badgeLabel,
+                    modifier = Modifier.testTag("settings_frame_rate_cap_badge"),
+                    mergeSemantics = true,
+                )
+            }
+        }
         ThemedSegmentedSelector(
             options = FrameRateCap.entries.map { cap ->
                 ThemedSegmentedOption(
@@ -195,6 +221,16 @@ internal fun GraphicsPowerAndFramePacingSection(
             style = MaterialTheme.typography.labelSmall,
             color = cs.onSurfaceVariant,
             modifier = Modifier.testTag("settings_frame_rate_cap_summary"),
+        )
+        Text(
+            text = formatVSyncLiveTargetCompactText(
+                decision = previewVSyncDecision,
+                displayTelemetry = displayTelemetry,
+                thermalProtectionActive = thermalProtectionActive,
+            ),
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.testTag("settings_frame_rate_cap_live_summary"),
         )
     }
 
@@ -250,7 +286,7 @@ internal fun GraphicsQualityPresetSection(
     )
 
     GraphicsQualityMasterSlider(
-        exactPreset = exactPreset,
+        exactPreset = if (state.preserveAvatarSettings) worldPreset else exactPreset,
         sliderLevel = sliderLevel,
         onApplyPreset = { preset -> host.applyGraphicsPreset(preset, scope = presetApplyScope) },
     )

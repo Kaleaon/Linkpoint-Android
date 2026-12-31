@@ -1459,7 +1459,12 @@ class LookTokenAndControlContractTest {
         assertTrue("ThemedToolChrome must use LocalLinkpointLook", chrome.contains("LocalLinkpointLook"))
         assertTrue("ThemedToolChrome must delegate to LookResolver", chrome.contains("LookResolver."))
 
-        val more = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt")
+        val more = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/MoreHubTileGrid.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/MetroMoreTileGrid.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/MoreUtilityScreens.kt",
+        ).joinToString("\n") { readAppSource(it) }
         assertTrue("MoreScreens must use LocalLinkpointLook", more.contains("LocalLinkpointLook"))
 
         val chatBar = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
@@ -1552,10 +1557,15 @@ class LookTokenAndControlContractTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/ClassicPspXmbShell.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ClassicMacAquaShell.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootMainEffects.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootMainActiveContent.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootMainShellHost.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootNavigationEffects.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootModalAndOverlayHosts.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootDestinationRouting.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootNavChromeShells.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootNavMetroAndRuleShells.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootNavEditorialAndDockShells.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/CompactDockShell.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootLcarsShell.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootOrbitalShell.kt",

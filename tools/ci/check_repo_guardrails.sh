@@ -726,6 +726,7 @@ PHYSICAL_THERMAL_STABILITY_STRICT="${PHYSICAL_THERMAL_STABILITY_STRICT:-0}"
 STRICT_BASELINE_PROFILE="${STRICT_BASELINE_PROFILE:-0}"
 OPENSIM_WORKLOAD_STRICT="${OPENSIM_WORKLOAD_STRICT:-0}"
 OPENSIM_LIVE_LATENCY_STRICT="${OPENSIM_LIVE_LATENCY_STRICT:-1}"
+APP_TEST_SHARD_TIMINGS_STRICT="${APP_TEST_SHARD_TIMINGS_STRICT:-0}"
 
 JVM_BENCHMARK_STRICT="$JVM_BENCHMARK_STRICT" \
 EMULATOR_MACROBENCHMARK_STRICT="$EMULATOR_MACROBENCHMARK_STRICT" \
@@ -736,6 +737,7 @@ THERMAL_STABILITY_STRICT="$THERMAL_STABILITY_STRICT" \
 PHYSICAL_THERMAL_STABILITY_STRICT="$PHYSICAL_THERMAL_STABILITY_STRICT" \
 OPENSIM_WORKLOAD_STRICT="$OPENSIM_WORKLOAD_STRICT" \
 OPENSIM_LIVE_LATENCY_STRICT="$OPENSIM_LIVE_LATENCY_STRICT" \
+APP_TEST_SHARD_TIMINGS_STRICT="$APP_TEST_SHARD_TIMINGS_STRICT" \
 python3 - "$REPO_ROOT" <<'PY'
 from concurrent.futures import ThreadPoolExecutor
 import importlib.util
@@ -825,6 +827,9 @@ def baseline_has_calibrated_metadata(path: str, kind: str) -> bool:
     if kind == "commit_provenance":
         commit = data.get("commit") if isinstance(data.get("commit"), dict) else {}
         return any(bool(str(commit.get(k) or "").strip()) for k in ("workflow", "runId"))
+
+    if kind == "shard_timings":
+        return "provenance" in data and data.get("provenance") is not None
 
     provenance = data.get("provenance") if isinstance(data.get("provenance"), dict) else {}
     return any(bool(str(provenance.get(k) or "").strip()) for k in ("workflow", "runId"))
@@ -918,6 +923,12 @@ def run_scanners_parallel(scanners: tuple[tuple[str, list[str]], ...]) -> None:
     sys.stderr.flush()
 
 
+app_test_shard_timings_args = ["--repo-root", repo_root_str]
+if os.environ.get("APP_TEST_SHARD_TIMINGS_STRICT") == "1" or baseline_has_calibrated_metadata(
+    "tools/ci/app_test_shard_timings.json", "shard_timings"
+):
+    app_test_shard_timings_args.extend(["--require-provenance", "--reject-synthetic"])
+
 run_scanners_parallel(
     (
         ("check_android_string_escaping.py", ["--repo-root", repo_root_str]),
@@ -930,7 +941,7 @@ run_scanners_parallel(
         ("check_module_abi_guardrails.py", ["--repo-root", repo_root_str]),
         ("check_unused_kotlin_imports.py", ["--repo-root", repo_root_str]),
         ("check_test_fork_and_robolectric_guardrails.py", ["--repo-root", repo_root_str]),
-        ("check_test_shard_timings_manifest.py", ["--repo-root", repo_root_str]),
+        ("check_test_shard_timings_manifest.py", app_test_shard_timings_args),
         ("check_test_timeout_and_scope_guardrails.py", ["--repo-root", repo_root_str]),
         ("check_polling_guardrail_coverage.py", ["--repo-root", repo_root_str]),
         ("check_overlay_snapshot_drift.py", ["--repo-root", repo_root_str]),
@@ -1105,8 +1116,9 @@ if not rule_lines:
 
 wildcard_lines = [line for line in rule_lines if "->**(**)**" in line]
 non_wildcard_lines = [line for line in rule_lines if "->**(**)**" not in line]
+explicit_strict = os.environ.get("STRICT_BASELINE_PROFILE", "").strip().lower() in ("1", "true", "yes")
 strict_mode = (
-    os.environ.get("STRICT_BASELINE_PROFILE", "").strip().lower() in ("1", "true", "yes")
+    explicit_strict
     or startup_path.is_file()
     or len(wildcard_lines) == 0
 )
@@ -1119,7 +1131,14 @@ if not non_wildcard_lines:
     )
     sys.exit(1)
 
-# No wildcard-count ceiling for baseline-prof.txt.
+if explicit_strict and wildcard_lines:
+    print(
+        f"check_repo_guardrails error: 'app/src/main/baseline-prof.txt' contains {len(wildcard_lines)} "
+        f"wildcard '->**(**)**' rule(s), exceeding limit 0 under STRICT_BASELINE_PROFILE=1; "
+        f"refresh trace-captured ART rules via .github/workflows/baseline-profile-refresh.yml.",
+        file=sys.stderr,
+    )
+    sys.exit(1)
 
 startup_summary = "not yet promoted"
 if strict_mode and not startup_path.is_file():
@@ -1155,6 +1174,147 @@ print(
     f"({len(rule_lines)} rule(s), {len(wildcard_lines)} wildcard rule(s), no count ceiling); "
     f"startup-prof.txt: {startup_summary}."
 )
+PY
+
+# Verify committed baseline timestampUtc freshness against configurable window.
+# Defaults to a 30-day non-blocking warning (BASELINE_FRESHNESS_STRICT=0); set
+# BASELINE_FRESHNESS_STRICT=1 to fail hard when any baseline exceeds the window.
+BASELINE_FRESHNESS_MAX_AGE_DAYS="${BASELINE_FRESHNESS_MAX_AGE_DAYS:-30}"
+BASELINE_FRESHNESS_STRICT="${BASELINE_FRESHNESS_STRICT:-0}"
+BASELINE_FRESHNESS_NOW_UTC="${BASELINE_FRESHNESS_NOW_UTC:-}"
+BASELINE_FRESHNESS_MAX_AGE_DAYS="$BASELINE_FRESHNESS_MAX_AGE_DAYS" \
+BASELINE_FRESHNESS_STRICT="$BASELINE_FRESHNESS_STRICT" \
+BASELINE_FRESHNESS_NOW_UTC="$BASELINE_FRESHNESS_NOW_UTC" \
+python3 - "$REPO_ROOT" <<'PY'
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import sys
+
+repo_root = Path(sys.argv[1])
+raw_max_age = os.environ.get("BASELINE_FRESHNESS_MAX_AGE_DAYS", "30").strip()
+try:
+    max_age_days = float(raw_max_age)
+except ValueError:
+    print(
+        f"check_repo_guardrails error: invalid BASELINE_FRESHNESS_MAX_AGE_DAYS={raw_max_age!r} (expected positive number).",
+        file=sys.stderr,
+    )
+    sys.exit(2)
+if max_age_days <= 0:
+    print(
+        f"check_repo_guardrails error: invalid BASELINE_FRESHNESS_MAX_AGE_DAYS={raw_max_age!r} (must be > 0).",
+        file=sys.stderr,
+    )
+    sys.exit(2)
+
+strict_freshness = os.environ.get("BASELINE_FRESHNESS_STRICT", "0").strip().lower() in ("1", "true", "yes")
+raw_now = os.environ.get("BASELINE_FRESHNESS_NOW_UTC", "").strip()
+if raw_now:
+    try:
+        now_utc = datetime.fromisoformat(raw_now.replace("Z", "+00:00"))
+        if now_utc.tzinfo is None:
+            now_utc = now_utc.replace(tzinfo=timezone.utc)
+        else:
+            now_utc = now_utc.astimezone(timezone.utc)
+    except ValueError:
+        print(
+            f"check_repo_guardrails error: invalid BASELINE_FRESHNESS_NOW_UTC={raw_now!r} (expected ISO-8601 UTC timestamp).",
+            file=sys.stderr,
+        )
+        sys.exit(2)
+else:
+    now_utc = datetime.now(timezone.utc)
+
+tracked_baselines = (
+    ("tools/ci/macrobenchmark_baseline.json", "commit", ".github/workflows/macrobenchmark-baseline-refresh.yml"),
+    ("tools/ci/pss_soak_baseline.json", "provenance", ".github/workflows/pss-soak-baseline-refresh.yml"),
+    ("tools/ci/thermal_stability_baseline.json", "provenance", ".github/workflows/thermal-stability-baseline-refresh.yml"),
+    ("tools/ci/benchmark_baseline.json", "commit", ".github/workflows/benchmark-baseline-refresh.yml"),
+    ("tools/ci/macrobenchmark_baseline_physical.json", "commit", ".github/workflows/physical-device-lab.yml"),
+    ("tools/ci/pss_soak_baseline_physical.json", "provenance", ".github/workflows/physical-device-lab.yml"),
+    ("tools/ci/thermal_stability_baseline_physical.json", "provenance", ".github/workflows/physical-device-lab.yml"),
+    ("tools/ci/opensim_workload_baseline.json", "commit", ".github/workflows/opensim-workload-baseline-refresh.yml"),
+)
+
+checked_count = 0
+stale_findings: list[tuple[str, str, str]] = []
+for rel_path, section_key, refresh_workflow in tracked_baselines:
+    full_path = repo_root / rel_path
+    if not full_path.is_file():
+        continue
+    checked_count += 1
+    try:
+        payload = json.loads(full_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        stale_findings.append((
+            rel_path,
+            f"unreadable JSON ({exc}); dispatch {refresh_workflow} to refresh",
+            refresh_workflow,
+        ))
+        continue
+    section = payload.get(section_key) if isinstance(payload, dict) else None
+    raw_ts = str(section.get("timestampUtc") or "").strip() if isinstance(section, dict) else ""
+    if not raw_ts:
+        stale_findings.append((
+            rel_path,
+            f"missing {section_key}.timestampUtc; dispatch {refresh_workflow} to refresh",
+            refresh_workflow,
+        ))
+        continue
+    try:
+        parsed_ts = datetime.fromisoformat(raw_ts.replace("Z", "+00:00"))
+        if parsed_ts.tzinfo is None:
+            parsed_ts = parsed_ts.replace(tzinfo=timezone.utc)
+        else:
+            parsed_ts = parsed_ts.astimezone(timezone.utc)
+    except ValueError:
+        stale_findings.append((
+            rel_path,
+            f"invalid {section_key}.timestampUtc={raw_ts!r}; dispatch {refresh_workflow} to refresh",
+            refresh_workflow,
+        ))
+        continue
+    age_days = (now_utc - parsed_ts).total_seconds() / 86400.0
+    if age_days > max_age_days:
+        stale_findings.append((
+            rel_path,
+            f"timestampUtc={raw_ts} is {age_days:.1f} day(s) old (exceeds {max_age_days:g}-day freshness window); "
+            f"dispatch {refresh_workflow} to refresh",
+            refresh_workflow,
+        ))
+
+if stale_findings:
+    summary_env = os.environ.get("GITHUB_STEP_SUMMARY", "").strip()
+    if summary_env:
+        try:
+            summary_path = Path(summary_env)
+            if summary_path.parent.is_dir():
+                with summary_path.open("a", encoding="utf-8") as fh:
+                    fh.write(f"\n### Baseline Freshness ({max_age_days:g}-day window)\n")
+                    for rel_path, detail, _ in stale_findings:
+                        fh.write(f"- `{rel_path}`: {detail}\n")
+        except OSError:
+            pass
+    if strict_freshness:
+        for rel_path, detail, _ in stale_findings:
+            print(
+                f"check_repo_guardrails error: stale baseline '{rel_path}': {detail}.",
+                file=sys.stderr,
+            )
+        sys.exit(1)
+    for rel_path, detail, _ in stale_findings:
+        print(f"::warning title=Baseline freshness ({Path(rel_path).name})::{rel_path}: {detail}.")
+    print(
+        f"[check_repo_guardrails] WARNING: {len(stale_findings)}/{checked_count} baseline(s) "
+        f"exceeded the {max_age_days:g}-day freshness window (set BASELINE_FRESHNESS_STRICT=1 to fail)."
+    )
+else:
+    print(
+        f"[check_repo_guardrails] OK: baseline freshness verified "
+        f"({checked_count} baseline(s) within {max_age_days:g}-day window)."
+    )
 PY
 
 # Non-blocking status line making uncalibrated device baseline ratchets visible on every CI run.
@@ -2675,6 +2835,85 @@ else
     end
   end
 
+  lib_unit_tests_job = reusable_jobs["lib-unit-tests"]
+  if !lib_unit_tests_job.is_a?(Hash)
+    errors << "reusable-verify.yml: must define a lib-unit-tests job"
+  else
+    lib_unit_needs = Array(lib_unit_tests_job["needs"])
+    if lib_unit_needs != ["detect-changes", "app-compile-debug"]
+      errors << "reusable-verify.yml (job lib-unit-tests): needs must be [\"detect-changes\", \"app-compile-debug\"] (got #{lib_unit_needs.inspect})"
+    end
+    lib_unit_if = lib_unit_tests_job["if"].to_s
+    unless lib_unit_if.include?("needs.detect-changes.outputs.app == 'true'")
+      errors << "reusable-verify.yml (job lib-unit-tests): \"if\" condition must gate on needs.detect-changes.outputs.app == 'true' (got #{lib_unit_if.inspect})"
+    end
+    lib_unit_strategy = lib_unit_tests_job["strategy"]
+    lib_unit_matrix = lib_unit_strategy.is_a?(Hash) ? lib_unit_strategy["matrix"] : nil
+    lib_unit_shards = lib_unit_matrix.is_a?(Hash) ? lib_unit_matrix["shard_index"] : nil
+    unless lib_unit_strategy.is_a?(Hash) && lib_unit_strategy["fail-fast"] == false
+      errors << "reusable-verify.yml (job lib-unit-tests): strategy.fail-fast must be false so all library unit test shards report failures"
+    end
+    if lib_unit_shards != [0, 1, 2]
+      errors << "reusable-verify.yml (job lib-unit-tests): strategy.matrix.shard_index must be [0, 1, 2] (got #{lib_unit_shards.inspect})"
+    end
+    lib_unit_steps = lib_unit_tests_job["steps"].is_a?(Array) ? lib_unit_tests_job["steps"] : []
+    lib_unit_step = lib_unit_steps.find { |s| s.is_a?(Hash) && s["id"] == "lib-unit-tests" }
+    if lib_unit_step.nil?
+      errors << "reusable-verify.yml (job lib-unit-tests): must define a lib-unit-tests step"
+    else
+      lib_unit_run = lib_unit_step["run"].to_s
+      %w[
+        :world:testDebugUnitTest
+        :viewer-contracts:testDebugUnitTest
+        :viewer-theme:testDebugUnitTest
+        :viewer-host:testDebugUnitTest
+        :feature-build-studio:testDebugUnitTest
+        :feature-settings:testDebugUnitTest
+        :viewer-data:testDebugUnitTest
+        :media-audio:testDebugUnitTest
+        :viewer-ui-components:testDebugUnitTest
+        :viewer-ui-state:testDebugUnitTest
+      ].each do |task|
+        unless lib_unit_run.match?(/(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/)
+          errors << "reusable-verify.yml (job lib-unit-tests, step lib-unit-tests): must run #{task}"
+        end
+      end
+      unless lib_unit_run.include?("-Plinkpoint.maxConcurrentTestModules=2")
+        errors << "reusable-verify.yml (job lib-unit-tests, step lib-unit-tests): must pass -Plinkpoint.maxConcurrentTestModules=2"
+      end
+      unless lib_unit_run.match?(/(?:^|\s)--continue(?:\s|$)/)
+        errors << "reusable-verify.yml (job lib-unit-tests, step lib-unit-tests): must pass --continue"
+      end
+    end
+  end
+
+  app_benchmark_dex_job = reusable_jobs["app-benchmark-dex-check"]
+  if !app_benchmark_dex_job.is_a?(Hash)
+    errors << "reusable-verify.yml: must define an app-benchmark-dex-check job"
+  else
+    dex_needs = Array(app_benchmark_dex_job["needs"])
+    if dex_needs != ["detect-changes", "app-compile-debug"]
+      errors << "reusable-verify.yml (job app-benchmark-dex-check): needs must be [\"detect-changes\", \"app-compile-debug\"] (got #{dex_needs.inspect})"
+    end
+    dex_if = app_benchmark_dex_job["if"].to_s
+    unless dex_if.include?("needs.detect-changes.outputs.app == 'true'")
+      errors << "reusable-verify.yml (job app-benchmark-dex-check): \"if\" condition must gate on needs.detect-changes.outputs.app == 'true' (got #{dex_if.inspect})"
+    end
+    dex_steps = app_benchmark_dex_job["steps"].is_a?(Array) ? app_benchmark_dex_job["steps"] : []
+    dex_step = dex_steps.find { |s| s.is_a?(Hash) && s["id"] == "app-benchmark-dex-check" }
+    if dex_step.nil?
+      errors << "reusable-verify.yml (job app-benchmark-dex-check): must define an app-benchmark-dex-check step"
+    else
+      dex_run = dex_step["run"].to_s
+      unless dex_run.match?(/(?:^|\s):app:mergeDexBenchmark(?:\s|$)/)
+        errors << "reusable-verify.yml (job app-benchmark-dex-check, step app-benchmark-dex-check): must run :app:mergeDexBenchmark"
+      end
+      unless dex_run.match?(/(?:^|\s)--dependency-verification=strict(?:\s|$)/)
+        errors << "reusable-verify.yml (job app-benchmark-dex-check, step app-benchmark-dex-check): must pass --dependency-verification=strict"
+      end
+    end
+  end
+
   app_unit_tests_job = reusable_jobs["app-unit-tests"]
   if !app_unit_tests_job.is_a?(Hash)
     errors << "reusable-verify.yml: must define an app-unit-tests job"
@@ -2865,6 +3104,8 @@ else
     android-spotless
     app-compile-debug
     app-checks
+    lib-unit-tests
+    app-benchmark-dex-check
     app-unit-tests
     app-roborazzi
     app-lint-debug
@@ -3020,6 +3261,8 @@ end
 active_verification_job_ids = %w[
   core-and-mockgrid
   app-checks
+  lib-unit-tests
+  app-benchmark-dex-check
   app-roborazzi
   app-lint-debug
   lib-lint-debug
@@ -3295,6 +3538,7 @@ required_common_verification_tasks = %w[
   :viewer-theme:compileDebugUnitTestKotlin
   :viewer-theme:compileReleaseKotlin
   :viewer-ui-state:compileDebugUnitTestKotlin
+  :viewer-ui-state:compileDebugTestFixturesKotlin
   :viewer-ui-components:compileDebugUnitTestKotlin
   :feature-build-studio:compileDebugUnitTestKotlin
   :feature-settings:compileDebugUnitTestKotlin
@@ -3714,7 +3958,7 @@ end
 # 6. Enforce shared ./.github/actions/setup-android-sdk usage instead of inline sdkmanager/cache steps.
 expected_sdk_action_jobs = {
   "refresh-verification-metadata.yml" => ["compute-refresh"],
-  "reusable-verify.yml" => ["android-spotless", "app-compile-debug", "app-checks", "app-unit-tests", "app-roborazzi", "app-lint-debug", "lib-lint-debug", "app-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
+  "reusable-verify.yml" => ["android-spotless", "app-compile-debug", "app-checks", "lib-unit-tests", "app-benchmark-dex-check", "app-unit-tests", "app-roborazzi", "app-lint-debug", "lib-lint-debug", "app-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
   "publish.yml" => ["build", "build-wear"]
 }
 
@@ -4027,6 +4271,127 @@ else
   end
   unless has_head_ref_check
     errors << "refresh-verification-metadata.yml (job commit-and-comment): must verify PR head ref against needs.compute-refresh.outputs.head_ref"
+  end
+end
+
+# 7c. Ensure the four emulator/ART-profile baseline refresh workflows enforce two-stage split-privilege isolation.
+split_privilege_refresh_specs = [
+  {
+    wf: "pss-soak-baseline-refresh.yml",
+    stage1: "refresh-pss-soak-baseline",
+    stage2: "promote-pss-soak-baseline",
+    revalidation_token: "--require-run-provenance",
+    artifact_prefix: "pss-soak-baseline-candidate-"
+  },
+  {
+    wf: "thermal-stability-baseline-refresh.yml",
+    stage1: "refresh-thermal-stability-baseline",
+    stage2: "promote-thermal-stability-baseline",
+    revalidation_token: "--require-run-provenance",
+    artifact_prefix: "thermal-stability-baseline-candidate-"
+  },
+  {
+    wf: "macrobenchmark-baseline-refresh.yml",
+    stage1: "refresh-macrobenchmark-baseline",
+    stage2: "promote-macrobenchmark-baseline",
+    revalidation_token: "--require-run-provenance",
+    artifact_prefix: "macrobenchmark-baseline-candidate-"
+  },
+  {
+    wf: "baseline-profile-refresh.yml",
+    stage1: "generate-baseline-profile",
+    stage2: "promote-baseline-profile",
+    revalidation_token: "->**(**)**",
+    artifact_prefix: "baseline-profile-candidate-"
+  }
+]
+
+split_privilege_refresh_specs.each do |spec|
+  wf_name = spec[:wf]
+  stage1_id = spec[:stage1]
+  stage2_id = spec[:stage2]
+  wf_path = File.join(repo_root, ".github", "workflows", wf_name)
+  next unless File.file?(wf_path)
+
+  wf_data = YAML.safe_load(File.read(wf_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+  next unless wf_data.is_a?(Hash)
+
+  top_perms = wf_data["permissions"]
+  if top_perms != { "contents" => "read" }
+    errors << "#{wf_name}: top-level permissions must be strictly {contents: read} (got #{top_perms.inspect})"
+  end
+
+  wf_jobs = wf_data["jobs"].is_a?(Hash) ? wf_data["jobs"] : {}
+  stage1_job = wf_jobs[stage1_id]
+  if !stage1_job.is_a?(Hash) || !stage1_job["steps"].is_a?(Array)
+    errors << "#{wf_name}: missing Stage 1 job #{stage1_id}"
+  else
+    stage1_perms = stage1_job["permissions"]
+    if stage1_perms != { "contents" => "read" }
+      errors << "#{wf_name} (job #{stage1_id}): Stage 1 permissions must be strictly {contents: read} (got #{stage1_perms.inspect})"
+    end
+  end
+
+  stage2_job = wf_jobs[stage2_id]
+  if !stage2_job.is_a?(Hash) || !stage2_job["steps"].is_a?(Array)
+    errors << "#{wf_name}: missing Stage 2 promotion job #{stage2_id}"
+  else
+    stage2_needs = Array(stage2_job["needs"]).map(&:to_s)
+    unless stage2_needs.include?(stage1_id)
+      errors << "#{wf_name} (job #{stage2_id}): needs must include #{stage1_id} (got #{stage2_job["needs"].inspect})"
+    end
+
+    stage2_if = stage2_job["if"].to_s.gsub(/\s+/, " ").strip
+    unless stage2_if.include?("github.ref == 'refs/heads/main'")
+      errors << "#{wf_name} (job #{stage2_id}): if condition must guard execution to refs/heads/main (got #{stage2_job["if"].inspect})"
+    end
+
+    if stage2_job["environment"].to_s.strip != "pr-automation"
+      errors << "#{wf_name} (job #{stage2_id}): must declare environment: pr-automation (got #{stage2_job["environment"].inspect})"
+    end
+
+    stage2_perms = stage2_job["permissions"]
+    if stage2_perms != { "contents" => "write", "pull-requests" => "write" }
+      errors << "#{wf_name} (job #{stage2_id}): permissions must be strictly {contents: write, pull-requests: write} (got #{stage2_perms.inspect})"
+    end
+
+    has_download = false
+    has_revalidation = false
+    has_promote_script = false
+    stage2_job["steps"].each_with_index do |step, idx|
+      next unless step.is_a?(Hash)
+
+      step_label = step["name"] || "step ##{idx + 1}"
+      uses = step["uses"].to_s.strip
+      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+      run_script = step["run"].to_s
+
+      if uses.start_with?("actions/download-artifact@") && with_cfg["name"].to_s.include?(spec[:artifact_prefix])
+        has_download = true
+      end
+      has_revalidation = true if run_script.include?(spec[:revalidation_token])
+      has_promote_script = true if run_script.include?("promote_device_baselines.py")
+
+      unless gradlew_invocations.call(run_script).empty?
+        errors << "#{wf_name} (job #{stage2_id}, #{step_label.inspect}): Stage 2 promotion job must not invoke ./gradlew"
+      end
+      if run_script.match?(/\bgh\s+pr\s+merge\b/)
+        errors << "#{wf_name} (job #{stage2_id}, #{step_label.inspect}): Stage 2 promotion job must never auto-merge pull requests"
+      end
+      if run_script.match?(/\bgit\s+push\b[^\n]*\brefs\/heads\/main\b/)
+        errors << "#{wf_name} (job #{stage2_id}, #{step_label.inspect}): Stage 2 promotion job must never push directly to refs/heads/main"
+      end
+    end
+
+    unless has_download
+      errors << "#{wf_name} (job #{stage2_id}): missing actions/download-artifact step for #{spec[:artifact_prefix]}"
+    end
+    unless has_revalidation
+      errors << "#{wf_name} (job #{stage2_id}): must re-validate downloaded candidate artifact with #{spec[:revalidation_token]}"
+    end
+    unless has_promote_script
+      errors << "#{wf_name} (job #{stage2_id}): must invoke tools/ci/promote_device_baselines.py"
+    end
   end
 end
 
@@ -6256,11 +6621,19 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
                 )
             else:
                 compose_stripped = strip_gradle_comments(compose_plugin_file.read_text(encoding="utf-8"))
-                if "\"linkpoint.android-library-robolectric\"" not in compose_stripped:
+                if "\"linkpoint.android-library\"" not in compose_stripped:
                     errors.append(
-                        f"check_repo_guardrails error: {compose_convention_plugin_rel}: missing required linkpoint.android-library-robolectric plugin."
+                        f"check_repo_guardrails error: {compose_convention_plugin_rel}: missing required linkpoint.android-library plugin."
                     )
-        if (uses_robolectric_library_convention or uses_compose_library_convention) and not robolectric_convention_plugin_checked:
+                if "\"linkpoint.android-library-robolectric\"" in compose_stripped:
+                    errors.append(
+                        f"check_repo_guardrails error: {compose_convention_plugin_rel}: Compose library convention plugin must not apply linkpoint.android-library-robolectric unconditionally."
+                    )
+                if "\"linkpoint.robolectric-test-limiter\"" in compose_stripped:
+                    errors.append(
+                        f"check_repo_guardrails error: {compose_convention_plugin_rel}: Compose library convention plugin must not apply linkpoint.robolectric-test-limiter unconditionally."
+                    )
+        if uses_robolectric_library_convention and not robolectric_convention_plugin_checked:
             robolectric_convention_plugin_checked = True
             robo_plugin_file = repo_root / robolectric_convention_plugin_rel
             if not robo_plugin_file.is_file():
@@ -6323,14 +6696,14 @@ for build_file in sorted(repo_root.glob("*/build.gradle.kts")):
     has_base_convention = bool(android_library_base_convention_re.search(stripped_module))
     has_robolectric_convention = bool(android_library_robolectric_convention_re.search(stripped_module))
     has_compose_convention = bool(android_compose_library_convention_re.search(stripped_module))
-    if has_base_convention and not has_robolectric_convention and not has_compose_convention:
+    if (has_base_convention or has_compose_convention) and not has_robolectric_convention:
         if has_direct_limiter:
             errors.append(
                 f"check_repo_guardrails error: {rel_build}: pure-JVM Android library should not apply id(\"linkpoint.robolectric-test-limiter\") directly; opt into id(\"linkpoint.android-library-robolectric\") if Robolectric is required."
             )
         verified_pure_jvm_modules.append(f":{module_dir.name}")
         continue
-    if has_robolectric_convention or has_compose_convention:
+    if has_robolectric_convention:
         robo_plugin_file = repo_root / robolectric_convention_plugin_rel
         if not robo_plugin_file.is_file():
             errors.append(

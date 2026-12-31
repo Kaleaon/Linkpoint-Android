@@ -793,38 +793,67 @@ fun ScriptDebugConsoleSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 items(macros, key = { it.id }) { macro ->
-                    Box(
-                        contentAlignment = Alignment.Center,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .defaultMinSize(minHeight = 48.dp)
                             .clip(look.buttonShape)
                             .background(cs.surfaceContainerHigh)
                             .themedBorder(
                                 color = cs.outlineVariant,
                                 shape = look.buttonShape,
-                            )
-                            .audioCombinedClickable(
-                                onClickLabel = macroSendActionLabel,
-                                onLongClickLabel = macroDeleteActionLabel,
-                                enabled = canSendCommands,
-                                onClick = {
-                                    val _ = onSendCommand(macro.channel, macro.payload, macro.chatType)
-                                },
-                                onLongClick = {
-                                    onRemoveMacro(macro.id)
-                                    macroDeletedFeedback = true
-                                },
-                            )
-                            .padding(horizontal = density.controlHorizontalPadding, vertical = density.microSpacing)
-                            .testTag("script_debug_macro_${macro.id}"),
+                            ),
                     ) {
-                        Text(
-                            text = macro.displayLabel,
-                            style = codeStyle,
-                            color = cs.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .audioCombinedClickable(
+                                    role = Role.Button,
+                                    onClickLabel = macroSendActionLabel,
+                                    onLongClickLabel = macroDeleteActionLabel,
+                                    enabled = canSendCommands,
+                                    onClick = {
+                                        val _ = onSendCommand(macro.channel, macro.payload, macro.chatType)
+                                    },
+                                    onLongClick = {
+                                        onRemoveMacro(macro.id)
+                                        macroDeletedFeedback = true
+                                    },
+                                )
+                                .padding(
+                                    start = density.controlHorizontalPadding,
+                                    end = density.microSpacing,
+                                    top = density.microSpacing,
+                                    bottom = density.microSpacing,
+                                )
+                                .testTag("script_debug_macro_${macro.id}"),
+                        ) {
+                            Text(
+                                text = macro.displayLabel,
+                                style = codeStyle,
+                                color = cs.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        ThemedIconButton(
+                            onClick = {
+                                onRemoveMacro(macro.id)
+                                macroDeletedFeedback = true
+                            },
+                            enabled = canSendCommands,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("script_debug_macro_remove_${macro.id}"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Close,
+                                contentDescription = macroDeleteActionLabel,
+                                tint = if (canSendCommands) cs.onSurfaceVariant else cs.onSurface.copy(alpha = 0.38f),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
                     }
                 }
                 item(key = "script_debug_macro_save") {

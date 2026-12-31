@@ -14,6 +14,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,6 +23,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.SimObject
@@ -426,6 +428,7 @@ private fun BuildStudioActiveTabContent(
     val session = host.session
     val selectedObject = state.selectedObject
     val foliageSelection = remember { FoliageRezzerSelectionState() }
+    val rezPlatformSizeMeters by host.rezPlatformSizeMeters.collectAsStateWithLifecycle()
     when (state.activeTab) {
         BuildStudioTab.CREATE -> {
             BuildStudioCreateTabHost(
@@ -449,6 +452,7 @@ private fun BuildStudioActiveTabContent(
                 onUpdateDefaultCreationPermissions = host::updateDefaultCreationPermissions,
                 foliageSelection = foliageSelection,
                 selectionModes = selectionModes,
+                rezPlatformSizeMeters = rezPlatformSizeMeters,
                 onStatus = state::setStatus,
             )
         }

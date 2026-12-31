@@ -104,16 +104,22 @@ fun GraphicsSettingsPanel(
             excludeAntiAliasing = backendCap.isGlesActive,
         )
     }
-    val sliderLevel = remember(snapshot, backendCap.isGlesActive) {
-        WorldRenderOptimization.nearestPresetLevel(snapshot, excludeAntiAliasing = backendCap.isGlesActive)
-    }
     val presetApplyScope = if (state.preserveAvatarSettings) {
         GraphicsPresetApplyScope.WORLD_ONLY
     } else {
         GraphicsPresetApplyScope.ALL
     }
-    val activeSavedPreset = remember(snapshot, savedPresets) {
-        savedPresets.firstOrNull { it.snapshot.approxEquals(snapshot) }
+    val sliderLevel = remember(snapshot, presetApplyScope, backendCap.isGlesActive) {
+        WorldRenderOptimization.nearestPresetLevel(
+            snapshot,
+            scope = presetApplyScope,
+            excludeAntiAliasing = backendCap.isGlesActive,
+        )
+    }
+    val activeSavedPreset = remember(snapshot, savedPresets, backendCap.isGlesActive) {
+        savedPresets.firstOrNull {
+            it.snapshot.approxEquals(snapshot, excludeAntiAliasing = backendCap.isGlesActive)
+        }
     }
     val statusLabel = when {
         activeSavedPreset != null -> viewerStringResource("settings_graphics_status_preset", "Preset: %1\$s", activeSavedPreset.name)

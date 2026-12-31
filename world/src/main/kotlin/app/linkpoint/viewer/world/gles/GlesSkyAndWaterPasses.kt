@@ -8,6 +8,7 @@ import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.WaterFog
 import app.linkpoint.core.env.WaterGlint
+import app.linkpoint.core.env.WaterPrimEffectsPolicy
 import app.linkpoint.core.env.WaterRippleTierConfig
 import app.linkpoint.core.env.WaterTransitionEvaluator
 import app.linkpoint.core.env.starAlpha
@@ -182,6 +183,7 @@ internal object GlesWaterUniformPolicy {
         prim: GlesWaterPrimRenderer.GlesPrimWater,
         cameraZ: Float,
         fogKS: Float,
+        effectsEnabled: Boolean = true,
     ): UnderwaterUniformState {
         val underwater = prim.underwater
         val fogDensity =
@@ -201,15 +203,27 @@ internal object GlesWaterUniformPolicy {
             } else {
                 0f
             }
+        val effectiveVolumetric = WaterPrimEffectsPolicy.resolveVolumetricLighting(
+            rawVolumetricLighting = prim.volumetricLighting,
+            effectsEnabled = effectsEnabled,
+        )
         return UnderwaterUniformState(
             isUnderwater = underwater,
             fogDensity = fogDensity,
             fogKS = fogKS,
-            volumetric = if (prim.volumetricLighting) 1f else 0f,
+            volumetric = if (effectiveVolumetric) 1f else 0f,
             snellStrength = 1f,
             meniscusFactor = meniscus,
         )
     }
+
+    fun resolvePrimCaustics(
+        prim: GlesWaterPrimRenderer.GlesPrimWater,
+        effectsEnabled: Boolean = true,
+    ): Float = WaterPrimEffectsPolicy.resolveCaustics(
+        rawCaustics = prim.caustics,
+        effectsEnabled = effectsEnabled,
+    )
 
     fun packDisplacers(
         cuts: List<WaterPrimRender.DisplacerCutGeometry>,
@@ -552,6 +566,7 @@ internal fun GlesEnvironmentPasses.drawWaterImpl(
     regionDisplacers: List<WaterPrimRender.DisplacerCutGeometry> = emptyList(),
     counters: GlesFrameCounters? = null,
     underwaterCameraZ: Float = cameraPos[2],
+    waterPrimEffectsEnabled: Boolean = true,
 ) {
     if (program == null) return
     GLES20.glEnable(GLES20.GL_BLEND)
@@ -908,6 +923,7 @@ internal fun GlesEnvironmentPasses.drawWaterImpl(
                 prim = prim,
                 cameraZ = underwaterCameraZ,
                 fogKS = lighting.fogKS,
+                effectsEnabled = waterPrimEffectsEnabled,
             )
             GLES20.glUniformMatrix4fv(uModelLoc, 1, false, waterModelMatrix, 0)
             GLES20.glUniform1f(uWaterHeightLoc, prim.waterLevel)
@@ -926,7 +942,7 @@ internal fun GlesEnvironmentPasses.drawWaterImpl(
                         if (useRefractColor) 1f else 0f,
                         if (useRefractDepth) 1f else 0f,
                         0f,
-                        prim.caustics.coerceIn(0f, 10f),
+                        GlesWaterUniformPolicy.resolvePrimCaustics(prim, waterPrimEffectsEnabled),
                     )
                 }
                 if (uRefractionParamsLoc >= 0) {
