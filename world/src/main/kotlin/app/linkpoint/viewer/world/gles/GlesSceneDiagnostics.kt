@@ -669,6 +669,7 @@ internal fun runGlesMemoryTrim(
     releaseShadowTargets: () -> Unit,
     trimSkyIbl: (Boolean) -> Unit = {},
     trimSplitSpecular: (Boolean) -> Unit = {},
+    trimSplitTransmissionThickness: (Boolean) -> Unit = {},
     refreshGpuMemoryStats: () -> Unit = {},
 ) {
     val aggressive = tier.isAggressive
@@ -678,6 +679,7 @@ internal fun runGlesMemoryTrim(
     trimTextures(tier, protectActiveFrame)
     clearSplitSpecularCache()
     trimSplitSpecular(aggressive)
+    trimSplitTransmissionThickness(aggressive)
     trimAndSweepGeometry(aggressive)
     releaseParticleBuffers()
     releaseWeatherBuffers()
@@ -696,14 +698,16 @@ internal fun runGlesMemoryTrim(
  * Pure-Kotlin coordinator for [GlesWorldRenderer.evictInactiveCachesOnRegionChange].
  *
  * Sweeps inactive GPU geometry caches, clears sculpt face caches, evicts inactive GPU textures,
- * clears split-specular GPU caches, and releases particle, weather, and geometry scratch buffers
- * so native and video memory from the previous region are not retained across teleports.
+ * clears split-specular and split-transmission/thickness GPU caches, and releases particle,
+ * weather, and geometry scratch buffers so native and video memory from the previous region are
+ * not retained across teleports.
  */
 internal fun runGlesRegionChangeCacheEviction(
     trimAndSweepGeometry: () -> Unit,
     clearSculptFaceCache: () -> Unit,
     evictInactiveTextures: () -> Unit,
     clearSplitSpecularCache: () -> Unit = {},
+    clearSplitTransmissionThicknessCache: () -> Unit = {},
     releaseParticleBuffers: () -> Unit,
     releaseWeatherBuffers: () -> Unit,
     releaseGeometryScratchBuffers: () -> Unit,
@@ -712,6 +716,7 @@ internal fun runGlesRegionChangeCacheEviction(
     clearSculptFaceCache()
     evictInactiveTextures()
     clearSplitSpecularCache()
+    clearSplitTransmissionThicknessCache()
     releaseParticleBuffers()
     releaseWeatherBuffers()
     releaseGeometryScratchBuffers()

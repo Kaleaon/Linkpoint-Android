@@ -786,16 +786,16 @@ fun ViewportGizmoOverlay(
                         )
                     }
                     val frameLabel = stringResource(
-                        if (state.coordFrame == GizmoCoordFrame.WORLD) {
-                            ViewerResourceBridge.stringResByName("world_build_studio_grid_frame_world", "World")
-                        } else {
-                            ViewerResourceBridge.stringResByName("world_build_studio_grid_frame_local", "Local")
+                        when (state.coordFrame) {
+                            GizmoCoordFrame.WORLD -> ViewerResourceBridge.stringResByName("world_build_studio_grid_frame_world", "World")
+                            GizmoCoordFrame.LOCAL -> ViewerResourceBridge.stringResByName("world_build_studio_grid_frame_local", "Local")
+                            GizmoCoordFrame.REFERENCE -> ViewerResourceBridge.stringResByName("world_build_studio_grid_frame_reference", "Reference")
                         },
                     )
                     ThemedHudChip(
                         label = frameLabel,
                         icon = LinkpointIcons.World.PublicGlobe,
-                        active = state.coordFrame == GizmoCoordFrame.LOCAL,
+                        active = state.coordFrame != GizmoCoordFrame.WORLD,
                         role = Role.Button,
                         contentDescription = viewerStringResource("world_build_studio_grid_frame_cd", "Coordinate frame"),
                         stateDescription = frameLabel,

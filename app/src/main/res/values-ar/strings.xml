@@ -1101,6 +1101,10 @@
         <item quantity="other">مؤجّل %1$d دقيقة</item>
     </plurals>
     <string name="group_mute_status_until_relog">حتى إعادة الدخول</string>
+    <string name="group_notice_attachment_blocked_current_outfit_item">لا يمكن إرفاق العناصر الموجودة في الزي الحالي بإشعارات المجموعة.</string>
+    <string name="group_notice_attachment_blocked_library_item">لا يمكن إرفاق عناصر المكتبة بإشعارات المجموعة. انسخ العنصر إلى مخزونك أولاً.</string>
+    <string name="group_notice_attachment_blocked_link_item">لا يمكن إرفاق روابط المخزون بإشعارات المجموعة.</string>
+    <string name="group_notice_attachment_blocked_trash_item">انقل هذا العنصر خارج سلة المهملات قبل إرفاقه بإشعار المجموعة.</string>
     <string name="group_notice_attachment_picker_close_cd">إغلاق منتقي المرفقات</string>
     <string name="group_notice_attachment_picker_title">إرفاق عنصر من المخزون</string>
     <string name="group_notice_load_failed">تعذر تحميل نص الإشعار.</string>
@@ -1254,6 +1258,10 @@
     <string name="group_roles_panel_subtitle">إدارة ألقاب الأدوار والأوصاف وصلاحيات الأعضاء</string>
     <string name="group_roles_panel_title">أدوار المجموعة</string>
     <string name="group_roles_this_group">هذه المجموعة</string>
+    <string name="group_scheduled_notice_error_attachment_unavailable">عنصر المخزون المرفق لم يعد متاحًا.</string>
+    <string name="group_scheduled_notice_error_invalid_attachment">معرّف المرفق غير صالح.</string>
+    <string name="group_scheduled_notice_error_invalid_group">معرّف المجموعة غير صالح.</string>
+    <string name="group_scheduled_notice_error_send_failed">تعذّر إرسال إشعار المجموعة.</string>
     <string name="group_search_clear_cd">مسح بحث المجموعات</string>
     <string name="group_search_empty_title">لا توجد مجموعات تطابق «%1$s».</string>
     <string name="group_search_members_generic">فتش الأعضاء…</string>
@@ -2515,6 +2523,11 @@
     <string name="notecard_asset_type_settings">إعدادات</string>
     <string name="notecard_asset_type_sound">صوت</string>
     <string name="notecard_asset_type_texture">نسيج</string>
+    <string name="notecard_attach_blocked_library_item">لا يمكن تضمين عناصر المكتبة في البطاقات.</string>
+    <string name="notecard_attach_blocked_link_item">لا يمكن تضمين روابط المخزون في البطاقات.</string>
+    <string name="notecard_attach_blocked_no_copy">لا يمكن تضمين العناصر غير القابلة للنسخ في البطاقات.</string>
+    <string name="notecard_attach_blocked_no_transfer">لا يمكن تضمين العناصر غير القابلة للنقل في البطاقات.</string>
+    <string name="notecard_attach_blocked_trash_item">لا يمكن تضمين العناصر الموجودة في سلة المهملات في البطاقات.</string>
     <string name="notecard_attach_picker_attach">إرفاق</string>
     <string name="notecard_attach_picker_back_cd">الانتقال إلى المجلد الأعلى</string>
     <string name="notecard_attach_picker_empty">لا توجد عناصر في هذا المجلد.</string>

@@ -25,6 +25,7 @@ class SharedFramePacingCoordinator(
     val vsyncController: AdaptiveVSyncController = AdaptiveVSyncController(),
     val frameGovernor: AdaptiveFrameGovernor = AdaptiveFrameGovernor(deviceTier = deviceTier),
     val presentationPacing: PresentationPacingPolicy = PresentationPacingPolicy(),
+    private val availableProcessors: Int = Runtime.getRuntime().availableProcessors(),
 ) {
     /**
      * Dirty flags and resolved state returned by [syncDisplayTelemetry].
@@ -41,6 +42,9 @@ class SharedFramePacingCoordinator(
         val preferPowerEfficiencyChanged: Boolean = false,
         val decision: VSyncDecision,
         val budget: AdaptiveFrameGovernor.BudgetSnapshot,
+        val workerConcurrencyDirty: Boolean = false,
+        val maxBackgroundWorkers: Int = MIN_BACKGROUND_WORKERS,
+        val workerConcurrencyConstrained: Boolean = false,
     )
 
     /**
@@ -53,6 +57,9 @@ class SharedFramePacingCoordinator(
         val postProcessingDirty: Boolean = false,
         val budgetTierChanged: Boolean = false,
         val budget: AdaptiveFrameGovernor.BudgetSnapshot,
+        val workerConcurrencyDirty: Boolean = false,
+        val maxBackgroundWorkers: Int = MIN_BACKGROUND_WORKERS,
+        val workerConcurrencyConstrained: Boolean = false,
     )
 
     /**
@@ -108,6 +115,19 @@ class SharedFramePacingCoordinator(
     @Volatile var preferPowerEfficiency: Boolean = false
         private set
 
+    /**
+     * Active background worker concurrency cap shared by geometry, texture, and split-pack pools.
+     */
+    @Volatile var currentMaxBackgroundWorkers: Int = resolveMaxBackgroundWorkers(
+        deviceTier = deviceTier,
+        thermalTier = ThermalHeadroomTier.NORMAL,
+        effectiveBatterySaver = false,
+        availableProcessors = availableProcessors,
+    )
+        private set
+
+    private var appliedWorkerConcurrencyConstrained: Boolean = false
+
     private var appliedBatterySaverEnabled: Boolean = false
 
     @Volatile var lastRenderedFrameNanos: Long = 0L
@@ -154,13 +174,33 @@ class SharedFramePacingCoordinator(
      */
     fun updateDeviceTier(tier: DeviceTier): DeviceTierUpdateResult {
         if (tier == currentDeviceTier) {
-            return DeviceTierUpdateResult(budget = currentBudget)
+            return DeviceTierUpdateResult(
+                budget = currentBudget,
+                workerConcurrencyDirty = false,
+                maxBackgroundWorkers = currentMaxBackgroundWorkers,
+                workerConcurrencyConstrained = appliedWorkerConcurrencyConstrained,
+            )
         }
         currentDeviceTier = tier
         val previousTier = currentBudget.tier
         val nextBudget = frameGovernor.updateDeviceTier(tier)
         currentBudget = nextBudget
         val budgetTierChanged = nextBudget.tier != previousTier
+        val nextWorkerConstrained = isWorkerConcurrencyConstrained(
+            thermalTier = appliedThermalTier,
+            effectiveBatterySaver = effectiveBatterySaver,
+        )
+        val nextMaxBackgroundWorkers = resolveMaxBackgroundWorkers(
+            deviceTier = tier,
+            thermalTier = appliedThermalTier,
+            effectiveBatterySaver = effectiveBatterySaver,
+            availableProcessors = availableProcessors,
+        )
+        val workerConcurrencyDirty =
+            nextMaxBackgroundWorkers != currentMaxBackgroundWorkers ||
+                nextWorkerConstrained != appliedWorkerConcurrencyConstrained
+        currentMaxBackgroundWorkers = nextMaxBackgroundWorkers
+        appliedWorkerConcurrencyConstrained = nextWorkerConstrained
         return DeviceTierUpdateResult(
             tierChanged = true,
             renderScaleDirty = true,
@@ -168,6 +208,9 @@ class SharedFramePacingCoordinator(
             postProcessingDirty = true,
             budgetTierChanged = budgetTierChanged,
             budget = nextBudget,
+            workerConcurrencyDirty = workerConcurrencyDirty,
+            maxBackgroundWorkers = nextMaxBackgroundWorkers,
+            workerConcurrencyConstrained = nextWorkerConstrained,
         )
     }
 
@@ -234,6 +277,9 @@ class SharedFramePacingCoordinator(
                 preferPowerEfficiency = preferPowerEfficiency,
                 decision = currentVSyncDecision,
                 budget = currentBudget,
+                workerConcurrencyDirty = false,
+                maxBackgroundWorkers = currentMaxBackgroundWorkers,
+                workerConcurrencyConstrained = appliedWorkerConcurrencyConstrained,
             )
         }
 
@@ -306,6 +352,24 @@ class SharedFramePacingCoordinator(
             budgetTierChanged = nextBudget.tier != previousTier
         }
 
+        val nextWorkerConstrained = isWorkerConcurrencyConstrained(
+            thermalTier = appliedThermalTier,
+            effectiveBatterySaver = effectiveBatterySaver,
+        )
+        val nextMaxBackgroundWorkers = resolveMaxBackgroundWorkers(
+            deviceTier = currentDeviceTier,
+            thermalTier = appliedThermalTier,
+            effectiveBatterySaver = effectiveBatterySaver,
+            availableProcessors = availableProcessors,
+        )
+        val workerConcurrencyDirty =
+            previousTelemetry == null ||
+                forceSync ||
+                nextMaxBackgroundWorkers != currentMaxBackgroundWorkers ||
+                nextWorkerConstrained != appliedWorkerConcurrencyConstrained
+        currentMaxBackgroundWorkers = nextMaxBackgroundWorkers
+        appliedWorkerConcurrencyConstrained = nextWorkerConstrained
+
         return TelemetrySyncResult(
             telemetryChanged = telemetryChanged,
             displayInfoDirty = telemetryChanged,
@@ -318,6 +382,9 @@ class SharedFramePacingCoordinator(
             preferPowerEfficiencyChanged = preferPowerEfficiencyChanged,
             decision = currentVSyncDecision,
             budget = currentBudget,
+            workerConcurrencyDirty = workerConcurrencyDirty,
+            maxBackgroundWorkers = nextMaxBackgroundWorkers,
+            workerConcurrencyConstrained = nextWorkerConstrained,
         )
     }
 
@@ -670,8 +737,72 @@ class SharedFramePacingCoordinator(
         private const val MAX_SOFTWARE_GL_TRANSIENT_SKIP_GRACE = 2
         private const val SOFTWARE_GL_PRESENTATIONS_TO_REARM_SKIP_GRACE = 4
 
+        /** Minimum active background workers allowed for any asset worker pool. */
+        const val MIN_BACKGROUND_WORKERS: Int = 1
+
+        /** Maximum active background workers allowed for any asset worker pool. */
+        const val MAX_BACKGROUND_WORKERS: Int = 4
+
         /** Sentinel indicating hardware GPU execution time was not measured for this frame. */
         const val UNMEASURED_GPU_EXECUTION_NANOS: Long = AdaptiveFrameGovernor.UNMEASURED_GPU_EXECUTION_NANOS
+
+        /**
+         * Returns `true` when thermal pressure or effective Battery Saver constrains background
+         * worker concurrency below the unconstrained [DeviceTier] ceiling.
+         */
+        fun isWorkerConcurrencyConstrained(
+            thermalTier: ThermalHeadroomTier,
+            effectiveBatterySaver: Boolean,
+        ): Boolean = effectiveBatterySaver || thermalTier != ThermalHeadroomTier.NORMAL
+
+        /**
+         * Compute the baseline unconstrained background worker count for [deviceTier] and
+         * [availableProcessors].
+         *
+         * - [DeviceTier.CONSTRAINED]: 1 worker
+         * - [DeviceTier.STANDARD]: `minOf(2, maxOf(1, processors / 2))`
+         * - [DeviceTier.HIGH_END]: `(processors / 2).coerceIn(2, 4)`
+         */
+        fun workerCountForDeviceTier(
+            deviceTier: DeviceTier,
+            availableProcessors: Int = Runtime.getRuntime().availableProcessors(),
+        ): Int {
+            val processors = availableProcessors.coerceAtLeast(1)
+            return when (deviceTier) {
+                DeviceTier.CONSTRAINED -> MIN_BACKGROUND_WORKERS
+                DeviceTier.STANDARD -> minOf(2, maxOf(MIN_BACKGROUND_WORKERS, processors / 2))
+                DeviceTier.HIGH_END -> (processors / 2).coerceIn(2, MAX_BACKGROUND_WORKERS)
+            }
+        }
+
+        /**
+         * Compute the shared target background worker concurrency limit from [deviceTier],
+         * [thermalTier], [effectiveBatterySaver], and [availableProcessors].
+         *
+         * - [ThermalHeadroomTier.THROTTLED] or [effectiveBatterySaver]: clamped to `1`
+         * - [ThermalHeadroomTier.PRE_THROTTLE] (Battery Saver off): half the baseline tier count,
+         *   rounded down, minimum `1`
+         * - [ThermalHeadroomTier.NORMAL] (Battery Saver off): baseline tier count
+         */
+        fun resolveMaxBackgroundWorkers(
+            deviceTier: DeviceTier,
+            thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
+            effectiveBatterySaver: Boolean = false,
+            availableProcessors: Int = Runtime.getRuntime().availableProcessors(),
+        ): Int {
+            if (effectiveBatterySaver || thermalTier == ThermalHeadroomTier.THROTTLED) {
+                return MIN_BACKGROUND_WORKERS
+            }
+            val baseWorkers = workerCountForDeviceTier(
+                deviceTier = deviceTier,
+                availableProcessors = availableProcessors,
+            )
+            return when (thermalTier) {
+                ThermalHeadroomTier.NORMAL -> baseWorkers
+                ThermalHeadroomTier.PRE_THROTTLE -> (baseWorkers / 2).coerceAtLeast(MIN_BACKGROUND_WORKERS)
+                ThermalHeadroomTier.THROTTLED -> MIN_BACKGROUND_WORKERS
+            }
+        }
 
         /**
          * Deterministically resolves whether Battery Saver gating is effectively active across
@@ -706,6 +837,25 @@ class SharedFramePacingCoordinator(
             powerState.inPictureInPicture ||
             pictureInPictureMode ||
             powerState.thermalPressure != ThermalPressure.NONE
+
+        /**
+         * Propagates a dirty worker concurrency update from [TelemetrySyncResult] or
+         * [DeviceTierUpdateResult] to [sharedPool] and (on Filament) [geometryWorker].
+         */
+        fun applyWorkerConcurrencyUpdate(
+            dirty: Boolean,
+            maxBackgroundWorkers: Int,
+            powerConstrained: Boolean,
+            sharedPool: SharedRenderResourcePool,
+            geometryWorker: BackgroundGeometryWorker? = null,
+        ) {
+            if (!dirty) return
+            sharedPool.updateWorkerConcurrency(
+                maxWorkers = maxBackgroundWorkers,
+                powerConstrained = powerConstrained,
+            )
+            geometryWorker?.updateWorkerCount(maxBackgroundWorkers)
+        }
     }
 }
 

@@ -194,6 +194,11 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.EXTERNAL_ROUTINE_INTENT_ERROR_INVALID_TOKEN -> R.string.external_routine_intent_error_invalid_token
         ViewerHostStringKey.FRIEND_PRESENCE_OFFLINE -> R.string.friend_presence_offline
         ViewerHostStringKey.FRIEND_PRESENCE_ONLINE -> R.string.friend_presence_online
+        ViewerHostStringKey.GROUP_NOTICE_ATTACHMENT_BLOCKED_COPY_TRANSFER_REQUIRED -> R.string.inventory_share_group_notice_copy_transfer_required
+        ViewerHostStringKey.GROUP_NOTICE_ATTACHMENT_BLOCKED_CURRENT_OUTFIT_ITEM -> R.string.group_notice_attachment_blocked_current_outfit_item
+        ViewerHostStringKey.GROUP_NOTICE_ATTACHMENT_BLOCKED_LIBRARY_ITEM -> R.string.group_notice_attachment_blocked_library_item
+        ViewerHostStringKey.GROUP_NOTICE_ATTACHMENT_BLOCKED_LINK_ITEM -> R.string.group_notice_attachment_blocked_link_item
+        ViewerHostStringKey.GROUP_NOTICE_ATTACHMENT_BLOCKED_TRASH_ITEM -> R.string.group_notice_attachment_blocked_trash_item
         ViewerHostStringKey.INVENTORY_ASSET_TYPE_FOLDER_LINK -> R.string.inventory_asset_type_folder_link
         ViewerHostStringKey.INVENTORY_ASSET_TYPE_ITEM_WITH_CODE -> R.string.inventory_asset_type_item_with_code
         ViewerHostStringKey.INVENTORY_ASSET_TYPE_LINK -> R.string.inventory_asset_type_link

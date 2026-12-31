@@ -395,6 +395,20 @@ class InventoryRlvaGuard(
     }
 
     /**
+     * Evaluate whether dropping [itemId] into an in-world object's task inventory is allowed under
+     * `#RLV` folder locks.
+     *
+     * Dropping a copyable item leaves the original intact in `#RLV` and is allowed when `@edit`
+     * and `@rez` permit; dropping a no-copy item removes it from inventory and is blocked if its
+     * `#RLV` folder is locked.
+     */
+    fun canDropItemToTask(
+        inv: InventoryState,
+        itemId: UUID,
+        item: InventoryItem? = inv.findItem(itemId),
+    ): Decision = canAddToObjectItem(inv = inv, itemId = itemId, item = item)
+
+    /**
      * Evaluate whether sharing [folderId] is allowed under `#RLV` folder locks.
      *
      * Folders containing only copyable items remain shareable when `@share` permits; folders

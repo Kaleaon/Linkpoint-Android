@@ -4814,6 +4814,15 @@
     <string name="world_parcel_flag_restrict_pushobject">Schieben einschränken</string>
     <string name="world_parcel_flag_use_access_list">Zugriff auf Erlaubnisliste beschränken</string>
     <string name="world_parcel_flag_use_ban_list">Bannliste durchsetzen</string>
+    <string name="world_parcel_highlight_banner_clear">Löschen</string>
+    <string name="world_parcel_highlight_banner_clear_cd">3D-Parzellenobjekt-Hervorhebung löschen</string>
+    <string name="world_parcel_highlight_banner_default">%1$d Parzellenobjekte hervorgehoben</string>
+    <string name="world_parcel_highlight_banner_label_objects">Hervorgehoben: %1$s · %2$d Objekte</string>
+    <string name="world_parcel_highlight_banner_label_only">Hervorgehoben: %1$s</string>
+    <plurals name="world_parcel_highlight_banner_label_prims">
+        <item quantity="one">Hervorgehoben: %1$s · %2$d Prim</item>
+        <item quantity="other">Hervorgehoben: %1$s · %2$d Prims</item>
+    </plurals>
     <string name="world_parcel_section_allowed_banned">Erlaubte &amp; gebannte Bewohner</string>
     <string name="world_parcel_section_rights_flags">Parzellenrechte &amp; Optionen</string>
     <string name="world_parcel_section_terraform_brush">Terraform-Pinsel (um Avatar)</string>
