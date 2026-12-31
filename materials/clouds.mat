@@ -112,7 +112,7 @@ fragment {
         // viewer has no scroll uniform (design §6, CLOUD_SCROLL resolved), and
         // the `uv1 += d1.xy` below is the only consumer. A separate uniform
         // would leak the scroll into uv3/uv4, where the viewer applies only d2.xy.
-        highp vec2 uv2 = uv1 + vec2(materialParams.uLightNorm.x, materialParams.uLightNorm.y) * 0.0125;
+        highp vec2 uv2 = uv1 + vec2(-materialParams.uLightNorm.x, materialParams.uLightNorm.y) * 0.0125;
         highp vec2 uv3 = uv1 * 16.0;
         highp vec2 uv4 = uv2 * 16.0;
 
@@ -237,7 +237,7 @@ fragment {
         // and Schneider powder edge-contrast term on unconstrained High..Ultra presets.
         vec3 volColor = vec3(0.0);
         if (alpha1 > 0.001) {
-            highp vec2 sunStep = vec2(materialParams.uLightNorm.x, materialParams.uLightNorm.y);
+            highp vec2 sunStep = vec2(-materialParams.uLightNorm.x, materialParams.uLightNorm.y);
             float dScale = 2.5 * materialParams.uCloudPosDensity1.z;
             float tap1 = clamp(max(cloudNoise(uv1 + sunStep * 0.0125).x - 0.5 + cloudDensity, 0.0) * dScale, 0.0, 1.0);
             float tap2 = clamp(max(cloudNoise(uv1 + sunStep * 0.0300).x - 0.5 + cloudDensity, 0.0) * dScale, 0.0, 1.0);
