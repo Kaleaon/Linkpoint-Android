@@ -31,7 +31,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -549,6 +551,114 @@ fun CyberpunkTelemetryHeaderRule(
     }
 }
 
+/**
+ * Static, RTL-safe Stargate Command tactical chevron footer divider for modal dialogs.
+ * Draws symmetric horizontal tactical arms with angled terminal caps and a centered
+ * trapezoidal chevron notch accent using [stargateTacticalColors] so all elements meet
+ * WCAG 2.2 AA non-text contrast (`>= 3.0:1` standard, `>= 4.5:1` high contrast).
+ */
+@Composable
+fun StargateTacticalFooterRule(
+    modifier: Modifier = Modifier,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    highContrast: Boolean = LocalHighContrastEnabled.current || LocalLinkpointLook.current.highContrast,
+) {
+    val cs = MaterialTheme.colorScheme
+    val tactical = stargateTacticalColors(
+        colorScheme = cs,
+        accentColor = accentColor,
+        surfaceBackground = surfaceBackground,
+        highContrast = highContrast,
+    )
+    val chevronPath = remember { Path() }
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(8.dp)
+            .clipToBounds(),
+    ) {
+        val w = size.width
+        val h = size.height
+        if (w <= 2f || h <= 2f) return@Canvas
+
+        val strokeWidth = 1.5.dp.toPx().coerceAtLeast(1f)
+        val half = strokeWidth * 0.5f
+        val centerY = h * 0.5f
+        val capRun = 4.dp.toPx().coerceAtMost(w * 0.08f)
+        val armStart = half + capRun
+        val armEnd = (w - half - capRun).coerceAtLeast(armStart)
+
+        // Symmetric angled terminal caps at left and right ends
+        drawLine(
+            color = tactical.divider,
+            start = Offset(half, h - half),
+            end = Offset(armStart, centerY),
+            strokeWidth = strokeWidth,
+            cap = StrokeCap.Square,
+        )
+        drawLine(
+            color = tactical.divider,
+            start = Offset(armEnd, centerY),
+            end = Offset(w - half, h - half),
+            strokeWidth = strokeWidth,
+            cap = StrokeCap.Square,
+        )
+
+        if (w >= 64.dp.toPx()) {
+            val chevronTopW = 12.dp.toPx()
+            val chevronTipInset = 3.dp.toPx()
+            val chevronH = (h * 0.65f).coerceAtLeast(3.dp.toPx())
+            val chevronTop = (h - chevronH) * 0.5f
+            val chevronBottom = chevronTop + chevronH
+            val centerX = w * 0.5f
+            val chevronLeft = centerX - chevronTopW * 0.5f
+            val chevronRight = centerX + chevronTopW * 0.5f
+            val armGap = 6.dp.toPx()
+
+            val leftArmEnd = (chevronLeft - armGap).coerceAtLeast(armStart)
+            val rightArmStart = (chevronRight + armGap).coerceAtMost(armEnd)
+
+            // Left and right horizontal tactical arms
+            if (leftArmEnd > armStart) {
+                drawLine(
+                    color = tactical.divider,
+                    start = Offset(armStart, centerY),
+                    end = Offset(leftArmEnd, centerY),
+                    strokeWidth = strokeWidth,
+                    cap = StrokeCap.Square,
+                )
+            }
+            if (armEnd > rightArmStart) {
+                drawLine(
+                    color = tactical.divider,
+                    start = Offset(rightArmStart, centerY),
+                    end = Offset(armEnd, centerY),
+                    strokeWidth = strokeWidth,
+                    cap = StrokeCap.Square,
+                )
+            }
+
+            // Centered chevron notch accent
+            chevronPath.rewind()
+            chevronPath.moveTo(chevronLeft, chevronTop)
+            chevronPath.lineTo(chevronRight, chevronTop)
+            chevronPath.lineTo(chevronRight - chevronTipInset, chevronBottom)
+            chevronPath.lineTo(chevronLeft + chevronTipInset, chevronBottom)
+            chevronPath.close()
+            drawPath(path = chevronPath, color = tactical.chevronActive)
+        } else {
+            drawLine(
+                color = tactical.divider,
+                start = Offset(armStart, centerY),
+                end = Offset(armEnd, centerY),
+                strokeWidth = strokeWidth,
+                cap = StrokeCap.Square,
+            )
+        }
+    }
+}
+
 data class ResolvedStargateCornerChamfers(
     val topLeftPx: Float,
     val topRightPx: Float,
@@ -1048,6 +1158,145 @@ fun StargateChevronTelemetryAccent(
             chevronPath.lineTo(left, size.height)
             chevronPath.close()
             drawPath(path = chevronPath, color = color)
+        }
+    }
+}
+
+/**
+ * Deterministic pixel geometry for [StargateChevronBadge] so LTR and RTL orientations
+ * mirror cleanly without clipping or per-frame allocations.
+ */
+@Immutable
+data class StargateChevronBadgeGeometry(
+    val chevronLeft: Float,
+    val chevronRight: Float,
+    val tipInset: Float,
+    val pipLeft: Float?,
+    val pipRight: Float?,
+)
+
+/**
+ * Computes LTR/RTL horizontal coordinates for [StargateChevronBadge]'s angled trapezoid chevron
+ * and optional trailing tactical lock pip.
+ */
+fun resolveStargateChevronBadgeGeometry(
+    widthPx: Float,
+    heightPx: Float,
+    maxTipPx: Float,
+    pipGapPx: Float,
+    pipWidthPx: Float,
+    isRtl: Boolean,
+): StargateChevronBadgeGeometry {
+    val safeW = widthPx.coerceAtLeast(0f)
+    val safeH = heightPx.coerceAtLeast(0f)
+    val includePip = safeW >= (pipWidthPx + pipGapPx + 6f) && pipWidthPx > 0f && safeH > 0f
+    val chevronWidth = if (includePip) {
+        (safeW - pipWidthPx - pipGapPx).coerceAtLeast(safeW * 0.65f)
+    } else {
+        safeW
+    }
+    val tip = minOf(
+        maxTipPx.coerceAtLeast(0f),
+        chevronWidth * 0.25f,
+        safeH * 0.45f,
+    ).coerceAtLeast(0f)
+    return if (isRtl) {
+        val chevronRight = safeW
+        val chevronLeft = (safeW - chevronWidth).coerceAtLeast(0f)
+        val pipRight = if (includePip) (chevronLeft - pipGapPx).coerceAtLeast(0f) else null
+        val pipLeft = if (includePip && pipRight != null && pipRight > 0f) {
+            (pipRight - pipWidthPx).coerceAtLeast(0f)
+        } else {
+            null
+        }
+        StargateChevronBadgeGeometry(
+            chevronLeft = chevronLeft,
+            chevronRight = chevronRight,
+            tipInset = tip,
+            pipLeft = pipLeft,
+            pipRight = if (pipLeft != null) pipRight else null,
+        )
+    } else {
+        val chevronLeft = 0f
+        val chevronRight = chevronWidth.coerceAtMost(safeW)
+        val pipLeft = if (includePip) (chevronRight + pipGapPx).coerceAtMost(safeW) else null
+        val pipRight = if (includePip && pipLeft != null && pipLeft < safeW) {
+            (pipLeft + pipWidthPx).coerceAtMost(safeW)
+        } else {
+            null
+        }
+        StargateChevronBadgeGeometry(
+            chevronLeft = chevronLeft,
+            chevronRight = chevronRight,
+            tipInset = tip,
+            pipLeft = if (pipRight != null) pipLeft else null,
+            pipRight = pipRight,
+        )
+    }
+}
+
+/**
+ * Shared Stargate Command angled trapezoid chevron badge matching `StargateChevronStrip` and
+ * [StargateChevronTelemetryAccent]. Resolves WCAG 2.2 AA contrast-verified colors via
+ * [stargateTacticalColors], respects [layoutDirection] (LTR/RTL), reuses a remembered [Path],
+ * and always clears TalkBack semantics as a decorative chrome indicator.
+ */
+@Composable
+fun StargateChevronBadge(
+    modifier: Modifier = Modifier,
+    width: Dp = 14.dp,
+    height: Dp = 8.dp,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    surfaceBackground: Color = LocalThemedSurfaceBackdropColor.current ?: MaterialTheme.colorScheme.surfaceContainerLow,
+    highContrast: Boolean = LocalHighContrastEnabled.current || LocalLinkpointLook.current.highContrast,
+    layoutDirection: LayoutDirection = LocalLayoutDirection.current,
+    testTag: String? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    val tactical = remember(cs, accentColor, surfaceBackground, highContrast) {
+        stargateTacticalColors(
+            colorScheme = cs,
+            accentColor = accentColor,
+            surfaceBackground = surfaceBackground,
+            highContrast = highContrast,
+        )
+    }
+    val chevronPath = remember { Path() }
+    val isRtl = layoutDirection == LayoutDirection.Rtl
+    Canvas(
+        modifier = modifier
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+            .clearAndSetSemantics {}
+            .size(width = width, height = height)
+            .clipToBounds(),
+    ) {
+        if (size.width <= 0f || size.height <= 0f) return@Canvas
+        val geometry = resolveStargateChevronBadgeGeometry(
+            widthPx = size.width,
+            heightPx = size.height,
+            maxTipPx = 2.5.dp.toPx(),
+            pipGapPx = 1.5.dp.toPx(),
+            pipWidthPx = 2.dp.toPx(),
+            isRtl = isRtl,
+        )
+        chevronPath.rewind()
+        chevronPath.moveTo(geometry.chevronLeft + geometry.tipInset, 0f)
+        chevronPath.lineTo(geometry.chevronRight - geometry.tipInset, 0f)
+        chevronPath.lineTo(geometry.chevronRight, size.height)
+        chevronPath.lineTo(geometry.chevronLeft, size.height)
+        chevronPath.close()
+        drawPath(path = chevronPath, color = tactical.chevronActive)
+
+        val pipLeft = geometry.pipLeft
+        val pipRight = geometry.pipRight
+        if (pipLeft != null && pipRight != null && pipRight > pipLeft) {
+            val pipHeight = (size.height * 0.55f).coerceAtLeast(1f)
+            val pipTop = (size.height - pipHeight) * 0.5f
+            drawRect(
+                color = tactical.chevronIdle,
+                topLeft = Offset(pipLeft, pipTop),
+                size = Size(pipRight - pipLeft, pipHeight),
+            )
         }
     }
 }
@@ -1807,77 +2056,4 @@ private fun DrawScope.drawArtDecoSteppedFrame(
     drawCorner(w, 0f, -1f, 1f, topBrush)
     drawCorner(0f, h, 1f, -1f, bodyBrush)
     drawCorner(w, h, -1f, -1f, bodyBrush)
-}
-
-/**
- * Stepped geometric Art Deco double-hairline rule divider tinted by the active palette's
- * metallic gold tokens (degrading to solid accent gold in reduced-motion or high-contrast mode).
- */
-@Composable
-fun ArtDecoRuleHeaderDivider(
-    modifier: Modifier = Modifier,
-    metallic: MetallicEffect? = LocalLinkpoint.current.metallic,
-    fallbackAccent: Color = MaterialTheme.colorScheme.primary,
-    showSteppedTicks: Boolean = true,
-    isFocused: Boolean = true,
-    surfaceBackground: Color = LocalThemedSurfaceBackdropColor.current ?: MaterialTheme.colorScheme.surface,
-) {
-    val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
-    val highContrast = rememberHighContrastEnabled()
-    val style = remember(metallic, fallbackAccent, reducedMotion, highContrast, isFocused, surfaceBackground) {
-        resolveArtDecoMetallicStyle(
-            metallic = metallic,
-            fallbackAccent = fallbackAccent,
-            reducedMotion = reducedMotion,
-            highContrast = highContrast,
-            isFocused = isFocused,
-            surfaceBackground = surfaceBackground,
-        )
-    }
-    Canvas(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(if (showSteppedTicks) 6.dp else 4.dp),
-    ) {
-        val w = size.width
-        val h = size.height
-        if (w <= 2f || h <= 2f) return@Canvas
-        val primaryStroke = 1.5.dp.toPx().coerceAtLeast(1f)
-        val secondaryStroke = 1.dp.toPx().coerceAtLeast(1f)
-        val brush = style.horizontalBrush(w)
-        val topY = primaryStroke / 2f
-        val bottomY = (h - secondaryStroke / 2f).coerceAtLeast(topY + primaryStroke)
-
-        // Primary upper metallic hairline
-        drawLine(
-            brush = brush,
-            start = Offset(0f, topY),
-            end = Offset(w, topY),
-            strokeWidth = primaryStroke,
-        )
-
-        // Inset lower stepped hairline using calibrated subtleColor at full alpha
-        val stepInset = if (showSteppedTicks) 8.dp.toPx().coerceAtMost(w * 0.15f) else 0f
-        drawLine(
-            color = style.subtleColor,
-            start = Offset(stepInset, bottomY),
-            end = Offset((w - stepInset).coerceAtLeast(stepInset), bottomY),
-            strokeWidth = secondaryStroke,
-        )
-
-        if (showSteppedTicks && stepInset >= 3f) {
-            drawLine(
-                brush = brush,
-                start = Offset(stepInset, topY),
-                end = Offset(stepInset, bottomY),
-                strokeWidth = secondaryStroke,
-            )
-            drawLine(
-                brush = brush,
-                start = Offset(w - stepInset, topY),
-                end = Offset(w - stepInset, bottomY),
-                strokeWidth = secondaryStroke,
-            )
-        }
-    }
 }
