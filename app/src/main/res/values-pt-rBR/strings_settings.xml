@@ -658,6 +658,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">Áudio espacial com rastreamento de cabeça ativado para fones compatíveis</string>
     <string name="settings_audio_voice_master_note">Controla o áudio do mundo, a música e a mídia do terreno.</string>
     <string name="settings_audio_voice_master_volume_label">Volume principal</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">Silenciar áudio 3D do mundo, música e mídia do terreno ao alternar aplicativos</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">Silenciar áudio ao minimizar</string>
     <string name="settings_audio_voice_open_mixer_button">Abrir mixer de som ao vivo</string>
     <string name="settings_audio_voice_open_ui_sounds_button">Abrir sons de interface e prévias</string>
     <string name="settings_audio_voice_open_voice_button">Abrir mixer de voz e roteamento</string>
@@ -1280,6 +1282,8 @@
     <string name="settings_controller_stick_deflection_right">direita %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">cima %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s, tecla alternativa de %2$s</string>
+    <string name="settings_controls_automatic_fly_summary">Segure Pular no chão para começar a voar, ou segure Agachar voando para pousar</string>
+    <string name="settings_controls_automatic_fly_title">Segurar pular ou agachar para voar</string>
     <string name="settings_controls_binding_add_alt">+ Altern.</string>
     <string name="settings_controls_binding_bound">Vinculado</string>
     <string name="settings_controls_binding_pad_none">Controle —</string>
@@ -1330,6 +1334,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · Controle %2$s</string>
     <string name="settings_controls_subtitle_haptics_active">Vibração tátil ativa · Controles SL %1$s</string>
     <string name="settings_controls_subtitle_haptics_off">Vibração tátil desativada · Controles SL %1$s</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">Pressione duas vezes e segure Avançar no teclado ou controle para correr temporariamente</string>
+    <string name="settings_controls_tap_tap_hold_run_title">Toque duplo e segurar para correr</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_summary_off">Usar o cockpit dividido em dois painéis em telas de 1440dp ou maiores</string>

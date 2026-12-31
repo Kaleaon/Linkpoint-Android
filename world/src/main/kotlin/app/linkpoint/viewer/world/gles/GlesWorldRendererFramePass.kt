@@ -1026,6 +1026,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                         scratch = filteredOpaqueBatchScratch,
                         instancingEnabled = instancingEnabled,
                     )
+                    val probeTransmissive = reflectionCulling.filterLocalProbeTransmissive(buckets.transmissive, faceCamPos)
                     offscreenReflectionPassActive = true
                     try {
                         drawBucket(
@@ -1040,6 +1041,16 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                             viewProj = faceVp,
                             batches = probeOpaqueBatches,
                             counters = frameCounters,
+                        )
+                        drawTransmissiveReflectionBucket(
+                            items = probeTransmissive,
+                            lib = lib,
+                            tex = tex,
+                            env = env,
+                            aurora = aurora,
+                            directToneMap = probeCaptureColorSpace.directToneMap,
+                            cameraPos = faceCamPos,
+                            viewProj = faceVp,
                         )
                     } finally {
                         offscreenReflectionPassActive = false
@@ -1281,6 +1292,8 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                             scratch = filteredOpaqueBatchScratch,
                             instancingEnabled = instancingEnabled,
                         )
+                        val mirrorTransmissive =
+                            reflectionCulling.filterPlanarMirrorTransmissive(buckets.transmissive, mirrorPass.mirrorCamPos)
                         val mirrorTransparent =
                             if (GlesWaterPlanarReflectionPass.shouldRenderTransparentReflections(
                                     deviceTier = deviceTier,
@@ -1342,6 +1355,17 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                                 waterPrimEffectsEnabled = mirrorWaterPrimEffectsEnabled,
                             )
                         }
+                        drawTransmissiveReflectionBucket(
+                            items = mirrorTransmissive,
+                            lib = lib,
+                            tex = tex,
+                            env = env,
+                            aurora = aurora,
+                            directToneMap = mirrorCaptureColorSpace.directToneMap,
+                            cameraPos = mirrorPass.mirrorCamPos,
+                            viewProj = mirrorPass.mirrorViewProjMat,
+                            suppressUnderwaterCamFog = suppressMirrorUnderwaterFog,
+                        )
                         if (mirrorTransparent.isNotEmpty()) {
                             GLES20.glEnable(GLES20.GL_BLEND)
                             GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
