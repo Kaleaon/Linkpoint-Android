@@ -44,11 +44,46 @@ internal class ResolvedGpuRiggedMesh<F>(
     val boneCount: Int,
 )
 
+internal fun gpuRiggedMeshSharedKey(
+    assetId: UUID,
+    lod: String,
+    skinJointCount: Int,
+    maxBones: Int,
+): SharedGeometryKey.RiggedMesh = SharedGeometryKey.RiggedMesh(
+    assetId = assetId,
+    lod = lod,
+    maxBoneIndex = (skinJointCount - 1).coerceIn(0, maxBones),
+    maxBonesLimit = maxBones,
+    meshLevelCompacted = true,
+)
+
+internal fun hasFailedGpuRiggedMesh(
+    assetId: UUID,
+    lod: String,
+    skinJointCount: Int,
+    maxBones: Int,
+    geometryWorker: BackgroundGeometryWorker,
+): Boolean {
+    if (skinJointCount <= 0 || maxBones <= 0) return false
+    return geometryWorker.hasFailedRiggedMesh(
+        gpuRiggedMeshSharedKey(
+            assetId = assetId,
+            lod = lod,
+            skinJointCount = skinJointCount,
+            maxBones = maxBones,
+        ),
+    )
+}
+
 /**
  * Look up a GPU-skinned rigged mesh in [riggedMeshCache] without running [MeshSkinner.compactMeshJoints]
  * on the render thread. On cache misses, enqueue an asynchronous [GeometryBuildSpec.RiggedMesh] build
  * onto [geometryWorker], register [ownerAvatarLocalId] in [pendingRiggedAttachmentOwners] so
  * `avatarRevealCoordinator` holds premature reveal, and trigger [onRequestFollowUpSync].
+ *
+ * When [geometryWorker] has already reported GPU preparation failure for the mesh's
+ * [SharedGeometryKey.RiggedMesh], invokes [onGpuSkinningFailed] and returns `null` without
+ * re-enqueuing, marking [ownerAvatarLocalId] pending, or requesting a follow-up sync.
  */
 internal fun <F> resolveOrEnqueueGpuRiggedMesh(
     assetId: UUID,
@@ -66,6 +101,7 @@ internal fun <F> resolveOrEnqueueGpuRiggedMesh(
     geometryWorker: BackgroundGeometryWorker,
     pendingRiggedAttachmentOwners: MutableSet<Long>,
     onRequestFollowUpSync: () -> Unit,
+    onGpuSkinningFailed: (() -> Unit)? = null,
 ): ResolvedGpuRiggedMesh<F>? {
     if (skinJointCount <= 0 || maxBones <= 0 || decoded.faces.isEmpty()) return null
     val rawMaxIdx = (skinJointCount - 1).coerceIn(0, maxBones)
@@ -110,13 +146,16 @@ internal fun <F> resolveOrEnqueueGpuRiggedMesh(
         )
     }
 
-    val sharedKey = SharedGeometryKey.RiggedMesh(
+    val sharedKey = gpuRiggedMeshSharedKey(
         assetId = assetId,
         lod = lod,
-        maxBoneIndex = rawMaxIdx,
-        maxBonesLimit = maxBones,
-        meshLevelCompacted = true,
+        skinJointCount = skinJointCount,
+        maxBones = maxBones,
     )
+    if (geometryWorker.hasFailedRiggedMesh(sharedKey)) {
+        onGpuSkinningFailed?.invoke()
+        return null
+    }
     val _ = geometryWorker.enqueue(
         key = sharedKey,
         spec = GeometryBuildSpec.RiggedMesh(

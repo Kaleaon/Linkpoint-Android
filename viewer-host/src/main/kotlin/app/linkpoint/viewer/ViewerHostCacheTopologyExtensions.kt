@@ -9,6 +9,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.tools.AoProfile
 import app.linkpoint.core.tools.AoRuntimeState
 import app.linkpoint.core.tools.ContactSetState
+import app.linkpoint.viewer.data.SafPendingActionStore
 import app.linkpoint.viewer.data.savePasswordEnabled
 import app.linkpoint.viewer.data.tosAccepted
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
@@ -76,7 +77,8 @@ internal suspend fun ViewerHost.switchActiveGridCacheLocked(
 ) {
     val _ = advanceCacheTopologyEpoch()
     val targetKey = GridCacheKey.fromGrid(grid)
-    val effectiveClearUntilRelog = clearUntilRelogGroupSnoozes || targetKey != caches.activeGridKey()
+    val outgoingKey = caches.activeGridKey()
+    val effectiveClearUntilRelog = clearUntilRelogGroupSnoozes || targetKey != outgoingKey
     prefs.activeGridCacheKey = targetKey
     if (updateLindenSession) {
         session.setActiveGrid(grid)
@@ -104,10 +106,9 @@ internal suspend fun ViewerHost.switchActiveGridCacheLocked(
         }
         return
     }
-    val outgoingKey = caches.activeGridKey()
     cancelPendingAppSearchSyncsForGrid(outgoingKey)
     cancelPendingLookbookWritesForGrid(outgoingKey)
-    cancelPendingInventorySnapshotWritesForGrid(outgoingKey)
+    cancelPendingInventorySnapshotWritesForGrid(outgoingKey, includeClosingSnapshots = false)
     cancelPendingGroupNoticeDigestWritesForGrid(outgoingKey)
     outboundChatQueue.clear()
     clearSessionNotifications()
@@ -524,6 +525,9 @@ internal suspend fun ViewerHost.clearAllGridCachesLocked() {
             val _ = OfflineColladaExportHelper.cleanupStaleFiles(
                 cacheDir = app.cacheDir,
                 keepFilePath = activeColladaStagedExportPath,
+            )
+            val _ = SafPendingActionStore.cleanupStaleFiles(
+                cacheDir = app.cacheDir,
             )
             recentTeleportLocations.value = emptyList()
             lastSyncedMaturityRating.value = ""
