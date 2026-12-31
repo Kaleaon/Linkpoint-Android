@@ -1,9 +1,9 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/screen-catalog.schema.json",
   "schemaVersion": 1,
-  "sourceCommit": "e11a36578ad1d6c4220a038972c2d7d135bb3e50",
-  "contentHash": "sha256:8cfccf99df4f776a899b2b3ad5b1918d100573b2b92475678077f49884e883e3",
-  "sourceContentHash": "sha256:8cfccf99df4f776a899b2b3ad5b1918d100573b2b92475678077f49884e883e3",
+  "sourceCommit": "9cf18d0abf2ef1679e576851eabb21c51fae8f07",
+  "contentHash": "sha256:bb07bed968148a37d3f6d1cf36979c6c9840f44630457214a05341d348b634fb",
+  "sourceContentHash": "sha256:bb07bed968148a37d3f6d1cf36979c6c9840f44630457214a05341d348b634fb",
   "screens": [
     {
       "id": "Chat",
@@ -18,7 +18,6 @@
         "design"
       ],
       "reactComponent": "docs/react/src/screens/Chat.jsx",
-      "inIndexHtml": true,
       "inScreenRegistry": true,
       "inTabs": true,
       "inRail": true,
@@ -52,7 +51,6 @@
         "design"
       ],
       "reactComponent": "docs/react/src/screens/Friends.jsx",
-      "inIndexHtml": true,
       "inScreenRegistry": true,
       "inTabs": true,
       "inRail": true,
@@ -66,6 +64,10 @@
         {
           "label": "ONLINE",
           "code": "· 02"
+        },
+        {
+          "label": "NEARBY",
+          "code": "· 03"
         }
       ]
     },
@@ -82,7 +84,6 @@
         "design"
       ],
       "reactComponent": "docs/react/src/screens/Radar.jsx",
-      "inIndexHtml": true,
       "inScreenRegistry": true,
       "inTabs": false,
       "inRail": false,
@@ -112,7 +113,6 @@
         "design"
       ],
       "reactComponent": "docs/react/src/screens/Map.jsx",
-      "inIndexHtml": true,
       "inScreenRegistry": true,
       "inTabs": true,
       "inRail": true,
@@ -142,7 +142,6 @@
         "design"
       ],
       "reactComponent": "docs/react/src/screens/World3D.jsx",
-      "inIndexHtml": true,
       "inScreenRegistry": true,
       "inTabs": true,
       "inRail": true,
@@ -172,10 +171,9 @@
         "design"
       ],
       "reactComponent": "docs/react/src/screens/Inventory.jsx",
-      "inIndexHtml": true,
       "inScreenRegistry": true,
-      "inTabs": true,
-      "inRail": true,
+      "inTabs": false,
+      "inRail": false,
       "inMoreHub": true,
       "desktopMode": "floater",
       "subViews": [
@@ -206,7 +204,6 @@
         "design"
       ],
       "reactComponent": "docs/react/src/screens/Profile.jsx",
-      "inIndexHtml": true,
       "inScreenRegistry": true,
       "inTabs": false,
       "inRail": false,
@@ -236,10 +233,9 @@
         "design"
       ],
       "reactComponent": "docs/react/src/screens/Groups.jsx",
-      "inIndexHtml": true,
       "inScreenRegistry": true,
       "inTabs": false,
-      "inRail": true,
+      "inRail": false,
       "inMoreHub": true,
       "desktopMode": "floater",
       "subViews": [
@@ -266,7 +262,6 @@
         "design"
       ],
       "reactComponent": "docs/react/src/screens/Notices.jsx",
-      "inIndexHtml": true,
       "inScreenRegistry": true,
       "inTabs": false,
       "inRail": false,
@@ -285,7 +280,7 @@
     },
     {
       "id": "Teleport",
-      "label": "Teleport",
+      "label": "Places",
       "tier": "secondary",
       "category": "World and Assets",
       "platforms": [
@@ -296,7 +291,6 @@
         "design"
       ],
       "reactComponent": "docs/react/src/screens/Teleport.jsx",
-      "inIndexHtml": true,
       "inScreenRegistry": true,
       "inTabs": false,
       "inRail": false,
@@ -326,10 +320,9 @@
         "design"
       ],
       "reactComponent": "docs/react/src/screens/Outfits.jsx",
-      "inIndexHtml": true,
       "inScreenRegistry": true,
       "inTabs": false,
-      "inRail": true,
+      "inRail": false,
       "inMoreHub": true,
       "desktopMode": "floater",
       "subViews": [
@@ -356,10 +349,9 @@
         "design"
       ],
       "reactComponent": "docs/react/src/screens/Objects.jsx",
-      "inIndexHtml": true,
       "inScreenRegistry": true,
       "inTabs": false,
-      "inRail": true,
+      "inRail": false,
       "inMoreHub": true,
       "desktopMode": "floater",
       "subViews": [
@@ -386,10 +378,9 @@
         "design"
       ],
       "reactComponent": "docs/react/src/screens/Parcel.jsx",
-      "inIndexHtml": true,
       "inScreenRegistry": true,
       "inTabs": false,
-      "inRail": true,
+      "inRail": false,
       "inMoreHub": true,
       "desktopMode": "floater",
       "subViews": [
@@ -416,10 +407,9 @@
         "design"
       ],
       "reactComponent": "docs/react/src/screens/Transactions.jsx",
-      "inIndexHtml": true,
       "inScreenRegistry": true,
       "inTabs": false,
-      "inRail": true,
+      "inRail": false,
       "inMoreHub": true,
       "desktopMode": "floater",
       "subViews": [
@@ -446,10 +436,9 @@
         "design"
       ],
       "reactComponent": "docs/react/src/screens/MuteList.jsx",
-      "inIndexHtml": true,
       "inScreenRegistry": true,
       "inTabs": false,
-      "inRail": true,
+      "inRail": false,
       "inMoreHub": true,
       "desktopMode": "floater",
       "subViews": [
@@ -476,7 +465,6 @@
         "design"
       ],
       "reactComponent": "docs/react/src/screens/Settings.jsx",
-      "inIndexHtml": true,
       "inScreenRegistry": true,
       "inTabs": false,
       "inRail": false,
@@ -506,7 +494,6 @@
         "design"
       ],
       "reactComponent": "docs/react/src/screens/Cache.jsx",
-      "inIndexHtml": true,
       "inScreenRegistry": true,
       "inTabs": false,
       "inRail": false,
@@ -536,7 +523,6 @@
         "design"
       ],
       "reactComponent": "docs/react/src/screens/Diagnostics.jsx",
-      "inIndexHtml": true,
       "inScreenRegistry": true,
       "inTabs": false,
       "inRail": false,
@@ -566,7 +552,6 @@
         "design"
       ],
       "reactComponent": "docs/react/src/screens/OfflineGrid.jsx",
-      "inIndexHtml": true,
       "inScreenRegistry": true,
       "inTabs": false,
       "inRail": false,
@@ -608,7 +593,6 @@
         "design"
       ],
       "reactComponent": "docs/react/src/screens/GridConsole.jsx",
-      "inIndexHtml": true,
       "inScreenRegistry": true,
       "inTabs": false,
       "inRail": false,
@@ -638,7 +622,6 @@
         "design"
       ],
       "reactComponent": "docs/react/src/screens/Login.jsx",
-      "inIndexHtml": true,
       "inScreenRegistry": true,
       "inTabs": false,
       "inRail": false,
@@ -659,7 +642,6 @@
         "design"
       ],
       "reactComponent": "docs/react/src/screens/Search.jsx",
-      "inIndexHtml": true,
       "inScreenRegistry": true,
       "inTabs": false,
       "inRail": false,
@@ -693,7 +675,6 @@
         "design"
       ],
       "reactComponent": "docs/react/src/screens/MoreHub.jsx",
-      "inIndexHtml": true,
       "inScreenRegistry": false,
       "inTabs": true,
       "inRail": true,
@@ -703,272 +684,30 @@
       "notes": "Canonical 23rd route rendered by MoreHub.jsx; exported via MORE_HUB_ID / MORE_HUB_ENTRY / CANONICAL_ROUTES in constants.js while SCREEN_REGISTRY preserves the 22 resident and tooling screen IDs."
     }
   ],
-  "androidUnmodeledScreens": [
-    {
-      "id": "GESTURES",
-      "label": "Gestures",
-      "sourceKind": "more-route",
-      "androidRoute": "MoreScreen.GESTURES",
-      "androidSource": "MoreScreens.kt",
-      "tier": "secondary",
-      "category": "World and Assets",
-      "platforms": [
-        "android"
-      ],
-      "status": "android-only",
-      "subViews": [],
-      "summary": "Activate, preview, and bind avatar animation and chat gestures."
-    },
-    {
-      "id": "ASSET_UPLOAD",
-      "label": "Asset Upload",
-      "sourceKind": "more-route",
-      "androidRoute": "MoreScreen.ASSET_UPLOAD",
-      "androidSource": "MoreScreens.kt",
-      "tier": "secondary",
-      "category": "World and Assets",
-      "platforms": [
-        "android"
-      ],
-      "status": "android-only",
-      "subViews": [],
-      "summary": "Upload textures, sounds, animations, and mesh assets with L$ fee preview."
-    },
-    {
-      "id": "CONTROLS",
-      "label": "Controls",
-      "sourceKind": "more-route",
-      "androidRoute": "MoreScreen.CONTROLS",
-      "androidSource": "MoreScreens.kt",
-      "tier": "secondary",
-      "category": "World and Assets",
-      "platforms": [
-        "android"
-      ],
-      "status": "android-only",
-      "subViews": [],
-      "summary": "Configure touch joystick, camera orbit sensitivity, and hardware gamepad bindings."
-    },
-    {
-      "id": "DESTINATIONS",
-      "label": "Destinations",
-      "sourceKind": "more-route",
-      "androidRoute": "MoreScreen.DESTINATIONS",
-      "androidSource": "MoreScreens.kt",
-      "tier": "secondary",
-      "category": "World and Assets",
-      "platforms": [
-        "android"
-      ],
-      "status": "android-only",
-      "subViews": [],
-      "summary": "Browse curated Second Life and OpenSim destination guide regions."
-    },
-    {
-      "id": "SOUND",
-      "label": "Sound",
-      "sourceKind": "more-route",
-      "androidRoute": "MoreScreen.SOUND",
-      "androidSource": "MoreScreens.kt",
-      "tier": "secondary",
-      "category": "World and Assets",
-      "platforms": [
-        "android"
-      ],
-      "status": "android-only",
-      "subViews": [],
-      "summary": "Manage parcel audio streams, voice volume, ambient SFX, and media channels."
-    },
-    {
-      "id": "ASSET_BLACKLIST",
-      "label": "Asset Blacklist",
-      "sourceKind": "more-route",
-      "androidRoute": "MoreScreen.ASSET_BLACKLIST",
-      "androidSource": "MoreScreens.kt",
-      "tier": "secondary",
-      "category": "World and Assets",
-      "platforms": [
-        "android"
-      ],
-      "status": "android-only",
-      "subViews": [],
-      "summary": "Inspect and manage permanently derendered objects, textures, and sounds."
-    },
-    {
-      "id": "CALENDAR",
-      "label": "Calendar",
-      "sourceKind": "more-route",
-      "androidRoute": "MoreScreen.CALENDAR",
-      "androidSource": "MoreScreens.kt",
-      "tier": "secondary",
-      "category": "Social and Grid",
-      "platforms": [
-        "android"
-      ],
-      "status": "android-only",
-      "subViews": [],
-      "summary": "View upcoming in-world events, maturity filters, and teleport reminders."
-    },
-    {
-      "id": "MCP_AGENT",
-      "label": "MCP Agent",
-      "sourceKind": "more-route",
-      "androidRoute": "MoreScreen.MCP_AGENT",
-      "androidSource": "MoreScreens.kt",
-      "tier": "tooling",
-      "category": "System and Account",
-      "platforms": [
-        "android"
-      ],
-      "status": "android-only",
-      "subViews": [],
-      "summary": "Configure local Model Context Protocol bridge endpoints, permissions, and tool logs."
-    },
-    {
-      "id": "HELP_GRID_STATUS",
-      "label": "Help & Grid Status",
-      "sourceKind": "more-route",
-      "androidRoute": "MoreScreen.HELP_GRID_STATUS",
-      "androidSource": "MoreScreens.kt",
-      "tier": "secondary",
-      "category": "System and Account",
-      "platforms": [
-        "android"
-      ],
-      "status": "android-only",
-      "subViews": [],
-      "summary": "Display live grid status notices, support documentation, and version diagnostics."
-    },
-    {
-      "id": "REPORT_ABUSE",
-      "label": "Report Abuse",
-      "sourceKind": "more-route",
-      "androidRoute": "MoreScreen.REPORT_ABUSE",
-      "androidSource": "MoreScreens.kt",
-      "tier": "secondary",
-      "category": "Social and Grid",
-      "platforms": [
-        "android"
-      ],
-      "status": "android-only",
-      "subViews": [],
-      "summary": "Submit moderation abuse reports with region coordinates, suspect avatar, and snapshot."
-    },
-    {
-      "id": "DEVELOPER_SETTINGS",
-      "label": "Developer Settings",
-      "sourceKind": "more-route",
-      "androidRoute": "MoreScreen.DEVELOPER_SETTINGS",
-      "androidSource": "MoreScreens.kt",
-      "tier": "tooling",
-      "category": "System and Account",
-      "platforms": [
-        "android"
-      ],
-      "status": "android-only",
-      "subViews": [],
-      "summary": "Toggle renderer debug flags, wire packet traces, and experimental viewer features."
-    },
-    {
-      "id": "MY_LAND",
-      "label": "My Land",
-      "sourceKind": "more-route",
-      "androidRoute": "MoreScreen.MY_LAND",
-      "androidSource": "MyLandScreen.kt",
-      "tier": "secondary",
-      "category": "World and Assets",
-      "platforms": [
-        "android"
-      ],
-      "status": "android-only",
-      "subViews": [],
-      "summary": "View owned mainland and estate parcels, tier usage, and quick teleport actions."
-    },
-    {
-      "id": "PERFORMANCE_DECK",
-      "label": "Performance Deck",
-      "sourceKind": "more-route",
-      "androidRoute": "MoreScreen.PERFORMANCE_DECK",
-      "androidSource": "PerformanceDeckScreen.kt",
-      "tier": "tooling",
-      "category": "World and Assets",
-      "platforms": [
-        "android"
-      ],
-      "status": "android-only",
-      "subViews": [],
-      "summary": "Monitor frame timing, thermal headroom, draw-call budgets, and quick graphics presets."
-    },
-    {
-      "id": "AVATAR_RENDER_SETTINGS",
-      "label": "Avatar Render Settings",
-      "sourceKind": "more-route",
-      "androidRoute": "MoreScreen.AVATAR_RENDER_SETTINGS",
-      "androidSource": "AvatarRenderSettingsScreen.kt",
-      "tier": "secondary",
-      "category": "World and Assets",
-      "platforms": [
-        "android"
-      ],
-      "status": "android-only",
-      "subViews": [],
-      "summary": "Configure avatar complexity limits, impostor thresholds, and per-resident render overrides."
-    },
-    {
-      "id": "EXPERIENCES",
-      "label": "Experiences",
-      "sourceKind": "more-route",
-      "androidRoute": "MoreScreen.EXPERIENCES",
-      "androidSource": "ExperiencesScreen.kt",
-      "tier": "secondary",
-      "category": "Social and Grid",
-      "platforms": [
-        "android"
-      ],
-      "status": "android-only",
-      "subViews": [],
-      "summary": "Inspect allowed, blocked, and admin-owned Second Life experiences and permissions."
-    },
-    {
-      "id": "DEBUG_SETTINGS",
-      "label": "Debug Settings",
-      "sourceKind": "more-route",
-      "androidRoute": "MoreScreen.DEBUG_SETTINGS",
-      "androidSource": "DebugSettingsScreen.kt",
-      "tier": "tooling",
-      "category": "System and Account",
-      "platforms": [
-        "android"
-      ],
-      "status": "android-only",
-      "subViews": [],
-      "summary": "Search, inspect, and override runtime viewer debug settings and feature flags."
-    },
-    {
-      "id": "PlanetScreen",
-      "label": "Planet View",
-      "sourceKind": "standalone-screen",
-      "androidSource": "PlanetScreen.kt",
-      "tier": "secondary",
-      "category": "World and Assets",
-      "platforms": [
-        "android"
-      ],
-      "status": "spec-registered",
-      "subViews": [],
-      "summary": "Interactive 3D globe and macro-region overview for cross-grid exploration."
-    },
+  "extendedScreens": [
     {
       "id": "ContactsScreen",
       "label": "Contacts",
       "sourceKind": "standalone-screen",
       "androidSource": "ContactsScreen.kt",
+      "appleSource": "ContactsView.swift",
       "tier": "secondary",
       "category": "Social and Grid",
       "platforms": [
-        "android"
+        "android",
+        "apple",
+        "design"
       ],
-      "status": "spec-registered",
+      "status": "cross-platform",
+      "reactComponent": "docs/react/src/screens/ContactsScreen.jsx",
+      "inIndexHtml": false,
+      "presentationModel": {
+        "mobile": "full-screen directory with segmented sub-views (FRIENDS / GROUPS / BLOCKED), Contact Sets filter bar, search input, and modal sheet Add/Edit contact editor",
+        "tablet": "split master-detail directory with persistent search and Contact Sets filter chips",
+        "desktop": "resizable Contacts floater with searchable two-section roster and modal editor sheet",
+        "canonicalLayout": "Unified searchable resident directory with top segmented sub-views (FRIENDS, GROUPS, BLOCKED), Contact Sets filter strip, split Grid Friends + On-Device Contacts sections under FRIENDS, and modal sheet editing (converging Android inline editor in ContactsScreen.kt and Apple modal sheet in ContactsView.swift).",
+        "divergenceNotes": "Android ContactsScreen.kt:L208-L250 uses inline editing and PeopleSubScreenFilterStrip; Apple ContactsView.swift:L8-L120 uses two-section Grid Friends + On-Device Contacts with modal sheet editing. Canonical contract adopts segmented FRIENDS/GROUPS/BLOCKED tabs with two-section Friends+Local directory and modal sheet editing."
+      },
       "subViews": [
         {
           "label": "FRIENDS",
@@ -983,77 +722,384 @@
           "code": "· 03"
         }
       ],
-      "summary": "Unified resident directory combining friends, groups, and contact actions."
+      "summary": "Unified resident directory combining synced grid friends, on-device contacts, contact sets, groups, and blocked entries."
+    },
+    {
+      "id": "ASSET_BLACKLIST",
+      "label": "Asset Blacklist",
+      "sourceKind": "more-route",
+      "androidRoute": "MoreScreen.ASSET_BLACKLIST",
+      "androidSource": "AssetBlacklistScreen.kt",
+      "appleSource": "MuteAndBlacklistView.swift",
+      "tier": "secondary",
+      "category": "World and Assets",
+      "platforms": [
+        "android",
+        "apple",
+        "design"
+      ],
+      "status": "cross-platform",
+      "reactComponent": "docs/react/src/screens/AssetBlacklist.jsx",
+      "inIndexHtml": false,
+      "presentationModel": {
+        "mobile": "dedicated moderation screen (or direct deep-link tab from Mute & Block) with ALL / TEMPORARY / PERMANENT scope filter, asset type chips, search, copy UUID, and undoable restore",
+        "tablet": "dedicated panel or docked blacklist tab alongside server-synced Mute List",
+        "desktop": "standalone Asset Blacklist floater linked to Block List",
+        "canonicalLayout": "Dedicated local derender / Asset Blacklist manager with ALL / TEMPORARY / PERMANENT scope tabs, Object/Avatar/Texture/Sound type chips, search bar, Clear Temporary confirmation, and one-tap cross-link to server-synced Mute List.",
+        "divergenceNotes": "Android AssetBlacklistScreen.kt:L88 renders a standalone screen; Apple MuteAndBlacklistView.swift:L8-L87 merges it as a segmented tab inside Mute & Blacklist. Canonical contract standardizes the Asset Blacklist internal hierarchy (scope tabs + type chips + undoable restore) whether opened standalone or via the Mute & Blacklist switcher."
+      },
+      "subViews": [
+        {
+          "label": "ALL",
+          "code": "· 01"
+        },
+        {
+          "label": "TEMPORARY",
+          "code": "· 02"
+        },
+        {
+          "label": "PERMANENT",
+          "code": "· 03"
+        }
+      ],
+      "summary": "Inspect, search, filter, and restore temporarily derendered or permanently blacklisted objects, avatars, textures, and sounds."
+    },
+    {
+      "id": "DESTINATIONS",
+      "label": "Destinations",
+      "sourceKind": "standalone-screen",
+      "androidRoute": "MoreScreen.DESTINATIONS",
+      "androidSource": "MoreScreens.kt",
+      "appleSource": "WorldMapView.swift",
+      "tier": "secondary",
+      "category": "World and Assets",
+      "platforms": [
+        "android",
+        "apple",
+        "design"
+      ],
+      "status": "cross-platform",
+      "reactComponent": "docs/react/src/screens/Destinations.jsx",
+      "inIndexHtml": false,
+      "presentationModel": {
+        "mobile": "full-screen browseable guide reachable from the World Map Places hub, with category chips, maturity filter, search, and Teleport/Map actions",
+        "tablet": "two-column destination card grid with persistent category and maturity filters",
+        "desktop": "searchable Destinations Guide floater with direct Teleport and Show on Map actions",
+        "canonicalLayout": "Curated destination guide screen with category filter chips (Editors' Picks, Music, Roleplay, Art, Shopping), G/M/A maturity selector, region cards showing coordinates + active avatar count + rating badge, and primary Teleport + secondary View on Map actions.",
+        "divergenceNotes": "Android MoreScreens.kt:L480 routes MoreScreen.DESTINATIONS into PlacesDrawer (PlacesTab.DESTINATIONS); Apple WorldMapView.swift:L836 embeds MapDestinationGuideSectionView inside World Map. Canonical contract defines one shared Destinations Guide layout embedded inside World Map/Places (no longer a separate More hub destination after the People/Radar/Places/Map consolidation)."
+      },
+      "subViews": [
+        {
+          "label": "FEATURED",
+          "code": "· 01"
+        },
+        {
+          "label": "CATEGORIES",
+          "code": "· 02"
+        }
+      ],
+      "summary": "Browse curated Second Life and OpenSim destination guide regions with maturity filters and one-tap teleport."
     },
     {
       "id": "RoutinesAndRulesScreen",
       "label": "Routines & Rules",
       "sourceKind": "standalone-screen",
       "androidSource": "RoutinesAndRulesScreen.kt",
+      "appleSource": "RoutinesAndRulesView.swift",
       "tier": "tooling",
       "category": "System and Account",
       "platforms": [
-        "android"
+        "android",
+        "apple",
+        "design"
       ],
-      "status": "spec-registered",
-      "subViews": [],
-      "summary": "Automation triggers, chat filters, and RLVa/viewer rule management."
+      "status": "cross-platform",
+      "reactComponent": "docs/react/src/screens/RoutinesAndRules.jsx",
+      "inIndexHtml": false,
+      "presentationModel": {
+        "mobile": "full-height modal studio sheet with telemetry status bar, kill-switch banner, segmented AUTO RULES / ROUTINES tabs, and builder modal sheets",
+        "tablet": "wide studio sheet with live rule status header and two-tab automation workspace",
+        "desktop": "resizable Automation Studio floater with kill-switch controls and rule/routine editors",
+        "canonicalLayout": "Unified Automation Studio with persistent MCP/Automation kill-switch banner, active execution status bar (Stop / Undo), segmented AUTO RULES and ROUTINES tabs, per-rule enable toggles, and modal create/edit sheets.",
+        "divergenceNotes": "Android RoutinesAndRulesScreen.kt:L183 presents RoutinesAndRulesDialog from QuickPrefs/MCP; Apple RoutinesAndRulesView.swift:L148 presents a NavigationStack studio with segmented tabs. Canonical contract aligns both on the two-tab studio structure (AUTO RULES default, ROUTINES secondary) with top telemetry/kill-switch strip."
+      },
+      "subViews": [
+        {
+          "label": "AUTO RULES",
+          "code": "· 01"
+        },
+        {
+          "label": "ROUTINES",
+          "code": "· 02"
+        }
+      ],
+      "summary": "Automation triggers, quick routines, chat/RLVa rule management, and kill-switch safety controls."
     },
     {
-      "id": "AutoReplaceSettingsScreen",
-      "label": "Auto-Replace Settings",
-      "sourceKind": "standalone-screen",
-      "androidSource": "AutoReplaceSettingsScreen.kt",
+      "id": "GESTURES",
+      "label": "Gestures",
+      "sourceKind": "more-route",
+      "androidRoute": "MoreScreen.GESTURES",
+      "androidSource": "GesturesScreen.kt",
+      "appleSource": "GesturesSheet.swift",
+      "tier": "secondary",
+      "category": "World and Assets",
+      "platforms": [
+        "android",
+        "apple",
+        "design"
+      ],
+      "status": "cross-platform",
+      "reactComponent": "docs/react/src/screens/Gestures.jsx",
+      "inIndexHtml": false,
+      "presentationModel": {
+        "mobile": "searchable list screen with active toggle switches, quick Play trigger, and trigger-phrase badges",
+        "tablet": "two-column gesture catalog with active filter and soundboard preview",
+        "desktop": "compact Gestures floater with hotkey/trigger bindings",
+        "canonicalLayout": "Searchable gesture list with Active-only filter, trigger-word badge, play preview action, and activation toggle."
+      },
+      "subViews": [],
+      "summary": "Activate, preview, and bind avatar animation and chat gestures."
+    },
+    {
+      "id": "ASSET_UPLOAD",
+      "label": "Asset Upload",
+      "sourceKind": "more-route",
+      "androidRoute": "MoreScreen.ASSET_UPLOAD",
+      "androidSource": "MoreScreens.kt",
+      "appleSource": "AssetUploadViews.swift",
+      "tier": "secondary",
+      "category": "World and Assets",
+      "platforms": [
+        "android",
+        "apple",
+        "design"
+      ],
+      "status": "cross-platform",
+      "reactComponent": "docs/react/src/screens/AssetUpload.jsx",
+      "inIndexHtml": false,
+      "presentationModel": {
+        "mobile": "stepped upload screen with asset type picker, L$ fee confirmation banner, and upload queue",
+        "tablet": "split asset picker and live L$ cost/preview inspector",
+        "desktop": "upload studio floater supporting bulk queue and PBR/mesh previews",
+        "canonicalLayout": "Asset type selector (Texture, Sound, Animation, Mesh), file metadata form, itemized L$ upload fee summary, and explicit upload confirmation."
+      },
+      "subViews": [],
+      "summary": "Upload textures, sounds, animations, and mesh assets with L$ fee preview."
+    },
+    {
+      "id": "CONTROLS",
+      "label": "Controls",
+      "sourceKind": "more-route",
+      "androidRoute": "MoreScreen.CONTROLS",
+      "androidSource": "ControlsSettingsScreen.kt",
+      "appleSource": "LinkpointApp.swift",
+      "tier": "secondary",
+      "category": "World and Assets",
+      "platforms": [
+        "android",
+        "apple",
+        "design"
+      ],
+      "status": "cross-platform",
+      "reactComponent": "docs/react/src/screens/Controls.jsx",
+      "inIndexHtml": false,
+      "presentationModel": {
+        "mobile": "grouped settings screen for touch joystick layout, camera orbit sensitivity, and gamepad presets",
+        "tablet": "two-column input controls form with controller mapping summary",
+        "desktop": "Preferences > Controls panel with keyboard/gamepad bindings",
+        "canonicalLayout": "Movement style selector (Virtual Joystick, Tap-to-Walk, Classic Pad), camera sensitivity sliders, invert-Y toggle, and hardware gamepad binding presets."
+      },
+      "subViews": [],
+      "summary": "Configure touch joystick, camera orbit sensitivity, and hardware gamepad bindings."
+    },
+    {
+      "id": "SOUND",
+      "label": "Sound",
+      "sourceKind": "more-route",
+      "androidRoute": "MoreScreen.SOUND",
+      "androidSource": "SoundScreen.kt",
+      "appleSource": "SoundSettingsView.swift",
+      "tier": "secondary",
+      "category": "World and Assets",
+      "platforms": [
+        "android",
+        "apple",
+        "design"
+      ],
+      "status": "cross-platform",
+      "reactComponent": "docs/react/src/screens/Sound.jsx",
+      "referenceComponent": "docs/react/src/components/SoundMixerReference.jsx",
+      "inIndexHtml": false,
+      "presentationModel": {
+        "mobile": "mixer screen with master/voice/parcel/ambient/UI sliders, mute toggles, and parcel stream controls",
+        "tablet": "docked audio mixer panel with active parcel media readout",
+        "desktop": "compact Audio Mixer floater",
+        "canonicalLayout": "Channel volume mixer (Master, Voice, Parcel Music, Ambient SFX, UI) with per-channel mute toggles and active parcel stream controls."
+      },
+      "subViews": [
+        {
+          "label": "Mixer",
+          "code": "mixer"
+        },
+        {
+          "label": "UI Sounds",
+          "code": "ui_sounds"
+        },
+        {
+          "label": "Alerts",
+          "code": "alerts"
+        }
+      ],
+      "summary": "Manage parcel audio streams, voice volume, ambient SFX, and media channels. Modeled in docs/react/src/components/SoundMixerReference.jsx with Voice and Master Audio expanded by default, seven secondary panels collapsed with live subtitles (auto-expanding on deep-link), and single-primary plus overflow menu rows for bookmarks and recent tracks."
+    },
+    {
+      "id": "CALENDAR",
+      "label": "Calendar",
+      "sourceKind": "more-route",
+      "androidRoute": "MoreScreen.CALENDAR",
+      "androidSource": "CalendarScreen.kt",
+      "appleSource": "CalendarEventComposerView.swift",
+      "tier": "secondary",
+      "category": "Social and Grid",
+      "platforms": [
+        "android",
+        "apple",
+        "design"
+      ],
+      "status": "cross-platform",
+      "reactComponent": "docs/react/src/screens/Calendar.jsx",
+      "inIndexHtml": false,
+      "presentationModel": {
+        "mobile": "chronological events list with maturity/category filter chips, reminder toggles, and Teleport action",
+        "tablet": "split event schedule and event detail/composer sheet",
+        "desktop": "Events Calendar floater with reminder scheduling",
+        "canonicalLayout": "Filterable in-world event feed with maturity badges (G/M/A), local/SLT timestamps, reminder toggles, and Teleport/Create Event actions."
+      },
+      "subViews": [],
+      "summary": "View upcoming in-world events, maturity filters, and teleport reminders."
+    },
+    {
+      "id": "MCP_AGENT",
+      "label": "MCP Agent",
+      "sourceKind": "more-route",
+      "androidRoute": "MoreScreen.MCP_AGENT",
+      "androidSource": "McpControlCenterScreen.kt",
+      "appleSource": "McpControlCenterView.swift",
+      "tier": "tooling",
+      "category": "System and Account",
+      "platforms": [
+        "android",
+        "apple",
+        "design"
+      ],
+      "status": "cross-platform",
+      "reactComponent": "docs/react/src/screens/McpAgent.jsx",
+      "inIndexHtml": false,
+      "presentationModel": {
+        "mobile": "tooling control center with global kill-switch, bridge endpoint status, permission scopes, and audit log",
+        "tablet": "two-column MCP control center with live tool log",
+        "desktop": "MCP Control Center floater",
+        "canonicalLayout": "Global emergency kill-switch banner, local MCP bridge endpoint status, granular capability toggles, and recent tool execution log."
+      },
+      "subViews": [],
+      "summary": "Configure local Model Context Protocol bridge endpoints, permissions, and tool logs."
+    },
+    {
+      "id": "HELP_GRID_STATUS",
+      "label": "Help & Grid Status",
+      "sourceKind": "more-route",
+      "androidRoute": "MoreScreen.HELP_GRID_STATUS",
+      "androidSource": "HelpAndGridStatusScreen.kt",
+      "appleSource": "HelpAndAboutView.swift",
       "tier": "secondary",
       "category": "System and Account",
       "platforms": [
-        "android"
+        "android",
+        "apple",
+        "design"
       ],
-      "status": "spec-registered",
+      "status": "cross-platform",
+      "reactComponent": "docs/react/src/screens/HelpGridStatus.jsx",
+      "inIndexHtml": false,
+      "presentationModel": {
+        "mobile": "status and support screen with live grid incident feed, quick help links, and viewer version diagnostics",
+        "tablet": "grouped help and grid telemetry view",
+        "desktop": "Help & About / Grid Status floater",
+        "canonicalLayout": "Live grid status summary card, recent maintenance/incident feed, documentation shortcuts, and copyable viewer build diagnostics."
+      },
       "subViews": [],
-      "summary": "Manage chat text auto-replacement lists, keyword expansions, and import/export."
+      "summary": "Display live grid status notices, support documentation, and version diagnostics."
     },
     {
-      "id": "OfflineBuildStudioScreen",
-      "label": "Offline Build Studio",
-      "sourceKind": "standalone-screen",
-      "androidSource": "OfflineBuildStudioScreen.kt",
+      "id": "REPORT_ABUSE",
+      "label": "Report Abuse",
+      "sourceKind": "more-route",
+      "androidRoute": "MoreScreen.REPORT_ABUSE",
+      "androidSource": "ReportAbuseDialog.kt",
+      "appleSource": "AbuseReportSheetView.swift",
+      "tier": "secondary",
+      "category": "Social and Grid",
+      "platforms": [
+        "android",
+        "apple",
+        "design"
+      ],
+      "status": "cross-platform",
+      "reactComponent": "docs/react/src/screens/ReportAbuse.jsx",
+      "inIndexHtml": false,
+      "presentationModel": {
+        "mobile": "structured moderation report form sheet with category picker, suspect target, auto-filled coordinates, snapshot toggle, and explicit submit confirmation",
+        "tablet": "centered modal report form with snapshot preview",
+        "desktop": "Report Abuse modal dialog",
+        "canonicalLayout": "Category selector, suspect resident/object input, read-only region coordinates, attach-snapshot toggle, details textarea, and explicit Submit Report action."
+      },
+      "subViews": [],
+      "summary": "Submit moderation abuse reports with region coordinates, suspect avatar, and snapshot."
+    },
+    {
+      "id": "DEVELOPER_SETTINGS",
+      "label": "Developer Settings",
+      "sourceKind": "more-route",
+      "androidRoute": "MoreScreen.DEVELOPER_SETTINGS",
+      "androidSource": "DeveloperSettingsScreen.kt",
+      "appleSource": "DeveloperSettingsView.swift",
       "tier": "tooling",
+      "category": "System and Account",
+      "platforms": [
+        "android",
+        "apple",
+        "design"
+      ],
+      "status": "cross-platform",
+      "reactComponent": "docs/react/src/screens/DeveloperSettings.jsx",
+      "inIndexHtml": false,
+      "presentationModel": {
+        "mobile": "advanced settings screen with warning banner, renderer debug switches, wire packet trace toggles, and reset-to-defaults action",
+        "tablet": "grouped developer diagnostics settings view",
+        "desktop": "Advanced / Developer menu floater",
+        "canonicalLayout": "Safety warning banner, categorized renderer/network/experimental toggle switches, and Reset Developer Flags confirmation."
+      },
+      "subViews": [],
+      "summary": "Toggle renderer debug flags, wire packet traces, and experimental viewer features."
+    }
+  ],
+  "androidUnmodeledScreens": [
+    {
+      "id": "PlanetScreen",
+      "label": "Planet View",
+      "sourceKind": "standalone-screen",
+      "androidSource": "PlanetScreen.kt",
+      "appleSource": null,
+      "tier": "secondary",
       "category": "World and Assets",
       "platforms": [
         "android"
       ],
       "status": "spec-registered",
       "subViews": [],
-      "summary": "Author, preview, and export primitive linksets and COLLADA meshes offline."
-    },
-    {
-      "id": "OfflineCompanionHubScreen",
-      "label": "Offline Companion Hub",
-      "sourceKind": "standalone-screen",
-      "androidSource": "OfflineCompanionHubScreen.kt",
-      "tier": "secondary",
-      "category": "System and Account",
-      "platforms": [
-        "android"
-      ],
-      "status": "spec-registered",
-      "subViews": [],
-      "summary": "Access offline inventory, travel journal, build studio, and local companion tools without a live grid session."
-    },
-    {
-      "id": "RecentPeopleScreen",
-      "label": "Recent People",
-      "sourceKind": "standalone-screen",
-      "androidSource": "RecentPeopleScreen.kt",
-      "tier": "secondary",
-      "category": "Social and Grid",
-      "platforms": [
-        "android"
-      ],
-      "status": "spec-registered",
-      "subViews": [],
-      "summary": "Browse recently encountered nearby residents with quick profile, IM, and friend actions."
+      "summary": "Interactive 3D globe and macro-region overview for cross-grid exploration.",
+      "notes": "Remains Android-only until Linkpoint-Apple replaces the placeholder policy in PlanetHoldPadPolicy.swift:L55 with a live SwiftUI view."
     }
   ],
   "overlayArchetypes": [
@@ -1257,6 +1303,74 @@
         "V.ink",
         "V.ink2",
         "V.pri",
+        "V.outv",
+        "V.rp",
+        "V.rs"
+      ]
+    },
+    {
+      "id": "top-overlay-notifications",
+      "name": "Top Overlay Notifications",
+      "summary": "Non-layout-shifting top-center foreground notification stack over the 3D viewport combining a sticky region-restart countdown banner, unified alert and collapsed-first quick-reply toast stack, and one shared error-accented capsule countdown badge with tabular numerals.",
+      "referenceComponent": "docs/react/src/components/TopOverlayStack.jsx",
+      "slots": [
+        "sticky-restart-banner",
+        "countdown-capsule-badge",
+        "unified-toast-stack",
+        "collapsed-quick-reply-card",
+        "inline-reply-composer"
+      ],
+      "dismissal": {
+        "backdropTap": false,
+        "escapeKey": true,
+        "swipeDownOnPhone": false,
+        "explicitActionRequired": false,
+        "closeButton": true,
+        "swipeToDismissToast": true,
+        "autoDismissToastsMs": 6000,
+        "pauseAutoDismissOnReplyExpandOrDraft": true,
+        "stickyRestartBannerDismissible": true
+      },
+      "zOrder": {
+        "containerZIndex": "var(--ktheme-z-toast, 400)",
+        "stickyBannerAboveToasts": true,
+        "belowBlockingModals": true
+      },
+      "breakpoints": {
+        "phone": {
+          "presentation": "top-center non-layout-shifting overlay stack above 3D viewport",
+          "width": "min(100%, 460px)",
+          "maxHeight": "70vh",
+          "scrim": false,
+          "horizontalInset": "16px",
+          "minTouchTarget": "48px"
+        },
+        "tablet": {
+          "presentation": "top-center non-layout-shifting overlay stack above 3D viewport",
+          "width": "min(100%, 460px)",
+          "maxHeight": "65vh",
+          "scrim": false,
+          "horizontalInset": "16px",
+          "minTouchTarget": "48px"
+        },
+        "desktop": {
+          "presentation": "top-center non-layout-shifting overlay stack above 3D viewport",
+          "width": "460px",
+          "maxHeight": "60vh",
+          "scrim": false,
+          "horizontalInset": "16px",
+          "minTouchTarget": "48px"
+        }
+      },
+      "tokens": [
+        "V.surf",
+        "V.surf2",
+        "V.ink",
+        "V.ink2",
+        "V.pri",
+        "V.onpri",
+        "V.err",
+        "V.onerr",
         "V.outv",
         "V.rp",
         "V.rs"
@@ -1614,7 +1728,7 @@
     {
       "id": "notecard-viewer-sheet",
       "label": "Notecard Reader",
-      "androidSource": "NotecardReaderSheet.kt",
+      "androidSource": "NotecardViewerSheet.kt",
       "archetype": "content-reader-sheet",
       "parentScreen": "Inventory",
       "tier": "secondary",
@@ -1637,7 +1751,7 @@
     {
       "id": "texture-preview-sheet",
       "label": "Texture & Snapshot Preview",
-      "androidSource": "InventoryMediaPreviewSheet.kt",
+      "androidSource": "TexturePreviewSheet.kt",
       "archetype": "content-reader-sheet",
       "parentScreen": "Inventory",
       "tier": "secondary",
@@ -1660,7 +1774,7 @@
     {
       "id": "landmark-detail-sheet",
       "label": "Landmark Detail Sheet",
-      "androidSource": "InventoryLandmarkInspectorSheet.kt",
+      "androidSource": "LandmarkDetailSheet.kt",
       "archetype": "content-reader-sheet",
       "parentScreen": "Teleport",
       "tier": "secondary",
@@ -1683,7 +1797,7 @@
     {
       "id": "script-output-sheet",
       "label": "Script Output & Debug Sheet",
-      "androidSource": "ScriptDebugConsoleSheet.kt",
+      "androidSource": "ScriptOutputSheet.kt",
       "archetype": "content-reader-sheet",
       "parentScreen": "Objects",
       "tier": "tooling",
@@ -1706,7 +1820,7 @@
     {
       "id": "object-inspect-sheet",
       "label": "Object Inspection Sheet",
-      "androidSource": "ObjectInspectorCards.kt",
+      "androidSource": "ObjectInspectSheet.kt",
       "archetype": "content-reader-sheet",
       "parentScreen": "Objects",
       "tier": "secondary",
@@ -1729,7 +1843,7 @@
     {
       "id": "group-notice-reader-sheet",
       "label": "Group Notice Reader",
-      "androidSource": "GroupNoticeCard.kt",
+      "androidSource": "GroupNoticeReaderSheet.kt",
       "archetype": "content-reader-sheet",
       "parentScreen": "Notices",
       "tier": "secondary",
@@ -1752,7 +1866,7 @@
     {
       "id": "parcel-info-sheet",
       "label": "Parcel Info & Media Sheet",
-      "androidSource": "UriParcelInspectorDialog.kt",
+      "androidSource": "ParcelInfoSheet.kt",
       "archetype": "content-reader-sheet",
       "parentScreen": "Parcel",
       "tier": "secondary",

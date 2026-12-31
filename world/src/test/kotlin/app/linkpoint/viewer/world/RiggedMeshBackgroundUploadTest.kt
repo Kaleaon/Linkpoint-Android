@@ -576,4 +576,259 @@ class RiggedMeshBackgroundUploadTest {
             worker.shutdown()
         }
     }
+
+    private fun riggedMultiJointFace(jointCount: Int): MeshFace {
+        val vertexCount = jointCount.coerceAtLeast(3)
+        val positions = FloatArray(vertexCount * 3) { i -> (i % 3).toFloat() * 0.25f }
+        val normals = FloatArray(vertexCount * 3) { i -> if (i % 3 == 2) 1f else 0f }
+        val uvs = FloatArray(vertexCount * 2) { 0f }
+        val triCount = vertexCount - 2
+        val indices = IntArray(triCount * 3)
+        for (t in 0 until triCount) {
+            indices[t * 3] = 0
+            indices[t * 3 + 1] = t + 1
+            indices[t * 3 + 2] = t + 2
+        }
+        val skinJoints = IntArray(vertexCount * 4)
+        val skinWeights = FloatArray(vertexCount * 4)
+        for (v in 0 until vertexCount) {
+            skinJoints[v * 4] = v % jointCount
+            skinWeights[v * 4] = 1f
+        }
+        return MeshFace(
+            faceIndex = 0,
+            positions = positions,
+            normals = normals,
+            uvs = uvs,
+            indices = indices,
+            skinJoints = skinJoints,
+            skinWeights = skinWeights,
+        )
+    }
+
+    @Test
+    fun `oversized uncompactable rigged mesh reports failure once releases pendingRiggedAttachmentOwners and routes to CPU fallback`() {
+        val worker = BackgroundGeometryWorker(threadName = "test-rigged-oversized-fallback")
+        try {
+            val activeJointsMap = HashMap<RiggedMeshCacheKey, IntArray>()
+            val jointBoundsMap = HashMap<RiggedMeshCacheKey, MeshSkinner.JointBounds>()
+            val cache = BoundedGpuGeometryCache<RiggedMeshCacheKey, FakeGpuFace>(
+                maxEntries = 8,
+                maxEstimatedBytes = 64L * 1024L,
+                onEvictKey = { k ->
+                    val _ = activeJointsMap.remove(k)
+                    val _ = jointBoundsMap.remove(k)
+                },
+                estimateFaceBytes = FakeGpuFace::bytes,
+            )
+            val pendingOwners = HashSet<Long>()
+            val revealCoordinator = SharedAvatarRevealCoordinator()
+            val followUpSyncCount = AtomicInteger(0)
+            val cpuFallbackCount = AtomicInteger(0)
+
+            val assetId = UUID.randomUUID()
+            val lod = "high_lod"
+            val avatarLocalId = 700L
+            val attachmentLocalId = 701L
+            val maxBones = 4
+            val skinJointCount = 6
+            val faces = listOf(riggedMultiJointFace(jointCount = skinJointCount))
+            val skin = fakeSkin(jointCount = skinJointCount)
+            val decoded = LlMesh.Decoded(
+                lod = lod,
+                faces = faces,
+                hasSkin = true,
+                skin = skin,
+            )
+
+            assertFalse(hasFailedGpuRiggedMesh(assetId, lod, skinJointCount, maxBones, worker))
+
+            // Frame 1: Cache miss enqueues onto worker and holds pendingRiggedAttachmentOwners.
+            val firstAttempt = resolveOrEnqueueGpuRiggedMesh(
+                assetId = assetId,
+                lod = lod,
+                decoded = decoded,
+                skinJointCount = skinJointCount,
+                maxBones = maxBones,
+                distanceSq = 9f,
+                localId = attachmentLocalId,
+                ownerAvatarLocalId = avatarLocalId,
+                includeCpuFaces = false,
+                riggedMeshCache = cache,
+                riggedCompactedActiveJoints = activeJointsMap,
+                riggedCompactedJointBounds = jointBoundsMap,
+                geometryWorker = worker,
+                pendingRiggedAttachmentOwners = pendingOwners,
+                onRequestFollowUpSync = { followUpSyncCount.incrementAndGet() },
+                onGpuSkinningFailed = { cpuFallbackCount.incrementAndGet() },
+            )
+            assertNull(firstAttempt)
+            assertTrue(avatarLocalId in pendingOwners)
+            assertEquals(1, followUpSyncCount.get())
+            assertEquals(0, cpuFallbackCount.get())
+
+            val loadingSnap = revealCoordinator.updateAvatar(
+                avatarLocalId = avatarLocalId,
+                nowMs = 1_000L,
+                worldPosZ = 25f,
+                avatarScaleZ = 1.8f,
+                hasPendingBodyTextures = false,
+                hasPendingRiggedAttachments = avatarLocalId in pendingOwners,
+                isJellyDolled = false,
+                mode = AvatarLoadingSilhouetteMode.FRESNEL_REVEAL,
+                batterySaverEnabled = false,
+                governorTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            )
+            assertEquals(AvatarLoadPhase.LOADING, loadingSnap.phase)
+            assertTrue(revealCoordinator.isAttachmentDisplayGated(avatarLocalId))
+
+            // Worker fails to compact 6 active joints into maxBones=4 and publishes failure once.
+            assertTrue(worker.awaitIdleForTest(5_000L))
+            assertNull(worker.pollReady())
+            assertTrue(worker.hasPendingRiggedMeshFailures())
+            val expectedKey = gpuRiggedMeshSharedKey(assetId, lod, skinJointCount, maxBones)
+            assertEquals(listOf(expectedKey), worker.drainFailedRiggedMeshes())
+            assertFalse(worker.hasPendingRiggedMeshFailures())
+            assertTrue(hasFailedGpuRiggedMesh(assetId, lod, skinJointCount, maxBones, worker))
+
+            // Frame 2: Failed key stops re-enqueueing, releases pendingRiggedAttachmentOwners, and signals CPU fallback.
+            pendingOwners.clear()
+            val secondAttempt = resolveOrEnqueueGpuRiggedMesh(
+                assetId = assetId,
+                lod = lod,
+                decoded = decoded,
+                skinJointCount = skinJointCount,
+                maxBones = maxBones,
+                distanceSq = 9f,
+                localId = attachmentLocalId,
+                ownerAvatarLocalId = avatarLocalId,
+                includeCpuFaces = false,
+                riggedMeshCache = cache,
+                riggedCompactedActiveJoints = activeJointsMap,
+                riggedCompactedJointBounds = jointBoundsMap,
+                geometryWorker = worker,
+                pendingRiggedAttachmentOwners = pendingOwners,
+                onRequestFollowUpSync = { followUpSyncCount.incrementAndGet() },
+                onGpuSkinningFailed = { cpuFallbackCount.incrementAndGet() },
+            )
+            assertNull(secondAttempt)
+            assertFalse("Failed rigged mesh must not hold pendingRiggedAttachmentOwners", avatarLocalId in pendingOwners)
+            assertEquals("Failed rigged mesh must not spin follow-up syncs", 1, followUpSyncCount.get())
+            assertEquals("Failed rigged mesh must signal CPU fallback", 1, cpuFallbackCount.get())
+            assertFalse("Failed rigged mesh must not re-enqueue onto worker", worker.hasPendingWork())
+
+            val revealingSnap = revealCoordinator.updateAvatar(
+                avatarLocalId = avatarLocalId,
+                nowMs = 1_100L,
+                worldPosZ = 25f,
+                avatarScaleZ = 1.8f,
+                hasPendingBodyTextures = false,
+                hasPendingRiggedAttachments = avatarLocalId in pendingOwners,
+                isJellyDolled = false,
+                mode = AvatarLoadingSilhouetteMode.FRESNEL_REVEAL,
+                batterySaverEnabled = false,
+                governorTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            )
+            assertEquals(AvatarLoadPhase.REVEALING, revealingSnap.phase)
+            assertFalse(revealCoordinator.isAttachmentDisplayGated(avatarLocalId))
+        } finally {
+            worker.shutdown()
+        }
+    }
+
+    @Test
+    fun `rigged mesh packing failure reports failure once and falls back to CPU skinning without re-enqueueing`() {
+        val packAttempts = AtomicInteger(0)
+        val worker = BackgroundGeometryWorker(
+            threadName = "test-rigged-pack-fallback",
+            riggedFacePacker = { _, _, _, _, _ ->
+                packAttempts.incrementAndGet()
+                throw IllegalStateException("simulated GPU rigged pack error")
+            },
+        )
+        try {
+            val activeJointsMap = HashMap<RiggedMeshCacheKey, IntArray>()
+            val jointBoundsMap = HashMap<RiggedMeshCacheKey, MeshSkinner.JointBounds>()
+            val cache = BoundedGpuGeometryCache<RiggedMeshCacheKey, FakeGpuFace>(
+                maxEntries = 8,
+                maxEstimatedBytes = 64L * 1024L,
+                onEvictKey = { k ->
+                    val _ = activeJointsMap.remove(k)
+                    val _ = jointBoundsMap.remove(k)
+                },
+                estimateFaceBytes = FakeGpuFace::bytes,
+            )
+            val pendingOwners = HashSet<Long>()
+            val followUpSyncCount = AtomicInteger(0)
+            val cpuFallbackCount = AtomicInteger(0)
+
+            val assetId = UUID.randomUUID()
+            val lod = "high_lod"
+            val avatarLocalId = 800L
+            val attachmentLocalId = 801L
+            val maxBones = SharedBoneStagingBuffer.MAX_GPU_BONES
+            val faces = listOf(riggedTriangleFace(j0 = 1, j1 = 2, j2 = 3))
+            val skin = fakeSkin(jointCount = 16)
+            val decoded = LlMesh.Decoded(
+                lod = lod,
+                faces = faces,
+                hasSkin = true,
+                skin = skin,
+            )
+
+            assertNull(
+                resolveOrEnqueueGpuRiggedMesh(
+                    assetId = assetId,
+                    lod = lod,
+                    decoded = decoded,
+                    skinJointCount = skin.jointNames.size,
+                    maxBones = maxBones,
+                    distanceSq = 4f,
+                    localId = attachmentLocalId,
+                    ownerAvatarLocalId = avatarLocalId,
+                    includeCpuFaces = false,
+                    riggedMeshCache = cache,
+                    riggedCompactedActiveJoints = activeJointsMap,
+                    riggedCompactedJointBounds = jointBoundsMap,
+                    geometryWorker = worker,
+                    pendingRiggedAttachmentOwners = pendingOwners,
+                    onRequestFollowUpSync = { followUpSyncCount.incrementAndGet() },
+                    onGpuSkinningFailed = { cpuFallbackCount.incrementAndGet() },
+                ),
+            )
+            assertTrue(worker.awaitIdleForTest(5_000L))
+            assertEquals(1, packAttempts.get())
+            assertEquals(1, worker.drainFailedRiggedMeshes().size)
+            assertTrue(hasFailedGpuRiggedMesh(assetId, lod, skin.jointNames.size, maxBones, worker))
+
+            pendingOwners.clear()
+            assertNull(
+                resolveOrEnqueueGpuRiggedMesh(
+                    assetId = assetId,
+                    lod = lod,
+                    decoded = decoded,
+                    skinJointCount = skin.jointNames.size,
+                    maxBones = maxBones,
+                    distanceSq = 4f,
+                    localId = attachmentLocalId,
+                    ownerAvatarLocalId = avatarLocalId,
+                    includeCpuFaces = false,
+                    riggedMeshCache = cache,
+                    riggedCompactedActiveJoints = activeJointsMap,
+                    riggedCompactedJointBounds = jointBoundsMap,
+                    geometryWorker = worker,
+                    pendingRiggedAttachmentOwners = pendingOwners,
+                    onRequestFollowUpSync = { followUpSyncCount.incrementAndGet() },
+                    onGpuSkinningFailed = { cpuFallbackCount.incrementAndGet() },
+                ),
+            )
+            assertTrue(worker.awaitIdleForTest(5_000L))
+            assertEquals("Packer must not be invoked again for failed key", 1, packAttempts.get())
+            assertFalse(avatarLocalId in pendingOwners)
+            assertEquals(1, followUpSyncCount.get())
+            assertEquals(1, cpuFallbackCount.get())
+        } finally {
+            worker.shutdown()
+        }
+    }
 }

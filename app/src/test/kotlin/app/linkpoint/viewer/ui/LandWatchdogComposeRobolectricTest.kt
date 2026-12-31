@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -24,15 +25,18 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.DetectedRentalSignal
 import app.linkpoint.core.model.RentalDetectionSource
 import app.linkpoint.core.model.RentalNoticeKind
+import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.RentLeaseRecord
 import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -428,5 +432,133 @@ class LandWatchdogComposeRobolectricTest {
             .assertContentDescriptionEquals("Edit Coral Bay Loft")
         val _ = composeRule.onNodeWithTag("rent_lease_delete_lease-fallback")
             .assertContentDescriptionEquals("Delete Coral Bay Loft")
+    }
+
+    @Test
+    fun landWatchdogPanelDeleteRequiresConfirmationCancelKeepsAndConfirmDeletesLease() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val nowMs = 1_800_000_000_000L
+        val saved = app.host.landWatchdog.saveManualLease(
+            RentLeaseRecord(
+                id = "lease-confirm-delete-1",
+                rentBoxName = "Harbor Loft Rent Box",
+                parcelName = "Harbor Loft",
+                slurl = "https://maps.secondlife.com/secondlife/Harbor/128/64/25",
+                gridScope = "secondlife_agni",
+                expiryTimeUtcMs = nowMs + 72L * 60L * 60_000L,
+                cycleDurationDays = 7,
+            ),
+        )
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    LandWatchdogPanel(
+                        host = app.host,
+                        clock = { nowMs },
+                    )
+                }
+            }
+
+            val _ = composeRule.onNodeWithTag("rent_lease_card_${saved.id}").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("rent_lease_delete_${saved.id}").performClick()
+            composeRule.waitForIdle()
+
+            // Confirmation dialog opens and lease is not yet deleted.
+            val _ = composeRule.onNodeWithTag("rent_lease_delete_confirm").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("rent_lease_delete_cancel").assertIsDisplayed()
+            assertTrue(app.host.landWatchdog.leases.value.any { it.id == saved.id })
+
+            // Canceling dismisses the dialog and keeps the lease intact.
+            val _ = composeRule.onNodeWithTag("rent_lease_delete_cancel").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("rent_lease_delete_confirm").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("rent_lease_card_${saved.id}").assertIsDisplayed()
+            assertTrue(app.host.landWatchdog.leases.value.any { it.id == saved.id })
+
+            // Confirming deletes the lease and dismisses the dialog.
+            val _ = composeRule.onNodeWithTag("rent_lease_delete_${saved.id}").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("rent_lease_delete_confirm").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("rent_lease_delete_confirm").assertDoesNotExist()
+            composeRule.onNodeWithTag("rent_lease_card_${saved.id}").assertDoesNotExist()
+            assertFalse(app.host.landWatchdog.leases.value.any { it.id == saved.id })
+        } finally {
+            app.host.landWatchdog.deleteLease(saved.id)
+        }
+    }
+
+    @Test
+    fun landWatchdogPanelShowsInlineTeleportErrorAndClearsOnDismissOrAction() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val nowMs = 1_800_000_000_000L
+        val saved = app.host.landWatchdog.saveManualLease(
+            RentLeaseRecord(
+                id = "lease-bad-slurl-1",
+                rentBoxName = "Broken SLURL Rent Box",
+                parcelName = "Broken Parcel",
+                slurl = "not-a-valid-slurl",
+                gridScope = app.host.activeGridCacheKey.value,
+                expiryTimeUtcMs = nowMs + 72L * 60L * 60_000L,
+                cycleDurationDays = 7,
+            ),
+        )
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    LandWatchdogPanel(
+                        host = app.host,
+                        clock = { nowMs },
+                    )
+                }
+            }
+
+            composeRule.onNodeWithTag("land_watchdog_action_error_banner").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("rent_lease_teleport_${saved.id}").performClick()
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("land_watchdog_action_error_banner")
+                .assertIsDisplayed()
+                .assertTextContains("Could not start teleport", substring = true)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+
+            // Explicit dismiss clears the inline error banner.
+            val _ = composeRule.onNodeWithTag("land_watchdog_action_error_dismiss").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("land_watchdog_action_error_banner").assertDoesNotExist()
+
+            // Triggering error again and starting another action (Edit) also clears the banner.
+            val _ = composeRule.onNodeWithTag("rent_lease_teleport_${saved.id}").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("land_watchdog_action_error_banner").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("rent_lease_edit_${saved.id}").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("land_watchdog_action_error_banner").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("rent_lease_editor_dialog").assertIsDisplayed()
+        } finally {
+            app.host.landWatchdog.deleteLease(saved.id)
+        }
+    }
+
+    @Test
+    fun parcelGeneralLandWatchdogActionDialogLabelsCloseButtonAndDismissesOnClick() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ParcelGeneralLandWatchdogAction(host = app.host)
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("parcel_general_land_watchdog_button").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("parcel_land_watchdog_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("parcel_land_watchdog_close_button")
+            .assertIsDisplayed()
+            .assertTextEquals("Close")
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("parcel_land_watchdog_dialog").assertDoesNotExist()
     }
 }

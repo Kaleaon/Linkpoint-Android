@@ -440,15 +440,20 @@
     <string name="land_watchdog_action_calendar">Calendar</string>
     <string name="land_watchdog_action_delete">Delete</string>
     <string name="land_watchdog_action_edit">Edit</string>
+    <string name="land_watchdog_action_error_dismiss_cd">Dismiss error message</string>
     <string name="land_watchdog_action_teleport">Teleport</string>
     <string name="land_watchdog_add_lease">Add Lease</string>
     <string name="land_watchdog_add_lease_title">Add Rent Lease</string>
     <string name="land_watchdog_confirm_subtitle">Track this rent box with 48h, 24h, and 2h offline renewal reminders.</string>
     <string name="land_watchdog_confirm_title">Rent Lease Detected</string>
+    <string name="land_watchdog_delete_confirm_body">Delete "%1$s"? Its 48h, 24h, and 2h offline rent alarms will be canceled.</string>
+    <string name="land_watchdog_delete_confirm_title">Delete rent lease?</string>
+    <string name="land_watchdog_dialog_close">Close</string>
     <string name="land_watchdog_dismiss_cd">Dismiss land quota warning</string>
     <string name="land_watchdog_edit_lease_title">Edit Rent Lease</string>
     <string name="land_watchdog_empty_title">No rent leases tracked</string>
     <string name="land_watchdog_error_name_required">Enter a rent box or parcel name.</string>
+    <string name="land_watchdog_error_teleport_failed">Could not start teleport. Check the rent box SLURL or your grid connection.</string>
     <string name="land_watchdog_field_box_name">Rent Box Name</string>
     <string name="land_watchdog_field_cycle_days">Cycle (d)</string>
     <string name="land_watchdog_field_expiry_date">Expiry Date</string>
@@ -1085,6 +1090,7 @@
     <string name="settings_land_experiences_unsupported_title">Experiences not supported here</string>
     <string name="settings_parcel_admin_auto_return_apply">Apply</string>
     <string name="settings_parcel_admin_auto_return_label">Auto-Return Minutes (0 = off)</string>
+    <string name="settings_parcel_admin_category_actions_title">Highlight &amp; Return by Category</string>
     <string name="settings_parcel_admin_no_object_owners">No objects reported on this parcel yet.</string>
     <string name="settings_parcel_admin_no_object_owners_title">No parcel objects</string>
     <string name="settings_parcel_admin_object_owners_title">Object Owners</string>
@@ -1092,6 +1098,7 @@
     <string name="settings_parcel_admin_owner_group_prim_summary">Group · Prims: %1$d</string>
     <string name="settings_parcel_admin_refresh_owners">Refresh</string>
     <string name="settings_parcel_admin_return_selected">Return Selected (%1$d)</string>
+    <string name="settings_parcel_admin_show_owner_category">Show Owner</string>
     <string name="settings_parcel_bounds_area">Selected area: %1$s m²</string>
     <string name="settings_parcel_bounds_area_none">Selected area: —</string>
     <string name="settings_sound_music_stream_summary">Media3 engine · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS &amp; .pls/.m3u</string>
@@ -1940,6 +1947,22 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lsl_script_editor_file_save_preprocessed">Save preprocessed LSL…</string>
     <string name="world_lsl_script_editor_goto_action">Go</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">Line #</string>
+    <string name="world_lsl_script_editor_history_badge_compiled">Compiled</string>
+    <string name="world_lsl_script_editor_history_badge_failed">Compile failed</string>
+    <string name="world_lsl_script_editor_history_button">Revision history and diff</string>
+    <string name="world_lsl_script_editor_history_compare_current">vs Current draft</string>
+    <string name="world_lsl_script_editor_history_compare_live">vs Live source</string>
+    <string name="world_lsl_script_editor_history_current_vs_live">Current draft vs live source</string>
+    <string name="world_lsl_script_editor_history_diff_identical">No line differences.</string>
+    <string name="world_lsl_script_editor_history_diff_summary">+%1$d / -%2$d</string>
+    <string name="world_lsl_script_editor_history_diff_truncated">Diff simplified for large script.</string>
+    <string name="world_lsl_script_editor_history_empty">No saved revisions yet. Edits and compile checkpoints will appear here automatically.</string>
+    <string name="world_lsl_script_editor_history_kind_autosave">Autosave</string>
+    <string name="world_lsl_script_editor_history_kind_post_compile">Compile checkpoint</string>
+    <string name="world_lsl_script_editor_history_kind_pre_save">Pre-save backup</string>
+    <string name="world_lsl_script_editor_history_rollback">Rollback</string>
+    <string name="world_lsl_script_editor_history_rolled_back">Restored revision into editor. Save to compile in-world, or Undo to revert.</string>
+    <string name="world_lsl_script_editor_history_title">Revision history</string>
     <string name="world_lsl_script_editor_indent">Indent</string>
     <string name="world_lsl_script_editor_jump_to_error_action">Jump to line %1$d, column %2$d</string>
     <plurals name="world_lsl_script_editor_lint_advisory_banner_title">
@@ -1955,6 +1978,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="world_lsl_script_editor_match_case">Match case</string>
     <string name="world_lsl_script_editor_outdent">Outdent</string>
+    <string name="world_lsl_script_editor_recovered_draft_compare">Compare</string>
+    <string name="world_lsl_script_editor_recovered_draft_dismiss">Dismiss</string>
+    <string name="world_lsl_script_editor_recovered_draft_restore">Restore</string>
+    <string name="world_lsl_script_editor_recovered_draft_title">Saved local draft available</string>
     <string name="world_lsl_script_editor_replace_toggle">Toggle replace controls</string>
     <string name="world_lsl_script_editor_signature_hint_cd">Parameter signature: %1$s</string>
     <string name="world_lsl_script_editor_slua_unavailable">SLua is not supported on this region</string>
@@ -2041,6 +2068,19 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_perf_overlay_asset_sculpt_evictions" translatable="false">Sculpt: %1$s · VRAM evict: %2$s (%3$sMB)</string>
     <string name="world_perf_overlay_asset_streamer">Stream: %1$s q · %2$s act · %3$s GPU (%4$sMB) · %5$s fail</string>
     <string name="world_perf_overlay_hide_cd">Hide Performance Monitor Overlay</string>
+    <string name="world_perf_overlay_mobile_health_data">Top data: %1$s · %2$s</string>
+    <string name="world_perf_overlay_mobile_health_preset_balanced">Balanced</string>
+    <string name="world_perf_overlay_mobile_health_preset_strict">Strict</string>
+    <string name="world_perf_overlay_mobile_health_preset_ultra">Ultra</string>
+    <string name="world_perf_overlay_mobile_health_thermal">Thermal: %1$s</string>
+    <string name="world_perf_overlay_mobile_health_thermal_auto_off">Thermal Auto: Off</string>
+    <string name="world_perf_overlay_mobile_health_thermal_auto_on">Thermal Auto: On</string>
+    <string name="world_perf_overlay_mobile_health_thermal_cool">Cool</string>
+    <string name="world_perf_overlay_mobile_health_thermal_critical">Critical</string>
+    <string name="world_perf_overlay_mobile_health_thermal_hot">Hot</string>
+    <string name="world_perf_overlay_mobile_health_thermal_stepdown">Thermal step-down: %1$s</string>
+    <string name="world_perf_overlay_mobile_health_thermal_warm">Warm</string>
+    <string name="world_perf_overlay_mobile_health_title">Mobile health</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (avg %3$s, max %4$s)</string>
     <string name="world_perf_overlay_network_eq_idle" translatable="false">EQ idle timeouts: %1$s</string>
     <string name="world_perf_overlay_network_http" translatable="false">HTTP assets: ↓%1$s kbps · %2$s MB</string>
@@ -2140,6 +2180,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_shared_media_state_playing">Playing</string>
     <string name="world_shared_media_state_stopped">Stopped</string>
     <string name="world_shared_media_url_placeholder">Enter media URL</string>
+    <string name="world_sound_bookmark_confirm_delete_message">Permanently removes the saved stream bookmark \"%1$s\".</string>
+    <string name="world_sound_bookmark_confirm_delete_title">Delete Stream Bookmark?</string>
     <string name="world_sound_bookmark_dialog_add_title">Bookmark Stream</string>
     <string name="world_sound_bookmark_dialog_rename_title">Rename Bookmark</string>
     <string name="world_sound_bookmark_label_field">Bookmark name</string>

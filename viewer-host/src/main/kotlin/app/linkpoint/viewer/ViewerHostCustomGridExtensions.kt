@@ -15,6 +15,7 @@ import app.linkpoint.viewer.data.GroupNoticeDigestCacheStore
 import app.linkpoint.viewer.data.HopItineraryStore
 import app.linkpoint.viewer.data.HypergridPassportStore
 import app.linkpoint.viewer.data.InventorySmartCollectionStore
+import app.linkpoint.viewer.data.MerchantReplyTemplateStore
 import app.linkpoint.viewer.data.OfflineInventorySnapshotStore
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.PerformanceDeckStore
@@ -422,8 +423,15 @@ internal suspend fun ViewerHost.purgeUnusedGridStorageLocked(
             performanceDeckController.clearAccount(accountScope)
         }
     }
+    merchantReplyTemplates.clearGrid(gridCacheKey)
+    for (accountScope in exclusiveScopesToPurge) {
+        if (!MerchantReplyTemplateStore.matchesGrid(accountScope, gridCacheKey)) {
+            merchantReplyTemplates.clearAccount(accountScope)
+        }
+    }
     landWatchdog.clearGridAndAwait(gridCacheKey)
     notecardDraftStore.clearGrid(gridCacheKey)
+    scriptRevisionStore.clearGrid(gridCacheKey)
     studioBuildSyncManifestStore.clearGrid(gridCacheKey)
     for (accountScope in exclusiveScopesToPurge) {
         studioBuildSyncManifestStore.clearAccount(accountScope)
@@ -579,6 +587,7 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
             ) {
                 if (!removedCacheKeyInUse || exclusiveScopesToPurge.isNotEmpty()) {
                     gridCacheMutex.withLock {
+                        val _ = advanceCacheTopologyEpoch()
                         if (removedCacheKeyInUse) {
                             for (accountScope in exclusiveScopesToPurge) {
                                 cancelPendingAppSearchSyncsForAccount(accountScope)
@@ -594,9 +603,11 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
                                 val _ = offlineOutboxStore.clearAccount(accountScope)
                                 chatLogStore.clear(accountScope, legacyChatKeysByScope[accountScope])
                                 lindenLedger.clearAccountAndAwait(accountScope)
+                                merchantReplyTemplates.clearAccount(accountScope)
                                 performanceDeckController.clearAccount(accountScope)
                                 landWatchdog.clearAccountAndAwait(accountScope)
                                 notecardDraftStore.clearAccount(accountScope)
+                                scriptRevisionStore.clearAccount(accountScope)
                                 hopItineraryController.clearAccountAndAwait(accountScope)
                                 regionTrackerController.clearAccountAndAwait(accountScope)
                                 hypergridPassportController.clearAccountAndAwait(accountScope)

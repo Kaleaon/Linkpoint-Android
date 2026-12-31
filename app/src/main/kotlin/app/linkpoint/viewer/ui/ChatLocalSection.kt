@@ -253,6 +253,7 @@ internal fun LocalChat(
             chatFontSize = localChatDisplay.chatFontSize,
             showChatTimestamps = localChatDisplay.showChatTimestamps,
             showChatTimestampSeconds = localChatDisplay.showChatTimestampSeconds,
+            clockDisplayMode = localChatDisplay.clockDisplayMode,
             chatTextColors = localChatDisplay.chatTextColors,
             friendIds = localFriendIds,
             onQuickReplyMirrored = { replyTarget ->

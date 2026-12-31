@@ -951,6 +951,7 @@ private fun BuildStudioSheetModals(
             onDismiss = { state.showBackupObjectDialog = false },
             onStatus = state::setStatus,
             deviceTierDefaults = host.prefs.deviceTierDefaults,
+            legacyMaterialFetcher = host.legacyMaterials,
         )
     }
 

@@ -72,8 +72,13 @@ import app.linkpoint.viewer.media.MediaPlayerFactory
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.viewer.net.CellularDataSaverMode
 import app.linkpoint.viewer.net.CellularDataSaverPolicy
+import app.linkpoint.viewer.net.CellularDataSaverPreset
+import app.linkpoint.viewer.net.MeteredSessionTrafficSnapshot
 import app.linkpoint.viewer.net.MeteredSessionTrafficTracker
+import app.linkpoint.viewer.net.MeteredSubsystemCounters
 import app.linkpoint.viewer.net.OkHttpViewerHttp
+import app.linkpoint.viewer.net.ThermalPresetCoordinationState
+import app.linkpoint.viewer.net.ThermalPresetCoordinator
 import app.linkpoint.viewer.security.LoginCredentialGateway
 import app.linkpoint.viewer.voice.IncomingCallRingtoneController
 import app.linkpoint.viewer.world.DeviceCapabilityProbe
@@ -117,8 +122,11 @@ interface ViewerHostRuntimeApi {
     val isMeteredNetwork: StateFlow<Boolean>
     val cellularDataSaverMode: MutableStateFlow<CellularDataSaverMode>
     val cellularDataSaverActive: StateFlow<Boolean>
+    val effectiveCellularDataSaverPreset: StateFlow<CellularDataSaverPreset>
+    val thermalPresetState: StateFlow<ThermalPresetCoordinationState>
     val meteredTrafficTracker: MeteredSessionTrafficTracker
     val meteredSessionBytes: StateFlow<Long>
+    val meteredTrafficSnapshot: StateFlow<MeteredSessionTrafficSnapshot>
     val sharedHttpConnectionPool: ConnectionPool?
     val sharedBaseOkHttpClient: OkHttpClient?
     val capabilityHttp: Http
@@ -277,10 +285,56 @@ internal class ViewerHostRuntime(
     /** True while Cellular Data Saver throttling is actively engaged (either auto-metered or always-on). */
     override val cellularDataSaverActive: StateFlow<Boolean> = _cellularDataSaverActive.asStateFlow()
 
-    override val meteredTrafficTracker = MeteredSessionTrafficTracker()
+    internal val _effectiveCellularDataSaverPreset = MutableStateFlow(
+        CellularDataSaverPreset.byKey(prefs.cellularDataSaverPresetKey),
+    )
+
+    /** Effective runtime data saver preset (may be stricter than saved preset under thermal step-down). */
+    override val effectiveCellularDataSaverPreset: StateFlow<CellularDataSaverPreset> =
+        _effectiveCellularDataSaverPreset.asStateFlow()
+
+    internal val thermalPresetCoordinator = ThermalPresetCoordinator()
+
+    internal val _thermalPresetState = MutableStateFlow(
+        ThermalPresetCoordinationState(
+            coordinationEnabled = prefs.cellularThermalCoordinationEnabled,
+            effectiveSaverActive = _cellularDataSaverActive.value,
+            effectivePreset = _effectiveCellularDataSaverPreset.value,
+        ),
+    )
+
+    /** Live opt-in thermal-linked preset coordination state and plain-language health level. */
+    override val thermalPresetState: StateFlow<ThermalPresetCoordinationState> = _thermalPresetState.asStateFlow()
+
+    override val meteredTrafficTracker = MeteredSessionTrafficTracker(
+        subsystemCountersProvider = {
+            val h = runCatching { host }.getOrNull()
+            if (h == null) {
+                MeteredSubsystemCounters()
+            } else {
+                val assets = runCatching { h.assetPipelineTelemetrySnapshot() }.getOrNull()
+                val net = runCatching { h.networkTelemetrySnapshot() }.getOrNull()
+                val parcelAudioBytes = runCatching { h.parcelAudio.networkBytesTransferred }.getOrNull() ?: 0L
+                val voiceBytes = runCatching { h.voiceEngine.transportStatsSnapshot().totalBytes }.getOrNull() ?: 0L
+                MeteredSubsystemCounters(
+                    texturesBytes = assets?.textures?.httpBytesIn ?: 0L,
+                    meshesBytes = assets?.meshes?.httpBytesIn ?: 0L,
+                    materialsBytes = assets?.materials?.httpBytesIn ?: 0L,
+                    sculptsBytes = assets?.sculpts?.httpBytesIn ?: 0L,
+                    udpBytes = (net?.bytesIn ?: 0L) + (net?.bytesOut ?: 0L),
+                    parcelAudioBytes = parcelAudioBytes,
+                    voiceBytes = voiceBytes,
+                )
+            }
+        },
+    )
 
     /** Cumulative bytes transferred by this app UID while on a metered network during this session. */
     override val meteredSessionBytes: StateFlow<Long> = meteredTrafficTracker.meteredSessionBytes
+
+    /** Live per-subsystem attribution breakdown and rolling hourly burn-rate forecast. */
+    override val meteredTrafficSnapshot: StateFlow<MeteredSessionTrafficSnapshot> =
+        meteredTrafficTracker.meteredTrafficSnapshot
 
     internal val activeEndpointPolicy = java.util.concurrent.atomic.AtomicReference(initialEndpointPolicy)
 
@@ -484,6 +538,9 @@ internal class ViewerHostRuntime(
     internal var outfitLookbookStoreRef: OutfitLookbookStore? = null
 
     internal var notecardDraftStoreRef: NotecardDraftStore? = null
+
+    @Volatile
+    internal var scriptRevisionStoreRef: ScriptRevisionStore? = null
 
     internal var trackJournalStoreRef: TrackJournalStore? = null
 
@@ -1105,36 +1162,45 @@ internal class ViewerHostRuntime(
 
     internal val pendingGridCacheJobs = java.util.concurrent.CopyOnWriteArrayList<Job>()
 
+    internal data class TrackedInventorySnapshotJob(
+        val job: Job,
+        val isClosingSnapshot: Boolean,
+    )
+
     internal val inventorySnapshotJobsLock = Any()
 
-    internal val pendingInventorySnapshotJobsByAccount = HashMap<String, MutableSet<Job>>()
+    internal val pendingInventorySnapshotJobsByAccount = HashMap<String, MutableSet<TrackedInventorySnapshotJob>>()
 
     internal fun trackInventorySnapshotWriteJob(
         accountScope: String,
+        isClosingSnapshot: Boolean = false,
+        expectedWriteEpoch: OfflineInventorySnapshotStore.WriteEpoch? = null,
         block: suspend (OfflineInventorySnapshotStore.WriteEpoch) -> Unit,
     ): Job {
         with(host) {
             val normalizedScope = accountScope.trim()
-            val epoch = offlineInventorySnapshotStore.currentWriteEpoch(normalizedScope)
-            val job = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
+            val epoch = expectedWriteEpoch ?: offlineInventorySnapshotStore.currentWriteEpoch(normalizedScope)
+            val job = scope.launch(persistenceIoDispatcher, start = CoroutineStart.LAZY) {
                 block(epoch)
             }
+            val tracked = TrackedInventorySnapshotJob(job = job, isClosingSnapshot = isClosingSnapshot)
             synchronized(inventorySnapshotJobsLock) {
                 val _ = pendingInventorySnapshotJobsByAccount
                     .getOrPut(normalizedScope) { LinkedHashSet() }
-                    .add(job)
+                    .add(tracked)
             }
             val _ = job.invokeOnCompletion {
                 synchronized(inventorySnapshotJobsLock) {
                     val jobs = pendingInventorySnapshotJobsByAccount[normalizedScope]
                     if (jobs != null) {
-                        val _ = jobs.remove(job)
+                        val _ = jobs.remove(tracked)
                         if (jobs.isEmpty()) {
                             val _ = pendingInventorySnapshotJobsByAccount.remove(normalizedScope)
                         }
                     }
                 }
             }
+            trackGridCacheJob(job)
             val _ = job.start()
             return job
         }
