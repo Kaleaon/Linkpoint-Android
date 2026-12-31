@@ -12,7 +12,10 @@ class ShellChromeLocalsSingleSourceTest {
 
     @Test
     fun shellChromePrimitivesDeclaresNoDuplicateShellLocalsAndResolvesCanonicalKeys() {
-        val primitivesClass = Class.forName("app.linkpoint.viewer.ui.ShellChromePrimitivesKt")
+        // The shell chrome primitives core was extracted to :viewer-theme as
+        // ShellChromePrimitivesCore.kt; ShellChromePrimitives.kt lives in
+        // :viewer-host-ui, which :viewer-ui-components cannot depend on.
+        val primitivesClass = Class.forName("app.linkpoint.viewer.ui.ShellChromePrimitivesCoreKt")
         val localsClass = Class.forName("app.linkpoint.viewer.ui.ShellChromeLocalsKt")
 
         val primitiveMethodNames = primitivesClass.declaredMethods.mapTo(HashSet()) { it.name }
@@ -33,7 +36,7 @@ class ShellChromeLocalsSingleSourceTest {
 
         for ((getterName, resolvedLocal) in canonicalLocals) {
             assertFalse(
-                "ShellChromePrimitivesKt must not declare duplicate getter $getterName",
+                "ShellChromePrimitivesCoreKt must not declare duplicate getter $getterName",
                 getterName in primitiveMethodNames,
             )
             val canonicalInstance = localsClass.getDeclaredMethod(getterName).invoke(null)
