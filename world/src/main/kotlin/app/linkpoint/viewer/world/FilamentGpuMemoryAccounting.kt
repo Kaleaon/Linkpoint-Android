@@ -50,6 +50,18 @@ internal fun WorldRenderer.computeGpuMemoryBreakdown(
     } else {
         0L
     }
+    val splitClearcoatLazy: Lazy<FilamentSplitClearcoatCache>? = splitClearcoatGpuCacheLazy
+    val splitClearcoatBytes = if (splitClearcoatLazy != null && splitClearcoatLazy.isInitialized()) {
+        splitClearcoatLazy.value.estimatedGpuBytes
+    } else {
+        0L
+    }
+    val splitSheenLazy: Lazy<FilamentSplitSheenCache>? = splitSheenGpuCacheLazy
+    val splitSheenBytes = if (splitSheenLazy != null && splitSheenLazy.isInitialized()) {
+        splitSheenLazy.value.estimatedGpuBytes
+    } else {
+        0L
+    }
     val clearcoatIridLazy: Lazy<FilamentClearcoatIridescenceCache>? = clearcoatIridescenceGpuCacheLazy
     val clearcoatIridBytes = if (clearcoatIridLazy != null && clearcoatIridLazy.isInitialized()) {
         clearcoatIridLazy.value.estimatedGpuBytes
@@ -123,6 +135,8 @@ internal fun WorldRenderer.computeGpuMemoryBreakdown(
         splitSpecularTextureBytes = splitSpecBytes,
         splitTransmissionThicknessTextureBytes = splitTransBytes,
         ormRepackTextureBytes = ormRepackBytes + clearcoatIridBytes,
+        splitClearcoatTextureBytes = splitClearcoatBytes,
+        splitSheenTextureBytes = splitSheenBytes,
         environmentTextureBytes = terrainTextureBytes + (env?.estimatedGpuTextureBytes ?: 0L),
         sharedGeometryCacheBytes = sharedGeometryBytes,
         ownedDrawnGeometryBytes = ownedGeomTracker?.totalBytes ?: 0L,
