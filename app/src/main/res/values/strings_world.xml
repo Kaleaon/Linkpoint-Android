@@ -1243,7 +1243,7 @@
     <string name="venue_profile_complexity_k_arc">%1$dk ARC</string>
     <string name="venue_profile_complexity_unlimited">Unlimited</string>
     <string name="venue_profile_delete_cd">Delete venue profile</string>
-    <string name="venue_profile_device_caps_note">Active device data, battery, or thermal limits remain enforced as upper bounds.</string>
+    <string name="venue_profile_device_caps_note">Active device hardware tier, data, battery, or thermal limits remain enforced as upper bounds.</string>
     <string name="venue_profile_graphics_custom">Custom</string>
     <string name="venue_profile_graphics_value">%1$s · %2$d m Draw</string>
     <string name="venue_profile_location_subtitle">%1$s · %2$s</string>
@@ -5231,7 +5231,9 @@
     <string name="world_poser_reset_all_avatars_undo">All staged avatar poses and offsets cleared</string>
     <string name="world_poser_reset_all_undo">Reset all posed avatar bones</string>
     <string name="world_poser_reset_joint_chip">Reset Joint</string>
+    <string name="world_poser_reset_joint_undo">Reset %1$s joint</string>
     <string name="world_poser_reset_target">Reset Target</string>
+    <string name="world_poser_reset_target_undo">Target avatar pose and offset cleared</string>
     <string name="world_poser_save">Save</string>
     <string name="world_poser_save_group_preset_name">Group preset name</string>
     <string name="world_poser_save_pose_name">Save Pose Name</string>
@@ -5253,6 +5255,7 @@
     <string name="world_poser_target_self">Me (Self)</string>
     <string name="world_poser_timeline_add_keyframe">Add Keyframe</string>
     <string name="world_poser_timeline_delete_keyframe">Delete</string>
+    <string name="world_poser_timeline_delete_keyframe_undo">Keyframe deleted</string>
     <string name="world_poser_timeline_duplicate_keyframe">Duplicate</string>
     <string name="world_poser_timeline_empty_hint">Add keyframes or record a camera clip to build a multi-frame Second Life animation (up to 60s).</string>
     <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$ss</string>
@@ -5450,7 +5453,9 @@
     <string name="world_script_debug_command_placeholder">Command on ch %1$d…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">Copied to clipboard</string>
-    <string name="world_script_debug_copy_line_cd">Copy error line</string>
+    <string name="world_script_debug_copy_entry_cd">Copy %1$s from %2$s at %3$s</string>
+    <string name="world_script_debug_copy_entry_unnamed_cd">Copy %1$s at %2$s</string>
+    <string name="world_script_debug_copy_outbound_cd">Copy outbound command on channel %1$d at %2$s</string>
     <string name="world_script_debug_empty_body">LSL runtime errors and DEBUG_CHANNEL warnings appear here instead of local chat.</string>
     <string name="world_script_debug_empty_filtered_body">No messages match the selected filter.</string>
     <string name="world_script_debug_empty_title">No script errors</string>
@@ -5484,6 +5489,8 @@
     <string name="world_script_debug_tag_error">[Error]</string>
     <string name="world_script_debug_tag_object">[Object]</string>
     <string name="world_script_debug_tag_owner_say">[OwnerSay]</string>
+    <string name="world_script_debug_tag_runtime_error">[Runtime Error]</string>
+    <string name="world_script_debug_title">Script Debug</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="one">%1$d / %2$d byte</item>
         <item quantity="other">%1$d / %2$d bytes</item>

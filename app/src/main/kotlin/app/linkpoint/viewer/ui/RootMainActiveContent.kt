@@ -296,6 +296,12 @@ internal fun RootMainActiveContent(
                     val currentToggleZenState = rememberUpdatedState(toggleZen)
                     val currentWorldViewportState = rememberUpdatedState(worldViewport)
                     val currentVisibleNavDestinationsState = rememberUpdatedState(activeVisibleNavDestinations)
+                    val currentWorldViewportExitDestinationState = rememberUpdatedState(
+                        resolveWorldViewportExitDestination(
+                            navLayout = currentNavLayoutState.value,
+                            chromeMode = LocalRenderedNavChromeMode.current,
+                        ),
+                    )
                     val destinationBody = remember(host) {
                         movableContentOf {
                             RootDestinationBody(
@@ -316,6 +322,7 @@ internal fun RootMainActiveContent(
                                     onSetReturnDestination(null)
                                 },
                                 visibleNavDestinations = currentVisibleNavDestinationsState.value,
+                                worldViewportExitDestination = currentWorldViewportExitDestinationState.value,
                                 destinationBadges = currentDestinationBadgesState.value,
                                 worldViewport = currentWorldViewportState.value,
                             )
@@ -381,9 +388,14 @@ internal fun RootMainActiveContent(
                     SubViewBarHost(host = host, screenKey = shellSubViewKey, bookMaxWidthDp = subViewBookMaxWidthDp)
                 }
             }
+            val safeHomeDestination = resolveHomeDestination(
+                navLayout = currentNavLayoutState.value,
+                chromeMode = LocalRenderedNavChromeMode.current,
+            )
             ErrorRecoveryModal(
-                host,
+                host = host,
                 onNavigateFallback = { target -> onApplyProgrammaticNavigation(target, null) },
+                safeHomeDestination = safeHomeDestination,
             )
         }
         RootModalAndStatusOverlays(

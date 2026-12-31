@@ -1430,6 +1430,68 @@ class ReportPssSoakTest(unittest.TestCase):
             self.assertTrue(reports["filament::region-crossing"]["passed"])
             self.assertEqual(reports["filament::region-crossing"]["workloadTierId"], "region-crossing")
 
+    def test_mixed_tier_directory_compares_and_writes_composite_keys_without_collision(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            teleport_report = _sample_soak_report("filament", peak_total_pss_kb=300_000)
+            crossing_report = _sample_soak_report("filament", peak_total_pss_kb=360_000)
+            crossing_report["workloadContract"] = baseline_common.build_report_workload_contract("region-crossing")
+
+            _write_json(os.path.join(tmp, "multi-teleport-pss-soak-report-filament.json"), teleport_report)
+            _write_json(os.path.join(tmp, "region-crossing-pss-soak-report-filament.json"), crossing_report)
+
+            out_baseline = os.path.join(tmp, "pss_candidate.json")
+            rc = report_pss_soak.main([
+                "--results-dir",
+                tmp,
+                "--write-baseline",
+                out_baseline,
+                "--provenance-commit-sha",
+                "c" * 40,
+                "--provenance-timestamp-utc",
+                "2026-12-30T00:00:00Z",
+            ])
+            self.assertEqual(rc, 0)
+
+            generated = report_pss_soak.load_baseline(out_baseline)
+            assert generated is not None
+            self.assertEqual(sorted(generated["backends"].keys()), ["filament", "filament::region-crossing"])
+            self.assertIn("region-crossing", generated["workloadContract"]["tierFingerprints"])
+            self.assertEqual(generated["backends"]["filament"]["peakTotalPssKb"], 300_000.0)
+            self.assertEqual(generated["backends"]["filament::region-crossing"]["peakTotalPssKb"], 360_000.0)
+
+            # Re-comparing both tiers against the generated baseline passes with zero regressions.
+            reports, parse_errors, _ = report_pss_soak.parse_soak_reports([tmp])
+            self.assertEqual(parse_errors, [])
+            clean_comp = report_pss_soak.compare_against_baseline(reports, generated)
+            self.assertEqual(clean_comp["failures"], [])
+            self.assertEqual(clean_comp["warnings"], [])
+
+            # Regressing only region-crossing isolates the hard failure to filament::region-crossing.
+            regressed_crossing = _sample_soak_report("filament", peak_total_pss_kb=600_000)
+            regressed_crossing["workloadContract"] = baseline_common.build_report_workload_contract("region-crossing")
+            _write_json(os.path.join(tmp, "region-crossing-pss-soak-report-filament.json"), regressed_crossing)
+            reg_reports, _, _ = report_pss_soak.parse_soak_reports([tmp])
+            reg_comp = report_pss_soak.compare_against_baseline(reg_reports, generated)
+            self.assertTrue(
+                any(f["key"] == "filament::region-crossing::peakTotalPssKb" for f in reg_comp["failures"]),
+                reg_comp["failures"],
+            )
+            self.assertFalse(
+                any(f["key"].startswith("filament::peakTotalPssKb") for f in reg_comp["failures"]),
+                reg_comp["failures"],
+            )
+
+            # Omitting region-crossing report flags filament::region-crossing as STATUS_MISSING.
+            only_teleport = {"filament": reg_reports["filament"]}
+            missing_comp = report_pss_soak.compare_against_baseline(only_teleport, generated)
+            self.assertTrue(
+                any(
+                    f["kind"] == "missing" and f["key"] == "filament::region-crossing"
+                    for f in missing_comp["failures"]
+                ),
+                missing_comp["failures"],
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

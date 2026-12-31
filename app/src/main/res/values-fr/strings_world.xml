@@ -1262,7 +1262,7 @@
     <string name="venue_profile_complexity_k_arc">%1$d mille ARC</string>
     <string name="venue_profile_complexity_unlimited">Illimité</string>
     <string name="venue_profile_delete_cd">Supprimer le profil du lieu</string>
-    <string name="venue_profile_device_caps_note">Les limites actives de données, de batterie ou thermiques de l’appareil restent appliquées comme plafonds.</string>
+    <string name="venue_profile_device_caps_note">Les limites actives de niveau matériel, de données, de batterie ou thermiques de l’appareil restent appliquées comme plafonds.</string>
     <string name="venue_profile_graphics_custom">Personnalisé</string>
     <string name="venue_profile_graphics_value">%1$s · %2$d m affichage</string>
     <string name="venue_profile_location_subtitle">%1$s · %2$s</string>
@@ -5412,7 +5412,9 @@
     <string name="world_poser_reset_all_avatars_undo">Toutes les poses et décalages d\'avatars ont été effacés</string>
     <string name="world_poser_reset_all_undo">Réinitialisez tous les os d\'avatar posés</string>
     <string name="world_poser_reset_joint_chip">Réinitialiser l\'articulation</string>
+    <string name="world_poser_reset_joint_undo">Articulation %1$s réinitialisée</string>
     <string name="world_poser_reset_target">Réinitialiser la cible</string>
+    <string name="world_poser_reset_target_undo">Pose et décalage de l\'avatar cible réinitialisés</string>
     <string name="world_poser_save">Enregistrer</string>
     <string name="world_poser_save_group_preset_name">Nom du préréglage de groupe</string>
     <string name="world_poser_save_pose_name">Enregistrer le nom du pot</string>
@@ -5434,6 +5436,7 @@
     <string name="world_poser_target_self">Moi (Soi)</string>
     <string name="world_poser_timeline_add_keyframe">Ajouter une image clé</string>
     <string name="world_poser_timeline_delete_keyframe">Supprimer</string>
+    <string name="world_poser_timeline_delete_keyframe_undo">Image clé supprimée</string>
     <string name="world_poser_timeline_duplicate_keyframe">Dupliquer</string>
     <string name="world_poser_timeline_empty_hint">Ajoutez des images clés ou enregistrez un clip caméra pour créer une animation Second Life (jusqu\'à 60 s).</string>
     <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$s s</string>
@@ -5632,7 +5635,9 @@
     <string name="world_script_debug_command_placeholder">Commande sur canal %1$d…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">Copié dans le presse-papiers</string>
-    <string name="world_script_debug_copy_line_cd">Copier la ligne d\'erreur</string>
+    <string name="world_script_debug_copy_entry_cd">Copier %1$s de %2$s à %3$s</string>
+    <string name="world_script_debug_copy_entry_unnamed_cd">Copier %1$s à %2$s</string>
+    <string name="world_script_debug_copy_outbound_cd">Copier la commande sortante sur le canal %1$d à %2$s</string>
     <string name="world_script_debug_empty_body">Les erreurs d\'exécution LSL et avertissements DEBUG_CHANNEL apparaissent ici plutôt que dans le chat local.</string>
     <string name="world_script_debug_empty_filtered_body">Aucun message ne correspond au filtre sélectionné.</string>
     <string name="world_script_debug_empty_title">Aucune erreur de script</string>
@@ -5667,6 +5672,8 @@
     <string name="world_script_debug_tag_error">[Erreur]</string>
     <string name="world_script_debug_tag_object">[Objet]</string>
     <string name="world_script_debug_tag_owner_say">[Propriétaire]</string>
+    <string name="world_script_debug_tag_runtime_error">[Erreur d\'exécution]</string>
+    <string name="world_script_debug_title">Débogage de script</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="one">%1$d / %2$d octet</item>
         <item quantity="many">%1$d / %2$d octets</item>

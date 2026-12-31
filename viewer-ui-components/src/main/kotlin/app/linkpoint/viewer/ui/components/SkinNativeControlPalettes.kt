@@ -390,9 +390,11 @@ private fun lcarsParentSurfaceEnvelope(
     val surfaceOpaque = colorScheme.surface.copy(alpha = 1f)
     return listOf(
         lcarsOpaqueOverSurface(look.cardSurface, surfaceOpaque),
+        lcarsOpaqueOverSurface(colorScheme.background, surfaceOpaque),
         surfaceOpaque,
         lcarsOpaqueOverSurface(colorScheme.surfaceContainer, surfaceOpaque),
         lcarsOpaqueOverSurface(colorScheme.surfaceContainerHigh, surfaceOpaque),
+        lcarsOpaqueOverSurface(colorScheme.surfaceContainerHighest, surfaceOpaque),
     )
 }
 
@@ -567,21 +569,6 @@ data class LcarsSliderColors(
     val unfilledSegmentOutline: Color,
 )
 
-private fun lcarsSliderSurfaceEnvelope(
-    look: ResolvedLook,
-    colorScheme: ColorScheme,
-): List<Color> {
-    val surfaceOpaque = colorScheme.surface.copy(alpha = 1f)
-    return listOf(
-        lcarsOpaqueOverSurface(look.cardSurface, surfaceOpaque),
-        lcarsOpaqueOverSurface(colorScheme.background, surfaceOpaque),
-        surfaceOpaque,
-        lcarsOpaqueOverSurface(colorScheme.surfaceContainer, surfaceOpaque),
-        lcarsOpaqueOverSurface(colorScheme.surfaceContainerHigh, surfaceOpaque),
-        lcarsOpaqueOverSurface(colorScheme.surfaceContainerHighest, surfaceOpaque),
-    )
-}
-
 fun resolveLcarsSliderColors(
     look: ResolvedLook,
     colorScheme: ColorScheme,
@@ -591,7 +578,7 @@ fun resolveLcarsSliderColors(
     enabled: Boolean = true,
     highContrast: Boolean = look.highContrast,
 ): LcarsSliderColors {
-    val surfaceEnvelope = lcarsSliderSurfaceEnvelope(look, colorScheme)
+    val surfaceEnvelope = lcarsParentSurfaceEnvelope(look, colorScheme)
     val cardSurfaceOpaque = surfaceEnvelope.first()
     val chromeFloor = ColorContrast.chromeFloor(highContrast)
     val enabledUnfilledFillOpaque = lcarsOpaqueOverSurface(trackFill, cardSurfaceOpaque)

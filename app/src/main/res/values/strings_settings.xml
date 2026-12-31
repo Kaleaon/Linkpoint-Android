@@ -2354,6 +2354,7 @@
     <string name="settings_nav_layout_announce_swap_cancelled">Cancelled swap for %1$s</string>
     <string name="settings_nav_layout_announce_swap_started">Select another destination to swap with %1$s</string>
     <string name="settings_nav_layout_announce_swapped">Swapped %1$s and %2$s</string>
+    <string name="settings_nav_layout_bottom_bar_preview_title">Bottom Bar Preview</string>
     <string name="settings_nav_layout_compact_preview_title">Compact Bar Preview</string>
     <plurals name="settings_nav_layout_compact_slots_option">
         <item quantity="one">%1$d slot</item>
@@ -2385,10 +2386,15 @@
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
     <string name="settings_nav_layout_saved_preview_title">Saved Non-Desktop Layout Preview</string>
     <string name="settings_nav_layout_show_cd">Show %1$s</string>
+    <string name="settings_nav_layout_status_bottom_bar_and_rail">Bottom bar &amp; rail</string>
+    <string name="settings_nav_layout_status_bottom_bar_only">Bottom bar only</string>
     <string name="settings_nav_layout_status_compact_bar">Compact bar &amp; rail</string>
+    <string name="settings_nav_layout_status_dual_bars_and_rail">Top pivot, bottom bar &amp; rail</string>
+    <string name="settings_nav_layout_status_dual_bars_only">Top pivot &amp; bottom bar</string>
     <string name="settings_nav_layout_status_hidden">Hidden</string>
     <string name="settings_nav_layout_status_more_hub">More hub</string>
     <string name="settings_nav_layout_status_pivot_bar">Pivot bar &amp; rail</string>
+    <string name="settings_nav_layout_status_pivot_only">Pivot bar only</string>
     <string name="settings_nav_layout_status_pivot_overflow">More &amp; wide rail</string>
     <string name="settings_nav_layout_status_protected">Required · always reachable</string>
     <string name="settings_nav_layout_status_rail_only">Wide rail &amp; overflow</string>
@@ -2396,10 +2402,13 @@
     <string name="settings_nav_layout_status_saved_more_hub">Saved · More hub</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Saved · wide rail</string>
     <string name="settings_nav_layout_status_swap_source">Selected to swap · choose another destination</string>
+    <string name="settings_nav_layout_status_top_pivot_and_rail">Top pivot &amp; wide rail</string>
+    <string name="settings_nav_layout_status_top_pivot_only">Top pivot only</string>
     <string name="settings_nav_layout_status_wide_rail">Wide rail</string>
     <string name="settings_nav_layout_swap_cancel_cd">Cancel swap for %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Swap %1$s with %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">Swap %1$s with another destination</string>
+    <string name="settings_nav_layout_top_pivot_preview_title">Top Pivot Preview</string>
     <string name="settings_nav_layout_wide_rail_preview_title">Wide Rail Preview</string>
     <string name="settings_notification_channel_shortcut">Android channel settings (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Notification settings</string>

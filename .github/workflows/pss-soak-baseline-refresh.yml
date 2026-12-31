@@ -32,7 +32,7 @@ jobs:
   refresh-pss-soak-baseline:
     name: Generate Candidate PSS Soak Baseline
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 110
     permissions:
       contents: read
     steps:
@@ -98,7 +98,7 @@ jobs:
 
       - name: Run canonical multi-teleport PSS soak instrumentation suite
         id: pss-soak-tests
-        timeout-minutes: 55
+        timeout-minutes: 90
         run: |
           set -euo pipefail
           mkdir -p build/reports
@@ -295,6 +295,7 @@ jobs:
           path: |
             build/reports/pss_soak_baseline_candidate.json
             app/build/outputs/managed_device_android_test_additional_output/**/multi-teleport-pss-soak-report-*.json
+            app/build/outputs/managed_device_android_test_additional_output/**/region-crossing-pss-soak-report-*.json
           if-no-files-found: ignore
 
       - name: Check local ccache (app-instrumentation)

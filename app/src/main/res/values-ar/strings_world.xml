@@ -1343,7 +1343,7 @@
     <string name="venue_profile_complexity_k_arc">%1$d ألف ARC</string>
     <string name="venue_profile_complexity_unlimited">غير محدود</string>
     <string name="venue_profile_delete_cd">حذف ملف المكان</string>
-    <string name="venue_profile_device_caps_note">تبقى حدود البيانات أو البطارية أو الحرارة النشطة للجهاز مفروضة كحدود عليا.</string>
+    <string name="venue_profile_device_caps_note">تبقى حدود فئة العتاد أو البيانات أو البطارية أو الحرارة النشطة للجهاز مفروضة كحدود عليا.</string>
     <string name="venue_profile_graphics_custom">مخصص</string>
     <string name="venue_profile_graphics_value">%1$s · رسم %2$d م</string>
     <string name="venue_profile_location_subtitle">%1$s · %2$s</string>
@@ -6048,7 +6048,9 @@
     <string name="world_poser_reset_all_avatars_undo">تم مسح جميع وضعيات وإزاحات الأفاتارات المنظمة</string>
     <string name="world_poser_reset_all_undo">أعيدوا كلّ عظام الأفاتار</string>
     <string name="world_poser_reset_joint_chip">إعادة ضبط المفصل</string>
+    <string name="world_poser_reset_joint_undo">تمت إعادة تعيين مفصل %1$s</string>
     <string name="world_poser_reset_target">إعادة تعيين الهدف</string>
+    <string name="world_poser_reset_target_undo">تم مسح وضعية وإزاحة الصورة الرمزية المستهدفة</string>
     <string name="world_poser_save">حفظ</string>
     <string name="world_poser_save_group_preset_name">اسم الإعداد الجماعي</string>
     <string name="world_poser_save_pose_name">احفظ اسم الفصيلة</string>
@@ -6070,6 +6072,7 @@
     <string name="world_poser_target_self">أنا (ذاتي)</string>
     <string name="world_poser_timeline_add_keyframe">إضافة إطار مفتاحي</string>
     <string name="world_poser_timeline_delete_keyframe">حذف</string>
+    <string name="world_poser_timeline_delete_keyframe_undo">تم حذف الإطار الرئيسي</string>
     <string name="world_poser_timeline_duplicate_keyframe">تكرار</string>
     <string name="world_poser_timeline_empty_hint">أضف إطارات مفتاحية أو سجّل مقطع كاميرا لإنشاء رسوم متحركة متعددة الإطارات لـ Second Life (حتى 60 ثانية).</string>
     <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$s ث</string>
@@ -6271,7 +6274,9 @@
     <string name="world_script_debug_command_placeholder">أمر على القناة %1$d…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">تم النسخ إلى الحافظة</string>
-    <string name="world_script_debug_copy_line_cd">نسخ سطر الخطأ</string>
+    <string name="world_script_debug_copy_entry_cd">نسخ %1$s من %2$s في %3$s</string>
+    <string name="world_script_debug_copy_entry_unnamed_cd">نسخ %1$s في %2$s</string>
+    <string name="world_script_debug_copy_outbound_cd">نسخ الأمر الصادر على القناة %1$d في %2$s</string>
     <string name="world_script_debug_empty_body">تظهر أخطاء تشغيل LSL وتحذيرات DEBUG_CHANNEL هنا بدلاً من الدردشة المحلية.</string>
     <string name="world_script_debug_empty_filtered_body">لا توجد رسائل تطابق الفلتر المحدد.</string>
     <string name="world_script_debug_empty_title">لا توجد أخطاء في البرامج النصية</string>
@@ -6309,6 +6314,8 @@
     <string name="world_script_debug_tag_error">[خطأ]</string>
     <string name="world_script_debug_tag_object">[كائن]</string>
     <string name="world_script_debug_tag_owner_say">[رسالة المالك]</string>
+    <string name="world_script_debug_tag_runtime_error">[خطأ وقت التشغيل]</string>
+    <string name="world_script_debug_title">تصحيح النص البرمجي</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="zero">%1$d / %2$d بايت</item>
         <item quantity="one">%1$d / %2$d بايت</item>
