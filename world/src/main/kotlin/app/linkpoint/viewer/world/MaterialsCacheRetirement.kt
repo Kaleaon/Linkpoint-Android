@@ -333,6 +333,7 @@ internal fun Materials.reclaimUnusedRetiredImpl(activeNativeObjects: Set<Long>):
                 retiredAvatarSkinSssMaskInstances.remove(mi)
                 retiredUnlitInstances.remove(mi)
                 retiredMirrorInstances.remove(mi)
+                retiredTerrainInstances.remove(mi)
                 removedInstances.add(mi)
             },
             onDestroy = { mi ->

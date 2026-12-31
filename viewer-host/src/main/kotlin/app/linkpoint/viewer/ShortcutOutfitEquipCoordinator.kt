@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.FormattedOutfitActionOutcome
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -12,11 +13,14 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 /**
- * Coordinates launcher and AppSearch `EquipOutfit` shortcut execution for [ViewerHost].
+ * Coordinates launcher, AppSearch, and Event-Ready Kit `EquipOutfit` execution for [ViewerHost].
  *
  * Responsibilities:
  * - For post-login shortcuts (`awaitWearablesSync = true`), waits up to [syncTimeoutMs] for
  *   initial server `AgentWearablesUpdate` sync before invoking [wearOutfitFolder].
+ * - Enforces RLVa `@showinv=n` via [canOpenInventory] right before invoking [wearOutfitFolder]
+ *   (including after post-login wearables sync completes), surfacing [formatInventoryLockedNotice]
+ *   through [postErrorNotice] without equipping the outfit.
  * - Tracks the active shortcut equip job and cancels it cleanly when a newer `EquipOutfit`
  *   shortcut supersedes it or when [cancelPending] is invoked (e.g. on disconnect).
  * - Formats failed [OutfitActionResult] outcomes via [formatOutcome] and surfaces them through
@@ -30,6 +34,10 @@ class ShortcutOutfitEquipCoordinator(
     private val formatOutcome: (OutfitActionResult) -> FormattedOutfitActionOutcome,
     private val postErrorNotice: (String) -> Unit,
     private val syncTimeoutMs: Long = ViewerSession.DEFAULT_WEARABLES_SYNC_TIMEOUT_MS,
+    private val canOpenInventory: () -> Boolean = { true },
+    private val formatInventoryLockedNotice: () -> String = {
+        ViewerHostStringKey.WORLD_RLVA_INVENTORY_LOCKED_MESSAGE.fallbackText
+    },
 ) {
     private val jobLock = Any()
     private var activeJob: Job? = null
@@ -51,6 +59,13 @@ class ShortcutOutfitEquipCoordinator(
                     val _ = awaitWearablesSynced(syncTimeoutMs)
                     coroutineContext.ensureActive()
                     if (!isConnected()) return@launch
+                }
+                if (!canOpenInventory()) {
+                    val lockedNotice = formatInventoryLockedNotice()
+                    if (lockedNotice.isNotBlank()) {
+                        postErrorNotice(lockedNotice)
+                    }
+                    return@launch
                 }
                 val result = wearOutfitFolder(folderId, true)
                 coroutineContext.ensureActive()

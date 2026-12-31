@@ -333,6 +333,7 @@ sealed interface StudioPlanRezOutcome {
         val skippedLinksetCount: Int = 0,
         val failedMaterialPrimCount: Int = 0,
         val failedMediaPrimCount: Int = 0,
+        val skippedFlagFinalizationCount: Int = 0,
         override val persistedManifest: StudioPlanPersistedManifestRef? = null,
     ) : StudioPlanRezOutcome {
         val hasLinksetWarnings: Boolean
@@ -341,8 +342,11 @@ sealed interface StudioPlanRezOutcome {
         val hasMaterialOrMediaWarnings: Boolean
             get() = failedMaterialPrimCount > 0 || failedMediaPrimCount > 0
 
+        val hasFlagFinalizationWarnings: Boolean
+            get() = skippedFlagFinalizationCount > 0
+
         val hasWarnings: Boolean
-            get() = hasLinksetWarnings || hasMaterialOrMediaWarnings
+            get() = hasLinksetWarnings || hasMaterialOrMediaWarnings || hasFlagFinalizationWarnings
     }
 
     data class ConflictDetected(

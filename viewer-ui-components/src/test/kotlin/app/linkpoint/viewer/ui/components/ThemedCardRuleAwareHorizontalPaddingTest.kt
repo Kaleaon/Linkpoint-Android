@@ -16,10 +16,13 @@ class ThemedCardRuleAwareHorizontalPaddingTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
-    private fun resolveLook(packKey: String) = LayoutPacks.byKey(packKey).let { pack ->
+    private fun resolveLook(
+        packKey: String,
+        highContrast: Boolean = false,
+    ) = LayoutPacks.byKey(packKey).let { pack ->
         val palette = Palettes.byKey("ink")
-        val cs = buildLinkpointColorScheme(palette, pack)
-        val extra = buildLinkpointExtraColors(palette, pack, cs)
+        val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+        val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = highContrast)
         Triple(
             pack,
             cs,
@@ -27,6 +30,7 @@ class ThemedCardRuleAwareHorizontalPaddingTest {
                 layout = pack,
                 colorScheme = cs,
                 extra = extra,
+                highContrast = highContrast,
                 paletteEffects = palette.effects,
                 paletteDesktopAdaptation = palette.desktopAdaptation,
             ),
@@ -149,5 +153,63 @@ class ThemedCardRuleAwareHorizontalPaddingTest {
                 containerColor = Color.Transparent,
             ),
         )
+    }
+
+    @Test
+    fun highContrastQuietAndRuleDefaultSurfacesUseFlushAndRuleHorizontalPadding() {
+        val (_, pressCs, pressHcLook) = resolveLook(LayoutPacks.PRESS.key, highContrast = true)
+        val pressPadding = pressHcLook.densityTokens.cardPadding
+        assertEquals(
+            0.dp,
+            resolveThemedCardHorizontalPadding(
+                look = pressHcLook,
+                defaultHorizontal = pressPadding,
+            ),
+        )
+        assertEquals(
+            0.dp,
+            resolveThemedCardRuleAwareHorizontalPadding(
+                look = pressHcLook,
+                defaultHorizontal = pressPadding,
+            ),
+        )
+        assertEquals(
+            pressPadding,
+            resolveThemedCardHorizontalPadding(
+                look = pressHcLook,
+                defaultHorizontal = pressPadding,
+                containerColor = pressCs.errorContainer,
+            ),
+        )
+        assertEquals(
+            pressPadding,
+            resolveThemedCardRuleAwareHorizontalPadding(
+                look = pressHcLook,
+                defaultHorizontal = pressPadding,
+                containerColor = pressCs.errorContainer,
+            ),
+        )
+
+        for (packKey in listOf(LayoutPacks.SWISS.key, LayoutPacks.RULE_RAIL.key)) {
+            val (_, cs, hcLook) = resolveLook(packKey, highContrast = true)
+            val cardPadding = hcLook.densityTokens.cardPadding
+            assertEquals(
+                "$packKey high-contrast default surface must use 2.dp rule-aware horizontal padding",
+                2.dp,
+                resolveThemedCardRuleAwareHorizontalPadding(
+                    look = hcLook,
+                    defaultHorizontal = cardPadding,
+                ),
+            )
+            assertEquals(
+                "$packKey high-contrast semantic fill must preserve cardPadding",
+                cardPadding,
+                resolveThemedCardRuleAwareHorizontalPadding(
+                    look = hcLook,
+                    defaultHorizontal = cardPadding,
+                    containerColor = cs.errorContainer,
+                ),
+            )
+        }
     }
 }
