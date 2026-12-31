@@ -63,6 +63,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrame
+import app.linkpoint.viewer.ui.components.drawBottomHairlineRule
 import app.linkpoint.viewer.ui.components.drawTopHairlineRule
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
@@ -235,6 +236,11 @@ internal fun MoreProfileCard(
                         width = hubChrome.topRuleWidth,
                         color = hubChrome.topRuleColor,
                     )
+                } else if (hubChrome.profileAndTileBorder == null && hubChrome.bottomRuleWidth > 0.dp) {
+                    Modifier.drawBottomHairlineRule(
+                        width = hubChrome.bottomRuleWidth,
+                        color = hubChrome.bottomRuleColor,
+                    )
                 } else {
                     Modifier
                 }
@@ -260,8 +266,18 @@ internal fun MoreProfileCard(
             PreviewCardChrome.LCARS_CAP,
             PreviewCardChrome.CRT_TERMINAL,
             PreviewCardChrome.METRO_FLAT,
-            PreviewCardChrome.STANDARD,
             -> Modifier
+
+            PreviewCardChrome.STANDARD -> {
+                if (hubChrome.profileAndTileBorder == null && hubChrome.bottomRuleWidth > 0.dp) {
+                    Modifier.drawBottomHairlineRule(
+                        width = hubChrome.bottomRuleWidth,
+                        color = hubChrome.bottomRuleColor,
+                    )
+                } else {
+                    Modifier
+                }
+            }
         }
     val profileElevation =
         when (look.previewCardChrome) {
