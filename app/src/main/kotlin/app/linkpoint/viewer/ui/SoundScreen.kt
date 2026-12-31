@@ -47,6 +47,7 @@ import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.audio.UiSoundEffect
@@ -152,7 +153,8 @@ fun SoundScreen(host: ViewerHost) {
     }
 
     val soundListState = rememberLazyListState()
-    var selectedTab by rememberSaveable { mutableStateOf(SoundScreenTab.MIXER) }
+    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
+    val selectedTab = SoundScreenTab.fromSubViewId(subViewSelections[ScreenSubViewRegistry.SCREEN_SOUND])
     var parcelMusicExpanded by rememberSaveable { mutableStateOf(castState.isConnected) }
     var local3dExpanded by rememberSaveable { mutableStateOf(false) }
     var localUiSoundsExpanded by rememberSaveable { mutableStateOf(false) }
@@ -165,7 +167,7 @@ fun SoundScreen(host: ViewerHost) {
         val targetKey = pendingSoundTargetKey ?: return@LaunchedEffect
         val targetIndex = resolveSoundTargetIndex(targetKey)
         if (targetIndex >= 0) {
-            selectedTab = SoundScreenTab.MIXER
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_SOUND, SoundScreenTab.MIXER.subViewId)
             when (targetKey) {
                 SOUND_NOTIFICATIONS_PANEL_KEY -> notificationsExpanded = true
                 SOUND_UI_SOUNDS_PANEL_KEY -> localUiSoundsExpanded = true
@@ -177,12 +179,15 @@ fun SoundScreen(host: ViewerHost) {
     }
 
     val density = LocalLinkpointLook.current.densityTokens
+    val hostedInShell = LocalShellHostedSubViewKey.current == ScreenSubViewRegistry.SCREEN_SOUND
 
     Column(Modifier.fillMaxSize()) {
-        SoundScreenTabStrip(
-            selectedTab = selectedTab,
-            onSelectTab = { selectedTab = it },
-        )
+        if (!hostedInShell) {
+            SoundScreenTabStrip(
+                selectedTab = selectedTab,
+                onSelectTab = { host.subViews.select(ScreenSubViewRegistry.SCREEN_SOUND, it.subViewId) },
+            )
+        }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             when (selectedTab) {
                 SoundScreenTab.UI_SOUNDS -> SoundUiSoundsTabContent(

@@ -1494,6 +1494,16 @@ internal fun SubViewBarHost(
                             else -> "outfits_tab_appearance"
                         }
 
+                        ScreenSubViewRegistry.SCREEN_CALENDAR -> "calendar_tab_${entry.id}"
+
+                        ScreenSubViewRegistry.SCREEN_ASSET_BLACKLIST -> "blacklist_scope_${entry.id}"
+
+                        ScreenSubViewRegistry.SCREEN_ROUTINES_AND_RULES -> "automation_tab_${entry.id}"
+
+                        ScreenSubViewRegistry.SCREEN_SOUND -> "sound_screen_tab_${entry.id}"
+
+                        ScreenSubViewRegistry.SCREEN_DESTINATIONS -> "destinations_tab_${entry.id}"
+
                         else -> "subview_tab_${screenKey.lowercase()}_${entry.id}"
                     }
                 },
@@ -1565,6 +1575,10 @@ internal fun resolveSubViewKey(
         "DIAGNOSTICS" -> ScreenSubViewRegistry.SCREEN_DIAGNOSTICS
         "OFFLINE_GRID" -> ScreenSubViewRegistry.SCREEN_OFFLINE_GRID
         "GRID_CONSOLE" -> ScreenSubViewRegistry.SCREEN_GRID_CONSOLE
+        "CALENDAR" -> ScreenSubViewRegistry.SCREEN_CALENDAR
+        "SOUND" -> ScreenSubViewRegistry.SCREEN_SOUND
+        "ASSET_BLACKLIST" -> ScreenSubViewRegistry.SCREEN_ASSET_BLACKLIST
+        "DESTINATIONS" -> ScreenSubViewRegistry.SCREEN_DESTINATIONS
         else -> null
     }
 }

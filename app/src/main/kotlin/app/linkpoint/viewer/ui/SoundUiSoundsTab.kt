@@ -85,10 +85,18 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
-internal enum class SoundScreenTab(@param:StringRes val labelRes: Int) {
-    MIXER(R.string.sound_tab_mixer),
-    UI_SOUNDS(R.string.sound_tab_ui_sounds),
-    ALERTS(R.string.sound_tab_alerts),
+internal enum class SoundScreenTab(
+    @param:StringRes val labelRes: Int,
+    val subViewId: String,
+) {
+    MIXER(R.string.sound_tab_mixer, "mixer"),
+    UI_SOUNDS(R.string.sound_tab_ui_sounds, "ui_sounds"),
+    ALERTS(R.string.sound_tab_alerts, "alerts"),
+    ;
+
+    companion object {
+        fun fromSubViewId(id: String?): SoundScreenTab = entries.firstOrNull { it.subViewId == id } ?: MIXER
+    }
 }
 
 @Composable

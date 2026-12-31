@@ -1062,6 +1062,8 @@
     <string name="shell_state_off">关</string>
     <string name="shell_state_on">开</string>
     <string name="shell_subview_cache">缓存</string>
+    <string name="shell_subview_destinations_categories">分类</string>
+    <string name="shell_subview_destinations_featured">精选</string>
     <string name="shell_subview_world_camera_short">镜头</string>
     <string name="shell_subview_world_graphics_short">画质</string>
     <plurals name="shell_tab_unread_count">
