@@ -1312,6 +1312,7 @@ class GlesWorldRenderer(
         worldTouchGrab.cancelActiveGrab()
         started = false
         lastFrameNanos = 0L
+        clearRetainedDrawCacheAndScratch()
         gpuTimerRing.releaseQueries(
             contextValid = glContext.isInitialized && (glContext.makeCurrentOffscreen() || glContext.makeCurrentWindow()),
         )
@@ -1689,7 +1690,12 @@ class GlesWorldRenderer(
                 if (tierResult.shadowsDirty || tierResult.postProcessingDirty || tierResult.budgetTierChanged || effectiveArcChanged) {
                     forceSync = true
                 }
-                retainedDrawCache.invalidate()
+                if (tier == DeviceTier.CONSTRAINED) {
+                    retainedDrawCache.clear()
+                    pendingTextureIndex.clear()
+                } else {
+                    retainedDrawCache.invalidate()
+                }
             },
             applyGlCleanup = { tier ->
                 val hadAllocatedConstrainedTargets = tier == DeviceTier.CONSTRAINED && hasAllocatedOffscreenPostTargets()

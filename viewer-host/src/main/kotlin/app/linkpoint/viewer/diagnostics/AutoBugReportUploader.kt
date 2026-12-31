@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.ConnectionSpec
 import okhttp3.Dns
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -47,6 +48,11 @@ internal fun createAutoBugReportUploadHttpClient(endpointPolicy: EndpointPolicy)
         .followSslRedirects(false)
         .dns(policyDns)
         .addNetworkInterceptor(peerIpInterceptor)
+        .apply {
+            if (!endpointPolicy.allowsLocal) {
+                val _ = connectionSpecs(listOf(ConnectionSpec.MODERN_TLS))
+            }
+        }
         .build()
 }
 
