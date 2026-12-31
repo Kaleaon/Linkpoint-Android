@@ -451,7 +451,18 @@ class AsyncMaterialPreloadAndStagedInitTest {
             frames++
         }
         val totalShaders = GlesShaderProgramId.entries.size
+        val lazyOnlyShaders = listOf(GlesShaderProgramId.PRIM_LIT_EXT, GlesShaderProgramId.RIGGED_MESH_EXT)
         assertFalse(lib.hasPendingDeferredPrograms)
+        assertEquals(totalShaders - lazyOnlyShaders.size, compiledOrder.size)
+        assertEquals(totalShaders - lazyOnlyShaders.size, lib.compileRecords().size)
+        for (lazyId in lazyOnlyShaders) {
+            assertNull("$lazyId must compile lazily on demand, not during warmup", lib.peek(lazyId))
+        }
+
+        // Lazy-only extended PBR shaders compile on demand within the frame compile budget.
+        lib.beginFrame(maxCompilesPerFrame = 2)
+        assertNotNull(lib[GlesShaderProgramId.PRIM_LIT_EXT])
+        assertNotNull(lib[GlesShaderProgramId.RIGGED_MESH_EXT])
         assertEquals(totalShaders, compiledOrder.size)
         assertEquals(totalShaders, lib.compileRecords().size)
 

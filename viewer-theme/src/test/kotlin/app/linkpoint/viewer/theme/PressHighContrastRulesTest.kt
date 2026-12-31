@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.theme
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.dp
@@ -274,6 +275,52 @@ class PressHighContrastRulesTest {
                     ColorContrast.contrastRatio(lookHc.color, hcCs.surfaceContainerHighest) >= 4.5 - 0.01,
                 )
             }
+        }
+    }
+
+    @Test
+    fun pressTileSurfaceIsTransparentInStandardModeAndOpaqueSurfaceInHighContrastAcrossAll64Palettes() {
+        assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
+        val press = LayoutPacks.PRESS
+        for (palette in Palettes.ALL) {
+            val stdCs = buildLinkpointColorScheme(palette, press, highContrast = false)
+            val stdExtra = buildLinkpointExtraColors(palette, press, stdCs, highContrast = false)
+            val stdLook = LookResolver.resolve(press, stdCs, stdExtra, highContrast = false)
+            assertEquals(
+                "${palette.key} standard Press tileSurface must be Color.Transparent",
+                Color.Transparent,
+                stdLook.tileSurface,
+            )
+            assertEquals(
+                "${palette.key} standard Press cardBottomRuleWidth must stay 1.dp",
+                1.dp,
+                stdLook.cardBottomRuleWidth,
+            )
+
+            val hcCs = buildLinkpointColorScheme(palette, press, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, press, hcCs, highContrast = true)
+            val hcLook = LookResolver.resolve(press, hcCs, hcExtra, highContrast = true)
+            assertEquals(
+                "${palette.key} High Contrast Press tileSurface must fall back to opaque surface",
+                hcCs.surface.copy(alpha = 1f),
+                hcLook.tileSurface,
+            )
+            assertTrue(
+                "${palette.key} High Contrast Press cardBottomRuleWidth (${hcLook.cardBottomRuleWidth}) must be >= 2.dp",
+                hcLook.cardBottomRuleWidth >= 2.dp,
+            )
+        }
+
+        // Verify non-Press layout packs preserve their opaque tileSurface behavior.
+        val samplePalette = Palettes.byKey("material_design_dark")
+        for (pack in listOf(LayoutPacks.DEFAULT, LayoutPacks.METRO, LayoutPacks.BRUTALIST, LayoutPacks.LIQUID_GLASS)) {
+            val cs = buildLinkpointColorScheme(samplePalette, pack, highContrast = false)
+            val extra = buildLinkpointExtraColors(samplePalette, pack, cs, highContrast = false)
+            val look = LookResolver.resolve(pack, cs, extra, highContrast = false)
+            assertTrue(
+                "Non-Press pack ${pack.key} tileSurface must remain opaque",
+                look.tileSurface != Color.Transparent && look.tileSurface.alpha == 1f,
+            )
         }
     }
 }
