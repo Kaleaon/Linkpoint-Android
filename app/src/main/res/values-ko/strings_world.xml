@@ -1163,6 +1163,7 @@
         <item quantity="other">%2$d개 텍스처 중 상위 %1$d개 표시 중</item>
     </plurals>
     <string name="texture_console_vram_summary">비디오 메모리 %1$s / %2$s MB (%3$s)</string>
+    <string name="try_on_notice_crowd_diet_active">시착을 시작하기 전에 혼잡 경량화에서 의상을 복원하세요.</string>
     <string name="unpack_banner_done_title">%1$s 언팩 완료</string>
     <string name="unpack_banner_error_title">%1$s 언팩 실패</string>
     <string name="unpack_banner_unconfirmed_title">복사 미확인 — 상자가 월드에 유지됨</string>
@@ -2157,6 +2158,9 @@
         <item quantity="other">프림 %1$d개에서 미디어 업데이트에 실패했습니다.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">완료되지 않은 업데이트를 다시 시도하려면 동기화를 다시 실행하세요.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_flag_finalizations">
+        <item quantity="other">프림 %1$d개에서 물리/임시 플래그 적용을 건너뛰었습니다.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="other">다른 루트에 아직 연결된 프림이 있어 링크셋 %1$d개를 건너뛰었습니다.</item>
     </plurals>

@@ -789,6 +789,9 @@ class CubemapGgxPrefilterPass(
  * Retire frame-scoped Filament resources deferred until strictly after `renderer.endFrame()`.
  */
 internal fun WorldRenderer.completePostFrameDeferredDestruction() {
+    if (materials.hasRetiredTerrainInstances) {
+        reclaimUnusedRetiredMaterials()
+    }
     textureDestroyer.onFrameCompleted()
     cubemapGgxPrefilterPass.onFrameCompleted()
     localProbeCapturePass.onFrameCompleted()
