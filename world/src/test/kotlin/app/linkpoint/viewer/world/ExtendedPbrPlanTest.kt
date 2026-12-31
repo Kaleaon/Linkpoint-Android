@@ -94,7 +94,7 @@ class ExtendedPbrPlanTest {
     }
 
     @Test
-    fun `primary only clearcoat and sheen emit mask 1f and sRGB sheen`() {
+    fun `split clearcoat and sheen with packable transforms request packed mask 3f`() {
         val ccTex = UUID.randomUUID()
         val ccRoughTex = UUID.randomUUID()
         val sheenColorTex = UUID.randomUUID()
@@ -120,9 +120,47 @@ class ExtendedPbrPlanTest {
 
         assertEquals(ccTex, plan.clearcoatId)
         assertEquals(transformA, plan.clearcoatKhr)
+        assertEquals(ccRoughTex, plan.clearcoatRoughnessId)
+        assertEquals(transformA, plan.clearcoatRoughnessKhr)
+        assertTrue(plan.clearcoatNeedsPacked)
+        assertEquals(3f, plan.clearcoatChannelMask, 1e-6f)
+        assertEquals(sheenColorTex, plan.sheenId)
+        assertEquals(transformB, plan.sheenKhr)
+        assertEquals(sheenRoughTex, plan.sheenRoughnessId)
+        assertEquals(transformB, plan.sheenRoughnessKhr)
+        assertTrue(plan.sheenNeedsPacked)
+        assertEquals(3f, plan.sheenChannelMask, 1e-6f)
+        assertTrue(plan.sheenUsesSrgb)
+    }
+
+    @Test
+    fun `primary only clearcoat and sheen emit mask 1f and sRGB sheen`() {
+        val ccTex = UUID.randomUUID()
+        val sheenColorTex = UUID.randomUUID()
+        val pbr = resolvedPbr(
+            textures = mapOf(
+                TextureSlot.CLEARCOAT to ccTex,
+                TextureSlot.SHEEN_COLOR to sheenColorTex,
+            ),
+            transforms = mapOf(
+                TextureSlot.CLEARCOAT to transformA,
+                TextureSlot.SHEEN_COLOR to transformB,
+            ),
+        )
+
+        val plan = resolveExtendedPbrPlan(pbr = pbr, allowExtendedPbr = true) { resolved, slot ->
+            resolved.textures[slot]
+        }
+
+        assertEquals(ccTex, plan.clearcoatId)
+        assertEquals(transformA, plan.clearcoatKhr)
+        assertNull(plan.clearcoatRoughnessId)
+        assertFalse(plan.clearcoatNeedsPacked)
         assertEquals(1f, plan.clearcoatChannelMask, 1e-6f)
         assertEquals(sheenColorTex, plan.sheenId)
         assertEquals(transformB, plan.sheenKhr)
+        assertNull(plan.sheenRoughnessId)
+        assertFalse(plan.sheenNeedsPacked)
         assertEquals(1f, plan.sheenChannelMask, 1e-6f)
         assertTrue(plan.sheenUsesSrgb)
     }
@@ -156,9 +194,10 @@ class ExtendedPbrPlanTest {
     }
 
     @Test
-    fun `mismatched KHR_texture_transform falls back to primary mask 1f`() {
+    fun `non-periodic mismatched KHR_texture_transform falls back to primary mask 1f`() {
         val ccTex = UUID.randomUUID()
         val sheenTex = UUID.randomUUID()
+        val nonPeriodicTransform = TextureTransform(offsetU = 0.25f, scaleU = 1.5f, scaleV = 2.5f, rotation = 0.3f)
         val pbr = resolvedPbr(
             textures = mapOf(
                 TextureSlot.CLEARCOAT to ccTex,
@@ -168,9 +207,9 @@ class ExtendedPbrPlanTest {
             ),
             transforms = mapOf(
                 TextureSlot.CLEARCOAT to transformA,
-                TextureSlot.CLEARCOAT_ROUGHNESS to transformB,
+                TextureSlot.CLEARCOAT_ROUGHNESS to nonPeriodicTransform,
                 TextureSlot.SHEEN_COLOR to transformA,
-                TextureSlot.SHEEN_ROUGHNESS to transformB,
+                TextureSlot.SHEEN_ROUGHNESS to nonPeriodicTransform,
             ),
         )
 
@@ -180,9 +219,13 @@ class ExtendedPbrPlanTest {
 
         assertEquals(ccTex, plan.clearcoatId)
         assertEquals(transformA, plan.clearcoatKhr)
+        assertNull(plan.clearcoatRoughnessId)
+        assertFalse(plan.clearcoatNeedsPacked)
         assertEquals(1f, plan.clearcoatChannelMask, 1e-6f)
         assertEquals(sheenTex, plan.sheenId)
         assertEquals(transformA, plan.sheenKhr)
+        assertNull(plan.sheenRoughnessId)
+        assertFalse(plan.sheenNeedsPacked)
         assertEquals(1f, plan.sheenChannelMask, 1e-6f)
         assertTrue(plan.sheenUsesSrgb)
     }

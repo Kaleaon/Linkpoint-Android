@@ -756,6 +756,7 @@ internal class ViewerHostWorldNavigationDomainImpl(
     /** Launch a teleport on [scope] so dismissing a modal (e.g. Picks / Classifieds) does not cancel it. */
     override fun teleportToLocation(regionName: String, x: Float, y: Float, z: Float) {
         with(host) {
+            if (isGuestHandoffActive) return
             if (session.state.value != ConnectionState.CONNECTED) return
             val target = regionName.trim()
             if (target.isEmpty()) return
@@ -768,6 +769,7 @@ internal class ViewerHostWorldNavigationDomainImpl(
     /** Launch a teleport to a saved recent location entry from the searchable dropdown. */
     override fun teleportToHistoryLocation(entry: TeleportHistoryEntry) {
         with(host) {
+            if (isGuestHandoffActive) return
             if (session.state.value != ConnectionState.CONNECTED) return
             scope.launch {
                 val _ = runCatching {
@@ -782,6 +784,7 @@ internal class ViewerHostWorldNavigationDomainImpl(
     /** Resolve [parcelId] via `ParcelInfoRequest` and teleport to it on [scope] when connected. */
     override fun teleportToParcel(parcelId: UUID) {
         with(host) {
+            if (isGuestHandoffActive) return
             if (session.state.value != ConnectionState.CONNECTED) return
             scope.launch {
                 try {

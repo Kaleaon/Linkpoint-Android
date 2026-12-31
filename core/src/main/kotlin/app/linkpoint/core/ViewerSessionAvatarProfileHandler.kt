@@ -1,5 +1,7 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.ViewerSession.Companion.FT_LANDMARK
+import app.linkpoint.core.login.LoginEventNotification
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import kotlinx.coroutines.*
@@ -228,6 +230,69 @@ internal suspend fun ViewerSession.requestEventInfoImpl(eventId: Long): EventDir
     } finally {
         eventInfoWaits.remove(eventId, wait)
     }
+}
+
+/** Subscribe to grid-synced notifications for a directory event (`EventNotificationAddRequest`, Low 181). */
+internal fun ViewerSession.subscribeEventNotificationImpl(
+    eventId: Long,
+    eventName: String = "",
+    eventDateUtc: Long = 0L,
+    eventDate: String = "",
+): Boolean {
+    if (eventId <= 0L) return false
+    val activeCircuit = circuit ?: return false
+    if (_state.value != ConnectionState.CONNECTED) return false
+    val aid = agentIdBacking ?: return false
+    val sid = sessionIdBacking ?: return false
+    activeCircuit.send(Messages.eventNotificationAddRequest(aid, sid, eventId))
+    _subscribedEventNotifications.update { current ->
+        val existing = current.firstOrNull { it.eventId == eventId }
+        val updated = LoginEventNotification(
+            eventId = eventId,
+            eventDateUtc = eventDateUtc.takeIf { it > 0L } ?: existing?.eventDateUtc ?: 0L,
+            eventDate = eventDate.trim().ifBlank { existing?.eventDate.orEmpty() },
+            eventName = eventName.trim().ifBlank { existing?.eventName.orEmpty() },
+        )
+        current.filterNot { it.eventId == eventId } + updated
+    }
+    return true
+}
+
+/** Unsubscribe from grid-synced notifications for a directory event (`EventNotificationRemoveRequest`, Low 182). */
+internal fun ViewerSession.unsubscribeEventNotificationImpl(eventId: Long): Boolean {
+    if (eventId <= 0L) return false
+    val activeCircuit = circuit ?: return false
+    if (_state.value != ConnectionState.CONNECTED) return false
+    val aid = agentIdBacking ?: return false
+    val sid = sessionIdBacking ?: return false
+    activeCircuit.send(Messages.eventNotificationRemoveRequest(aid, sid, eventId))
+    _subscribedEventNotifications.update { current -> current.filterNot { it.eventId == eventId } }
+    return true
+}
+
+/** Create a landmark inventory item for a directory event (`CreateLandmarkForEvent`, Low 306) in the Landmarks folder. */
+internal fun ViewerSession.createLandmarkForEventImpl(
+    eventId: Long,
+    name: String,
+    targetFolderId: UUID? = null,
+): Boolean {
+    if (eventId <= 0L) return false
+    val activeCircuit = circuit ?: return false
+    if (_state.value != ConnectionState.CONNECTED) return false
+    val aid = agentIdBacking ?: return false
+    val sid = sessionIdBacking ?: return false
+    val folderId = targetFolderId ?: landmarksFolderId() ?: defaultFolderForAssetType(FT_LANDMARK)
+    val safeName = name.trim().ifBlank { "Event #$eventId" }
+    activeCircuit.send(
+        Messages.createLandmarkForEvent(
+            agentId = aid,
+            sessionId = sid,
+            eventId = eventId,
+            folderId = folderId,
+            name = safeName,
+        ),
+    )
+    return true
 }
 
 internal fun ViewerSession.saveClassifiedImpl(

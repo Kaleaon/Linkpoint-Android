@@ -1,6 +1,9 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.ReplayBufferDecision
+import app.linkpoint.core.scene.TimelapseConfig
+import app.linkpoint.core.scene.TimelapseRecordingDecision
+import app.linkpoint.core.scene.VideoCaptureMode
 import app.linkpoint.core.scene.VideoRecordingDecision
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
@@ -19,37 +22,90 @@ internal fun WorldRenderer.evaluateVideoRecordingPolicy(availableStorageBytes: L
     )
 }
 
+internal fun WorldRenderer.evaluateTimelapseRecordingPolicy(availableStorageBytes: Long? = null): TimelapseRecordingDecision {
+    val powerState = displayPowerMonitor.telemetry.value.powerState
+    return resolveWorldTimelapseRecordingPolicy(
+        deviceTier = deviceTier,
+        graphicsPresetLevel = currentGraphicsPreset().level,
+        budget = currentBudget,
+        powerState = powerState,
+        batterySaverEnabled = batterySaverEnabled || effectiveBatterySaver,
+        gpuOverloaded = framePacing.isGpuOverloaded,
+        availableStorageBytes = availableStorageBytes,
+    )
+}
+
 internal fun WorldRenderer.startVideoRecordingImpl(
     resolution: VideoResolution,
     metadata: SnapshotMetadata?,
     audioMode: VideoAudioMode,
+    captureMode: VideoCaptureMode = VideoCaptureMode.VIDEO,
+    timelapseConfig: TimelapseConfig? = null,
+    onTimelapseFrameEncoded: ((Int) -> Unit)? = null,
 ): Boolean {
     if (destroyed) return false
-    val decision = evaluateVideoRecordingPolicy(
-        availableStorageBytes = ViewportVideoRecorder.defaultAvailableDiskBytes(context, context.cacheDir),
-    )
-    if (!decision.allowed) {
-        val blockReason = decision.blockReason
-        val stopReason = blockReason?.toVideoStopReason() ?: VideoStopReason.POWER_OR_THERMAL_POLICY
-        val message = blockReason?.statusMessage ?: "Video recording is currently unavailable"
-        _videoRecordingState.update {
-            it.copy(
-                state = VideoRecordingState.ERROR,
-                lastStopReason = stopReason,
-                lastBlockReason = blockReason,
-                errorMessage = message,
-            )
-        }
-        return false
-    }
+    val availableBytes = ViewportVideoRecorder.defaultAvailableDiskBytes(context, context.cacheDir)
     val tierClampedResolution = VideoResolution.clampForTier(resolution, deviceTier)
     val requestedCap = tierClampedResolution.toPolicyCap()
-    val policyCap = decision.resolveResolution(requestedCap)
-    val effectiveResolution = VideoResolution.clampForPolicyCap(tierClampedResolution, policyCap)
-    val effectiveBitrateBps = minOf(
-        decision.resolveBitrateBps(requestedCap),
-        effectiveResolution.bitrateBps,
-    )
+    val effectiveResolution: VideoResolution
+    val effectiveBitrateBps: Int
+    val maxDurationMs: Long
+    val minFreeStorageBytes: Long
+    val lowStorageStopFloorBytes: Long
+    val maxTempFileBytesOverride: Long?
+    if (timelapseConfig != null) {
+        val decision = evaluateTimelapseRecordingPolicy(availableStorageBytes = availableBytes)
+        if (!decision.allowed) {
+            val blockReason = decision.blockReason
+            val stopReason = blockReason?.toVideoStopReason() ?: VideoStopReason.POWER_OR_THERMAL_POLICY
+            val message = blockReason?.statusMessage ?: "Time-lapse recording is currently unavailable"
+            _videoRecordingState.update {
+                it.copy(
+                    state = VideoRecordingState.ERROR,
+                    lastStopReason = stopReason,
+                    lastBlockReason = blockReason,
+                    errorMessage = message,
+                )
+            }
+            return false
+        }
+        val policyCap = decision.resolveResolution(requestedCap)
+        effectiveResolution = VideoResolution.clampForPolicyCap(tierClampedResolution, policyCap)
+        effectiveBitrateBps = minOf(
+            decision.resolveBitrateBps(requestedCap),
+            effectiveResolution.bitrateBps,
+        )
+        maxDurationMs = decision.maxEncodedOutputDurationMs
+        minFreeStorageBytes = decision.minFreeStorageBytes
+        lowStorageStopFloorBytes = decision.lowStorageStopFloorBytes
+        maxTempFileBytesOverride = decision.maxTempFileBytes
+    } else {
+        val decision = evaluateVideoRecordingPolicy(availableStorageBytes = availableBytes)
+        if (!decision.allowed) {
+            val blockReason = decision.blockReason
+            val stopReason = blockReason?.toVideoStopReason() ?: VideoStopReason.POWER_OR_THERMAL_POLICY
+            val message = blockReason?.statusMessage ?: "Video recording is currently unavailable"
+            _videoRecordingState.update {
+                it.copy(
+                    state = VideoRecordingState.ERROR,
+                    lastStopReason = stopReason,
+                    lastBlockReason = blockReason,
+                    errorMessage = message,
+                )
+            }
+            return false
+        }
+        val policyCap = decision.resolveResolution(requestedCap)
+        effectiveResolution = VideoResolution.clampForPolicyCap(tierClampedResolution, policyCap)
+        effectiveBitrateBps = minOf(
+            decision.resolveBitrateBps(requestedCap),
+            effectiveResolution.bitrateBps,
+        )
+        maxDurationMs = decision.maxDurationMs
+        minFreeStorageBytes = decision.minFreeStorageBytes
+        lowStorageStopFloorBytes = decision.lowStorageStopFloorBytes
+        maxTempFileBytesOverride = null
+    }
     val recorder = videoRecorder ?: ViewportVideoRecorder(
         context = context,
         engine = engine,
@@ -61,11 +117,15 @@ internal fun WorldRenderer.startVideoRecordingImpl(
         resolution = effectiveResolution,
         metadata = metadata,
         bitrateBps = effectiveBitrateBps,
-        maxDurationMs = decision.maxDurationMs,
-        minFreeStorageBytes = decision.minFreeStorageBytes,
-        lowStorageStopFloorBytes = decision.lowStorageStopFloorBytes,
+        maxDurationMs = maxDurationMs,
+        minFreeStorageBytes = minFreeStorageBytes,
+        lowStorageStopFloorBytes = lowStorageStopFloorBytes,
         audioMode = audioMode,
         allowRotationFallback = !arCoreSessionActive,
+        captureMode = captureMode,
+        timelapseConfig = timelapseConfig,
+        maxTempFileBytesOverride = maxTempFileBytesOverride,
+        onTimelapseFrameEncoded = onTimelapseFrameEncoded,
     )
     if (started && freezeFrameEnabled) {
         freezeFrameEnabled = false
