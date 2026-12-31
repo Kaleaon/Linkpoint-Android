@@ -1345,9 +1345,15 @@ class GlesWorldRenderer(
         trimDispatcher.onStopped()
     }
 
+    internal fun shouldAllowEs2WindowMsaa(): Boolean = GlesAntiAliasingPolicy.shouldAllowEs2WindowMsaa(
+        requestedMode = antiAliasingMode,
+        deviceTier = deviceTier,
+        batterySaverEnabled = effectiveBatterySaver,
+    )
+
     override fun surfaceCreated(holder: SurfaceHolder) {
         if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
-        when (glContext.attachWindowSurfaceStatus(holder.surface)) {
+        when (glContext.attachWindowSurfaceStatus(holder.surface, allowEs2WindowMsaa = shouldAllowEs2WindowMsaa())) {
             GlesEglStatus.OK -> {
                 ensureGlInitialized()
                 surfaceFrameRateApplier.reset()
