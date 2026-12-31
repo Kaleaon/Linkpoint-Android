@@ -884,6 +884,7 @@ internal fun ViewerSession.resetSessionState() {
     avatarNamesDirty.set(false)
     _knownNames.value = emptyMap()
     _avatarNames.value = emptyMap()
+    resetDerivedInventoryCountersAndCreatorNames()
     synchronized(avatarGroupsLock) {
         avatarGroupsBacking.clear()
         _avatarGroups.value = emptyMap()

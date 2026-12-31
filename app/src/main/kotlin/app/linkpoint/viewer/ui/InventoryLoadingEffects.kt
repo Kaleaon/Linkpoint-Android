@@ -10,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -47,7 +48,6 @@ internal fun InventoryLoadingEffects(
     filterState: InventoryFilterState,
     wornWearables: Map<WearableType, List<WornWearable>>,
     wornAttachmentIds: Set<UUID>,
-    knownNames: Map<UUID, String>,
     crawlProgress: InventoryCrawlProgress,
     minCreationDateSec: Int,
     nowEpochSec: Long,
@@ -98,6 +98,12 @@ internal fun InventoryLoadingEffects(
 
         val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
         val defaultLocale = Locale.getDefault()
+        val hasActiveQuery = filterQuery.isNotBlank()
+        val creatorNamesRevision = if (!isBrowseMode && hasActiveQuery) {
+            host.session.inventoryCreatorNamesRevision.collectAsStateWithLifecycle().value
+        } else {
+            0L
+        }
         LaunchedEffect(
             isBrowseMode,
             inv,
@@ -114,7 +120,7 @@ internal fun InventoryLoadingEffects(
             sortOrder,
             sortSystemFoldersToTop,
             alwaysSortFoldersByName,
-            knownNames,
+            creatorNamesRevision,
             itemTags,
             activeLocaleTags,
             defaultLocale,
@@ -134,6 +140,7 @@ internal fun InventoryLoadingEffects(
             if (debounceMs > 0L) {
                 delay(debounceMs)
             }
+            val currentKnownNames = if (hasActiveQuery) host.session.knownNames.value else emptyMap()
             asyncVisible = InventoryActionLogic.resolveVisibleEntriesOffMainThread(
                 state = inv,
                 currentFolderId = current,
@@ -144,7 +151,7 @@ internal fun InventoryLoadingEffects(
                 selectedAssetTypes = selectedAssetTypes,
                 minCreationDateSec = minCreationDateSec,
                 sortOrder = sortOrder,
-                knownNames = knownNames,
+                knownNames = currentKnownNames,
                 dispatcher = Dispatchers.Default,
                 locale = defaultLocale,
                 nowEpochSec = nowEpochSec,
