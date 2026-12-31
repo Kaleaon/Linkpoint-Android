@@ -3100,14 +3100,49 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         run_env = run_step.get("env", {})
         self.assertEqual(run_env.get("SHARD_INDEX"), "${{ matrix.shard_index }}")
         self.assertEqual(str(run_env.get("SHARD_COUNT")), str(len(shard_indices)))
+        self.assertEqual(
+            run_env.get("TIMINGS_MANIFEST_PATH"),
+            "${{ runner.temp }}/helper-test-timings-shard-${{ matrix.shard_index }}.json",
+        )
+        self.assertEqual(run_env.get("RUN_WORKFLOW"), "${{ github.workflow }}")
+        self.assertEqual(run_env.get("RUN_ID"), "${{ github.run_id }}")
+        self.assertEqual(run_env.get("RUN_SHA"), "${{ github.sha }}")
         helper_runs = str(run_step.get("run") or "")
         self.assertIn("python3 tools/ci/run_helper_tests.py", helper_runs)
         self.assertIn('--shard-index "${SHARD_INDEX}"', helper_runs)
         self.assertIn('--shard-count "${SHARD_COUNT}"', helper_runs)
+        self.assertIn('--write-timings-manifest "${TIMINGS_MANIFEST_PATH}"', helper_runs)
+        self.assertIn('--provenance-workflow "${RUN_WORKFLOW}"', helper_runs)
+        self.assertIn('--provenance-run-id "${RUN_ID}"', helper_runs)
+        self.assertIn('--commit-sha "${RUN_SHA}"', helper_runs)
         self.assertNotIn("${{", helper_runs, "ci-helper-tests run block must not interpolate expressions directly")
         self.assertIn("::stop-commands::", helper_runs)
         self.assertIn("trap cleanup EXIT", helper_runs)
         self.assertIn("::(error|warning|notice)", helper_runs)
+
+        upload_steps = [
+            step
+            for step in helper_steps
+            if isinstance(step, dict)
+            and str(step.get("uses") or "").startswith("actions/upload-artifact@")
+        ]
+        self.assertEqual(
+            len(upload_steps),
+            1,
+            "ci-helper-tests must upload per-shard timing manifests via actions/upload-artifact",
+        )
+        upload_step = upload_steps[0]
+        self.assertEqual(upload_step.get("if"), "success()")
+        upload_with = upload_step.get("with", {})
+        self.assertEqual(
+            upload_with.get("name"),
+            "helper-test-timings-shard-${{ matrix.shard_index }}-of-4-${{ github.run_attempt }}",
+        )
+        self.assertEqual(
+            upload_with.get("path"),
+            "${{ runner.temp }}/helper-test-timings-shard-${{ matrix.shard_index }}.json",
+        )
+        self.assertEqual(upload_with.get("if-no-files-found"), "error")
 
         verify_gate = self._jobs["verify-gate"]
         self.assertIn("ci-helper-tests", verify_gate.get("needs", []))

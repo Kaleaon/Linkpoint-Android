@@ -116,7 +116,7 @@ class CompactNavBarShortLabelAndScrollRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         verifyShellInventoryTab(
             layoutKey = "mac_aqua",
-            expectedVisualLabel = app.getString(R.string.tab_inventory),
+            expectedVisualLabel = app.getString(R.string.tab_inventory_compact),
             expectedContentDescription = app.getString(R.string.tab_inventory),
             expectOverflowEndCue = false,
             shell = { state, body -> MacAquaShell(state, body) },
@@ -129,7 +129,7 @@ class CompactNavBarShortLabelAndScrollRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         verifyShellInventoryTab(
             layoutKey = "win95",
-            expectedVisualLabel = app.getString(R.string.tab_inventory),
+            expectedVisualLabel = app.getString(R.string.tab_inventory_compact),
             expectedContentDescription = app.getString(R.string.tab_inventory),
             expectOverflowEndCue = false,
             shell = { state, body -> Win95ClassicShell(state, body) },
@@ -143,8 +143,8 @@ class CompactNavBarShortLabelAndScrollRobolectricTest {
         verifyShellInventoryTab(
             layoutKey = "liquid_glass",
             expectedVisualLabel = app.getString(R.string.tab_inventory),
-            expectedContentDescription = app.getString(R.string.tab_inventory),
-            expectOverflowEndCue = false,
+            expectedContentDescription = null,
+            expectOverflowEndCue = true,
             shell = { state, body -> LiquidGlassShell(state, body) },
         )
     }
@@ -155,11 +155,26 @@ class CompactNavBarShortLabelAndScrollRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         verifyShellInventoryTab(
             layoutKey = "m3_expressive",
-            expectedVisualLabel = app.getString(R.string.tab_inventory),
+            expectedVisualLabel = app.getString(R.string.tab_inventory_compact),
             expectedContentDescription = app.getString(R.string.tab_inventory),
             expectOverflowEndCue = false,
             shell = { state, body -> M3ExpressiveShell(state, body) },
         )
+        composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertDoesNotExist()
+        composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertDoesNotExist()
+        NavDestination.COMPACT_ITEMS.forEach { dest ->
+            val tab = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}")
+            val _ = tab.assertIsDisplayed()
+            val bounds = tab.getBoundsInRoot()
+            assertTrue(
+                "Expected ${dest.testTagKey} touch target width >= 48dp, got ${bounds.width}",
+                bounds.width >= 48.dp,
+            )
+            assertTrue(
+                "Expected ${dest.testTagKey} touch target height >= 48dp, got ${bounds.height}",
+                bounds.height >= 48.dp,
+            )
+        }
     }
 
     private fun extractClipShapes(layoutInfo: LayoutInfo): List<Shape> = layoutInfo.getModifierInfo().mapNotNull { info ->
@@ -271,6 +286,18 @@ class CompactNavBarShortLabelAndScrollRobolectricTest {
             expectOverflowEndCue = true,
             shell = { state, body -> M3ExpressiveShell(state, body) },
         )
+        val unclippedVisibleCount = NavDestination.COMPACT_ITEMS.count { dest ->
+            val tab = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}")
+            val bounds = tab.getBoundsInRoot()
+            val unclipped = tab.getUnclippedBoundsInRoot()
+            bounds.width >= unclipped.width - 1.dp &&
+                bounds.width >= 48.dp &&
+                bounds.height >= 48.dp
+        }
+        assertTrue(
+            "Expected at least 4 unclipped tabs in M3Expressive scrolling fallback at 360dp 1.3x, got $unclippedVisibleCount",
+            unclippedVisibleCount >= 4,
+        )
     }
 
     @Test
@@ -291,7 +318,7 @@ class CompactNavBarShortLabelAndScrollRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         verifyShellInventoryTab(
             layoutKey = "stargate",
-            expectedVisualLabel = app.getString(R.string.tab_inventory).uppercase(),
+            expectedVisualLabel = app.getString(R.string.tab_inventory_compact).uppercase(),
             expectedContentDescription = app.getString(R.string.tab_inventory),
             expectOverflowEndCue = false,
             shell = { state, body -> StargateCommandShell(state, body) },
@@ -304,7 +331,7 @@ class CompactNavBarShortLabelAndScrollRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         verifyShellInventoryTab(
             layoutKey = "brutalist",
-            expectedVisualLabel = app.getString(R.string.tab_inventory).uppercase(),
+            expectedVisualLabel = app.getString(R.string.tab_inventory_compact).uppercase(),
             expectedContentDescription = app.getString(R.string.tab_inventory),
             expectOverflowEndCue = false,
             shell = { state, body -> BrutalistShell(state, body) },
@@ -317,7 +344,7 @@ class CompactNavBarShortLabelAndScrollRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         verifyShellInventoryTab(
             layoutKey = "skeuomorph",
-            expectedVisualLabel = app.getString(R.string.tab_inventory),
+            expectedVisualLabel = app.getString(R.string.tab_inventory_compact),
             expectedContentDescription = app.getString(R.string.tab_inventory),
             expectOverflowEndCue = false,
             shell = { state, body -> SkeuomorphShell(state, body) },

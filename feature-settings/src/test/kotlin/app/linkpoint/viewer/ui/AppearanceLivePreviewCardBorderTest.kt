@@ -318,7 +318,7 @@ class AppearanceLivePreviewCardBorderTest {
                     unselectedMaterialYouBorder,
                 )
                 assertEquals(
-                    look.borderStroke(color = cs.primary, width = 2.dp),
+                    look.borderStroke(color = cs.primary, width = look.emphasisBorderWidth(2.dp)),
                     selectedMaterialYouBorder,
                 )
             }
@@ -364,6 +364,14 @@ class AppearanceLivePreviewCardBorderTest {
             resolveMaterialYouPaletteTileBorder(
                 look = brutalistLook,
                 selected = false,
+                colorScheme = brutalistCs,
+            ),
+        )
+        assertEquals(
+            brutalistLook.borderStroke(color = brutalistCs.primary, width = 1.dp),
+            resolveMaterialYouPaletteTileBorder(
+                look = brutalistLook,
+                selected = true,
                 colorScheme = brutalistCs,
             ),
         )
