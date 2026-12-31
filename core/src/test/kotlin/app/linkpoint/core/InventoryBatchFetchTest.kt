@@ -5,6 +5,8 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.mock.MockGrid
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -1781,6 +1783,202 @@ class InventoryBatchFetchTest {
                 val afterHttpClear = session.inventory.value.items[folderId].orEmpty().single { it.id == itemId }
                 assertNull(afterHttpClear.thumbnailId)
                 assertEquals(lastOwnerId, afterHttpClear.lastOwnerId)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `fetchInventoryFolderViaUdp ignores self-echo and non-child records until trailing child packets arrive`(): Unit = runBlocking {
+        val folderId = UUID(0, 8901)
+        val otherFolderId = UUID(0, 8902)
+        val childFolderId = UUID(0, 8903)
+        val foreignFolderId = UUID(0, 8904)
+        val foreignItemId = UUID(0, 8905)
+        val childItemId = UUID(0, 8906)
+
+        val grid = MockGrid().apply {
+            extraSkeletonFolders += listOf(
+                MockGrid.MockInventoryFolderSpec(folderId, MockGrid.INV_ROOT, "UdpMultiPacketFolder"),
+                MockGrid.MockInventoryFolderSpec(otherFolderId, MockGrid.INV_ROOT, "OtherFolder"),
+            )
+        }
+        grid.start().use {
+            val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = liveIoTestScope()
+            try {
+                val login = LoginClient.login(
+                    baseHttp,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "udp-self-echo-filter"),
+                )
+                val failInvHttp = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = baseHttp.get(url, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun post(
+                        url: String,
+                        body: ByteArray,
+                        contentType: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse = if (url.endsWith("/inv")) {
+                        HttpResponse(503, ByteArray(0))
+                    } else {
+                        baseHttp.post(url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    }
+                }
+
+                val session = createTestViewerSession(failInvHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(login)
+                awaitCapabilities(session)
+
+                val udpFetchJob = async { session.fetchInventoryFolder(folderId, force = true) }
+                grid.awaitCondition(timeoutMs = 5_000L, what = "UDP FetchInventoryDescendents packet") {
+                    Msg.FetchInventoryDescendents in it.packetsReceived
+                }
+
+                val agentUuid = UUID.fromString(login.agentId)
+                val packet1 = Messages.inventoryDescendents(
+                    folderId = folderId,
+                    ownerId = agentUuid,
+                    version = 5,
+                    descendents = 2,
+                    folders = listOf(
+                        InventoryFolder(id = folderId, parentId = folderId, name = "UdpMultiPacketFolder", typeDefault = -1, version = 0),
+                        InventoryFolder(id = foreignFolderId, parentId = otherFolderId, name = "ForeignFolder", typeDefault = -1, version = 0),
+                        InventoryFolder(id = childFolderId, parentId = folderId, name = "DirectChildFolder", typeDefault = -1, version = 0),
+                    ),
+                    items = listOf(
+                        InventoryItem(
+                            id = foreignItemId,
+                            parentId = otherFolderId,
+                            name = "ForeignItem",
+                            assetType = 7,
+                            invType = 7,
+                            description = "",
+                            assetId = UUID(0, 8951),
+                        ),
+                    ),
+                )
+                session.dispatchMessageForTest(Received(Msg.InventoryDescendents, packet1.body))
+                delay(50)
+                assertFalse("UDP fetch must not complete early on self-echo or non-child records", udpFetchJob.isCompleted)
+                assertFalse("Folder must not be marked loaded before trailing child packet arrives", folderId in session.inventory.value.loaded)
+
+                val packet2 = Messages.inventoryDescendents(
+                    folderId = folderId,
+                    ownerId = agentUuid,
+                    version = 5,
+                    descendents = 2,
+                    folders = emptyList(),
+                    items = listOf(
+                        InventoryItem(
+                            id = childItemId,
+                            parentId = folderId,
+                            name = "TrailingChildItem",
+                            assetType = 7,
+                            invType = 7,
+                            description = "",
+                            assetId = UUID(0, 8952),
+                        ),
+                    ),
+                )
+                session.dispatchMessageForTest(Received(Msg.InventoryDescendents, packet2.body))
+                withTimeout(5_000L) { udpFetchJob.await() }
+
+                val inv = session.inventory.value
+                assertTrue(folderId in inv.loaded)
+                assertTrue(childFolderId in inv.folders)
+                assertEquals(folderId, inv.folders[childFolderId]?.parentId)
+                assertFalse("Non-child folder must not be applied", foreignFolderId in inv.folders)
+                assertEquals(listOf("TrailingChildItem"), inv.items[folderId].orEmpty().map { it.name })
+                assertNull("Non-child item must not be applied", inv.findItem(foreignItemId))
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `fetchInventoryFolderViaUdp completes empty folder with descendents zero despite self-echo record`(): Unit = runBlocking {
+        val emptyFolderId = UUID(0, 8921)
+        val otherFolderId = UUID(0, 8922)
+        val foreignItemId = UUID(0, 8923)
+
+        val grid = MockGrid().apply {
+            extraSkeletonFolders += listOf(
+                MockGrid.MockInventoryFolderSpec(emptyFolderId, MockGrid.INV_ROOT, "EmptyUdpFolder"),
+                MockGrid.MockInventoryFolderSpec(otherFolderId, MockGrid.INV_ROOT, "OtherEmptyTestFolder"),
+            )
+        }
+        grid.start().use {
+            val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = liveIoTestScope()
+            try {
+                val login = LoginClient.login(
+                    baseHttp,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "udp-empty-self-echo"),
+                )
+                val failInvHttp = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = baseHttp.get(url, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun post(
+                        url: String,
+                        body: ByteArray,
+                        contentType: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse = if (url.endsWith("/inv")) {
+                        HttpResponse(503, ByteArray(0))
+                    } else {
+                        baseHttp.post(url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    }
+                }
+
+                val session = createTestViewerSession(failInvHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(login)
+                awaitCapabilities(session)
+
+                val udpFetchJob = async { session.fetchInventoryFolder(emptyFolderId, force = true) }
+                grid.awaitCondition(timeoutMs = 5_000L, what = "UDP FetchInventoryDescendents packet") {
+                    Msg.FetchInventoryDescendents in it.packetsReceived
+                }
+
+                val agentUuid = UUID.fromString(login.agentId)
+                val emptyReply = Messages.inventoryDescendents(
+                    folderId = emptyFolderId,
+                    ownerId = agentUuid,
+                    version = 3,
+                    descendents = 0,
+                    folders = listOf(
+                        InventoryFolder(id = emptyFolderId, parentId = emptyFolderId, name = "EmptyUdpFolder", typeDefault = -1, version = 0),
+                    ),
+                    items = listOf(
+                        InventoryItem(
+                            id = foreignItemId,
+                            parentId = otherFolderId,
+                            name = "ForeignEmptyTestItem",
+                            assetType = 7,
+                            invType = 7,
+                            description = "",
+                            assetId = UUID(0, 8953),
+                        ),
+                    ),
+                )
+                session.dispatchMessageForTest(Received(Msg.InventoryDescendents, emptyReply.body))
+                withTimeout(5_000L) { udpFetchJob.await() }
+
+                val inv = session.inventory.value
+                assertTrue(emptyFolderId in inv.loaded)
+                assertTrue(inv.items[emptyFolderId].orEmpty().isEmpty())
+                assertTrue(inv.folders.values.none { it.parentId == emptyFolderId })
+                assertNull(inv.findItem(foreignItemId))
 
                 session.logout()
             } finally {
