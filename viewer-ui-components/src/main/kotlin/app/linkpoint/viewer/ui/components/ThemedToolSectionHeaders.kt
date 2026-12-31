@@ -19,10 +19,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
@@ -229,6 +232,139 @@ fun ThemedSectionTitle(
             }
 
             SectionTitleDividerKind.NONE -> Unit
+        }
+    }
+}
+
+/**
+ * Width-aware section header row pairing a [ThemedSectionTitle] with an optional [trailingAction].
+ *
+ * Keeps the title and trailing action on a single space-between row whenever both fit within the
+ * available width plus [horizontalSpacing], and cleanly wraps [trailingAction] onto a second row
+ * below the full-width title on narrow phones or large font scales so headings never wrap mid-word.
+ */
+@Composable
+fun ThemedSectionHeaderRow(
+    title: String,
+    modifier: Modifier = Modifier,
+    titleModifier: Modifier = Modifier,
+    titleColorOverride: Color? = null,
+    horizontalSpacing: Dp = LocalLinkpointLook.current.densityTokens.listSpacing,
+    verticalSpacing: Dp = LocalLinkpointLook.current.densityTokens.compactSpacing,
+    trailingAction: (@Composable () -> Unit)? = null,
+) {
+    ThemedSectionHeaderRow(
+        titleContent = {
+            ThemedSectionTitle(
+                title = title,
+                modifier = titleModifier,
+                colorOverride = titleColorOverride,
+            )
+        },
+        modifier = modifier,
+        horizontalSpacing = horizontalSpacing,
+        verticalSpacing = verticalSpacing,
+        trailingAction = trailingAction,
+    )
+}
+
+/**
+ * Width-aware header row pairing custom [titleContent] with an optional [trailingAction].
+ *
+ * Places both slots on a single vertically centered space-between row when they fit within the
+ * available width plus [horizontalSpacing], and stacks [trailingAction] below [titleContent]
+ * separated by [verticalSpacing] when they would otherwise crowd or wrap mid-word.
+ */
+@Composable
+fun ThemedSectionHeaderRow(
+    titleContent: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    horizontalSpacing: Dp = LocalLinkpointLook.current.densityTokens.listSpacing,
+    verticalSpacing: Dp = LocalLinkpointLook.current.densityTokens.compactSpacing,
+    trailingAction: (@Composable () -> Unit)? = null,
+) {
+    Layout(
+        modifier = modifier.fillMaxWidth(),
+        content = {
+            Box(contentAlignment = Alignment.CenterStart) {
+                titleContent()
+            }
+            if (trailingAction != null) {
+                Box(contentAlignment = Alignment.CenterEnd) {
+                    trailingAction()
+                }
+            }
+        },
+    ) { measurables, constraints ->
+        val hSpacingPx = horizontalSpacing.roundToPx().coerceAtLeast(0)
+        val vSpacingPx = verticalSpacing.roundToPx().coerceAtLeast(0)
+        val availableWidth = if (constraints.hasBoundedWidth) {
+            constraints.maxWidth.coerceAtLeast(0)
+        } else {
+            Constraints.Infinity
+        }
+        val childMaxHeight = if (constraints.hasBoundedHeight) {
+            constraints.maxHeight.coerceAtLeast(0)
+        } else {
+            Constraints.Infinity
+        }
+        val childConstraints = Constraints(
+            minWidth = 0,
+            maxWidth = availableWidth,
+            minHeight = 0,
+            maxHeight = childMaxHeight,
+        )
+
+        val titlePlaceable = measurables.getOrNull(0)?.measure(childConstraints)
+        val actionPlaceable = measurables.getOrNull(1)?.measure(childConstraints)
+
+        val titleWidth = titlePlaceable?.width ?: 0
+        val titleHeight = titlePlaceable?.height ?: 0
+        val actionWidth = actionPlaceable?.width ?: 0
+        val actionHeight = actionPlaceable?.height ?: 0
+
+        val stackActionBelow = constraints.hasBoundedWidth &&
+            titlePlaceable != null &&
+            actionPlaceable != null &&
+            titleWidth + hSpacingPx + actionWidth > availableWidth
+
+        val intrinsicWidth = when {
+            titlePlaceable == null -> actionWidth
+            actionPlaceable == null -> titleWidth
+            stackActionBelow -> maxOf(titleWidth, actionWidth)
+            else -> titleWidth + hSpacingPx + actionWidth
+        }
+        val layoutWidth = if (constraints.hasBoundedWidth) {
+            constraints.maxWidth.coerceIn(constraints.minWidth, constraints.maxWidth)
+        } else {
+            intrinsicWidth.coerceAtLeast(constraints.minWidth)
+        }
+
+        val desiredHeight = if (stackActionBelow) {
+            titleHeight + vSpacingPx + actionHeight
+        } else {
+            maxOf(titleHeight, actionHeight)
+        }
+        val layoutHeight = desiredHeight.coerceIn(
+            constraints.minHeight,
+            constraints.maxHeight.coerceAtLeast(constraints.minHeight),
+        )
+
+        layout(layoutWidth, layoutHeight) {
+            if (stackActionBelow) {
+                titlePlaceable.placeRelative(0, 0)
+                actionPlaceable.placeRelative(0, (titleHeight + vSpacingPx).coerceAtLeast(0))
+            } else {
+                if (titlePlaceable != null) {
+                    val titleY = ((layoutHeight - titleHeight) / 2).coerceAtLeast(0)
+                    titlePlaceable.placeRelative(0, titleY)
+                }
+                if (actionPlaceable != null) {
+                    val actionX = (layoutWidth - actionWidth).coerceAtLeast(0)
+                    val actionY = ((layoutHeight - actionHeight) / 2).coerceAtLeast(0)
+                    actionPlaceable.placeRelative(actionX, actionY)
+                }
+            }
         }
     }
 }

@@ -35,7 +35,6 @@ import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.SetDisplayNameResult
-import app.linkpoint.core.net.DisplayNameCache
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Incoming

@@ -2385,6 +2385,7 @@
     <string name="shell_slurl_webview_renderer_closed">أُغلق عارض معاينة الويب — اضغط إعادة التحميل أو الفتح في المتصفح.</string>
     <string name="shell_soft_key_back">رجوع</string>
     <string name="shell_soft_key_close">إغلاق</string>
+    <string name="shell_soft_key_dismiss">تجاهل</string>
     <string name="shell_soft_key_options">خيارات</string>
     <string name="shell_soft_key_select">اختيار</string>
     <string name="shell_split_cockpit_pane_search">بحث</string>
@@ -2547,7 +2548,6 @@
     <string name="split_detail_inventory_trash_confirm_body">نقل \"%1$s\" إلى سلة المهملات؟</string>
     <string name="split_detail_inventory_trash_failed">تعذر نقل \"%1$s\" إلى سلة المهملات</string>
     <string name="split_detail_inventory_trashed_notice">تم نقل \"%1$s\" إلى سلة المهملات</string>
-    <string name="split_detail_inventory_wear_failed">تعذر ارتداء \"%1$s\"</string>
     <string name="split_detail_label_area">المساحة</string>
     <string name="split_detail_label_balance">الرصيد</string>
     <string name="split_detail_label_blocked_objects">الكائنات</string>

@@ -2255,7 +2255,7 @@ class OfflineBuildStudioComposeRobolectricTest {
     }
 
     @Test
-    fun primChipTapsObeyEditLinkedAndMultiSelectModes() {
+    fun outlinerRowTapsObeyEditLinkedAndMultiSelectModes() {
         val state = OfflineBuildStudioState()
         val backend = OfflineSceneBuildBackend(state)
         val childA = state.createPrim(OfflinePrimShapePreset.SPHERE, position = Vec3(122f, 128f, 25f))
@@ -2273,30 +2273,31 @@ class OfflineBuildStudioComposeRobolectricTest {
             }
         }
 
-        // Default (Edit Linked OFF, Multi-Select OFF): tapping childA chip selects rootA (replaces selection).
-        val _ = composeRule.onNodeWithTag("offline_build_prim_chip_${childA.localId}").performScrollTo().performClick()
+        // Prim chips were replaced by the linkset outliner (collapsed by
+        // default); expand it to reach the part rows.
+        val _ = composeRule.onNodeWithTag("offline_build_outliner_toggle").performScrollTo().performClick()
         composeRule.waitForIdle()
-        assertEquals(listOf(rootA.localId), state.selectedLocalIds)
 
-        // Edit Linked ON: tapping childA chip selects childA directly.
-        composeRule.runOnUiThread { state.toggleEditLinked(true) }
+        // Edit Linked OFF: tapping a child row enables Edit Linked and
+        // selects the child directly (resolveOutlinerSelectionAction).
+        assertFalse(state.editLinkedEnabled)
+        val _ = composeRule.onNodeWithTag("build_linkset_outliner_row_${childA.localId}").performScrollTo().performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("offline_build_prim_chip_${childA.localId}").performScrollTo().performClick()
-        composeRule.waitForIdle()
+        assertTrue(state.editLinkedEnabled)
         assertEquals(listOf(childA.localId), state.selectedLocalIds)
 
         // Multi-Select ON (automatically clears Edit Linked & promotes childA -> rootA):
-        // tapping childB chip toggles rootB membership.
+        // tapping the rootB row toggles rootB membership.
         composeRule.runOnUiThread { state.toggleMultiSelect(true) }
         composeRule.waitForIdle()
         assertEquals(listOf(rootA.localId), state.selectedLocalIds)
 
-        val _ = composeRule.onNodeWithTag("offline_build_prim_chip_${childB.localId}").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("build_linkset_outliner_row_${rootB.localId}").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(rootA.localId, rootB.localId), state.selectedLocalIds)
 
-        // Tapping childB chip again removes rootB from multi-selection.
-        val _ = composeRule.onNodeWithTag("offline_build_prim_chip_${childB.localId}").performScrollTo().performClick()
+        // Tapping the rootB row again removes rootB from multi-selection.
+        val _ = composeRule.onNodeWithTag("build_linkset_outliner_row_${rootB.localId}").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(rootA.localId), state.selectedLocalIds)
     }

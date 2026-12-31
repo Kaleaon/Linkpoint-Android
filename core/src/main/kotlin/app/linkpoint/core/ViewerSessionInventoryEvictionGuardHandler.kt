@@ -1,6 +1,5 @@
 package app.linkpoint.core
 
-import app.linkpoint.core.ViewerSession.Companion.AT_LINK
 import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.AisOperations
 import app.linkpoint.core.inventory.HttpAisTransport

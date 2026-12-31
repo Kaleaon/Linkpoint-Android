@@ -2025,6 +2025,7 @@
     <string name="shell_slurl_webview_renderer_closed">웹 미리보기 렌더러가 닫혔습니다 — 새로고침 또는 브라우저에서 열기를 탭하세요.</string>
     <string name="shell_soft_key_back">뒤로</string>
     <string name="shell_soft_key_close">닫기</string>
+    <string name="shell_soft_key_dismiss">닫기</string>
     <string name="shell_soft_key_options">옵션</string>
     <string name="shell_soft_key_select">선택</string>
     <string name="shell_split_cockpit_pane_search">검색</string>
@@ -2162,7 +2163,6 @@
     <string name="split_detail_inventory_trash_confirm_body">“%1$s”을(를) 휴지통으로 이동할까요?</string>
     <string name="split_detail_inventory_trash_failed">“%1$s”을(를) 휴지통으로 이동하지 못했습니다</string>
     <string name="split_detail_inventory_trashed_notice">“%1$s”을(를) 휴지통으로 이동했습니다</string>
-    <string name="split_detail_inventory_wear_failed">“%1$s”을(를) 착용하지 못했습니다</string>
     <string name="split_detail_label_area">면적</string>
     <string name="split_detail_label_balance">잔액</string>
     <string name="split_detail_label_blocked_objects">오브젝트</string>
