@@ -36,12 +36,14 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ReaderTypographyScopedBody
 import app.linkpoint.viewer.ui.components.ReaderTypographyToggle
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -53,6 +55,7 @@ import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonBorder
 import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonColors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -73,6 +76,7 @@ fun GroupNoticeCard(
     exportScope: CoroutineScope,
     showGroupName: Boolean = true,
     digestScoped: Boolean = false,
+    clock: Clock = Clock.systemDefaultZone(),
 ) {
     val ctx = LocalContext.current
     val hostSnack = LocalSnackbarHostState.current
@@ -90,6 +94,13 @@ fun GroupNoticeCard(
     }
     val isEventLike = remember(notice.subject, notice.body) {
         Ics.looksLikeEventNotice(notice.subject, notice.body)
+    }
+    val sltConversions = remember(notice.subject, notice.body, clock) {
+        extractSltTimeConversions(
+            text = "${notice.subject}\n${notice.body}",
+            clock = clock,
+            localZone = clock.zone,
+        )
     }
     val readerState by host.documentAudioReader.state.collectAsStateWithLifecycle()
     val noticeDocId = "group_notice:${notice.id}"
@@ -232,6 +243,16 @@ fun GroupNoticeCard(
                         onRequestAgentNames = if (hideNames) ({}) else null,
                     )
                 }
+            }
+
+            if (sltConversions.isNotEmpty()) {
+                InlineSltTimeConversionChips(
+                    conversions = sltConversions,
+                    eventSummary = notice.subject.ifBlank { fallbackNoticeTitle },
+                    eventDescription = notice.body.ifBlank { null },
+                    testTagPrefix = "notice_${notice.id}",
+                    exportScope = exportScope,
+                )
             }
 
             if (notice.hasAttachment) {
@@ -609,5 +630,38 @@ fun GroupNoticeCard(
                 )
             }
         }
+    }
+}
+
+/**
+ * Adaptive `content-reader-sheet` entrypoint hosting [GroupNoticeCard] inside [ThemedBottomSheet]
+ * with [AdaptiveSheetArchetype.CONTENT_READER] for focused reading and attachment claims.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GroupNoticeReaderSheet(
+    notice: GroupNotice,
+    host: ViewerHost,
+    exportScope: CoroutineScope,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    showGroupName: Boolean = true,
+) {
+    ThemedBottomSheet(
+        onDismissRequest = onDismiss,
+        title = notice.subject.ifBlank { notice.groupName },
+        onClose = onDismiss,
+        closeTestTag = "group_notice_reader_close_button",
+        enableReaderTypographyToggle = true,
+        scrollableBody = true,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        modifier = modifier.testTag("group_notice_reader_sheet"),
+    ) {
+        GroupNoticeCard(
+            notice = notice,
+            host = host,
+            exportScope = exportScope,
+            showGroupName = showGroupName,
+        )
     }
 }

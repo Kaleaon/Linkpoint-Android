@@ -141,7 +141,10 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     LaunchedEffect(renderer, maxLocalLights) { renderer.maxLocalLights = maxLocalLights }
     val pbrMaterialsEnabled by host.pbrMaterialsEnabled.collectAsStateWithLifecycle()
     val pbrAutoDisabledForVulkan = renderBackendStatus.pbrAutoDisabledForVulkan
-    val effectivePbrMaterialsEnabled = renderBackendStatus.effectivePbrEnabled(pbrMaterialsEnabled)
+    val effectivePbrMaterialsEnabled = renderBackendStatus.effectivePbrEnabled(
+        userEnabled = pbrMaterialsEnabled,
+        deviceTier = deviceTier,
+    )
     LaunchedEffect(renderer, effectivePbrMaterialsEnabled, pbrAutoDisabledForVulkan) {
         renderer.pbrAutoDisabledForVulkan = pbrAutoDisabledForVulkan
         renderer.pbrMaterialsEnabled = effectivePbrMaterialsEnabled
@@ -401,6 +404,7 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
                 val trimTier = mapTrimMemoryLevel(level, deviceTier)
                 if (trimTier != null) {
                     clearHudLoupeSession()
+                    handleContactSheetMemoryTrim(trimTier)
                     if (cameraPassthroughState.isCameraXActive) {
                         passthroughMemoryTrimPaused = true
                     }
@@ -413,6 +417,7 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
             @Deprecated("Deprecated in Android ComponentCallbacks")
             override fun onLowMemory() {
                 clearHudLoupeSession()
+                handleContactSheetMemoryTrim(MemoryTrimTier.AGGRESSIVE)
                 if (cameraPassthroughState.isCameraXActive) {
                     passthroughMemoryTrimPaused = true
                 }
@@ -508,6 +513,13 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
                 },
                 clearPreview = { clearSnapshotPreview() },
             )
+            handleContactSheetMemoryTrim(event.tier)
+        }
+    }
+    LaunchedEffect(contactSheetCanDismiss, retakingTurnaroundTileIndex, contactSheetTrimPending) {
+        if (contactSheetCanDismiss && retakingTurnaroundTileIndex == null && contactSheetTrimPending) {
+            clearContactSheetStudio()
+            captureStatus = ctx.getString(R.string.contact_sheet_status_trimmed_memory)
         }
     }
     DisposableEffect(owner) {
@@ -867,6 +879,10 @@ internal fun WorldScreenState.SyncAvatarLocomotionSessionFlags() {
     val isSeated by host.session.isSeated.collectAsStateWithLifecycle()
     val isGroundSitting by host.session.isGroundSitting.collectAsStateWithLifecycle()
     val scriptControls by host.session.scriptControls.collectAsStateWithLifecycle()
+    val regionBorderGuard by host.session.regionBorderGuard.collectAsStateWithLifecycle()
+    val regionCrossingFailureCount by host.session.regionCrossingFailureCount.collectAsStateWithLifecycle()
+    val agentPosition by host.session.agentPosition.collectAsStateWithLifecycle()
+    val headingDegrees by host.session.headingDegrees.collectAsStateWithLifecycle()
     val isFlying by host.session.isFlying.collectAsStateWithLifecycle()
     val alwaysRun by host.session.alwaysRun.collectAsStateWithLifecycle()
     val parcelAllowsFly by host.session.parcelAllowsFly.collectAsStateWithLifecycle()
@@ -877,6 +893,10 @@ internal fun WorldScreenState.SyncAvatarLocomotionSessionFlags() {
     this.isSeated = isSeated
     this.isGroundSitting = isGroundSitting
     this.scriptControls = scriptControls
+    this.regionBorderGuard = regionBorderGuard
+    this.regionCrossingFailureCount = regionCrossingFailureCount
+    this.agentPosition = agentPosition
+    this.headingDegrees = headingDegrees
     this.isFlying = isFlying
     this.alwaysRun = alwaysRun
     this.parcelAllowsFly = parcelAllowsFly

@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -69,6 +70,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.metadataFontSize
@@ -76,11 +78,13 @@ import app.linkpoint.viewer.theme.metadataLineHeight
 import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocalHingeSafeModalPaneMetrics
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableFocusController
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -299,6 +303,7 @@ fun ScriptDebugConsoleSheet(
     }
 
     BoxWithConstraints(modifier = modifier) {
+        val effectiveFontScale = currentEffectiveFontScale()
         val hingeSafeMetrics = LocalHingeSafeModalPaneMetrics.current ?: rememberHingeSafeModalPaneMetrics()
         val effectiveMaxHeight = if (hingeSafeMetrics.isConstrained) {
             minOf(maxHeight, hingeSafeMetrics.paneHeightDp)
@@ -306,7 +311,13 @@ fun ScriptDebugConsoleSheet(
             maxHeight
         }
         val useUnifiedScroll = LocalCompactChromeUnifiedScroll.current ||
-            (constraints.hasBoundedHeight && shouldUseCompactScriptConsoleUnifiedScroll(effectiveMaxHeight))
+            (
+                constraints.hasBoundedHeight &&
+                    shouldUseCompactScriptConsoleUnifiedScroll(
+                        availableHeight = effectiveMaxHeight,
+                        effectiveFontScale = effectiveFontScale,
+                    )
+                )
         ThemedToolPanel(
             title = stringResource(FeatureWorldToolsR.string.world_lsl_console_title),
             accentColor = lp.warn,
@@ -1464,5 +1475,57 @@ fun ProjectedScriptErrorOverlay(
                 }
             }
         }
+    }
+}
+
+/**
+ * Adaptive `content-reader-sheet` entrypoint hosting [ScriptDebugConsoleSheet] inside
+ * [ThemedBottomSheet] with [AdaptiveSheetArchetype.CONTENT_READER] for modal inspection flows.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ScriptOutputReaderSheet(
+    state: ScriptDebugState,
+    selectedObjectId: UUID?,
+    onSelectObjectTab: (UUID?) -> Unit,
+    canInspectObject: (UUID) -> Boolean,
+    onInspectObject: (UUID) -> Unit,
+    onMuteObject: (objectId: UUID, objectName: String) -> Unit,
+    onClearObject: (UUID) -> Unit,
+    onClearAll: () -> Unit,
+    mirrorToLocalChat: Boolean,
+    onToggleMirrorToLocalChat: (Boolean) -> Unit,
+    clearOnClose: Boolean,
+    onToggleClearOnClose: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ThemedBottomSheet(
+        onDismissRequest = onDismiss,
+        title = stringResource(FeatureWorldToolsR.string.world_lsl_console_title),
+        onClose = onDismiss,
+        closeTestTag = "script_output_reader_close_button",
+        enableReaderTypographyToggle = true,
+        scrollableBody = false,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        modifier = modifier.testTag("script_output_reader_sheet"),
+    ) {
+        ScriptDebugConsoleSheet(
+            state = state,
+            selectedObjectId = selectedObjectId,
+            onSelectObjectTab = onSelectObjectTab,
+            canInspectObject = canInspectObject,
+            onInspectObject = onInspectObject,
+            onMuteObject = onMuteObject,
+            onClearObject = onClearObject,
+            onClearAll = onClearAll,
+            mirrorToLocalChat = mirrorToLocalChat,
+            onToggleMirrorToLocalChat = onToggleMirrorToLocalChat,
+            clearOnClose = clearOnClose,
+            onToggleClearOnClose = onToggleClearOnClose,
+            onClose = onDismiss,
+            embeddedInSheet = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }

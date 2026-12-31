@@ -5,6 +5,7 @@ import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.BoneRotationDeg
 import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.IkLimb
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PoseBoneGroup
@@ -721,5 +722,132 @@ class ViewportGizmoControllerTest {
         assertTrue("Expected positive translation along +X", deltaX > 0.25f)
         val remainder = kotlin.math.abs((deltaX / 0.5f) - kotlin.math.round(deltaX / 0.5f))
         assertEquals("Translation delta must quantize to configured 0.5m gridSnapMeters", 0f, remainder, 1e-4f)
+    }
+
+    @Test
+    fun poserIkModeDragsEffectorAndEmitsSolvedLimbRotations() {
+        val scene = SceneStore()
+        val avatar = SimObject(
+            localId = 17L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.AVATAR,
+            position = Vec3(10f, 10f, 1f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.5f, 0.5f, 1.8f),
+        )
+        scene.putForTest(avatar)
+
+        val ikSolves = mutableListOf<Pair<Map<String, BoneRotationDeg>, Boolean>>()
+        val controller = ViewportGizmoController(
+            scene = scene,
+            ownLocalIdProvider = { 17L },
+            avatarPoseProvider = { AvatarRig.computePose(1.8f) },
+        )
+        controller.setCallbacks(
+            ViewportGizmoCallbacks(
+                onPoserIkSolve = { rotations, isFinal ->
+                    ikSolves += rotations to isFinal
+                },
+            ),
+        )
+        controller.configure(
+            ViewportGizmoConfig(
+                kind = ViewportGizmoKind.AVATAR_POSER,
+                poserGroup = PoseBoneGroup.LEFT_ARM,
+                selectedBoneName = "mWristLeft",
+                avatarPoseState = AvatarPoseState(enabled = true),
+                poserIkMode = true,
+                groundedFeet = setOf(IkLimb.LEFT_LEG),
+                density = 2f,
+            ),
+        )
+        updateDefaultFrame(controller)
+
+        val leftArmEffector = controller.gizmoState.value.ikEffectors.first { it.limb == IkLimb.LEFT_ARM }
+        assertTrue(
+            controller.onGizmoGrabDown(
+                leftArmEffector.screenX,
+                leftArmEffector.screenY,
+                MotionEvent.TOOL_TYPE_STYLUS,
+            ),
+        )
+        controller.onGizmoGrabMove(leftArmEffector.screenX + 60f, leftArmEffector.screenY - 90f)
+        controller.onGizmoGrabUp(leftArmEffector.screenX + 60f, leftArmEffector.screenY - 90f)
+
+        assertTrue("Expected live IK drag callback before release", ikSolves.any { !it.second })
+        assertTrue("Expected final IK commit callback on release", ikSolves.last().second)
+        val (finalRotations, _) = ikSolves.last()
+        assertTrue("Solved IK map must include upper arm bone", IkLimb.LEFT_ARM.upperBone in finalRotations)
+        assertTrue("Solved IK map must include forearm bone", IkLimb.LEFT_ARM.midBone in finalRotations)
+        finalRotations.values.forEach { rot ->
+            assertTrue(rot.pitchDeg in -120f..120f)
+            assertTrue(rot.yawDeg in -120f..120f)
+            assertTrue(rot.rollDeg in -120f..120f)
+        }
+    }
+
+    @Test
+    fun poserIkDragCancelRestoresBaselineRotations() {
+        val scene = SceneStore()
+        val avatar = SimObject(
+            localId = 18L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.AVATAR,
+            position = Vec3(10f, 10f, 1f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.5f, 0.5f, 1.8f),
+        )
+        scene.putForTest(avatar)
+
+        val baselineShoulder = BoneRotationDeg(pitchDeg = 10f, yawDeg = 5f, rollDeg = -15f)
+        val baselineElbow = BoneRotationDeg(pitchDeg = 0f, yawDeg = 0f, rollDeg = -20f)
+        val ikSolves = mutableListOf<Pair<Map<String, BoneRotationDeg>, Boolean>>()
+        val controller = ViewportGizmoController(
+            scene = scene,
+            ownLocalIdProvider = { 18L },
+            avatarPoseProvider = { AvatarRig.computePose(1.8f) },
+        )
+        controller.setCallbacks(
+            ViewportGizmoCallbacks(
+                onPoserIkSolve = { rotations, isFinal ->
+                    ikSolves += rotations to isFinal
+                },
+            ),
+        )
+        controller.configure(
+            ViewportGizmoConfig(
+                kind = ViewportGizmoKind.AVATAR_POSER,
+                poserGroup = PoseBoneGroup.RIGHT_ARM,
+                selectedBoneName = "mWristRight",
+                avatarPoseState = AvatarPoseState(
+                    enabled = true,
+                    rotations = mapOf(
+                        IkLimb.RIGHT_ARM.upperBone to baselineShoulder,
+                        IkLimb.RIGHT_ARM.midBone to baselineElbow,
+                    ),
+                ),
+                poserIkMode = true,
+                density = 2f,
+            ),
+        )
+        updateDefaultFrame(controller)
+
+        val rightArmEffector = controller.gizmoState.value.ikEffectors.first { it.limb == IkLimb.RIGHT_ARM }
+        assertTrue(
+            controller.onGizmoGrabDown(
+                rightArmEffector.screenX,
+                rightArmEffector.screenY,
+                MotionEvent.TOOL_TYPE_STYLUS,
+            ),
+        )
+        controller.onGizmoGrabMove(rightArmEffector.screenX - 50f, rightArmEffector.screenY - 70f)
+        controller.onGizmoGrabCancel()
+
+        assertTrue(ikSolves.isNotEmpty())
+        val (restored, isFinal) = ikSolves.last()
+        assertFalse(isFinal)
+        assertEquals(baselineShoulder, restored[IkLimb.RIGHT_ARM.upperBone])
+        assertEquals(baselineElbow, restored[IkLimb.RIGHT_ARM.midBone])
+        assertNull(controller.gizmoState.value.activeHandle)
     }
 }

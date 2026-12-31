@@ -218,6 +218,7 @@
     <string name="group_notice_schedule_action">定时发布公告</string>
     <string name="group_notice_schedule_must_be_future">请选择将来的日期和时间。</string>
     <string name="group_notice_schedule_offline_hint">在线时自动发送；离线时发送本地提醒。</string>
+    <string name="group_notice_schedule_zone_local">本地</string>
     <string name="group_notice_template_delete">删除模板</string>
     <string name="group_notice_template_saved">已为该群组保存模板。</string>
     <string name="group_notice_templates_empty">暂无已保存的模板。</string>
@@ -330,6 +331,9 @@
     <string name="group_sort_alphabetical">按字母排序</string>
     <string name="group_sort_recent_activity">最近活动</string>
     <string name="group_sort_unread_first">未读优先</string>
+    <string name="inline_slt_time_chip_cd">%1$s 的本地时间：%2$s。点按即可导出到日历。</string>
+    <string name="inline_slt_time_tomorrow">明天</string>
+    <string name="inline_slt_time_yesterday">昨天</string>
     <string name="pocket_mode_hold_to_talk">按住说话</string>
     <string name="pocket_mode_mic_muted">麦克风已静音</string>
     <string name="pocket_mode_mute_mic">静音麦克风</string>
@@ -366,7 +370,15 @@
     <string name="pocket_mode_voice_route_hearing_aid">助听器</string>
     <string name="pocket_mode_voice_route_speaker">扬声器</string>
     <string name="pocket_mode_voice_standby">语音待机</string>
+    <string name="radar_alert_young_avatar_custom_days">最大账号年龄</string>
+    <string name="radar_alert_young_avatar_days_short">%1$d天</string>
+    <string name="radar_alert_young_avatar_decrease_cd">减少最大账号年龄</string>
+    <string name="radar_alert_young_avatar_desc">当新创建的账号进入区域时发出提醒</string>
+    <string name="radar_alert_young_avatar_increase_cd">增加最大账号年龄</string>
+    <string name="radar_alert_young_avatar_threshold_label">提醒阈值</string>
+    <string name="radar_alert_young_avatar_title">新账号提醒</string>
     <string name="radar_alerts_section_delivery">推送方式</string>
+    <string name="radar_alerts_section_young_avatar">新账号提醒</string>
     <string name="radar_alerts_section_zones">提醒区域</string>
     <string name="radar_elevation_level">级别</string>
     <string name="roleplay_dice_expression_hint">例如 2d6+3 或 1d20</string>

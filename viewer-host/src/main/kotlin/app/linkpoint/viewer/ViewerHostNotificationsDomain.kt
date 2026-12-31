@@ -95,6 +95,8 @@ interface ViewerHostNotificationsDomain {
     val notifyScheduledGroupNotices: MutableStateFlow<Boolean>
     val radarAlertChatRange: MutableStateFlow<Boolean>
     val radarAlertRegion: MutableStateFlow<Boolean>
+    val radarAlertYoungAvatarEnabled: MutableStateFlow<Boolean>
+    val radarAlertYoungAvatarMaxDays: MutableStateFlow<Int>
     val radarAlertLocalChat: MutableStateFlow<Boolean>
     val radarAlertToast: MutableStateFlow<Boolean>
     val friendPresenceToast: MutableStateFlow<Boolean>
@@ -181,6 +183,8 @@ interface ViewerHostNotificationsDomain {
     fun setNotifyScheduledGroupNotices(on: Boolean)
     fun setRadarAlertChatRange(on: Boolean)
     fun setRadarAlertRegion(on: Boolean)
+    fun setRadarAlertYoungAvatarEnabled(on: Boolean)
+    fun setRadarAlertYoungAvatarMaxDays(days: Int)
     fun setRadarAlertLocalChat(on: Boolean)
     fun setRadarAlertToast(on: Boolean)
     fun setFriendPresenceToast(on: Boolean)
@@ -573,6 +577,10 @@ internal class ViewerHostNotificationsDomainImpl(
 
     override val radarAlertRegion = MutableStateFlow(prefs.radarAlertRegion)
 
+    override val radarAlertYoungAvatarEnabled = MutableStateFlow(prefs.radarAlertYoungAvatarEnabled)
+
+    override val radarAlertYoungAvatarMaxDays = MutableStateFlow(prefs.radarAlertYoungAvatarMaxDays)
+
     override val radarAlertLocalChat = MutableStateFlow(prefs.radarAlertLocalChat)
 
     override val radarAlertToast = MutableStateFlow(prefs.radarAlertToast)
@@ -932,21 +940,27 @@ internal class ViewerHostNotificationsDomainImpl(
      */
     internal fun startRadarPresenceAlertRouting() {
         with(host) {
+            session.setYoungAvatarAlertConfig(
+                enabled = radarAlertYoungAvatarEnabled.value,
+                maxDays = radarAlertYoungAvatarMaxDays.value,
+            )
             val _ = scope.launch {
                 session.radarPresenceEvents.collect { event ->
+                    val rlvaActive = rlvaEnabled.value
+                    val canShowNames = !rlvaActive || session.rlva.canShowNames()
+                    val canShowLocation = !rlvaActive || session.rlva.canShowLocation()
                     if (RadarAlertFormatter.shouldSuppress(
                             event = event,
                             mutedIds = session.mutedIds.value,
                             chatRangeEnabled = radarAlertChatRange.value,
                             drawDistanceEnabled = radarAlertDrawDistance.value,
                             regionEnabled = radarAlertRegion.value,
+                            youngAvatarEnabled = radarAlertYoungAvatarEnabled.value,
+                            canShowNames = canShowNames,
                         )
                     ) {
                         return@collect
                     }
-                    val rlvaActive = rlvaEnabled.value
-                    val canShowNames = !rlvaActive || session.rlva.canShowNames()
-                    val canShowLocation = !rlvaActive || session.rlva.canShowLocation()
                     val strings = RadarAlertStrings.fromContext(app)
                     val message = RadarAlertFormatter.formatMessage(
                         event = event,
@@ -1282,6 +1296,32 @@ internal class ViewerHostNotificationsDomainImpl(
         }
     }
 
+    override fun setRadarAlertYoungAvatarEnabled(on: Boolean) {
+        with(host) {
+            prefs.radarAlertYoungAvatarEnabled = on
+            radarAlertYoungAvatarEnabled.value = on
+            session.setYoungAvatarAlertConfig(
+                enabled = on,
+                maxDays = radarAlertYoungAvatarMaxDays.value,
+            )
+        }
+    }
+
+    override fun setRadarAlertYoungAvatarMaxDays(days: Int) {
+        with(host) {
+            val clamped = days.coerceIn(
+                Prefs.MIN_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS,
+                Prefs.MAX_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS,
+            )
+            prefs.radarAlertYoungAvatarMaxDays = clamped
+            radarAlertYoungAvatarMaxDays.value = clamped
+            session.setYoungAvatarAlertConfig(
+                enabled = radarAlertYoungAvatarEnabled.value,
+                maxDays = clamped,
+            )
+        }
+    }
+
     override fun setRadarAlertLocalChat(on: Boolean) {
         with(host) {
             prefs.radarAlertLocalChat = on
@@ -1319,56 +1359,56 @@ internal class ViewerHostNotificationsDomainImpl(
 
     override fun setKeywordAlertsEnabled(enabled: Boolean) {
         with(host) {
-            prefs.keywordAlertsEnabled = enabled
+            prefs.setKeywordAlertsEnabledForAccount(activeAccountKey(), enabled)
             keywordAlertConfig.update { it.copy(enabled = enabled) }
         }
     }
 
     override fun setKeywordAlertsList(rawKeywords: String) {
         with(host) {
-            prefs.keywordAlertsList = rawKeywords
+            prefs.setKeywordAlertsListForAccount(activeAccountKey(), rawKeywords)
             keywordAlertConfig.update { it.copy(rawKeywords = rawKeywords) }
         }
     }
 
     override fun setKeywordAlertsNegativeList(rawKeywords: String) {
         with(host) {
-            prefs.keywordAlertsNegativeList = rawKeywords
+            prefs.setKeywordAlertsNegativeListForAccount(activeAccountKey(), rawKeywords)
             keywordAlertConfig.update { it.copy(rawNegativeKeywords = rawKeywords) }
         }
     }
 
     override fun setKeywordAlertsIncludeAvatarName(include: Boolean) {
         with(host) {
-            prefs.keywordAlertsIncludeAvatarName = include
+            prefs.setKeywordAlertsIncludeAvatarNameForAccount(activeAccountKey(), include)
             keywordAlertConfig.update { it.copy(includeAvatarName = include) }
         }
     }
 
     override fun setKeywordAlertsWholeWords(wholeWords: Boolean) {
         with(host) {
-            prefs.keywordAlertsWholeWords = wholeWords
+            prefs.setKeywordAlertsWholeWordsForAccount(activeAccountKey(), wholeWords)
             keywordAlertConfig.update { it.copy(wholeWordsOnly = wholeWords) }
         }
     }
 
     override fun setKeywordAlertsWatchLocal(watch: Boolean) {
         with(host) {
-            prefs.keywordAlertsWatchLocal = watch
+            prefs.setKeywordAlertsWatchLocalForAccount(activeAccountKey(), watch)
             keywordAlertConfig.update { it.copy(watchLocalChat = watch) }
         }
     }
 
     override fun setKeywordAlertsWatchPrivateIm(watch: Boolean) {
         with(host) {
-            prefs.keywordAlertsWatchPrivateIm = watch
+            prefs.setKeywordAlertsWatchPrivateImForAccount(activeAccountKey(), watch)
             keywordAlertConfig.update { it.copy(watchPrivateIm = watch) }
         }
     }
 
     override fun setKeywordAlertsWatchGroup(watch: Boolean) {
         with(host) {
-            prefs.keywordAlertsWatchGroup = watch
+            prefs.setKeywordAlertsWatchGroupForAccount(activeAccountKey(), watch)
             keywordAlertConfig.update { it.copy(watchGroupChat = watch) }
         }
     }

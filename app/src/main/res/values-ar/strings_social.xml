@@ -531,8 +531,10 @@
     <string name="radar_action_estate_ban">حظر من العقار</string>
     <string name="radar_action_freeze">تجميد</string>
     <string name="radar_action_mute_owner">كتم المالك</string>
+    <string name="radar_age_alert_indicator">تنبيه العمر ≤ %1$d يوم</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
+    <string name="radar_avatar_age_days">العمر %1$s يوم</string>
     <plurals name="radar_avatar_census">
         <item quantity="zero">لا توجد صور رمزية (%1$d) · %2$d في نطاق الدردشة</item>
         <item quantity="one">صورة رمزية واحدة (%1$d) · %2$d في نطاق الدردشة</item>
@@ -550,6 +552,10 @@
         <item quantity="other">%1$d من %2$d صورة رمزية · %3$d في نطاق الدردشة</item>
     </plurals>
     <string name="radar_avatars_filtered_empty">لا توجد صور رمزية تطابق البحث أو التصفية الحالية.</string>
+    <string name="radar_badge_on_parcel">على القطعة</string>
+    <string name="radar_badge_sitting">جالس</string>
+    <string name="radar_badge_typing">يكتب</string>
+    <string name="radar_badge_young_avatar">جديد (%1$s يوم)</string>
     <string name="radar_band_chat">محادثة</string>
     <string name="radar_band_far">خارج النطاق</string>
     <string name="radar_band_shout">صياح</string>
@@ -564,7 +570,9 @@
     <string name="radar_filter_heavy">ثقيل</string>
     <string name="radar_filter_lights">الأضواء</string>
     <string name="radar_filter_same_altitude">نفس الارتفاع</string>
+    <string name="radar_filter_same_parcel">نفس القطعة</string>
     <string name="radar_filter_scripted">مبرمجة</string>
+    <string name="radar_filters_and_utilities">عوامل التصفية والأدوات</string>
     <string name="radar_jellydoll_toggle_enable">جيلي دول</string>
     <string name="radar_moderation_avatar_header">المشرف — ضغط مطوّل</string>
     <string name="radar_moderation_no_land_permission">يتطلب إذن إدارة القطعة أو العقار</string>
@@ -596,6 +604,8 @@
     <string name="radar_object_unnamed">الأجسام غير المسماة</string>
     <string name="radar_objects_empty">لم يتم اكتشاف أي أجسام مشهد قريبة</string>
     <string name="radar_objects_filtered_empty">لا توجد كائنات تطابق البحث أو التصفية الحالية.</string>
+    <string name="radar_overflow_object_actions">إجراءات الكائن</string>
+    <string name="radar_overflow_secondary_actions">إجراءات ثانوية</string>
     <string name="radar_ring_chat_label">محادثة 20م</string>
     <string name="radar_ring_shout_label">صياح 100م</string>
     <string name="radar_ring_whisper_label">همس 10م</string>
@@ -603,12 +613,14 @@
     <string name="radar_search_avatars_placeholder">البحث في الصور الرمزية…</string>
     <string name="radar_search_clear_cd">مسح البحث</string>
     <string name="radar_search_objects_placeholder">البحث في الكائنات…</string>
+    <string name="radar_sort_age">عمر الحساب</string>
     <string name="radar_sort_altitude">الارتفاع</string>
     <string name="radar_sort_chip_label">الفرز: %1$s</string>
     <string name="radar_sort_complexity">التعقيد (ARC)</string>
     <string name="radar_sort_distance">المسافة</string>
     <string name="radar_sort_friends_first">الأصدقاء أولاً</string>
     <string name="radar_sort_name">الاسم</string>
+    <string name="radar_sort_time_in_region">الوقت في المنطقة</string>
     <string name="radar_toggle_moderation_action">تبديل إجراءات الإشراف</string>
     <string name="region_restart_dismiss">تجاهل</string>
     <string name="region_restart_landmark_fallback_name">معلم</string>
@@ -947,6 +959,7 @@
     <string name="social_people_perm_short_edit">تعديل</string>
     <string name="social_people_perm_short_map">خريطة</string>
     <string name="social_people_perm_short_online">متصل</string>
+    <string name="social_people_permissions_and_actions">الأذونات والإجراءات</string>
     <string name="social_people_profile">الملف الشخصي</string>
     <string name="social_people_radar_legend_blocked">مقفلة</string>
     <string name="social_people_radar_legend_friend">صديق</string>

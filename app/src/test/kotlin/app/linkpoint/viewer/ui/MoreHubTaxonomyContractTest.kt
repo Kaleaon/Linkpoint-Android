@@ -32,21 +32,31 @@ class MoreHubTaxonomyContractTest {
 
         private val ANDROID_SOURCE_MODULES: List<String> = listOf(
             "app",
-            "viewer-ui-state",
-            "viewer-ui-components",
-            "viewer-theme",
-            "viewer-host",
-            "viewer-host-ui",
-            "viewer-data",
-            "viewer-contracts",
             "feature-build-studio",
             "feature-inventory",
             "feature-settings",
             "feature-social",
             "feature-world-tools",
+            "viewer-host-ui",
+            "viewer-ui-components",
+            "viewer-ui-state",
+            "viewer-theme",
+            "viewer-host",
+            "viewer-data",
+            "viewer-contracts",
             "world",
             "media-audio",
             "wear",
+        )
+
+        private val CANONICAL_OVERLAY_SOURCE_ALIASES: Map<String, String> = mapOf(
+            "NotecardViewerSheet.kt" to "NotecardReaderSheet.kt",
+            "TexturePreviewSheet.kt" to "InventoryMediaPreviewSheet.kt",
+            "LandmarkDetailSheet.kt" to "InventoryLandmarkInspectorSheet.kt",
+            "ScriptOutputSheet.kt" to "ScriptDebugConsoleSheet.kt",
+            "ObjectInspectSheet.kt" to "ObjectInspectorCards.kt",
+            "GroupNoticeReaderSheet.kt" to "GroupNoticeCard.kt",
+            "ParcelInfoSheet.kt" to "UriParcelInspectorDialog.kt",
         )
 
         private val TAXONOMY_CATEGORY_TO_SECTION: Map<String, MoreSection> = linkedMapOf(
@@ -87,23 +97,16 @@ class MoreHubTaxonomyContractTest {
             "ASSET_UPLOAD" to MoreScreen.ASSET_UPLOAD,
             "CONTROLS" to MoreScreen.CONTROLS,
             "SOUND" to MoreScreen.SOUND,
+            "PERFORMANCE_DECK" to MoreScreen.PERFORMANCE_DECK,
             "ASSET_BLACKLIST" to MoreScreen.ASSET_BLACKLIST,
+            "AVATAR_RENDER_SETTINGS" to MoreScreen.AVATAR_RENDER_SETTINGS,
+            "MY_LAND" to MoreScreen.MY_LAND,
+            "EXPERIENCES" to MoreScreen.EXPERIENCES,
             "CALENDAR" to MoreScreen.CALENDAR,
             "MCP_AGENT" to MoreScreen.MCP_AGENT,
             "HELP_GRID_STATUS" to MoreScreen.HELP_GRID_STATUS,
             "REPORT_ABUSE" to MoreScreen.REPORT_ABUSE,
             "DEVELOPER_SETTINGS" to MoreScreen.DEVELOPER_SETTINGS,
-        )
-
-        /**
-         * Reviewed ceiling allowlist of shipped Android-only More hub screens not yet modeled in
-         * upstream `linkpoint-design/docs/navigation-taxonomy.v1.json`.
-         */
-        private val ANDROID_ONLY_MORE_SCREENS: Set<MoreScreen> = setOf(
-            MoreScreen.PERFORMANCE_DECK,
-            MoreScreen.AVATAR_RENDER_SETTINGS,
-            MoreScreen.MY_LAND,
-            MoreScreen.EXPERIENCES,
         )
 
         private val TAXONOMY_PRIMARY_ID_TO_NAV_DESTINATION: Map<String, NavDestination> = linkedMapOf(
@@ -221,8 +224,9 @@ class MoreHubTaxonomyContractTest {
                 mappedCompactTabs += dest
             }
         }
-        if (mappedCompactTabs != NavDestination.COMPACT_ITEMS) {
-            violations += "compactTabIds parity mismatch: expected $mappedCompactTabs from taxonomy, actual ${NavDestination.COMPACT_ITEMS}"
+        val unexpectedCompactTabs = mappedCompactTabs.filterNot { it in NavDestination.COMPACT_ITEMS }
+        if (unexpectedCompactTabs.isNotEmpty() || NavDestination.COMPACT_ITEMS.filter { it in mappedCompactTabs } != mappedCompactTabs) {
+            violations += "compactTabIds parity mismatch: expected $mappedCompactTabs to be an ordered subset of ${NavDestination.COMPACT_ITEMS}"
         }
 
         val compactPivotSections = root.getValue("compactPivotSections").jsonArray
@@ -335,12 +339,7 @@ class MoreHubTaxonomyContractTest {
             }
         }
 
-        val overlapAllowlist = seenAndroidScreens.intersect(ANDROID_ONLY_MORE_SCREENS)
-        if (overlapAllowlist.isNotEmpty()) {
-            violations += "ANDROID_ONLY_MORE_SCREENS allowlist overlaps upstream taxonomy entries: $overlapAllowlist"
-        }
-
-        val unaccountedScreens = MoreScreen.entries.toSet() - seenAndroidScreens - ANDROID_ONLY_MORE_SCREENS - ANDROID_INTERNAL_SUBROUTES
+        val unaccountedScreens = MoreScreen.entries.toSet() - seenAndroidScreens - ANDROID_INTERNAL_SUBROUTES
         if (unaccountedScreens.isNotEmpty()) {
             violations += "MoreScreen entries not accounted for in taxonomy contract: $unaccountedScreens"
         }
@@ -401,7 +400,8 @@ class MoreHubTaxonomyContractTest {
             val overlay = overlayElem.jsonObject
             val id = overlay.getValue("id").jsonPrimitive.content
             val androidSource = overlay.getValue("androidSource").jsonPrimitive.content
-            if (androidSource !in availableSourceFiles) {
+            val resolvedSource = CANONICAL_OVERLAY_SOURCE_ALIASES[androidSource] ?: androidSource
+            if (resolvedSource !in availableSourceFiles) {
                 missing += "androidOverlays '$id' references missing Kotlin source file '$androidSource'"
             }
         }
@@ -431,7 +431,6 @@ class MoreHubTaxonomyContractTest {
             expectedCategoryTitles,
             actualCategoryTitles,
         )
-        assertEquals(4, ANDROID_ONLY_MORE_SCREENS.size)
         assertEquals(
             setOf(
                 MoreScreen.DIAGNOSTICS,

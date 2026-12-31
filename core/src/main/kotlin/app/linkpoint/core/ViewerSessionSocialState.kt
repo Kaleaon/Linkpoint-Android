@@ -70,6 +70,15 @@ internal class ViewerSessionSocialState(
     val _outgoingFriendRequests = MutableStateFlow<Set<UUID>>(emptySet())
     val radarPresenceTracker = RadarPresenceTracker()
     val _radarPresenceEvents = MutableSharedFlow<RadarPresenceEvent>(extraBufferCapacity = 64)
+    val avatarAgeDaysCache = ConcurrentHashMap<UUID, Int>()
+    val avatarAgeRequestLock = Any()
+    val avatarAgePendingQueue = ArrayDeque<UUID>()
+    val avatarAgeRequestedIds = ConcurrentHashMap.newKeySet<UUID>()
+    var avatarAgeRequestJob: Job? = null
+
+    @Volatile var youngAvatarAlertEnabled: Boolean = false
+
+    @Volatile var youngAvatarAlertMaxDays: Int = 7
     val recentPeopleTracker = RecentPeopleTracker { session._region.value?.name to session._parcel.value?.name }
     val _recentPeople = MutableStateFlow<List<RecentPerson>>(emptyList())
     val _balance = MutableStateFlow<Int?>(null)
@@ -80,6 +89,9 @@ internal class ViewerSessionSocialState(
     val _knownNames = MutableStateFlow<Map<UUID, String>>(emptyMap())
     val _knownGroupNames = MutableStateFlow<Map<UUID, String>>(emptyMap())
     val maturityUpdateMutex = kotlinx.coroutines.sync.Mutex()
+    val userInfoUpdateMutex = kotlinx.coroutines.sync.Mutex()
+
+    @Volatile var userInfoReplyWait: CompletableDeferred<Incoming.UserInfoReply>? = null
 
     @Volatile var setDisplayNameWait: CompletableDeferred<SetDisplayNameResult>? = null
     val _groupOwnedObjects = MutableStateFlow<Set<UUID>>(emptySet())
@@ -300,6 +312,25 @@ internal val ViewerSession._unreadGroupCounts get() = socialState._unreadGroupCo
 internal val ViewerSession._unreadConferenceCounts get() = socialState._unreadConferenceCounts
 internal val ViewerSession.radarPresenceTracker get() = socialState.radarPresenceTracker
 internal val ViewerSession._radarPresenceEvents get() = socialState._radarPresenceEvents
+internal val ViewerSession.avatarAgeDaysCache get() = socialState.avatarAgeDaysCache
+internal val ViewerSession.avatarAgeRequestLock get() = socialState.avatarAgeRequestLock
+internal val ViewerSession.avatarAgePendingQueue get() = socialState.avatarAgePendingQueue
+internal val ViewerSession.avatarAgeRequestedIds get() = socialState.avatarAgeRequestedIds
+internal var ViewerSession.avatarAgeRequestJob: Job?
+    get() = socialState.avatarAgeRequestJob
+    set(value) {
+        socialState.avatarAgeRequestJob = value
+    }
+internal var ViewerSession.youngAvatarAlertEnabled: Boolean
+    get() = socialState.youngAvatarAlertEnabled
+    set(value) {
+        socialState.youngAvatarAlertEnabled = value
+    }
+internal var ViewerSession.youngAvatarAlertMaxDays: Int
+    get() = socialState.youngAvatarAlertMaxDays
+    set(value) {
+        socialState.youngAvatarAlertMaxDays = value
+    }
 internal val ViewerSession.recentPeopleTracker get() = socialState.recentPeopleTracker
 internal val ViewerSession._recentPeople get() = socialState._recentPeople
 internal val ViewerSession._balanceReplySequence get() = socialState._balanceReplySequence
@@ -307,6 +338,12 @@ internal val ViewerSession.payPricesLock get() = socialState.payPricesLock
 internal val ViewerSession._payPrices get() = socialState._payPrices
 internal val ViewerSession._knownGroupNames get() = socialState._knownGroupNames
 internal val ViewerSession.maturityUpdateMutex get() = socialState.maturityUpdateMutex
+internal val ViewerSession.userInfoUpdateMutex get() = socialState.userInfoUpdateMutex
+internal var ViewerSession.userInfoReplyWait: CompletableDeferred<Incoming.UserInfoReply>?
+    get() = socialState.userInfoReplyWait
+    set(value) {
+        socialState.userInfoReplyWait = value
+    }
 internal var ViewerSession.setDisplayNameWait: CompletableDeferred<SetDisplayNameResult>?
     get() = socialState.setDisplayNameWait
     set(value) {

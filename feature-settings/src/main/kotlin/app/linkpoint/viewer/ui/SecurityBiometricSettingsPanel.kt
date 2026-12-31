@@ -25,11 +25,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.enterGuestHandoffMode
+import app.linkpoint.viewer.exitGuestHandoffModeVerified
+import app.linkpoint.viewer.guestHandoffState
+import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
+import app.linkpoint.viewer.security.GuestHandoffEntryResult
+import app.linkpoint.viewer.setGuestHandoffScreenPinningEnabled
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -63,10 +70,13 @@ fun SecurityBiometricSettingsPanel(
     val paymentConfirmEnabled by host.biometricPaymentConfirmEnabled.collectAsStateWithLifecycle()
     val paymentThreshold by host.biometricPaymentThresholdLinden.collectAsStateWithLifecycle()
     val savedAccountUnlockEnabled by host.biometricSavedAccountUnlockEnabled.collectAsStateWithLifecycle()
+    val guestHandoffState by host.guestHandoffState.collectAsStateWithLifecycle()
     val systemSearchIndexingEnabled by host.systemSearchIndexingEnabled.collectAsStateWithLifecycle()
     var customThresholdInput by rememberSaveable(paymentThreshold) {
         mutableStateOf(paymentThreshold.toString())
     }
+    var guestHandoffStatus by rememberSaveable { mutableStateOf<String?>(null) }
+    var guestHandoffStatusIsError by rememberSaveable { mutableStateOf(false) }
     var showClearHistorySheet by rememberSaveable { mutableStateOf(false) }
     var clearHistoryStatus by rememberSaveable { mutableStateOf<String?>(null) }
     val density = LocalLinkpointDensity.current
@@ -76,6 +86,9 @@ fun SecurityBiometricSettingsPanel(
             stringResource(FeatureSettingsR.string.settings_security_subtitle_unavailable)
         } else {
             val parts = buildList {
+                if (guestHandoffState.active) {
+                    add(stringResource(FeatureSettingsR.string.settings_guest_handoff_subtitle_active))
+                }
                 if (paymentConfirmEnabled) {
                     if (paymentThreshold == 0) {
                         add(stringResource(FeatureSettingsR.string.settings_security_subtitle_payments_all))
@@ -202,6 +215,149 @@ fun SecurityBiometricSettingsPanel(
             onCheckedChange = { host.setBiometricSavedAccountUnlockEnabled(it) },
             modifier = Modifier.testTag("settings_biometric_account_unlock_toggle"),
         )
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("settings_guest_handoff_section"),
+            verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+        ) {
+            ThemedSectionTitle(stringResource(FeatureSettingsR.string.settings_guest_handoff_title))
+            Text(
+                text = stringResource(FeatureSettingsR.string.settings_guest_handoff_summary),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+            ThemedSwitchRow(
+                title = stringResource(FeatureSettingsR.string.settings_guest_handoff_screen_pinning_title),
+                summary = stringResource(
+                    if (guestHandoffState.screenPinningEnabled) {
+                        FeatureSettingsR.string.settings_guest_handoff_screen_pinning_summary_on
+                    } else {
+                        FeatureSettingsR.string.settings_guest_handoff_screen_pinning_summary_off
+                    },
+                ),
+                checked = guestHandoffState.screenPinningEnabled,
+                onCheckedChange = { enabled ->
+                    if (!guestHandoffState.active) {
+                        host.setGuestHandoffScreenPinningEnabled(enabled)
+                    }
+                },
+                enabled = !guestHandoffState.active,
+                modifier = Modifier.testTag("settings_guest_handoff_screen_pinning_toggle"),
+            )
+            if (!capability.isAvailable) {
+                ThemedInlineStatusBanner(
+                    message = stringResource(FeatureSettingsR.string.settings_guest_handoff_unavailable_notice),
+                    tone = StatusBadgeTone.WARNING,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier.testTag("settings_guest_handoff_unavailable_notice"),
+                )
+            }
+            val guestUnlockTitle = stringResource(FeatureSettingsR.string.settings_guest_handoff_unlock_prompt_title)
+            val guestUnlockSubtitle = stringResource(FeatureSettingsR.string.settings_guest_handoff_unlock_prompt_subtitle)
+            val guestUnavailableMsg = stringResource(FeatureSettingsR.string.settings_guest_handoff_unavailable_notice)
+            val guestUnlockCancelledMsg = stringResource(FeatureSettingsR.string.settings_guest_handoff_unlock_cancelled)
+            val guestUnlockFailedMsg = stringResource(FeatureSettingsR.string.settings_guest_handoff_unlock_failed)
+            val guestActiveMsg = stringResource(FeatureSettingsR.string.settings_guest_handoff_status_active)
+            val guestExitedMsg = stringResource(FeatureSettingsR.string.settings_guest_handoff_status_exited)
+            if (guestHandoffState.active) {
+                ThemedButton(
+                    onClick = {
+                        val currentCapability = BiometricGate.capability(context)
+                        BiometricGatePolicy.dispatchGuestHandoffExit(
+                            guestHandoffActive = true,
+                            capability = currentCapability,
+                            prompt = { onResult ->
+                                BiometricGate.authenticate(
+                                    context = context,
+                                    title = guestUnlockTitle,
+                                    subtitle = guestUnlockSubtitle,
+                                    onResult = onResult,
+                                )
+                            },
+                            onUnlocked = {
+                                host.exitGuestHandoffModeVerified()
+                                guestHandoffStatus = guestExitedMsg
+                                guestHandoffStatusIsError = false
+                            },
+                            onDenied = { reason ->
+                                guestHandoffStatusIsError = true
+                                guestHandoffStatus = when (reason) {
+                                    BiometricAuthResult.Cancelled -> guestUnlockCancelledMsg
+                                    is BiometricAuthResult.NotAvailable -> guestUnavailableMsg
+                                    is BiometricAuthResult.Failed -> guestUnlockFailedMsg
+                                    BiometricAuthResult.Succeeded -> null
+                                }
+                            },
+                        )
+                    },
+                    shape = buttonShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("settings_guest_handoff_unlock_button"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.System.Unlocked,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(density.compactSpacing))
+                    Text(
+                        text = stringResource(FeatureSettingsR.string.settings_guest_handoff_unlock_button),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            } else {
+                ThemedButton(
+                    onClick = {
+                        val currentCapability = BiometricGate.capability(context)
+                        when (host.enterGuestHandoffMode(currentCapability)) {
+                            GuestHandoffEntryResult.Entered -> {
+                                guestHandoffStatus = guestActiveMsg
+                                guestHandoffStatusIsError = false
+                            }
+
+                            is GuestHandoffEntryResult.BlockedUnavailable -> {
+                                guestHandoffStatus = guestUnavailableMsg
+                                guestHandoffStatusIsError = true
+                            }
+                        }
+                    },
+                    enabled = capability.isAvailable,
+                    shape = buttonShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("settings_guest_handoff_start_button"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.System.Locked,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(density.compactSpacing))
+                    Text(
+                        text = stringResource(FeatureSettingsR.string.settings_guest_handoff_start_button),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            val handoffStatus = guestHandoffStatus
+            if (!handoffStatus.isNullOrBlank()) {
+                ThemedInlineStatusBanner(
+                    message = handoffStatus,
+                    tone = if (guestHandoffStatusIsError) StatusBadgeTone.WARNING else StatusBadgeTone.NEUTRAL,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier.testTag("settings_guest_handoff_status"),
+                )
+            }
+        }
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         ThemedSwitchRow(
             title = stringResource(FeatureSettingsR.string.settings_privacy_system_search_title),

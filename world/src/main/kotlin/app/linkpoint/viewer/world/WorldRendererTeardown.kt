@@ -16,7 +16,7 @@ internal fun WorldRenderer.destroyWorldRenderer() {
     attachedSurface = null
     detachExternalDisplay()
     viewportPicker.shutdown()
-    bgPrepWorker.shutdown()
+    scratchLifecycleCoordinator.onDestroy()
     geometryWorker.shutdown()
     clearReadyFlexGeometry()
     cachedHeightmapSnapshot = null
@@ -198,6 +198,14 @@ internal fun WorldRenderer.destroyWorldRenderer() {
             if (ormRepackGpuCacheLazy.isInitialized()) {
                 ormRepackGpuCache.onBeforeDestroyTexture = null
                 ormRepackGpuCache.destroy()
+            }
+            if (splitClearcoatGpuCacheLazy.isInitialized()) {
+                splitClearcoatGpuCache.onBeforeDestroyTexture = null
+                splitClearcoatGpuCache.destroy()
+            }
+            if (splitSheenGpuCacheLazy.isInitialized()) {
+                splitSheenGpuCache.onBeforeDestroyTexture = null
+                splitSheenGpuCache.destroy()
             }
             if (clearcoatIridescenceGpuCacheLazy.isInitialized()) {
                 clearcoatIridescenceGpuCache.onBeforeDestroyTexture = null

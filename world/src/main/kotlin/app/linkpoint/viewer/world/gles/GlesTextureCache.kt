@@ -702,6 +702,12 @@ class GlesTextureCache(
 
     fun pruneMediaTextures(nowMs: Long) = coordinator.pruneMediaTextures(nowMs)
 
+    /** Returns `true` when a dynamic media texture for [id] is currently resident. */
+    fun hasResidentMedia(id: UUID): Boolean = coordinator.hasResidentMedia(id)
+
+    /** Evict only the dynamic media texture for [id] so static asset textures resume cleanly. */
+    fun evictMedia(id: UUID): Boolean = coordinator.evictMedia(id)
+
     /** Force-evict all resident media textures on the GL thread (e.g. explicit cache clear or grid switch). */
     fun clearMediaTextures() = coordinator.pruneMediaTextures(nowMs = 0L, forceAll = true)
 

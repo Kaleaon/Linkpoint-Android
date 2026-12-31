@@ -504,6 +504,16 @@ internal class ViewerHostHudQuickPrefsDomainImpl(
         pushMoreScreen: Boolean,
     ): Long {
         with(host) {
+            if (isGuestHandoffActive) {
+                val requestedTab = tab?.trim()?.uppercase()
+                val isWorldOnlyReset = (requestedTab == null || requestedTab == "WORLD") &&
+                    moreScreen.isNullOrBlank() &&
+                    worldTool.isNullOrBlank() &&
+                    startupOverlay.isNullOrBlank()
+                if (!isWorldOnlyReset) {
+                    return navigationRequestSeq.get()
+                }
+            }
             val stamp = navigationRequestSeq.incrementAndGet()
             if (!tab.isNullOrBlank()) {
                 val cleanTab = tab.trim().uppercase()

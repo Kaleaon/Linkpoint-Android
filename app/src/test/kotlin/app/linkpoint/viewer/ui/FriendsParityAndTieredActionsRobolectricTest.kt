@@ -216,10 +216,22 @@ class FriendsParityAndTieredActionsRobolectricTest {
             }
         }
 
+        val quickIm = composeRule.onNodeWithTag("friend_row_im_$aliceId")
+        val _ = quickIm.assertIsDisplayed().assertIsEnabled()
+        composeRule.onNodeWithTag("friend_row_perm_online_$aliceId").assertDoesNotExist()
+        composeRule.onNodeWithTag("friend_row_offer_tp_$aliceId").assertDoesNotExist()
+
+        val disclosureToggle = composeRule.onNodeWithTag("friend_row_disclosure_toggle_$aliceId")
+        assertTrue(
+            "Disclosure toggle height must be >= 48.dp",
+            disclosureToggle.getUnclippedBoundsInRoot().height >= 48.dp,
+        )
+        val _ = disclosureToggle.performClick()
+        composeRule.waitForIdle()
+
         val onlineToggle = composeRule.onNodeWithTag("friend_row_perm_online_$aliceId")
         val mapToggle = composeRule.onNodeWithTag("friend_row_perm_map_$aliceId")
         val modifyToggle = composeRule.onNodeWithTag("friend_row_perm_modify_$aliceId")
-        val quickIm = composeRule.onNodeWithTag("friend_row_im_$aliceId")
         val quickOfferTp = composeRule.onNodeWithTag("friend_row_offer_tp_$aliceId")
 
         val _ = onlineToggle.assertIsDisplayed().assertIsOn().assertIsNotEnabled()
@@ -488,6 +500,8 @@ class FriendsParityAndTieredActionsRobolectricTest {
             }
         }
 
+        val _ = composeRule.onNodeWithTag("friend_row_disclosure_toggle_$aliceId").performClick()
+        composeRule.waitForIdle()
         val mapToggle = composeRule.onNodeWithTag("friend_row_perm_map_$aliceId")
         val _ = mapToggle.assertIsDisplayed().assertIsEnabled()
 

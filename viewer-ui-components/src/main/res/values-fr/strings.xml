@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_dpad_capture_active">Contrôle capturé. Utilisez les flèches pour ajuster et Retour pour quitter.</string>
+    <string name="account_scope_grid_subtitle">%1$s · Les modifications s\'appliquent uniquement à ce compte</string>
+    <string name="account_scope_reset_action">Réinitialiser pour ce compte</string>
+    <string name="account_scope_saved_for">Enregistré pour %1$s</string>
     <string name="alpha_body_map_action_next_zone">Zone corporelle suivante</string>
     <string name="alpha_body_map_action_previous_zone">Zone corporelle précédente</string>
     <string name="alpha_body_map_action_toggle_zone">Basculer %1$s</string>
@@ -453,8 +456,16 @@
     <string name="automation_trigger_desc_bt_disconnected_device">Déclencheur : Lorsque l’audio Bluetooth se déconnecte (%1$s)</string>
     <string name="automation_trigger_desc_car_connected">Lors de la connexion à Android Auto</string>
     <string name="automation_trigger_desc_car_disconnected">Lors de la déconnexion d\'Android Auto</string>
-    <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Déclencheur : La foule atteint %1$d+ avatars</string>
-    <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">Déclencheur : La foule descend à %1$d avatars ou moins</string>
+    <plurals name="automation_trigger_desc_crowd_high">
+        <item quantity="one">Déclencheur : La foule atteint %1$d+ avatar</item>
+        <item quantity="many">Déclencheur : La foule atteint %1$d+ avatars</item>
+        <item quantity="other">Déclencheur : La foule atteint %1$d+ avatars</item>
+    </plurals>
+    <plurals name="automation_trigger_desc_crowd_low">
+        <item quantity="one">Déclencheur : La foule descend à %1$d avatar ou moins</item>
+        <item quantity="many">Déclencheur : La foule descend à %1$d avatars ou moins</item>
+        <item quantity="other">Déclencheur : La foule descend à %1$d avatars ou moins</item>
+    </plurals>
     <string name="automation_trigger_desc_friend_nearby_any">Déclencheur : Lorsqu’un ami arrive à proximité</string>
     <string name="automation_trigger_desc_friend_nearby_target">Déclencheur : Lorsque %1$s arrive à proximité</string>
     <string name="automation_trigger_desc_friend_online_any">Déclencheur : Lorsqu’un ami se connecte</string>
@@ -803,6 +814,7 @@
     <string name="commerce_grid_search_clear">Effacer la recherche</string>
     <string name="commerce_grid_search_confirm_join_l">Confirmer l\'adhésion (L$%1$s)</string>
     <string name="commerce_grid_search_could_not_join_group">Impossible de rejoindre %1$s</string>
+    <string name="commerce_grid_search_create_landmark">Créer un repère</string>
     <string name="commerce_grid_search_creator_profile">Profil du créateur</string>
     <string name="commerce_grid_search_duration_minutes">%1$s minutes</string>
     <string name="commerce_grid_search_fallback_classified">Petite annonce</string>
@@ -818,6 +830,7 @@
     <string name="commerce_grid_search_joining_has_a_membership_fee">L\'adhésion à %1$s a des frais d\'adhésion de L$%2$s. Appuyez sur Confirmer Rejoindre pour poursuivre.</string>
     <string name="commerce_grid_search_land_type_estate">Domaine</string>
     <string name="commerce_grid_search_land_type_mainland">Continent</string>
+    <string name="commerce_grid_search_landmark_offline_hint">Connectez-vous à la grille pour créer un repère.</string>
     <string name="commerce_grid_search_meta_auction">Enchère n° %1$s</string>
     <string name="commerce_grid_search_meta_cover">Entrée : %1$s</string>
     <string name="commerce_grid_search_meta_fee">Frais : %1$s</string>
@@ -827,6 +840,9 @@
     <string name="commerce_grid_search_no_description">Aucune description.</string>
     <string name="commerce_grid_search_no_group_charter">Aucune charte de groupe fournie.</string>
     <string name="commerce_grid_search_open_enrollment">Inscription ouverte</string>
+    <string name="commerce_grid_search_reminder_local_status">Rappel actif (%1$d min avant)</string>
+    <string name="commerce_grid_search_reminder_synced_short">Rappel actif · Synchronisé avec la grille</string>
+    <string name="commerce_grid_search_reminder_synced_status">Rappel actif · Synchronisé avec la grille (%1$d min avant)</string>
     <plurals name="commerce_grid_search_roles_count">
         <item quantity="one">%1$s rôle</item>
         <item quantity="many">%1$s rôles</item>
@@ -863,6 +879,7 @@
         <item quantity="other">Porter « %1$s » remplacera %2$d éléments sur %3$s</item>
     </plurals>
     <string name="conflict_resolver_slot_title">Conflit d\'emplacement : %1$s</string>
+    <string name="conflict_resolver_temp_destroy_warning">Remplacer un objet attaché temporaire le détruit définitivement car aucune copie n\'existe dans l\'inventaire.</string>
     <string name="core_disconnect_capabilities_expired">Session de région expirée — le point de capacités a renvoyé HTTP 404/410</string>
     <string name="core_disconnect_capabilities_unreachable">Les capacités de la région sont injoignables</string>
     <string name="core_disconnect_capabilities_unreachable_detail">Les capacités de la région sont injoignables (%1$s)</string>
@@ -1470,8 +1487,34 @@
     <string name="enum_pose_joint_face_lip_corner_right">Coin droit des lèvres</string>
     <string name="enum_pose_joint_face_lip_lower_center">Lèvre inférieure</string>
     <string name="enum_pose_joint_face_lip_upper_center">Lèvre supérieure</string>
+    <string name="enum_pose_joint_hand_index2_left">G. Index Milieu</string>
+    <string name="enum_pose_joint_hand_index2_right">D. Index Milieu</string>
+    <string name="enum_pose_joint_hand_index3_left">G. Index Bout</string>
+    <string name="enum_pose_joint_hand_index3_right">D. Index Bout</string>
     <string name="enum_pose_joint_hand_index_left">Index gauche</string>
     <string name="enum_pose_joint_hand_index_right">Index droit</string>
+    <string name="enum_pose_joint_hand_middle1_left">G. Majeur Base</string>
+    <string name="enum_pose_joint_hand_middle1_right">D. Majeur Base</string>
+    <string name="enum_pose_joint_hand_middle2_left">G. Majeur Milieu</string>
+    <string name="enum_pose_joint_hand_middle2_right">D. Majeur Milieu</string>
+    <string name="enum_pose_joint_hand_middle3_left">G. Majeur Bout</string>
+    <string name="enum_pose_joint_hand_middle3_right">D. Majeur Bout</string>
+    <string name="enum_pose_joint_hand_pinky1_left">G. Auriculaire Base</string>
+    <string name="enum_pose_joint_hand_pinky1_right">D. Auriculaire Base</string>
+    <string name="enum_pose_joint_hand_pinky2_left">G. Auriculaire Milieu</string>
+    <string name="enum_pose_joint_hand_pinky2_right">D. Auriculaire Milieu</string>
+    <string name="enum_pose_joint_hand_pinky3_left">G. Auriculaire Bout</string>
+    <string name="enum_pose_joint_hand_pinky3_right">D. Auriculaire Bout</string>
+    <string name="enum_pose_joint_hand_ring1_left">G. Annulaire Base</string>
+    <string name="enum_pose_joint_hand_ring1_right">D. Annulaire Base</string>
+    <string name="enum_pose_joint_hand_ring2_left">G. Annulaire Milieu</string>
+    <string name="enum_pose_joint_hand_ring2_right">D. Annulaire Milieu</string>
+    <string name="enum_pose_joint_hand_ring3_left">G. Annulaire Bout</string>
+    <string name="enum_pose_joint_hand_ring3_right">D. Annulaire Bout</string>
+    <string name="enum_pose_joint_hand_thumb2_left">G. Pouce Milieu</string>
+    <string name="enum_pose_joint_hand_thumb2_right">D. Pouce Milieu</string>
+    <string name="enum_pose_joint_hand_thumb3_left">G. Pouce Bout</string>
+    <string name="enum_pose_joint_hand_thumb3_right">D. Pouce Bout</string>
     <string name="enum_pose_joint_hand_thumb_left">Pouce gauche</string>
     <string name="enum_pose_joint_hand_thumb_right">Pouce droit</string>
     <string name="enum_pose_joint_head">Tête</string>
@@ -2023,6 +2066,7 @@
     <string name="outfits_slot_region_legs_feet">Jambes et pieds</string>
     <string name="outfits_slot_region_other">Non assigné</string>
     <string name="outfits_slot_stacked_badge">%1$dx empilés</string>
+    <string name="outfits_slot_temporary_badge">Temporaire</string>
     <string name="outfits_tag_editor_add_cd">Ajouter une étiquette</string>
     <plurals name="outfits_tag_editor_count_hint">
         <item quantity="one">%1$d / %2$d étiquette</item>
@@ -2055,6 +2099,16 @@
     <string name="parcel_audio_bar_play_cd">Lire la musique de parcelle</string>
     <string name="parcel_audio_bar_retry_cd">Réessayer le flux musical de parcelle</string>
     <string name="parcel_audio_bar_unmuted_state">Son activé</string>
+    <string name="parcel_video_bar_mute_cd">Couper ou rétablir le son de la vidéo de parcelle</string>
+    <string name="parcel_video_bar_pause_cd">Mettre en pause la vidéo de parcelle</string>
+    <string name="parcel_video_bar_play_cd">Lire la vidéo de parcelle dans le monde</string>
+    <string name="parcel_video_bar_pop_out_cd">Ouvrir la vidéo de parcelle dans le lecteur 2D</string>
+    <string name="parcel_video_bar_status_blocked">Média de parcelle · Bloqué</string>
+    <string name="parcel_video_bar_status_buffering">Média de parcelle · Chargement</string>
+    <string name="parcel_video_bar_status_paused">Média de parcelle · En pause</string>
+    <string name="parcel_video_bar_status_playing">Média de parcelle · Lecture</string>
+    <string name="parcel_video_bar_status_stopped">Média de parcelle · Prêt</string>
+    <string name="parcel_video_bar_title_fallback">Vidéo de parcelle</string>
     <string name="quick_reply_channel_group_im">Groupe</string>
     <string name="quick_reply_channel_private_im">MI direct</string>
     <string name="quick_reply_dismiss">Ignorer</string>
