@@ -1233,6 +1233,7 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
     val events = attachmentStateReconciler.collectLifecycleEventsForReconcile(scene, ownerLocalId, canProcessLifecycle)
     var rlvaChanged = false
     val rlvaReleaseIds = LinkedHashSet<UUID>()
+    val pendingCofRemovals = ArrayList<Pair<UUID, Set<UUID>>>()
     val canMutateCof = canProcessLifecycle && !attachmentStateReconciler.hasActiveRegionTransition()
     val cofId = currentOutfitFolderId()
 
@@ -1361,9 +1362,7 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
                         val inv = _inventory.value
                         val cofLoaded = cofId in inv.loaded
                         if (!cofLoaded || hadPendingOptimisticCofAdd || isItemLinkedInCof(cofId, attachItemId)) {
-                            appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-                                val _ = cofCoordinator.removeLinksMatching(cofId, idsToClear)
-                            }
+                            pendingCofRemovals.add(cofId to idsToClear)
                         }
                     } else {
                         attachmentStateReconciler.enqueueDeferredCofRemovals(idsToClear)
@@ -1377,6 +1376,12 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
         releaseRlvaObjectsAndDispatch(rlvaReleaseIds, publishOnlyWhenEnabled = true)
     } else if (rlvaChanged && rlva.enabled) {
         publishRlvaRestrictionsState()
+    }
+
+    for ((removalCofId, removalIds) in pendingCofRemovals) {
+        appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
+            val _ = cofCoordinator.removeLinksMatching(removalCofId, removalIds)
+        }
     }
 
     val transitionOutcome = attachmentStateReconciler.onSceneObjectsObserved(
