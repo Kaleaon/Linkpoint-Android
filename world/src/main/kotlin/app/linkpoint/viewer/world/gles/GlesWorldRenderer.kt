@@ -106,6 +106,8 @@ import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.shared.SharedWaterPrimSyncCache
+import app.linkpoint.viewer.world.shared.SplitClearcoatPackCache
+import app.linkpoint.viewer.world.shared.SplitSheenPackCache
 import app.linkpoint.viewer.world.shared.SplitSpecularPackCache
 import app.linkpoint.viewer.world.shared.ThrottledPssSampler
 import app.linkpoint.viewer.world.shared.WindowFrameMetricsBridge
@@ -165,6 +167,20 @@ class GlesWorldRenderer(
     internal val splitSpecularPackCache: SplitSpecularPackCache
         get() = sharedPool.splitSpecularPackCache
     internal val splitSpecularGpuCache = GlesSplitSpecularCache(
+        maxEntries = memoryBudgetProfile.gpuSplitSpecularCacheEntries,
+        maxBytes = memoryBudgetProfile.gpuSplitSpecularCacheBytes,
+        stagingPool = sharedPool.textureStagingPool,
+    )
+    internal val splitClearcoatPackCache: SplitClearcoatPackCache
+        get() = sharedPool.splitClearcoatPackCache
+    internal val splitClearcoatGpuCache = GlesSplitClearcoatCache(
+        maxEntries = memoryBudgetProfile.gpuSplitSpecularCacheEntries,
+        maxBytes = memoryBudgetProfile.gpuSplitSpecularCacheBytes,
+        stagingPool = sharedPool.textureStagingPool,
+    )
+    internal val splitSheenPackCache: SplitSheenPackCache
+        get() = sharedPool.splitSheenPackCache
+    internal val splitSheenGpuCache = GlesSplitSheenCache(
         maxEntries = memoryBudgetProfile.gpuSplitSpecularCacheEntries,
         maxBytes = memoryBudgetProfile.gpuSplitSpecularCacheBytes,
         stagingPool = sharedPool.textureStagingPool,
@@ -253,6 +269,7 @@ class GlesWorldRenderer(
     )
     internal val drawn = HashMap<Long, GlesDrawnObject>()
     internal val neighborDrawn = HashMap<app.linkpoint.viewer.world.shared.RegionObjectKey, GlesDrawnObject>()
+    internal val neighborSceneStructuralVersions = HashMap<Long, Long>()
     internal val dynamicDrawnIndex = GlesDynamicDrawnIndex()
     internal val animatedDrawnIds: MutableSet<Long> get() = dynamicDrawnIndex.animatedDrawnIds
     internal val flexDrawnIds: MutableSet<Long> get() = dynamicDrawnIndex.flexDrawnIds
@@ -858,6 +875,8 @@ class GlesWorldRenderer(
     internal var lastLegacyMaterialCompletionVersion: Long = -1L
     internal var lastBomMaterialVersion: Long = -1L
     internal var lastSplitSpecularReadyGeneration: Long = -1L
+    internal var lastSplitClearcoatReadyGeneration: Long = -1L
+    internal var lastSplitSheenReadyGeneration: Long = -1L
     internal val renderScaleController = GlesRenderScaleController()
 
     @Volatile internal var renderScaleDirty = true
@@ -924,7 +943,7 @@ class GlesWorldRenderer(
     internal val lightColorIntBuf = FloatArray(GlesShaderCatalog.MAX_POINT_LIGHTS_ES3 * 4)
     internal val colorUniformBuf = FloatArray(4)
     internal val emissiveUniformBuf = FloatArray(3)
-    internal val bucketBoundTextures = IntArray(7) { -1 }
+    internal val bucketBoundTextures = IntArray(11) { -1 }
 
     internal val sharedTexturePooledListener: (UUID, app.linkpoint.viewer.world.shared.SharedTextureEntry) -> Unit = {
             id,
