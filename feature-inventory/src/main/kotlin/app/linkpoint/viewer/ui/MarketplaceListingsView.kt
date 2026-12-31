@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -42,6 +43,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -375,30 +377,39 @@ private fun MarketplaceSearchAndFilterHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
-        for (filter in MarketplaceListingFilter.entries) {
-            val selected = activeFilter == filter
-            ThemedChip(
-                selected = selected,
-                enabled = !actionBusy,
-                onClick = { onSelectFilter(filter) },
-                label = { Text(stringResource(filter.labelRes), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                leadingIcon = if (selected) {
-                    {
-                        Icon(
-                            imageVector = LinkpointIcons.Status.Confirm,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                } else {
-                    null
-                },
-                shape = look.badgeShape,
-                modifier = Modifier
-                    .stripFocusableItem()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("marketplace_filter_${filter.name.lowercase()}"),
-            )
+        val stripScope = this
+        Row(
+            modifier = Modifier
+                .selectableGroup()
+                .testTag("marketplace_filter_radio_group"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            for (filter in MarketplaceListingFilter.entries) {
+                val selected = activeFilter == filter
+                ThemedChip(
+                    selected = selected,
+                    enabled = !actionBusy,
+                    role = Role.RadioButton,
+                    onClick = { onSelectFilter(filter) },
+                    label = { Text(stringResource(filter.labelRes), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingIcon = if (selected) {
+                        {
+                            Icon(
+                                imageVector = LinkpointIcons.Status.Confirm,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    shape = look.badgeShape,
+                    modifier = with(stripScope) { Modifier.stripFocusableItem() }
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("marketplace_filter_${filter.name.lowercase()}"),
+                )
+            }
         }
         ThemedVerticalDivider(
             modifier = Modifier.height(20.dp),

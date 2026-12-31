@@ -20,6 +20,8 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -200,6 +202,68 @@ class ThemedRadioAndToggleChipPrimitivesRobolectricTest {
             assertTrue(flagB)
             val _ = composeRule.onNodeWithTag("toggle_chip_composable").assertIsOff()
             val _ = composeRule.onNodeWithTag("toggle_chip_string").assertIsOn()
+        }
+    }
+
+    @Test
+    fun singleSelectChipGroupExposesSelectableGroupRadioRoleAndOptionStateDescriptionInChipAndHairlinePacks() {
+        val packs = listOf(LayoutPacks.M3_EXPRESSIVE, LayoutPacks.METRO)
+        var activePack by mutableStateOf(packs.first())
+        var selectedOption by mutableStateOf("lookbook_4")
+        val options = listOf("lookbook_4", "vendor_6", "orbit_8")
+        val capReason = "Thermal limit active — capped to 4 frames"
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                ThemedSingleSelectChipGroup(
+                    options = options,
+                    isSelected = { selectedOption == it },
+                    onSelect = { selectedOption = it },
+                    optionLabel = { Text(it) },
+                    modifier = Modifier.testTag("single_select_group_container"),
+                    optionEnabled = { it != "orbit_8" },
+                    optionModifier = { option -> Modifier.testTag("single_select_chip_$option") },
+                    optionStateDescription = { option -> if (option == "orbit_8") capReason else null },
+                )
+            }
+        }
+
+        for (pack in packs) {
+            composeRule.runOnUiThread {
+                activePack = pack
+                selectedOption = "lookbook_4"
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("single_select_group_container")
+                .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
+
+            val _ = composeRule.onNodeWithTag("single_select_chip_lookbook_4")
+                .assertHeightIsAtLeast(48.dp)
+                .assertIsEnabled()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                .assertIsSelected()
+
+            val _ = composeRule.onNodeWithTag("single_select_chip_vendor_6")
+                .assertHeightIsAtLeast(48.dp)
+                .assertIsEnabled()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                .assertIsNotSelected()
+
+            val _ = composeRule.onNodeWithTag("single_select_chip_orbit_8")
+                .assertHeightIsAtLeast(48.dp)
+                .assertIsNotEnabled()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, capReason))
+
+            val _ = composeRule.onNodeWithTag("single_select_chip_vendor_6").performClick()
+            composeRule.waitForIdle()
+            assertEquals("vendor_6", selectedOption)
+            val _ = composeRule.onNodeWithTag("single_select_chip_lookbook_4").assertIsNotSelected()
+            val _ = composeRule.onNodeWithTag("single_select_chip_vendor_6").assertIsSelected()
         }
     }
 }
