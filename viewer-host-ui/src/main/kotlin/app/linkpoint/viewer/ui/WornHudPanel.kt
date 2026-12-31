@@ -735,8 +735,9 @@ fun WornHudPanel(
 
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
-        AdaptiveContentActionRow(
-            content = {
+        AdaptiveCompactEntityHeader(
+            trailingSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            title = {
                 Text(
                     text = "${stringResource(UiComponentsR.string.world_hud_macros_section)} (${hudTapMacros.size})",
                     style = MaterialTheme.typography.labelMedium,
@@ -745,25 +746,21 @@ fun WornHudPanel(
                     modifier = Modifier.testTag("world_hud_macros_section"),
                 )
             },
-            actions = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Text(
-                        text = stringResource(UiComponentsR.string.world_hud_macro_strip_toggle_label),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                    val stripToggleCd = stringResource(UiComponentsR.string.world_hud_macro_strip_toggle_label)
-                    ThemedSwitch(
-                        checked = macroStripVisible,
-                        onCheckedChange = onToggleMacroStripVisible,
-                        modifier = Modifier
-                            .semantics { contentDescription = stripToggleCd }
-                            .testTag("world_hud_macro_strip_switch"),
-                    )
-                }
+            trailing = {
+                Text(
+                    text = stringResource(UiComponentsR.string.world_hud_macro_strip_toggle_label),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                val stripToggleCd = stringResource(UiComponentsR.string.world_hud_macro_strip_toggle_label)
+                ThemedSwitch(
+                    checked = macroStripVisible,
+                    onCheckedChange = onToggleMacroStripVisible,
+                    modifier = Modifier
+                        .semantics { contentDescription = stripToggleCd }
+                        .testTag("world_hud_macro_strip_switch"),
+                )
             },
         )
 

@@ -531,41 +531,41 @@ fun ScriptDebugConsoleSheet(
                 }
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             } else if (visibleEntries.isNotEmpty()) {
-                Row(
+                AdaptiveCompactEntityHeader(
                     modifier = Modifier
-                        .fillMaxWidth()
                         .background(cs.hudOverlaySurface(look, glassEnabled = LocalGlassEffectsEnabled.current))
                         .padding(horizontal = density.sectionSpacing, vertical = density.menuItemVerticalPadding),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ThemedButton(
-                        onClick = { copyToClipboard(formatScriptDebugCopyPayload(visibleEntries.asReversed())) },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        shape = look.buttonShape,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("script_debug_action_copy"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Copy,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
+                    title = {
+                        ThemedButton(
+                            onClick = { copyToClipboard(formatScriptDebugCopyPayload(visibleEntries.asReversed())) },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            shape = look.buttonShape,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("script_debug_action_copy"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Copy,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = stringResource(FeatureWorldToolsR.string.world_script_debug_action_copy),
+                                modifier = Modifier.padding(start = density.compactSpacing),
+                            )
+                        }
+                    },
+                    trailing = {
                         Text(
-                            text = stringResource(FeatureWorldToolsR.string.world_script_debug_action_copy),
-                            modifier = Modifier.padding(start = density.compactSpacing),
+                            text = pluralStringResource(ViewerResourceBridge.pluralResByName("world_script_debug_line_count"), visibleEntries.size, visibleEntries.size),
+                            fontFamily = look.monoFontFamily,
+                            fontSize = timestampFontSize,
+                            lineHeight = timestampLineHeight,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.testTag("script_debug_line_count"),
                         )
-                    }
-                    Text(
-                        text = pluralStringResource(ViewerResourceBridge.pluralResByName("world_script_debug_line_count"), visibleEntries.size, visibleEntries.size),
-                        fontFamily = look.monoFontFamily,
-                        fontSize = timestampFontSize,
-                        lineHeight = timestampLineHeight,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.testTag("script_debug_line_count"),
-                    )
-                }
+                    },
+                )
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             }
 

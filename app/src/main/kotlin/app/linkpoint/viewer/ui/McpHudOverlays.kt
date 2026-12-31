@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,7 +24,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -51,7 +49,6 @@ import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
-import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.NonModalPanelFocusEffect
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -418,22 +415,20 @@ fun McpApprovalOverlayCard(
                         .testTag("mcp_approval_extension_status"),
                 )
             }
-            AdaptiveContentActionRow(
-                content = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                    ) {
-                        Icon(LinkpointIcons.System.AutomationBot, contentDescription = null, tint = cs.primary, modifier = Modifier.size(18.dp))
-                        Text(
-                            text = cardTitle,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.linkpointFocusableHeader(headerFocusRequester),
-                        )
-                    }
+            AdaptiveCompactEntityHeader(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                leading = {
+                    Icon(LinkpointIcons.System.AutomationBot, contentDescription = null, tint = cs.primary, modifier = Modifier.size(18.dp))
                 },
-                actions = {
+                title = {
+                    Text(
+                        text = cardTitle,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.linkpointFocusableHeader(headerFocusRequester),
+                    )
+                },
+                trailing = {
                     Text(
                         text = if (queueCount > 1) {
                             pluralStringResource(R.plurals.shell_mcp_hud_queued_countdown, queueCount - 1, remainingSec, queueCount - 1)

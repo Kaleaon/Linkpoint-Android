@@ -33,6 +33,7 @@ import app.linkpoint.viewer.data.StreamBookmark
 import app.linkpoint.viewer.data.StreamLibrarySnapshot
 import app.linkpoint.viewer.data.StreamLibraryStore
 import app.linkpoint.viewer.data.customMusicUrl
+import app.linkpoint.viewer.notifications.MediaControlActionReceiver
 import app.linkpoint.viewer.voice.HardwarePttBinding
 import app.linkpoint.viewer.voice.HardwarePttKeyRouter
 import app.linkpoint.viewer.voice.dispatchHardwarePttMediaButtonEvent
@@ -2359,6 +2360,162 @@ class ParcelAudioMediaLibraryServiceTest {
                 microphoneTimedOut = false,
             ),
         )
+    }
+
+    @Test
+    fun mediaNotificationUsesBroadcastPendingIntentsToNonExportedMediaControlActionReceiver() {
+        val manifestFile = locateAppFile("src/main/AndroidManifest.xml")
+        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(manifestFile)
+        val receivers = doc.getElementsByTagName("receiver")
+        var receiverElement: Element? = null
+        for (i in 0 until receivers.length) {
+            val element = receivers.item(i) as? Element ?: continue
+            if (element.getAttribute("android:name") == ".notifications.MediaControlActionReceiver") {
+                receiverElement = element
+                break
+            }
+        }
+        assertNotNull("Expected MediaControlActionReceiver in AndroidManifest.xml", receiverElement)
+        assertEquals(
+            "MediaControlActionReceiver must be non-exported",
+            "false",
+            receiverElement!!.getAttribute("android:exported"),
+        )
+
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val router = ParcelAudioAutoCommandRouter(
+            isMasterMuted = { false },
+            isMeteredBlocked = { false },
+            onPlayDefault = {},
+            onPlayParcelMusic = { true },
+            onPlayParcelMedia = { true },
+            onPlayCustomStream = { true },
+            onPause = {},
+            onStop = {},
+        )
+        val mediaSession = MediaSession.Builder(
+            app,
+            ParcelAudioBridgePlayer(Looper.getMainLooper(), router),
+        ).setId("test_media_broadcast_actions").build()
+        try {
+            val notification = ViewerService.createMediaNotification(
+                context = app,
+                mediaSession = mediaSession,
+                metadata = ParcelMediaDisplayMetadata(title = "Offline FM"),
+                isPlaying = true,
+                sleepTimerRemainingText = "15m",
+            )
+            val actions = notification.actions.orEmpty()
+            assertEquals(3, actions.size)
+
+            val expectedActions = listOf(
+                ViewerService.ACTION_MEDIA_PLAY_PAUSE,
+                ViewerService.ACTION_MEDIA_STOP,
+                ViewerService.ACTION_MEDIA_SLEEP_TIMER_EXTEND,
+            )
+            actions.forEachIndexed { index, action ->
+                val shadowPi = shadowOf(action.actionIntent)
+                assertTrue(
+                    "Media action $index must use PendingIntent.getBroadcast",
+                    shadowPi.isBroadcast,
+                )
+                assertEquals(
+                    expectedActions[index],
+                    shadowPi.savedIntent.action,
+                )
+                assertEquals(
+                    MediaControlActionReceiver::class.java.name,
+                    shadowPi.savedIntent.component?.className,
+                )
+            }
+        } finally {
+            mediaSession.release()
+        }
+    }
+
+    @Test
+    fun mediaControlActionReceiverDispatchesWhenViewerServiceStoppedAndStopsMediaOnlyService() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val nm = app.getSystemService(NotificationManager::class.java)
+        nm.cancelAll()
+        ViewerService.isRunning = false
+        ViewerService.clearStopPending()
+        ViewerService.activeInstance = null
+
+        val receiver = MediaControlActionReceiver()
+
+        // Cold process: broadcast must never lazily construct ViewerHost.
+        assertNull(app.hostOrNull)
+        receiver.onReceive(app, Intent(app, MediaControlActionReceiver::class.java).setAction(ViewerService.ACTION_MEDIA_PLAY_PAUSE))
+        assertNull("Cold MediaControlActionReceiver must not initialize ViewerHost", app.hostOrNull)
+
+        // Warm host with ViewerService stopped: Play/Pause and Stop dispatch directly to parcelAudio.
+        val warmHost = app.host
+        val savedBookmark = requireNotNull(
+            warmHost.parcelAudio.addBookmark(
+                label = "Offline Station",
+                url = "https://offline.example/radio.mp3",
+            ),
+        )
+        warmHost.parcelAudio.playBookmark(savedBookmark.id)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse("Precondition: ViewerService is stopped", ViewerService.isRunning)
+
+        receiver.onReceive(app, Intent(app, MediaControlActionReceiver::class.java).setAction(ViewerService.ACTION_MEDIA_PLAY_PAUSE))
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val router = ParcelAudioAutoCommandRouter(
+            isMasterMuted = { false },
+            isMeteredBlocked = { false },
+            onPlayDefault = {},
+            onPlayParcelMusic = { true },
+            onPlayParcelMedia = { true },
+            onPlayCustomStream = { true },
+            onPause = {},
+            onStop = {},
+        )
+        val mediaSession = MediaSession.Builder(
+            app,
+            ParcelAudioBridgePlayer(Looper.getMainLooper(), router),
+        ).setId("test_receiver_stop_media_only").build()
+        try {
+            ViewerService.syncMediaNotification(
+                context = app,
+                mediaSession = mediaSession,
+                metadata = ParcelMediaDisplayMetadata(title = "Offline Station"),
+                isPlaying = true,
+                masterMuted = false,
+            )
+            assertNotNull(shadowOf(nm).getNotification(ViewerService.MEDIA_NOTIFICATION_ID))
+
+            // Mark ViewerService as running in media-only mode and drain prior stop intents.
+            ViewerService.isRunning = true
+            val shadowApp = shadowOf(app)
+            while (shadowApp.nextStoppedService != null) {
+                // drain
+            }
+
+            receiver.onReceive(app, Intent(app, MediaControlActionReceiver::class.java).setAction(ViewerService.ACTION_MEDIA_STOP))
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertNull(
+                "ACTION_MEDIA_STOP must cancel MEDIA_NOTIFICATION_ID = 4",
+                shadowOf(nm).getNotification(ViewerService.MEDIA_NOTIFICATION_ID),
+            )
+            assertTrue(
+                "ACTION_MEDIA_STOP while disconnected must mark stopPending on media-only ViewerService",
+                ViewerService.stopPending,
+            )
+            val stoppedService = shadowApp.nextStoppedService
+            assertNotNull("ACTION_MEDIA_STOP while disconnected must stop ViewerService", stoppedService)
+            assertEquals(ViewerService::class.java.name, stoppedService.component?.className)
+        } finally {
+            ViewerService.isRunning = false
+            ViewerService.clearStopPending()
+            ViewerService.activeInstance = null
+            mediaSession.release()
+            nm.cancelAll()
+        }
     }
 
     private fun locateAppFile(relativePath: String): File {

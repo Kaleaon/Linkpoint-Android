@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,6 +51,7 @@ import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.ChatLogWindow
 import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.data.SafPendingActionStore
 import app.linkpoint.viewer.data.chatLogsEnabled
 import app.linkpoint.viewer.data.serverDmHistorySyncEnabled
 import app.linkpoint.viewer.host.ViewerResourceBridge
@@ -211,18 +210,24 @@ fun ChatLogHistorySheet(
         icOnly = icOnly,
         startTimestampMs = timeWindow.durationMs?.let { System.currentTimeMillis() - it },
     )
-    var pendingExport by remember { mutableStateOf<ChatLogExportRequest?>(null) }
-
     val exportLauncher =
-        rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.CreateDocument("text/plain"),
-        ) { uri ->
-            val request = pendingExport
-            pendingExport = null
-            if (uri == null || request == null || request.account != host.captureChatLogAccountScope()) {
-                return@rememberLauncherForActivityResult
+        rememberSafPendingCreateDocumentLauncher(
+            mimeType = "text/plain",
+        ) { uri, _, metadata ->
+            val request = ChatLogExportRequest.decodeMetadata(metadata)
+            if (request == null || request.account != host.captureChatLogAccountScope()) {
+                val _ = scope.launch {
+                    val _ = withContext(Dispatchers.IO) {
+                        SafPendingActionStore.deleteOrphanDocument(context, uri)
+                    }
+                    statusMessage = context.getString(
+                        FeatureSocialR.string.social_logs_status_export_failed,
+                        context.getString(FeatureSocialR.string.social_logs_unknown_error),
+                    )
+                }
+                return@rememberSafPendingCreateDocumentLauncher
             }
-            scope.launch {
+            val _ = scope.launch {
                 val result =
                     withContext(Dispatchers.IO) {
                         SafDocumentWriter.writeStream(
@@ -296,13 +301,14 @@ fun ChatLogHistorySheet(
                                     onDismiss()
                                     return@ThemedIconButton
                                 }
-                                pendingExport = request
                                 val safeName =
                                     request.account.accountLabel
                                         .replace(Regex("[^A-Za-z0-9._-]"), "_")
                                         .ifBlank { "linkpoint" }
-                                val _ = exportLauncher.safeLaunch("linkpoint_chat_$safeName.txt") {
-                                    pendingExport = null
+                                val _ = exportLauncher.launchWithMetadataOnly(
+                                    suggestedFileName = "linkpoint_chat_$safeName.txt",
+                                    metadata = request.encodeMetadata(),
+                                ) {
                                     statusMessage = context.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
                                 }
                             },
