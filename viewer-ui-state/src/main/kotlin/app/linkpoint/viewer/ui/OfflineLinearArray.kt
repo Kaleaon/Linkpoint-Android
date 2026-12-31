@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.TaskInventoryItem
+import app.linkpoint.core.scene.EditableStudioMesh
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.PrimAlignSolver
@@ -20,8 +21,9 @@ internal data class OfflineClonedPrimSpec(
 
 /**
  * Inserts [clones] into [OfflineBuildStudioState.scene] while copying face overrides, local
- * legacy materials, [ObjectInspectInfo], and [TaskInventoryItem] entries (with fresh item and
- * parent UUIDs) inside a single atomic [OfflineSceneEditKind.CREATE] mutation.
+ * legacy materials, [ObjectInspectInfo], [TaskInventoryItem] entries (with fresh item and
+ * parent UUIDs), and immutable [EditableStudioMesh] references inside a single atomic
+ * [OfflineSceneEditKind.CREATE] mutation.
  */
 internal fun OfflineBuildStudioState.commitClonedPrimsInternal(
     clones: List<OfflineClonedPrimSpec>,
@@ -35,6 +37,7 @@ internal fun OfflineBuildStudioState.commitClonedPrimsInternal(
     val clonedInventory = HashMap<Long, List<TaskInventoryItem>>()
     val clonedLinkOrders = HashMap<Long, Int>()
     val clonedPrimNames = HashMap<Long, String>()
+    val clonedEditableMeshes = HashMap<Long, EditableStudioMesh>()
 
     for ((sourceLocalId, cloned) in clones) {
         val newId = cloned.localId
@@ -59,6 +62,7 @@ internal fun OfflineBuildStudioState.commitClonedPrimsInternal(
             clonedLinkOrders[newId] = sourceLinkOrder
         }
         primNameFor(sourceLocalId)?.let { clonedPrimNames[newId] = it }
+        peekEditableMesh(sourceLocalId)?.let { clonedEditableMeshes[newId] = it }
     }
 
     val allNewIds = clones.map { it.cloned.localId }
@@ -94,6 +98,9 @@ internal fun OfflineBuildStudioState.commitClonedPrimsInternal(
         }
         for ((newId, name) in clonedPrimNames) {
             setPrimNameInternal(newId, name)
+        }
+        for ((newId, mesh) in clonedEditableMeshes) {
+            setEditableMeshInternal(newId, mesh)
         }
         updateSelectionInternal(
             nextSelectedLocalIds = nextSelectedLocalIds,

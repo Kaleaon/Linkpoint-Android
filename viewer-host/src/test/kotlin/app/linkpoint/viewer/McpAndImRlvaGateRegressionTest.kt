@@ -18,12 +18,15 @@ import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.model.SessionActionResult
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryState
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.PhotoLookFilter
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.data.OfflineOutboxItemStatus
 import app.linkpoint.viewer.data.OfflineOutboxResult
@@ -173,6 +176,45 @@ class McpAndImRlvaGateRegressionTest {
 
         assertTrue("Expected isError=true for set_weather under @setenv=n", result.isError)
         assertEquals("Weather settings must remain unchanged under @setenv=n", before, host.auroraWeather.weatherSettings.value)
+    }
+
+    @Test
+    fun mcpSetCinematicLookEnforcesSetEnvRestriction() = runTest {
+        val host = newHost("set_cinematic_look")
+        host.setRlvaEnabled(true)
+        val collarId = UUID.randomUUID()
+        val _ = host.session.rlva.processCommand(collarId, "Collar", "@setenv=n")
+        val before = host.cinematicLook.value
+        val bridge = McpSessionBridgeImpl(host)
+
+        val blocked = bridge.executeTool(
+            "set_cinematic_look",
+            buildJsonObject {
+                put("filter", PhotoLookFilter.NOIR.name)
+                put("backdrop", StudioBackdropMode.STUDIO_BLACK.name)
+                put("dofEnabled", true)
+            },
+        )
+
+        assertTrue("Expected isError=true for set_cinematic_look under @setenv=n", blocked.isError)
+        assertTrue(
+            "Expected @setenv explanation in error text, got: ${blocked.text}",
+            blocked.text.contains("@setenv"),
+        )
+        assertEquals("Cinematic look must remain unchanged under @setenv=n", before, host.cinematicLook.value)
+
+        // Lifting @setenv=n re-enables set_cinematic_look.
+        val _ = host.session.rlva.processCommand(collarId, "Collar", "@setenv=y")
+        val allowed = bridge.executeTool(
+            "set_cinematic_look",
+            buildJsonObject {
+                put("filter", PhotoLookFilter.NOIR.name)
+                put("backdrop", StudioBackdropMode.STUDIO_BLACK.name)
+            },
+        )
+        assertFalse("Expected set_cinematic_look to succeed after @setenv=y, got ${allowed.text}", allowed.isError)
+        assertEquals(PhotoLookFilter.NOIR, host.cinematicLook.value.lookFilter)
+        assertEquals(StudioBackdropMode.STUDIO_BLACK, host.cinematicLook.value.studioBackdrop)
     }
 
     @Test
@@ -1051,20 +1093,22 @@ class McpAndImRlvaGateRegressionTest {
             handleWearRespondToOffer(app, host, lure.id.toString(), accept = true),
         )
 
-        // 3. handleWearTeleportHome while seated under @unsit=n returns false; allowed when unseated/cleared.
+        // 3. handleWearTeleportHome while seated under @unsit=n returns BlockedByRlva; Executed when unseated/cleared.
         val _ = host.session.rlva.processCommand(collar, "Collar", "@unsit=n")
         val seatedField = ViewerSession::class.java.getDeclaredField("_isSeated")
         seatedField.isAccessible = true
         (seatedField.get(host.session) as MutableStateFlow<Boolean>).value = true
-        assertFalse(
-            "Wear teleport home while seated under @unsit=n must return false",
-            handleWearTeleportHome(host),
+        val blockedTeleportResult = handleWearTeleportHome(host)
+        assertTrue(
+            "Wear teleport home while seated under @unsit=n must return BlockedByRlva",
+            blockedTeleportResult is SessionActionResult.BlockedByRlva,
         )
 
         (seatedField.get(host.session) as MutableStateFlow<Boolean>).value = false
         val _ = host.session.rlva.processCommand(collar, "Collar", "@clear")
-        assertTrue(
-            "Wear teleport home must return true when RLVa permits it",
+        assertEquals(
+            "Wear teleport home must return Executed when RLVa permits it",
+            SessionActionResult.Executed,
             handleWearTeleportHome(host),
         )
     }
