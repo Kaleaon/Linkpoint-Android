@@ -9687,15 +9687,56 @@ class LookTokenAndControlContractTest {
         assertEquals(RoundedCornerShape(8.dp), pspXmbTaskbar.buttonShape)
         assertEquals(RoundedCornerShape(8.dp), pspXmbTaskbar.quickChatShape)
 
-        // TERMINAL_BAR and LCARS_ELBOW join FLAT, RULE, and EDITORIAL in omitting the redundant ThemedHorizontalDivider
+        // TERMINAL_BAR, LCARS_ELBOW, and STARGATE_TACTICAL join FLAT, RULE, and EDITORIAL in omitting the redundant ThemedHorizontalDivider
         assertFalse(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.TERMINAL_BAR))
         assertFalse(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.FLAT))
         assertFalse(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.RULE))
         assertFalse(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.EDITORIAL))
         assertFalse(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.LCARS_ELBOW))
+        assertFalse(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.STARGATE_TACTICAL))
         assertTrue(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.STANDARD))
         assertTrue(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.GLASS))
         assertTrue(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.GEOMETRIC_STEPPED))
+
+        val stargateScheme = buildLinkpointColorScheme(Palettes.byKey("stargate_atlantis"), LayoutPacks.STARGATE)
+        val stargateActive = LookResolver.resolveFloaterChrome(
+            layout = LayoutPacks.STARGATE,
+            colorScheme = stargateScheme,
+            isActive = true,
+            isShaded = false,
+            highContrast = false,
+        )
+        val stargateInactive = LookResolver.resolveFloaterChrome(
+            layout = LayoutPacks.STARGATE,
+            colorScheme = stargateScheme,
+            isActive = false,
+            isShaded = false,
+            highContrast = false,
+        )
+        val stargateActiveHc = LookResolver.resolveFloaterChrome(
+            layout = LayoutPacks.STARGATE,
+            colorScheme = stargateScheme,
+            isActive = true,
+            isShaded = false,
+            highContrast = true,
+        )
+        val defaultExpanded = LookResolver.resolveFloaterChrome(
+            layout = LayoutPacks.DEFAULT,
+            colorScheme = buildLinkpointColorScheme(Palettes.byKey("classic"), LayoutPacks.DEFAULT),
+            isActive = true,
+            isShaded = false,
+        )
+
+        val activeGeom = requireNotNull(app.linkpoint.viewer.ui.resolveStargateHeaderRuleGeometry(stargateActive, shaded = false, highContrast = false))
+        val inactiveGeom = requireNotNull(app.linkpoint.viewer.ui.resolveStargateHeaderRuleGeometry(stargateInactive, shaded = false, highContrast = false))
+        val activeHcGeom = requireNotNull(app.linkpoint.viewer.ui.resolveStargateHeaderRuleGeometry(stargateActiveHc, shaded = false, highContrast = true))
+        assertTrue(activeGeom.dividerStrokeWidth > inactiveGeom.dividerStrokeWidth)
+        assertTrue(activeGeom.chevronStripHeight > inactiveGeom.chevronStripHeight)
+        assertTrue(activeHcGeom.dividerStrokeWidth > activeGeom.dividerStrokeWidth)
+        assertTrue(activeHcGeom.chevronStripHeight > activeGeom.chevronStripHeight)
+        assertTrue(activeGeom.activeChevronIndex > inactiveGeom.activeChevronIndex)
+        assertEquals(null, app.linkpoint.viewer.ui.resolveStargateHeaderRuleGeometry(stargateActive, shaded = true, highContrast = false))
+        assertEquals(null, app.linkpoint.viewer.ui.resolveStargateHeaderRuleGeometry(defaultExpanded, shaded = false, highContrast = false))
     }
 
     @Test

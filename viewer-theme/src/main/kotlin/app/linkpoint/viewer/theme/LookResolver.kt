@@ -1053,10 +1053,15 @@ object LookResolver {
         val resolvedDesktopAdaptation = if (layout.navChrome == NavChrome.LCARS_SPLIT_FRAME) {
             rawDesktopAdaptation
         } else {
-            val sanitizedWindowChrome = if (rawDesktopAdaptation.windowChrome.headerStyle == DesktopHeaderStyle.LCARS_ELBOW) {
+            val isStargatePack = layout.navChrome == NavChrome.STARGATE_COMMAND
+            val rawHeaderStyle = rawDesktopAdaptation.windowChrome.headerStyle
+            val disallowedHeaderStyle = rawHeaderStyle == DesktopHeaderStyle.LCARS_ELBOW ||
+                (!isStargatePack && rawHeaderStyle == DesktopHeaderStyle.STARGATE_TACTICAL)
+            val sanitizedWindowChrome = if (disallowedHeaderStyle) {
                 rawDesktopAdaptation.windowChrome.copy(
                     headerStyle = layout.desktopAdaptation.windowChrome.headerStyle.takeUnless {
-                        it == DesktopHeaderStyle.LCARS_ELBOW
+                        it == DesktopHeaderStyle.LCARS_ELBOW ||
+                            (!isStargatePack && it == DesktopHeaderStyle.STARGATE_TACTICAL)
                     } ?: DesktopHeaderStyle.STANDARD,
                 )
             } else {

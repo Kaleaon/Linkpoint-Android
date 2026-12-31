@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.key.onKeyEvent
@@ -797,6 +798,19 @@ internal fun FloaterWindowFrame(
                             }
                             if (isMacAqua && !useTrafficLightControls) {
                                 MacAquaTrafficLights()
+                            }
+                            if (chrome.headerStyle == DesktopHeaderStyle.STARGATE_TACTICAL) {
+                                val badgeColor = if (chrome.stargateChevronLockColor != Color.Unspecified) {
+                                    chrome.stargateChevronLockColor
+                                } else {
+                                    chrome.headerAccentRuleColor
+                                }
+                                StargateFloaterChevronBadge(
+                                    panelId = panelId,
+                                    chevronColor = badgeColor,
+                                    isFocused = isFocused,
+                                    highContrast = look.highContrast,
+                                )
                             }
                             Text(
                                 text = renderedTitle,

@@ -5690,4 +5690,163 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
             }
         }
     }
+
+    @Test
+    fun stargateTacticalFloaterRendersChevronBadgeAndTacticalDividerAndSuppressesDividerWhenShaded() {
+        var isFocused by mutableStateOf(true)
+        var isShaded by mutableStateOf(false)
+        var highContrast by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("stargate_atlantis"),
+                layout = LayoutPacks.STARGATE,
+                highContrastOverride = highContrast,
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "stargate_chat",
+                        title = "Chat",
+                        rect = LpRect(20, 20, 360, 220),
+                        viewport = LpViewport(1280, 800),
+                        stackIndex = 1,
+                        isFocused = isFocused,
+                        shaded = isShaded,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text(text = "Gate Room Comms")
+                    }
+                }
+            }
+        }
+
+        // Expanded focused state: chevron badge + chevron telemetry accent + tactical divider present, generic divider absent.
+        composeRule.onNodeWithTag("floater_stargate_chevron_badge_stargate_chat", useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_stargate_chevron_accent_stargate_chat", useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_stargate_divider_stargate_chat", useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_header_divider_stargate_chat", useUnmergedTree = true)
+            .assertDoesNotExist()
+
+        // Decorative semantics cleared on chevron badge so TalkBack reads only the clean title.
+        val badgeNode = composeRule.onNodeWithTag("floater_stargate_chevron_badge_stargate_chat", useUnmergedTree = true)
+            .fetchSemanticsNode()
+        assertFalse(
+            "Stargate chevron badge must clear decorative contentDescription semantics",
+            badgeNode.config.contains(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription),
+        )
+        assertFalse(
+            "Stargate chevron badge must clear decorative text semantics",
+            badgeNode.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Text),
+        )
+        val badgeBounds = badgeNode.boundsInRoot
+        val titleBounds = composeRule.onNodeWithTag("floater_title_stargate_chat", useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .boundsInRoot
+        assertTrue(
+            "In LTR, Stargate chevron badge must sit to the left of the title (${badgeBounds.right} <= ${titleBounds.left})",
+            badgeBounds.right <= titleBounds.left + 1f,
+        )
+
+        // Unfocused + High Contrast expanded state keeps badge and tactical divider displayed.
+        composeRule.runOnIdle {
+            isFocused = false
+            highContrast = true
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_stargate_chevron_badge_stargate_chat", useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_stargate_chevron_accent_stargate_chat", useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_stargate_divider_stargate_chat", useUnmergedTree = true)
+            .assertIsDisplayed()
+
+        // Shaded state keeps leading chevron badge and suppresses bottom tactical divider and chevron strip.
+        composeRule.runOnIdle {
+            isFocused = true
+            isShaded = true
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_stargate_chevron_badge_stargate_chat", useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_stargate_chevron_accent_stargate_chat", useUnmergedTree = true)
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag("floater_stargate_divider_stargate_chat", useUnmergedTree = true)
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag("floater_header_divider_stargate_chat", useUnmergedTree = true)
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun stargateTacticalFloaterMirrorsChevronBadgeInRtlAndIsolatesNonStargatePacks() {
+        var activeLayout by mutableStateOf(LayoutPacks.STARGATE)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("stargate_sg1"),
+                    layout = activeLayout,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "stargate_rtl",
+                            title = "Radar",
+                            rect = LpRect(20, 20, 360, 220),
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = true,
+                            shaded = false,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Sensors")
+                        }
+                    }
+                }
+            }
+        }
+
+        val badgeBounds = composeRule.onNodeWithTag("floater_stargate_chevron_badge_stargate_rtl", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+        val titleBounds = composeRule.onNodeWithTag("floater_title_stargate_rtl", useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .boundsInRoot
+        assertTrue(
+            "In RTL, Stargate chevron badge must mirror to the right of the title (${badgeBounds.left} >= ${titleBounds.right})",
+            badgeBounds.left >= titleBounds.right - 1f,
+        )
+        composeRule.onNodeWithTag("floater_stargate_chevron_accent_stargate_rtl", useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_stargate_divider_stargate_rtl", useUnmergedTree = true)
+            .assertIsDisplayed()
+
+        // Switching to a non-Stargate layout pack removes Stargate header chrome and restores generic divider.
+        composeRule.runOnIdle {
+            activeLayout = LayoutPacks.DEFAULT
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_stargate_chevron_badge_stargate_rtl", useUnmergedTree = true)
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag("floater_stargate_chevron_accent_stargate_rtl", useUnmergedTree = true)
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag("floater_stargate_divider_stargate_rtl", useUnmergedTree = true)
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag("floater_header_divider_stargate_rtl", useUnmergedTree = true)
+            .assertIsDisplayed()
+    }
 }

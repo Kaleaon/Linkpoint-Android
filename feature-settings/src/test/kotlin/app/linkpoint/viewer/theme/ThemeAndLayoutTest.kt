@@ -2610,7 +2610,11 @@ class ThemeAndLayoutTest {
                         DesktopCornerStyle.SHARP,
                         pack.desktopAdaptation.windowChrome.cornerStyle,
                     )
-                    assertEquals(DesktopHeaderStyle.STANDARD, pack.desktopAdaptation.windowChrome.headerStyle)
+                    assertEquals(
+                        "STARGATE layout must set windowChrome.headerStyle to STARGATE_TACTICAL",
+                        DesktopHeaderStyle.STARGATE_TACTICAL,
+                        pack.desktopAdaptation.windowChrome.headerStyle,
+                    )
                     assertEquals(26.dp, pack.desktopAdaptation.windowChrome.titleBarHeight)
                     assertEquals(6.dp, pack.desktopAdaptation.windowChrome.panelRadius)
                     assertEquals(4.dp, pack.desktopAdaptation.windowChrome.controlRadius)
@@ -4844,6 +4848,107 @@ class ThemeAndLayoutTest {
             assertContrast("$key void onTertiaryContainer", voidCanonicalScheme.onTertiaryContainer, voidCanonicalScheme.tertiaryContainer, ColorContrast.WCAG_AA_TEXT)
             assertContrast("$key void onErrorContainer", voidCanonicalScheme.onErrorContainer, voidCanonicalScheme.errorContainer, ColorContrast.WCAG_AA_TEXT)
             assertContrast("$key void outline vs background", voidCanonicalScheme.outline, voidCanonicalScheme.background, ColorContrast.WCAG_AA_CHROME)
+        }
+    }
+
+    @Test
+    fun stargateTacticalFloaterChromeResolvesContrastVerifiedTokensAndIsolatesOtherPacks() {
+        assertEquals(64, Palettes.ALL.size)
+        val stargateLayout = LayoutPacks.STARGATE
+
+        for (palette in Palettes.ALL) {
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, stargateLayout, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, stargateLayout, cs)
+                val textFloor = ColorContrast.textFloor(highContrast)
+                val chromeFloor = ColorContrast.chromeFloor(highContrast)
+
+                for (isShaded in listOf(false, true)) {
+                    val activeChrome = LookResolver.resolveFloaterChrome(
+                        layout = stargateLayout,
+                        colorScheme = cs,
+                        isActive = true,
+                        isShaded = isShaded,
+                        isLight = extra.isLight,
+                        highContrast = highContrast,
+                    )
+                    val inactiveChrome = LookResolver.resolveFloaterChrome(
+                        layout = stargateLayout,
+                        colorScheme = cs,
+                        isActive = false,
+                        isShaded = isShaded,
+                        isLight = extra.isLight,
+                        highContrast = highContrast,
+                    )
+                    val tag = "${palette.key}/hc=$highContrast/shaded=$isShaded"
+
+                    assertEquals("$tag active headerStyle", DesktopHeaderStyle.STARGATE_TACTICAL, activeChrome.headerStyle)
+                    assertEquals("$tag inactive headerStyle", DesktopHeaderStyle.STARGATE_TACTICAL, inactiveChrome.headerStyle)
+                    assertTrue("$tag active isStargateTacticalFrame", activeChrome.isStargateTacticalFrame)
+                    assertTrue("$tag inactive isStargateTacticalFrame", inactiveChrome.isStargateTacticalFrame)
+                    assertNotEquals(
+                        "$tag active and inactive titleBarBackground must be distinct",
+                        activeChrome.titleBarBackground,
+                        inactiveChrome.titleBarBackground,
+                    )
+
+                    for ((stateName, chrome) in listOf("active" to activeChrome, "inactive" to inactiveChrome)) {
+                        val opaqueTitleBg = ColorContrast.compositeOver(chrome.titleBarBackground, chrome.windowSurface)
+                        assertNotEquals("$tag $stateName stargateChevronLockColor", Color.Unspecified, chrome.stargateChevronLockColor)
+                        assertNotEquals("$tag $stateName stargateTacticalDividerColor", Color.Unspecified, chrome.stargateTacticalDividerColor)
+                        assertContrast(
+                            "$tag $stateName titleBarForeground",
+                            chrome.titleBarForeground,
+                            opaqueTitleBg,
+                            textFloor,
+                        )
+                        assertContrast(
+                            "$tag $stateName stargateChevronLockColor",
+                            chrome.stargateChevronLockColor,
+                            opaqueTitleBg,
+                            chromeFloor,
+                        )
+                        assertContrast(
+                            "$tag $stateName stargateTacticalDividerColor vs windowSurface",
+                            chrome.stargateTacticalDividerColor,
+                            chrome.windowSurface.copy(alpha = 1f),
+                            chromeFloor,
+                        )
+                        assertContrast(
+                            "$tag $stateName stargateTacticalDividerColor vs titleBarBackground",
+                            chrome.stargateTacticalDividerColor,
+                            opaqueTitleBg,
+                            chromeFloor,
+                        )
+                    }
+                }
+            }
+        }
+
+        val nativePalette = Palettes.byKey("stargate_atlantis")
+        for (pack in LayoutPacks.ALL) {
+            if (pack.key == LayoutPacks.STARGATE.key) continue
+            val cs = buildLinkpointColorScheme(nativePalette, pack)
+            val extra = buildLinkpointExtraColors(nativePalette, pack, cs)
+            val look = LookResolver.resolve(pack, cs, extra)
+            for (isActive in listOf(true, false)) {
+                val chrome = look.resolveFloaterChrome(isActive = isActive, isShaded = false)
+                assertNotEquals(
+                    "${pack.key} active=$isActive must not bleed STARGATE_TACTICAL",
+                    DesktopHeaderStyle.STARGATE_TACTICAL,
+                    chrome.headerStyle,
+                )
+                assertEquals(
+                    "${pack.key} active=$isActive must leave stargateChevronLockColor unspecified",
+                    Color.Unspecified,
+                    chrome.stargateChevronLockColor,
+                )
+                assertEquals(
+                    "${pack.key} active=$isActive must leave stargateTacticalDividerColor unspecified",
+                    Color.Unspecified,
+                    chrome.stargateTacticalDividerColor,
+                )
+            }
         }
     }
 

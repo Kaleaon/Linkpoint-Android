@@ -154,6 +154,7 @@ internal fun Modifier.floaterHeaderDecoration(
         DesktopHeaderStyle.LCARS_ELBOW,
         DesktopHeaderStyle.FLAT,
         DesktopHeaderStyle.STANDARD,
+        DesktopHeaderStyle.STARGATE_TACTICAL,
         -> this
     }
 }
@@ -387,6 +388,20 @@ internal fun ColumnScope.FloaterExpandedBodySection(
             isFocused = isFocused,
             surfaceBackground = chrome.windowSurface,
         )
+    } else if (chrome.headerStyle == DesktopHeaderStyle.STARGATE_TACTICAL) {
+        val stargateRuleGeometry = resolveStargateHeaderRuleGeometry(
+            chrome = chrome,
+            shaded = false,
+            highContrast = look.highContrast,
+        )
+        if (stargateRuleGeometry != null) {
+            StargateTacticalFloaterHeaderDivider(
+                panelId = panelId,
+                chrome = chrome,
+                geometry = stargateRuleGeometry,
+                highContrast = look.highContrast,
+            )
+        }
     } else if (shouldEmitFloaterHeaderDivider(chrome.headerStyle)) {
         ThemedHorizontalDivider(
             modifier = Modifier.testTag("floater_header_divider_$panelId"),
