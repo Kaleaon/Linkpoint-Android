@@ -677,6 +677,7 @@ data class RetroControlBevelTokens(
     val sunkenPolarity: Boolean = false,
     val closeButtonSize: Dp = 28.dp,
     val closeButtonCornerRadius: Dp = 0.dp,
+    val compactThickness: Dp = if (doubleBevel) thickness / 2f else thickness,
 )
 
 /**

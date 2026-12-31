@@ -3091,7 +3091,7 @@
     <string name="world_chat_error_usage_mapto">使い方: %1$smapto &lt;リージョン&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">/%1$s の後にメッセージを入力</string>
     <string name="world_chat_error_usage_message_command">使い方: /%1$s &lt;メッセージ&gt;</string>
-    <string name="world_chat_error_usage_rezplat">使用法: %1$srezplat [0.01-64]</string>
+    <string name="world_chat_error_usage_rezplat" tools:ignore="TypographyDashes">使用法: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">使用法: /roll [private] &lt;NdS[+/-M]&gt;（例: /roll 1d20+4）</string>
     <string name="world_chat_error_usage_tp">使い方: /tp x y [z] または /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">使い方: %1$stp2 &lt;住民名&gt;</string>
@@ -4609,6 +4609,14 @@
     <string name="world_parcel_flag_restrict_pushobject">プッシュを制限</string>
     <string name="world_parcel_flag_use_access_list">アクセスを許可リストに制限</string>
     <string name="world_parcel_flag_use_ban_list">BANリストを適用</string>
+    <string name="world_parcel_highlight_banner_clear">解除</string>
+    <string name="world_parcel_highlight_banner_clear_cd">区画オブジェクトの3Dハイライトを解除</string>
+    <string name="world_parcel_highlight_banner_default">区画オブジェクト %1$d 件をハイライト中</string>
+    <string name="world_parcel_highlight_banner_label_objects">%1$s をハイライト中 · %2$d オブジェクト</string>
+    <string name="world_parcel_highlight_banner_label_only">%1$s をハイライト中</string>
+    <plurals name="world_parcel_highlight_banner_label_prims">
+        <item quantity="other">%1$s をハイライト中 · %2$d プリム</item>
+    </plurals>
     <string name="world_parcel_section_allowed_banned">許可・禁止された住人</string>
     <string name="world_parcel_section_rights_flags">区画の権限とフラグ</string>
     <string name="world_parcel_section_terraform_brush">地形編集ブラシ (アバター周辺)</string>
@@ -5290,7 +5298,6 @@
     <string name="world_script_debug_tag_object">[オブジェクト]</string>
     <string name="world_script_debug_tag_owner_say">[オーナー]</string>
     <string name="world_script_debug_tag_runtime_error">[実行時エラー]</string>
-    <string name="world_script_debug_title">スクリプトデバッグ</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="other">%1$d / %2$d バイト</item>
     </plurals>
