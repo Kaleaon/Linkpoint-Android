@@ -31,7 +31,6 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.inventory.BrokenLinkScope
-import app.linkpoint.core.inventory.InventoryLinkScanner
 import app.linkpoint.core.inventory.LinkBulkFailureKind
 import app.linkpoint.core.inventory.LinkBulkOperationError
 import app.linkpoint.core.inventory.LinkBulkOperationResult

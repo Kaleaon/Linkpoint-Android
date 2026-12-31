@@ -6,7 +6,6 @@ import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.mock.MockGrid
 import app.linkpoint.core.model.DirClassifiedResult
 import app.linkpoint.core.model.DirEventResult
-import app.linkpoint.core.model.DirGroupResult
 import app.linkpoint.core.model.DirPeopleResult
 import app.linkpoint.core.model.DirPlaceResult
 import app.linkpoint.core.model.EventDirectoryInfo

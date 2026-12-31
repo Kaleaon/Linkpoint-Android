@@ -11,7 +11,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
-import app.linkpoint.viewer.uicomponents.TestViewerUiComponentsApp
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule

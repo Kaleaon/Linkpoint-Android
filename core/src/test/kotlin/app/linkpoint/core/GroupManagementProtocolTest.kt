@@ -3,10 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
-import app.linkpoint.core.model.GroupMember
 import app.linkpoint.core.model.GroupPowers
-import app.linkpoint.core.model.GroupRoleData
-import app.linkpoint.core.model.GroupTitle
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
