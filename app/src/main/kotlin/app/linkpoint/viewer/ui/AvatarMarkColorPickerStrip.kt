@@ -23,7 +23,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.MiniMapMarkColor
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSurfaceTint
@@ -32,7 +31,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedBorder
 
 @StringRes
@@ -87,17 +86,18 @@ internal fun AvatarMarkColorPickerStrip(
                 val swatchColor = rememberContrastSafeContactColor(
                     colorArgb = preset.argb,
                     surface = stripSurface,
-                    minRatio = ColorContrast.WCAG_AA_CHROME,
+                    minRatio = look.chromeFloor,
                 )
-                val checkTint = remember(swatchColor, contentCs.onPrimary, contentCs.onSurface) {
-                    contactSetSwatchCheckTint(swatchColor, contentCs.onPrimary, contentCs.onSurface)
+                val checkTint = remember(swatchColor, contentCs.onPrimary, contentCs.onSurface, look.textFloor) {
+                    contactSetSwatchCheckTint(swatchColor, contentCs.onPrimary, contentCs.onSurface, textFloor = look.textFloor)
                 }
                 Box(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(swatchShape)
-                        .audioClickable(
+                        .themedAudioClickable(
                             role = Role.Button,
+                            shape = swatchShape,
                             sound = UiInteractionSound.SELECTION_TICK,
                         ) { onSelectColor(preset) }
                         .semantics {

@@ -102,7 +102,6 @@ internal fun M3ExpressiveShell(
     val look = state.look
     val navShape = look.navIndicatorShape
     val spacingUnit = layout.spacingUnit
-    val listSpacing = look.listSpacing
     val packGeometry = state.packGeometry
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
@@ -301,21 +300,22 @@ internal fun M3ExpressiveShell(
                         shadowElevation = chromeElevation,
                         modifier = Modifier.testTag("shell_m3_expressive_dock"),
                     ) {
+                        val densityTokens = LocalLinkpointDensity.current
                         AdaptiveCompactNavBar(
                             items = state.navLayout.compactItems,
                             selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
                             forceScroll = true,
                             contentPadding = PaddingValues(
-                                horizontal = LocalLinkpointDensity.current.listSpacing,
-                                vertical = LocalLinkpointDensity.current.compactSpacing,
+                                horizontal = densityTokens.compactSpacing,
+                                vertical = densityTokens.compactSpacing,
                             ),
-                            scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.6f).coerceIn(4.dp, 8.dp)),
-                            minScrollItemWidth = 64.dp,
+                            scrollHorizontalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                            minScrollItemWidth = 56.dp,
                         ) { dest, itemModifier, _ ->
                             val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                             Column(
                                 modifier = itemModifier
-                                    .defaultMinSize(minWidth = 64.dp, minHeight = 52.dp)
+                                    .defaultMinSize(minWidth = 56.dp, minHeight = 52.dp)
                                     .clip(tabContainerShape)
                                     .shellTabSelectable(
                                         selected = active,
@@ -324,8 +324,8 @@ internal fun M3ExpressiveShell(
                                     )
                                     .semantics { selected = active }
                                     .padding(
-                                        horizontal = LocalLinkpointDensity.current.listSpacing,
-                                        vertical = LocalLinkpointDensity.current.compactSpacing,
+                                        horizontal = densityTokens.microSpacing,
+                                        vertical = densityTokens.compactSpacing,
                                     )
                                     .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -336,8 +336,8 @@ internal fun M3ExpressiveShell(
                                         .clip(navShape)
                                         .background(if (active) cs.primaryContainer else Color.Transparent)
                                         .padding(
-                                            horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
-                                            vertical = LocalLinkpointDensity.current.microSpacing,
+                                            horizontal = densityTokens.textButtonHorizontalPadding,
+                                            vertical = densityTokens.microSpacing,
                                         ),
                                     contentAlignment = Alignment.Center,
                                 ) {
