@@ -1037,12 +1037,14 @@ class ResponsiveModifierOrderContractTest {
         assertEquals(PersistentSidePaneMode.MAP, PersistentSidePaneMode.RADAR.next())
         assertEquals(PersistentSidePaneMode.BOTH, PersistentSidePaneMode.MAP.next())
 
-        // Ctrl+K guards
+        // Ctrl+Shift+K guards
         assertTrue(
             shouldCyclePersistentPaneOnKeyEvent(
                 key = Key.K,
                 type = KeyEventType.KeyDown,
                 isCtrlPressed = true,
+                isShiftPressed = true,
+                isAltPressed = false,
                 textInputFocused = false,
                 hasOpenModal = false,
                 isPersistentRadarMapVisible = true,
@@ -1053,6 +1055,44 @@ class ResponsiveModifierOrderContractTest {
                 key = Key.K,
                 type = KeyEventType.KeyDown,
                 isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                textInputFocused = false,
+                hasOpenModal = false,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+        assertFalse(
+            shouldCyclePersistentPaneOnKeyEvent(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = true,
+                textInputFocused = false,
+                hasOpenModal = false,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+        assertFalse(
+            shouldCyclePersistentPaneOnKeyEvent(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = true,
+                isAltPressed = true,
+                textInputFocused = false,
+                hasOpenModal = false,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+        assertFalse(
+            shouldCyclePersistentPaneOnKeyEvent(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = true,
+                isAltPressed = false,
                 textInputFocused = true,
                 hasOpenModal = false,
                 isPersistentRadarMapVisible = true,
@@ -1063,6 +1103,8 @@ class ResponsiveModifierOrderContractTest {
                 key = Key.K,
                 type = KeyEventType.KeyDown,
                 isCtrlPressed = true,
+                isShiftPressed = true,
+                isAltPressed = false,
                 textInputFocused = false,
                 hasOpenModal = true,
                 isPersistentRadarMapVisible = true,
@@ -1073,13 +1115,27 @@ class ResponsiveModifierOrderContractTest {
                 key = Key.K,
                 type = KeyEventType.KeyDown,
                 isCtrlPressed = false,
+                isShiftPressed = true,
+                isAltPressed = false,
                 textInputFocused = false,
                 hasOpenModal = false,
                 isPersistentRadarMapVisible = true,
             ),
         )
+        assertFalse(
+            shouldCyclePersistentPaneOnKeyEvent(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = true,
+                isAltPressed = false,
+                textInputFocused = false,
+                hasOpenModal = false,
+                isPersistentRadarMapVisible = false,
+            ),
+        )
 
-        // All 12 non-world destinations expose the switchable secondary pane for Ctrl+K when visible
+        // All 12 non-world destinations expose the switchable secondary pane for Ctrl+Shift+K when visible
         val nonWorldDestinations = NavDestination.entries.filter { it != NavDestination.WORLD }
         assertEquals(12, nonWorldDestinations.size)
         val wide1024Class = app.linkpoint.viewer.ui.classifyLinkpointWindowClass(
@@ -1109,19 +1165,21 @@ class ResponsiveModifierOrderContractTest {
                 containerWidthDp = 864f,
                 sidePaneVisible = true,
             )
-            assertTrue("Expected $dest to enable Ctrl+K in 1024x768 tablet with 864dp post-rail width", visibleInWide)
+            assertTrue("Expected $dest to enable Ctrl+Shift+K in 1024x768 tablet with 864dp post-rail width", visibleInWide)
             assertTrue(
                 shouldCyclePersistentPaneOnKeyEvent(
                     key = Key.K,
                     type = KeyEventType.KeyDown,
                     isCtrlPressed = true,
+                    isShiftPressed = true,
+                    isAltPressed = false,
                     textInputFocused = false,
                     hasOpenModal = false,
                     isPersistentRadarMapVisible = visibleInWide,
                 ),
             )
             assertFalse(
-                "Expected $dest to disable Ctrl+K on 920x600 landscape tablet with 760dp post-rail width",
+                "Expected $dest to disable Ctrl+Shift+K on 920x600 landscape tablet with 760dp post-rail width",
                 isSwitchableSecondaryPaneVisible(
                     destination = dest,
                     windowClass = landscape920Class,
@@ -1130,7 +1188,7 @@ class ResponsiveModifierOrderContractTest {
                 ),
             )
             assertTrue(
-                "Expected $dest to enable Ctrl+K in tabletop split",
+                "Expected $dest to enable Ctrl+Shift+K in tabletop split",
                 isSwitchableSecondaryPaneVisible(
                     destination = dest,
                     windowClass = tabletop600Class,
@@ -1139,7 +1197,7 @@ class ResponsiveModifierOrderContractTest {
                 ),
             )
             assertFalse(
-                "Expected $dest to disable Ctrl+K when side pane is collapsed",
+                "Expected $dest to disable Ctrl+Shift+K when side pane is collapsed",
                 isSwitchableSecondaryPaneVisible(
                     destination = dest,
                     windowClass = wide1024Class,
