@@ -489,6 +489,7 @@ internal fun SystemDialogSheetContainer(
         right = SoftKeyAction(
             label = closeSoftKeyLabel,
             sound = null,
+            allowDuringTextInput = true,
             onInvoke = {
                 transitionAudio.emitCloseOnce()
                 currentOnClose()
