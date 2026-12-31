@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -58,6 +59,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
@@ -173,11 +175,6 @@ fun ThemedChip(
     } else {
         null
     }
-    val chipBevelRaised = resolveRetroChipBevelRaised(
-        selected = effectiveSelected ?: if (active) true else null,
-        isPressed = isPressed,
-        tokens = retroBevel,
-    )
     val chipBevelPolarity = resolveRetroBevelPolarity(
         selectedOrChecked = isActiveVisual,
         pressed = isPressed,
@@ -239,15 +236,9 @@ fun ThemedChip(
         .linkpointFocusRingIndicator(resolvedInteractionSource)
         .then(
             when {
-                retroBevel.enabled -> retroBevelChipSurfaceModifier.bevel3DFrame(
-                    raised = chipBevelRaised,
-                    thickness = retroBevel.thickness,
-                )
-
-                isRetroBevel -> retroBevelChipSurfaceModifier.retroBevelChrome(
+                applyRetroBevel -> retroBevelChipSurfaceModifier.retroBevelChrome(
                     look = look,
                     polarity = chipBevelPolarity,
-                    doubleBevel = false,
                 )
 
                 isSkeuomorphBevel && look.chipsEnabled -> Modifier.skeuomorphRoundedBevelForShape(
@@ -587,7 +578,7 @@ fun resolveThemedFilterChipColors(
                 container = aquaSelectedGelBase.copy(alpha = 1f),
                 preferred = look.chipActiveContent,
                 alternate = colorScheme.onSurface,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = ColorContrast.textFloor(stateTokens.highContrast || look.highContrast),
             )
 
         else -> look.chipActiveContent
@@ -732,7 +723,7 @@ fun resolveThemedAssistChipColors(
                     container = aquaSelectedGelBase.copy(alpha = 1f),
                     preferred = look.chipActiveContent,
                     alternate = colorScheme.onSurface,
-                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                    minRatio = ColorContrast.textFloor(stateTokens.highContrast || look.highContrast),
                 )
 
             else -> look.chipActiveContent
@@ -935,10 +926,12 @@ fun ThemedHorizontalDivider(
     color: Color = Color.Unspecified,
     style: ThemedDividerStyle = ThemedDividerStyle.SINGLE,
 ) {
+    val look = LocalLinkpointLook.current
+    val highContrast = LocalHighContrastEnabled.current || look.highContrast
     val resolvedStyle = resolveThemedDividerStyle(
-        look = LocalLinkpointLook.current,
+        look = look,
         style = style,
-        highContrast = LocalHighContrastEnabled.current,
+        highContrast = highContrast,
     )
     val effectiveThickness = if (thickness != Dp.Unspecified) thickness else resolvedStyle.thickness
     val effectiveColor = if (color != Color.Unspecified) color else resolvedStyle.color
@@ -963,11 +956,10 @@ fun ThemedHorizontalDivider(
         useEtchedBevel -> {
             val lp = LocalLinkpoint.current
             val cs = MaterialTheme.colorScheme
-            val bevelColors = resolveBevel3DColors(
+            val bevelColors = resolveEtchedDividerColors(
                 isLight = lp.isLight,
+                colorScheme = cs,
                 specularHighlight = lp.specularHighlight,
-                surfaceBright = cs.surfaceBright,
-                scrim = cs.scrim,
             )
             val layerThickness = (effectiveThickness / 2f).coerceAtLeast(1.dp)
             Column(modifier = modifier) {
@@ -1005,10 +997,12 @@ fun ThemedVerticalDivider(
     color: Color = Color.Unspecified,
     style: ThemedDividerStyle = ThemedDividerStyle.SINGLE,
 ) {
+    val look = LocalLinkpointLook.current
+    val highContrast = LocalHighContrastEnabled.current || look.highContrast
     val resolvedStyle = resolveThemedDividerStyle(
-        look = LocalLinkpointLook.current,
+        look = look,
         style = style,
-        highContrast = LocalHighContrastEnabled.current,
+        highContrast = highContrast,
     )
     val effectiveThickness = if (thickness != Dp.Unspecified) thickness else resolvedStyle.thickness
     val effectiveColor = if (color != Color.Unspecified) color else resolvedStyle.color
@@ -1033,22 +1027,25 @@ fun ThemedVerticalDivider(
         useEtchedBevel -> {
             val lp = LocalLinkpoint.current
             val cs = MaterialTheme.colorScheme
-            val bevelColors = resolveBevel3DColors(
+            val bevelColors = resolveEtchedDividerColors(
                 isLight = lp.isLight,
+                colorScheme = cs,
                 specularHighlight = lp.specularHighlight,
-                surfaceBright = cs.surfaceBright,
-                scrim = cs.scrim,
             )
             val layerThickness = (effectiveThickness / 2f).coerceAtLeast(1.dp)
-            Row(modifier = modifier) {
-                VerticalDivider(
-                    thickness = layerThickness,
-                    color = bevelColors.outerDark,
-                )
-                VerticalDivider(
-                    thickness = layerThickness,
-                    color = bevelColors.outerLight,
-                )
+            Box(modifier = modifier) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Row {
+                        VerticalDivider(
+                            thickness = layerThickness,
+                            color = bevelColors.outerDark,
+                        )
+                        VerticalDivider(
+                            thickness = layerThickness,
+                            color = bevelColors.outerLight,
+                        )
+                    }
+                }
             }
         }
 
@@ -1078,24 +1075,28 @@ fun ThemedTabRow(
         inFrostedHost = LocalFrostedBackdropHost.current,
         glassEnabled = LocalGlassEffectsEnabled.current,
         colorScheme = MaterialTheme.colorScheme,
+        inAeroGlossHost = LocalAeroGlossHost.current,
     ).containerColor,
     contentColor: Color = resolveThemedTabRowStyle(
         look = LocalLinkpointLook.current,
         inFrostedHost = LocalFrostedBackdropHost.current,
         glassEnabled = LocalGlassEffectsEnabled.current,
         colorScheme = MaterialTheme.colorScheme,
+        inAeroGlossHost = LocalAeroGlossHost.current,
     ).contentColor,
     dividerColor: Color = resolveThemedTabRowStyle(
         look = LocalLinkpointLook.current,
         inFrostedHost = LocalFrostedBackdropHost.current,
         glassEnabled = LocalGlassEffectsEnabled.current,
         colorScheme = MaterialTheme.colorScheme,
+        inAeroGlossHost = LocalAeroGlossHost.current,
     ).dividerColor,
     indicatorShape: Shape = resolveThemedTabRowStyle(
         look = LocalLinkpointLook.current,
         inFrostedHost = LocalFrostedBackdropHost.current,
         glassEnabled = LocalGlassEffectsEnabled.current,
         colorScheme = MaterialTheme.colorScheme,
+        inAeroGlossHost = LocalAeroGlossHost.current,
     ).indicatorShape,
     scrollable: Boolean = false,
     tabs: @Composable () -> Unit,
@@ -1104,6 +1105,7 @@ fun ThemedTabRow(
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
     val inFrostedHost = LocalFrostedBackdropHost.current
+    val inAeroGlossHost = LocalAeroGlossHost.current
     val isRetroBevel = look.usesRetroBevelChrome()
     val isPivot = look.look.seg == SegStyle.PIVOT
     val isTextSeg = look.look.seg == SegStyle.TEXT
@@ -1112,19 +1114,21 @@ fun ThemedTabRow(
     val isAquaPorcelain = !isRetroBevel && look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
     val isGlossSurface = !isRetroBevel && look.surfaceTreatment == SurfaceTreatment.GLOSS
     val nestedInFrostedHost = isFrostedSurface && glassEnabled && inFrostedHost
+    val nestedInAeroGlossHost = isGlossSurface && inAeroGlossHost
     val useFrostedGlass = isFrostedSurface && glassEnabled && !inFrostedHost && containerColor != Color.Transparent
     val useAquaPorcelainRow = isAquaPorcelain && containerColor != Color.Transparent
-    val useAeroGlossRow = isGlossSurface && containerColor != Color.Transparent && containerColor.alpha > 0f
+    val useAeroGlossRow = isGlossSurface && !inAeroGlossHost && containerColor != Color.Transparent && containerColor.alpha > 0f
     val tabRowStyle = resolveThemedTabRowStyle(
         look = look,
         inFrostedHost = inFrostedHost,
         glassEnabled = glassEnabled,
         colorScheme = cs,
+        inAeroGlossHost = inAeroGlossHost,
     )
     val effectiveContainerColor = when {
         useFrostedGlass || useAeroGlossRow -> Color.Transparent
 
-        nestedInFrostedHost && containerColor != Color.Transparent -> resolveFrostedInsetContainerColor(
+        (nestedInFrostedHost || nestedInAeroGlossHost) && containerColor != Color.Transparent -> resolveFrostedInsetContainerColor(
             colorScheme = cs,
             isLight = look.isLight,
         )
@@ -1335,6 +1339,7 @@ fun ThemedTab(
         inFrostedHost = LocalFrostedBackdropHost.current,
         glassEnabled = LocalGlassEffectsEnabled.current,
         colorScheme = cs,
+        inAeroGlossHost = inAeroGlossHost,
     )
     val applyAquaTabGel = !isRetroBevel &&
         look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN &&

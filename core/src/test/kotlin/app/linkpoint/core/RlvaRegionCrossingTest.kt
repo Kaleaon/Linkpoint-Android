@@ -1390,4 +1390,97 @@ class RlvaRegionCrossingTest {
             }
         }
     }
+
+    @Test
+    fun regionCrossingDispatchesSingleNotifyClearForDepartedLockedWorldObjects() = runBlocking {
+        FakeSim("West", 1000, 1001).use { west ->
+            FakeSim("East", 1001, 1001).use { east ->
+                val sc = scope()
+                val s = createTestViewerSession(http = noHttp, scope = sc)
+                try {
+                    s.connect(login(west))
+                    val _ = s.region.awaitStateValue(what = "West region") { it?.takeIf { r -> r.name == "West" } }
+
+                    val selfLocalId = 1L
+                    val hudFullId = UUID.fromString("10000000-0000-4000-8000-000000000901")
+                    val hudItemId = UUID.fromString("10000000-0000-4000-8000-000000000902")
+                    val worldTrap1 = UUID.fromString("10000000-0000-4000-8000-000000000903")
+                    val worldTrap2 = UUID.fromString("10000000-0000-4000-8000-000000000904")
+                    val idleWorldObj = UUID.fromString("10000000-0000-4000-8000-000000000905")
+
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = selfLocalId,
+                            fullId = west.agent,
+                            parentId = 0L,
+                            pcode = PCode.AVATAR,
+                            attachmentPoint = 0,
+                        ),
+                    )
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = 901L,
+                            fullId = hudFullId,
+                            parentId = selfLocalId,
+                            pcode = PCode.PRIM,
+                            attachmentPoint = AttachmentPoint.HUD_CENTER,
+                            attachItemId = hudItemId,
+                        ),
+                    )
+                    s.scene.putForTest(
+                        SimObject(localId = 902L, fullId = worldTrap1, parentId = 0L, pcode = PCode.PRIM, attachmentPoint = 0),
+                    )
+                    s.scene.putForTest(
+                        SimObject(localId = 903L, fullId = worldTrap2, parentId = 0L, pcode = PCode.PRIM, attachmentPoint = 0),
+                    )
+                    s.scene.putForTest(
+                        SimObject(localId = 904L, fullId = idleWorldObj, parentId = 0L, pcode = PCode.PRIM, attachmentPoint = 0),
+                    )
+
+                    s.setRlvaEnabled(true)
+                    val _ = s.rlva.processCommand(hudFullId, "Worn HUD", "@notify:6100=add")
+                    val _ = s.rlva.processCommand(worldTrap1, "World Trap 1", "@fly=n")
+                    val _ = s.rlva.processCommand(worldTrap2, "World Trap 2", "@tplm=n")
+
+                    s.enterSimulator(
+                        ip = "127.0.0.1",
+                        port = east.socket.localPort,
+                        seedCapability = "",
+                        clearFlight = false,
+                        isRegionCrossing = true,
+                        startCapabilities = false,
+                    )
+
+                    val decodeChat: (FakeSim) -> List<Pair<Int, String>> = { sim ->
+                        sim.packets
+                            .filter { (msgId, _) -> msgId == Msg.ChatFromViewer }
+                            .map { (_, body) ->
+                                val r = app.linkpoint.core.net.WireReader(body)
+                                val _ = r.uuid()
+                                val _ = r.uuid()
+                                val msg = r.str2()
+                                val _ = r.u8()
+                                val ch = r.s32()
+                                ch to msg
+                            }
+                    }
+
+                    val _ = east.awaitState(what = "single /clear notify on East after region crossing") {
+                        decodeChat(east).firstOrNull { it == (6100 to "/clear") }
+                    }
+                    val eastChats = decodeChat(east)
+                    assertEquals(
+                        "Region crossing releasing multiple departed world traps must emit exactly one /clear",
+                        1,
+                        eastChats.count { it == (6100 to "/clear") },
+                    )
+                    assertTrue("Departed world trap 1 lock must be cleared", s.rlva.canFly())
+                    assertTrue("Departed world trap 2 lock must be cleared", s.rlva.canTeleportLandmark())
+                } finally {
+                    s.logout()
+                    sc.cancel()
+                }
+            }
+        }
+    }
 }

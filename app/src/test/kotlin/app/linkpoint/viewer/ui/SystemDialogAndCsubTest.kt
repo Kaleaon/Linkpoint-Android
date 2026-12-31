@@ -2029,6 +2029,80 @@ class SystemDialogAndCsubTest {
         composeRule.onNodeWithTag("system_dialog_metadata_box").assertDoesNotExist()
     }
 
+    @Test
+    fun `resolveSystemDialogShellOverlayBottomDp applies dock clearance except trailing book pane and relocated tabletop`() {
+        assertEquals(
+            70.dp,
+            resolveSystemDialogShellOverlayBottomDp(
+                shellOverlayBottomDp = 70.dp,
+                leadingPaneBottomDockOnly = false,
+                isConstrained = false,
+                postureKind = DevicePostureKind.FLAT,
+                isRelocatedAboveHinge = false,
+            ),
+        )
+        assertEquals(
+            0.dp,
+            resolveSystemDialogShellOverlayBottomDp(
+                shellOverlayBottomDp = 0.dp,
+                leadingPaneBottomDockOnly = false,
+                isConstrained = false,
+                postureKind = DevicePostureKind.FLAT,
+                isRelocatedAboveHinge = false,
+            ),
+        )
+        assertEquals(
+            0.dp,
+            resolveSystemDialogShellOverlayBottomDp(
+                shellOverlayBottomDp = (-4).dp,
+                leadingPaneBottomDockOnly = false,
+                isConstrained = false,
+                postureKind = DevicePostureKind.FLAT,
+                isRelocatedAboveHinge = false,
+            ),
+        )
+        assertEquals(
+            0.dp,
+            resolveSystemDialogShellOverlayBottomDp(
+                shellOverlayBottomDp = 70.dp,
+                leadingPaneBottomDockOnly = true,
+                isConstrained = true,
+                postureKind = DevicePostureKind.BOOK,
+                isRelocatedAboveHinge = false,
+            ),
+        )
+        assertEquals(
+            70.dp,
+            resolveSystemDialogShellOverlayBottomDp(
+                shellOverlayBottomDp = 70.dp,
+                leadingPaneBottomDockOnly = false,
+                isConstrained = true,
+                postureKind = DevicePostureKind.BOOK,
+                isRelocatedAboveHinge = false,
+            ),
+        )
+        assertEquals(
+            0.dp,
+            resolveSystemDialogShellOverlayBottomDp(
+                shellOverlayBottomDp = 70.dp,
+                leadingPaneBottomDockOnly = false,
+                isConstrained = true,
+                postureKind = DevicePostureKind.TABLETOP,
+                isRelocatedAboveHinge = true,
+            ),
+        )
+        assertEquals(
+            70.dp,
+            resolveSystemDialogShellOverlayBottomDp(
+                shellOverlayBottomDp = 70.dp,
+                leadingPaneBottomDockOnly = false,
+                isConstrained = true,
+                postureKind = DevicePostureKind.TABLETOP,
+                isRelocatedAboveHinge = false,
+            ),
+        )
+    }
+
     companion object {
         private val THEMED_SEGMENTED_SELECTOR_REGEX = Regex("""\bThemedSegmentedSelector\s*\(""")
         private val ROLE_TAB_REGEX = Regex("""\bRole\.Tab\b""")
@@ -2115,7 +2189,6 @@ class SystemDialogAndCsubTest {
             "LocalTextureSketchpadDialog.kt",
             "OutfitColorMatcherUi.kt",
             "SpatialPinSheets.kt",
-            "components/PoseStandControlCard.kt",
         )
     }
 }

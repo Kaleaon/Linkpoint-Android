@@ -56,6 +56,7 @@ class UiErrorMappingGuardrailTest {
             "EepEditorDialog.kt",
             "GesturesScreen.kt",
             "WorldGesturesSheet.kt",
+            "LandExperiencesPanel.kt",
         )
         val stillAllowlisted = migratedFiles.intersect(UiErrorMappingScanner.LEGACY_RAW_MESSAGE_ALLOWLIST.keys)
         assertTrue(

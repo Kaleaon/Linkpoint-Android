@@ -197,7 +197,7 @@ internal fun Composer(
     }
 
     fun startDictation() {
-        dictationBaseText = text
+        dictationBaseText = autoReplace.fieldValue.text
         performHaptic(HapticEffect.TOGGLE_ON)
         dictationController.startListening()
     }
@@ -216,9 +216,19 @@ internal fun Composer(
         if (dictationState is DictationState.Listening) {
             dictationController.cancel()
         }
+        val draftKey = dictationKey as? ChatDraftKey
+        val clearRevisionBefore = draftKey?.let { host.chatDrafts.clearRevision() }
         val expanded = autoReplace.expandForSend(outgoingText)
         autoReplace.resetTransientState()
         onSend(expanded)
+        if (
+            draftKey != null &&
+            clearRevisionBefore != null &&
+            host.chatDrafts.clearRevision() != clearRevisionBefore &&
+            host.chatDrafts.draftFor(draftKey).isEmpty()
+        ) {
+            autoReplace.clearFieldValue()
+        }
     }
 
     LaunchedEffect(dictationState) {
@@ -236,9 +246,7 @@ internal fun Composer(
                     onText(merged)
                     dictationController.acknowledgeOutcome()
                     if (autoSendDictatedChat && canAutoSend && merged.isNotBlank()) {
-                        val expanded = autoReplace.expandForSend(merged)
-                        autoReplace.resetTransientState()
-                        onSend(expanded)
+                        sendWithText(merged)
                     } else {
                         performHaptic(HapticEffect.CONFIRM)
                     }
@@ -363,7 +371,7 @@ internal fun Composer(
                 val replyTranslateLabel = stringResource(R.string.social_chat_reply_translate_toggle_cd)
                 val roleplayToggleLabel = stringResource(R.string.roleplay_strip_toggle_cd)
                 val composerSecondaryActions = buildList {
-                    if (composerAssist.hasHistory && !composerAssist.isRecalling && text.isEmpty()) {
+                    if (composerAssist.hasHistory && !composerAssist.isRecalling && autoReplace.fieldValue.text.isEmpty()) {
                         add(
                             AdaptiveActionItem(
                                 label = historyRecallLabel,
@@ -493,7 +501,8 @@ internal fun Composer(
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                             keyboardActions = KeyboardActions(
                                 onSend = {
-                                    if (text.isNotBlank()) sendWithText(text)
+                                    val currentText = autoReplace.fieldValue.text
+                                    if (currentText.isNotBlank()) sendWithText(currentText)
                                 },
                             ),
                             modifier = Modifier
@@ -515,9 +524,10 @@ internal fun Composer(
                         )
                     },
                     primarySubmit = {
+                        val currentText = autoReplace.fieldValue.text
                         ThemedIconButton(
-                            onClick = { sendWithText(text) },
-                            enabled = text.isNotBlank(),
+                            onClick = { sendWithText(currentText) },
+                            enabled = currentText.isNotBlank(),
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("chat_composer_send"),

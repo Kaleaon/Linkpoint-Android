@@ -12,6 +12,7 @@ import app.linkpoint.core.diagnostics.AvatarComplexitySummary
 import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.viewer.RlvaPrivacyRedactor
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
 import app.linkpoint.viewer.ui.components.AudioPredictiveBackHandler
@@ -89,7 +90,17 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
         }
     }
     LaunchedEffect(isActive, imeVisible) {
-        if (wasImeVisible && !imeVisible && isActive && !anyOverlayOpen && !desktopFloaterFocused) {
+        if (shouldRestoreViewportFocusAfterImeHide(
+                wasImeVisible = wasImeVisible,
+                imeVisible = imeVisible,
+                isActive = isActive,
+                isTouchMode = inputModeManager.inputMode == InputMode.Touch,
+                worldInputOverlaySuppressed = worldInputOverlaySuppressed,
+                desktopFloaterFocused = desktopFloaterFocused,
+                isSplitCockpitDocked = currentSplitCockpitDocked,
+                dockedPanelOpen = dockedPanelOpen,
+            )
+        ) {
             requestViewportFocus(clearComposeFocus = true)
         }
         wasImeVisible = imeVisible
@@ -138,6 +149,24 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
                     } else {
                         null
                     }
+                },
+                redactSnapshot = { snapshot ->
+                    val rlvaActive = host.rlvaEnabled.value
+                    val policy = RlvaPrivacyRedactor.resolve(rlvaActive, host.session.rlva)
+                    val hoverTextPredicate: ((UUID?, Boolean) -> Boolean)? = if (rlvaActive) {
+                        { objectId, isHud -> host.session.rlva.canShowHoverTextForObject(objectId, isHud) }
+                    } else {
+                        null
+                    }
+                    RlvaPrivacyRedactor.redactDiagnosticsSnapshot(
+                        snapshot = snapshot,
+                        policy = policy,
+                        canShowHoverTextForObject = hoverTextPredicate,
+                    )
+                },
+                filterMissingNameRequests = { snapshot ->
+                    val policy = RlvaPrivacyRedactor.resolve(host.rlvaEnabled.value, host.session.rlva)
+                    RlvaPrivacyRedactor.filterMissingNameRequests(snapshot, policy)
                 },
             )
         }
@@ -454,8 +483,9 @@ internal fun resolveWorldBackDismissTarget(
  * Executes an active world capture request with strict thread confinement:
  * - [captureDiagnostics] and [captureViewportSnapshot] always run on [mainDispatcher] so renderer
  *   state and `SurfaceView` / `PixelCopy` are only accessed on the Android main thread.
- * - [resolveObjectNames], [avatarComplexitySummary], and Markdown/JSON report formatting run on
- *   [backgroundDispatcher] so UI frame pacing is never stalled.
+ * - [filterMissingNameRequests], [resolveObjectNames], [avatarComplexitySummary], [redactSnapshot],
+ *   and Markdown/JSON report formatting run on [backgroundDispatcher] so UI frame pacing is never
+ *   stalled.
  */
 internal suspend fun executeActiveWorldCapture(
     includeScene: Boolean,
@@ -465,6 +495,8 @@ internal suspend fun executeActiveWorldCapture(
     resolveObjectNames: suspend (List<Pair<Long, UUID?>>) -> Unit,
     avatarComplexitySummary: () -> AvatarComplexitySummary?,
     captureViewportSnapshot: suspend () -> CapturedSnapshot?,
+    redactSnapshot: (SceneDiagnosticsSnapshot) -> SceneDiagnosticsSnapshot = { it },
+    filterMissingNameRequests: (SceneDiagnosticsSnapshot) -> List<Pair<Long, UUID?>> = { it.missingNameRequests },
     mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     backgroundDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ): ViewerHost.CapturedWorldSceneBundle {
@@ -476,9 +508,16 @@ internal suspend fun executeActiveWorldCapture(
         val initial = withContext(mainDispatcher) {
             captureDiagnostics()
         }
-        val rawFinalSnap = if (resolveMissingNames && initial.missingNameRequests.isNotEmpty()) {
+        val missingNameRequests = if (resolveMissingNames && initial.missingNameRequests.isNotEmpty()) {
             withContext(backgroundDispatcher) {
-                resolveObjectNames(initial.missingNameRequests)
+                filterMissingNameRequests(initial)
+            }
+        } else {
+            emptyList()
+        }
+        val rawFinalSnap = if (missingNameRequests.isNotEmpty()) {
+            withContext(backgroundDispatcher) {
+                resolveObjectNames(missingNameRequests)
             }
             withContext(mainDispatcher) {
                 captureDiagnostics()
@@ -487,11 +526,12 @@ internal suspend fun executeActiveWorldCapture(
             initial
         }
         val formatted = withContext(backgroundDispatcher) {
-            val finalSnap = if (rawFinalSnap.avatarComplexity == null) {
+            val withComplexity = if (rawFinalSnap.avatarComplexity == null) {
                 avatarComplexitySummary()?.let { rawFinalSnap.copy(avatarComplexity = it) } ?: rawFinalSnap
             } else {
                 rawFinalSnap
             }
+            val finalSnap = redactSnapshot(withComplexity)
             Triple(
                 SceneDiagnosticsFormatter.toFullSceneMarkdown(finalSnap),
                 SceneDiagnosticsFormatter.toJson(finalSnap),

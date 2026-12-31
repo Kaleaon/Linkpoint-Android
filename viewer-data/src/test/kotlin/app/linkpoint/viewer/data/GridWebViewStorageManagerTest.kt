@@ -258,6 +258,152 @@ class GridWebViewStorageManagerTest {
     }
 
     @Test
+    fun reclaimInactiveProfilesStopsOncePerGridBytesMeetBudget() {
+        val mib = 1024L * 1024L
+        val store = InMemoryProfileLruStore(
+            mapOf(
+                "grid_agni" to 1_000L,
+                "grid_aditi" to 2_000L,
+                "grid_kitely" to 3_000L,
+                "grid_osgrid" to 4_000L,
+            ),
+        )
+        val backend = FakeWebViewProfileBackend(multiProfileSupported = true)
+        backend.profiles.addAll(listOf("grid_agni", "grid_aditi", "grid_kitely", "grid_osgrid", "Default"))
+
+        val manager = GridWebViewStorageManager(
+            initialGridKey = Grid.OSGRID.key,
+            backend = backend,
+            mainThreadExecutor = { it.run() },
+            maxProfiles = 6,
+            lruStore = store,
+        )
+        manager.setCachedStorageSnapshotForTest(
+            WebViewStorageSnapshot(
+                sharedBytes = 10L * mib,
+                perGridBytes = mapOf(
+                    Grid.AGNI.key to 4L * mib,
+                    Grid.ADITI.key to 6L * mib,
+                    Grid.KITELY.key to 8L * mib,
+                    Grid.OSGRID.key to 5L * mib,
+                ),
+            ),
+        )
+
+        // Requesting 5 MiB evicts agni (4 MiB) + aditi (6 MiB) = 10 MiB >= 5 MiB, sparing kitely and active osgrid.
+        val result = manager.reclaimInactiveProfiles(bytesToFree = 5L * mib)
+
+        assertEquals(2, result.filesRemoved)
+        assertEquals(10L * mib, result.bytesFreed)
+        assertEquals(listOf("grid_agni", "grid_aditi"), backend.deletedProfiles)
+        assertEquals(listOf("grid_agni", "grid_aditi"), backend.clearedProfiles)
+        assertTrue("Newer inactive profile should be spared once budget is met", "grid_kitely" in backend.profiles)
+        assertTrue("Active grid must survive reclamation", "grid_osgrid" in backend.profiles)
+        val snapshot = manager.cachedStorageSnapshot()
+        assertEquals(10L * mib, snapshot.sharedBytes)
+        assertEquals(
+            mapOf(
+                Grid.KITELY.key to 8L * mib,
+                Grid.OSGRID.key to 5L * mib,
+            ),
+            snapshot.perGridBytes,
+        )
+        assertEquals(23L * mib, snapshot.totalBytes)
+    }
+
+    @Test
+    fun reclaimInactiveProfilesUsesFallbackEstimateWhenPerGridBytesMissingOrZero() {
+        val mib = 1024L * 1024L
+        val store = InMemoryProfileLruStore(
+            mapOf(
+                "grid_agni" to 1_000L,
+                "grid_aditi" to 2_000L,
+                "grid_kitely" to 3_000L,
+                "grid_osgrid" to 4_000L,
+            ),
+        )
+        val backend = FakeWebViewProfileBackend(multiProfileSupported = true)
+        backend.profiles.addAll(listOf("grid_agni", "grid_aditi", "grid_kitely", "grid_osgrid"))
+
+        val manager = GridWebViewStorageManager(
+            initialGridKey = Grid.OSGRID.key,
+            backend = backend,
+            mainThreadExecutor = { it.run() },
+            maxProfiles = 6,
+            lruStore = store,
+        )
+        // agni has 0L recorded bytes and aditi is absent -> both fall back to ESTIMATED_BYTES_PER_PROFILE (16 MiB).
+        manager.setCachedStorageSnapshotForTest(
+            WebViewStorageSnapshot(
+                sharedBytes = 48L * mib,
+                perGridBytes = mapOf(
+                    Grid.AGNI.key to 0L,
+                    Grid.KITELY.key to 4L * mib,
+                    Grid.OSGRID.key to 5L * mib,
+                ),
+            ),
+        )
+
+        val result = manager.reclaimInactiveProfiles(bytesToFree = 10L * mib)
+
+        assertEquals(1, result.filesRemoved)
+        assertEquals(16L * mib, result.bytesFreed)
+        assertEquals(listOf("grid_agni"), backend.deletedProfiles)
+        assertTrue("grid_aditi" in backend.profiles)
+        assertTrue("grid_kitely" in backend.profiles)
+        assertTrue("grid_osgrid" in backend.profiles)
+    }
+
+    @Test
+    fun reclaimInactiveProfilesHandlesZeroNegativeAndOverBudgetRequests() {
+        val mib = 1024L * 1024L
+        val store = InMemoryProfileLruStore(
+            mapOf(
+                "grid_agni" to 1_000L,
+                "grid_aditi" to 2_000L,
+                "grid_osgrid" to 3_000L,
+            ),
+        )
+        val backend = FakeWebViewProfileBackend(multiProfileSupported = true)
+        backend.profiles.addAll(listOf("grid_agni", "grid_aditi", "grid_osgrid"))
+
+        val manager = GridWebViewStorageManager(
+            initialGridKey = Grid.OSGRID.key,
+            backend = backend,
+            mainThreadExecutor = { it.run() },
+            maxProfiles = 6,
+            lruStore = store,
+        )
+        manager.setCachedStorageSnapshotForTest(
+            WebViewStorageSnapshot(
+                sharedBytes = 2L * mib,
+                perGridBytes = mapOf(
+                    Grid.AGNI.key to 3L * mib,
+                    Grid.ADITI.key to 5L * mib,
+                    Grid.OSGRID.key to 7L * mib,
+                ),
+            ),
+        )
+
+        val zeroResult = manager.reclaimInactiveProfiles(bytesToFree = 0L)
+        assertEquals(0, zeroResult.filesRemoved)
+        assertEquals(0L, zeroResult.bytesFreed)
+
+        val negativeResult = manager.reclaimInactiveProfiles(bytesToFree = -1024L)
+        assertEquals(0, negativeResult.filesRemoved)
+        assertEquals(0L, negativeResult.bytesFreed)
+        assertTrue(backend.deletedProfiles.isEmpty())
+
+        // Over-budget request evicts all eligible inactive profiles and reports their actual estimated total.
+        val overBudgetResult = manager.reclaimInactiveProfiles(bytesToFree = 100L * mib)
+        assertEquals(2, overBudgetResult.filesRemoved)
+        assertEquals(8L * mib, overBudgetResult.bytesFreed)
+        assertEquals(listOf("grid_agni", "grid_aditi"), backend.deletedProfiles)
+        assertTrue("grid_osgrid" in backend.profiles)
+        assertEquals(9L * mib, manager.cachedStorageBytes())
+    }
+
+    @Test
     fun clearGridStorageInFallbackModeSkipsInactiveGridAndClearsActiveGrid() {
         val backend = FakeWebViewProfileBackend(multiProfileSupported = false)
         val manager = GridWebViewStorageManager(

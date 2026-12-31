@@ -70,10 +70,16 @@ class DeclutterContractsParityTest {
     fun parcelAudioBarParityMatchesContract() {
         val cfg = loadContract().getValue("parcelAudioBar").jsonObject
         val defaultVisibleWhenIdle = cfg.getValue("defaultVisibleWhenIdle").jsonPrimitive.boolean
+        val showWhen = cfg.getValue("showWhen").jsonArray.map { it.jsonPrimitive.content }.toSet()
         val hideOnConstrainedIme = cfg.getValue("hideOnConstrainedIme").jsonPrimitive.boolean
         val imeMinHeightDp = cfg.getValue("imeVisibleMinHeightDp").jsonPrimitive.int
 
         assertEquals(imeMinHeightDp.dp, ParcelAudioBarLogic.IME_VISIBLE_MIN_HEIGHT)
+        assertEquals(
+            "parcelAudioBar.showWhen must include all canonical v1 triggers",
+            setOf("configuredUrl", "activeStream", "meteredPaused", "error"),
+            showWhen,
+        )
 
         val idleState = ParcelAudioState()
         assertEquals(
@@ -87,12 +93,34 @@ class DeclutterContractsParityTest {
         )
 
         val configuredState = ParcelAudioState(musicUrl = "https://radio.baycity.example/jazz.mp3")
-        assertFalse(
-            "Configured-but-stopped parcel audio stream stays in the unified Sound sheet",
+        assertEquals(
+            "configuredUrl trigger must match parcelAudioBar.showWhen for idle parcel music",
+            "configuredUrl" in showWhen,
             ParcelAudioBarLogic.shouldShowParcelAudioBar(
                 imeVisible = false,
                 availableHeightDp = 900.dp,
                 audioState = configuredState,
+            ),
+        )
+        assertEquals(
+            "configuredUrl trigger must match parcelAudioBar.showWhen for paused custom stream",
+            "configuredUrl" in showWhen,
+            ParcelAudioBarLogic.shouldShowParcelAudioBar(
+                imeVisible = false,
+                availableHeightDp = 900.dp,
+                audioState = ParcelAudioState(
+                    customMusicUrl = "https://radio.baycity.example/custom.mp3",
+                    music = StreamStatus.PAUSED,
+                ),
+            ),
+        )
+        assertEquals(
+            "activeStream trigger must match parcelAudioBar.showWhen",
+            "activeStream" in showWhen,
+            ParcelAudioBarLogic.shouldShowParcelAudioBar(
+                imeVisible = false,
+                availableHeightDp = 900.dp,
+                audioState = ParcelAudioState(music = StreamStatus.PLAYING),
             ),
         )
         assertEquals(
@@ -101,7 +129,7 @@ class DeclutterContractsParityTest {
             ParcelAudioBarLogic.shouldShowParcelAudioBar(
                 imeVisible = true,
                 availableHeightDp = (imeMinHeightDp - 1).dp,
-                audioState = configuredState.copy(music = StreamStatus.PLAYING),
+                audioState = configuredState,
             ),
         )
         assertTrue(
@@ -109,23 +137,34 @@ class DeclutterContractsParityTest {
             ParcelAudioBarLogic.shouldShowParcelAudioBar(
                 imeVisible = true,
                 availableHeightDp = imeMinHeightDp.dp,
-                audioState = configuredState.copy(music = StreamStatus.PLAYING),
+                audioState = configuredState,
             ),
         )
-        assertTrue(
-            "Metered-paused stream must show parcel audio bar",
+        assertEquals(
+            "meteredPaused trigger must match parcelAudioBar.showWhen",
+            "meteredPaused" in showWhen,
             ParcelAudioBarLogic.shouldShowParcelAudioBar(
                 imeVisible = false,
                 availableHeightDp = 900.dp,
                 audioState = ParcelAudioState(meteredPaused = true),
             ),
         )
-        assertTrue(
-            "Error stream must show parcel audio bar",
+        assertEquals(
+            "error trigger must match parcelAudioBar.showWhen for music errors",
+            "error" in showWhen,
             ParcelAudioBarLogic.shouldShowParcelAudioBar(
                 imeVisible = false,
                 availableHeightDp = 900.dp,
                 audioState = ParcelAudioState(music = StreamStatus.ERROR),
+            ),
+        )
+        assertEquals(
+            "error trigger must match parcelAudioBar.showWhen for media errors",
+            "error" in showWhen,
+            ParcelAudioBarLogic.shouldShowParcelAudioBar(
+                imeVisible = false,
+                availableHeightDp = 900.dp,
+                audioState = ParcelAudioState(mediaStatus = StreamStatus.ERROR),
             ),
         )
     }

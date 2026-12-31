@@ -77,6 +77,13 @@ internal object BulkUploadControllerStore {
         controllers[host]
     }
 
+    fun dispose(host: ViewerHost) {
+        val controller = synchronized(lock) {
+            controllers.remove(host)
+        } ?: return
+        controller.dispose()
+    }
+
     fun dispose(host: ViewerHost, controller: BulkUploadController) {
         synchronized(lock) {
             if (controllers[host] === controller) {
@@ -601,8 +608,15 @@ internal class BulkUploadController(
         if (!onlyFailed) {
             val existingQuoted = quoteState as? BatchUploadQuoteState.Quoted
             if (existingQuoted != null && targets.all { existingQuoted.itemQuotes[it.id] != null }) {
-                openConfirmation(existingQuoted)
-                return
+                val allQuotesCurrent = targets.all { item ->
+                    val quote = existingQuoted.itemQuotes.getValue(item.id)
+                    quote.uploadScopeId == null || host.session.isAssetUploadQuoteCurrent(quote)
+                }
+                if (allQuotesCurrent) {
+                    openConfirmation(existingQuoted)
+                    return
+                }
+                invalidateQuotes()
             }
         }
 
