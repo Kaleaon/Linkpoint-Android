@@ -644,11 +644,16 @@ fun hudSurfaceColors(
     val preferredFg = contentColorOverride ?: colorScheme.onSurface
     val fg = when {
         isFrosted && glassEnabled -> {
-            val isLight = if (containerColorOverride == null) {
-                extra?.isLight ?: (ColorContrast.relativeLuminance(baseBg) >= 0.35)
-            } else {
-                ColorContrast.highestContrastAnchor(baseBg) == ColorContrast.anchorInk(isLight = true)
-            }
+            val themeIsLight = extra?.isLight ?: ColorContrast.isLightSurface(baseBg)
+            val polarity = resolveLiquidGlassPolarity(
+                resolvedBaseColor = baseBg,
+                isLightOverride = null,
+                themeIsLight = themeIsLight,
+                themeSpecularHighlight = extra?.specularHighlight,
+                onSurface = colorScheme.onSurface,
+            )
+            val isLight = polarity.isLight
+            val frostedHighlight = polarity.highlight
             val frostedBaseTint = if (resolved.paletteOverlayEnabled) {
                 applyLiquidGlassOverlayTint(
                     tint = baseBg,
@@ -662,7 +667,7 @@ fun hudSurfaceColors(
             val frostedHudTint = ColorContrast.resolveLiquidGlassTint(
                 baseTint = frostedBaseTint,
                 alpha = 0.82f,
-                highlight = glossHighlight,
+                highlight = frostedHighlight,
                 isLight = isLight,
                 refractionStrength = 0.95f,
                 minTextContrast = textFloor,
@@ -673,10 +678,11 @@ fun hudSurfaceColors(
                     colorScheme = colorScheme,
                     extra = extra,
                     isLightOverride = isLight,
+                    minTextContrast = textFloor,
                 ) +
                 ColorContrast.liquidGlassCompositeEnvelope(
                     tint = frostedHudTint,
-                    highlight = glossHighlight,
+                    highlight = frostedHighlight,
                     isLight = isLight,
                     refractionStrength = 0.95f,
                 )
