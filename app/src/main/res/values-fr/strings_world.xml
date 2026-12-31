@@ -2642,6 +2642,10 @@
     <string name="world_build_studio_flag_physical">Physique</string>
     <string name="world_build_studio_flag_shadows">Ombres</string>
     <string name="world_build_studio_flag_temporary">Temporaire</string>
+    <string name="world_build_studio_flip_h">Inverser H</string>
+    <string name="world_build_studio_flip_h_cd">Inverser la texture horizontalement</string>
+    <string name="world_build_studio_flip_v">Inverser V</string>
+    <string name="world_build_studio_flip_v_cd">Inverser la texture verticalement</string>
     <string name="world_build_studio_fullbright">Pleine lumière</string>
     <string name="world_build_studio_glossiness">Lustre</string>
     <string name="world_build_studio_glow">Lueur</string>
@@ -5641,7 +5645,9 @@
     <string name="world_script_debug_command_placeholder">Commande sur canal %1$d…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">Copié dans le presse-papiers</string>
-    <string name="world_script_debug_copy_line_cd">Copier la ligne d\'erreur</string>
+    <string name="world_script_debug_copy_entry_cd">Copier %1$s de %2$s à %3$s</string>
+    <string name="world_script_debug_copy_entry_unnamed_cd">Copier %1$s à %2$s</string>
+    <string name="world_script_debug_copy_outbound_cd">Copier la commande sortante sur le canal %1$d à %2$s</string>
     <string name="world_script_debug_empty_body">Les erreurs d\'exécution LSL et avertissements DEBUG_CHANNEL apparaissent ici plutôt que dans le chat local.</string>
     <string name="world_script_debug_empty_filtered_body">Aucun message ne correspond au filtre sélectionné.</string>
     <string name="world_script_debug_empty_title">Aucune erreur de script</string>
@@ -5676,6 +5682,8 @@
     <string name="world_script_debug_tag_error">[Erreur]</string>
     <string name="world_script_debug_tag_object">[Objet]</string>
     <string name="world_script_debug_tag_owner_say">[Propriétaire]</string>
+    <string name="world_script_debug_tag_runtime_error">[Erreur d\'exécution]</string>
+    <string name="world_script_debug_title">Débogage de script</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="one">%1$d / %2$d octet</item>
         <item quantity="many">%1$d / %2$d octets</item>
