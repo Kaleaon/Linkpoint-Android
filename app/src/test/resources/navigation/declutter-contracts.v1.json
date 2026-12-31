@@ -2,7 +2,7 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/declutter-contracts-schema.v1.json",
   "schemaVersion": 1,
   "id": "linkpoint-declutter-contracts-v1",
-  "description": "Canonical cross-platform UI declutter defaults governing parcel audio bar gating, voice bar gating, opt-in split pane visibility, More hub category collapse defaults, Settings panel collapse and filter auto-expand rules, chat chrome overflow with idle assist strip collapse, and progressive-disclosure 3D World HUD clusters.",
+  "description": "Canonical cross-platform UI declutter defaults governing parcel audio bar gating, voice bar gating, opt-in split pane visibility, More hub category collapse defaults, Settings panel collapse and filter auto-expand rules, chat chrome overflow with idle assist strip collapse, progressive-disclosure 3D World HUD clusters, and Parcel/Estate admin accordion disclosure.",
   "parcelAudioBar": {
     "defaultVisibleWhenIdle": false,
     "showWhen": [
@@ -100,5 +100,39 @@
       "hudMenuOpen": false,
       "chatMiniFeedExpanded": false
     }
+  },
+  "parcelEstateAdmin": {
+    "defaultExpandedSections": [
+      "parcel_hero",
+      "parcel_media_stream",
+      "watchdog_urgent_leases"
+    ],
+    "defaultCollapsedSections": [
+      "parcel_prim_capacity",
+      "parcel_ownership_access",
+      "parcel_rights_flags",
+      "parcel_landing",
+      "parcel_avatar_privacy",
+      "parcel_shared_media",
+      "parcel_access_pass",
+      "parcel_allowed_banned",
+      "parcel_terraform_brush",
+      "estate_region_flags",
+      "estate_flags",
+      "estate_debug_switches",
+      "estate_object_return",
+      "estate_danger_actions",
+      "pathfinding_terrain_walkability",
+      "watchdog_upcoming_leases"
+    ],
+    "dangerSections": [
+      "estate_debug_switches",
+      "estate_object_return",
+      "estate_danger_actions"
+    ],
+    "dangerSectionsDefaultCollapsed": true,
+    "showCountBadges": true,
+    "showActiveOverrideBadges": true,
+    "keepApplyActionPairedWithSection": true
   }
 }

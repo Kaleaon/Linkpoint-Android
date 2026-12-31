@@ -403,4 +403,64 @@ class DeclutterContractsParityTest {
         assertEquals(transientDefaults.getValue("chatMiniFeedExpanded").jsonPrimitive.boolean, defaultOverlay.chatMiniFeedExpanded)
         assertFalse("Default WorldHudOverlayState must have no transient overlays open", defaultOverlay.anyTransientOverlayOpen)
     }
+
+    @Test
+    fun parcelEstateAdminParityMatchesContract() {
+        val cfg = loadContract().getValue("parcelEstateAdmin").jsonObject
+        val expectedExpanded = cfg.getValue("defaultExpandedSections").jsonArray.map { it.jsonPrimitive.content }.toSet()
+        val expectedCollapsed = cfg.getValue("defaultCollapsedSections").jsonArray.map { it.jsonPrimitive.content }.toSet()
+        val expectedDanger = cfg.getValue("dangerSections").jsonArray.map { it.jsonPrimitive.content }.toSet()
+        val dangerDefaultCollapsed = cfg.getValue("dangerSectionsDefaultCollapsed").jsonPrimitive.boolean
+
+        assertTrue("Contract expects dangerSectionsDefaultCollapsed == true", dangerDefaultCollapsed)
+        assertTrue("Contract expects showCountBadges == true", cfg.getValue("showCountBadges").jsonPrimitive.boolean)
+        assertTrue("Contract expects showActiveOverrideBadges == true", cfg.getValue("showActiveOverrideBadges").jsonPrimitive.boolean)
+        assertTrue(
+            "Contract expects keepApplyActionPairedWithSection == true",
+            cfg.getValue("keepApplyActionPairedWithSection").jsonPrimitive.boolean,
+        )
+
+        assertEquals(
+            "Parcel/Estate defaultExpandedSections must match contract",
+            expectedExpanded,
+            ParcelEstateSectionIds.DEFAULT_EXPANDED_SECTIONS,
+        )
+        assertEquals(
+            "Parcel/Estate defaultCollapsedSections must match contract",
+            expectedCollapsed,
+            ParcelEstateSectionIds.DEFAULT_COLLAPSED_SECTIONS,
+        )
+        assertEquals(
+            "Parcel/Estate dangerSections must match contract",
+            expectedDanger,
+            ParcelEstateSectionIds.DANGER_SECTIONS,
+        )
+
+        expectedExpanded.forEach { sectionId ->
+            assertTrue(
+                "Expected $sectionId to start expanded per contract",
+                isParcelEstateSectionDefaultExpanded(sectionId),
+            )
+            assertFalse(
+                "Expanded section $sectionId must not be a danger section",
+                isParcelEstateDangerSection(sectionId),
+            )
+        }
+        expectedCollapsed.forEach { sectionId ->
+            assertFalse(
+                "Expected $sectionId to start collapsed per contract",
+                isParcelEstateSectionDefaultExpanded(sectionId),
+            )
+        }
+        expectedDanger.forEach { sectionId ->
+            assertTrue(
+                "Expected $sectionId to be flagged as a danger section per contract",
+                isParcelEstateDangerSection(sectionId),
+            )
+            assertFalse(
+                "Danger section $sectionId must start collapsed per contract",
+                isParcelEstateSectionDefaultExpanded(sectionId),
+            )
+        }
+    }
 }
