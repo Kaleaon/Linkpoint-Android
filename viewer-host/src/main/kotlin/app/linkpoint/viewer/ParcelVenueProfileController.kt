@@ -855,7 +855,7 @@ class ParcelVenueProfileController(
             val power = host.displayPowerMonitor.telemetry.value.powerState
             return ParcelVenueRuntimeCaps(
                 cellularDataSaverActive = host.cellularDataSaverActive.value,
-                cellularDataSaverPreset = host.cellularDataSaverPreset.value,
+                cellularDataSaverPreset = host.effectiveCellularDataSaverPreset.value,
                 batterySaverActive = power.isEffectiveBatterySaver(host.batterySaverEnabled.value),
                 thermalProtectionActive = power.isThermalProtectionActive,
                 thermalPreThrottle = power.isThermalPreThrottle,

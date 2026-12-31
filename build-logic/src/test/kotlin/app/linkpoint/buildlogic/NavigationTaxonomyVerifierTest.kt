@@ -60,7 +60,21 @@ class NavigationTaxonomyVerifierTest {
     @Test
     fun liveNavigationTaxonomyPassesOfflineVerification() {
         assertTrue("Expected navigation-taxonomy.v1.json at ${liveTaxonomyFile.absolutePath}", liveTaxonomyFile.isFile)
-        NavigationTaxonomyVerifier.verify(liveTaxonomyFile)
+        val upstreamRepoDir =
+            (
+                System.getProperty("linkpoint.upstreamDesignRepoDir")
+                    ?: System.getenv("LINKPOINT_UPSTREAM_DESIGN_REPO_DIR")
+                )?.trim()?.takeIf { it.isNotEmpty() }?.let(::File)
+        val verifyUpstreamRemote =
+            (
+                System.getProperty("linkpoint.verifyUpstreamRemote")
+                    ?: System.getenv("LINKPOINT_VERIFY_UPSTREAM_REMOTE")
+                )?.trim()?.equals("true", ignoreCase = true) == true
+        NavigationTaxonomyVerifier.verify(
+            navigationTaxonomyFile = liveTaxonomyFile,
+            upstreamDesignRepoDir = upstreamRepoDir,
+            verifyUpstreamRemote = verifyUpstreamRemote,
+        )
     }
 
     @Test

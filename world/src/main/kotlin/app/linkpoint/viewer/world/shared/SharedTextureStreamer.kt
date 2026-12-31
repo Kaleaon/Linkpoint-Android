@@ -490,6 +490,7 @@ class SharedTextureStreamer internal constructor(
                     targetMaxDimension = req.targetMaxDimension,
                     highPriority = req.highPriority,
                     usage = usage,
+                    isDistant = req.priorityTier >= PriorityTextureLoadQueue.TIER_WORLD_DISTANT,
                     onReady = { decoded -> onDecodedReady(fetcher, req, decoded, isPrefetch = false, dispatchEpoch = dispatchEpoch) },
                     onFailed = { onStreamFailed(req.id, dispatchEpoch) },
                 )

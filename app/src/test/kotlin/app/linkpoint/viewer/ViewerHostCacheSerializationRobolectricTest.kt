@@ -497,6 +497,25 @@ class ViewerHostCacheSerializationRobolectricTest {
 
     @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
     @Test
+    fun clearCacheBucketAdvancesCacheTopologyEpoch() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        switchOnIoBlocking(host, Grid.AGNI)
+        awaitIdleBlocking(host)
+
+        val epochBefore = host.cacheTopologyEpoch.get()
+        host.clearCacheBucket(CacheBucket.SOUNDS)
+        awaitCacheOperationNotRunning(host)
+        awaitIdleBlocking(host)
+
+        assertTrue(
+            "clearCacheBucket must advance cacheTopologyEpoch (before=$epochBefore, after=${host.cacheTopologyEpoch.get()})",
+            host.cacheTopologyEpoch.get() > epochBefore,
+        )
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
     fun interleavedCacheConfigAndClearsWithGridSwitchesKeepControllersAligned() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host

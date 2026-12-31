@@ -817,6 +817,23 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
 
         is Incoming.AvatarProperties -> profileWaits.remove(m.avatarId)?.complete(m)
 
+        is Incoming.UserInfoReply -> {
+            if (m.agentId == Messages.NULL_UUID || m.agentId == selfId) {
+                val normalizedVisibility = m.directoryVisibility.ifBlank { UserInfoState.DIRECTORY_VISIBILITY_ALL }
+                _userInfo.value = UserInfoState(
+                    imViaEmail = m.imViaEmail,
+                    directoryVisibility = normalizedVisibility,
+                    email = m.email,
+                    loaded = true,
+                    updating = false,
+                    lastError = null,
+                    lastErrorReason = null,
+                    lastConfirmedAtMs = clock(),
+                )
+                val _ = userInfoReplyWait?.complete(m)
+            }
+        }
+
         is Incoming.AvatarGroupsReply -> {
             if (m.groups.isNotEmpty()) {
                 val groupNameUpdates = m.groups
@@ -1033,8 +1050,14 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
         is Incoming.ViewerEffect -> onViewerEffect(m)
 
         is Incoming.ParcelMediaUpdate -> {
+            val old = _parcelMedia.value
             val id = m.mediaId.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
-            _parcelMedia.value = if (m.url.isBlank() && id == null) null else ParcelMedia(m.url, id, m.autoScale, mediaType(m.type), m.description, m.width, m.height, m.loop)
+            val next = if (m.url.isBlank() && id == null) null else ParcelMedia(m.url, id, m.autoScale, mediaType(m.type), m.description, m.width, m.height, m.loop)
+            _parcelMedia.value = next
+            val oldMediaId = old?.mediaId
+            if (oldMediaId != null && (oldMediaId != next?.mediaId || old.url != next.url)) {
+                requestParcelVideoEvictionImpl(oldMediaId)
+            }
         }
 
         is Incoming.ParcelMediaCommand -> applyMediaCommand(m)

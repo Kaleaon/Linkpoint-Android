@@ -55,7 +55,6 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.ViewerExtendedIcons
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.hudRecessedOverlayBorderColor
@@ -417,7 +416,7 @@ fun BoxScope.WorldMovementPadOverlay(
                                 .testTag("world_joystick_horizontal_mode_toggle"),
                         ) {
                             Icon(
-                                imageVector = if (isStrafe) ViewerExtendedIcons.SwapHoriz else LinkpointIcons.Action.Restart,
+                                imageVector = if (isStrafe) LinkpointIcons.Action.SwapHorizontal else LinkpointIcons.Action.Restart,
                                 contentDescription = stringResource(
                                     when {
                                         isMouselookStrafeLocked -> ViewerResourceBridge.stringResByName("world_joystick_mode_strafe", "Strafe")
@@ -582,7 +581,7 @@ fun BoxScope.WorldMovementPadOverlay(
                                 ) {
                                     DirectionalPadButton(
                                         icon = if (isDpadStrafeMode) {
-                                            ViewerExtendedIcons.KeyboardDoubleArrowLeft
+                                            LinkpointIcons.Nav.DoubleChevronLeft
                                         } else {
                                             LinkpointIcons.Nav.ChevronLeft
                                         },
@@ -624,7 +623,7 @@ fun BoxScope.WorldMovementPadOverlay(
                                     )
                                     DirectionalPadButton(
                                         icon = if (isDpadStrafeMode) {
-                                            ViewerExtendedIcons.KeyboardDoubleArrowRight
+                                            LinkpointIcons.Nav.DoubleChevronRight
                                         } else {
                                             LinkpointIcons.Nav.ChevronRight
                                         },

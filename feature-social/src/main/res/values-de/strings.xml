@@ -226,6 +226,7 @@
     <string name="group_notice_schedule_action">Mitteilung planen</string>
     <string name="group_notice_schedule_must_be_future">Wähle ein Datum und eine Uhrzeit in der Zukunft.</string>
     <string name="group_notice_schedule_offline_hint">Sendet automatisch bei Verbindung; zeigt offline eine lokale Erinnerung.</string>
+    <string name="group_notice_schedule_zone_local">Lokal</string>
     <string name="group_notice_template_delete">Vorlage löschen</string>
     <string name="group_notice_template_saved">Vorlage für diese Gruppe gespeichert.</string>
     <string name="group_notice_templates_empty">Noch keine gespeicherten Vorlagen.</string>
@@ -343,6 +344,9 @@
     <string name="group_sort_alphabetical">Alphabetisch</string>
     <string name="group_sort_recent_activity">Letzte Aktivität</string>
     <string name="group_sort_unread_first">Ungelesene zuerst</string>
+    <string name="inline_slt_time_chip_cd">%1$s in deiner Ortszeit: %2$s. Tippen zum Kalenderexport.</string>
+    <string name="inline_slt_time_tomorrow">morgen</string>
+    <string name="inline_slt_time_yesterday">gestern</string>
     <string name="pocket_mode_hold_to_talk">Zum Sprechen halten</string>
     <string name="pocket_mode_mic_muted">Mikrofon stumm</string>
     <string name="pocket_mode_mute_mic">Mikrofon stumm</string>
@@ -574,7 +578,12 @@
     <string name="social_info_group_notices_off">Mitteilungen aus</string>
     <string name="social_info_group_notices_on">Mitteilungen an</string>
     <string name="social_info_group_receives_notices">Empfängt Gruppenmitteilungen</string>
+    <string name="social_info_group_role_chip">Rolle: %1$s</string>
     <string name="social_info_group_roles_count">Gruppenrollen (%1$d)</string>
+    <plurals name="social_info_group_unread_notice_count">
+        <item quantity="one">%1$d ungelesene Mitteilung</item>
+        <item quantity="other">%1$d ungelesene Mitteilungen</item>
+    </plurals>
     <string name="social_info_saved_to_inventory">Im Inventar gespeichert</string>
     <string name="social_info_set_tag">Titel setzen</string>
     <string name="social_logs_author_incoming">Eingehend</string>

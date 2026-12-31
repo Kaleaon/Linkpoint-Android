@@ -128,6 +128,12 @@ interface PrefsGridSessionCaches : PrefsGridScope {
     /** Optional per-session metered data warning threshold in MB (`0` disables budget warnings). */
     var cellularDataBudgetMb: Int
 
+    /** Optional hourly metered burn-rate target in MB/hr (`0` disables hourly target warnings). */
+    var cellularHourlyDataBudgetMb: Int
+
+    /** Opt-in thermal-linked preset step-down under sustained thermal pressure or GPU overload. */
+    var cellularThermalCoordinationEnabled: Boolean
+
     /** Hold a WiFi lock while connected (Lumiya's keep_wifi_on, default on). */
     var keepWifiOn: Boolean
 
@@ -420,6 +426,21 @@ internal class PrefsGridSessionCachesDelegate(
                 app.linkpoint.viewer.net.CellularDataSaverPolicy.clampBudgetMb(v),
             )
         }
+
+    override var cellularHourlyDataBudgetMb: Int
+        get() = app.linkpoint.viewer.net.CellularDataSaverPolicy.clampHourlyBudgetMb(
+            host.sp.getInt(Prefs.KEY_CELLULAR_HOURLY_DATA_BUDGET_MB, 0),
+        )
+        set(v) = host.editPrefs {
+            putInt(
+                Prefs.KEY_CELLULAR_HOURLY_DATA_BUDGET_MB,
+                app.linkpoint.viewer.net.CellularDataSaverPolicy.clampHourlyBudgetMb(v),
+            )
+        }
+
+    override var cellularThermalCoordinationEnabled: Boolean
+        get() = host.sp.getBoolean(Prefs.KEY_CELLULAR_THERMAL_COORDINATION_ENABLED, false)
+        set(v) = host.editPrefs { putBoolean(Prefs.KEY_CELLULAR_THERMAL_COORDINATION_ENABLED, v) }
 
     override var keepWifiOn: Boolean
         get() = host.sp.getBoolean(Prefs.KEY_KEEP_WIFI_ON, true)

@@ -49,9 +49,11 @@ import app.linkpoint.viewer.data.busyMessage
 import app.linkpoint.viewer.data.syncAndroidDndToBusy
 import app.linkpoint.viewer.data.vipFriendsSkipAutoReply
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.resetPresenceSettingsForActiveAccount
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AccountScopeBanner
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -81,6 +83,8 @@ fun PresenceSettingsDialog(
 ) {
     val presence by host.session.presenceConfig.collectAsStateWithLifecycle()
     val syncAndroidDndToBusyState by host.syncAndroidDndToBusy.collectAsStateWithLifecycle()
+    val activeGrid by host.activeGrid.collectAsStateWithLifecycle()
+    val (_, activeResidentName) = host.activeGridAndResident()
     var awayDraft by remember(presence.awayMessage) { mutableStateOf(presence.awayMessage) }
     var busyDraft by remember(presence.busyMessage) { mutableStateOf(presence.busyMessage) }
     var autoDeclineTp by remember(presence.busyAutoDeclineTp) { mutableStateOf(presence.busyAutoDeclineTp) }
@@ -223,6 +227,13 @@ fun PresenceSettingsDialog(
                 .compactChromeAdaptiveVerticalScroll(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
+            AccountScopeBanner(
+                residentName = activeResidentName,
+                gridLabel = activeGrid.label,
+                onResetForAccount = { host.resetPresenceSettingsForActiveAccount() },
+                modifier = Modifier.testTag("presence_account_scope_banner"),
+                resetButtonTestTag = "presence_account_scope_reset",
+            )
             ThemedSectionTitle(stringResource(FeatureSocialR.string.social_presence_away_busy_rules_section))
             Text(
                 text = stringResource(FeatureSocialR.string.social_presence_and_logs_away_and_busy_trigger_simulator),
