@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_dpad_capture_active">Controle capturado. Use as setas para ajustar e Voltar para sair.</string>
+    <string name="account_scope_grid_subtitle">%1$s · As alterações se aplicam apenas a esta conta</string>
+    <string name="account_scope_reset_action">Redefinir para esta conta</string>
+    <string name="account_scope_saved_for">Salvo para %1$s</string>
     <string name="alpha_body_map_action_next_zone">Próxima zona corporal</string>
     <string name="alpha_body_map_action_previous_zone">Zona corporal anterior</string>
     <string name="alpha_body_map_action_toggle_zone">Alternar %1$s</string>
@@ -1668,6 +1671,7 @@
     <string name="inventory_hygiene_badge_keep">Manter</string>
     <string name="inventory_hygiene_badge_no_copy_protected">Sem cópia · Protegido</string>
     <string name="inventory_hygiene_badge_worn_protected">Vestido · Protegido</string>
+    <string name="inventory_hygiene_batch_limit_notice">Mostrando os %1$d principais de %2$d — limpe este lote para exibir os resultados restantes.</string>
     <string name="inventory_hygiene_bloat_counts">%1$s · %2$s</string>
     <string name="inventory_hygiene_bloat_empty">Ainda não há pastas pessoais com itens para classificar.</string>
     <string name="inventory_hygiene_bloat_rank">#%1$d</string>
@@ -2054,6 +2058,16 @@
     <string name="parcel_audio_bar_play_cd">Reproduzir música da parcela</string>
     <string name="parcel_audio_bar_retry_cd">Tentar novamente a transmissão de música da parcela</string>
     <string name="parcel_audio_bar_unmuted_state">Com som</string>
+    <string name="parcel_video_bar_mute_cd">Silenciar ou reativar som do vídeo do terreno</string>
+    <string name="parcel_video_bar_pause_cd">Pausar vídeo do terreno no mundo</string>
+    <string name="parcel_video_bar_play_cd">Reproduzir vídeo do terreno no mundo</string>
+    <string name="parcel_video_bar_pop_out_cd">Abrir vídeo do terreno no reprodutor 2D</string>
+    <string name="parcel_video_bar_status_blocked">Mídia do terreno · Bloqueado</string>
+    <string name="parcel_video_bar_status_buffering">Mídia do terreno · Carregando</string>
+    <string name="parcel_video_bar_status_paused">Mídia do terreno · Pausado</string>
+    <string name="parcel_video_bar_status_playing">Mídia do terreno · Reproduzindo</string>
+    <string name="parcel_video_bar_status_stopped">Mídia do terreno · Pronto</string>
+    <string name="parcel_video_bar_title_fallback">Vídeo do terreno</string>
     <string name="quick_reply_channel_group_im">Grupo</string>
     <string name="quick_reply_channel_private_im">MI direto</string>
     <string name="quick_reply_dismiss">Descartar</string>

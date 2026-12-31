@@ -10,6 +10,7 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.world.SavedMediaStoreSnapshot
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotMetadata
+import app.linkpoint.viewer.world.SnapshotOutfitCredit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -544,5 +545,160 @@ class SnapshotJournalStoreTest {
         assertTrue(store.loadEntries(defaultDirect).isEmpty())
         assertTrue(store.loadEntries(defaultAccount).isEmpty())
         assertEquals(1, store.loadEntries(agniAccount).size)
+    }
+
+    @Test
+    fun outfitCreditsPersistAcrossReloadAndEscapeSpecialDelimiters() {
+        val store = SnapshotJournalStore(tempFolder.newFolder("journal_outfit_credits"))
+        val scope = "agni_fashion_hash"
+        val creatorId = UUID.fromString("11111111-2222-3333-4444-555555555555").toString()
+        val credits = listOf(
+            SnapshotOutfitCredit(
+                itemName = """Silk|Gown;Rose~Edition\v2""",
+                slot = "Jacket|Outer",
+                creatorName = """Atelier;Luna~Studio\SL""",
+                creatorId = creatorId,
+                isHud = false,
+                included = true,
+            ),
+            SnapshotOutfitCredit(
+                itemName = "Hidden Scarf",
+                slot = "Neck",
+                creatorName = "Unchecked Maker",
+                isHud = false,
+                included = false,
+            ),
+            SnapshotOutfitCredit(
+                itemName = "Secret AO HUD",
+                slot = "HUD · Center",
+                creatorName = "HUD Maker",
+                isHud = true,
+                included = false,
+            ),
+        )
+        val entry = store.recordSnapshotWithThumbnailBytes(
+            accountScope = scope,
+            saved = SavedMediaStoreSnapshot("fashion.jpg", Uri.parse("content://media/external/images/media/701")),
+            format = SnapshotFormat.JPEG,
+            is360Panorama = false,
+            metadata = SnapshotMetadata(
+                regionName = "Ahern",
+                x = 128,
+                y = 128,
+                z = 25,
+                gridX = 1000,
+                gridY = 1000,
+                includeLocation = true,
+                includeOutfitCredits = true,
+                outfitCredits = credits,
+                capturedAt = Instant.ofEpochMilli(1_700_005_000_000L),
+            ),
+            thumbnailWebpBytes = byteArrayOf(1, 2, 3),
+        )
+
+        assertTrue(entry.hasOutfitCredits)
+        assertEquals(1, entry.outfitCredits.size)
+
+        val reloaded = store.loadEntries(scope).single()
+        assertTrue(reloaded.hasOutfitCredits)
+        assertEquals(1, reloaded.outfitCredits.size)
+        val savedCredit = reloaded.outfitCredits.single()
+        assertEquals("""Silk|Gown;Rose~Edition\v2""", savedCredit.itemName)
+        assertEquals("Jacket|Outer", savedCredit.slot)
+        assertEquals("""Atelier;Luna~Studio\SL""", savedCredit.creatorName)
+        assertEquals(creatorId, savedCredit.creatorId)
+        assertTrue(savedCredit.included)
+    }
+
+    @Test
+    fun includeOutfitCreditsFalseRedactsOutfitCreditsInJournal() {
+        val store = SnapshotJournalStore(tempFolder.newFolder("journal_outfit_redacted"))
+        val scope = "agni_outfit_private"
+        val entry = store.recordSnapshotWithThumbnailBytes(
+            accountScope = scope,
+            saved = SavedMediaStoreSnapshot("private_outfit.jpg", Uri.parse("content://media/external/images/media/702")),
+            format = SnapshotFormat.JPEG,
+            is360Panorama = false,
+            metadata = SnapshotMetadata(
+                regionName = "Ahern",
+                x = 128,
+                y = 128,
+                z = 25,
+                includeLocation = true,
+                includeOutfitCredits = false,
+                outfitCredits = listOf(
+                    SnapshotOutfitCredit(
+                        itemName = "Private Jacket",
+                        slot = "Jacket",
+                        creatorName = "Luna Studio",
+                        included = true,
+                    ),
+                ),
+            ),
+            thumbnailWebpBytes = byteArrayOf(1, 2, 3),
+        )
+
+        assertFalse(entry.hasOutfitCredits)
+        assertTrue(entry.outfitCredits.isEmpty())
+        val reloaded = store.loadEntries(scope).single()
+        assertTrue(reloaded.outfitCredits.isEmpty())
+    }
+
+    @Test
+    fun decodeV1JournalAlongsideV2EntriesPreservesBackwardCompatibility() {
+        val store = SnapshotJournalStore(tempFolder.newFolder("journal_v1_migration"))
+        val scope = "agni_legacy_v1"
+        val legacyId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+        val legacyV1 = buildString {
+            appendLine("v1")
+            appendLine(
+                "$legacyId|content://media/external/images/media/10|legacy.jpg|JPEG|0|1700000000000|Ahern|Plaza|128|64|25|1000|1000|https://maps.secondlife.com/secondlife/Ahern/128/64/25",
+            )
+        }
+        val accDir = store.accountDirectory(scope)
+        val _ = accDir.mkdirs()
+        store.indexFile(scope).writeText(legacyV1)
+
+        val beforeNewSave = store.loadEntries(scope)
+        assertEquals(1, beforeNewSave.size)
+        assertEquals(legacyId, beforeNewSave.single().id)
+        assertEquals("Ahern", beforeNewSave.single().regionName)
+        assertTrue(beforeNewSave.single().outfitCredits.isEmpty())
+
+        val newEntry = store.recordSnapshotWithThumbnailBytes(
+            accountScope = scope,
+            saved = SavedMediaStoreSnapshot("modern.jpg", Uri.parse("content://media/external/images/media/11")),
+            format = SnapshotFormat.JPEG,
+            is360Panorama = false,
+            metadata = SnapshotMetadata(
+                regionName = "Morris",
+                x = 100,
+                y = 100,
+                z = 30,
+                gridX = 1001,
+                gridY = 1000,
+                includeLocation = true,
+                includeOutfitCredits = true,
+                outfitCredits = listOf(
+                    SnapshotOutfitCredit(
+                        itemName = "Starlight Hair",
+                        slot = "Skull",
+                        creatorName = "Nova Hair",
+                        included = true,
+                    ),
+                ),
+                capturedAt = Instant.ofEpochMilli(1_700_009_000_000L),
+            ),
+            thumbnailWebpBytes = byteArrayOf(4, 5, 6),
+        )
+
+        val reloaded = store.loadEntries(scope)
+        assertEquals(2, reloaded.size)
+        assertEquals(newEntry.id, reloaded[0].id)
+        assertEquals(1, reloaded[0].outfitCredits.size)
+        assertEquals("Starlight Hair", reloaded[0].outfitCredits.single().itemName)
+        assertEquals(legacyId, reloaded[1].id)
+        assertEquals("Ahern", reloaded[1].regionName)
+        assertTrue(reloaded[1].outfitCredits.isEmpty())
     }
 }

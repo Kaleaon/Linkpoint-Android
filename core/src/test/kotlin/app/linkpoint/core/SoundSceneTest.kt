@@ -13,11 +13,15 @@ import java.util.UUID
 class SoundSceneTest {
     private class Call(val op: String, val channel: Int, val soundId: UUID? = null, val loop: Boolean = false, val left: Float = 0f, val right: Float = 0f)
 
-    private class FakeBackend : SoundBackend {
+    private class FakeBackend(var supportsSetLoop: Boolean = true) : SoundBackend {
         val calls = ArrayList<Call>()
         val sourcePoses = ArrayList<Pair<Int, SpatialSourcePose>>()
         override fun play(channel: Int, soundId: UUID, loop: Boolean, left: Float, right: Float) {
             calls += Call("play", channel, soundId, loop, left, right)
+        }
+        override fun setLoop(channel: Int, loop: Boolean): Boolean {
+            calls += Call("setLoop", channel, loop = loop)
+            return supportsSetLoop
         }
         override fun setVolume(channel: Int, left: Float, right: Float) {
             calls += Call("vol", channel, left = left, right = right)
@@ -30,6 +34,7 @@ class SoundSceneTest {
         }
         fun plays() = calls.filter { it.op == "play" }
         fun stops() = calls.filter { it.op == "stop" }
+        fun setLoops() = calls.filter { it.op == "setLoop" }
         fun clear() {
             calls.clear()
             sourcePoses.clear()
@@ -1693,6 +1698,230 @@ class SoundSceneTest {
         sounds.onChannelFinished(replacedPlay.channel)
         sounds.tick(here, world)
         assertTrue("non-queued replacement must clear prior queued clips", backend.plays().isEmpty())
+    }
+
+    @Test fun queuedClipsUnloopActiveAttachedLoopPendingLoopAndSimObjectLoop() {
+        assets.ready += listOf(a, b, c)
+        // 1) Active attached SoundFlags.LOOP unloops when a queued clip arrives.
+        put(ObjectSpec(7, position = Vec3(103f, 100f, 30f)))
+        val id1 = fullId(7)
+        sounds.onEvent(SoundEvent.Attached(a, id1, 1f, SoundFlags.LOOP))
+        sounds.tick(here, world)
+        val activeLoop = backend.plays().single()
+        assertTrue(activeLoop.loop)
+        backend.clear()
+
+        sounds.onEvent(SoundEvent.Attached(b, id1, 0.8f, SoundFlags.QUEUE))
+        sounds.tick(here, world)
+        val unloop = backend.setLoops().single()
+        assertEquals(activeLoop.channel, unloop.channel)
+        assertFalse(unloop.loop)
+        assertTrue("active loop must finish its cycle instead of hard-stopping", backend.stops().isEmpty())
+        assertFalse(sounds.activeSources.single { it.objectId == id1 }.looping)
+        assertFalse(sounds.soundHistory.first { it.objectId == id1 }.looping)
+
+        backend.clear()
+        sounds.onChannelFinished(activeLoop.channel)
+        sounds.tick(here, world)
+        val nextPlay = backend.plays().single()
+        assertEquals(b, nextPlay.soundId)
+        assertFalse(nextPlay.loop)
+
+        // 2) Pending attached SoundFlags.LOOP starts as one-shot when a queued clip already waits.
+        put(ObjectSpec(8, position = Vec3(104f, 100f, 30f)))
+        val id2 = fullId(8)
+        backend.clear()
+        sounds.onEvent(SoundEvent.Attached(a, id2, 1f, SoundFlags.LOOP))
+        sounds.onEvent(SoundEvent.Attached(b, id2, 1f, SoundFlags.QUEUE))
+        sounds.tick(here, world)
+        val pendingStart = backend.plays().single()
+        assertEquals(a, pendingStart.soundId)
+        assertFalse("pending loop with queued follower must start non-looping", pendingStart.loop)
+        backend.clear()
+        sounds.onChannelFinished(pendingStart.channel)
+        sounds.tick(here, world)
+        assertEquals(b, backend.plays().single().soundId)
+
+        // 3) Looping SimObject.sound unloops when a queued clip arrives and advances on finish.
+        emitter(9, 105f, 100f, loop(a))
+        val id3 = fullId(9)
+        backend.clear()
+        sounds.tick(here, world)
+        val objLoop = backend.plays().single()
+        assertTrue(objLoop.loop)
+        backend.clear()
+
+        sounds.onEvent(SoundEvent.Attached(c, id3, 1f, SoundFlags.QUEUE))
+        sounds.tick(here, world)
+        val objUnloop = backend.setLoops().single()
+        assertEquals(objLoop.channel, objUnloop.channel)
+        assertFalse(objUnloop.loop)
+        backend.clear()
+        sounds.onChannelFinished(objLoop.channel)
+        sounds.tick(here, world)
+        assertEquals(c, backend.plays().single().soundId)
+    }
+
+    @Test fun chainedQueuedLoopsPlayOnceWhileMoreClipsWaitAndLoopOnlyOnFinalClip() {
+        assets.ready += listOf(a, b, c)
+        put(ObjectSpec(10, position = Vec3(103f, 100f, 30f)))
+        val id = fullId(10)
+
+        sounds.onEvent(SoundEvent.Attached(a, id, 1f, SoundFlags.LOOP))
+        sounds.tick(here, world)
+        val first = backend.plays().single()
+        assertTrue(first.loop)
+
+        sounds.onEvent(SoundEvent.Attached(b, id, 1f, SoundFlags.QUEUE or SoundFlags.LOOP))
+        sounds.onEvent(SoundEvent.Attached(c, id, 1f, SoundFlags.QUEUE or SoundFlags.LOOP))
+        backend.clear()
+        sounds.tick(here, world)
+        assertEquals(first.channel, backend.setLoops().single().channel)
+
+        backend.clear()
+        sounds.onChannelFinished(first.channel)
+        sounds.tick(here, world)
+        val second = backend.plays().single()
+        assertEquals(b, second.soundId)
+        assertFalse("queued loop with another clip behind it must play once", second.loop)
+
+        backend.clear()
+        sounds.onChannelFinished(second.channel)
+        sounds.tick(here, world)
+        val third = backend.plays().single()
+        assertEquals(c, third.soundId)
+        assertTrue("final queued loop must loop normally once queue is empty", third.loop)
+    }
+
+    @Test fun queuedClipBehindActiveLoopFallsBackToStopWhenBackendDoesNotSupportSetLoop() {
+        backend.supportsSetLoop = false
+        assets.ready += listOf(a, b)
+        put(ObjectSpec(11, position = Vec3(103f, 100f, 30f)))
+        val id = fullId(11)
+
+        sounds.onEvent(SoundEvent.Attached(a, id, 1f, SoundFlags.LOOP))
+        sounds.tick(here, world)
+        val first = backend.plays().single()
+        assertTrue(first.loop)
+
+        backend.clear()
+        sounds.onEvent(SoundEvent.Attached(b, id, 1f, SoundFlags.QUEUE))
+        sounds.tick(here, world)
+        assertEquals(first.channel, backend.setLoops().single().channel)
+        assertEquals(first.channel, backend.stops().single().channel)
+        assertEquals(0, sounds.activeChannels)
+
+        backend.clear()
+        sounds.tick(here, world)
+        val second = backend.plays().single()
+        assertEquals(b, second.soundId)
+        assertFalse(second.loop)
+    }
+
+    @Test fun rapidSameUuidAttachedOneShotRetriggersRestartChannelWithoutLateReplay() {
+        assets.ready += a
+        put(ObjectSpec(1, position = Vec3(102f, 100f, 30f)))
+        val id = fullId(1)
+
+        // Start initial one-shot attached sound.
+        sounds.onEvent(SoundEvent.Attached(a, id, 1f, 0))
+        sounds.tick(here, world)
+        val firstPlay = backend.plays().single()
+        assertEquals(a, firstPlay.soundId)
+        assertEquals(false, firstPlay.loop)
+
+        // Subsequent tick without a new event reuses the active one-shot channel.
+        backend.clear()
+        sounds.tick(here, world)
+        assertTrue(backend.plays().isEmpty())
+        assertTrue(backend.stops().isEmpty())
+
+        // Rapid same-UUID non-looping AttachedSound stops the active channel and starts a fresh one.
+        backend.clear()
+        sounds.onEvent(SoundEvent.Attached(a, id, 0.8f, 0))
+        sounds.tick(here, world)
+        val stopCall = backend.stops().single()
+        assertEquals(firstPlay.channel, stopCall.channel)
+        val secondPlay = backend.plays().single()
+        assertEquals(a, secondPlay.soundId)
+        assertEquals(false, secondPlay.loop)
+        assertNotEquals(firstPlay.channel, secondPlay.channel)
+
+        // Stale completion callback for the stopped first channel must be ignored.
+        backend.clear()
+        sounds.onChannelFinished(firstPlay.channel)
+        sounds.tick(here, world)
+        assertTrue("stale completion callback must not restart playback", backend.plays().isEmpty())
+        assertEquals(1, sounds.activeChannels)
+
+        // Once the restarted one-shot finishes, it must NOT replay late on subsequent ticks.
+        backend.clear()
+        sounds.onChannelFinished(secondPlay.channel)
+        sounds.tick(here, world)
+        assertTrue("finished restarted one-shot must not replay late", backend.plays().isEmpty())
+        assertEquals(0, sounds.activeChannels)
+    }
+
+    @Test fun attachedSameUuidLoopFlagTransitionsRestartChannelWhileRepeatedLoopsReuseSmoothly() {
+        assets.ready += a
+        put(ObjectSpec(1, position = Vec3(102f, 100f, 30f)))
+        val id = fullId(1)
+
+        // Start looping attached sound.
+        sounds.onEvent(SoundEvent.Attached(a, id, 1f, SoundFlags.LOOP))
+        sounds.tick(here, world)
+        val initialLoop = backend.plays().single()
+        assertEquals(a, initialLoop.soundId)
+        assertEquals(true, initialLoop.loop)
+
+        // Repeated SoundFlags.LOOP event with the same UUID reuses the active channel smoothly without stopping.
+        backend.clear()
+        sounds.onEvent(SoundEvent.Attached(a, id, 0.5f, SoundFlags.LOOP))
+        sounds.tick(here, world)
+        assertTrue("repeated LOOP with same UUID must reuse active channel", backend.plays().isEmpty())
+        assertTrue("repeated LOOP with same UUID must not stop active channel", backend.stops().isEmpty())
+        val volUpdate = backend.calls.single { it.op == "vol" && it.channel == initialLoop.channel }
+        assertTrue(volUpdate.left < initialLoop.left)
+
+        // Switching LOOP -> one-shot with the same UUID stops the loop and plays a non-looping channel.
+        backend.clear()
+        sounds.onEvent(SoundEvent.Attached(a, id, 1f, 0))
+        sounds.tick(here, world)
+        assertEquals(initialLoop.channel, backend.stops().single().channel)
+        val oneShotPlay = backend.plays().single()
+        assertEquals(a, oneShotPlay.soundId)
+        assertEquals(false, oneShotPlay.loop)
+        assertNotEquals(initialLoop.channel, oneShotPlay.channel)
+
+        // Finishing the switched one-shot must not replay late.
+        backend.clear()
+        sounds.onChannelFinished(oneShotPlay.channel)
+        sounds.tick(here, world)
+        assertTrue("switched one-shot must not replay after finishing", backend.plays().isEmpty())
+        assertEquals(0, sounds.activeChannels)
+
+        // Start a fresh one-shot, then switch one-shot -> LOOP with the same UUID while still playing.
+        backend.clear()
+        sounds.onEvent(SoundEvent.Attached(a, id, 1f, 0))
+        sounds.tick(here, world)
+        val secondOneShot = backend.plays().single()
+        assertEquals(false, secondOneShot.loop)
+
+        backend.clear()
+        sounds.onEvent(SoundEvent.Attached(a, id, 1f, SoundFlags.LOOP))
+        sounds.tick(here, world)
+        assertEquals(secondOneShot.channel, backend.stops().single().channel)
+        val restartedLoop = backend.plays().single()
+        assertEquals(a, restartedLoop.soundId)
+        assertEquals(true, restartedLoop.loop)
+        assertNotEquals(secondOneShot.channel, restartedLoop.channel)
+
+        // Subsequent ticks keep the looping channel active without restarting.
+        backend.clear()
+        sounds.tick(here, world)
+        assertTrue(backend.plays().isEmpty())
+        assertTrue(backend.stops().isEmpty())
+        assertEquals(1, sounds.activeChannels)
     }
 
     // ---- per-source session gain & session mute overrides --------------------------------------

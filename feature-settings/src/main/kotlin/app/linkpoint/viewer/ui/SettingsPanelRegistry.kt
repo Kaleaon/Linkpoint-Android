@@ -254,6 +254,14 @@ val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
+        key = SETTINGS_ACCOUNT_PRIVACY_PANEL_KEY,
+        titleRes = FeatureSettingsR.string.settings_account_privacy_title,
+        keywordsRes = FeatureSettingsR.string.settings_search_keywords_account_privacy,
+        keywords = listOf("privacy", "online", "status", "friends", "groups", "offline", "im", "email", "forwarding", "visibility"),
+        category = SettingsPanelCategory.ACCOUNT_SAFETY,
+        defaultExpanded = false,
+    ),
+    SettingsPanelDescriptor(
         key = SETTINGS_SECURITY_PANEL_KEY,
         titleRes = FeatureSettingsR.string.settings_security_panel_title,
         keywordsRes = FeatureSettingsR.string.settings_search_keywords_security,

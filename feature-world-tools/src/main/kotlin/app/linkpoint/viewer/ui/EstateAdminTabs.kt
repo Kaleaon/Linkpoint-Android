@@ -154,6 +154,9 @@ fun EstateAdminTabs(
     canManageEstate: Boolean,
     disconnectedMsg: String,
     onStatus: (String) -> Unit,
+    updateEstateInfo: suspend (String, Long) -> Boolean = { estateName, flags ->
+        host.session.updateEstateInfo(estateName, flags)
+    },
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -759,11 +762,42 @@ fun EstateAdminTabs(
                                 )
                                 val name = estateSettings.estateName.ifBlank { region?.name.orEmpty() }
                                 scope.launch {
-                                    if (!isConnected) {
-                                        onStatus(disconnectedMsg)
-                                    } else {
-                                        val _ = host.session.updateEstateInfo(name, nextFlags)
-                                        onStatus(context.getString(ViewerResourceBridge.stringResByName("world_estate_status_applied_estate_settings", "Applied estate settings.")))
+                                    var updated = false
+                                    val dispatched = runConnectedSessionAction(
+                                        session = host.session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = onStatus,
+                                        onFailure = { failure ->
+                                            onStatus(
+                                                failure.toUserFacingError(
+                                                    context = context,
+                                                    logTag = "EstateSettingsApply",
+                                                ),
+                                            )
+                                        },
+                                    ) {
+                                        updated = updateEstateInfo(name, nextFlags)
+                                    }
+                                    if (dispatched) {
+                                        if (updated) {
+                                            onStatus(
+                                                context.getString(
+                                                    ViewerResourceBridge.stringResByName(
+                                                        "world_estate_status_applied_estate_settings",
+                                                        "Applied estate settings.",
+                                                    ),
+                                                ),
+                                            )
+                                        } else {
+                                            onStatus(
+                                                context.getString(
+                                                    ViewerResourceBridge.stringResByName(
+                                                        "core_error_generic",
+                                                        "Something went wrong. Please try again.",
+                                                    ),
+                                                ),
+                                            )
+                                        }
                                     }
                                 }
                             },
