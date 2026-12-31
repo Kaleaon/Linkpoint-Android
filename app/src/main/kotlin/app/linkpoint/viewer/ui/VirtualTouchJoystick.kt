@@ -905,11 +905,13 @@ internal const val JOYSTICK_BASE_FILL_IDLE_ALPHA: Float = 0.80f
 
 /**
  * Resolves the focus/D-pad capture ring shape for [VirtualTouchJoystick]: [ResolvedLook.buttonShape]
- * under [RadialHudStyle.CYBERPUNK_OCTAGON] and Brutalist chrome ([NavChrome.BRUTALIST] or
- * [ChromeProfile.BRUTALIST]), and [CircleShape] for all other layout packs.
+ * under [RadialHudStyle.CYBERPUNK_OCTAGON], Terminal ([NavChrome.BOTTOM_TERMINAL]), and Brutalist
+ * chrome ([NavChrome.BRUTALIST] or [ChromeProfile.BRUTALIST]), and [CircleShape] for all other
+ * layout packs.
  */
 internal fun resolveJoystickCaptureShape(look: ResolvedLook): Shape = if (
     look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON ||
+    look.navChrome == NavChrome.BOTTOM_TERMINAL ||
     look.navChrome == NavChrome.BRUTALIST ||
     look.chromeProfile == ChromeProfile.BRUTALIST
 ) {

@@ -107,6 +107,7 @@ internal fun resolveMinimapRadarChromeTokens(
     extra: LinkpointColors,
     reducedMotion: Boolean = false,
     highContrast: Boolean = false,
+    brutalist: Boolean = false,
 ): MinimapRadarChromeTokens {
     val radarProfile = LookResolver.radarChromeProfileFor(navChrome)
     val radarSurfaceColor = colorScheme.surfaceContainerLow
@@ -193,6 +194,7 @@ internal fun resolveMinimapRadarChromeTokens(
             tone = ContainerTone.PRIMARY,
             alpha = 0.10f,
             highContrast = highContrast,
+            brutalist = brutalist,
         ),
         stargateTickColors = stargateTickColors,
         stargateReticleColors = stargateReticleColors,

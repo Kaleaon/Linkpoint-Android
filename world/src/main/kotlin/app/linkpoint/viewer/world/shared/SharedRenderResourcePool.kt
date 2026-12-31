@@ -325,6 +325,11 @@ class SharedRenderResourcePool(
         workerPermitLimiter = splitPackWorkerPermitLimiter,
     )
 
+    /** Shared bounded LRU background cache for CPU-packed linear RG8/RGBA8 clearcoat+iridescence textures. */
+    val clearcoatIridescencePackCache: ClearcoatIridescencePackCache = ClearcoatIridescencePackCache(
+        workerPermitLimiter = splitPackWorkerPermitLimiter,
+    )
+
     internal fun currentTextureEpoch(): Long = textureEpoch.get()
 
     internal fun advanceTextureEpoch(): Long = synchronized(textureLock) {
@@ -457,6 +462,10 @@ class SharedRenderResourcePool(
             newMaxBytes = profile.splitTransmissionThicknessPackCacheBytes,
         )
         ormRepackPackCache.resize(
+            newMaxEntries = profile.ormRepackPackCacheEntries,
+            newMaxBytes = profile.ormRepackPackCacheBytes,
+        )
+        clearcoatIridescencePackCache.resize(
             newMaxEntries = profile.ormRepackPackCacheEntries,
             newMaxBytes = profile.ormRepackPackCacheBytes,
         )
@@ -944,6 +953,7 @@ class SharedRenderResourcePool(
         splitSheenPackCache.trimMemory(aggressive)
         splitTransmissionThicknessPackCache.trimMemory(aggressive)
         ormRepackPackCache.trimMemory(aggressive)
+        clearcoatIridescencePackCache.trimMemory(aggressive)
         if (aggressive) {
             synchronized(textureLock) {
                 val _ = textureEpoch.incrementAndGet()
@@ -978,6 +988,7 @@ class SharedRenderResourcePool(
         splitSheenPackCache.clear()
         splitTransmissionThicknessPackCache.clear()
         ormRepackPackCache.clear()
+        clearcoatIridescencePackCache.clear()
         textureStreamer.clear()
         textureStagingPool.clear()
         geometryScratchPool.clear()
@@ -994,6 +1005,7 @@ class SharedRenderResourcePool(
         splitSheenPackCache.close()
         splitTransmissionThicknessPackCache.close()
         ormRepackPackCache.close()
+        clearcoatIridescencePackCache.close()
         textureStreamer.shutdown()
         clear()
     }
