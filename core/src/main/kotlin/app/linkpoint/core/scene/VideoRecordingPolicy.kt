@@ -138,6 +138,41 @@ data class ReplayBufferDecision(
 }
 
 /**
+ * Resolved low-duty-cycle time-lapse / sky hyperlapse recording policy decision.
+ *
+ * Unlike continuous real-time recording, this policy caps **encoded output duration** and
+ * **temp file size** rather than capping wall-clock session time at 1 to 3 minutes, enabling
+ * multi-minute or multi-hour interval captures within thermal and storage guardrails.
+ *
+ * Pure-JVM model in `:core` with zero Android framework imports.
+ */
+data class TimelapseRecordingDecision(
+    val allowed: Boolean,
+    val blockReason: VideoPolicyBlockReason? = null,
+    val maxResolution: VideoRecordingResolutionCap = VideoRecordingResolutionCap.HD_720P,
+    val maxBitrateBps: Int = 0,
+    val maxEncodedOutputDurationMs: Long = 0L,
+    val maxTempFileBytes: Long = 0L,
+    val minFreeStorageBytes: Long = VideoRecordingPolicy.MIN_START_FREE_STORAGE_BYTES,
+    val lowStorageStopFloorBytes: Long = VideoRecordingPolicy.MIN_ACTIVE_FREE_STORAGE_BYTES,
+) {
+    /** Clamp a requested resolution to [maxResolution]. */
+    fun resolveResolution(requested: VideoRecordingResolutionCap): VideoRecordingResolutionCap = when {
+        maxResolution == VideoRecordingResolutionCap.HD_720P &&
+            requested == VideoRecordingResolutionCap.FHD_1080P -> VideoRecordingResolutionCap.HD_720P
+
+        else -> requested
+    }
+
+    /** Resolve the effective encoder bitrate (bps) for [requestedResolution], clamped to [maxBitrateBps]. */
+    fun resolveBitrateBps(requestedResolution: VideoRecordingResolutionCap): Int {
+        if (!allowed || maxBitrateBps <= 0) return 0
+        val effectiveRes = resolveResolution(requestedResolution)
+        return minOf(effectiveRes.defaultBitrateBps, maxBitrateBps).coerceAtLeast(0)
+    }
+}
+
+/**
  * Shared pure-JVM load, thermal, storage, and duration policy for viewport video recording.
  */
 object VideoRecordingPolicy {
@@ -176,6 +211,39 @@ object VideoRecordingPolicy {
 
     /** In-memory GOP ring buffer ceiling (bytes) under `BALANCED` budget or `ELEVATED` thermal pressure (16 MiB). */
     const val BALANCED_REPLAY_BUFFER_BYTES: Long = 16L * 1024L * 1024L
+
+    /** Minimum configurable interval between sampled time-lapse frames (500 ms). */
+    const val MIN_TIMELAPSE_INTERVAL_MS: Long = 500L
+
+    /** Maximum configurable interval between sampled time-lapse frames (60 seconds). */
+    const val MAX_TIMELAPSE_INTERVAL_MS: Long = 60_000L
+
+    /** Default interval between sampled time-lapse frames (2 seconds). */
+    const val DEFAULT_TIMELAPSE_INTERVAL_MS: Long = 2_000L
+
+    /** Default output playback framerate for time-lapse and sky hyperlapse clips (30 fps). */
+    const val DEFAULT_TIMELAPSE_OUTPUT_FPS: Int = 30
+
+    /** Default target output duration in seconds for automated sky hyperlapses. */
+    const val DEFAULT_SKY_HYPERLAPSE_DURATION_SECONDS: Int = 10
+
+    /**
+     * Maximum encoded output clip duration (ms) for low-duty-cycle time-lapse under `FULL` budget
+     * and normal thermal headroom (3 minutes of encoded output = 5,400 frames at 30 fps).
+     */
+    const val FULL_TIMELAPSE_MAX_OUTPUT_DURATION_MS: Long = 180_000L
+
+    /**
+     * Reduced maximum encoded output clip duration (ms) for low-duty-cycle time-lapse under
+     * `BALANCED` budget or `ELEVATED` thermal pressure (1 minute of encoded output).
+     */
+    const val CAPPED_TIMELAPSE_MAX_OUTPUT_DURATION_MS: Long = 60_000L
+
+    /** Maximum temp MP4 file size (bytes) for time-lapse under `FULL` budget (256 MiB). */
+    const val FULL_TIMELAPSE_MAX_TEMP_FILE_BYTES: Long = 256L * 1024L * 1024L
+
+    /** Reduced maximum temp MP4 file size (bytes) for time-lapse under `BALANCED`/`ELEVATED` (128 MiB). */
+    const val CAPPED_TIMELAPSE_MAX_TEMP_FILE_BYTES: Long = 128L * 1024L * 1024L
 
     /**
      * Evaluate whether viewport video recording is permitted and compute resolution, bitrate,
@@ -290,6 +358,70 @@ object VideoRecordingPolicy {
                 maxResolution = VideoRecordingResolutionCap.FHD_1080P,
                 maxBitrateBps = FULL_MAX_BITRATE_BPS,
                 maxBufferBytes = FULL_REPLAY_BUFFER_BYTES,
+                minFreeStorageBytes = MIN_START_FREE_STORAGE_BYTES,
+                lowStorageStopFloorBytes = MIN_ACTIVE_FREE_STORAGE_BYTES,
+            )
+        }
+    }
+
+    /**
+     * Evaluate whether low-duty-cycle interval time-lapse or sky hyperlapse recording is permitted
+     * and compute resolution, bitrate, encoded output duration, temp file size, and storage caps.
+     *
+     * Caps **encoded output duration** and **temp file size** rather than wall-clock session time
+     * so long-running interval captures (e.g. 15–120 minutes) are not stopped at the 1 to 3 minute
+     * continuous-video ceiling.
+     */
+    fun evaluateTimelapse(
+        deviceTier: DeviceTier,
+        graphicsPresetLevel: Int,
+        powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
+        thermalLevel: VideoThermalLevel = VideoThermalLevel.NONE,
+        budgetTier: VideoBudgetTier = VideoBudgetTier.FULL,
+        availableStorageBytes: Long? = null,
+    ): TimelapseRecordingDecision {
+        val blockReason = evaluateBlockReason(
+            deviceTier = deviceTier,
+            graphicsPresetLevel = graphicsPresetLevel,
+            powerPolicy = powerPolicy,
+            thermalLevel = thermalLevel,
+            budgetTier = budgetTier,
+            availableStorageBytes = availableStorageBytes,
+        )
+
+        if (blockReason != null) {
+            return TimelapseRecordingDecision(
+                allowed = false,
+                blockReason = blockReason,
+                maxResolution = VideoRecordingResolutionCap.HD_720P,
+                maxBitrateBps = 0,
+                maxEncodedOutputDurationMs = 0L,
+                maxTempFileBytes = 0L,
+                minFreeStorageBytes = MIN_START_FREE_STORAGE_BYTES,
+                lowStorageStopFloorBytes = MIN_ACTIVE_FREE_STORAGE_BYTES,
+            )
+        }
+
+        val capped = budgetTier == VideoBudgetTier.BALANCED || thermalLevel == VideoThermalLevel.ELEVATED
+        return if (capped) {
+            TimelapseRecordingDecision(
+                allowed = true,
+                blockReason = null,
+                maxResolution = VideoRecordingResolutionCap.HD_720P,
+                maxBitrateBps = CAPPED_MAX_BITRATE_BPS,
+                maxEncodedOutputDurationMs = CAPPED_TIMELAPSE_MAX_OUTPUT_DURATION_MS,
+                maxTempFileBytes = CAPPED_TIMELAPSE_MAX_TEMP_FILE_BYTES,
+                minFreeStorageBytes = MIN_START_FREE_STORAGE_BYTES,
+                lowStorageStopFloorBytes = MIN_ACTIVE_FREE_STORAGE_BYTES,
+            )
+        } else {
+            TimelapseRecordingDecision(
+                allowed = true,
+                blockReason = null,
+                maxResolution = VideoRecordingResolutionCap.FHD_1080P,
+                maxBitrateBps = FULL_MAX_BITRATE_BPS,
+                maxEncodedOutputDurationMs = FULL_TIMELAPSE_MAX_OUTPUT_DURATION_MS,
+                maxTempFileBytes = FULL_TIMELAPSE_MAX_TEMP_FILE_BYTES,
                 minFreeStorageBytes = MIN_START_FREE_STORAGE_BYTES,
                 lowStorageStopFloorBytes = MIN_ACTIVE_FREE_STORAGE_BYTES,
             )
@@ -413,6 +545,71 @@ object VideoRecordingPolicy {
             else -> decision.maxDurationMs
         }
         if (effectiveMaxDurationMs > 0L && elapsedMs >= effectiveMaxDurationMs) {
+            return VideoPolicyStopTrigger.DURATION_LIMIT
+        }
+        return null
+    }
+
+    /**
+     * Evaluate whether an in-progress time-lapse or sky hyperlapse session must stop due to severe
+     * thermal state, disallowed power/thermal/budget policy, live resolution or bitrate caps
+     * dropping below active settings, low cache storage, or **encoded output duration** / temp file
+     * limits. Wall-clock session duration is intentionally not capped here.
+     */
+    fun evaluateActiveTimelapseStopReason(
+        decision: TimelapseRecordingDecision,
+        activeMaxEncodedOutputDurationMs: Long,
+        encodedOutputDurationMs: Long,
+        availableStorageBytes: Long? = null,
+        isSevereThermal: Boolean = false,
+        lowStorageStopFloorBytes: Long = decision.lowStorageStopFloorBytes,
+        activeResolution: VideoRecordingResolutionCap? = null,
+        activeBitrateBps: Int = 0,
+        writtenTempFileBytes: Long = 0L,
+        activeMaxTempFileBytes: Long = decision.maxTempFileBytes,
+    ): VideoPolicyStopTrigger? {
+        if (isSevereThermal) return VideoPolicyStopTrigger.SEVERE_THERMAL
+        if (!decision.allowed) {
+            return if (decision.blockReason == VideoPolicyBlockReason.INSUFFICIENT_STORAGE) {
+                VideoPolicyStopTrigger.LOW_STORAGE
+            } else {
+                VideoPolicyStopTrigger.POWER_OR_THERMAL_POLICY
+            }
+        }
+        val exceedsResolution = activeResolution != null &&
+            (
+                activeResolution.width > decision.maxResolution.width ||
+                    activeResolution.height > decision.maxResolution.height
+                )
+        val exceedsBitrate = activeBitrateBps > 0 &&
+            decision.maxBitrateBps > 0 &&
+            activeBitrateBps > decision.maxBitrateBps
+        if (exceedsResolution || exceedsBitrate) {
+            return VideoPolicyStopTrigger.POWER_OR_THERMAL_POLICY
+        }
+        if (availableStorageBytes != null && availableStorageBytes < lowStorageStopFloorBytes) {
+            return VideoPolicyStopTrigger.LOW_STORAGE
+        }
+        val effectiveMaxTempBytes = when {
+            activeMaxTempFileBytes > 0L && decision.maxTempFileBytes > 0L ->
+                minOf(activeMaxTempFileBytes, decision.maxTempFileBytes)
+
+            activeMaxTempFileBytes > 0L -> activeMaxTempFileBytes
+
+            else -> decision.maxTempFileBytes
+        }
+        if (effectiveMaxTempBytes > 0L && writtenTempFileBytes >= effectiveMaxTempBytes) {
+            return VideoPolicyStopTrigger.LOW_STORAGE
+        }
+        val effectiveMaxOutputDurationMs = when {
+            activeMaxEncodedOutputDurationMs > 0L && decision.maxEncodedOutputDurationMs > 0L ->
+                minOf(activeMaxEncodedOutputDurationMs, decision.maxEncodedOutputDurationMs)
+
+            activeMaxEncodedOutputDurationMs > 0L -> activeMaxEncodedOutputDurationMs
+
+            else -> decision.maxEncodedOutputDurationMs
+        }
+        if (effectiveMaxOutputDurationMs > 0L && encodedOutputDurationMs >= effectiveMaxOutputDurationMs) {
             return VideoPolicyStopTrigger.DURATION_LIMIT
         }
         return null

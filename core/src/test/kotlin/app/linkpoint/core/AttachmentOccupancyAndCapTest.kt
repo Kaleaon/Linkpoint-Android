@@ -64,15 +64,40 @@ class AttachmentOccupancyAndCapTest {
                 )
 
                 val selfLocalId = 100L
+                val tempBodyFullId = UUID.randomUUID()
+                val tempNoInvFullId = UUID.randomUUID()
+                val tempHudFullId = UUID.randomUUID()
                 session.scene.putForTest(SimObject(localId = selfLocalId, fullId = agentId, pcode = PCode.AVATAR))
-                // Temporary attachment should not count toward the 38-item cap.
+                // Temporary attachment with attachItemId counts toward occupancy and the 38-item cap.
                 session.scene.putForTest(
                     SimObject(
                         localId = 250L,
-                        fullId = UUID.randomUUID(),
+                        fullId = tempBodyFullId,
                         parentId = selfLocalId,
                         attachmentPoint = 1,
                         attachItemId = tempId,
+                        updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+                    ),
+                )
+                // llAttachToAvatarTemp body prop with null attachItemId also counts toward occupancy.
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 251L,
+                        fullId = tempNoInvFullId,
+                        parentId = selfLocalId,
+                        attachmentPoint = 5,
+                        attachItemId = null,
+                        updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+                    ),
+                )
+                // Temporary HUD with null attachItemId counts toward occupancy and HUD anchors.
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 252L,
+                        fullId = tempHudFullId,
+                        parentId = selfLocalId,
+                        attachmentPoint = AttachmentPoint.HUD_BOTTOM_RIGHT,
+                        attachItemId = null,
                         updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
                     ),
                 )
@@ -85,11 +110,33 @@ class AttachmentOccupancyAndCapTest {
                 assertEquals(55, snapshot.slots.size)
                 assertEquals(47, snapshot.bodySlots.size)
                 assertEquals(8, snapshot.hudSlots.size)
-                assertEquals(3, snapshot.totalWorn)
-                assertEquals(1, snapshot.usedHudAnchorCount)
-                assertEquals(35, snapshot.remainingCapacity)
+                assertEquals(6, snapshot.totalWorn)
+                assertEquals(2, snapshot.usedHudAnchorCount)
+                assertEquals(32, snapshot.remainingCapacity)
                 assertFalse(snapshot.isWarning)
                 assertFalse(snapshot.isAtCap)
+
+                val chest = snapshot.slotsByPointId[1]!!
+                assertEquals(1, chest.count)
+                val tempBodyEntry = chest.items.single()
+                assertTrue(tempBodyEntry.isTemporary)
+                assertEquals(250L, tempBodyEntry.localId)
+                assertEquals(tempId, tempBodyEntry.itemId)
+
+                val leftHand = snapshot.slotsByPointId[5]!!
+                assertEquals(1, leftHand.count)
+                val tempNoInvEntry = leftHand.items.single()
+                assertTrue(tempNoInvEntry.isTemporary)
+                assertEquals(251L, tempNoInvEntry.localId)
+                assertEquals(tempNoInvFullId, tempNoInvEntry.itemId)
+
+                val hudBottomRight = snapshot.slotsByPointId[AttachmentPoint.HUD_BOTTOM_RIGHT]!!
+                assertTrue(hudBottomRight.isHud)
+                assertEquals(1, hudBottomRight.count)
+                val tempHudEntry = hudBottomRight.items.single()
+                assertTrue(tempHudEntry.isTemporary)
+                assertEquals(252L, tempHudEntry.localId)
+                assertEquals(tempHudFullId, tempHudEntry.itemId)
 
                 val rightHand = snapshot.slotsByPointId[6]!!
                 assertEquals("Right Hand", rightHand.pointName)
@@ -97,11 +144,16 @@ class AttachmentOccupancyAndCapTest {
                 assertEquals(2, rightHand.count)
                 assertTrue(rightHand.isStacked)
                 assertEquals(setOf("Mesh Watch", "Bento Ring"), rightHand.items.map { it.name }.toSet())
+                assertTrue(rightHand.items.none { it.isTemporary })
 
                 val hudTopLeft = snapshot.slotsByPointId[AttachmentPoint.HUD_TOP_LEFT]!!
                 assertTrue(hudTopLeft.isHud)
                 assertEquals(1, hudTopLeft.count)
                 assertEquals("AO HUD", hudTopLeft.items.single().name)
+                assertFalse(hudTopLeft.items.single().isTemporary)
+                assertFalse(tempId in session.wornAttachmentIds.value)
+                assertFalse(tempNoInvFullId in session.wornAttachmentIds.value)
+                assertFalse(tempHudFullId in session.wornAttachmentIds.value)
             } finally {
                 session.logout()
                 scope.cancel()
@@ -228,6 +280,95 @@ class AttachmentOccupancyAndCapTest {
                 val replaceResult = session.attachInventoryItemResult(extraItem, attachmentPt = 2, add = false)
                 assertTrue("Replacing an occupied point at 38/38 should succeed, got $replaceResult", replaceResult.isSuccess)
                 assertEquals(38, session.attachmentOccupancySnapshot().totalWorn)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `temporary attachment at 37 permanent plus 1 temp blocks 39th Add and surfaces in Replace preview without COF removal`(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val permanentItems = (1..37).map { idx ->
+            InventoryItem(UUID.randomUUID(), rootId, "Permanent #$idx", 6, 6, "", UUID.randomUUID())
+        }
+        val extraItem = InventoryItem(UUID.randomUUID(), rootId, "39th Attachment", 6, 6, "", UUID.randomUUID())
+        val tempFullId = UUID.randomUUID()
+
+        val agentId = UUID.randomUUID()
+        TestSim(agentId).use { sim ->
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(noopHttp(), scope)
+            try {
+                session.connect(buildLogin(sim, rootId, cofId))
+                setInventory(
+                    session,
+                    items = mapOf(rootId to (permanentItems + extraItem), cofId to emptyList()),
+                    loaded = setOf(rootId, cofId),
+                )
+
+                val selfLocalId = 100L
+                session.scene.putForTest(SimObject(localId = selfLocalId, fullId = agentId, pcode = PCode.AVATAR))
+                // 1 temporary attachment (llAttachToAvatarTemp with null attachItemId) on point 38.
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 380L,
+                        fullId = tempFullId,
+                        parentId = selfLocalId,
+                        attachmentPoint = 38,
+                        attachItemId = null,
+                        updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+                    ),
+                )
+
+                for ((index, item) in permanentItems.withIndex()) {
+                    val res = session.attachInventoryItemResult(item, attachmentPt = index + 1, add = true)
+                    assertTrue("Permanent item ${index + 1} should attach cleanly, got $res", res.isSuccess)
+                }
+
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "37 permanent RezSingleAttachmentFromInv packets") {
+                    sim.rezSingleAttachmentCount.get() >= 37
+                }
+
+                val snapshot = session.attachmentOccupancySnapshot()
+                assertEquals(38, snapshot.totalWorn)
+                assertTrue(snapshot.isAtCap)
+                assertEquals(0, snapshot.remainingCapacity)
+
+                // Adding a 39th attachment is blocked before packet transmission.
+                val addPreview = session.previewAttachConflict(extraItem, attachmentPt = 39, add = true)
+                assertTrue(addPreview.exceedsAttachmentCap)
+                assertTrue(addPreview.requiresResolution)
+                assertFalse(addPreview.canStackWithinCap)
+
+                val sentBefore = sim.rezSingleAttachmentCount.get()
+                val capResult = session.attachInventoryItemResult(extraItem, attachmentPt = 39, add = true)
+                assertTrue("Expected AttachmentLimitReached, got $capResult", capResult is OutfitActionResult.AttachmentLimitReached)
+                val limitResult = capResult as OutfitActionResult.AttachmentLimitReached
+                assertEquals(38, limitResult.currentCount)
+                assertEquals(38, limitResult.maxCount)
+                assertEquals("Must not send RezSingleAttachmentFromInv at 38/38 with temp item", sentBefore, sim.rezSingleAttachmentCount.get())
+
+                // Replacing point 38 surfaces the temporary attachment in displacedItems with isTemporary = true
+                // and does not enqueue COF removals for it.
+                val replacePreview = session.previewAttachConflict(extraItem, attachmentPt = 38, add = false)
+                assertFalse(replacePreview.exceedsAttachmentCap)
+                assertTrue(replacePreview.hasReplacementConflict)
+                assertEquals(1, replacePreview.displacedItems.size)
+                val displacedTemp = replacePreview.displacedItems.single()
+                assertTrue(displacedTemp.isTemporary)
+                assertEquals(380L, displacedTemp.localId)
+                assertEquals(tempFullId, displacedTemp.itemId)
+
+                assertTrue(
+                    "Temporary attachment must not appear in persistent COF replacement IDs",
+                    session.findDisplacedAttachmentItemIds(38, excludeIds = setOf(extraItem.id)).isEmpty(),
+                )
+                val replaceResult = session.attachInventoryItemResult(extraItem, attachmentPt = 38, add = false)
+                assertTrue("Replacing temporary attachment at 38/38 should succeed, got $replaceResult", replaceResult.isSuccess)
+                assertFalse(tempFullId in session.wornAttachmentIds.value)
             } finally {
                 session.logout()
                 scope.cancel()

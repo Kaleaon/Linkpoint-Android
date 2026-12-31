@@ -952,6 +952,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">Barra inferior e trilho</string>
     <string name="settings_nav_layout_status_bottom_bar_only">Somente barra inferior</string>
     <string name="settings_nav_layout_status_compact_bar">Barra compacta e trilho</string>
+    <string name="settings_nav_layout_status_compact_bar_only">Somente barra compacta</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">Pivô superior, barra inferior e trilho</string>
     <string name="settings_nav_layout_status_dual_bars_only">Pivô superior e barra inferior</string>
     <string name="settings_nav_layout_status_more_hub">Central Mais</string>
@@ -961,6 +962,7 @@
     <string name="settings_nav_layout_status_protected">Obrigatório · sempre acessível</string>
     <string name="settings_nav_layout_status_rail_only">Trilho largo e menu extra</string>
     <string name="settings_nav_layout_status_saved_compact_bar">Salvo · compacto e trilho</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">Salvo · somente barra compacta</string>
     <string name="settings_nav_layout_status_saved_more_hub">Salvo · central Mais</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Salvo · trilho largo</string>
     <string name="settings_nav_layout_status_swap_source">Selecionado para trocar · escolha outro destino</string>
@@ -1120,7 +1122,7 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Digite um UUID de residente válido (ex.: 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Pesquise e selecione um residente primeiro.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Esconder entrada avançada UUID</string>
-    <string name="settings_parcel_admin_hide_owner_cd">Limpar destaque 3D de %1$s</string>
+    <string name="settings_parcel_admin_hide_owner_cd">Mostrar objetos de %1$s em 3D: limpar destaque</string>
     <string name="settings_parcel_admin_highlight_group_label">Grupo</string>
     <string name="settings_parcel_admin_highlight_others_label">Outros</string>
     <string name="settings_parcel_admin_highlight_owner_label">Proprietário</string>
@@ -1206,7 +1208,7 @@
     <string name="settings_parcel_admin_show_group">Mostrar grupo</string>
     <string name="settings_parcel_admin_show_others">Mostrar outros</string>
     <string name="settings_parcel_admin_show_owner">Mostrar</string>
-    <string name="settings_parcel_admin_show_owner_cd">Destacar objetos de %1$s em 3D</string>
+    <string name="settings_parcel_admin_show_owner_cd">Mostrar objetos de %1$s em 3D</string>
     <string name="settings_parcel_admin_sound_local_summary">Mantém os sons de gestos e objetos dentro dos limites da parcela</string>
     <string name="settings_parcel_admin_sound_local_title">Restringir som a esta parcela</string>
     <string name="settings_parcel_admin_subtitle">Região: %1$s · %2$d m² · Prims %3$s/%4$s</string>

@@ -122,6 +122,9 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      Compact320dpLayoutInvariants must declare
      @GraphicsMode(GraphicsMode.Mode.NATIVE) and must not override
      @GraphicsMode to LEGACY.
+ 29. Untyped system chat string literals under core/src/main/kotlin/:
+     rejects system("..."), onSystemMessage("..."), and logSystem("...") calls
+     so all :core system chat emissions use typed SystemChatReason values.
 """
 
 from __future__ import annotations
@@ -2748,6 +2751,14 @@ def check_repo(
         )
     )
     violations.extend(find_duplicate_app_and_library_kotlin_path_violations(repo_root))
+    core_main_dir = repo_root / "core" / "src" / "main" / "kotlin"
+    if core_main_dir.is_dir():
+        for kt_file in sorted(core_main_dir.rglob("*.kt")):
+            if not kt_file.is_file():
+                continue
+            rel_repo = kt_file.relative_to(repo_root).as_posix()
+            source = kt_file.read_text(encoding="utf-8")
+            violations.extend(find_untyped_core_system_chat_literal_violations(source, rel_repo))
     violations.extend(find_nearby_count_leaf_isolation_violations(main_sources))
 
     return violations, len(ui_files), len(main_files)
@@ -2780,7 +2791,7 @@ def main(argv: list[str] | None = None) -> int:
         if p.is_file()
     )
     print(
-        f"[check_kotlin_source_invariants] OK: all 28 static Kotlin source invariant groups passed "
+        f"[check_kotlin_source_invariants] OK: all 29 static Kotlin source invariant groups passed "
         f"({ui_count} UI file(s), {main_count} production file(s), {test_count} test file(s) scanned)."
     )
     return 0
@@ -2953,6 +2964,27 @@ def find_robolectric_layout_invariant_native_graphics_violations(
             "and '@GraphicsMode(GraphicsMode.Mode.NATIVE)' so real native font metrics are measured)"
         )
 
+    return violations
+
+
+_UNTYPED_CORE_SYSTEM_CHAT_LITERAL_RE = re.compile(
+    r"(?<!fun )(?<![A-Za-z0-9_])(?:system|onSystemMessage|logSystem)\s*\(\s*\""
+)
+
+
+def find_untyped_core_system_chat_literal_violations(
+    source: str,
+    rel_repo: str,
+) -> list[str]:
+    """Reject untyped string-literal system chat emissions in core/src/main/kotlin/."""
+    stripped = strip_kotlin_comments_preserving_strings(source)
+    violations: list[str] = []
+    for match in _UNTYPED_CORE_SYSTEM_CHAT_LITERAL_RE.finditer(stripped):
+        line_no = stripped.count("\n", 0, match.start()) + 1
+        violations.append(
+            f"{rel_repo}:{line_no}: untyped system chat string literal is forbidden in :core; "
+            "emit a typed SystemChatReason (or SystemChatReason.RawServerNotice for simulator text)"
+        )
     return violations
 
 

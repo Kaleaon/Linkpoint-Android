@@ -877,7 +877,6 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,
             content = { host ->
-                val ctx = LocalContext.current
                 val scope = rememberCoroutineScope()
                 val snack = remember { SnackbarHostState() }
                 val clipboard = LocalClipboard.current
@@ -894,7 +893,6 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 }
                 MapScreenDialogs(
                     host = host,
-                    context = ctx,
                     uiState = uiState,
                     isConnected = true,
                     disconnectedMsg = "Disconnected",
@@ -905,10 +903,6 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     onJumpGridXInputChange = {},
                     jumpGridYInput = "1000",
                     onJumpGridYInputChange = {},
-                    landmarkUpdatedMsg = "Updated",
-                    landmarkUpdateFailedMsg = "Failed",
-                    landmarkDeletedMsg = "Deleted",
-                    landmarkDeleteFailedMsg = "Failed",
                 )
             },
         ),
