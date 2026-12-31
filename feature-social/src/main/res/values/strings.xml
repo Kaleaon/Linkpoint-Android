@@ -576,7 +576,12 @@
     <string name="social_info_group_notices_off">Notices off</string>
     <string name="social_info_group_notices_on">Notices On</string>
     <string name="social_info_group_receives_notices">Receives group notices</string>
+    <string name="social_info_group_role_chip">Role: %1$s</string>
     <string name="social_info_group_roles_count">Group Roles (%1$d)</string>
+    <plurals name="social_info_group_unread_notice_count">
+        <item quantity="one">%1$d unread notice</item>
+        <item quantity="other">%1$d unread notices</item>
+    </plurals>
     <string name="social_info_saved_to_inventory">Saved to Inventory</string>
     <string name="social_info_set_tag">Set Tag</string>
     <string name="social_logs_author_incoming">Incoming</string>

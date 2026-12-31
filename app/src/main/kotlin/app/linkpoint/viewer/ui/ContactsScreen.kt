@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.RecentPerson
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.MuteEntry
 import app.linkpoint.core.model.MuteType
@@ -184,17 +185,29 @@ internal fun ContactsScreen(
     }
     val groups by host.session.groups.collectAsStateWithLifecycle()
     val groupProfiles by host.session.groupProfiles.collectAsStateWithLifecycle()
+    val groupTitles by host.session.groupTitles.collectAsStateWithLifecycle()
     val activeGroupId by host.session.activeGroupId.collectAsStateWithLifecycle()
     val activeGroupSessions by host.session.activeGroupSessions.collectAsStateWithLifecycle()
     val groupNotices by host.session.groupNotices.collectAsStateWithLifecycle()
     val groupChat by host.session.groupChat.collectAsStateWithLifecycle()
     val chatUnread by host.session.chatUnreadState.collectAsStateWithLifecycle()
     val unreadGroupNotices by host.session.unreadGroupNoticeCounts.collectAsStateWithLifecycle()
+    val connectionState by host.session.state.collectAsStateWithLifecycle()
+    val isConnected = connectionState == ConnectionState.CONNECTED
     val muteList by host.session.muteList.collectAsStateWithLifecycle()
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
     val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_CONTACTS] ?: "friends"
+    HydrateMissingGroupProfilesEffect(
+        groups = groups,
+        profiles = groupProfiles,
+        isConnected = isConnected,
+        enabled = activeSubView == "groups",
+        sessionKey = host.session,
+    ) { groupId ->
+        host.session.requestGroupProfile(groupId)
+    }
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var editing by remember { mutableStateOf<Contact?>(null) }
@@ -435,6 +448,9 @@ internal fun ContactsScreen(
                                                     isChatActive = isChatActive,
                                                     groupNoticeCount = groupNoticeCount,
                                                     memberCount = groupProfiles[g.id]?.memberCount,
+                                                    charter = groupProfiles[g.id]?.charter,
+                                                    roleTitle = resolveGroupRoleTitle(g.id, groupTitles, groupProfiles),
+                                                    unreadNoticeCount = unreadGroupNotices[g.id] ?: 0,
                                                     canSetGroup = canSetGroup,
                                                     onSelectGroup = {
                                                         host.peopleHubTab.value = PeopleHubTab.GROUPS
