@@ -936,6 +936,7 @@ internal fun ViewerSession.clearReconciledPosture() {
             !cur.isFlyingSlow &&
             !cur.isCrouching &&
             !cur.isCrouchWalking &&
+            !cur.isTyping &&
             !cur.isSwimming
         ) {
             cur
@@ -949,6 +950,7 @@ internal fun ViewerSession.clearReconciledPosture() {
                 isFlyingSlow = false,
                 isCrouching = false,
                 isCrouchWalking = false,
+                isTyping = false,
                 isSwimming = false,
             )
         }
@@ -1356,7 +1358,7 @@ internal fun ViewerSession.reconcileOwnAvatarAnimations(animations: List<UUID>) 
         _locomotion.update { cur ->
             val effectiveSwimming = nextSwimming && !cur.isSeated && !cur.isGroundSitting &&
                 !_isSeated.value && !_isGroundSitting.value
-            val nextTyping = cur.isTyping || typingActive
+            val nextTyping = typingActive
             if (cur.isSwimming == effectiveSwimming && cur.isTyping == nextTyping) {
                 cur
             } else {
