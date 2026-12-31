@@ -36,6 +36,8 @@ import app.linkpoint.viewer.ui.components.resolveDesktopBarForegroundColors
 import app.linkpoint.viewer.ui.components.resolveDesktopInlineChatInputBorder
 import app.linkpoint.viewer.ui.components.resolveDesktopMenuBarTriggerBorder
 import app.linkpoint.viewer.ui.components.resolveDesktopSurfaceForegroundColor
+import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarBackdropColor
+import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderColors
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarFocusIndicatorShape
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
@@ -2349,6 +2351,99 @@ class DesktopChromeModelTest {
             win95Cs.surfaceContainer,
             resolveDesktopBarContainerColor(colorScheme = win95Cs),
         )
+    }
+
+    @Test
+    fun pressEditorialDesktopBarsResolvePaperGroundsBackdropAndHighContrastRules() {
+        val press = LayoutPacks.PRESS
+        assertEquals(NavChrome.BOTTOM_EDITORIAL, press.navChrome)
+        val palettes = listOf(
+            Palettes.byKey("material_design_light"),
+            Palettes.byKey("material_design_dark"),
+        )
+        for (palette in palettes) {
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, press, highContrast = highContrast)
+                val lp = buildLinkpointExtraColors(palette, press, cs, highContrast = highContrast)
+                val look = LookResolver.resolve(press, cs, lp, highContrast = highContrast)
+                val isSharpBevel = LookResolver.isSharpBevel(press)
+                assertFalse("Press must not be classified as sharp bevel", isSharpBevel)
+
+                val menuBarContainer = resolveDesktopBarContainerColor(
+                    colorScheme = cs,
+                    isPressEditorial = true,
+                    isMenuBar = true,
+                )
+                val taskbarContainer = resolveDesktopBarContainerColor(
+                    colorScheme = cs,
+                    isPressEditorial = true,
+                    isMenuBar = false,
+                )
+                assertEquals("Press DesktopMenuBar must use cs.background", cs.background, menuBarContainer)
+                assertEquals("Press DesktopTaskbar must use cs.surface", cs.surface, taskbarContainer)
+
+                val taskbarBackdrop = resolveDesktopTaskbarBackdropColor(
+                    colorScheme = cs,
+                    surfaceTreatment = look.surfaceTreatment,
+                    isSharpBevel = isSharpBevel,
+                    glassEnabled = false,
+                    isPressEditorial = true,
+                )
+                assertEquals("Press taskbar backdrop must use cs.surface", cs.surface, taskbarBackdrop)
+
+                val ruleWidth = resolveHighContrastShellRuleWidth(
+                    layoutBorderWidth = press.borderWidth,
+                    controlBorderWidth = look.controlBorderWidth,
+                )
+                if (highContrast) {
+                    assertTrue(
+                        "High Contrast Press desktop bar rule width ($ruleWidth) must be >= 2.dp",
+                        ruleWidth >= 2.dp,
+                    )
+                } else {
+                    assertEquals(1.dp, ruleWidth)
+                }
+
+                val chromeFloor = ColorContrast.chromeFloor(highContrast)
+                val taskbarCases = listOf(
+                    Triple(cs.primaryContainer, true, false),
+                    Triple(cs.surfaceContainerHigh, false, false),
+                    Triple(cs.surfaceContainerLow, false, true),
+                )
+                for ((container, isActive, isMinimized) in taskbarCases) {
+                    val chrome = resolveDesktopTaskbarControlBorderColors(
+                        colorScheme = cs,
+                        containerColor = container,
+                        taskbarBackdrop = taskbarBackdrop,
+                        isActive = isActive,
+                        isMinimized = isMinimized,
+                        highContrast = highContrast,
+                    )
+                    assertTrue(
+                        "Press taskbar control border contrast vs cs.surface must meet $chromeFloor:1 (${palette.key}, hc=$highContrast)",
+                        ColorContrast.contrastRatio(chrome.borderColor, taskbarBackdrop) >= chromeFloor - 0.01,
+                    )
+                    assertTrue(
+                        "Press taskbar control border contrast vs pill fill must meet $chromeFloor:1 (${palette.key}, hc=$highContrast)",
+                        ColorContrast.contrastRatio(chrome.borderColor, chrome.containerColor) >= chromeFloor - 0.01,
+                    )
+                }
+
+                val menuFg = resolveDesktopBarForegroundColors(
+                    surfaceTreatment = look.surfaceTreatment,
+                    barContainerColor = menuBarContainer,
+                    colorScheme = cs,
+                    specularHighlight = lp.specularHighlight,
+                    isLight = lp.isLight,
+                    glassEnabled = false,
+                    minTextContrast = look.textFloor,
+                )
+                assertTrue(
+                    "Press menu bar primaryText contrast on cs.background must meet ${look.textFloor}:1",
+                    ColorContrast.contrastRatio(menuFg.primaryText, menuBarContainer) >= look.textFloor - 0.01,
+                )
+            }
+        }
     }
 
     @Test
