@@ -39,6 +39,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.BuyObjectResult
@@ -951,153 +952,47 @@ fun AreaSearchPanel(
                 }
 
                 item(key = "area_search_filters") {
-                    FocusableHorizontalStrip(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = controlExtraSpacing)
-                            .testTag("area_search_filter_row"),
-                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ThemedChip(
-                            selected = isAllPrimarySelected,
-                            onClick = {
-                                onlyScripted = false
-                                filterDraft = filterDraft.copy(
-                                    onlyMine = false,
-                                    onlyPhysical = false,
-                                    onlyPhantom = false,
-                                    onlyTemporary = false,
-                                )
-                            },
-                            label = { Text(stringResource(R.string.world_area_search_filter_all)) },
-                            modifier = Modifier
-                                .stripFocusableItem()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_all"),
-                        )
-                        ThemedChip(
-                            selected = onlyScripted,
-                            onClick = { onlyScripted = !onlyScripted },
-                            label = { Text(stringResource(R.string.world_area_search_scripted)) },
-                            modifier = Modifier
-                                .stripFocusableItem()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_scripted"),
-                        )
-                        ThemedChip(
-                            selected = filterDraft.onlyMine,
-                            onClick = { filterDraft = filterDraft.copy(onlyMine = !filterDraft.onlyMine) },
-                            label = { Text(stringResource(R.string.world_area_search_filter_mine)) },
-                            modifier = Modifier
-                                .stripFocusableItem()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_mine"),
-                        )
-                        ThemedChip(
-                            selected = filterDraft.onlyPhysical,
-                            onClick = {
-                                val next = !filterDraft.onlyPhysical
-                                filterDraft = filterDraft.copy(
-                                    onlyPhysical = next,
-                                    excludePhysical = if (next) false else filterDraft.excludePhysical,
-                                )
-                            },
-                            label = { Text(stringResource(R.string.world_build_studio_flag_physical)) },
-                            modifier = Modifier
-                                .stripFocusableItem()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_physical"),
-                        )
-                        ThemedChip(
-                            selected = filterDraft.onlyPhantom,
-                            onClick = { filterDraft = filterDraft.copy(onlyPhantom = !filterDraft.onlyPhantom) },
-                            label = { Text(stringResource(R.string.world_build_studio_flag_phantom)) },
-                            modifier = Modifier
-                                .stripFocusableItem()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_phantom"),
-                        )
-                        ThemedChip(
-                            selected = filterDraft.onlyTemporary,
-                            onClick = {
-                                val next = !filterDraft.onlyTemporary
-                                filterDraft = filterDraft.copy(
-                                    onlyTemporary = next,
-                                    excludeTemporary = if (next) false else filterDraft.excludeTemporary,
-                                )
-                            },
-                            label = { Text(stringResource(R.string.world_area_search_filter_temp)) },
-                            modifier = Modifier
-                                .stripFocusableItem()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_temp"),
-                        )
-                        ThemedChip(
-                            selected = activeFilterCount > 0,
-                            onClick = { showFilterSheet = true },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.FilterList,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            },
-                            label = {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                                ) {
-                                    Text(stringResource(R.string.commerce_grid_search_filters))
-                                    if (activeFilterCount > 0) {
-                                        ThemedSurface(
-                                            shape = LocalLinkpointLook.current.tileShape,
-                                            containerColor = cs.primary,
-                                            modifier = Modifier.testTag("area_search_filter_badge"),
-                                        ) {
-                                            Text(
-                                                text = activeFilterCount.toString(),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = cs.onPrimary,
-                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            },
-                            modifier = Modifier
-                                .stripFocusableItem()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_search_filter_button"),
-                        )
-                        ThemedChip(
-                            selected = selectMode,
-                            onClick = {
-                                selectMode = !selectMode
-                                if (!selectMode) {
-                                    selectedLocalIds = emptySet()
-                                }
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.Checklist,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            },
-                            label = {
-                                Text(
-                                    stringResource(
-                                        if (selectMode) R.string.world_world_ao_done else R.string.settings_parcel_bounds_select_mode,
-                                    ),
-                                )
-                            },
-                            modifier = Modifier
-                                .stripFocusableItem()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_search_select_toggle"),
-                        )
-                    }
+                    AreaSearchFilterStrip(
+                        isAllPrimarySelected = isAllPrimarySelected,
+                        onlyScripted = onlyScripted,
+                        filterDraft = filterDraft,
+                        activeFilterCount = activeFilterCount,
+                        selectMode = selectMode,
+                        controlExtraSpacing = controlExtraSpacing,
+                        onSelectAllPrimary = {
+                            onlyScripted = false
+                            filterDraft = filterDraft.copy(
+                                onlyMine = false,
+                                onlyPhysical = false,
+                                onlyPhantom = false,
+                                onlyTemporary = false,
+                            )
+                        },
+                        onToggleScripted = { onlyScripted = !onlyScripted },
+                        onToggleMine = { filterDraft = filterDraft.copy(onlyMine = !filterDraft.onlyMine) },
+                        onTogglePhysical = {
+                            val next = !filterDraft.onlyPhysical
+                            filterDraft = filterDraft.copy(
+                                onlyPhysical = next,
+                                excludePhysical = if (next) false else filterDraft.excludePhysical,
+                            )
+                        },
+                        onTogglePhantom = { filterDraft = filterDraft.copy(onlyPhantom = !filterDraft.onlyPhantom) },
+                        onToggleTemporary = {
+                            val next = !filterDraft.onlyTemporary
+                            filterDraft = filterDraft.copy(
+                                onlyTemporary = next,
+                                excludeTemporary = if (next) false else filterDraft.excludeTemporary,
+                            )
+                        },
+                        onOpenFilterSheet = { showFilterSheet = true },
+                        onToggleSelectMode = {
+                            selectMode = !selectMode
+                            if (!selectMode) {
+                                selectedLocalIds = emptySet()
+                            }
+                        },
+                    )
                 }
 
                 if (selectMode) {
@@ -1504,6 +1399,237 @@ fun AreaSearchPanel(
         }
     }
 
+    AreaSearchDialogsHost(
+        host = host,
+        resolvedActions = resolvedActions,
+        showFilterSheet = showFilterSheet,
+        filterDraft = filterDraft,
+        includeObjects = includeObjects,
+        effectiveIncludeAvatars = effectiveIncludeAvatars,
+        onlyHoverText = onlyHoverText,
+        onlyLights = onlyLights,
+        freezeOrder = freezeOrder,
+        selectedRange = selectedRange,
+        canShowNearby = canShowNearby,
+        canShowWorldHoverText = canShowWorldHoverText,
+        pendingBulkAction = pendingBulkAction,
+        editStudioLocalIds = editStudioLocalIds,
+        showInlineInspect = showInlineInspect,
+        detailsHit = detailsHit,
+        commerceRlva = commerceRlva,
+        disconnectedMsg = disconnectedMsg,
+        onToggleIncludeObjects = { includeObjects = !includeObjects },
+        onToggleIncludeAvatars = { if (canShowNearby) includeAvatars = !includeAvatars },
+        onToggleOnlyHoverText = { onlyHoverText = !onlyHoverText },
+        onToggleOnlyLights = { onlyLights = !onlyLights },
+        onToggleFreezeOrder = { freezeOrder = !freezeOrder },
+        onSelectRange = { selectedRange = it },
+        onApplyFilterDraft = { next ->
+            filterDraft = next
+            showFilterSheet = false
+        },
+        onResetAllFilters = {
+            includeObjects = true
+            includeAvatars = true
+            onlyHoverText = false
+            onlyLights = false
+            freezeOrder = false
+            selectedRange = AreaSearchRange.REGION
+            resetStructuredFilters()
+        },
+        onDismissFilterSheet = { showFilterSheet = false },
+        onClearPendingBulkAction = { pendingBulkAction = null },
+        onPruneSelectedIds = { completedIds -> selectedLocalIds = selectedLocalIds - completedIds },
+        onBulkActionStatus = { bulkActionStatus = it },
+        onEditStudioLocalIdsChange = { editStudioLocalIds = it },
+        onDismissDetailsHit = { detailsHit = null },
+    )
+}
+
+@Composable
+private fun AreaSearchFilterStrip(
+    isAllPrimarySelected: Boolean,
+    onlyScripted: Boolean,
+    filterDraft: AreaSearchFilterDraft,
+    activeFilterCount: Int,
+    selectMode: Boolean,
+    controlExtraSpacing: Dp,
+    onSelectAllPrimary: () -> Unit,
+    onToggleScripted: () -> Unit,
+    onToggleMine: () -> Unit,
+    onTogglePhysical: () -> Unit,
+    onTogglePhantom: () -> Unit,
+    onToggleTemporary: () -> Unit,
+    onOpenFilterSheet: () -> Unit,
+    onToggleSelectMode: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    FocusableHorizontalStrip(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = controlExtraSpacing)
+            .testTag("area_search_filter_row"),
+        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ThemedChip(
+            selected = isAllPrimarySelected,
+            onClick = onSelectAllPrimary,
+            label = { Text(stringResource(R.string.world_area_search_filter_all)) },
+            modifier = Modifier
+                .stripFocusableItem()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("area_filter_all"),
+        )
+        ThemedChip(
+            selected = onlyScripted,
+            onClick = onToggleScripted,
+            label = { Text(stringResource(R.string.world_area_search_scripted)) },
+            modifier = Modifier
+                .stripFocusableItem()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("area_filter_scripted"),
+        )
+        ThemedChip(
+            selected = filterDraft.onlyMine,
+            onClick = onToggleMine,
+            label = { Text(stringResource(R.string.world_area_search_filter_mine)) },
+            modifier = Modifier
+                .stripFocusableItem()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("area_filter_mine"),
+        )
+        ThemedChip(
+            selected = filterDraft.onlyPhysical,
+            onClick = onTogglePhysical,
+            label = { Text(stringResource(R.string.world_build_studio_flag_physical)) },
+            modifier = Modifier
+                .stripFocusableItem()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("area_filter_physical"),
+        )
+        ThemedChip(
+            selected = filterDraft.onlyPhantom,
+            onClick = onTogglePhantom,
+            label = { Text(stringResource(R.string.world_build_studio_flag_phantom)) },
+            modifier = Modifier
+                .stripFocusableItem()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("area_filter_phantom"),
+        )
+        ThemedChip(
+            selected = filterDraft.onlyTemporary,
+            onClick = onToggleTemporary,
+            label = { Text(stringResource(R.string.world_area_search_filter_temp)) },
+            modifier = Modifier
+                .stripFocusableItem()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("area_filter_temp"),
+        )
+        ThemedChip(
+            selected = activeFilterCount > 0,
+            onClick = onOpenFilterSheet,
+            leadingIcon = {
+                Icon(
+                    imageVector = LinkpointIcons.Action.FilterList,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
+            label = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    Text(stringResource(R.string.commerce_grid_search_filters))
+                    if (activeFilterCount > 0) {
+                        ThemedSurface(
+                            shape = LocalLinkpointLook.current.tileShape,
+                            containerColor = cs.primary,
+                            modifier = Modifier.testTag("area_search_filter_badge"),
+                        ) {
+                            Text(
+                                text = activeFilterCount.toString(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onPrimary,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
+                }
+            },
+            modifier = Modifier
+                .stripFocusableItem()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("area_search_filter_button"),
+        )
+        ThemedChip(
+            selected = selectMode,
+            onClick = onToggleSelectMode,
+            leadingIcon = {
+                Icon(
+                    imageVector = LinkpointIcons.Action.Checklist,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
+            label = {
+                Text(
+                    stringResource(
+                        if (selectMode) R.string.world_world_ao_done else R.string.settings_parcel_bounds_select_mode,
+                    ),
+                )
+            },
+            modifier = Modifier
+                .stripFocusableItem()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("area_search_select_toggle"),
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AreaSearchDialogsHost(
+    host: ViewerHost,
+    resolvedActions: AreaSearchActionCallbacks,
+    showFilterSheet: Boolean,
+    filterDraft: AreaSearchFilterDraft,
+    includeObjects: Boolean,
+    effectiveIncludeAvatars: Boolean,
+    onlyHoverText: Boolean,
+    onlyLights: Boolean,
+    freezeOrder: Boolean,
+    selectedRange: AreaSearchRange,
+    canShowNearby: Boolean,
+    canShowWorldHoverText: Boolean,
+    pendingBulkAction: PendingAreaSearchBulkAction?,
+    editStudioLocalIds: List<Long>?,
+    showInlineInspect: Boolean,
+    detailsHit: PickHit?,
+    commerceRlva: WorldCommerceRlvaUiState,
+    disconnectedMsg: String,
+    onToggleIncludeObjects: () -> Unit,
+    onToggleIncludeAvatars: () -> Unit,
+    onToggleOnlyHoverText: () -> Unit,
+    onToggleOnlyLights: () -> Unit,
+    onToggleFreezeOrder: () -> Unit,
+    onSelectRange: (AreaSearchRange) -> Unit,
+    onApplyFilterDraft: (AreaSearchFilterDraft) -> Unit,
+    onResetAllFilters: () -> Unit,
+    onDismissFilterSheet: () -> Unit,
+    onClearPendingBulkAction: () -> Unit,
+    onPruneSelectedIds: (Set<Long>) -> Unit,
+    onBulkActionStatus: (String?) -> Unit,
+    onEditStudioLocalIdsChange: (List<Long>?) -> Unit,
+    onDismissDetailsHit: () -> Unit,
+) {
+    val session = host.session
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val resources = context.resources
+
     if (showFilterSheet) {
         AreaSearchFilterSheet(
             host = host,
@@ -1516,26 +1642,15 @@ fun AreaSearchPanel(
             selectedRange = selectedRange,
             canShowNearby = canShowNearby,
             canShowHoverText = canShowWorldHoverText,
-            onToggleIncludeObjects = { includeObjects = !includeObjects },
-            onToggleIncludeAvatars = { if (canShowNearby) includeAvatars = !includeAvatars },
-            onToggleOnlyHoverText = { onlyHoverText = !onlyHoverText },
-            onToggleOnlyLights = { onlyLights = !onlyLights },
-            onToggleFreezeOrder = { freezeOrder = !freezeOrder },
-            onSelectRange = { selectedRange = it },
-            onApply = { next ->
-                filterDraft = next
-                showFilterSheet = false
-            },
-            onReset = {
-                includeObjects = true
-                includeAvatars = true
-                onlyHoverText = false
-                onlyLights = false
-                freezeOrder = false
-                selectedRange = AreaSearchRange.REGION
-                resetStructuredFilters()
-            },
-            onDismiss = { showFilterSheet = false },
+            onToggleIncludeObjects = onToggleIncludeObjects,
+            onToggleIncludeAvatars = onToggleIncludeAvatars,
+            onToggleOnlyHoverText = onToggleOnlyHoverText,
+            onToggleOnlyLights = onToggleOnlyLights,
+            onToggleFreezeOrder = onToggleFreezeOrder,
+            onSelectRange = onSelectRange,
+            onApply = onApplyFilterDraft,
+            onReset = onResetAllFilters,
+            onDismiss = onDismissFilterSheet,
         )
     }
 
@@ -1544,9 +1659,9 @@ fun AreaSearchPanel(
             pending = pending,
             onConfirm = {
                 val targets = filterActionableAreaSearchTargets(pending.targets, session.selfId)
-                pendingBulkAction = null
+                onClearPendingBulkAction()
                 if (!resolvedActions.isConnected()) {
-                    bulkActionStatus = disconnectedMsg
+                    onBulkActionStatus(disconnectedMsg)
                     return@AreaSearchBulkConfirmDialog
                 }
                 if (targets.isEmpty()) return@AreaSearchBulkConfirmDialog
@@ -1575,17 +1690,19 @@ fun AreaSearchPanel(
                             true
                         }
                         if (completedIds.isNotEmpty()) {
-                            selectedLocalIds = selectedLocalIds - completedIds
+                            onPruneSelectedIds(completedIds)
                         }
-                        bulkActionStatus = if (disconnected) {
-                            disconnectedMsg
-                        } else {
-                            resources.getQuantityString(
-                                R.plurals.world_area_search_bulk_status_returned,
-                                completedIds.size,
-                                completedIds.size,
-                            )
-                        }
+                        onBulkActionStatus(
+                            if (disconnected) {
+                                disconnectedMsg
+                            } else {
+                                resources.getQuantityString(
+                                    R.plurals.world_area_search_bulk_status_returned,
+                                    completedIds.size,
+                                    completedIds.size,
+                                )
+                            },
+                        )
                     }
 
                     AreaSearchBulkAction.DELETE -> {
@@ -1594,17 +1711,19 @@ fun AreaSearchPanel(
                             true
                         }
                         if (completedIds.isNotEmpty()) {
-                            selectedLocalIds = selectedLocalIds - completedIds
+                            onPruneSelectedIds(completedIds)
                         }
-                        bulkActionStatus = if (disconnected) {
-                            disconnectedMsg
-                        } else {
-                            resources.getQuantityString(
-                                R.plurals.world_area_search_bulk_status_deleted,
-                                completedIds.size,
-                                completedIds.size,
-                            )
-                        }
+                        onBulkActionStatus(
+                            if (disconnected) {
+                                disconnectedMsg
+                            } else {
+                                resources.getQuantityString(
+                                    R.plurals.world_area_search_bulk_status_deleted,
+                                    completedIds.size,
+                                    completedIds.size,
+                                )
+                            },
+                        )
                     }
 
                     AreaSearchBulkAction.TAKE -> {
@@ -1613,53 +1732,57 @@ fun AreaSearchPanel(
                             true
                         }
                         if (completedIds.isNotEmpty()) {
-                            selectedLocalIds = selectedLocalIds - completedIds
+                            onPruneSelectedIds(completedIds)
                         }
-                        bulkActionStatus = if (disconnected) {
-                            disconnectedMsg
-                        } else {
-                            resources.getQuantityString(
-                                R.plurals.world_area_search_bulk_status_took,
-                                completedIds.size,
-                                completedIds.size,
-                            )
-                        }
+                        onBulkActionStatus(
+                            if (disconnected) {
+                                disconnectedMsg
+                            } else {
+                                resources.getQuantityString(
+                                    R.plurals.world_area_search_bulk_status_took,
+                                    completedIds.size,
+                                    completedIds.size,
+                                )
+                            },
+                        )
                     }
 
                     AreaSearchBulkAction.BUY -> {
                         if (commerceRlva.buyBlockedByRlva) {
-                            bulkActionStatus = commerceRlva.buyBlockedMessage
+                            onBulkActionStatus(commerceRlva.buyBlockedMessage)
                             return@AreaSearchBulkConfirmDialog
                         }
                         val item = targets.first()
                         val _ = scope.launch {
                             if (!resolvedActions.isConnected()) {
-                                bulkActionStatus = disconnectedMsg
+                                onBulkActionStatus(disconnectedMsg)
                                 return@launch
                             }
-                            bulkActionStatus = try {
-                                when (val result = resolvedActions.onBuyObject(item)) {
-                                    is BuyObjectResult.Sent -> resources.getString(
-                                        R.string.commerce_area_search_bulk_status_purchased,
-                                        item.name,
-                                        LocaleFormatters.formatLinden(item.salePrice),
-                                    )
+                            onBulkActionStatus(
+                                try {
+                                    when (val result = resolvedActions.onBuyObject(item)) {
+                                        is BuyObjectResult.Sent -> resources.getString(
+                                            R.string.commerce_area_search_bulk_status_purchased,
+                                            item.name,
+                                            LocaleFormatters.formatLinden(item.salePrice),
+                                        )
 
-                                    is BuyObjectResult.InsufficientBalance -> resources.getString(
-                                        R.string.commerce_object_buy_insufficient_balance,
-                                        LocaleFormatters.formatLinden(result.price),
-                                        LocaleFormatters.formatLinden(result.balance),
-                                    )
+                                        is BuyObjectResult.InsufficientBalance -> resources.getString(
+                                            R.string.commerce_object_buy_insufficient_balance,
+                                            LocaleFormatters.formatLinden(result.price),
+                                            LocaleFormatters.formatLinden(result.balance),
+                                        )
 
-                                    is BuyObjectResult.InvalidSale -> result.formatLocalized(context)
+                                        is BuyObjectResult.InvalidSale -> result.formatLocalized(context)
 
-                                    is BuyObjectResult.BlockedByRlva -> result.typedReason.formatLocalized(context)
+                                        is BuyObjectResult.BlockedByRlva -> result.typedReason.formatLocalized(context)
 
-                                    BuyObjectResult.Disconnected -> disconnectedMsg
-                                }
-                            } catch (_: IllegalStateException) {
-                                disconnectedMsg
-                            }
+                                        BuyObjectResult.Disconnected -> disconnectedMsg
+                                    }
+                                } catch (_: IllegalStateException) {
+                                    disconnectedMsg
+                                },
+                            )
                         }
                     }
 
@@ -1671,11 +1794,13 @@ fun AreaSearchPanel(
                                 count++
                             }
                         }
-                        selectedLocalIds = selectedLocalIds - targets.map { it.localId }.toSet()
-                        bulkActionStatus = resources.getQuantityString(
-                            R.plurals.world_area_search_bulk_status_blacklisted,
-                            count,
-                            count,
+                        onPruneSelectedIds(targets.map { it.localId }.toSet())
+                        onBulkActionStatus(
+                            resources.getQuantityString(
+                                R.plurals.world_area_search_bulk_status_blacklisted,
+                                count,
+                                count,
+                            ),
                         )
                     }
 
@@ -1686,30 +1811,32 @@ fun AreaSearchPanel(
                             true
                         }
                         if (completedIds.isNotEmpty()) {
-                            selectedLocalIds = selectedLocalIds - completedIds
+                            onPruneSelectedIds(completedIds)
                         }
-                        bulkActionStatus = if (disconnected) {
-                            disconnectedMsg
-                        } else {
-                            resources.getQuantityString(
-                                R.plurals.world_area_search_bulk_status_muted,
-                                completedIds.size,
-                                completedIds.size,
-                            )
-                        }
+                        onBulkActionStatus(
+                            if (disconnected) {
+                                disconnectedMsg
+                            } else {
+                                resources.getQuantityString(
+                                    R.plurals.world_area_search_bulk_status_muted,
+                                    completedIds.size,
+                                    completedIds.size,
+                                )
+                            },
+                        )
                     }
                 }
             },
-            onDismiss = { pendingBulkAction = null },
+            onDismiss = onClearPendingBulkAction,
         )
     }
 
     editStudioLocalIds?.let { ids ->
         val primaryObj = ids.firstOrNull()?.let { session.scene.get(it) }
         ThemedBottomSheet(
-            onDismissRequest = { editStudioLocalIds = null },
+            onDismissRequest = { onEditStudioLocalIdsChange(null) },
             title = stringResource(R.string.world_area_search_build_studio_title),
-            onClose = { editStudioLocalIds = null },
+            onClose = { onEditStudioLocalIdsChange(null) },
             scrollableBody = false,
             compactHeightScrollAdaptive = false,
             modifier = Modifier.testTag("area_search_build_studio_sheet"),
@@ -1724,11 +1851,11 @@ fun AreaSearchPanel(
                 onLinkSelected = {
                     val distinct = ids.distinct()
                     if (distinct.size >= 2) {
-                        editStudioLocalIds = listOf(distinct.last())
+                        onEditStudioLocalIdsChange(listOf(distinct.last()))
                     }
                 },
-                onClearMultiSelect = { editStudioLocalIds = ids.take(1) },
-                onClose = { editStudioLocalIds = null },
+                onClearMultiSelect = { onEditStudioLocalIdsChange(ids.take(1)) },
+                onClose = { onEditStudioLocalIdsChange(null) },
                 embeddedInSheet = true,
                 includePanelChrome = false,
                 modifier = Modifier
@@ -1740,7 +1867,7 @@ fun AreaSearchPanel(
 
     if (!showInlineInspect) {
         detailsHit?.let { hit ->
-            ObjectDetailsDialog(host = host, hit = hit, onDismiss = { detailsHit = null })
+            ObjectDetailsDialog(host = host, hit = hit, onDismiss = onDismissDetailsHit)
         }
     }
 }

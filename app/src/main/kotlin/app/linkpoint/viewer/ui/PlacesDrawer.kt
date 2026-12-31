@@ -616,271 +616,39 @@ fun PlacesDrawer(
         ) {
             PlacesDrawerStargateAccent(effectiveTab)
             val placesQuickHeaderContent: @Composable () -> Unit = {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(
-                        if (isCompactHeight) density.compactSpacing else density.listSpacing,
-                    ),
-                ) {
-                    if (!isConnected) {
-                        SimulatorReconnectingBanner(testTag = "places_reconnecting_banner")
-                    }
-                    statusMessage?.let { msg ->
-                        Text(
-                            text = msg,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (statusIsError) cs.error else cs.primary,
-                            modifier = Modifier.testTag("places_status_message"),
-                        )
-                    }
-
-                    PlacesHomeActionsBar(
-                        currentRegion = currentRegion,
-                        agentPosition = host.session.agentPosition,
-                        canTeleportHome = canTeleportHome,
-                        canSetHome = canSaveHere,
-                        onTeleportHome = {
-                            if (canTeleportHome && runConnectedSessionAction(
-                                    host.session,
-                                    disconnectedMsg,
-                                    {
-                                        statusIsError = true
-                                        statusMessage = it
-                                    },
-                                ) {
-                                    host.session.teleportHome()
-                                }
-                            ) {
-                                onDismiss()
-                            }
-                        },
-                        onSetHome = {
-                            var ok = false
-                            if (runConnectedSessionAction(
-                                    host.session,
-                                    disconnectedMsg,
-                                    {
-                                        statusIsError = true
-                                        statusMessage = it
-                                    },
-                                ) {
-                                    ok = host.session.setHomeHere()
-                                }
-                            ) {
-                                statusIsError = !ok
-                                statusMessage = if (ok) homeSetSuccessMsg else homeSetFailedMsg
-                            }
-                        },
-                    )
-
-                    // Quick-teleport SLURL / Region/x/y/z bar with adaptive inline/overflow history navigation
-                    val historyNavActions = if (teleportHistory.canGoBack || teleportHistory.canGoForward) {
-                        listOf(
-                            AdaptiveActionItem(
-                                label = stringResource(R.string.shell_root_tp_back),
-                                icon = LinkpointIcons.Nav.Back,
-                                enabled = canLocationTeleport && teleportHistory.canGoBack,
-                                onClick = {
-                                    if (canLocationTeleport && runConnectedSessionAction(
-                                            host.session,
-                                            disconnectedMsg,
-                                            {
-                                                statusIsError = true
-                                                statusMessage = it
-                                            },
-                                        ) {
-                                            host.session.teleportBack()
-                                        }
-                                    ) {
-                                        onDismiss()
-                                    }
-                                },
-                                testTag = "places_tp_back_button",
-                            ),
-                            AdaptiveActionItem(
-                                label = stringResource(R.string.shell_root_tp_forward),
-                                icon = LinkpointIcons.Nav.Forward,
-                                enabled = canLocationTeleport && teleportHistory.canGoForward,
-                                onClick = {
-                                    if (canLocationTeleport && runConnectedSessionAction(
-                                            host.session,
-                                            disconnectedMsg,
-                                            {
-                                                statusIsError = true
-                                                statusMessage = it
-                                            },
-                                        ) {
-                                            host.session.teleportForward()
-                                        }
-                                    ) {
-                                        onDismiss()
-                                    }
-                                },
-                                testTag = "places_tp_forward_button",
-                            ),
-                        )
-                    } else {
-                        emptyList()
-                    }
-                    val goLabel = stringResource(R.string.dest_teleport_go)
-                    val triggerQuickTeleport: () -> Unit = {
-                        val target = PlacesUiLogic.parseQuickTeleportInput(slurlInput)
-                        if (target != null && canLocationTeleport) {
-                            slurlError = null
-                            statusMessage = null
-                            scope.launch {
-                                if (runConnectedSessionAction(
-                                        host.session,
-                                        disconnectedMsg,
-                                        {
-                                            statusIsError = true
-                                            statusMessage = it
-                                        },
-                                    ) {
-                                        host.session.teleport(
-                                            target.region,
-                                            target.x,
-                                            target.y,
-                                            target.z,
-                                        )
-                                    }
-                                ) {
-                                    onDismiss()
-                                }
-                            }
-                        } else if (target == null) {
-                            slurlError = invalidSlurlMsg
-                            statusIsError = true
-                            statusMessage = null
-                        }
-                    }
-                    AdaptiveComposerInputBar(
-                        horizontalSpacing = density.compactSpacing,
-                        secondaryActions = historyNavActions,
-                        leadingSecondaryActions = true,
-                        overflowButtonTestTag = "places_slurl_more_button",
-                        overflowMenuTestTag = "places_slurl_more_menu",
-                        input = {
-                            ThemedTextField(
-                                value = slurlInput,
-                                onValueChange = {
-                                    slurlInput = it
-                                    slurlError = null
-                                    statusMessage = null
-                                },
-                                label = {
-                                    Text(
-                                        text = stringResource(R.string.dest_teleport_slurl_label),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                isError = slurlError != null,
-                                errorMessage = slurlError,
-                                singleLine = true,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .focusRequester(slurlFocusRequester)
-                                    .worldTextInputFocus(host.worldInput)
-                                    .testTag("places_slurl_input"),
-                            )
-                        },
-                        primarySubmit = { isCompactBar ->
-                            if (
-                                shouldUseCompactQuickTeleportIconButton(
-                                    isCompactBar = isCompactBar,
-                                    fontScale = currentEffectiveFontScale(),
-                                )
-                            ) {
-                                ThemedIconButton(
-                                    enabled = canLocationTeleport && slurlInput.isNotBlank(),
-                                    onClick = triggerQuickTeleport,
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("places_slurl_go_button"),
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.World.Compass,
-                                        contentDescription = goLabel,
-                                    )
-                                }
-                            } else {
-                                ThemedButton(
-                                    enabled = canLocationTeleport && slurlInput.isNotBlank(),
-                                    onClick = triggerQuickTeleport,
-                                    contentPadding = if (isCompactBar) {
-                                        PaddingValues(
-                                            horizontal = density.controlHorizontalPadding,
-                                            vertical = density.controlVerticalPadding,
-                                        )
-                                    } else {
-                                        null
-                                    },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("places_slurl_go_button"),
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.World.Compass,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                                    Text(
-                                        text = goLabel,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        },
-                    )
-                }
-                ThemedIconButton(
-                    enabled = slurlInput.isNotBlank(),
-                    onClick = {
-                        val parsed = SlurlParser.parse(slurlInput)
-                        if (parsed != null) {
-                            slurlError = null
-                            val slurl = HopTourShareCodec.canonicalSlurl(
-                                regionName = parsed.region,
-                                x = parsed.x,
-                                y = parsed.y,
-                                z = parsed.z,
-                                gridHost = parsed.gridHost,
-                            )
-                            val itinerary = host.hopItineraryController.addStop(
-                                itineraryId = null,
-                                stop = HopItineraryStop(
-                                    title = parsed.region,
-                                    regionName = parsed.region,
-                                    x = parsed.x,
-                                    y = parsed.y,
-                                    z = parsed.z,
-                                    slurl = slurl,
-                                    gridScope = parsed.gridHost.orEmpty().ifBlank { activeGridScope },
-                                ),
-                                defaultItineraryName = defaultTourName,
-                            )
-                            statusIsError = false
-                            statusMessage = String.format(addedToTourTemplate, parsed.region, itinerary.name)
-                        } else {
-                            slurlError = invalidSlurlMsg
-                            statusIsError = true
-                            statusMessage = null
-                        }
+                PlacesQuickHeaderContent(
+                    host = host,
+                    isCompactHeight = isCompactHeight,
+                    isConnected = isConnected,
+                    statusMessage = statusMessage,
+                    statusIsError = statusIsError,
+                    currentRegion = currentRegion,
+                    canTeleportHome = canTeleportHome,
+                    canSaveHere = canSaveHere,
+                    canLocationTeleport = canLocationTeleport,
+                    teleportHistory = teleportHistory,
+                    slurlInput = slurlInput,
+                    slurlError = slurlError,
+                    slurlFocusRequester = slurlFocusRequester,
+                    disconnectedMsg = disconnectedMsg,
+                    homeSetSuccessMsg = homeSetSuccessMsg,
+                    homeSetFailedMsg = homeSetFailedMsg,
+                    invalidSlurlMsg = invalidSlurlMsg,
+                    activeGridScope = activeGridScope,
+                    defaultTourName = defaultTourName,
+                    addedToTourTemplate = addedToTourTemplate,
+                    onSlurlInputChange = {
+                        slurlInput = it
+                        slurlError = null
+                        statusMessage = null
                     },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("places_slurl_add_tour_button"),
-                ) {
-                    val stateTokens = rememberThemedControlStateTokens()
-                    Icon(
-                        imageVector = LinkpointIcons.Action.PlaylistAdd,
-                        contentDescription = stringResource(R.string.hop_itinerary_add_to_tour),
-                        tint = if (slurlInput.isNotBlank()) cs.primary else stateTokens.iconButtonDisabledContentColor,
-                    )
-                }
+                    onSlurlErrorChange = { slurlError = it },
+                    onStatus = { isError, msg ->
+                        statusIsError = isError
+                        statusMessage = msg
+                    },
+                    onDismiss = onDismiss,
+                )
             }
 
             // Horizontally scrollable tab selector (48.dp minimum touch target, unclipped labels)
@@ -1167,31 +935,398 @@ fun PlacesDrawer(
         }
     }
 
+    PlacesDrawerDialogsHost(
+        host = host,
+        landmarkTree = landmarkTree,
+        isConnected = isConnected,
+        hasTrashFolder = hasTrashFolder,
+        isMutatingLandmark = isMutatingLandmark,
+        showCreateLandmarkDialog = showCreateLandmarkDialog,
+        createNameInput = createNameInput,
+        createDescInput = createDescInput,
+        createPinToFavorites = createPinToFavorites,
+        createTargetFolderId = createTargetFolderId,
+        showCreateFolderDialog = showCreateFolderDialog,
+        newFolderNameInput = newFolderNameInput,
+        newFolderParentId = newFolderParentId,
+        landmarkToMove = landmarkToMove,
+        landmarkToEdit = landmarkToEdit,
+        landmarkToDelete = landmarkToDelete,
+        qrLocationToShare = qrLocationToShare,
+        disconnectedMsg = disconnectedMsg,
+        createdMsg = createdMsg,
+        createdPinnedMsg = createdPinnedMsg,
+        createFailedMsg = createFailedMsg,
+        updatedMsg = updatedMsg,
+        updateFailedMsg = updateFailedMsg,
+        deletedMsg = deletedMsg,
+        deletedPermanentlyMsg = deletedPermanentlyMsg,
+        deleteFailedMsg = deleteFailedMsg,
+        onCreateNameChange = { createNameInput = it },
+        onCreateDescChange = { createDescInput = it },
+        onCreatePinChange = { createPinToFavorites = it },
+        onCreateTargetFolderChange = { createTargetFolderId = it },
+        onDismissCreateLandmark = { showCreateLandmarkDialog = false },
+        onNewFolderNameChange = { newFolderNameInput = it },
+        onNewFolderParentChange = { newFolderParentId = it },
+        onDismissCreateFolder = { showCreateFolderDialog = false },
+        onDismissMoveLandmark = { landmarkToMove = null },
+        onDismissEditLandmark = { landmarkToEdit = null },
+        onDismissDeleteLandmark = { landmarkToDelete = null },
+        onDismissQrShare = { qrLocationToShare = null },
+        onMutatingLandmarkChange = { isMutatingLandmark = it },
+        onFolderExpanded = { folderId ->
+            expandedLandmarkFolderIds = expandedLandmarkFolderIds + folderId
+        },
+        onStatus = { isError, msg ->
+            statusIsError = isError
+            statusMessage = msg
+        },
+    )
+}
+
+@Composable
+private fun PlacesQuickHeaderContent(
+    host: ViewerHost,
+    isCompactHeight: Boolean,
+    isConnected: Boolean,
+    statusMessage: String?,
+    statusIsError: Boolean,
+    currentRegion: app.linkpoint.core.model.RegionInfo?,
+    canTeleportHome: Boolean,
+    canSaveHere: Boolean,
+    canLocationTeleport: Boolean,
+    teleportHistory: app.linkpoint.core.model.TeleportHistoryState,
+    slurlInput: String,
+    slurlError: String?,
+    slurlFocusRequester: FocusRequester,
+    disconnectedMsg: String,
+    homeSetSuccessMsg: String,
+    homeSetFailedMsg: String,
+    invalidSlurlMsg: String,
+    activeGridScope: String,
+    defaultTourName: String,
+    addedToTourTemplate: String,
+    onSlurlInputChange: (String) -> Unit,
+    onSlurlErrorChange: (String?) -> Unit,
+    onStatus: (isError: Boolean, msg: String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
+    val scope = rememberCoroutineScope()
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(
+            if (isCompactHeight) density.compactSpacing else density.listSpacing,
+        ),
+    ) {
+        if (!isConnected) {
+            SimulatorReconnectingBanner(testTag = "places_reconnecting_banner")
+        }
+        statusMessage?.let { msg ->
+            Text(
+                text = msg,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (statusIsError) cs.error else cs.primary,
+                modifier = Modifier.testTag("places_status_message"),
+            )
+        }
+
+        PlacesHomeActionsBar(
+            currentRegion = currentRegion,
+            agentPosition = host.session.agentPosition,
+            canTeleportHome = canTeleportHome,
+            canSetHome = canSaveHere,
+            onTeleportHome = {
+                if (canTeleportHome && runConnectedSessionAction(
+                        host.session,
+                        disconnectedMsg,
+                        { onStatus(true, it) },
+                    ) {
+                        host.session.teleportHome()
+                    }
+                ) {
+                    onDismiss()
+                }
+            },
+            onSetHome = {
+                var ok = false
+                if (runConnectedSessionAction(
+                        host.session,
+                        disconnectedMsg,
+                        { onStatus(true, it) },
+                    ) {
+                        ok = host.session.setHomeHere()
+                    }
+                ) {
+                    onStatus(!ok, if (ok) homeSetSuccessMsg else homeSetFailedMsg)
+                }
+            },
+        )
+
+        // Quick-teleport SLURL / Region/x/y/z bar with adaptive inline/overflow history navigation
+        val historyNavActions = if (teleportHistory.canGoBack || teleportHistory.canGoForward) {
+            listOf(
+                AdaptiveActionItem(
+                    label = stringResource(R.string.shell_root_tp_back),
+                    icon = LinkpointIcons.Nav.Back,
+                    enabled = canLocationTeleport && teleportHistory.canGoBack,
+                    onClick = {
+                        if (canLocationTeleport && runConnectedSessionAction(
+                                host.session,
+                                disconnectedMsg,
+                                { onStatus(true, it) },
+                            ) {
+                                host.session.teleportBack()
+                            }
+                        ) {
+                            onDismiss()
+                        }
+                    },
+                    testTag = "places_tp_back_button",
+                ),
+                AdaptiveActionItem(
+                    label = stringResource(R.string.shell_root_tp_forward),
+                    icon = LinkpointIcons.Nav.Forward,
+                    enabled = canLocationTeleport && teleportHistory.canGoForward,
+                    onClick = {
+                        if (canLocationTeleport && runConnectedSessionAction(
+                                host.session,
+                                disconnectedMsg,
+                                { onStatus(true, it) },
+                            ) {
+                                host.session.teleportForward()
+                            }
+                        ) {
+                            onDismiss()
+                        }
+                    },
+                    testTag = "places_tp_forward_button",
+                ),
+            )
+        } else {
+            emptyList()
+        }
+        val goLabel = stringResource(R.string.dest_teleport_go)
+        val triggerQuickTeleport: () -> Unit = {
+            val target = PlacesUiLogic.parseQuickTeleportInput(slurlInput)
+            if (target != null && canLocationTeleport) {
+                onSlurlErrorChange(null)
+                onStatus(false, null)
+                scope.launch {
+                    if (runConnectedSessionAction(
+                            host.session,
+                            disconnectedMsg,
+                            { onStatus(true, it) },
+                        ) {
+                            host.session.teleport(
+                                target.region,
+                                target.x,
+                                target.y,
+                                target.z,
+                            )
+                        }
+                    ) {
+                        onDismiss()
+                    }
+                }
+            } else if (target == null) {
+                onSlurlErrorChange(invalidSlurlMsg)
+                onStatus(true, null)
+            }
+        }
+        AdaptiveComposerInputBar(
+            horizontalSpacing = density.compactSpacing,
+            secondaryActions = historyNavActions,
+            leadingSecondaryActions = true,
+            overflowButtonTestTag = "places_slurl_more_button",
+            overflowMenuTestTag = "places_slurl_more_menu",
+            input = {
+                ThemedTextField(
+                    value = slurlInput,
+                    onValueChange = onSlurlInputChange,
+                    label = {
+                        Text(
+                            text = stringResource(R.string.dest_teleport_slurl_label),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    isError = slurlError != null,
+                    errorMessage = slurlError,
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(slurlFocusRequester)
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("places_slurl_input"),
+                )
+            },
+            primarySubmit = { isCompactBar ->
+                if (
+                    shouldUseCompactQuickTeleportIconButton(
+                        isCompactBar = isCompactBar,
+                        fontScale = currentEffectiveFontScale(),
+                    )
+                ) {
+                    ThemedIconButton(
+                        enabled = canLocationTeleport && slurlInput.isNotBlank(),
+                        onClick = triggerQuickTeleport,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("places_slurl_go_button"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.World.Compass,
+                            contentDescription = goLabel,
+                        )
+                    }
+                } else {
+                    ThemedButton(
+                        enabled = canLocationTeleport && slurlInput.isNotBlank(),
+                        onClick = triggerQuickTeleport,
+                        contentPadding = if (isCompactBar) {
+                            PaddingValues(
+                                horizontal = density.controlHorizontalPadding,
+                                vertical = density.controlVerticalPadding,
+                            )
+                        } else {
+                            null
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("places_slurl_go_button"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.World.Compass,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                        Text(
+                            text = goLabel,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            },
+        )
+    }
+    ThemedIconButton(
+        enabled = slurlInput.isNotBlank(),
+        onClick = {
+            val parsed = SlurlParser.parse(slurlInput)
+            if (parsed != null) {
+                onSlurlErrorChange(null)
+                val slurl = HopTourShareCodec.canonicalSlurl(
+                    regionName = parsed.region,
+                    x = parsed.x,
+                    y = parsed.y,
+                    z = parsed.z,
+                    gridHost = parsed.gridHost,
+                )
+                val itinerary = host.hopItineraryController.addStop(
+                    itineraryId = null,
+                    stop = HopItineraryStop(
+                        title = parsed.region,
+                        regionName = parsed.region,
+                        x = parsed.x,
+                        y = parsed.y,
+                        z = parsed.z,
+                        slurl = slurl,
+                        gridScope = parsed.gridHost.orEmpty().ifBlank { activeGridScope },
+                    ),
+                    defaultItineraryName = defaultTourName,
+                )
+                onStatus(false, String.format(addedToTourTemplate, parsed.region, itinerary.name))
+            } else {
+                onSlurlErrorChange(invalidSlurlMsg)
+                onStatus(true, null)
+            }
+        },
+        modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .testTag("places_slurl_add_tour_button"),
+    ) {
+        val stateTokens = rememberThemedControlStateTokens()
+        Icon(
+            imageVector = LinkpointIcons.Action.PlaylistAdd,
+            contentDescription = stringResource(R.string.hop_itinerary_add_to_tour),
+            tint = if (slurlInput.isNotBlank()) cs.primary else stateTokens.iconButtonDisabledContentColor,
+        )
+    }
+}
+
+@Composable
+private fun PlacesDrawerDialogsHost(
+    host: ViewerHost,
+    landmarkTree: app.linkpoint.core.model.LandmarkFolderTree,
+    isConnected: Boolean,
+    hasTrashFolder: Boolean,
+    isMutatingLandmark: Boolean,
+    showCreateLandmarkDialog: Boolean,
+    createNameInput: String,
+    createDescInput: String,
+    createPinToFavorites: Boolean,
+    createTargetFolderId: UUID?,
+    showCreateFolderDialog: Boolean,
+    newFolderNameInput: String,
+    newFolderParentId: UUID?,
+    landmarkToMove: Pair<InventoryItem, InventoryItem>?,
+    landmarkToEdit: Pair<InventoryItem, InventoryItem>?,
+    landmarkToDelete: Pair<InventoryItem, InventoryItem>?,
+    qrLocationToShare: Pair<String, String>?,
+    disconnectedMsg: String,
+    createdMsg: String,
+    createdPinnedMsg: String,
+    createFailedMsg: String,
+    updatedMsg: String,
+    updateFailedMsg: String,
+    deletedMsg: String,
+    deletedPermanentlyMsg: String,
+    deleteFailedMsg: String,
+    onCreateNameChange: (String) -> Unit,
+    onCreateDescChange: (String) -> Unit,
+    onCreatePinChange: (Boolean) -> Unit,
+    onCreateTargetFolderChange: (UUID?) -> Unit,
+    onDismissCreateLandmark: () -> Unit,
+    onNewFolderNameChange: (String) -> Unit,
+    onNewFolderParentChange: (UUID?) -> Unit,
+    onDismissCreateFolder: () -> Unit,
+    onDismissMoveLandmark: () -> Unit,
+    onDismissEditLandmark: () -> Unit,
+    onDismissDeleteLandmark: () -> Unit,
+    onDismissQrShare: () -> Unit,
+    onMutatingLandmarkChange: (Boolean) -> Unit,
+    onFolderExpanded: (UUID) -> Unit,
+    onStatus: (isError: Boolean, msg: String) -> Unit,
+) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+
     if (showCreateLandmarkDialog) {
         PlacesCreateLandmarkDialog(
             host = host,
             landmarkTree = landmarkTree,
             isConnected = isConnected,
             createNameInput = createNameInput,
-            onCreateNameChange = { createNameInput = it },
+            onCreateNameChange = onCreateNameChange,
             createDescInput = createDescInput,
-            onCreateDescChange = { createDescInput = it },
+            onCreateDescChange = onCreateDescChange,
             createPinToFavorites = createPinToFavorites,
-            onCreatePinChange = { createPinToFavorites = it },
+            onCreatePinChange = onCreatePinChange,
             createTargetFolderId = createTargetFolderId,
-            onCreateTargetFolderChange = { createTargetFolderId = it },
+            onCreateTargetFolderChange = onCreateTargetFolderChange,
             disconnectedMsg = disconnectedMsg,
             createdMsg = createdMsg,
             createdPinnedMsg = createdPinnedMsg,
             createFailedMsg = createFailedMsg,
-            onDismiss = { showCreateLandmarkDialog = false },
-            onFolderExpanded = { folderId ->
-                expandedLandmarkFolderIds = expandedLandmarkFolderIds + folderId
-            },
-            onStatus = { isError, msg ->
-                statusIsError = isError
-                statusMessage = msg
-            },
+            onDismiss = onDismissCreateLandmark,
+            onFolderExpanded = onFolderExpanded,
+            onStatus = onStatus,
         )
     }
 
@@ -1201,18 +1336,13 @@ fun PlacesDrawer(
             landmarkTree = landmarkTree,
             isConnected = isConnected,
             newFolderNameInput = newFolderNameInput,
-            onNewFolderNameChange = { newFolderNameInput = it },
+            onNewFolderNameChange = onNewFolderNameChange,
             newFolderParentId = newFolderParentId,
-            onNewFolderParentChange = { newFolderParentId = it },
+            onNewFolderParentChange = onNewFolderParentChange,
             disconnectedMsg = disconnectedMsg,
-            onDismiss = { showCreateFolderDialog = false },
-            onFolderExpanded = { folderId ->
-                expandedLandmarkFolderIds = expandedLandmarkFolderIds + folderId
-            },
-            onStatus = { isError, msg ->
-                statusIsError = isError
-                statusMessage = msg
-            },
+            onDismiss = onDismissCreateFolder,
+            onFolderExpanded = onFolderExpanded,
+            onStatus = onStatus,
         )
     }
 
@@ -1223,14 +1353,9 @@ fun PlacesDrawer(
             landmarkTree = landmarkTree,
             isConnected = isConnected,
             disconnectedMsg = disconnectedMsg,
-            onDismiss = { landmarkToMove = null },
-            onFolderExpanded = { folderId ->
-                expandedLandmarkFolderIds = expandedLandmarkFolderIds + folderId
-            },
-            onStatus = { isError, msg ->
-                statusIsError = isError
-                statusMessage = msg
-            },
+            onDismiss = onDismissMoveLandmark,
+            onFolderExpanded = onFolderExpanded,
+            onStatus = onStatus,
         )
     }
 
@@ -1241,7 +1366,7 @@ fun PlacesDrawer(
             enabled = isConnected && !isMutatingLandmark,
             nameInputModifier = Modifier.worldTextInputFocus(host.worldInput),
             descriptionInputModifier = Modifier.worldTextInputFocus(host.worldInput),
-            onDismiss = { landmarkToEdit = null },
+            onDismiss = onDismissEditLandmark,
             onSave = { newName, newDescription ->
                 val cleanName = PlacesUiLogic.sanitizeLandmarkName(newName)
                 val cleanDesc = PlacesUiLogic.sanitizeLandmarkDescription(newDescription)
@@ -1249,13 +1374,10 @@ fun PlacesDrawer(
                 val _ = runConnectedSessionAction(
                     session = host.session,
                     disconnectedMessage = disconnectedMsg,
-                    onDisconnected = { msg ->
-                        statusIsError = true
-                        statusMessage = msg
-                    },
+                    onDisconnected = { msg -> onStatus(true, msg) },
                 ) {
-                    isMutatingLandmark = true
-                    landmarkToEdit = null
+                    onMutatingLandmarkChange(true)
+                    onDismissEditLandmark()
                     scope.launch {
                         try {
                             if (cleanDesc == targetItem.description) {
@@ -1278,15 +1400,13 @@ fun PlacesDrawer(
                                     // Link rename is best-effort after target update succeeds.
                                 }
                             }
-                            statusIsError = false
-                            statusMessage = updatedMsg
+                            onStatus(false, updatedMsg)
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            statusIsError = true
-                            statusMessage = e.message?.takeIf { it.isNotBlank() } ?: updateFailedMsg
+                            onStatus(true, e.message?.takeIf { it.isNotBlank() } ?: updateFailedMsg)
                         } finally {
-                            isMutatingLandmark = false
+                            onMutatingLandmarkChange(false)
                         }
                     }
                 }
@@ -1305,18 +1425,15 @@ fun PlacesDrawer(
             confirmLabel = stringResource(R.string.world_places_action_delete),
             confirmTestTag = "places_delete_landmark_confirm",
             dismissTestTag = "places_delete_landmark_dismiss",
-            onDismiss = { landmarkToDelete = null },
+            onDismiss = onDismissDeleteLandmark,
             onConfirm = {
                 val _ = runConnectedSessionAction(
                     session = host.session,
                     disconnectedMessage = disconnectedMsg,
-                    onDisconnected = { msg ->
-                        statusIsError = true
-                        statusMessage = msg
-                    },
+                    onDisconnected = { msg -> onStatus(true, msg) },
                 ) {
-                    isMutatingLandmark = true
-                    landmarkToDelete = null
+                    onMutatingLandmarkChange(true)
+                    onDismissDeleteLandmark()
                     scope.launch {
                         try {
                             val useTrash = host.session.trashFolderId() != null
@@ -1334,15 +1451,13 @@ fun PlacesDrawer(
                                     // Best-effort cleanup of the Favorites link after deleting target.
                                 }
                             }
-                            statusIsError = false
-                            statusMessage = if (useTrash) deletedMsg else deletedPermanentlyMsg
+                            onStatus(false, if (useTrash) deletedMsg else deletedPermanentlyMsg)
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            statusIsError = true
-                            statusMessage = e.message?.takeIf { it.isNotBlank() } ?: deleteFailedMsg
+                            onStatus(true, e.message?.takeIf { it.isNotBlank() } ?: deleteFailedMsg)
                         } finally {
-                            isMutatingLandmark = false
+                            onMutatingLandmarkChange(false)
                         }
                     }
                 }
@@ -1367,7 +1482,7 @@ fun PlacesDrawer(
                     )
                 }
             },
-            onDismiss = { qrLocationToShare = null },
+            onDismiss = onDismissQrShare,
         )
     }
 }
