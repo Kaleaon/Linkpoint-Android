@@ -1131,7 +1131,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             (
                 "${{ github.event_name == 'workflow_dispatch' && "
                 "format('ci-dispatch-{0}', github.run_id) || "
-                "format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref) }}"
+                "format('ci-{0}-{1}-{2}', github.workflow, github.event_name, github.event.pull_request.number || github.ref) }}"
             ),
         )
         self.assertEqual(
