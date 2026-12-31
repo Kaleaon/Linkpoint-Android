@@ -25,11 +25,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
@@ -911,5 +913,65 @@ class MoreHubNavigationComposeRobolectricTest {
                 "(outfits.left=${outfitsBounds.left}, teleport.left=${teleportBounds.left})",
             kotlin.math.abs(outfitsBounds.left.value - teleportBounds.left.value) <= 2f,
         )
+    }
+
+    @Test
+    fun pipBoyMoreProfileCardExposesPlainAccountLabelWithoutBracketsToTalkBack() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val accountLabel = "Jane Resident"
+        var clicked = false
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("pipboy_green"),
+                layout = LayoutPacks.PIP_BOY,
+            ) {
+                val look = LocalLinkpointLook.current
+                val hubChrome = resolveMoreHubChromeConfig(
+                    layout = LayoutPacks.PIP_BOY,
+                    look = look,
+                    glassEnabled = false,
+                )
+                MoreProfileCard(
+                    accountLabel = accountLabel,
+                    presenceStatus = PresenceStatus.ONLINE,
+                    layout = LayoutPacks.PIP_BOY,
+                    look = look,
+                    hubChrome = hubChrome,
+                    glassEnabled = false,
+                    onClick = { clicked = true },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val cardNode = composeRule
+            .onNodeWithTag("more_item_my_profile")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val mergedTexts = cardNode.config[SemanticsProperties.Text].map { it.text }
+        val expectedSubtitle = app.getString(R.string.shell_more_my_profile_bio_picks_classifieds)
+
+        assertTrue(
+            "Expected Pip-Boy MoreProfileCard TalkBack text to include plain '$accountLabel', got $mergedTexts",
+            accountLabel in mergedTexts,
+        )
+        assertFalse(
+            "Expected Pip-Boy MoreProfileCard TalkBack text to omit square brackets, got $mergedTexts",
+            mergedTexts.any { it.contains('[') || it.contains(']') },
+        )
+        assertEquals(
+            "Expected accountLabel to appear once without duplicate TalkBack text, got $mergedTexts",
+            1,
+            mergedTexts.count { it == accountLabel },
+        )
+        assertTrue(
+            "Expected subtitle to remain present in merged card semantics, got $mergedTexts",
+            expectedSubtitle in mergedTexts,
+        )
+
+        val _ = composeRule.onNodeWithTag("more_item_my_profile").performClick()
+        composeRule.waitForIdle()
+        assertTrue("Expected tapping Pip-Boy MoreProfileCard to invoke onClick", clicked)
     }
 }
