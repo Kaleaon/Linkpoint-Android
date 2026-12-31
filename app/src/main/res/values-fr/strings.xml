@@ -962,6 +962,7 @@
     <string name="offline_grid_oar_preview_title">Aperçu de l\'archive OAR</string>
     <string name="offline_grid_oar_working">Traitement de l\'archive OAR…</string>
     <string name="offline_grid_password">Mot de passe</string>
+    <string name="offline_grid_pfs_working">Traitement du projet PFS…</string>
     <string name="offline_grid_recovery_attempt_badge">Tentative %1$d/%2$d</string>
     <string name="offline_grid_recovery_attempting">Tentative de reconnexion (%1$d sur %2$d)…</string>
     <string name="offline_grid_recovery_cancel_btn">ANNULER</string>

@@ -930,6 +930,7 @@
     <string name="settings_lovense_test_pulse_failed">فشل نبض الاختبار: %1$s</string>
     <string name="settings_lovense_test_pulse_sent">تم إرسال نبض الاختبار!</string>
     <string name="settings_lovense_toy_item">• %1$s (%2$s، البطارية: %3$s)</string>
+    <string name="settings_lovense_trusted_owner_removed_snackbar">تم إلغاء ثقة %1$s من ملاك Lovense الموثوقين</string>
     <string name="settings_lovense_trusted_owners_header">مالكو الثقة (%1$d)</string>
     <string name="settings_lovense_unreachable">غير قابل للوصول</string>
     <string name="settings_lsl_preproc_clear_folder">مسح المجلد</string>
@@ -1063,13 +1064,14 @@
     <string name="settings_rlva_hide_safety_hub">إخفاء مركز أمان RLVa</string>
     <string name="settings_rlva_mode_allow_all_desc">تحذير: يفحص المالك المعاقين - يمكن لأي جسم في المدى أن يصدر RLVa @commands.</string>
     <string name="settings_rlva_mode_owner_only_desc">فقط الأشياء التي تملكها الأفاتار الخاص بك يمكن أن تنفذ RLVa @commands.</string>
-    <string name="settings_rlva_mode_trusted_owners_desc">يسمح بأوامر RLVa @commands من كائناتك الخاصة ومن معرّفات UUID للمالكين الموثوقين المدرجين أدناه.</string>
+    <string name="settings_rlva_mode_trusted_owners_desc">يسمح بأوامر RLVa من كائناتك ومن السكان الموثوقين المدرجين أدناه.</string>
     <string name="settings_rlva_owner_verification_title">التحقق من هوية مالكي القيادة</string>
     <string name="settings_rlva_remove_trusted_owner_cd">إزالة المالك الموثوق %1$s</string>
-    <string name="settings_rlva_trusted_owner_empty">لم يُضاف بعد أي مالكين موثوقين، قُدّموا إفاتار UUID فوق للسماح بأجسامهم.</string>
-    <string name="settings_rlva_trusted_owner_invalid">أدخل معرّف UUID صالحاً غير صفري (مثال: &#x2066;a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6&#x2069;).</string>
-    <string name="settings_rlva_trusted_owner_uuid_label">مالك مثق</string>
-    <string name="settings_rlva_trusted_owners_header">مالكي العقارات المشمولة بالوصاية (%1$d)</string>
+    <string name="settings_rlva_trusted_owner_empty">لم تتم إضافة أي ملاك موثوقين بعد. ابحث عن مقيم أو الصق معرف UUID أعلاه للسماح بكائناتهم.</string>
+    <string name="settings_rlva_trusted_owner_invalid">اختر مقيماً من القائمة أو أدخل معرف UUID صالحاً غير صفري.</string>
+    <string name="settings_rlva_trusted_owner_removed_snackbar">تمت إزالة %1$s من ملاك RLVa الموثوقين</string>
+    <string name="settings_rlva_trusted_owner_uuid_label">ابحث عن السكان أو الصق UUID</string>
+    <string name="settings_rlva_trusted_owners_header">الملاك الموثوقون (%1$d)</string>
     <string name="settings_run_local_region">تشغيل منطقة محلية</string>
     <string name="settings_search_clear_cd">مسح البحث</string>
     <string name="settings_search_empty_message">لا توجد لوحات إعدادات تطابق \"%1$s\".</string>

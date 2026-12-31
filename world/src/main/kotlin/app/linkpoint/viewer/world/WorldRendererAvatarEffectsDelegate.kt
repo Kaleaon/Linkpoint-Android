@@ -677,7 +677,14 @@ internal class WorldRendererAvatarEffectsDelegate(
                 val skin = decoded.skin!!
                 val skinJointCount = skin.jointNames.size
                 val maxBones = SharedBoneStagingBuffer.MAX_GPU_BONES
-                val useGpu = canUseGpuSkinning(
+                val gpuRiggedFailed = hasFailedGpuRiggedMesh(
+                    assetId = assetId,
+                    lod = lod,
+                    skinJointCount = skinJointCount,
+                    maxBones = maxBones,
+                    geometryWorker = geometryWorker,
+                )
+                val useGpu = !gpuRiggedFailed && canUseGpuSkinning(
                     o,
                     decoded,
                     if (isAnimesh) null else ownerAvatar,

@@ -749,6 +749,7 @@
     <string name="settings_mcp_control_center_approval_timeout_summary">エージェント操作プロンプトが安全にタイムアウトするまで開いたままになる既定の時間です。アクティブなプロンプトは最大10回まで45秒ずつ延長できます。</string>
     <string name="settings_mcp_control_center_approval_timeout_title">承認プロンプトのタイムアウト</string>
     <string name="settings_mcp_control_center_bearer_token_android_keystore">ベアラートークン(Androidキーストア)</string>
+    <string name="settings_mcp_control_center_bearer_token_hidden_cd">Bearerトークンは非表示です</string>
     <string name="settings_mcp_control_center_bearer_token_rotated_notice">Bearerトークンをローテーションしました</string>
     <string name="settings_mcp_control_center_clipboard_label_bearer_token">Bearerトークン</string>
     <string name="settings_mcp_control_center_clipboard_label_client_json">MCPクライアントJSON</string>
@@ -774,6 +775,7 @@
     <string name="settings_mcp_control_center_quick_permission_profiles">迅速な許可プロファイル</string>
     <string name="settings_mcp_control_center_re_arm_mcp_server">MCPサーバー</string>
     <string name="settings_mcp_control_center_relay_registration_token">リレー登録トークン(WSSハンドシェイク)</string>
+    <string name="settings_mcp_control_center_relay_token_hidden_cd">リレー登録トークンは非表示です</string>
     <string name="settings_mcp_control_center_relay_token_rotated_notice">リレー登録トークンをローテーションしました</string>
     <string name="settings_mcp_control_center_relay_token_separation_note">wss:// リレーハンドシェイク中にのみ送信します。クライアントのエンベロップ内でフレームごとに検証されるローカル MCP ベアラートークンから分離します。</string>
     <string name="settings_mcp_control_center_rotate_relay_token">リレートークンを回転させる</string>
