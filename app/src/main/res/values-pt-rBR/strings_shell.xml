@@ -1168,6 +1168,8 @@
     <string name="shell_state_off">DESL.</string>
     <string name="shell_state_on">LIG.</string>
     <string name="shell_subview_cache">Memória cache</string>
+    <string name="shell_subview_destinations_categories">Categorias</string>
+    <string name="shell_subview_destinations_featured">Destaques</string>
     <string name="shell_subview_world_camera_short">CÂM</string>
     <string name="shell_subview_world_graphics_short">GRÁF</string>
     <plurals name="shell_tab_unread_count">

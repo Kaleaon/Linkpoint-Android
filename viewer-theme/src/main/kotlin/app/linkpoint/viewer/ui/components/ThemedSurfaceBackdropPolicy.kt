@@ -10,6 +10,7 @@ import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.resolveFrostedInsetBorderColor
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 
 data class ThemedSurfaceBackdropPolicy(
@@ -170,10 +171,30 @@ fun resolveThemedSurfaceBackdropPolicy(
         (nestedInFrostedHost || nestedInAeroGlossHost) && callerBorder != null -> callerBorder
 
         (nestedInFrostedHost || nestedInAeroGlossHost) && useDefaultBorder -> LookResolver.borderStroke(
-            color = if (chromeProfile == ChromeProfile.BRUTALIST || highContrast) {
-                defaultFrostedRimBorderColor
-            } else {
-                defaultFrostedRimBorderColor.copy(alpha = 0.42f)
+            color = when {
+                nestedInFrostedHost -> resolveFrostedInsetBorderColor(
+                    rawBorderColor = defaultFrostedRimBorderColor,
+                    colorScheme = colorScheme,
+                    baseSurface = contrastRef,
+                    isLight = isLightBackdrop,
+                    minTextContrast = minTextContrast,
+                    minChromeContrast = minChromeContrast,
+                )
+
+                chromeProfile == ChromeProfile.BRUTALIST || highContrast -> defaultFrostedRimBorderColor
+
+                else -> {
+                    val insetFill = resolveFrostedInsetContainerColor(
+                        colorScheme = colorScheme,
+                        isLight = isLightBackdrop,
+                    )
+                    val insetOverRef = ColorContrast.compositeOver(insetFill, contrastRef)
+                    ColorContrast.ensureMinContrastAgainstAll(
+                        fg = ColorContrast.blend(defaultFrostedRimBorderColor, contrastRef, 0.35f),
+                        backgrounds = listOf(contrastRef, insetOverRef),
+                        minRatio = minChromeContrast,
+                    )
+                }
             },
             width = 1.dp,
         )

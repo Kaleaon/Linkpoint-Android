@@ -1835,6 +1835,12 @@ class SharedHudCoordinatorTest {
         assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
         assertNull("Media first-click must not leave an activeHudGrab", controls.activeHudGrab)
         assertTrue("Media first-click must not emit beginTouchObject", touches.isEmpty())
+        assertTrue("Media first-click must defer haptics until pointer up", haptics.isEmpty())
+        assertTrue("Media first-click must defer callback until pointer up", mediaPicks.isEmpty())
+
+        controls.onHudGrabUp(null, 1000, 1000, 500f, 500f)
+        assertNull("Media first-click must keep activeHudGrab null after pointer up", controls.activeHudGrab)
+        assertTrue("Media first-click must not emit touch packets on pointer up", touches.isEmpty())
         assertEquals(listOf(WorldHapticCue.HUD_TAP), haptics)
         assertEquals(1, mediaPicks.size)
         assertEquals(510L, mediaPicks[0].obj.localId)
@@ -1929,16 +1935,22 @@ class SharedHudCoordinatorTest {
         )
         controls.setHudVisible(520L, true)
 
-        // Face 0 has firstClickInteract = false: first tap focuses it and consumes tap (no LSL grab)
+        // Face 0 has firstClickInteract = false: first tap focuses it on pointer up and consumes tap (no LSL grab)
         pickedFace = 0
         assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
         assertTrue(mediaPicks.isEmpty())
         assertTrue(touches.isEmpty())
         assertNull(controls.activeHudGrab)
+        assertFalse(focusedImpls[prim.fullId!! to 0]?.focused == true)
+        controls.onHudGrabUp(null, 1000, 1000, 500f, 500f)
+        assertTrue(mediaPicks.isEmpty())
+        assertTrue(touches.isEmpty())
         assertTrue(focusedImpls[prim.fullId!! to 0]?.focused == true)
 
-        // Second tap on focused face 0 opens SharedMediaSheet
+        // Second tap on focused face 0 opens SharedMediaSheet on pointer up
         assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
+        assertTrue(mediaPicks.isEmpty())
+        controls.onHudGrabUp(null, 1000, 1000, 500f, 500f)
         assertEquals(1, mediaPicks.size)
         assertEquals(0, mediaPicks[0].faceIndex)
         assertTrue(touches.isEmpty())
@@ -1967,6 +1979,7 @@ class SharedHudCoordinatorTest {
         mediaEnabled = true
         pickedFace = 0
         assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
+        controls.onHudGrabUp(null, 1000, 1000, 500f, 500f)
         assertTrue(focusedImpls[prim.fullId!! to 0]?.focused == true)
         val clearsBeforeNonMedia = clearFocusCalls
 
@@ -2238,26 +2251,34 @@ class SharedHudCoordinatorTest {
             )
             controls.setHudVisible(540L, true)
 
-            // 1. First tap on unfocused firstClickInteract = false face focuses it and consumes tap (no LSL touch, no media open)
+            // 1. First tap on unfocused firstClickInteract = false face focuses it on pointer up and consumes tap (no LSL touch, no media open)
             pickedFace = 0
             assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
             assertTrue(mediaPicks.isEmpty())
             assertTrue(touches.isEmpty())
             assertNull(controls.activeHudGrab)
+            assertFalse(session.mediaImplFor(primId, 0)?.focused == true)
+            controls.onHudGrabUp(null, 1000, 1000, 500f, 500f)
+            assertTrue(mediaPicks.isEmpty())
+            assertTrue(touches.isEmpty())
             assertTrue(session.mediaImplFor(primId, 0)?.focused == true)
             assertEquals(ObjectMediaPlayback.MediaPlaybackState.LOADING, session.mediaImplFor(primId, 0)?.state)
             assertEquals("https://example.com/hud-manual-0", session.mediaImplFor(primId, 0)?.currentUrl)
 
-            // 2. Second tap on focused face opens SharedMediaSheet
+            // 2. Second tap on focused face opens SharedMediaSheet on pointer up
             assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
+            assertTrue(mediaPicks.isEmpty())
+            controls.onHudGrabUp(null, 1000, 1000, 500f, 500f)
             assertEquals(1, mediaPicks.size)
             assertEquals(0, mediaPicks[0].faceIndex)
             assertTrue(touches.isEmpty())
             mediaPicks.clear()
 
-            // 3. Focusing a different manual media face clears focus on face 0 (single-focus)
+            // 3. Focusing a different manual media face clears focus on face 0 (single-focus) on pointer up
             pickedFace = 2
             assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
+            assertTrue(session.mediaImplFor(primId, 0)?.focused == true)
+            controls.onHudGrabUp(null, 1000, 1000, 500f, 500f)
             assertTrue(mediaPicks.isEmpty())
             assertTrue(touches.isEmpty())
             assertFalse(session.mediaImplFor(primId, 0)?.focused == true)
@@ -2535,12 +2556,16 @@ class SharedHudCoordinatorTest {
             controls.cancelActiveHudGrab()
             touches.clear()
 
-            // 3. Owner-only face focuses and loads when actor is owner.
+            // 3. Owner-only face focuses and loads on pointer up when actor is owner.
             actorRelation = true to false
             assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
             assertTrue(mediaPicks.isEmpty())
             assertTrue(touches.isEmpty())
             assertNull(controls.activeHudGrab)
+            assertFalse(session.mediaImplFor(primId, 1)?.focused == true)
+            controls.onHudGrabUp(null, 1000, 1000, 500f, 500f)
+            assertTrue(mediaPicks.isEmpty())
+            assertTrue(touches.isEmpty())
             assertTrue(session.mediaImplFor(primId, 1)?.focused == true)
             assertEquals(ObjectMediaPlayback.MediaPlaybackState.LOADING, session.mediaImplFor(primId, 1)?.state)
             session.clearObjectMediaFocus()
@@ -3089,6 +3114,12 @@ class SharedHudCoordinatorTest {
             assertTrue("Expected action $action to be handled", controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
             assertNull("Routed click action $action must not leave activeHudGrab", controls.activeHudGrab)
             assertTrue("Routed click action $action must not emit beginTouchObject", touches.isEmpty())
+            assertTrue("Routed click action $action must defer haptics until pointer up", haptics.isEmpty())
+            assertTrue("Routed click action $action must defer callback until pointer up", clickActions.isEmpty())
+
+            controls.onHudGrabUp(null, 1000, 1000, 500f, 500f)
+            assertNull("Routed click action $action must keep activeHudGrab null after pointer up", controls.activeHudGrab)
+            assertTrue("Routed click action $action must not emit touch packets on pointer up", touches.isEmpty())
             assertEquals(listOf(WorldHapticCue.HUD_TAP), haptics)
             assertEquals(1, clickActions.size)
             assertEquals(action, clickActions[0].second)
@@ -3167,6 +3198,10 @@ class SharedHudCoordinatorTest {
             ),
         )
         assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
+        assertTrue(mediaPicks.isEmpty())
+        assertTrue(clickActions.isEmpty())
+        assertTrue(haptics.isEmpty())
+        controls.onHudGrabUp(null, 1000, 1000, 500f, 500f)
         assertEquals(1, mediaPicks.size)
         assertTrue("First-click Shared Media must take precedence over onHudClickAction", clickActions.isEmpty())
         assertTrue(touches.isEmpty())
@@ -3196,6 +3231,8 @@ class SharedHudCoordinatorTest {
         currentRootId = 730L
         currentLocalId = 731L
         assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
+        assertTrue(clickActions.isEmpty())
+        controls.onHudGrabUp(null, 1000, 1000, 500f, 500f)
         assertEquals(1, clickActions.size)
         assertEquals(731L, clickActions[0].first.obj.localId)
         assertEquals(ClickAction.PAY, clickActions[0].second)
@@ -3541,9 +3578,11 @@ class SharedHudCoordinatorTest {
         assertEquals(false, controls.dispatchHudTap(null, 800f, 500f, 1000, 1000, isDiagnosticPick = false))
         assertEquals(0, tapCalls)
 
-        // hudAlpha is excepted: hitsVisibleHud, media pick, and focused activation still work
+        // hudAlpha is excepted: hitsVisibleHud, media pick (on pointer up), and focused activation still work
         assertTrue(controls.hitsVisibleHud(200f, 500f, 1000, 1000))
         assertTrue(controls.onHudGrabDown(null, 1000, 1000, 200f, 500f))
+        assertEquals(0, mediaPicks)
+        controls.onHudGrabUp(null, 1000, 1000, 200f, 500f)
         assertEquals(1, mediaPicks)
         assertTrue(controls.activateFocusedHudPrim())
         assertEquals(1, virtualCalls)
@@ -3754,20 +3793,27 @@ class SharedHudCoordinatorTest {
             controls.setHudVisible(980L, true)
             controls.setHudVisible(981L, true)
 
-            // Tap HUD A -> focuses HUD A in ViewerSession
+            // Tap HUD A -> focuses HUD A in ViewerSession on pointer up
             assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
+            assertTrue(mediaPicks.isEmpty())
+            assertFalse(session.mediaImplFor(hudAId, 0)?.focused == true)
+            controls.onHudGrabUp(null, 1000, 1000, 500f, 500f)
             assertTrue(mediaPicks.isEmpty())
             assertTrue(session.mediaImplFor(hudAId, 0)?.focused == true)
 
-            // Tap HUD B -> clears focus on HUD A and focuses HUD B
+            // Tap HUD B -> clears focus on HUD A and focuses HUD B on pointer up
             activeLocalId = 981L
             assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
+            assertTrue(session.mediaImplFor(hudAId, 0)?.focused == true)
+            controls.onHudGrabUp(null, 1000, 1000, 500f, 500f)
             assertTrue(mediaPicks.isEmpty())
             assertFalse(session.mediaImplFor(hudAId, 0)?.focused == true)
             assertTrue(session.mediaImplFor(hudBId, 0)?.focused == true)
 
-            // Second tap on HUD B -> opens SharedMediaSheet
+            // Second tap on HUD B -> opens SharedMediaSheet on pointer up
             assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
+            assertTrue(mediaPicks.isEmpty())
+            controls.onHudGrabUp(null, 1000, 1000, 500f, 500f)
             assertEquals(1, mediaPicks.size)
             assertEquals(981L, mediaPicks[0].obj.localId)
 
@@ -5534,5 +5580,214 @@ class SharedHudCoordinatorTest {
         controls.onHudPan(panDx = -100f, panDy = 50f, viewHeight = 1000)
         assertEquals(1, invalidations)
         assertEquals(1, nonImmediateMutations)
+    }
+
+    @Test
+    fun `deferred HUD media and routed click actions cancel on drag beyond slop, off-prim release, cancel, RLVa, hide, and edit mode`() {
+        val scene = SceneStore()
+        val multiHudState = MultiHudState()
+        val rlva = app.linkpoint.core.tools.RlvaEngine(enabled = true)
+        val controller = UUID.randomUUID()
+        val hudCenterPoint = AttachmentPoint.of(AttachmentPoint.HUD_CENTER)!!
+        val mediaUuid = UUID.randomUUID()
+        val payUuid = UUID.randomUUID()
+        val otherUuid = UUID.randomUUID()
+
+        val mediaEntry = MediaEntry(
+            homeUrl = "https://example.com/deferred-media",
+            currentUrl = "https://example.com/deferred-media",
+            firstClickInteract = true,
+        )
+        val mediaPrim = SimObject(
+            localId = 960L,
+            fullId = mediaUuid,
+            parentId = 1L,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_CENTER,
+            mediaEntries = listOf(mediaEntry),
+        )
+        val payPrim = SimObject(
+            localId = 961L,
+            fullId = payUuid,
+            parentId = 1L,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_CENTER,
+            clickAction = ClickAction.PAY,
+        )
+        val otherPrim = SimObject(
+            localId = 962L,
+            fullId = otherUuid,
+            parentId = 1L,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_CENTER,
+            clickAction = ClickAction.TOUCH,
+        )
+        scene.putForTest(mediaPrim)
+        scene.putForTest(payPrim)
+        scene.putForTest(otherPrim)
+
+        fun hitFor(localId: Long): HudPickHit = HudPickHit(
+            hudRootId = localId,
+            point = hudCenterPoint,
+            pick = HudPick(
+                localId = localId,
+                faceIndex = 0,
+                position = Vec3.ZERO,
+                uv = Vec3(0.5f, 0.5f, 0f),
+                st = Vec3(0.5f, 0.5f, 0f),
+                depth = 0.1f,
+            ),
+            position = Vec3.ZERO,
+        )
+
+        var currentPick: HudPickHit? = hitFor(960L)
+        val mediaPicks = ArrayList<PickHit>()
+        val clickActions = ArrayList<Pair<PickHit, Int>>()
+        val recordedHaptics = ArrayList<Pair<View?, WorldHapticCue>>()
+        val stubView = object : View(null) {}
+
+        val controls = SharedHudControlCoordinator(
+            multiHudState = multiHudState,
+            wornHudTracker = SharedWornHudTracker(scene) { null },
+            isDestroyed = { false },
+            isStereoPreviewEnabled = { false },
+            isDiagnosticPickMode = { false },
+            surfaceProvider = { null },
+            invalidateVirtualNodes = {},
+            performHaptic = { view, cue -> recordedHaptics += view to cue },
+            focusedHudNodeProvider = { null },
+            surfaceSizeProvider = { 1000 to 1000 },
+            pickAt = { _, _, _, _ -> currentPick },
+            pickHud = { _, _, _, _, _, _ -> currentPick },
+            onTap = { _, _, _, _ -> HudTapOutcome.MISS },
+            activateVirtualPrim = { _, _, _, _, _ -> false },
+            beginTouchObject = { _, _, _, _, _, _, _ -> true },
+            updateTouchObject = { _, _, _, _, _, _, _ -> },
+            endTouchObject = { _, _, _, _, _, _, _ -> },
+            sceneObjectProvider = scene::get,
+            linksetRootProvider = scene::linksetRoot,
+            onHudMediaPickProvider = { { pick -> mediaPicks += pick } },
+            onHudClickActionProvider = { { pick, action -> clickActions += pick to action } },
+            canShowHudProvider = rlva::canShowHud,
+            canTouchHudProvider = rlva::canTouchHud,
+            touchSlopPx = 20f,
+        )
+        controls.setHudVisible(960L, true)
+        controls.setHudVisible(961L, true)
+
+        // 1. Release within touch slop on same prim dispatches callback, forwards View to haptics, and promotes HUD to front.
+        assertEquals(listOf(960L, 961L), controls.visibleHudIds)
+        currentPick = hitFor(960L)
+        assertTrue(controls.onHudGrabDown(stubView, 1000, 1000, 500f, 500f))
+        assertTrue(mediaPicks.isEmpty())
+        assertTrue(recordedHaptics.isEmpty())
+        assertEquals("Background HUD must not be promoted until release", listOf(960L, 961L), controls.visibleHudIds)
+        controls.onHudGrabMove(1000, 1000, 510f, 510f) // ~14.1px <= 20px slop
+        controls.onHudGrabUp(stubView, 1000, 1000, 510f, 510f)
+        assertEquals(1, mediaPicks.size)
+        assertEquals(1, recordedHaptics.size)
+        assertSame(stubView, recordedHaptics[0].first)
+        assertEquals(WorldHapticCue.HUD_TAP, recordedHaptics[0].second)
+        assertEquals(listOf(961L, 960L), controls.visibleHudIds)
+
+        // 2. Dragging beyond touch slop cancels pending action even if finger returns to start before lift.
+        mediaPicks.clear()
+        recordedHaptics.clear()
+        assertTrue(controls.onHudGrabDown(stubView, 1000, 1000, 500f, 500f))
+        controls.onHudGrabMove(1000, 1000, 525f, 500f) // 25px > 20px slop
+        controls.onHudGrabMove(1000, 1000, 500f, 500f)
+        controls.onHudGrabUp(stubView, 1000, 1000, 500f, 500f)
+        assertTrue("Drag beyond slop must cancel pending media pick", mediaPicks.isEmpty())
+        assertTrue("Drag beyond slop must not fire haptics", recordedHaptics.isEmpty())
+
+        // 3. Releasing beyond touch slop without intermediate move also cancels pending routed click action.
+        currentPick = hitFor(961L)
+        assertTrue(controls.onHudGrabDown(stubView, 1000, 1000, 500f, 500f))
+        controls.onHudGrabUp(stubView, 1000, 1000, 530f, 500f)
+        assertTrue("Release beyond slop must cancel pending routed click action", clickActions.isEmpty())
+        assertTrue(recordedHaptics.isEmpty())
+
+        // 4. Off-prim release (pickAt returns null or different prim) cancels pending action silently.
+        currentPick = hitFor(961L)
+        assertTrue(controls.onHudGrabDown(stubView, 1000, 1000, 500f, 500f))
+        currentPick = null
+        controls.onHudGrabUp(stubView, 1000, 1000, 500f, 500f)
+        assertTrue(clickActions.isEmpty())
+        assertTrue(recordedHaptics.isEmpty())
+
+        currentPick = hitFor(961L)
+        assertTrue(controls.onHudGrabDown(stubView, 1000, 1000, 500f, 500f))
+        currentPick = hitFor(962L)
+        controls.onHudGrabUp(stubView, 1000, 1000, 500f, 500f)
+        assertTrue(clickActions.isEmpty())
+        assertTrue(recordedHaptics.isEmpty())
+
+        // 5. onHudGrabCancel clears pending action without firing callbacks.
+        currentPick = hitFor(961L)
+        assertTrue(controls.onHudGrabDown(stubView, 1000, 1000, 500f, 500f))
+        controls.onHudGrabCancel()
+        controls.onHudGrabUp(stubView, 1000, 1000, 500f, 500f)
+        assertTrue(clickActions.isEmpty())
+        assertTrue(recordedHaptics.isEmpty())
+
+        // 6. RLVa @touchhud=n mid-hold cancels pending action via syncRlvaHudRestrictions and onHudGrabUp guard.
+        currentPick = hitFor(961L)
+        assertTrue(controls.onHudGrabDown(stubView, 1000, 1000, 500f, 500f))
+        val _ = rlva.processCommand(controller, "Cuffs", "@touchhud=n")
+        assertTrue(controls.syncRlvaHudRestrictions())
+        controls.onHudGrabUp(stubView, 1000, 1000, 500f, 500f)
+        assertTrue(clickActions.isEmpty())
+        assertTrue(recordedHaptics.isEmpty())
+        val _ = rlva.processCommand(controller, "Cuffs", "@touchhud=y")
+
+        // Even without explicit syncRlvaHudRestrictions, @showhud=n or @touchhud=n blocks dispatch on pointer up.
+        assertTrue(controls.onHudGrabDown(stubView, 1000, 1000, 500f, 500f))
+        val _ = rlva.processCommand(controller, "Blindfold", "@showhud=n")
+        controls.onHudGrabUp(stubView, 1000, 1000, 500f, 500f)
+        assertTrue(clickActions.isEmpty())
+        assertTrue(recordedHaptics.isEmpty())
+        val _ = rlva.processCommand(controller, "Blindfold", "@showhud=y")
+
+        // 7. Hiding the HUD, hiding all HUDs, temporary suppression, entering edit mode, or worn visibility change all cancel pending actions.
+        assertTrue(controls.onHudGrabDown(stubView, 1000, 1000, 500f, 500f))
+        controls.setHudVisible(961L, false)
+        controls.setHudVisible(961L, true)
+        controls.onHudGrabUp(stubView, 1000, 1000, 500f, 500f)
+        assertTrue(clickActions.isEmpty())
+
+        assertTrue(controls.onHudGrabDown(stubView, 1000, 1000, 500f, 500f))
+        controls.hideAllHuds()
+        controls.setHudVisible(961L, true)
+        controls.onHudGrabUp(stubView, 1000, 1000, 500f, 500f)
+        assertTrue(clickActions.isEmpty())
+
+        assertTrue(controls.onHudGrabDown(stubView, 1000, 1000, 500f, 500f))
+        val snapshot = controls.suppressAllHudsTemporarily()
+        controls.restoreTemporaryHudSuppression(snapshot)
+        controls.onHudGrabUp(stubView, 1000, 1000, 500f, 500f)
+        assertTrue(clickActions.isEmpty())
+
+        assertTrue(controls.onHudGrabDown(stubView, 1000, 1000, 500f, 500f))
+        controls.startEditingHud(961L)
+        controls.hudEditLayoutMode = false
+        controls.onHudGrabUp(stubView, 1000, 1000, 500f, 500f)
+        assertTrue(clickActions.isEmpty())
+
+        assertTrue(controls.onHudGrabDown(stubView, 1000, 1000, 500f, 500f))
+        val _ = multiHudState.setVisible(961L, false)
+        controls.handleWornHudVisibilityChanged()
+        controls.setHudVisible(961L, true)
+        controls.onHudGrabUp(stubView, 1000, 1000, 500f, 500f)
+        assertTrue(clickActions.isEmpty())
+
+        // 8. commitHudLoupeTap still dispatches deferred routed click actions and forwards view for haptics.
+        currentPick = hitFor(961L)
+        val loupeHit = controls.commitHudLoupeTap(stubView, 1000, 1000, 500f, 500f)
+        assertNotNull(loupeHit)
+        assertEquals(1, clickActions.size)
+        assertEquals(ClickAction.PAY, clickActions[0].second)
+        assertEquals(1, recordedHaptics.size)
+        assertSame(stubView, recordedHaptics[0].first)
+        assertEquals(WorldHapticCue.HUD_TAP, recordedHaptics[0].second)
     }
 }
