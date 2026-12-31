@@ -8,7 +8,6 @@ internal data class ServerAvatarAnimState(
     val animations: List<UUID>,
     val animationSources: List<UUID>,
     val animationSequences: List<Pair<UUID, Int>>,
-    val animationEntries: List<AvatarAnimationSourceEntry>,
 )
 
 internal data class LocalPreviewAnimState(
@@ -213,25 +212,14 @@ internal fun SceneStore.applyAvatarAnimationHelper(
     } else {
         animations.mapIndexed { index, id -> id to index }
     }
-    val pairedEntries = animations.mapIndexed { index, animId ->
-        val seqId = resolvedSequences.getOrNull(index)?.second ?: index
-        val sourceId = animationSources.getOrNull(index)
-            ?.takeIf { it != app.linkpoint.core.net.Messages.NULL_UUID }
-        AvatarAnimationSourceEntry(
-            animationId = animId,
-            sequenceId = seqId,
-            sourceObjectId = sourceId,
-        )
-    }
     val serverState = ServerAvatarAnimState(
         animations = animations.toList(),
         animationSources = cleanSources,
         animationSequences = resolvedSequences,
-        animationEntries = pairedEntries,
     )
     serverAvatarAnimations[avatarId] = serverState
     if (recordHistory) {
-        updateRecentAvatarAnimations(avatarId, pairedEntries, timestampMs)
+        updateRecentAvatarAnimations(avatarId, resolvedSequences, cleanSources, timestampMs)
     }
     recomputeAvatarAnimationState(avatarId, serverState)
 }
@@ -287,15 +275,13 @@ internal fun SceneStore.markAvatarAnimationStoppedHelper(avatarId: UUID, animati
         if (animationId !in prev.animations) {
             prev
         } else {
-            val keptEntries = prev.animationEntries.filterNot { it.animationId == animationId }
             val keptAnims = prev.animations.filterNot { it == animationId }
             val keptSeqs = prev.animationSequences.filterNot { it.first == animationId }
-            val keptSources = keptEntries.mapNotNull { it.sourceObjectId }.distinct()
+            val keptSources = if (keptAnims.isEmpty()) emptyList() else prev.animationSources
             ServerAvatarAnimState(
                 animations = keptAnims,
                 animationSources = keptSources,
                 animationSequences = keptSeqs,
-                animationEntries = keptEntries,
             )
         }
     }
@@ -309,24 +295,32 @@ internal fun SceneStore.markAvatarAnimationStoppedHelper(avatarId: UUID, animati
 
 private fun SceneStore.updateRecentAvatarAnimations(
     avatarId: UUID,
-    incomingEntries: List<AvatarAnimationSourceEntry>,
+    incomingSequences: List<Pair<UUID, Int>>,
+    cleanSources: List<UUID>,
     timestampMs: Long,
 ) {
-    val incomingByKey = LinkedHashMap<Pair<UUID, Int>, AvatarAnimationSourceEntry>(incomingEntries.size)
-    for (entry in incomingEntries) {
-        if (entry.animationId == app.linkpoint.core.net.Messages.NULL_UUID) continue
-        incomingByKey[entry.animationId to entry.sequenceId] = entry
+    val exactSource = if (cleanSources.size == 1) cleanSources[0] else null
+    val incomingKeys = LinkedHashSet<Pair<UUID, Int>>(incomingSequences.size)
+    for (entry in incomingSequences) {
+        if (entry.first == app.linkpoint.core.net.Messages.NULL_UUID) continue
+        val _ = incomingKeys.add(entry)
     }
     recentAvatarAnimations.compute(avatarId) { _, prev ->
         val existing = prev.orEmpty()
-        val matchedKeys = HashSet<Pair<UUID, Int>>(incomingByKey.size)
+        val matchedKeys = HashSet<Pair<UUID, Int>>(incomingKeys.size)
         val updatedExisting = ArrayList<SceneStore.RecentAnimationEntry>(existing.size)
         for (item in existing) {
             val key = item.animationId to item.sequenceId
-            val live = incomingByKey[key]
-            if (live != null && matchedKeys.add(key)) {
+            if (key in incomingKeys && matchedKeys.add(key)) {
+                val resolvedExact = item.sourceObjectId ?: exactSource
+                val resolvedCandidates = when {
+                    resolvedExact != null -> listOf(resolvedExact)
+                    cleanSources.isNotEmpty() -> cleanSources
+                    else -> item.candidateSourceObjectIds
+                }
                 updatedExisting += item.copy(
-                    sourceObjectId = live.sourceObjectId ?: item.sourceObjectId,
+                    sourceObjectId = resolvedExact,
+                    candidateSourceObjectIds = resolvedCandidates,
                     active = true,
                 )
             } else if (item.active) {
@@ -336,14 +330,15 @@ private fun SceneStore.updateRecentAvatarAnimations(
             }
         }
         val newlyStarted = ArrayList<SceneStore.RecentAnimationEntry>()
-        for ((key, live) in incomingByKey) {
+        for (key in incomingKeys) {
             if (key !in matchedKeys) {
                 newlyStarted += SceneStore.RecentAnimationEntry(
-                    animationId = live.animationId,
-                    sequenceId = live.sequenceId,
-                    sourceObjectId = live.sourceObjectId,
+                    animationId = key.first,
+                    sequenceId = key.second,
+                    sourceObjectId = exactSource,
                     startedAtMs = timestampMs,
                     active = true,
+                    candidateSourceObjectIds = cleanSources,
                 )
             }
         }
@@ -379,7 +374,6 @@ private fun SceneStore.recomputeAvatarAnimationState(
     val baseAnims = serverState?.animations ?: emptyList()
     val baseSources = serverState?.animationSources ?: emptyList()
     val baseSequences = serverState?.animationSequences ?: emptyList()
-    val baseEntries = serverState?.animationEntries ?: emptyList()
     val preview = localPreviewAnimations[avatarId]
     val effectiveAnims: List<UUID>
     val effectiveSequences: List<Pair<UUID, Int>>
@@ -396,8 +390,7 @@ private fun SceneStore.recomputeAvatarAnimationState(
         if (prev != null &&
             prev.animations == effectiveAnims &&
             prev.animationSequences == effectiveSequences &&
-            prev.animationSources == baseSources &&
-            prev.animationEntries == baseEntries
+            prev.animationSources == baseSources
         ) {
             prev
         } else {
@@ -406,7 +399,6 @@ private fun SceneStore.recomputeAvatarAnimationState(
                 animations = effectiveAnims,
                 animationSources = baseSources,
                 animationSequences = effectiveSequences,
-                animationEntries = baseEntries,
                 revision = (prev?.revision ?: 0L) + 1L,
             )
         }

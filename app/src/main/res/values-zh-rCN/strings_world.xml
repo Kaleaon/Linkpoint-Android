@@ -690,7 +690,7 @@
     <string name="world_area_search_refresh">刷新</string>
     <string name="world_area_search_scripted">脚本</string>
     <string name="world_area_search_search_name_hover_text_owner">搜索名称 悬空文本 拥有者 UUID…</string>
-    <string name="world_area_search_search_nearby_objects_avatars">搜索附近的对象( A)</string>
+    <string name="world_area_search_search_nearby_objects_avatars">搜索附近的对象与虚拟化身</string>
     <plurals name="world_area_search_selected_count">
         <item quantity="other">已选择 %1$d 项</item>
     </plurals>
@@ -1041,7 +1041,7 @@
         <item quantity="other">按名称或 # 筛选 %1$d 个部件</item>
     </plurals>
     <string name="world_build_studio_pbr_alpha_opaque">不透明</string>
-    <string name="world_build_studio_pbr_alpha_rendering">阿尔法渲染( R)</string>
+    <string name="world_build_studio_pbr_alpha_rendering">Alpha 与渲染</string>
     <string name="world_build_studio_pbr_blank_material">空白材质</string>
     <string name="world_build_studio_pbr_tex_normal_short">常规</string>
     <string name="world_build_studio_perm_copy">复制</string>
@@ -1123,7 +1123,7 @@
     <string name="world_cam_reset_pill_flycam">飞行相机 · 重置</string>
     <string name="world_cam_section_hover">侧高</string>
     <string name="world_cam_sheet_close_cd">关闭相机控制</string>
-    <string name="world_cam_sheet_title">相机高频( H)</string>
+    <string name="world_cam_sheet_title">相机与悬停</string>
     <string name="world_cam_state_flycam">飞行相机已启用</string>
     <string name="world_chat_channel_label">频道 %1$d</string>
     <string name="world_chat_error_calc_division_by_zero">除以零</string>
@@ -1478,17 +1478,17 @@
     <string name="world_lsl_script_editor_reset">重设</string>
     <string name="world_lsl_script_editor_retry">重试</string>
     <string name="world_lsl_script_editor_running">运行</string>
-    <string name="world_lsl_script_editor_save_compile">保存编译( C)</string>
+    <string name="world_lsl_script_editor_save_compile">保存并编译</string>
     <string name="world_lsl_script_editor_saving">正在保存…</string>
     <string name="world_lsl_script_editor_slua">SLua</string>
     <string name="world_lsl_script_editor_snippets">插入代码片段</string>
     <plurals name="world_lsl_script_editor_status_compile_failed">
         <item quantity="other">编译失败( %1$d 错误)</item>
     </plurals>
-    <string name="world_lsl_script_editor_status_compiled_inventory">编译后保存到库存( S)</string>
-    <string name="world_lsl_script_editor_status_compiled_running">已编译的干净运行( R)</string>
+    <string name="world_lsl_script_editor_status_compiled_inventory">已编译并保存到物品栏</string>
+    <string name="world_lsl_script_editor_status_compiled_running">编译无误并正在运行</string>
     <string name="world_lsl_script_editor_status_compiled_stopped">编译干净( 已停止)</string>
-    <string name="world_lsl_script_editor_status_compiling">正在编译上传脚本( U)…</string>
+    <string name="world_lsl_script_editor_status_compiling">正在编译并上传脚本…</string>
     <string name="world_lsl_script_editor_status_inventory">库存脚本 · %1$s</string>
     <string name="world_lsl_script_editor_status_reset_sent">已发送脚本重置</string>
     <string name="world_lsl_script_editor_status_running">· %1$s 运行中</string>
@@ -1533,7 +1533,7 @@
     <string name="world_map_friend_dismiss">开除</string>
     <string name="world_map_friend_located_coords">%1$s (%2$s, %3$s) · 网格 %4$s, %5$s</string>
     <string name="world_map_friend_locating">将 %1$s 定位在地图上…</string>
-    <string name="world_map_friend_refresh">刷新( R)</string>
+    <string name="world_map_friend_refresh">刷新</string>
     <string name="world_map_friend_teleport">传送到 %1$s</string>
     <string name="world_map_friend_unavailable">%1$s已下线或没有共享地图位置.</string>
     <string name="world_map_fwd">前进</string>
@@ -1596,12 +1596,14 @@
     <string name="world_map_pan_west_cd">向西平移</string>
     <string name="world_map_photo_memory_captured_at">拍摄于 %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">复制 SLURL</string>
+    <string name="world_map_photo_memory_copy_style_card">复制穿搭卡片</string>
     <plurals name="world_map_photo_memory_count">
         <item quantity="other">%1$d 张照片</item>
     </plurals>
     <string name="world_map_photo_memory_file_missing">原始照片已从设备相册中删除，正在显示缓存预览。</string>
     <string name="world_map_photo_memory_item_label">照片 %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">打开照片回忆</string>
+    <string name="world_map_photo_memory_outfit_credits_title">穿搭署名</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="other">%1$s，%2$d 条照片回忆</item>
     </plurals>
@@ -1878,6 +1880,12 @@
     <string name="world_phototools_camera_preset_name">相机预设名称</string>
     <string name="world_phototools_camera_roll">相机滚动</string>
     <string name="world_phototools_cinematic_look_studio">电影外观工作室( Studio)</string>
+    <string name="world_phototools_confirm_delete_bookmark_message">永久删除已保存的相机预设\"%1$s\"。</string>
+    <string name="world_phototools_confirm_delete_bookmark_title">删除相机预设？</string>
+    <string name="world_phototools_confirm_delete_look_message">永久删除已保存的外观\"%1$s\"。</string>
+    <string name="world_phototools_confirm_delete_look_title">删除已保存的外观？</string>
+    <string name="world_phototools_confirm_delete_rail_message">永久删除已保存的相机轨道\"%1$s\"。</string>
+    <string name="world_phototools_confirm_delete_rail_title">删除相机轨道？</string>
     <string name="world_phototools_contrast_label">对比度</string>
     <string name="world_phototools_delete_look">删除风格</string>
     <string name="world_phototools_delete_preset">删除预设</string>
@@ -1906,6 +1914,7 @@
     <string name="world_phototools_lightning_activity">闪电活动</string>
     <string name="world_phototools_look_name">风格名称</string>
     <string name="world_phototools_midtones">中间调</string>
+    <string name="world_phototools_overwrite_bookmark_undo">已更新相机预设\"%1$s\"</string>
     <string name="world_phototools_overwrite_preset">覆盖预设</string>
     <string name="world_phototools_panel_subtitle">EEP 光照 · 机位支架 · 2D 与 360° 拍摄</string>
     <string name="world_phototools_panel_title">摄影工具室</string>
@@ -1932,12 +1941,15 @@
     <string name="world_phototools_quality_thermal_note">温控保护生效期间，SSAO、TAA 和 SSR 已暂停。</string>
     <string name="world_phototools_reset_cam">重置凸轮</string>
     <string name="world_phototools_reset_cam_feedback">相机已重置为标准取景（FOV 60°，横滚 0°）。</string>
+    <string name="world_phototools_reset_cam_undo">相机已重置为默认取景</string>
     <string name="world_phototools_reset_look">重置视图</string>
+    <string name="world_phototools_reset_look_undo">外观已重置为默认</string>
     <string name="world_phototools_saturation_label">饱和度</string>
     <string name="world_phototools_save_look">保存风格</string>
     <string name="world_phototools_save_preset">保存预设</string>
     <string name="world_phototools_saved_camera_presets">已保存相机预设</string>
     <string name="world_phototools_saved_looks">已保存风格</string>
+    <string name="world_phototools_scene_lights_title">场景灯光</string>
     <string name="world_phototools_section_camera_lens">相机镜头与机位</string>
     <string name="world_phototools_section_capture_export">拍摄与导出</string>
     <string name="world_phototools_section_eep_sky">EEP 天空与光照</string>
@@ -2371,7 +2383,7 @@
     <string name="world_shared_media_detail_face">媒体面</string>
     <string name="world_shared_media_detail_home_url">主页 URL</string>
     <string name="world_shared_media_detail_state">媒体状态</string>
-    <string name="world_shared_media_details_heading">对象和媒体细节( M)</string>
+    <string name="world_shared_media_details_heading">对象与媒体详情</string>
     <string name="world_shared_media_dismiss_banner_cd">关闭状态提示</string>
     <string name="world_shared_media_error_domain_blocked">已被媒体过滤器拦截。请在声音设置中管理允许的网站。</string>
     <string name="world_shared_media_error_domain_pending">正在等待您批准从此域名加载媒体。</string>
@@ -2481,7 +2493,7 @@
     <string name="world_sound_spatial_status_unsupported">需要支持空间音频的 Android 13 及以上版本（当前使用立体声回退）。</string>
     <string name="world_sound_state_paused">已暂停</string>
     <string name="world_sound_state_playing">正在播放</string>
-    <string name="world_sound_state_stopped">停止( E)</string>
+    <string name="world_sound_state_stopped">已停止</string>
     <string name="world_sound_stereo_test">立体声 左→右 测试</string>
     <string name="world_sound_stop_media">停止媒体</string>
     <string name="world_sound_stream_access_denied_http">流访问被拒绝 (HTTP %1$d)</string>
@@ -2638,7 +2650,7 @@
     <plurals name="world_world_ao_animation_count">
         <item quantity="other">%1$d 动画</item>
     </plurals>
-    <string name="world_world_ao_done">完成( E)</string>
+    <string name="world_world_ao_done">完成</string>
     <string name="world_world_ao_import_missing_hint">打开目录中包含这些动画的文件夹并再次导入以包含这些动画.</string>
     <plurals name="world_world_ao_slot_count">
         <item quantity="other">%1$d 插槽数</item>

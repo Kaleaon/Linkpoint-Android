@@ -61,6 +61,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.family
+import app.linkpoint.viewer.ui.components.CapacitySegmentedMeter
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
@@ -75,7 +76,6 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStackedTrack
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -730,6 +730,29 @@ private fun CacheUsageOverviewSection(
     val inactiveGridsBytes =
         (overview.allGridsBytesUsed.coerceAtLeast(0L) - overview.activeGridBytesUsed.coerceAtLeast(0L)).coerceAtLeast(0L)
     val sharedAppStorageBytes = overview.sharedExternalBytesUsed.coerceAtLeast(0L)
+    val totalUsedBytes = overview.enforcedGlobalBytesUsed.coerceAtLeast(0L)
+    val totalBudgetRatio = if (totalLimitBytes > 0L) {
+        (totalUsedBytes.toDouble() / totalLimitBytes.toDouble()).toFloat().coerceIn(0f, 1f)
+    } else {
+        null
+    }
+    val totalPercent = ((totalBudgetRatio ?: 0f) * 100f).roundToInt().coerceIn(0, 100)
+    CapacitySegmentedMeter(
+        ratio = totalBudgetRatio,
+        segments = 24,
+        isLive = totalBudgetRatio != null,
+        height = 10.dp,
+        contentDescription = stringResource(FeatureSettingsR.string.settings_cache_max_total_limit_label),
+        stateDescription = stringResource(
+            FeatureSettingsR.string.offline_grid_cache_gauge_state,
+            AssetCacheManager.formatBytes(totalUsedBytes),
+            AssetCacheManager.formatBytes(totalLimitBytes.coerceAtLeast(0L)),
+            totalPercent,
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_cache_total_budget_meter"),
+    )
     CacheStackedUsageChart(
         buckets = overview.buckets,
         activeGridExternalBytes = activeGridExternalBytes,
@@ -1305,7 +1328,7 @@ private fun CachePerBucketStoragePanel(
                 if (bucketStat.limitBytes > 0L) {
                     (bucketStat.bytesUsed.toFloat() / bucketStat.limitBytes.toFloat()).coerceIn(0f, 1f)
                 } else {
-                    0f
+                    null
                 }
             val bucketLabel = stringResource(bucket.labelRes())
             val bucketDisabledLabel = stringResource(FeatureSettingsR.string.settings_cache_bucket_disabled)
@@ -1355,11 +1378,16 @@ private fun CachePerBucketStoragePanel(
                     .fillMaxWidth()
                     .testTag("settings_cache_bucket_card_${bucket.dirName}"),
             ) {
-                ThemedLinearTrack(
-                    progress = bucketRatio,
-                    fillColor = bucketColor,
-                    height = 6.dp,
+                CapacitySegmentedMeter(
+                    ratio = bucketRatio,
+                    segments = 10,
+                    isLive = bucketStat.enabled && bucketRatio != null,
+                    nominalColor = bucketColor,
+                    height = 8.dp,
                     contentDescription = stringResource(FeatureSettingsR.string.settings_cache_bucket_usage_cd, bucketLabel),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_cache_bucket_meter_${bucket.dirName}"),
                 )
                 Text(
                     statsLine,

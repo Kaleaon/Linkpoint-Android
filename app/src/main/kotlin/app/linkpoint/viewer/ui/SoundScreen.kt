@@ -119,6 +119,7 @@ fun SoundScreen(host: ViewerHost) {
     var pendingClearBucket by remember { mutableStateOf<CacheBucket?>(null) }
     var pendingBookmarkAdd by remember { mutableStateOf<Pair<String, String>?>(null) }
     var pendingBookmarkRename by remember { mutableStateOf<StreamBookmark?>(null) }
+    var pendingBookmarkDelete by remember { mutableStateOf<StreamBookmark?>(null) }
     var pendingClearTracks by remember { mutableStateOf(false) }
     var showManageMediaSites by remember { mutableStateOf(false) }
 
@@ -282,6 +283,7 @@ fun SoundScreen(host: ViewerHost) {
                         onRequestBookmarkAdd = { suggested, url -> pendingBookmarkAdd = suggested to url },
                         onRequestBookmarkRename = { bookmark -> pendingBookmarkRename = bookmark },
                         onRequestClearTracks = { pendingClearTracks = true },
+                        onRequestBookmarkDelete = { bookmark -> pendingBookmarkDelete = bookmark },
                         collapsible = true,
                         expanded = parcelMusicExpanded,
                         onToggleExpanded = { parcelMusicExpanded = !parcelMusicExpanded },
@@ -743,5 +745,11 @@ fun SoundScreen(host: ViewerHost) {
             pendingClearTracks = false
         },
         onDismissClearTracks = { pendingClearTracks = false },
+        pendingBookmarkDelete = pendingBookmarkDelete,
+        onConfirmDeleteBookmark = { bookmark ->
+            val _ = host.parcelAudio.removeBookmark(bookmark.id)
+            pendingBookmarkDelete = null
+        },
+        onDismissDeleteBookmark = { pendingBookmarkDelete = null },
     )
 }
