@@ -153,7 +153,7 @@ fun SoundScreen(host: ViewerHost) {
 
     val soundListState = rememberLazyListState()
     var selectedTab by rememberSaveable { mutableStateOf(SoundScreenTab.MIXER) }
-    var parcelMusicExpanded by rememberSaveable { mutableStateOf(false) }
+    var parcelMusicExpanded by rememberSaveable { mutableStateOf(castState.isConnected) }
     var local3dExpanded by rememberSaveable { mutableStateOf(false) }
     var localUiSoundsExpanded by rememberSaveable { mutableStateOf(false) }
     var notificationsExpanded by rememberSaveable { mutableStateOf(false) }

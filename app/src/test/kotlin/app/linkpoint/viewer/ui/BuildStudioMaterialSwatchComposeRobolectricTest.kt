@@ -17,7 +17,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -51,9 +54,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w412dp-h915dp-port")
 class BuildStudioMaterialSwatchComposeRobolectricTest {
     @get:Rule
@@ -239,8 +244,10 @@ class BuildStudioMaterialSwatchComposeRobolectricTest {
         var pickClicks = 0
         var saveClicks = 0
         var clearClicks = 0
+        var inputModeManager: InputModeManager? = null
 
         composeRule.setContent {
+            inputModeManager = LocalInputModeManager.current
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.M3_EXPRESSIVE) {
                 val density = LocalDensity.current
                 CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
@@ -280,6 +287,10 @@ class BuildStudioMaterialSwatchComposeRobolectricTest {
             assertTrue("$tag right bound is within tray", bounds.right <= trayBounds.right + 1.dp)
         }
 
+        composeRule.runOnIdle {
+            val _ = inputModeManager?.requestInputMode(InputMode.Keyboard)
+        }
+        composeRule.waitForIdle()
         val lastChannel = composeRule.onNodeWithTag("build_swatch_chip_uv_scale")
         val _ = lastChannel.requestFocus()
         composeRule.waitForIdle()

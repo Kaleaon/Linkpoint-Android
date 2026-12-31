@@ -1,0 +1,1 @@
+quick_prefs_add_setting_sheet|overlay_matrix_flip_phone_sc3218_320dp_font_scale_2.0x|collapsed_node|tag='quick_prefs_catalog_list'

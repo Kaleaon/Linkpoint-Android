@@ -1,1 +1,3 @@
 hud_macro_strip_overlay|overlay_catalog_foldable_book_600dp|horizontal_overflow|tag='world_hud_macro_strip'
+hud_macro_strip_overlay|overlay_matrix_foldable_book_600dp|horizontal_overflow|tag='world_hud_macro_strip'
+hud_macro_strip_overlay|overlay_matrix_foldable_book_840dp|horizontal_overflow|tag='world_hud_macro_strip'

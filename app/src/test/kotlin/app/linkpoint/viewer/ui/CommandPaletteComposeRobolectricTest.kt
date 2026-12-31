@@ -44,6 +44,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
@@ -91,6 +92,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import java.util.Locale
 
@@ -99,6 +101,7 @@ import java.util.Locale
  * desktop shortcut registration.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CommandPaletteComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -768,7 +771,7 @@ class CommandPaletteComposeRobolectricTest {
         )
 
         // Trigger long feedback message and verify banner stays within 320.dp
-        composeRule.onNodeWithTag("command_palette_run_tool:set_weather").performClick()
+        composeRule.onNodeWithTag("command_palette_run_tool:set_weather").performScrollTo().performClick()
         composeRule.waitForIdle()
         val feedbackBounds = composeRule
             .onNodeWithTag("command_palette_feedback_banner")
@@ -786,6 +789,7 @@ class CommandPaletteComposeRobolectricTest {
         composeRule.waitForIdle()
         val textSlotBounds = composeRule
             .onNodeWithTag("command_palette_slot_input_tool:teleport_to_slurl_destination")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .getUnclippedBoundsInRoot()

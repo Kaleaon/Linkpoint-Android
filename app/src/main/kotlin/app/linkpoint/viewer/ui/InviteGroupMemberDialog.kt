@@ -26,6 +26,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -142,11 +143,8 @@ internal fun InviteGroupMemberDialog(
             if (!isConnected) {
                 SimulatorReconnectingBanner(testTag = "group_invite_reconnecting_banner")
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
+            val stackSearchControls = currentEffectiveFontScale() >= 1.5f
+            val searchFieldBlock: @Composable (Modifier) -> Unit = { fieldModifier ->
                 ThemedSearchTextField(
                     value = searchQuery,
                     onValueChange = {
@@ -155,11 +153,12 @@ internal fun InviteGroupMemberDialog(
                     },
                     label = { Text(stringResource(R.string.group_invite_search_hint)) },
                     singleLine = true,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = fieldModifier
                         .worldTextInputFocus(host.worldInput)
                         .testTag("group_invite_search_input"),
                 )
+            }
+            val searchActionBlock: @Composable (Modifier) -> Unit = { btnModifier ->
                 ThemedButton(
                     onClick = {
                         if (searchQuery.trim().length >= 2) {
@@ -174,22 +173,38 @@ internal fun InviteGroupMemberDialog(
                         }
                     },
                     variant = ThemedButtonVariant.TONAL,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    modifier = btnModifier.defaultMinSize(minHeight = 48.dp),
                 ) {
                     Text(stringResource(R.string.group_invite_search_action))
                 }
             }
+            if (stackSearchControls) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    searchFieldBlock(Modifier.fillMaxWidth())
+                    searchActionBlock(Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    searchFieldBlock(Modifier.weight(1f))
+                    searchActionBlock(Modifier)
+                }
+            }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
+            val roleLabelBlock: @Composable () -> Unit = {
                 Text(
                     text = stringResource(R.string.group_invite_role_label),
                     style = MaterialTheme.typography.labelMedium,
                     color = contentCs.onSurfaceVariant,
                 )
+            }
+            val roleSelectorBlock: @Composable () -> Unit = {
                 Box {
                     ThemedButton(onClick = { roleMenuExpanded = true }, variant = ThemedButtonVariant.OUTLINED) {
                         Text(selectedRoleLabel)
@@ -215,6 +230,24 @@ internal fun InviteGroupMemberDialog(
                             )
                         }
                     }
+                }
+            }
+            if (stackSearchControls) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing / 2),
+                ) {
+                    roleLabelBlock()
+                    roleSelectorBlock()
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    roleLabelBlock()
+                    roleSelectorBlock()
                 }
             }
 

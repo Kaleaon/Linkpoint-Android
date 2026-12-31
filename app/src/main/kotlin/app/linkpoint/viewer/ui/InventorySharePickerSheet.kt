@@ -45,6 +45,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -386,7 +387,7 @@ internal fun InventorySharePickerSheet(
         onClose = onDismiss,
         closeTestTag = "inventory_share_picker_close",
         closeContentDescription = closeCd,
-        compactBodyHeaderReserve = 180.dp,
+        compactBodyHeaderReserve = 180.dp * currentEffectiveFontScale().coerceAtLeast(1f),
         scrollableBody = false,
         modifier = modifier.testTag("inventory_share_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,

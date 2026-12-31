@@ -1,1 +1,3 @@
 grief_guard_hud_banner|overlay_catalog_foldable_book_600dp|horizontal_overflow|tag='world_grief_guard_banner'
+grief_guard_hud_banner|overlay_matrix_foldable_book_600dp|horizontal_overflow|tag='world_grief_guard_banner'
+grief_guard_hud_banner|overlay_matrix_foldable_book_840dp|horizontal_overflow|tag='world_grief_guard_banner'

@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -63,74 +64,79 @@ internal fun LoginStartupOverlay(
             onBack = navigateStartupOverlayBack,
             modifier = Modifier.fillMaxSize(),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(cs.background)
-                    .safeAreaChromePadding()
-                    .imePadding(),
+            HingeSafeOverlayFrame(
+                paneTestTag = "login_startup_overlay_hinge_pane",
+                modifier = Modifier.fillMaxSize(),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(cs.background)
+                        .safeAreaChromePadding()
+                        .imePadding(),
                 ) {
-                    ThemedIconButton(
-                        onClick = navigateStartupOverlayBack,
-                        playInteractionSound = false,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("startup_settings_back"),
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(LinkpointIcons.Nav.Back, contentDescription = stringResource(R.string.shell_login_back_cd))
+                        ThemedIconButton(
+                            onClick = navigateStartupOverlayBack,
+                            playInteractionSound = false,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("startup_settings_back"),
+                        ) {
+                            Icon(LinkpointIcons.Nav.Back, contentDescription = stringResource(R.string.shell_login_back_cd))
+                        }
+                        Text(
+                            text = overlayTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.linkpointHeading(),
+                        )
                     }
-                    Text(
-                        text = overlayTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.linkpointHeading(),
-                    )
-                }
-                ThemedHorizontalDivider()
-                when (startupOverlay) {
-                    StartupOverlay.SOUND -> SoundScreen(host)
+                    ThemedHorizontalDivider()
+                    when (startupOverlay) {
+                        StartupOverlay.SOUND -> SoundScreen(host)
 
-                    StartupOverlay.SETTINGS -> SettingsScreen(
-                        host = host,
-                        onOpenControls = { onNavigateOverlay(StartupOverlay.CONTROLS) },
-                        onOpenDeveloperSettings = { onNavigateOverlay(StartupOverlay.DEVELOPER_SETTINGS) },
-                        onOpenSoundNotifications = { onNavigateOverlay(StartupOverlay.SOUND) },
-                        onOpenSoundMixer = { onNavigateOverlay(StartupOverlay.SOUND) },
-                        onEdit2dHudLayout = null,
-                    )
+                        StartupOverlay.SETTINGS -> SettingsScreen(
+                            host = host,
+                            onOpenControls = { onNavigateOverlay(StartupOverlay.CONTROLS) },
+                            onOpenDeveloperSettings = { onNavigateOverlay(StartupOverlay.DEVELOPER_SETTINGS) },
+                            onOpenSoundNotifications = { onNavigateOverlay(StartupOverlay.SOUND) },
+                            onOpenSoundMixer = { onNavigateOverlay(StartupOverlay.SOUND) },
+                            onEdit2dHudLayout = null,
+                        )
 
-                    StartupOverlay.CONTROLS -> ControlsSettingsScreen(host)
+                        StartupOverlay.CONTROLS -> ControlsSettingsScreen(host)
 
-                    StartupOverlay.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
-                        host = host,
-                        onOpenBugReports = onOpenDiagnosticsFromDev,
-                        onOpenMcpAgent = onOpenMcpFromDev,
-                        onOpenDebugSettings = { onNavigateOverlay(StartupOverlay.DEBUG_SETTINGS) },
-                    )
+                        StartupOverlay.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
+                            host = host,
+                            onOpenBugReports = onOpenDiagnosticsFromDev,
+                            onOpenMcpAgent = onOpenMcpFromDev,
+                            onOpenDebugSettings = { onNavigateOverlay(StartupOverlay.DEBUG_SETTINGS) },
+                        )
 
-                    StartupOverlay.DEBUG_SETTINGS -> DebugSettingsScreen(host)
+                        StartupOverlay.DEBUG_SETTINGS -> DebugSettingsScreen(host)
 
-                    StartupOverlay.DIAGNOSTICS -> DiagnosticsAndBugReportsContent(host)
+                        StartupOverlay.DIAGNOSTICS -> DiagnosticsAndBugReportsContent(host)
 
-                    StartupOverlay.MCP_AGENT -> McpControlCenterScreen(host)
+                        StartupOverlay.MCP_AGENT -> McpControlCenterScreen(host)
 
-                    StartupOverlay.OFFLINE_HUB, StartupOverlay.OFFLINE_BUILD_STUDIO -> OfflineCompanionHubScreen(
-                        host = host,
-                        currentGridKey = gridKey,
-                        currentResidentName = name,
-                        onConnectAndTeleport = onConnectAndTeleport,
-                        initialTab = if (startupOverlay == StartupOverlay.OFFLINE_BUILD_STUDIO) {
-                            OfflineHubTab.BUILD_STUDIO
-                        } else {
-                            OfflineHubTab.CHAT_LOGS
-                        },
-                        onRequestExit = onBack,
-                    )
+                        StartupOverlay.OFFLINE_HUB, StartupOverlay.OFFLINE_BUILD_STUDIO -> OfflineCompanionHubScreen(
+                            host = host,
+                            currentGridKey = gridKey,
+                            currentResidentName = name,
+                            onConnectAndTeleport = onConnectAndTeleport,
+                            initialTab = if (startupOverlay == StartupOverlay.OFFLINE_BUILD_STUDIO) {
+                                OfflineHubTab.BUILD_STUDIO
+                            } else {
+                                OfflineHubTab.CHAT_LOGS
+                            },
+                            onRequestExit = onBack,
+                        )
 
-                    StartupOverlay.NONE -> Unit
+                        StartupOverlay.NONE -> Unit
+                    }
                 }
             }
         }

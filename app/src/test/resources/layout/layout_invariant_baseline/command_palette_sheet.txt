@@ -1,0 +1,6 @@
+command_palette_sheet|overlay_matrix_font_scale_2.0x_320dp_ime_open|collapsed_node|text='Groups'
+command_palette_sheet|overlay_matrix_font_scale_2.0x_320dp_ime_open|collapsed_node|text='Open your Second Life groups and group c'
+command_palette_sheet|overlay_matrix_font_scale_2.0x_320dp_ime_open|collapsed_node|text='Show or hide the 3D viewport radar mini-'
+command_palette_sheet|overlay_matrix_font_scale_2.0x_320dp_ime_open|collapsed_node|text='Teleport Home'
+command_palette_sheet|overlay_matrix_font_scale_2.0x_320dp_ime_open|collapsed_node|text='Teleport directly to your saved Home loc'
+command_palette_sheet|overlay_matrix_font_scale_2.0x_320dp_ime_open|collapsed_node|text='Toggle Mini-Map'

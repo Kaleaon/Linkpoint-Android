@@ -23,6 +23,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -43,8 +44,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CastControlsComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -253,7 +256,7 @@ class CastControlsComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val list = composeRule.onNodeWithTag("sound_mixer_list")
-        val _ = list.performScrollToNode(hasTestTag("sound_music_cast_button"))
+        val _ = list.performScrollToKey("parcel_music_stream")
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("sound_music_cast_button").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("sound_music_cast_strip").assertIsDisplayed()
