@@ -339,7 +339,15 @@ object SharedSceneCuller {
         retainMouselookSelfForReflections: Boolean = false,
     ): SceneCullingResult {
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
-        val maxAvatarDistSq = maxAvatarDistanceMeters?.takeIf { it.isFinite() && it >= 0f }?.let { it * it }
+        val avatarVisibility = AvatarVisibilityFilter(
+            renderFriendsOnly = filter.renderFriendsOnly,
+            friendAvatarIds = friendAvatarIds,
+            maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+            isolatedLocalId = filter.isolatedLocalId,
+            selfLocalId = selfLocalId,
+            ownAvatarId = selfAvatarId,
+        )
+        val maxAvatarDistSq = if (avatarVisibility.hasMaxAvatarDistance) avatarVisibility.maxAvatarDistanceSq else null
         val s = scratch ?: Scratch()
         s.configureSizeCull(minScreenSizePx, viewportHeightPx, fovYDegrees)
         val posBuf = s.pos
@@ -370,8 +378,8 @@ object SharedSceneCuller {
             val dz = pz - camZ
             val d2 = dx * dx + dy * dy + dz * dz
             val isIsolated = filter.isolatedLocalId == o.localId
-            val exceedsAvatarLimit = maxAvatarDistSq != null && o.localId != selfLocalId && d2 > maxAvatarDistSq
-            if (!isIsolated && (d2 > maxDistSq || exceedsAvatarLimit)) {
+            val limitDistSq = if (o.localId == selfLocalId) maxDistSq else (maxAvatarDistSq ?: maxDistSq)
+            if (!isIsolated && d2 > limitDistSq) {
                 val culledIds = culledAvatarIds ?: HashSet<Long>().also { culledAvatarIds = it }
                 culledIds += o.localId
                 continue
@@ -448,7 +456,7 @@ object SharedSceneCuller {
                     candidateMouselookSelfHidden = true
                     reflectionOnlyAvatarMasks[o.localId] = mouselookReflMask
                 } else {
-                    if (!isSelfAv && filter.renderFriendsOnly && !isFriendAv) {
+                    if (filter.isolatedLocalId == null && avatarVisibility.isHiddenByFriendsOnly(o)) {
                         val culledIds = culledAvatarIds ?: HashSet<Long>().also { culledAvatarIds = it }
                         culledIds += o.localId
                         culled++
@@ -521,8 +529,8 @@ object SharedSceneCuller {
                 val dz = posBuf[2] - camZ
                 val d2 = dx * dx + dy * dy + dz * dz
                 val isSelfAtt = ownerAvatar.localId == selfLocalId
-                val exceedsAvatarLimit = maxAvatarDistSq != null && !isSelfAtt && d2 > maxAvatarDistSq
-                if (!isIsolated && (d2 > maxDistSq || exceedsAvatarLimit)) continue
+                val limitDistSq = if (isSelfAtt) maxDistSq else (maxAvatarDistSq ?: maxDistSq)
+                if (!isIsolated && d2 > limitDistSq) continue
                 val isFriendAtt = !isSelfAtt && ownerAvatar.fullId != null && ownerAvatar.fullId in friendAvatarIds
                 val isRiggedHeadAtt = isSelfAtt && attachRoot.localId in selfHeadRiggedRootIds
                 val isNonMirrorProbeAtt = o.isReflectionProbe && o.reflectionProbe?.isMirror != true
@@ -740,6 +748,8 @@ object SharedSceneCuller {
             occludedLocalIds = occ.occludedLocalIds
             pendingOcclusionCount = occ.pendingOcclusionCount
             culled += occludedCount
+        } else {
+            s.occlusionHysteresis.clear()
         }
 
         candidates.sortWith(CANDIDATE_COMPARATOR)
@@ -795,7 +805,15 @@ object SharedSceneCuller {
         retainMouselookSelfForReflections: Boolean = false,
     ): SceneCullingResult {
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
-        val maxAvatarDistSq = maxAvatarDistanceMeters?.takeIf { it.isFinite() && it >= 0f }?.let { it * it }
+        val avatarVisibility = AvatarVisibilityFilter(
+            renderFriendsOnly = filter.renderFriendsOnly,
+            friendAvatarIds = friendAvatarIds,
+            maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+            isolatedLocalId = filter.isolatedLocalId,
+            selfLocalId = selfLocalId,
+            ownAvatarId = selfAvatarId,
+        )
+        val maxAvatarDistSq = if (avatarVisibility.hasMaxAvatarDistance) avatarVisibility.maxAvatarDistanceSq else null
         val isolatedId = filter.isolatedLocalId
         if (isolatedId != null) {
             val single = scene.get(isolatedId) ?: return SceneCullingResult(emptyList(), 0, 0, 0, emptySet())
@@ -853,8 +871,8 @@ object SharedSceneCuller {
             val dy = py - camY
             val dz = pz - camZ
             val d2 = dx * dx + dy * dy + dz * dz
-            val exceedsAvatarLimit = maxAvatarDistSq != null && av.localId != selfLocalId && d2 > maxAvatarDistSq
-            if (d2 > maxDistSq || exceedsAvatarLimit) {
+            val limitDistSq = if (av.localId == selfLocalId) maxDistSq else (maxAvatarDistSq ?: maxDistSq)
+            if (d2 > limitDistSq) {
                 val culledIds = culledAvatarIds ?: HashSet<Long>().also { culledAvatarIds = it }
                 culledIds += av.localId
                 continue
@@ -890,7 +908,7 @@ object SharedSceneCuller {
             var avWt: Pair<Vec3, Quat>? = null
             val isSelfAv = av.localId == selfLocalId
             val isFriendAv = !isSelfAv && av.fullId != null && av.fullId in friendAvatarIds
-            if (!isSelfAv && filter.renderFriendsOnly && !isFriendAv) {
+            if (filter.isolatedLocalId == null && avatarVisibility.isHiddenByFriendsOnly(av)) {
                 val culledIds = culledAvatarIds ?: HashSet<Long>().also { culledAvatarIds = it }
                 culledIds += av.localId
                 culled++
@@ -1247,6 +1265,8 @@ object SharedSceneCuller {
             occludedLocalIds = occ.occludedLocalIds
             pendingOcclusionCount = occ.pendingOcclusionCount
             culled += occludedCount
+        } else {
+            s.occlusionHysteresis.clear()
         }
 
         candidates.sortWith(CANDIDATE_COMPARATOR)
