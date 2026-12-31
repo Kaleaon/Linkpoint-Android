@@ -944,7 +944,8 @@ internal fun CommandPaletteSheetContent(
                     movableEmptyResultsContent()
                 } else {
                     val listState = rememberLazyListState()
-                    LaunchedEffect(query, selectedCategory, bestMatch?.entry?.id) {
+                    val bestMatchEntryId = bestMatch?.entry?.id
+                    LaunchedEffect(query, selectedCategory, bestMatchEntryId) {
                         listState.scrollToItem(0)
                     }
                     LazyColumn(
