@@ -194,7 +194,6 @@ interface ViewerHostNotificationsDomain {
     fun setKeywordAlertsWatchLocal(watch: Boolean)
     fun setKeywordAlertsWatchPrivateIm(watch: Boolean)
     fun setKeywordAlertsWatchGroup(watch: Boolean)
-    fun nextToneRequestSeq(channelKey: String): Long
     fun isLatestToneRequest(channelKey: String, seq: Long): Boolean
     fun advanceAllToneRequestSeqs()
     fun <T> withToneRotationLock(block: () -> T): T
@@ -1371,10 +1370,6 @@ internal class ViewerHostNotificationsDomainImpl(
             prefs.setKeywordAlertsWatchGroupForAccount(activeAccountKey(), watch)
             keywordAlertConfig.update { it.copy(watchGroupChat = watch) }
         }
-    }
-
-    override fun nextToneRequestSeq(channelKey: String): Long = with(host) {
-        toneRequestCoordinator.nextToneRequestSeq(channelKey)
     }
 
     override fun isLatestToneRequest(channelKey: String, seq: Long): Boolean = with(host) {

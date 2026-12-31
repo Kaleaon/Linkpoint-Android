@@ -217,11 +217,6 @@ interface ViewerHostWorldNavigationDomain {
     fun saveFavoriteLandmarkOrder(orderedIds: List<UUID>)
     fun moveFavoriteLandmark(itemId: UUID, delta: Int): Boolean
     fun currentHostSlurl(): String
-    fun offerBatchTeleport(
-        recipientIds: Collection<UUID>,
-        message: String = "Join me",
-        onComplete: ((sentCount: Int) -> Unit)? = null,
-    )
     fun startTeleportRally(
         title: String,
         onlineTargets: List<Pair<UUID, String>>,
@@ -1398,14 +1393,6 @@ internal class ViewerHostWorldNavigationDomainImpl(
 
     override fun currentHostSlurl(): String = with(host) {
         teleportRallyController.currentHostSlurl()
-    }
-
-    override fun offerBatchTeleport(
-        recipientIds: Collection<UUID>,
-        message: String,
-        onComplete: ((sentCount: Int) -> Unit)?,
-    ) = with(host) {
-        teleportRallyController.offerBatchTeleport(recipientIds, message, onComplete)
     }
 
     override fun startTeleportRally(
