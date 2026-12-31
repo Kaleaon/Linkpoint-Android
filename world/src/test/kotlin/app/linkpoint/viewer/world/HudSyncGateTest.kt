@@ -6,12 +6,17 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.HudExtents
 import app.linkpoint.core.scene.HudLayout
 import app.linkpoint.core.scene.HudPrimPlacement
+import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.effectiveBaseColorTexture
+import app.linkpoint.core.scene.effectiveSlotTexture
 import app.linkpoint.viewer.world.shared.SharedHudPassCoordinator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1092,6 +1097,131 @@ class HudSyncGateTest {
                 isMaterialPresent = { true },
             ),
         )
+    }
+
+    @Test
+    fun `resolveResidentMediaTextureId gates Filament base-color and PBR emissive overrides on resident frames`() {
+        val syntheticMediaId = UUID.randomUUID()
+        val diffuseTexId = UUID.randomUUID()
+        val pbrBaseTexId = UUID.randomUUID()
+        val pbrEmissiveTexId = UUID.randomUUID()
+        val pbr = ResolvedPbr.resolve(
+            null,
+            MaterialOverride(
+                textures = listOf(pbrBaseTexId, null, null, pbrEmissiveTexId),
+            ),
+        )
+        val residentMedia = HashMap<UUID, String>()
+        val residentOrdinary = hashMapOf(
+            diffuseTexId to "diffuse-handle",
+            pbrBaseTexId to "pbr-base-handle",
+            pbrEmissiveTexId to "pbr-emissive-handle",
+        )
+        val fetchedIds = ArrayList<UUID>()
+        val enqueuedIds = ArrayList<UUID>()
+
+        assertNull(resolveResidentMediaTextureId(null) { residentMedia[it] })
+        assertNull(resolveResidentMediaTextureId(FaceAppearance.NULL_ID) { residentMedia[it] })
+        assertNull(resolveResidentMediaTextureId(syntheticMediaId) { residentMedia[it] })
+
+        // 1. Idle Shared Media face (no resident media frame) falls back to diffuse and PBR textures.
+        val idleMediaId = resolveResidentMediaTextureId(syntheticMediaId) { residentMedia[it] }
+        assertNull(idleMediaId)
+        val idleDiffuseId = effectiveBaseColorTexture(null, diffuseTexId, idleMediaId)
+        val idlePbrBaseId = effectiveBaseColorTexture(pbr, diffuseTexId, idleMediaId)
+        val idlePbrEmissiveId = effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, idleMediaId)
+        assertEquals(diffuseTexId, idleDiffuseId)
+        assertEquals(pbrBaseTexId, idlePbrBaseId)
+        assertEquals(pbrEmissiveTexId, idlePbrEmissiveId)
+
+        assertSame(
+            "diffuse-handle",
+            resolveFilamentFaceTextureSlot(
+                textureId = idleDiffuseId,
+                mediaId = idleMediaId,
+                getResidentMedia = { id -> residentMedia[id] },
+                getTexture = { id ->
+                    fetchedIds += id
+                    residentOrdinary[id]
+                },
+                isPreviewMip = { false },
+                enqueuePriority = { id -> enqueuedIds += id },
+            ),
+        )
+        assertSame(
+            "pbr-base-handle",
+            resolveFilamentFaceTextureSlot(
+                textureId = idlePbrBaseId,
+                mediaId = idleMediaId,
+                getResidentMedia = { id -> residentMedia[id] },
+                getTexture = { id ->
+                    fetchedIds += id
+                    residentOrdinary[id]
+                },
+                isPreviewMip = { false },
+                enqueuePriority = { id -> enqueuedIds += id },
+            ),
+        )
+        assertSame(
+            "pbr-emissive-handle",
+            resolveFilamentFaceTextureSlot(
+                textureId = idlePbrEmissiveId,
+                mediaId = idleMediaId,
+                getResidentMedia = { id -> residentMedia[id] },
+                getTexture = { id ->
+                    fetchedIds += id
+                    residentOrdinary[id]
+                },
+                isPreviewMip = { false },
+                enqueuePriority = { id -> enqueuedIds += id },
+            ),
+        )
+        assertFalse("Synthetic media UUID must never be fetched via getTexture", syntheticMediaId in fetchedIds)
+        assertTrue("Resident fallback textures must not enqueue priority fetches", enqueuedIds.isEmpty())
+
+        // 2. First media frame arrival switches base-color and PBR emissive to the resident media frame.
+        val scene = SceneStore()
+        buildHudLinkset(scene, rootLocalId = 6100L, childCount = 0)
+        val hudState = MultiHudState().apply { reconcileWornHuds(listOf(6100L)) }
+        val harness = HudSyncHarness(scene, hudState)
+        var appliedBaseId: UUID? = null
+        var appliedEmissiveId: UUID? = null
+        harness.onRefreshTextures = { _, _ ->
+            val activeMediaId = resolveResidentMediaTextureId(syntheticMediaId) { residentMedia[it] }
+            appliedBaseId = effectiveBaseColorTexture(pbr, diffuseTexId, activeMediaId)
+            appliedEmissiveId = effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, activeMediaId)
+        }
+        harness.sync(structuralVersion = 1L)
+        assertEquals(pbrBaseTexId, appliedBaseId)
+        assertEquals(pbrEmissiveTexId, appliedEmissiveId)
+
+        residentMedia[syntheticMediaId] = "media-handle-live"
+        harness.sync(structuralVersion = 1L, mediaFrameCreated = true)
+        assertEquals(syntheticMediaId, appliedBaseId)
+        assertEquals(syntheticMediaId, appliedEmissiveId)
+        assertSame(
+            "media-handle-live",
+            resolveFilamentFaceTextureSlot(
+                textureId = appliedBaseId,
+                mediaId = syntheticMediaId,
+                getResidentMedia = { id -> residentMedia[id] },
+                getTexture = { id ->
+                    fetchedIds += id
+                    residentOrdinary[id]
+                },
+                isPreviewMip = { false },
+                enqueuePriority = { id -> enqueuedIds += id },
+            ),
+        )
+        assertFalse("Synthetic media UUID must never be fetched via getTexture", syntheticMediaId in fetchedIds)
+
+        // 3. Eviction removes resident media and reverts face back to diffuse/PBR textures.
+        val _ = residentMedia.remove(syntheticMediaId)
+        harness.gate.markTexturesDirty()
+        harness.sync(structuralVersion = 1L)
+        assertEquals(pbrBaseTexId, appliedBaseId)
+        assertEquals(pbrEmissiveTexId, appliedEmissiveId)
+        assertFalse("Synthetic media UUID must never be fetched via getTexture", syntheticMediaId in fetchedIds)
     }
 
     @Test

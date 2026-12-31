@@ -136,6 +136,9 @@ fun PlacesDrawer(
     collapsedOverride: Boolean? = null,
     onToggleCollapsedOverride: (() -> Unit)? = null,
     onDestinationsExpandedChanged: ((Boolean) -> Unit)? = null,
+    performQuickTeleport: suspend (String, Float, Float, Float) -> Unit = { region, x, y, z ->
+        host.session.teleport(region, x, y, z)
+    },
 ) {
     val cs = MaterialTheme.colorScheme
     val sessionState by host.session.state.collectAsStateWithLifecycle()
@@ -648,6 +651,7 @@ fun PlacesDrawer(
                         statusMessage = msg
                     },
                     onDismiss = onDismiss,
+                    performQuickTeleport = performQuickTeleport,
                 )
             }
 
@@ -1011,8 +1015,12 @@ private fun PlacesQuickHeaderContent(
     onSlurlErrorChange: (String?) -> Unit,
     onStatus: (isError: Boolean, msg: String?) -> Unit,
     onDismiss: () -> Unit,
+    performQuickTeleport: suspend (String, Float, Float, Float) -> Unit = { region, x, y, z ->
+        host.session.teleport(region, x, y, z)
+    },
 ) {
     val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
     val density = LocalLinkpointDensity.current
     val scope = rememberCoroutineScope()
 
@@ -1117,11 +1125,21 @@ private fun PlacesQuickHeaderContent(
                 onStatus(false, null)
                 scope.launch {
                     if (runConnectedSessionAction(
-                            host.session,
-                            disconnectedMsg,
-                            { onStatus(true, it) },
+                            session = host.session,
+                            disconnectedMessage = disconnectedMsg,
+                            onDisconnected = { onStatus(true, it) },
+                            onFailure = { failure ->
+                                onStatus(
+                                    true,
+                                    failure.toUserFacingError(
+                                        context = context,
+                                        fallbackResId = R.string.world_map_teleport_failed,
+                                        logTag = "PlacesQuickTeleport",
+                                    ),
+                                )
+                            },
                         ) {
-                            host.session.teleport(
+                            performQuickTeleport(
                                 target.region,
                                 target.x,
                                 target.y,

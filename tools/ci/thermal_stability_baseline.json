@@ -27,11 +27,12 @@
   "defaults": {
     "softThresholdPct": 20.0,
     "hardThresholdPct": 30.0,
+    "minDeltaRelCap": 0.1,
     "minDeltaAbs": {
       "finalEmaFrameTimeMs": 5.0,
       "maxEmaFrameTimeMs": 8.0,
-      "pacingRatio": 0.2,
-      "jankPercent": 5.0,
+      "pacingRatio": 0.15,
+      "jankPercent": 2.0,
       "p95Ms": 10.0
     }
   },

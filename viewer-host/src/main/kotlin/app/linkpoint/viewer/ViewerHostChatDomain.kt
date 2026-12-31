@@ -108,6 +108,7 @@ interface ViewerHostChatDomain {
     val chatIntelligenceController: ChatIntelligenceController
     val chatLogStore: app.linkpoint.viewer.data.ChatLogStore
     val notecardDraftStore: app.linkpoint.viewer.data.NotecardDraftStore
+    val scriptRevisionStore: app.linkpoint.viewer.data.ScriptRevisionStore
     val groupNoticeComposerStore: app.linkpoint.viewer.data.GroupNoticeComposerStore
     val pendingSpatialPinImport: MutableStateFlow<PendingSpatialPinImport?>
     val localChatRange: StateFlow<LocalChatRange>
@@ -663,6 +664,11 @@ internal class ViewerHostChatDomainImpl(
         maxDraftsPerAccount = prefs.deviceTierDefaults.notecardDraftMaxDraftsPerAccount,
         maxTotalBytes = prefs.deviceTierDefaults.notecardDraftMaxBytes,
     ).also { notecardDraftStoreRef = it }
+
+    /** Grid- and hashed-account-scoped persistent revision store for LSL/SLua scripts. */
+    override val scriptRevisionStore = ScriptRevisionStore(
+        rootDir = File(app.filesDir, ScriptRevisionStore.DIRECTORY_NAME),
+    ).also { runtime.scriptRevisionStoreRef = it }
 
     /** Grid- and account-scoped persistent store for group notice drafts, templates, and scheduled notices. */
     override val groupNoticeComposerStore = GroupNoticeComposerStore(

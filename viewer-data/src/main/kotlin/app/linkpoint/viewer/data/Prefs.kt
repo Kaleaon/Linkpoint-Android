@@ -431,6 +431,7 @@ class Prefs private constructor(
         internal const val KEY_KEYWORD_ALERTS_HIGHLIGHT_STYLE = "keyword_alerts_highlight_style"
         const val KEY_CACHED_GPU_RENDERER = "cached_gpu_renderer"
         const val KEY_CACHED_GPU_RENDERER_FINGERPRINT = "cached_gpu_renderer_fingerprint"
+        const val KEY_CACHED_GPU_MAX_TEXTURE_SIZE = "cached_gpu_max_texture_size"
         const val KEY_VULKAN_AUTO_FALLBACK_FINGERPRINT = "vulkan_auto_fallback_fingerprint"
         const val KEY_RENDER_ATTEMPT_MARKER = "render_attempt_in_progress"
         const val KEY_RENDER_CRASH_RECOVERY_NOTICE = "render_crash_recovery_notice"
