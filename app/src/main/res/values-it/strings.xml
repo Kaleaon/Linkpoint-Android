@@ -124,6 +124,7 @@
     <string name="bedtime_wind_down_preset_minutes">%1$d min</string>
     <string name="bedtime_wind_down_title">Relax serale</string>
     <string name="bedtime_wind_down_when_ends_label">Al termine del timer</string>
+    <string name="camera_mode_flycam">Fotocamera libera</string>
     <string name="camera_mode_follow">Segui</string>
     <string name="camera_mode_free_orbit">Orbita libera</string>
     <string name="camera_mode_mouselook">Sguardo libero</string>

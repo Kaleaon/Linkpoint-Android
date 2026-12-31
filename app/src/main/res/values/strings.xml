@@ -123,6 +123,7 @@
     <string name="bedtime_wind_down_preset_minutes">%1$dm</string>
     <string name="bedtime_wind_down_title">Bedtime Wind-Down</string>
     <string name="bedtime_wind_down_when_ends_label">When timer ends</string>
+    <string name="camera_mode_flycam">Flycam</string>
     <string name="camera_mode_follow">Follow</string>
     <string name="camera_mode_free_orbit">Free Orbit</string>
     <string name="camera_mode_mouselook">Mouselook</string>
