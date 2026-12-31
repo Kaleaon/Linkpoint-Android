@@ -287,15 +287,27 @@ internal class WorldRendererAvatarEffectsDelegate(
             if (avatars.isEmpty() && animesh.isEmpty() && animatedDrawnIds.isEmpty()) return
             val avatarQuality = resolveAvatarQualityPolicy()
             val isolatedLocalId = renderDebugFilter.isolatedLocalId
+            val worldDrawDist = effectiveDrawDistanceMeters()
+            val avatarSkinDrawCeiling = WorldRenderOptimization.resolveFrustumFarDistanceMeters(
+                effectiveWorldDrawDistanceMeters = worldDrawDist,
+                effectiveAvatarDrawDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+            )
             val worldSkinDistances = WorldRenderOptimization.resolveAvatarSkinDistances(
                 deviceTier = deviceTier,
                 budgetTier = currentBudget.tier,
                 batterySaverEnabled = effectiveBatterySaver,
-                drawDistanceMeters = effectiveDrawDistanceMeters(),
+                drawDistanceMeters = worldDrawDist,
                 baseCpuDistanceMeters = AVATAR_SKIN_DISTANCE,
                 baseGpuDistanceMeters = AVATAR_GPU_SKIN_DISTANCE,
             )
-            val avatarSkinDistances = worldSkinDistances.clampedToMaxDistance(avatarQuality.effectiveAvatarDrawDistanceMeters)
+            val avatarSkinDistances = WorldRenderOptimization.resolveAvatarSkinDistances(
+                deviceTier = deviceTier,
+                budgetTier = currentBudget.tier,
+                batterySaverEnabled = effectiveBatterySaver,
+                drawDistanceMeters = avatarSkinDrawCeiling,
+                baseCpuDistanceMeters = AVATAR_SKIN_DISTANCE,
+                baseGpuDistanceMeters = AVATAR_GPU_SKIN_DISTANCE,
+            ).clampedToMaxDistance(avatarQuality.effectiveAvatarDrawDistanceMeters)
             if (!posesAlreadyUpdated) {
                 val effectiveMaxArc = effectiveMaxAvatarComplexity()
                 lastEffectiveMaxAvatarComplexity = effectiveMaxArc
@@ -320,7 +332,10 @@ internal class WorldRendererAvatarEffectsDelegate(
                     frustumCuller = frustumCuller,
                     batterySaverEnabled = effectiveBatterySaver,
                     governorTier = currentBudget.tier,
-                    maxSkinDistanceMeters = worldSkinDistances.activeDistanceMeters(effectiveGpuSkinningEnabled),
+                    maxSkinDistanceMeters = maxOf(
+                        worldSkinDistances.activeDistanceMeters(effectiveGpuSkinningEnabled),
+                        avatarSkinDistances.activeDistanceMeters(effectiveGpuSkinningEnabled),
+                    ),
                     nameLookup = attachmentNameLookup,
                     effectiveMaxAvatarComplexity = effectiveMaxArc,
                     faceCountLookup = attachmentFaceCountLookup,

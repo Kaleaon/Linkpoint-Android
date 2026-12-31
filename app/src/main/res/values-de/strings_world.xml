@@ -2851,6 +2851,11 @@
     <string name="world_build_studio_remove_from_object_title">Vom Objekt entfernen?</string>
     <string name="world_build_studio_repeat_u">Wiederholen U</string>
     <string name="world_build_studio_repeat_v">Wiederhol V</string>
+    <string name="world_build_studio_repeats_per_meter">Wiederholungen pro Meter</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">Alle Flächen · Maße je Fläche</string>
+    <string name="world_build_studio_repeats_per_meter_apply">Anwenden</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">Fläche %1$sm × %2$sm</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">Gib einen Wert zwischen 0,01 und 100 ein</string>
     <string name="world_build_studio_revolutions">Umdrehungen</string>
     <string name="world_build_studio_rgb_channels">R %1$d  G %2$d  B %3$d (RGB)</string>
     <string name="world_build_studio_rot_x">Dreh. X</string>
@@ -3750,11 +3755,13 @@
     <string name="world_inline_cam_orbit">UMKREIS</string>
     <string name="world_inline_cam_orbit_cd">Kamera in den Orbit-Modus wechseln</string>
     <string name="world_inline_gfx_battery_cd">Akkumodus: %1$s. Tippen zum Umschalten.</string>
+    <string name="world_inline_gfx_battery_disabled_cd">Akkumodus: %1$s. Verwaltet von %2$s.</string>
     <string name="world_inline_gfx_battery_full">VOLL</string>
     <string name="world_inline_gfx_battery_full_simple">Volle Leistung</string>
     <string name="world_inline_gfx_battery_label">AKKU</string>
     <string name="world_inline_gfx_battery_saver">SPAR</string>
     <string name="world_inline_gfx_battery_saver_simple">Sparmodus</string>
+    <string name="world_inline_gfx_disabled_cd">%1$s: %2$s. Derzeit nicht verfügbar.</string>
     <string name="world_inline_gfx_draw_cd">Sichtweite: %1$s. Tippen zum Wechseln.</string>
     <string name="world_inline_gfx_draw_cd_simple">Sichtweite: %1$s. Tippen zum Wechseln.</string>
     <string name="world_inline_gfx_draw_label">SICHT</string>
@@ -3763,12 +3770,14 @@
     <string name="world_inline_gfx_fps_cd_simple">Bildrate: %1$s. Tippen zum Wechseln.</string>
     <string name="world_inline_gfx_fps_label">FPS</string>
     <string name="world_inline_gfx_fps_label_simple">BILDRATE</string>
+    <string name="world_inline_gfx_policy_capped_cd">%1$s Begrenzt durch %2$s.</string>
     <string name="world_inline_gfx_quality_cd">Grafikqualität: %1$s. Tippen zum Wechseln.</string>
     <string name="world_inline_gfx_quality_label">QUALITÄT</string>
     <string name="world_inline_gfx_quality_label_simple">GRAFIK</string>
     <string name="world_inline_gfx_shadows_all">ALLE</string>
     <string name="world_inline_gfx_shadows_all_simple">Alle</string>
     <string name="world_inline_gfx_shadows_cd">Schatten: %1$s. Tippen zum Wechseln.</string>
+    <string name="world_inline_gfx_shadows_disabled_cd">Schatten: %1$s. Nicht verfügbar wegen %2$s.</string>
     <string name="world_inline_gfx_shadows_label">SCHATTEN</string>
     <string name="world_inline_gfx_shadows_off">AUS</string>
     <string name="world_inline_gfx_shadows_off_simple">Deaktiviert</string>
@@ -5187,7 +5196,9 @@
     <string name="world_poser_reset_all_avatars_undo">Alle aufgestellten Avatar-Posen und Versätze gelöscht</string>
     <string name="world_poser_reset_all_undo">Zurücksetzen aller posierten Avatarknochen</string>
     <string name="world_poser_reset_joint_chip">Gelenk zurücksetzen</string>
+    <string name="world_poser_reset_joint_undo">Gelenk %1$s zurückgesetzt</string>
     <string name="world_poser_reset_target">Ziel zurücksetzen</string>
+    <string name="world_poser_reset_target_undo">Pose und Versatz des Ziel-Avatars zurückgesetzt</string>
     <string name="world_poser_save">Speichern</string>
     <string name="world_poser_save_group_preset_name">Name der Gruppen-Vorlage</string>
     <string name="world_poser_save_pose_name">Posennamen speichern</string>
@@ -5209,6 +5220,7 @@
     <string name="world_poser_target_self">Ich (Selbst)</string>
     <string name="world_poser_timeline_add_keyframe">Keyframe hinzufügen</string>
     <string name="world_poser_timeline_delete_keyframe">Löschen</string>
+    <string name="world_poser_timeline_delete_keyframe_undo">Schlüsselbild gelöscht</string>
     <string name="world_poser_timeline_duplicate_keyframe">Duplizieren</string>
     <string name="world_poser_timeline_empty_hint">Füge Keyframes hinzu oder nimm einen Kameraclip auf, um eine mehrstufige Second-Life-Animation (bis 60 s) zu erstellen.</string>
     <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$s s</string>
@@ -5444,8 +5456,6 @@
     <string name="world_script_debug_tag_owner_say">[Besitzer]</string>
     <string name="world_script_debug_tag_runtime_error">[Laufzeitfehler]</string>
     <string name="world_script_debug_title">Skript-Debug</string>
-
-
     <plurals name="world_script_dialog_byte_count">
         <item quantity="one">%1$d von %2$d Byte</item>
         <item quantity="other">%1$d von %2$d Bytes</item>

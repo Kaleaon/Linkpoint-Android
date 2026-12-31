@@ -1282,6 +1282,8 @@
     <string name="settings_controller_stick_deflection_right">direita %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">cima %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s, tecla alternativa de %2$s</string>
+    <string name="settings_controls_automatic_fly_summary">Segure Pular no chão para começar a voar, ou segure Agachar voando para pousar</string>
+    <string name="settings_controls_automatic_fly_title">Segurar pular ou agachar para voar</string>
     <string name="settings_controls_binding_add_alt">+ Altern.</string>
     <string name="settings_controls_binding_bound">Vinculado</string>
     <string name="settings_controls_binding_pad_none">Controle —</string>
@@ -1332,6 +1334,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · Controle %2$s</string>
     <string name="settings_controls_subtitle_haptics_active">Vibração tátil ativa · Controles SL %1$s</string>
     <string name="settings_controls_subtitle_haptics_off">Vibração tátil desativada · Controles SL %1$s</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">Pressione duas vezes e segure Avançar no teclado ou controle para correr temporariamente</string>
+    <string name="settings_controls_tap_tap_hold_run_title">Toque duplo e segurar para correr</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_summary_off">Usar o cockpit dividido em dois painéis em telas de 1440dp ou maiores</string>
@@ -2400,6 +2404,7 @@
     <string name="settings_nav_layout_announce_swap_cancelled">Troca cancelada para %1$s</string>
     <string name="settings_nav_layout_announce_swap_started">Selecione outro destino para trocar com %1$s</string>
     <string name="settings_nav_layout_announce_swapped">%1$s e %2$s trocados</string>
+    <string name="settings_nav_layout_bottom_bar_preview_title">Prévia da barra inferior</string>
     <string name="settings_nav_layout_compact_preview_title">Prévia da barra compacta</string>
     <plurals name="settings_nav_layout_compact_slots_option">
         <item quantity="one">%1$d espaço</item>
@@ -2433,10 +2438,15 @@
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
     <string name="settings_nav_layout_saved_preview_title">Prévia do layout salvo não desktop</string>
     <string name="settings_nav_layout_show_cd">Mostrar %1$s</string>
+    <string name="settings_nav_layout_status_bottom_bar_and_rail">Barra inferior e trilho</string>
+    <string name="settings_nav_layout_status_bottom_bar_only">Somente barra inferior</string>
     <string name="settings_nav_layout_status_compact_bar">Barra compacta e trilho</string>
+    <string name="settings_nav_layout_status_dual_bars_and_rail">Pivô superior, barra inferior e trilho</string>
+    <string name="settings_nav_layout_status_dual_bars_only">Pivô superior e barra inferior</string>
     <string name="settings_nav_layout_status_hidden">Oculto</string>
     <string name="settings_nav_layout_status_more_hub">Central Mais</string>
     <string name="settings_nav_layout_status_pivot_bar">Barra de pivô e trilho</string>
+    <string name="settings_nav_layout_status_pivot_only">Somente barra de pivô</string>
     <string name="settings_nav_layout_status_pivot_overflow">Mais e trilho largo</string>
     <string name="settings_nav_layout_status_protected">Obrigatório · sempre acessível</string>
     <string name="settings_nav_layout_status_rail_only">Trilho largo e menu extra</string>
@@ -2444,10 +2454,13 @@
     <string name="settings_nav_layout_status_saved_more_hub">Salvo · central Mais</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Salvo · trilho largo</string>
     <string name="settings_nav_layout_status_swap_source">Selecionado para trocar · escolha outro destino</string>
+    <string name="settings_nav_layout_status_top_pivot_and_rail">Pivô superior e trilho largo</string>
+    <string name="settings_nav_layout_status_top_pivot_only">Somente pivô superior</string>
     <string name="settings_nav_layout_status_wide_rail">Trilho largo</string>
     <string name="settings_nav_layout_swap_cancel_cd">Cancelar troca de %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Trocar %1$s com %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">Trocar %1$s com outro destino</string>
+    <string name="settings_nav_layout_top_pivot_preview_title">Prévia do pivô superior</string>
     <string name="settings_nav_layout_wide_rail_preview_title">Prévia do trilho largo</string>
     <string name="settings_notification_channel_shortcut">Configurações do canal do Android (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Configurações de notificação</string>

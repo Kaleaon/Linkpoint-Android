@@ -3,6 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.appearance.AvatarLayerCompositor
 import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.LegacyBakedTexturePublication
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertArrayEquals
@@ -184,6 +185,54 @@ class SceneStoreAuthoritativeBakeGenerationTest {
             AvatarAppearanceResolver.resolveTexture(
                 AvatarTextureSlots.BOM_UPPER,
                 afterInvalid,
+                null,
+            ).textureId,
+        )
+    }
+
+    @Test
+    fun publishLegacyBakedTextureEntryAppliesPrebuiltEntryAndEnforcesGenerationFence() {
+        val store = SceneStore()
+        val self = UUID.randomUUID()
+        val initialHead = UUID.randomUUID()
+        val bakedHead = UUID.randomUUID()
+        val staleHead = UUID.randomUUID()
+        val initialTe = AvatarLayerCompositor.buildBakedTextureEntry(mapOf(0 to initialHead), hasSkirt = false)
+        val bakedTe = AvatarLayerCompositor.buildBakedTextureEntry(mapOf(0 to bakedHead), hasSkirt = false)
+        val bakedTeBytes = bakedTe.serialize()
+        val staleTe = AvatarLayerCompositor.buildBakedTextureEntry(mapOf(0 to staleHead), hasSkirt = false)
+
+        assertTrue(store.applyAvatarAppearance(self, initialTe.serialize(), byteArrayOf(12, 34), 1, 1))
+        val gen1 = requireNotNull(store.avatarAppearance(self)).authoritativeBakeGeneration
+
+        assertTrue(
+            store.publishLegacyBakedTextureEntry(self, gen1) {
+                LegacyBakedTexturePublication(bakedTe, bakedTeBytes)
+            },
+        )
+        val after = requireNotNull(store.avatarAppearance(self))
+        val resolved = AvatarAppearanceResolver.resolveTexture(AvatarTextureSlots.BOM_HEAD, after, null)
+        assertTrue(resolved.isBom)
+        assertEquals(bakedHead, resolved.textureId)
+        assertArrayEquals(bakedTeBytes, after.textureEntryBytes)
+
+        assertTrue(store.applyAvatarAppearance(self, initialTe.serialize(), byteArrayOf(56, 78), 2, 2))
+        val gen2 = requireNotNull(store.avatarAppearance(self)).authoritativeBakeGeneration
+        assertTrue(gen2 > gen1)
+
+        var staleCalled = false
+        assertFalse(
+            store.publishLegacyBakedTextureEntry(self, gen1) {
+                staleCalled = true
+                LegacyBakedTexturePublication(staleTe, staleTe.serialize())
+            },
+        )
+        assertFalse(staleCalled)
+        assertEquals(
+            initialHead,
+            AvatarAppearanceResolver.resolveTexture(
+                AvatarTextureSlots.BOM_HEAD,
+                store.avatarAppearance(self),
                 null,
             ).textureId,
         )

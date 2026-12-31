@@ -2865,6 +2865,11 @@
     <string name="world_build_studio_remove_from_object_title">Remove from object?</string>
     <string name="world_build_studio_repeat_u">Repeat U</string>
     <string name="world_build_studio_repeat_v">Repeat V</string>
+    <string name="world_build_studio_repeats_per_meter">Repeats per meter</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">All faces · per-face dimensions</string>
+    <string name="world_build_studio_repeats_per_meter_apply">Apply</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">%1$sm × %2$sm face</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">Enter a value between 0.01 and 100</string>
     <string name="world_build_studio_revolutions">Revolutions</string>
     <string name="world_build_studio_rgb_channels">R %1$d  G %2$d  B %3$d</string>
     <string name="world_build_studio_rot_x">Rot X</string>
@@ -3765,11 +3770,13 @@
     <string name="world_inline_cam_orbit">ORBIT</string>
     <string name="world_inline_cam_orbit_cd">Switch camera to orbit mode</string>
     <string name="world_inline_gfx_battery_cd">Battery mode: %1$s. Tap to toggle.</string>
+    <string name="world_inline_gfx_battery_disabled_cd">Battery mode: %1$s. Managed by %2$s.</string>
     <string name="world_inline_gfx_battery_full">FULL</string>
     <string name="world_inline_gfx_battery_full_simple">Full Power</string>
     <string name="world_inline_gfx_battery_label">BATTERY</string>
     <string name="world_inline_gfx_battery_saver">SAVER</string>
     <string name="world_inline_gfx_battery_saver_simple">Saver Mode</string>
+    <string name="world_inline_gfx_disabled_cd">%1$s: %2$s. Currently unavailable.</string>
     <string name="world_inline_gfx_draw_cd">Draw distance: %1$s. Tap to cycle.</string>
     <string name="world_inline_gfx_draw_cd_simple">View distance: %1$s. Tap to cycle.</string>
     <string name="world_inline_gfx_draw_label">DRAW</string>
@@ -3778,12 +3785,14 @@
     <string name="world_inline_gfx_fps_cd_simple">Frame rate: %1$s. Tap to cycle.</string>
     <string name="world_inline_gfx_fps_label">FPS</string>
     <string name="world_inline_gfx_fps_label_simple">FRAME RATE</string>
+    <string name="world_inline_gfx_policy_capped_cd">%1$s Limited by %2$s.</string>
     <string name="world_inline_gfx_quality_cd">Graphics quality: %1$s. Tap to cycle.</string>
     <string name="world_inline_gfx_quality_label">QUALITY</string>
     <string name="world_inline_gfx_quality_label_simple">GRAPHICS</string>
     <string name="world_inline_gfx_shadows_all">ALL</string>
     <string name="world_inline_gfx_shadows_all_simple">All</string>
     <string name="world_inline_gfx_shadows_cd">Shadows: %1$s. Tap to cycle.</string>
+    <string name="world_inline_gfx_shadows_disabled_cd">Shadows: %1$s. Unavailable due to %2$s.</string>
     <string name="world_inline_gfx_shadows_label">SHADOWS</string>
     <string name="world_inline_gfx_shadows_off">OFF</string>
     <string name="world_inline_gfx_shadows_off_simple">Disabled</string>
@@ -5218,7 +5227,9 @@
     <string name="world_poser_reset_all_avatars_undo">All staged avatar poses and offsets cleared</string>
     <string name="world_poser_reset_all_undo">Reset all posed avatar bones</string>
     <string name="world_poser_reset_joint_chip">Reset Joint</string>
+    <string name="world_poser_reset_joint_undo">Reset %1$s joint</string>
     <string name="world_poser_reset_target">Reset Target</string>
+    <string name="world_poser_reset_target_undo">Target avatar pose and offset cleared</string>
     <string name="world_poser_save">Save</string>
     <string name="world_poser_save_group_preset_name">Group preset name</string>
     <string name="world_poser_save_pose_name">Save Pose Name</string>
@@ -5240,6 +5251,7 @@
     <string name="world_poser_target_self">Me (Self)</string>
     <string name="world_poser_timeline_add_keyframe">Add Keyframe</string>
     <string name="world_poser_timeline_delete_keyframe">Delete</string>
+    <string name="world_poser_timeline_delete_keyframe_undo">Keyframe deleted</string>
     <string name="world_poser_timeline_duplicate_keyframe">Duplicate</string>
     <string name="world_poser_timeline_empty_hint">Add keyframes or record a camera clip to build a multi-frame Second Life animation (up to 60s).</string>
     <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$ss</string>
@@ -5475,8 +5487,6 @@
     <string name="world_script_debug_tag_owner_say">[OwnerSay]</string>
     <string name="world_script_debug_tag_runtime_error">[Runtime Error]</string>
     <string name="world_script_debug_title">Script Debug</string>
-
-
     <plurals name="world_script_dialog_byte_count">
         <item quantity="one">%1$d / %2$d byte</item>
         <item quantity="other">%1$d / %2$d bytes</item>

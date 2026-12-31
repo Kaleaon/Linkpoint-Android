@@ -340,7 +340,7 @@ class MotionAndDensityComposeRobolectricTest {
                     ThemedChip(
                         onClick = {},
                         selected = true,
-                        label = { Text("Filter") },
+                        label = { Text("Filter Options") },
                         modifier = Modifier.testTag("themed_filter_chip"),
                     )
                     ThemedChip(
@@ -980,6 +980,7 @@ class MotionAndDensityComposeRobolectricTest {
             latestBannerIncident = incident,
         )
 
+        var panicShieldActive by mutableStateOf(true)
         composeRule.setContent {
             LinkpointTheme(
                 palette = Palettes.ALL.first(),
@@ -995,7 +996,7 @@ class MotionAndDensityComposeRobolectricTest {
                         onDismissBanner = {},
                     )
                     GriefGuardQuarantineTraySheet(
-                        panicShield = GriefPanicShieldState(active = true),
+                        panicShield = GriefPanicShieldState(active = panicShieldActive),
                         griefGuardState = guardState,
                         onSetPanicShieldActive = {},
                         onRestoreIncident = {},
@@ -1045,10 +1046,26 @@ class MotionAndDensityComposeRobolectricTest {
         )
 
         activePack = LayoutPacks.RULE_RAIL
-        val ruleRail = capture()
-        assertTrue("RULE_RAIL panic switch height >= 48dp", ruleRail.panicSwitchHeight >= 48f)
-        assertEquals("RULE_RAIL panic switch card preserves 2dp horizontal alignment", 2f, ruleRail.panicSwitchLeftInset, 2.5f)
-        assertEquals("RULE_RAIL incident card preserves 2dp horizontal alignment", 2f, ruleRail.incidentCardLeftInset, 2.5f)
+        val ruleRailActive = capture()
+        assertTrue("RULE_RAIL panic switch height >= 48dp", ruleRailActive.panicSwitchHeight >= 48f)
+        assertEquals(
+            "RULE_RAIL active filled panic switch card preserves density.cardPadding (8dp)",
+            8f,
+            ruleRailActive.panicSwitchLeftInset,
+            2.5f,
+        )
+        assertEquals("RULE_RAIL incident card preserves 2dp horizontal alignment", 2f, ruleRailActive.incidentCardLeftInset, 2.5f)
+
+        panicShieldActive = false
+        val ruleRailInactive = capture()
+        assertTrue("RULE_RAIL inactive panic switch height >= 48dp", ruleRailInactive.panicSwitchHeight >= 48f)
+        assertEquals(
+            "RULE_RAIL inactive transparent panic switch card preserves 2dp horizontal alignment",
+            2f,
+            ruleRailInactive.panicSwitchLeftInset,
+            2.5f,
+        )
+        assertEquals("RULE_RAIL incident card preserves 2dp horizontal alignment", 2f, ruleRailInactive.incidentCardLeftInset, 2.5f)
     }
 
     @Test
@@ -1117,8 +1134,8 @@ class MotionAndDensityComposeRobolectricTest {
             composeRule.waitForIdle()
             val root = composeRule.onNodeWithTag("help_grid_status_screen").getUnclippedBoundsInRoot()
             val livePanel = composeRule.onNodeWithTag("help_grid_status_live_panel").getUnclippedBoundsInRoot()
-            val linksPanel = composeRule.onNodeWithTag("help_grid_status_links_panel").getUnclippedBoundsInRoot()
-            return (livePanel.left - root.left).value to (linksPanel.top - livePanel.bottom).value
+            val multiGridPanel = composeRule.onNodeWithTag("help_multi_grid_health_panel").getUnclippedBoundsInRoot()
+            return (livePanel.left - root.left).value to (multiGridPanel.top - livePanel.bottom).value
         }
 
         val (compactInset, compactGap) = capture()

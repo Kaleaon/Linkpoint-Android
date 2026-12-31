@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.tools.HopItinerary
 import app.linkpoint.viewer.HopItineraryUiState
@@ -66,6 +67,8 @@ internal data class WorldHudBaseMetrics(
     val activeTopBannerHeightDp: Dp,
     val containerOriginInWindow: IntOffset = IntOffset.Zero,
     val sideToolbarReserves: WorldSideToolbarEdgeBandReserves = WorldSideToolbarEdgeBandReserves(),
+    val topLeadingChromeClearanceDp: Dp = 0.dp,
+    val topLeadingChromeOccupiedWidthDp: Dp = 0.dp,
 )
 
 internal data class WorldHudMacroAndDesktopState(

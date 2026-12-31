@@ -1216,6 +1216,8 @@
     <string name="settings_controller_stick_deflection_right">向右 %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">向上 %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s，%2$s 备用按键</string>
+    <string name="settings_controls_automatic_fly_summary">在地面长按跳跃开始飞行，或在飞行时长按下蹲降落</string>
+    <string name="settings_controls_automatic_fly_title">长按跳跃或下蹲以飞行</string>
     <string name="settings_controls_binding_add_alt">+ 备选</string>
     <string name="settings_controls_binding_bound">已绑定</string>
     <string name="settings_controls_binding_pad_none">手柄 —</string>
@@ -1266,6 +1268,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · %2$s 手柄</string>
     <string name="settings_controls_subtitle_haptics_active">触觉振动已开启 · %1$s SL 控制</string>
     <string name="settings_controls_subtitle_haptics_off">触觉振动已关闭 · %1$s SL 控制</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">在键盘或手柄上双击并按住前进键以临时冲刺</string>
+    <string name="settings_controls_tap_tap_hold_run_title">双击并按住以奔跑</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_summary_off">在 1440dp 及更宽屏幕上使用双栏分屏驾驶舱</string>
@@ -2284,6 +2288,7 @@
     <string name="settings_nav_layout_announce_swap_cancelled">已取消%1$s的位置互换</string>
     <string name="settings_nav_layout_announce_swap_started">请选择另一个导航项以与%1$s互换</string>
     <string name="settings_nav_layout_announce_swapped">已互换%1$s和%2$s</string>
+    <string name="settings_nav_layout_bottom_bar_preview_title">底栏预览</string>
     <string name="settings_nav_layout_compact_preview_title">紧凑栏预览</string>
     <plurals name="settings_nav_layout_compact_slots_option">
         <item quantity="other">%1$d 个槽位</item>
@@ -2313,10 +2318,15 @@
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
     <string name="settings_nav_layout_saved_preview_title">已保存的非桌面布局预览</string>
     <string name="settings_nav_layout_show_cd">显示%1$s</string>
+    <string name="settings_nav_layout_status_bottom_bar_and_rail">底栏与侧边栏</string>
+    <string name="settings_nav_layout_status_bottom_bar_only">仅底栏</string>
     <string name="settings_nav_layout_status_compact_bar">紧凑栏与侧边栏</string>
+    <string name="settings_nav_layout_status_dual_bars_and_rail">顶部枢轴栏、底栏与侧边栏</string>
+    <string name="settings_nav_layout_status_dual_bars_only">顶部枢轴栏与底栏</string>
     <string name="settings_nav_layout_status_hidden">已隐藏</string>
     <string name="settings_nav_layout_status_more_hub">更多中心</string>
     <string name="settings_nav_layout_status_pivot_bar">枢轴栏与侧边栏</string>
+    <string name="settings_nav_layout_status_pivot_only">仅枢轴栏</string>
     <string name="settings_nav_layout_status_pivot_overflow">更多与宽侧边栏</string>
     <string name="settings_nav_layout_status_protected">必需 · 始终可访问</string>
     <string name="settings_nav_layout_status_rail_only">宽侧边栏与溢出菜单</string>
@@ -2324,10 +2334,13 @@
     <string name="settings_nav_layout_status_saved_more_hub">已保存 · 更多中心</string>
     <string name="settings_nav_layout_status_saved_wide_rail">已保存 · 宽侧边栏</string>
     <string name="settings_nav_layout_status_swap_source">已选为互换项 · 请选择另一个导航项</string>
+    <string name="settings_nav_layout_status_top_pivot_and_rail">顶部枢轴栏与宽侧边栏</string>
+    <string name="settings_nav_layout_status_top_pivot_only">仅顶部枢轴栏</string>
     <string name="settings_nav_layout_status_wide_rail">宽侧边栏</string>
     <string name="settings_nav_layout_swap_cancel_cd">取消%1$s的位置互换</string>
     <string name="settings_nav_layout_swap_complete_cd">将%1$s与%2$s互换</string>
     <string name="settings_nav_layout_swap_start_cd">将%1$s与另一个导航项互换</string>
+    <string name="settings_nav_layout_top_pivot_preview_title">顶部枢轴栏预览</string>
     <string name="settings_nav_layout_wide_rail_preview_title">宽侧边栏预览</string>
     <string name="settings_notification_channel_shortcut">Android 通知渠道设置（%1$s）</string>
     <string name="settings_notification_drawer_settings_cd">通知设置</string>

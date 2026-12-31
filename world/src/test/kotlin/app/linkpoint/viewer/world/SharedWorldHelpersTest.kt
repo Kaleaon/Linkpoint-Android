@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import android.os.Build
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.diagnostics.DiagnosticPickHit
 import app.linkpoint.core.diagnostics.RayTestableEntity
@@ -14,6 +15,8 @@ import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.*
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.AvatarQualityResolution
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.HudTapOutcome
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
@@ -1341,6 +1344,159 @@ class SharedWorldHelpersTest {
             resWorker.shutdown()
             resPool.shutdown()
             resScope.cancel()
+        }
+    }
+
+    @Test
+    fun `SharedPredictivePreloadCoordinator buildPolicy snapshots JellyDoll state and forwards policy`() {
+        val worker = BackgroundFramePrepWorker("test-shared-preload-build-policy")
+        val preloader = PredictiveTexturePreloader(minIntervalMs = 0L)
+        val pool = SharedRenderResourcePool()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(404, ByteArray(0))
+        }
+        val fetcher = TextureFetcher(http, scope, { "https://sim.test/GetTexture" }, maxDimension = 64)
+        val scene = SceneStore()
+        val pose = CameraPose(Vec3(0f, 0f, 20f), Vec3(1f, 0f, 20f), Vec3(0f, 0f, 1f), 60f)
+
+        val friendId = UUID.randomUUID()
+        val jellyAvatarId = UUID.randomUUID()
+        val friendMatId = UUID.randomUUID()
+        val friendBaseTex = UUID.randomUUID()
+        val friendNormalTex = UUID.randomUUID()
+        val jellyBakedTex = UUID.randomUUID()
+        val worldMatId = UUID.randomUUID()
+        val worldBaseTex = UUID.randomUUID()
+
+        scene.putForTest(
+            SimObject(localId = 10L, fullId = friendId, pcode = PCode.AVATAR, position = Vec3(-8f, 0f, 20f)),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 11L,
+                fullId = UUID.randomUUID(),
+                parentId = 10L,
+                attachmentPoint = 1,
+                materialIds = listOf(friendMatId),
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 20L,
+                fullId = jellyAvatarId,
+                pcode = PCode.AVATAR,
+                position = Vec3(-7f, 0f, 20f),
+                textures = TextureEntry(
+                    default = FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    faces = mapOf(
+                        AvatarTextureSlots.HEAD_BAKED to FaceAppearance(jellyBakedTex, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    ),
+                ),
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 30L,
+                fullId = UUID.randomUUID(),
+                position = Vec3(-9f, 0f, 20f),
+                materialIds = listOf(worldMatId),
+            ),
+        )
+        val materials = mapOf(
+            friendMatId to GltfMaterial(
+                textures = mapOf(
+                    TextureSlot.BASE_COLOR to friendBaseTex,
+                    TextureSlot.NORMAL to friendNormalTex,
+                ),
+            ),
+            worldMatId to GltfMaterial(textures = mapOf(TextureSlot.BASE_COLOR to worldBaseTex)),
+        )
+
+        val coordinator = SharedPredictivePreloadCoordinator(
+            bgPrepWorker = worker,
+            preloader = preloader,
+            scene = scene,
+            selfIdProvider = { null },
+            sharedPool = pool,
+            textureFetcher = fetcher,
+            peekMaterial = materials::get,
+            maxWarmQueueSize = 8,
+        )
+
+        try {
+            val policy = SharedPredictivePreloadCoordinator.buildPolicy(
+                scene = scene,
+                tierPolicy = RenderTierPolicy.forTier(DeviceTier.STANDARD),
+                budget = AdaptiveFrameGovernor().updateDeviceTier(DeviceTier.STANDARD),
+                avatarQuality = AvatarQualityResolution(
+                    effectiveAvatarLodFactor = 1f,
+                    avatarPbrEnabled = true,
+                    avatarSecondaryMapsAllowed = false,
+                    effectiveAvatarDrawDistanceMeters = 20f,
+                    maxAttachmentsPerAvatar = RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
+                ),
+                worldPbrEnabled = false,
+                renderFriendsOnly = true,
+                friendAvatarIds = setOf(friendId, jellyAvatarId),
+                isAvatarJellyDolled = { it == 20L },
+            )
+            assertEquals(setOf(20L), policy.jellyDolledAvatarLocalIds)
+
+            coordinator.scheduleAsync(
+                nowNanos = 1_000_000L,
+                allowed = true,
+                enabled = true,
+                pose = pose,
+                aspect = 1.5f,
+                fovDegrees = 60f,
+                drawDistanceMeters = 96f,
+                batterySaver = false,
+                isResidentFull = { false },
+                policy = policy,
+            )
+            assertTrue(worker.awaitPredictivePreloadIdleForTest(3_000L))
+
+            val recorded = ArrayList<UUID>()
+            val _ = coordinator.run(
+                nowNanos = 2_000_000L,
+                allowed = true,
+                enabled = true,
+                pose = pose,
+                aspect = 1.5f,
+                fovDegrees = 60f,
+                drawDistanceMeters = 96f,
+                batterySaver = false,
+                isResidentFull = { false },
+                warmReadyPrefetches = { 0 },
+                warmPreviewMip = { false },
+                isResident = { false },
+                recordPrefetchUsageHint = { id, _ -> recorded += id },
+                policy = policy,
+            )
+            assertEquals(listOf(friendBaseTex), recorded)
+            assertFalse("Avatar secondary map must be suppressed", friendNormalTex in recorded)
+            assertFalse("JellyDolled avatar must be skipped", jellyBakedTex in recorded)
+            assertFalse("World PBR must be skipped when worldPbrEnabled=false", worldBaseTex in recorded)
+        } finally {
+            coordinator.clearAll()
+            worker.shutdown()
+            pool.shutdown()
+            scope.cancel()
         }
     }
 

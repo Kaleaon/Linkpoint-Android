@@ -81,7 +81,12 @@ class TerrainVramAccountingAndTieredTrimTest {
         val deleted = ArrayList<Int>()
         val uploads = ArrayList<Pair<Int, Int>>()
 
-        override fun createArrayTexture(dim: Int, levels: Int, srgb: Boolean): Int {
+        override fun createArrayTexture(
+            dim: Int,
+            levels: Int,
+            srgb: Boolean,
+            anisotropy: Float,
+        ): Int {
             val id = nextId.getAndIncrement()
             created += Triple(id, dim, srgb)
             return id
