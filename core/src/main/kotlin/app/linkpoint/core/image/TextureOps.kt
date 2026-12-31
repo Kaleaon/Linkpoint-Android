@@ -14,6 +14,11 @@ object TextureOps {
      * When [usage] is [TextureUsage.TANGENT_NORMAL] and [img] has at least 3 channels, averaged RGB
      * tangent-space normals are renormalized to unit length (with linear alpha averaging when 4
      * channels are present), matching [buildNormalMipChain].
+     *
+     * When [usage] is [TextureUsage.SRGB_COLOR], color channels (`0..2` for 3+ channels, or
+     * luminance channel `0` for 1–2 channels) are decoded via [SRGB_TO_LINEAR_LUT], averaged in
+     * linear light, and re-encoded via [linearToSrgbByte], while remaining alpha channels are
+     * averaged linearly.
      */
     fun downsampleToMaxDimension(
         img: J2kImage,
@@ -26,6 +31,9 @@ object TextureOps {
             return img
         }
         val renormalizeNormals = usage == TextureUsage.TANGENT_NORMAL && c >= 3
+        val srgbColor = usage == TextureUsage.SRGB_COLOR
+        val srgbChannelCount = if (c >= 3) 3 else 1
+        val srgbToLin = SRGB_TO_LINEAR_LUT
         val scaleToSigned = 2.0f / 255.0f
         var cw = img.width
         var ch = img.height
@@ -73,6 +81,21 @@ object TextureOps {
                             val aSum = (cur[i00 + 3].toInt() and 0xFF) + (cur[i10 + 3].toInt() and 0xFF) +
                                 (cur[i01 + 3].toInt() and 0xFF) + (cur[i11 + 3].toInt() and 0xFF)
                             next[dst + 3] = ((aSum + 2) shr 2).coerceIn(0, 255).toByte()
+                        }
+                    } else if (srgbColor) {
+                        for (k in 0 until srgbChannelCount) {
+                            val linAvg = (
+                                srgbToLin[cur[i00 + k].toInt() and 0xFF] +
+                                    srgbToLin[cur[i10 + k].toInt() and 0xFF] +
+                                    srgbToLin[cur[i01 + k].toInt() and 0xFF] +
+                                    srgbToLin[cur[i11 + k].toInt() and 0xFF]
+                                ) * 0.25f
+                            next[dst + k] = linearToSrgbByte(linAvg)
+                        }
+                        for (k in srgbChannelCount until c) {
+                            val sum = (cur[i00 + k].toInt() and 0xFF) + (cur[i10 + k].toInt() and 0xFF) +
+                                (cur[i01 + k].toInt() and 0xFF) + (cur[i11 + k].toInt() and 0xFF)
+                            next[dst + k] = ((sum + 2) ushr 2).toByte()
                         }
                     } else {
                         for (k in 0 until c) {
@@ -153,7 +176,7 @@ object TextureOps {
             }
         }
         val fullyTransparent = (c == 2 || c == 4) && w > 0 && h > 0 && !hasOpaque
-        val levels = if (generateCpuMipChain) mipChain(rgba, w, h) else listOf(rgba)
+        val levels = if (generateCpuMipChain) mipChain(rgba, w, h, usage) else listOf(rgba)
         return TextureData(w, h, hasAlpha, levels, fullyTransparent, isPreviewMip, targetMaxDimension, usage = usage)
     }
 
@@ -409,8 +432,26 @@ object TextureOps {
         return out
     }
 
-    /** Box-filtered mip chain down to 1x1. */
-    fun mipChain(base: ByteArray, w: Int, h: Int): List<ByteArray> {
+    /**
+     * Box-filtered 4-channel RGBA8 mip chain down to 1x1, dispatching by [usage]:
+     * - [TextureUsage.SRGB_COLOR]: linear-light sRGB filtering via [buildSrgbMipChain].
+     * - [TextureUsage.TANGENT_NORMAL]: tangent-space normal renormalization via [buildNormalMipChain]
+     *   with `hasAlpha = true` so every level stays 4-channel `RGBA8`.
+     * - All other usages: linear byte averaging.
+     */
+    fun mipChain(
+        base: ByteArray,
+        w: Int,
+        h: Int,
+        usage: TextureUsage = TextureUsage.LINEAR_DATA,
+    ): List<ByteArray> {
+        if (w <= 0 || h <= 0) return listOf(base)
+        if (usage == TextureUsage.SRGB_COLOR) {
+            return buildSrgbMipChain(base, w, h, flipSourceVertically = false, packRgb565 = false)
+        }
+        if (usage == TextureUsage.TANGENT_NORMAL) {
+            return buildNormalMipChain(base, w, h, hasAlpha = true)
+        }
         val out = ArrayList<ByteArray>()
         out += base
         var cw = w

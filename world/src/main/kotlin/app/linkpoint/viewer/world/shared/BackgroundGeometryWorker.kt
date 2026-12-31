@@ -219,7 +219,7 @@ class BackgroundGeometryWorker(
         }
     }
 
-    private val maxWorkerCount: Int = workerCount.coerceIn(MIN_WORKER_THREADS, MAX_WORKER_THREADS)
+    private var maxWorkerCount: Int = workerCount.coerceIn(MIN_WORKER_THREADS, MAX_WORKER_THREADS)
     private val ownsExecutor = executorOverride == null
     private val executor: ExecutorService = executorOverride
         ?: createWorkerExecutor(
@@ -422,6 +422,41 @@ class BackgroundGeometryWorker(
         }
     }
 
+    /**
+     * Dynamically resize the background geometry worker concurrency limit to [targetWorkers]
+     * (clamped to [MIN_WORKER_THREADS]..[MAX_WORKER_THREADS]).
+     *
+     * No-op when an external [executorOverride] was injected (`ownsExecutor == false`) so test
+     * executors are never resized. In-flight jobs finish cleanly without interruption; excess
+     * workers exit in [runWorkerLoop] and idle threads expire via `allowCoreThreadTimeOut(true)`.
+     * When the limit rises, queued work is scheduled immediately.
+     */
+    fun updateWorkerCount(targetWorkers: Int) {
+        if (!ownsExecutor) return
+        val clampedTarget = targetWorkers.coerceIn(MIN_WORKER_THREADS, MAX_WORKER_THREADS)
+        synchronized(lock) {
+            if (closed) return
+            maxWorkerCount = clampedTarget
+            val poolExecutor = executor as? ThreadPoolExecutor
+            if (poolExecutor != null && !poolExecutor.isShutdown) {
+                if (clampedTarget > poolExecutor.maximumPoolSize) {
+                    poolExecutor.maximumPoolSize = clampedTarget
+                    poolExecutor.corePoolSize = clampedTarget
+                } else {
+                    poolExecutor.corePoolSize = clampedTarget
+                    poolExecutor.maximumPoolSize = clampedTarget
+                }
+            }
+            scheduleWorkersLocked()
+        }
+    }
+
+    internal fun currentWorkerPoolCoreSize(): Int = (executor as? ThreadPoolExecutor)?.corePoolSize ?: 0
+
+    internal fun currentWorkerPoolMaxSize(): Int = (executor as? ThreadPoolExecutor)?.maximumPoolSize ?: 0
+
+    internal fun activeWorkerCountForTest(): Int = synchronized(lock) { activeWorkers }
+
     /** Release ready buffers and scratch memory under OS memory pressure. */
     fun trimMemory(aggressive: Boolean) {
         synchronized(lock) {
@@ -536,10 +571,11 @@ class BackgroundGeometryWorker(
                 val currentScratchGen: Long
                 synchronized(lock) {
                     currentScratchGen = scratchReleaseGeneration
-                    if (closed || queuedByKey.isEmpty()) {
+                    val excessWorker = activeWorkers > maxWorkerCount
+                    if (closed || excessWorker || queuedByKey.isEmpty()) {
                         activeWorkers = (activeWorkers - 1).coerceAtLeast(0)
                         decremented = true
-                        if (closed || scratch.releaseGeneration != currentScratchGen) {
+                        if (closed || excessWorker || scratch.releaseGeneration != currentScratchGen) {
                             scratch.release(currentScratchGen)
                         }
                         return
@@ -848,14 +884,10 @@ class BackgroundGeometryWorker(
         fun workerCountForDeviceTier(
             deviceTier: DeviceTier,
             availableProcessors: Int = Runtime.getRuntime().availableProcessors(),
-        ): Int {
-            val processors = availableProcessors.coerceAtLeast(1)
-            return when (deviceTier) {
-                DeviceTier.CONSTRAINED -> 1
-                DeviceTier.STANDARD -> minOf(2, maxOf(1, processors / 2))
-                DeviceTier.HIGH_END -> (processors / 2).coerceIn(2, MAX_WORKER_THREADS)
-            }
-        }
+        ): Int = SharedFramePacingCoordinator.workerCountForDeviceTier(
+            deviceTier = deviceTier,
+            availableProcessors = availableProcessors,
+        )
 
         internal fun createWorkerExecutor(
             threadName: String,

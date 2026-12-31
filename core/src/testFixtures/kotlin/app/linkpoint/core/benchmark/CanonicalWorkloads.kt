@@ -83,6 +83,12 @@ data class CanonicalWorkloadTier(
     val usesPbrMaterials: Boolean
         get() = pbrMaterialCount > 0
 
+    val usesMultiAvatarSession: Boolean
+        get() = remoteAvatarCount > 0
+
+    val usesMultiLodMeshes: Boolean
+        get() = staticMeshVariantCount > 0
+
     val usesWearableBakedVisualParams: Boolean
         get() = bomAppearanceMode == BOM_MODE_WEARABLE_BAKED_VISUAL_PARAMS
 
@@ -199,6 +205,29 @@ data class CanonicalWorkloadContract(
     val tierFingerprint: String,
 )
 
+data class OpenSimWorkloadReportSnapshot(
+    val accountsConnected: Int = 0,
+    val avatarObjectsCount: Int = 0,
+    val nonAvatarObjectsCount: Int = 0,
+    val animeshObjectsCount: Int = 0,
+    val texturesDecoded: Int = 0,
+    val riggedMeshesDecoded: Int = 0,
+    val multiLodVerifiedCount: Int = 0,
+    val sculptsDecoded: Int = 0,
+    val materialsRequested: Int = 0,
+    val materialsDecoded: Int = 0,
+    val materialsFailed: Int = 0,
+    val material404Count: Int = 0,
+    val teleportCyclesCompleted: Int = 0,
+    val teleportDistinctTexturesSeen: Int = 0,
+    val teleportCacheEvictions: Int = 0,
+    val borderCrossingCyclesCompleted: Int = 0,
+    val borderCrossingCount: Int = 0,
+    val borderCrossingDistinctTexturesSeen: Int = 0,
+    val borderCrossingCacheEvictions: Int = 0,
+    val bomWearablesBakedCount: Int = 0,
+)
+
 object CanonicalWorkloads {
     const val SCHEMA_VERSION: Int = 1
     const val MANIFEST_REPO_PATH: String = "tools/ci/canonical_workloads.json"
@@ -270,6 +299,154 @@ object CanonicalWorkloads {
     }
 
     fun parseManifest(rawJson: String): CanonicalWorkloadManifest = json.decodeFromString(CanonicalWorkloadManifest.serializer(), rawJson)
+
+    /**
+     * Evaluates capability-driven functional correctness assertions for an OpenSim workload run
+     * against its [CanonicalWorkloadTier]. Returns a list of human-readable violation messages
+     * (empty when all required tier capabilities were exercised).
+     */
+    fun validateOpenSimWorkloadReport(
+        tier: CanonicalWorkloadTier,
+        report: OpenSimWorkloadReportSnapshot,
+    ): List<String> = buildList {
+        if (tier.rootPrimCount >= 100) {
+            if (report.nonAvatarObjectsCount < tier.rootPrimCount) {
+                add(
+                    "Expected high-density scene (>= ${tier.rootPrimCount} prims) for '${tier.id}', " +
+                        "got ${report.nonAvatarObjectsCount}",
+                )
+            }
+        } else if (tier.totalPrimCount <= 20) {
+            if (report.nonAvatarObjectsCount !in 10..40) {
+                add(
+                    "Expected low-object baseline scene (10..40 prims) for '${tier.id}', " +
+                        "got ${report.nonAvatarObjectsCount}",
+                )
+            }
+        }
+
+        val minBaselineTextures = minOf(tier.textureBudgetPerRegion, 3)
+        if (report.texturesDecoded < minBaselineTextures) {
+            add(
+                "Expected >= $minBaselineTextures baseline textures decoded for '${tier.id}', " +
+                    "got ${report.texturesDecoded}",
+            )
+        }
+
+        if (tier.usesMultiLodMeshes && report.multiLodVerifiedCount < tier.staticMeshVariantCount) {
+            add(
+                "Expected >= ${tier.staticMeshVariantCount} multi-LOD meshes verified for '${tier.id}', " +
+                    "got ${report.multiLodVerifiedCount}",
+            )
+        }
+
+        if (tier.sculptCount > 0 && report.sculptsDecoded < 1) {
+            add("Expected >= 1 sculpt decoded for '${tier.id}', got ${report.sculptsDecoded}")
+        }
+
+        if (tier.usesPbrMaterials) {
+            if (report.material404Count != 0) {
+                add("Expected zero PBR material 404s for '${tier.id}', got ${report.material404Count}")
+            }
+            if (report.materialsFailed != 0) {
+                add("Expected zero PBR material decode failures for '${tier.id}', got ${report.materialsFailed}")
+            }
+            if (report.materialsRequested < tier.pbrMaterialCount) {
+                add(
+                    "Expected >= ${tier.pbrMaterialCount} PBR materials requested for '${tier.id}', " +
+                        "got ${report.materialsRequested}",
+                )
+            }
+            if (report.materialsDecoded != report.materialsRequested) {
+                add(
+                    "Expected all ${report.materialsRequested} requested PBR materials to decode cleanly for '${tier.id}', " +
+                        "got ${report.materialsDecoded}",
+                )
+            }
+        }
+
+        if (tier.usesMultiAvatarSession) {
+            if (report.accountsConnected < tier.opensimAccountCount) {
+                add(
+                    "Expected >= ${tier.opensimAccountCount} active accounts connected for '${tier.id}', " +
+                        "got ${report.accountsConnected}",
+                )
+            }
+            val expectedMinAvatars = 1 + tier.remoteAvatarCount
+            if (report.avatarObjectsCount < expectedMinAvatars) {
+                add(
+                    "Expected >= $expectedMinAvatars avatar objects measured in scene for '${tier.id}', " +
+                        "got ${report.avatarObjectsCount}",
+                )
+            }
+        }
+
+        if (tier.animeshCount > 0 && report.animeshObjectsCount < tier.animeshCount) {
+            add(
+                "Expected >= ${tier.animeshCount} Animesh objects in scene for '${tier.id}', " +
+                    "got ${report.animeshObjectsCount}",
+            )
+        }
+
+        if (tier.riggedMeshVariantCount > 0 && report.riggedMeshesDecoded < 1) {
+            add("Expected >= 1 rigged mesh decoded for '${tier.id}', got ${report.riggedMeshesDecoded}")
+        }
+
+        if (tier.usesWearableBakedVisualParams) {
+            val expectedMinBomWearablesBaked = report.accountsConnected * tier.bomWearableCount
+            if (tier.bomWearableCount <= 0 || report.bomWearablesBakedCount < expectedMinBomWearablesBaked) {
+                add(
+                    "Expected BoM wearable baking exercised for all connected avatars " +
+                        "(>= $expectedMinBomWearablesBaked) for '${tier.id}', got ${report.bomWearablesBakedCount}",
+                )
+            }
+        }
+
+        if (tier.regionCount >= 2) {
+            if (tier.usesBorderCrossing) {
+                if (report.borderCrossingCyclesCompleted < tier.crossingCycles) {
+                    add(
+                        "Expected >= ${tier.crossingCycles} border-crossing cycles completed for '${tier.id}', " +
+                            "got ${report.borderCrossingCyclesCompleted}",
+                    )
+                }
+                if (report.borderCrossingCount <= 0) {
+                    add("Expected borderCrossingCount > 0 for '${tier.id}', got ${report.borderCrossingCount}")
+                }
+                if (report.borderCrossingDistinctTexturesSeen < 50) {
+                    add(
+                        "Expected distinct textures across adjacent regions (>= 50) for '${tier.id}', " +
+                            "got ${report.borderCrossingDistinctTexturesSeen}",
+                    )
+                }
+                if (report.borderCrossingCacheEvictions <= 0) {
+                    add(
+                        "Expected bounded cache turnover/evictions > 0 during region crossings for '${tier.id}', " +
+                            "got ${report.borderCrossingCacheEvictions}",
+                    )
+                }
+            } else {
+                if (report.teleportCyclesCompleted < 2) {
+                    add(
+                        "Expected >= 2 teleport cycles completed for '${tier.id}', " +
+                            "got ${report.teleportCyclesCompleted}",
+                    )
+                }
+                if (report.teleportDistinctTexturesSeen < 50) {
+                    add(
+                        "Expected distinct textures across multiple regions (>= 50) for '${tier.id}', " +
+                            "got ${report.teleportDistinctTexturesSeen}",
+                    )
+                }
+                if (report.teleportCacheEvictions <= 0) {
+                    add(
+                        "Expected bounded cache turnover/evictions > 0 for '${tier.id}', " +
+                            "got ${report.teleportCacheEvictions}",
+                    )
+                }
+            }
+        }
+    }
 
     /**
      * Computes deterministic SHA-256 hex fingerprints per tier using sorted-key compact JSON

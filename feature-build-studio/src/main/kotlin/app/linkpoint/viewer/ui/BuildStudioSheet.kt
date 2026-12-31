@@ -24,7 +24,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.ViewerHost
@@ -46,6 +48,7 @@ import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import java.util.UUID
 
 /**
  * Full Second Life / OpenSim Build Studio panel:
@@ -85,6 +88,8 @@ fun BuildStudioSheet(
     selectionModes: BuildStudioSelectionModes = BuildStudioSelectionModes(),
     onUpdateArrayGhostPreview: (app.linkpoint.core.scene.ProceduralArrayGhostPreview?) -> Unit = {},
     includePanelChrome: Boolean = true,
+    selectedReferenceLocalId: Long? = null,
+    onSelectReferenceLocalId: ((Long) -> Unit)? = null,
 ) {
     val state = rememberBuildStudioSheetState(
         host = host,
@@ -162,6 +167,8 @@ fun BuildStudioSheet(
                 onStartFaceDropper = onStartFaceDropper,
                 selectionModes = selectionModes,
                 onUpdateArrayGhostPreview = onUpdateArrayGhostPreview,
+                selectedReferenceLocalId = selectedReferenceLocalId,
+                onSelectReferenceLocalId = onSelectReferenceLocalId,
             )
         }
 
@@ -423,6 +430,8 @@ private fun BuildStudioActiveTabContent(
     onStartFaceDropper: (() -> Unit)?,
     selectionModes: BuildStudioSelectionModes,
     onUpdateArrayGhostPreview: (app.linkpoint.core.scene.ProceduralArrayGhostPreview?) -> Unit,
+    selectedReferenceLocalId: Long? = null,
+    onSelectReferenceLocalId: ((Long) -> Unit)? = null,
 ) {
     val host = state.host
     val session = host.session
@@ -479,6 +488,8 @@ private fun BuildStudioActiveTabContent(
                     host = host,
                     rlvaAllowsEdit = state.rlvaAllowsEdit,
                     onBufferedMetadataDirtyChange = { state.hasBufferedObjectMetadataEdits = it },
+                    selectedReferenceLocalId = selectedReferenceLocalId,
+                    onSelectReferenceLocalId = onSelectReferenceLocalId,
                 )
             }
         }
@@ -1030,7 +1041,17 @@ private fun BuildStudioSheetModals(
     }
 
     val openNotecard = state.readingNotecard
-    if (openNotecard != null && objId != null) {
+    if (openNotecard != null && state.editingNotecard == null && objId != null) {
+        val canEditOpenNotecard = canEditLiveTaskNotecard(
+            isConnected = state.isConnected,
+            hasUpdateNotecardTaskCap = state.hasUpdateNotecardTaskCap,
+            rlvaAllowsViewNote = state.rlvaAllowsViewNote,
+            rlvaAllowsEdit = state.rlvaAllowsEdit,
+            inspectInfo = state.inspectInfo,
+            item = openNotecard,
+            agentId = session.selfId,
+            activeGroupId = state.activeGroupId,
+        )
         FeatureBuildStudioHostBridge.modals.NotecardReader(
             notecardKey = Triple(objId, openNotecard.itemId, state.notecardReloadNonce),
             title = openNotecard.name,
@@ -1038,10 +1059,18 @@ private fun BuildStudioSheetModals(
             error = state.notecardError,
             body = state.notecardBody,
             embeddedItems = state.notecardEmbeddedItems,
-            canEdit = false,
+            canEdit = canEditOpenNotecard,
             onDismiss = { state.readingNotecard = null },
             onRetryLoad = { state.notecardReloadNonce++ },
-            onEdit = {},
+            onEdit = {
+                if (!canEditOpenNotecard) return@NotecardReader
+                val currentBody = state.notecardBody ?: return@NotecardReader
+                state.editingNotecardInitialBody = currentBody
+                state.editingNotecardEmbeddedItemsBlock = state.notecardEmbeddedItemsBlock
+                state.editingNotecardEmbeddedItemCount = state.notecardEmbeddedItemCount
+                state.editingNotecardEmbeddedItems = state.notecardEmbeddedItems
+                state.editingNotecard = openNotecard
+            },
             onTeleportSlurl = { dest ->
                 state.readingNotecard = null
                 host.pendingTeleportPrompt.value = dest
@@ -1055,6 +1084,29 @@ private fun BuildStudioSheetModals(
             },
             translationController = host.chatTranslationController,
             documentAudioReader = host.documentAudioReader,
+        )
+    }
+
+    val activeEditingNotecard = state.editingNotecard
+    if (activeEditingNotecard != null && objId != null) {
+        FeatureBuildStudioHostBridge.modals.NotecardEditor(
+            host = host,
+            taskId = objId,
+            notecardItem = activeEditingNotecard,
+            initialText = state.editingNotecardInitialBody,
+            embeddedItemsBlock = state.editingNotecardEmbeddedItemsBlock,
+            embeddedItemCount = state.editingNotecardEmbeddedItemCount,
+            embeddedItems = state.editingNotecardEmbeddedItems,
+            onSaved = { updatedBody ->
+                state.notecardBody = updatedBody
+                val refreshedItem = session.taskInventories.value[objId]
+                    ?.firstOrNull { it.itemId == activeEditingNotecard.itemId }
+                if (refreshedItem != null) {
+                    state.readingNotecard = refreshedItem
+                }
+                state.editingNotecard = null
+            },
+            onDismiss = { state.editingNotecard = null },
         )
     }
 
@@ -1129,3 +1181,23 @@ private fun BuildStudioSheetModals(
         )
     }
 }
+
+internal fun canEditLiveTaskNotecard(
+    isConnected: Boolean,
+    hasUpdateNotecardTaskCap: Boolean,
+    rlvaAllowsViewNote: Boolean,
+    rlvaAllowsEdit: Boolean,
+    inspectInfo: ObjectInspectInfo?,
+    item: TaskInventoryItem,
+    agentId: UUID?,
+    activeGroupId: UUID?,
+): Boolean = isConnected &&
+    hasUpdateNotecardTaskCap &&
+    rlvaAllowsViewNote &&
+    rlvaAllowsEdit &&
+    ObjectPermissionsLogic.canModifyTaskItem(
+        inspectInfo = inspectInfo,
+        item = item,
+        agentId = agentId,
+        activeGroupId = activeGroupId,
+    )

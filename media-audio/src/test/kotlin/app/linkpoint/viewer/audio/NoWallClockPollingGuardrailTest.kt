@@ -14,8 +14,7 @@ class NoWallClockPollingGuardrailTest {
     @Test
     fun noMediaAudioUnitTestsContainWallClockPolling() {
         val testRoot = WallClockPollingScanner.resolveModuleTestRoot("media-audio")
-        val baselineFile = WallClockPollingScanner.resolveBaselineFile()
-        val errors = WallClockPollingScanner.verifyModuleAgainstBaseline("media-audio", testRoot, baselineFile)
+        val errors = WallClockPollingScanner.verifyNoWallClockPolling("media-audio", testRoot)
 
         assertTrue(
             "Wall-clock polling / microbenchmark guardrail failed in :media-audio unit tests:\n" +

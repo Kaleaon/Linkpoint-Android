@@ -153,6 +153,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.ENUM_WORLD_ACTION_STRAFE_LEFT -> R.string.enum_world_action_strafe_left
         ViewerHostStringKey.ENUM_WORLD_ACTION_STRAFE_RIGHT -> R.string.enum_world_action_strafe_right
         ViewerHostStringKey.ENUM_WORLD_ACTION_TOGGLE_FLY -> R.string.enum_world_action_toggle_fly
+        ViewerHostStringKey.ENUM_WORLD_ACTION_TOGGLE_FLYCAM -> R.string.enum_world_action_toggle_flycam
         ViewerHostStringKey.ENUM_WORLD_ACTION_TOGGLE_MASTER_MUTE -> R.string.enum_world_action_toggle_master_mute
         ViewerHostStringKey.ENUM_WORLD_ACTION_TOGGLE_MOUSELOOK -> R.string.enum_world_action_toggle_mouselook
         ViewerHostStringKey.ENUM_WORLD_ACTION_TOGGLE_RUN -> R.string.enum_world_action_toggle_run
@@ -193,6 +194,11 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.EXTERNAL_ROUTINE_INTENT_ERROR_INVALID_TOKEN -> R.string.external_routine_intent_error_invalid_token
         ViewerHostStringKey.FRIEND_PRESENCE_OFFLINE -> R.string.friend_presence_offline
         ViewerHostStringKey.FRIEND_PRESENCE_ONLINE -> R.string.friend_presence_online
+        ViewerHostStringKey.GROUP_NOTICE_ATTACHMENT_BLOCKED_COPY_TRANSFER_REQUIRED -> R.string.inventory_share_group_notice_copy_transfer_required
+        ViewerHostStringKey.GROUP_NOTICE_ATTACHMENT_BLOCKED_CURRENT_OUTFIT_ITEM -> R.string.group_notice_attachment_blocked_current_outfit_item
+        ViewerHostStringKey.GROUP_NOTICE_ATTACHMENT_BLOCKED_LIBRARY_ITEM -> R.string.group_notice_attachment_blocked_library_item
+        ViewerHostStringKey.GROUP_NOTICE_ATTACHMENT_BLOCKED_LINK_ITEM -> R.string.group_notice_attachment_blocked_link_item
+        ViewerHostStringKey.GROUP_NOTICE_ATTACHMENT_BLOCKED_TRASH_ITEM -> R.string.group_notice_attachment_blocked_trash_item
         ViewerHostStringKey.INVENTORY_ASSET_TYPE_FOLDER_LINK -> R.string.inventory_asset_type_folder_link
         ViewerHostStringKey.INVENTORY_ASSET_TYPE_ITEM_WITH_CODE -> R.string.inventory_asset_type_item_with_code
         ViewerHostStringKey.INVENTORY_ASSET_TYPE_LINK -> R.string.inventory_asset_type_link
@@ -836,6 +842,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.RELATIVE_AGE_HOURS_AGO -> R.string.relative_age_hours_ago
         ViewerHostStringKey.RELATIVE_AGE_DAYS_AGO -> R.string.relative_age_days_ago
         ViewerHostStringKey.RELATIVE_AGE_MONTHS_AGO -> R.string.relative_age_months_ago
+        ViewerHostStringKey.TRY_ON_NOTICE_CROWD_DIET_ACTIVE -> R.string.try_on_notice_crowd_diet_active
         ViewerHostStringKey.TRY_ON_NOTICE_PARTIAL_REVERT_PAIR -> R.string.try_on_notice_partial_revert_pair
         ViewerHostStringKey.TRY_ON_NOTICE_REVERT_COF_SYNC_FAILED -> R.string.try_on_notice_revert_cof_sync_failed
         ViewerHostStringKey.TRY_ON_NOTICE_REVERT_NOT_CONNECTED -> R.string.try_on_notice_revert_not_connected
