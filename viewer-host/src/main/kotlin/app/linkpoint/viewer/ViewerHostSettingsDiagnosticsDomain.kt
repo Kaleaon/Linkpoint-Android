@@ -12,6 +12,7 @@ import app.linkpoint.core.mcp.DefaultAutomationRules
 import app.linkpoint.core.mcp.McpAccessScope
 import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpExecutionResult
+import app.linkpoint.core.mcp.McpKillSwitchSource
 import app.linkpoint.core.mcp.McpPolicyController
 import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mcp.QuickRoutine
@@ -248,7 +249,7 @@ interface ViewerHostSettingsDiagnosticsDomain {
     fun setMcpToolPermission(toolName: String, perm: McpToolPermission)
     fun resolveMcpApproval(requestId: String, choice: McpApprovalChoice)
     fun extendMcpApproval(requestId: String)
-    fun triggerMcpKillSwitch(source: String = "HUD")
+    fun triggerMcpKillSwitch(source: McpKillSwitchSource = McpKillSwitchSource.WORLD_HUD)
     suspend fun executeLocalMcpTool(
         toolName: String,
         arguments: JsonObject = buildJsonObject {},
@@ -1190,7 +1191,7 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
         mcpController.extendMcpApproval(requestId)
     }
 
-    override fun triggerMcpKillSwitch(source: String) = with(host) {
+    override fun triggerMcpKillSwitch(source: McpKillSwitchSource) = with(host) {
         mcpController.triggerMcpKillSwitch(source)
     }
 

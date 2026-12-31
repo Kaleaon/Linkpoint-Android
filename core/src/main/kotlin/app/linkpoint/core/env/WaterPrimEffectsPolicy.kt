@@ -4,7 +4,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.EffectsQualityTier
 
 /**
- * Resolved per-prim water optical effect values after applying tier, effects-budget, Battery
+ * Resolved per-prim water optical effect values after applying tier, effects-budget tier, Battery
  * Saver, thermal-throttling, conserve-budget, and GPU-overload guardrails.
  */
 data class WaterPrimEffects(
@@ -21,8 +21,10 @@ data class WaterPrimEffects(
 
 /**
  * Shared pure-JVM policy gating marked water-prim surface caustics (`C`) and underwater volumetric
- * lighting (`V`) under the same device-tier, effects-budget, Battery Saver, thermal-throttling,
- * conserve-budget, and GPU-overload guardrails as [UnderwaterCausticsPolicy].
+ * lighting (`V`) under the same device-tier, effects-budget-tier, Battery Saver, thermal-throttling,
+ * conserve-budget, and GPU-overload guardrails as [UnderwaterCausticsPolicy]. Runtime rendering
+ * policies are decoupled from `basePresetLevel` (64cf7d9e): the graphics preset no longer gates
+ * these effects, the effects-budget tier does.
  *
  * When any guardrail is active (`DeviceTier.CONSTRAINED`, `EffectsQualityTier.LOW`, Battery Saver,
  * thermal throttling, `conserveMode`, or `gpuOverloaded`), effective water-prim `caustics` clamps
@@ -35,24 +37,22 @@ object WaterPrimEffectsPolicy {
 
     /**
      * Returns `true` when water-prim caustics and volumetric lighting are allowed for the current
-     * device tier, effects budget, and power/thermal/GPU state (aligned with
+     * device tier, effects-budget tier, and power/thermal/GPU state (aligned with
      * [UnderwaterCausticsPolicy.resolve]).
      */
     fun isEnabled(
         deviceTier: DeviceTier,
-        presetLevel: Int = 2,
+        effectsBudgetTier: EffectsQualityTier = EffectsQualityTier.DEFAULT,
         batterySaverEnabled: Boolean = false,
         thermalThrottling: Boolean = false,
         conserveMode: Boolean = false,
-        effectsBudgetTier: EffectsQualityTier = EffectsQualityTier.DEFAULT,
         gpuOverloaded: Boolean = false,
     ): Boolean = UnderwaterCausticsPolicy.resolve(
         deviceTier = deviceTier,
-        presetLevel = presetLevel,
+        effectsBudgetTier = effectsBudgetTier,
         batterySaverEnabled = batterySaverEnabled,
         thermalThrottling = thermalThrottling,
         conserveMode = conserveMode,
-        effectsBudgetTier = effectsBudgetTier,
         gpuOverloaded = gpuOverloaded,
     ).enabled
 
@@ -73,27 +73,25 @@ object WaterPrimEffectsPolicy {
 
     /**
      * Resolves effective water-prim [WaterPrimEffects] from authored parameters and live tier,
-     * effects-budget, Battery Saver, thermal-throttling, conserve-budget, and GPU-overload
+     * effects-budget tier, Battery Saver, thermal-throttling, conserve-budget, and GPU-overload
      * guardrails.
      */
     fun resolve(
         rawCaustics: Float?,
         rawVolumetricLighting: Boolean?,
         deviceTier: DeviceTier,
-        presetLevel: Int = 2,
+        effectsBudgetTier: EffectsQualityTier = EffectsQualityTier.DEFAULT,
         batterySaverEnabled: Boolean = false,
         thermalThrottling: Boolean = false,
         conserveMode: Boolean = false,
-        effectsBudgetTier: EffectsQualityTier = EffectsQualityTier.DEFAULT,
         gpuOverloaded: Boolean = false,
     ): WaterPrimEffects {
         val enabled = isEnabled(
             deviceTier = deviceTier,
-            presetLevel = presetLevel,
+            effectsBudgetTier = effectsBudgetTier,
             batterySaverEnabled = batterySaverEnabled,
             thermalThrottling = thermalThrottling,
             conserveMode = conserveMode,
-            effectsBudgetTier = effectsBudgetTier,
             gpuOverloaded = gpuOverloaded,
         )
         if (!enabled) return WaterPrimEffects.DISABLED

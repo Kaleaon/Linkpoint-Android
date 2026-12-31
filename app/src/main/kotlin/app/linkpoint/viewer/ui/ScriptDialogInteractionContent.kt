@@ -333,10 +333,6 @@ internal fun ScriptDialogInteractionContent(
                                             .fillMaxWidth()
                                             .defaultMinSize(minHeight = 48.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Box(
                                             modifier = Modifier
@@ -384,53 +380,6 @@ internal fun ScriptDialogInteractionContent(
                                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                                 .testTag("script_dialog_button_pin_${item.wireIndex}"),
                                         ) {
-
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .themedInteractiveState(
-                                                    interactionSource = buttonInteractionSource,
-                                                    enabled = isConnected,
-                                                    shape = look.buttonShape,
-                                                )
-                                                .audioCombinedClickable(
-                                                    interactionSource = buttonInteractionSource,
-                                                    indication = LocalIndication.current,
-                                                    enabled = isConnected,
-                                                    role = Role.Button,
-                                                    onClickLabel = selectButtonCd,
-                                                    onLongClickLabel = longClickLabel,
-                                                    onClick = { onSelectButton(item.wireIndex) },
-                                                    onLongClick = { onTogglePin(item.label) },
-                                                )
-                                                .padding(
-                                                    start = look.densityTokens.itemSpacing,
-                                                    end = look.densityTokens.microSpacing,
-                                                    top = look.densityTokens.controlVerticalPadding,
-                                                    bottom = look.densityTokens.controlVerticalPadding,
-                                                )
-                                                .testTag("script_dialog_button_${item.wireIndex}"),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Text(
-                                                text = item.label,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                textAlign = TextAlign.Center,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                        ThemedIconButton(
-                                            onClick = { onTogglePin(item.label) },
-                                            enabled = isConnected,
-                                            checked = isPinned,
-                                            stateDescription = if (isPinned) pinnedIndicatorCd else null,
-                                            activeContainer = false,
-                                            modifier = Modifier
-                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                .testTag("script_dialog_button_pin_${item.wireIndex}"),
-                                        ) {
                                             Icon(
                                                 imageVector = LinkpointIcons.Action.Pin,
                                                 contentDescription = longClickLabel,
@@ -439,9 +388,6 @@ internal fun ScriptDialogInteractionContent(
                                                     isPinned -> contentCs.primary
                                                     else -> contentCs.onSurfaceVariant
                                                 },
-
-                                                contentDescription = longClickLabel,
-                                                tint = if (isPinned) contentCs.primary else contentCs.onSurfaceVariant,
                                                 modifier = Modifier
                                                     .size(16.dp)
                                                     .then(
@@ -520,8 +466,11 @@ private fun ScriptDialogShortcutDeck(
                     val chipEnabled = isConnected && !isReplayRunning && onRunMacro != null
                     val macroInteractionSource = remember { MutableInteractionSource() }
                     val macroContentColor = if (chipEnabled) cs.primary else cs.onSurfaceVariant
-
-                        contentColor = chipContentColor,
+                    ThemedSurface(
+                        shape = look.chipShape,
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = cs.themedSurfaceTint(cs.primaryContainer, alpha = if (chipEnabled) 0.22f else 0.10f),
+                        contentColor = macroContentColor,
                         border = look.borderStroke(color = cs.primary, enforceContrast = chipEnabled),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -594,75 +543,6 @@ private fun ScriptDialogShortcutDeck(
                                     )
                                 }
                             }
-
-                            Row(
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .linkpointBringIntoViewOnFocus()
-                                    .themedInteractiveState(
-                                        interactionSource = macroInteractionSource,
-                                        enabled = chipEnabled,
-                                        shape = look.chipShape,
-                                    )
-                                    .audioCombinedClickable(
-                                        interactionSource = macroInteractionSource,
-                                        indication = LocalIndication.current,
-                                        enabled = chipEnabled,
-                                        role = Role.Button,
-                                        onClickLabel = runMacroCd,
-                                        onLongClickLabel = if (onDeleteMacro != null) deleteCd else null,
-                                        onClick = { onRunMacro?.invoke(macro) },
-                                        onLongClick = onDeleteMacro?.let { { it(macro) } },
-                                    )
-                                    .padding(
-                                        start = look.densityTokens.controlHorizontalPadding,
-                                        end = if (onDeleteMacro != null) {
-                                            look.densityTokens.microSpacing
-                                        } else {
-                                            look.densityTokens.controlHorizontalPadding
-                                        },
-                                        top = look.densityTokens.controlVerticalPadding,
-                                        bottom = look.densityTokens.controlVerticalPadding,
-                                    )
-                                    .testTag("script_dialog_macro_chip_$index"),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Media.Play,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Text(
-                                    text = pluralStringResource(
-                                        R.plurals.script_dialog_macro_chip_label,
-                                        macro.steps.size,
-                                        macro.name,
-                                        macro.steps.size,
-                                    ),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            if (onDeleteMacro != null) {
-                                ThemedIconButton(
-                                    onClick = { onDeleteMacro(macro) },
-                                    enabled = chipEnabled,
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .linkpointBringIntoViewOnFocus()
-                                        .testTag("script_dialog_macro_delete_$index"),
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Action.Close,
-                                        contentDescription = deleteCd,
-                                        tint = chipContentColor,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            }
                         }
                     }
                 }
@@ -715,70 +595,6 @@ private fun ScriptDialogShortcutDeck(
                                     .padding(
                                         start = look.densityTokens.controlHorizontalPadding,
                                         end = if (onUnpinLabel != null) look.densityTokens.microSpacing else look.densityTokens.controlHorizontalPadding,
-                                        top = look.densityTokens.controlVerticalPadding,
-                                        bottom = look.densityTokens.controlVerticalPadding,
-                                    )
-                                    .testTag("script_dialog_pinned_chip_${item.wireIndex}"),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.Pin,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(15.dp),
-                                )
-                                Text(
-                                    text = item.label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            if (onUnpinLabel != null) {
-                                ThemedIconButton(
-                                    onClick = { onUnpinLabel(item.label) },
-                                    enabled = isConnected,
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .linkpointBringIntoViewOnFocus()
-                                        .testTag("script_dialog_pinned_unpin_${item.wireIndex}"),
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Action.Close,
-                                        contentDescription = unpinCd,
-                                        tint = pinnedContentColor,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .linkpointBringIntoViewOnFocus()
-                                    .themedInteractiveState(
-                                        interactionSource = pinnedInteractionSource,
-                                        enabled = isConnected,
-                                        shape = look.chipShape,
-                                    )
-                                    .audioCombinedClickable(
-                                        interactionSource = pinnedInteractionSource,
-                                        indication = LocalIndication.current,
-                                        enabled = isConnected,
-                                        role = Role.Button,
-                                        onClickLabel = selectButtonCd,
-                                        onLongClickLabel = if (onUnpinLabel != null) unpinCd else null,
-                                        onClick = { onSelectButton(item.wireIndex) },
-                                        onLongClick = onUnpinLabel?.let { { it(item.label) } },
-                                    )
-                                    .padding(
-                                        start = look.densityTokens.controlHorizontalPadding,
-                                        end = if (onUnpinLabel != null) {
-                                            look.densityTokens.microSpacing
-                                        } else {
-                                            look.densityTokens.controlHorizontalPadding
-                                        },
                                         top = look.densityTokens.controlVerticalPadding,
                                         bottom = look.densityTokens.controlVerticalPadding,
                                     )

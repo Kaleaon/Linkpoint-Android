@@ -506,6 +506,8 @@ interface ViewerSessionInventoryApi {
         nextOwnerMask: Int? = null,
         quote: AssetUploadQuote? = null,
         assetResources: Map<String, Any?>? = null,
+        syncFolder: Boolean = true,
+        refreshBalanceAfter: Boolean = true,
     ): UploadedAssetResult
     suspend fun uploadNotecardAsset(
         name: String,
