@@ -1603,11 +1603,15 @@ fun ThemedDialog(
                                 val minBodyHeightPx = with(LocalDensity.current) { effectiveMinBodyHeight.roundToPx() }
                                 val effectiveFooterHeightPx = if (hasFooter) measuredFooterHeightPx else 0
                                 val hasBoundedHeight = constraints.hasBoundedHeight
-                                val shouldUnpinChrome = compactHeightScrollAdaptive &&
+                                val rawShouldUnpinChrome = compactHeightScrollAdaptive &&
                                     content != null &&
                                     hasBoundedHeight &&
                                     (measuredHeaderHeightPx > 0 || effectiveFooterHeightPx > 0) &&
                                     (constraints.maxHeight - measuredHeaderHeightPx - effectiveFooterHeightPx) < minBodyHeightPx
+                                val shouldUnpinChrome = rememberLatchedCompactScroll(
+                                    rawEnabled = rawShouldUnpinChrome,
+                                    canLatch = compactHeightScrollAdaptive && content != null && hasBoundedHeight,
+                                )
                                 val inheritedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
                                 CompositionLocalProvider(
                                     LocalCompactChromeUnifiedScroll provides (inheritedUnifiedScroll || shouldUnpinChrome),

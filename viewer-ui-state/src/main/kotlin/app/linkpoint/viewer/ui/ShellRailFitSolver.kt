@@ -429,6 +429,10 @@ fun resolveAdaptiveM3RailMetrics(
 val PIPBOY_RAIL_BASE_ITEM_HEIGHT = 66.dp
 private val PIPBOY_RAIL_HEADER_LABEL_HEIGHT = 28.dp
 private val PIPBOY_RAIL_TELEMETRY_BLOCK_HEIGHT = 168.dp
+private const val PIPBOY_RAIL_TELEMETRY_LINE_COUNT = 8
+private val PIPBOY_RAIL_TELEMETRY_CELL_VERTICAL_PADDING = 24.dp
+private val PIPBOY_RAIL_TELEMETRY_GAUGE_BAR_HEIGHT = 4.dp
+private const val PIPBOY_RAIL_TELEMETRY_SPACING_COUNT = 4
 
 /**
  * Fixed vertical chrome budget passed from [PipBoyConsoleShell] to [ScrollableShellRail] so
@@ -449,13 +453,29 @@ fun resolvePipBoyRailChromeBudget(
     dockTelemetryInRail: Boolean,
     dividerThickness: Dp,
     fontScale: Float = 1f,
+    telemetryLineHeight: Dp = Dp.Unspecified,
+    telemetrySpacing: Dp = 2.dp,
 ): PipBoyRailChromeBudget {
-    val safeGap = baseGap.coerceAtLeast(0.dp)
-    val safeDivider = dividerThickness.coerceAtLeast(0.dp)
+    val safeGap = sanitizeShellRailBudgetDp(baseGap)
+    val safeDivider = sanitizeShellRailBudgetDp(dividerThickness)
     val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
     val headerLabelHeight = PIPBOY_RAIL_HEADER_LABEL_HEIGHT * safeFontScale
     val telemetryFixedHeight = if (dockTelemetryInRail) {
-        PIPBOY_RAIL_TELEMETRY_BLOCK_HEIGHT * safeFontScale + safeDivider + safeGap * 2
+        val safeTelemetryLineHeight = sanitizeShellRailBudgetDp(telemetryLineHeight)
+        val safeTelemetrySpacing = sanitizeShellRailBudgetDp(telemetrySpacing)
+        val fallbackTelemetryBlockHeight = PIPBOY_RAIL_TELEMETRY_BLOCK_HEIGHT * safeFontScale
+        val telemetryBlockHeight = if (safeTelemetryLineHeight > 0.dp) {
+            maxOf(
+                fallbackTelemetryBlockHeight,
+                safeTelemetryLineHeight * PIPBOY_RAIL_TELEMETRY_LINE_COUNT +
+                    PIPBOY_RAIL_TELEMETRY_CELL_VERTICAL_PADDING +
+                    PIPBOY_RAIL_TELEMETRY_GAUGE_BAR_HEIGHT +
+                    safeTelemetrySpacing * PIPBOY_RAIL_TELEMETRY_SPACING_COUNT,
+            )
+        } else {
+            fallbackTelemetryBlockHeight
+        }
+        telemetryBlockHeight + safeDivider + safeGap * 2
     } else {
         0.dp
     }
@@ -483,6 +503,8 @@ fun shouldDockPipBoyTelemetryInRail(
     dividerThickness: Dp,
     fontScale: Float = 1f,
     itemCount: Int = NavDestination.PRIMARY_ITEMS.size,
+    telemetryLineHeight: Dp = Dp.Unspecified,
+    telemetrySpacing: Dp = 2.dp,
 ): Boolean {
     if (!useStartRail) return false
     if (!availableRailHeight.isSpecified || !availableRailHeight.isFinite) return true
@@ -492,6 +514,8 @@ fun shouldDockPipBoyTelemetryInRail(
         dockTelemetryInRail = true,
         dividerThickness = dividerThickness,
         fontScale = fontScale,
+        telemetryLineHeight = telemetryLineHeight,
+        telemetrySpacing = telemetrySpacing,
     )
     val metrics = computeFitRailMetrics(
         availableHeight = availableRailHeight,
@@ -512,6 +536,8 @@ fun shouldRelocatePipBoyRailTelemetry(
     baseGap: Dp,
     dividerThickness: Dp,
     fontScale: Float,
+    telemetryLineHeight: Dp = Dp.Unspecified,
+    telemetrySpacing: Dp = 2.dp,
 ): Boolean {
     fun requiresScroll(dockTelemetry: Boolean): Boolean {
         val budget = resolvePipBoyRailChromeBudget(
@@ -520,6 +546,8 @@ fun shouldRelocatePipBoyRailTelemetry(
             dockTelemetryInRail = dockTelemetry,
             dividerThickness = dividerThickness,
             fontScale = fontScale,
+            telemetryLineHeight = telemetryLineHeight,
+            telemetrySpacing = telemetrySpacing,
         )
         return computeFitRailMetrics(
             availableHeight = availableHeight,
