@@ -267,7 +267,7 @@ fun evaluateStudioProjectPreflight(
     if (connectionState != ConnectionState.CONNECTED) {
         blockers += StudioPlanPreflightBlocker.NotConnected
     }
-    if (!rlvaAllowsRez) {
+    if (!rlvaAllowsRez && requiredPrims > 0) {
         blockers += StudioPlanPreflightBlocker.RlvaRezRestricted
     }
     if (!rlvaAllowsEdit) {

@@ -36,6 +36,8 @@ data class StudioBuildSyncPrimRecord(
     val lastLivePropertyHash: String? = null,
     val isLinksetRoot: Boolean = false,
     val updatedAtUtc: String = Instant.now().toString(),
+    val lastSyncedLinksetRootProjectId: Long? = null,
+    val lastSyncedLinkOrderIndex: Int? = null,
 ) {
     fun gridFullUuidOrNull(): UUID? = runCatching { UUID.fromString(gridFullId.trim()) }.getOrNull()
 }
@@ -773,9 +775,67 @@ fun canonicalRegionIdentity(region: RegionInfo?): String {
 }
 
 /**
- * Deterministic SHA-256 hash of all wire-applied properties for a [LocalScenePrim] at
- * [targetPosition] and canonical world [targetRotation], used to detect local `.pfs` edits
- * between sync runs.
+ * Resolved linkset topology for a single [LocalScenePrim] within a project.
+ *
+ * @property rootProjectId Resolved linkset root [LocalScenePrim.localId] (equals the prim's own
+ *   `localId` when standalone or root).
+ * @property childOrderIndex Normalized 1-based position among the root's children sorted stably
+ *   by [LocalScenePrim.linkOrder], or `0` when the prim is the linkset root or standalone.
+ */
+internal data class ProjectPrimLinksetTopology(
+    val rootProjectId: Long,
+    val childOrderIndex: Int,
+) {
+    val isRoot: Boolean get() = childOrderIndex == 0
+}
+
+/**
+ * Resolves each project prim's canonical linkset root project ID and normalized child order index
+ * (`0` for roots/standalone prims; `1..N` for children sorted stably by [LocalScenePrim.linkOrder]).
+ */
+internal fun resolveProjectLinksetTopologies(
+    prims: List<LocalScenePrim>,
+): Map<Long, ProjectPrimLinksetTopology> {
+    if (prims.isEmpty()) return emptyMap()
+    val primsByLocalId = LinkedHashMap<Long, LocalScenePrim>(prims.size)
+    for (prim in prims) {
+        primsByLocalId[prim.localId] = prim
+    }
+    val childrenByRoot = LinkedHashMap<Long, ArrayList<LocalScenePrim>>()
+    val rootByPrimId = HashMap<Long, Long>(prims.size)
+    for (prim in prims) {
+        val rootId = LinksetRules.resolveProjectLinksetRootId(prim, primsByLocalId)
+        rootByPrimId[prim.localId] = rootId
+        if (prim.localId != rootId) {
+            val _ = childrenByRoot.getOrPut(rootId) { ArrayList() }.add(prim)
+        }
+    }
+    val result = LinkedHashMap<Long, ProjectPrimLinksetTopology>(prims.size)
+    for (prim in prims) {
+        val rootId = rootByPrimId.getValue(prim.localId)
+        if (prim.localId == rootId) {
+            result[prim.localId] = ProjectPrimLinksetTopology(
+                rootProjectId = rootId,
+                childOrderIndex = 0,
+            )
+        }
+    }
+    for ((rootId, children) in childrenByRoot) {
+        val orderedChildren = children.sortedBy { it.linkOrder }
+        orderedChildren.forEachIndexed { idx, child ->
+            result[child.localId] = ProjectPrimLinksetTopology(
+                rootProjectId = rootId,
+                childOrderIndex = idx + 1,
+            )
+        }
+    }
+    return result
+}
+
+/**
+ * Deterministic SHA-256 hash of all wire-applied properties and resolved linkset topology for a
+ * [LocalScenePrim] at [targetPosition] and canonical world [targetRotation], used to detect local
+ * `.pfs` edits between sync runs.
  */
 internal fun computeProjectPrimHash(
     prim: LocalScenePrim,
@@ -783,9 +843,11 @@ internal fun computeProjectPrimHash(
     targetRotation: Quat = prim.rotation,
     promotedTextures: Map<UUID, UUID> = emptyMap(),
     promotedMaterials: Map<UUID, UUID> = emptyMap(),
+    linksetRootProjectId: Long = if (prim.parentId != 0L) prim.parentId else prim.localId,
+    linkOrderIndex: Int = if (prim.parentId != 0L) prim.linkOrder else 0,
 ): String {
     val sb = StringBuilder(768)
-    sb.append("v4|name=").append(prim.name.take(63))
+    sb.append("v5|name=").append(prim.name.take(63))
     sb.append("|desc=").append(prim.inspectInfo?.description?.take(127).orEmpty())
     sb.append("|pos=").append(formatVec3(targetPosition))
     sb.append("|rot=").append(formatQuat(targetRotation.normalized()))
@@ -794,6 +856,8 @@ internal fun computeProjectPrimHash(
     sb.append("|mat=").append(prim.physicalMaterial and PhysicalMaterial.MASK)
     sb.append("|click=").append(prim.clickAction)
     sb.append("|animesh=").append(prim.isAnimesh)
+    sb.append("|linkRoot=").append(linksetRootProjectId)
+    sb.append("|linkOrder=").append(linkOrderIndex)
     appendPrimParams(sb, prim.params)
     appendSculpt(sb, prim.sculpt, promotedTextures)
     appendLight(sb, prim.light)
