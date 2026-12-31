@@ -948,6 +948,8 @@ class BackgroundFramePrepWorker(
         retainMouselookSelfForReflections: Boolean = false,
         avatarOverridesVersion: Long = 0L,
         occlusionEnabled: Boolean = false,
+        sunShadowVolume: SunShadowCullingVolume? = null,
+        projectorShadowFrustums: List<FrustumCuller> = emptyList(),
     ): SceneCullingResult? {
         val culling =
             peekIfFresh(
@@ -979,6 +981,8 @@ class BackgroundFramePrepWorker(
                 retainMouselookSelfForReflections = retainMouselookSelfForReflections,
                 avatarOverridesVersion = avatarOverridesVersion,
                 occlusionEnabled = occlusionEnabled,
+                sunShadowVolume = sunShadowVolume,
+                projectorShadowFrustums = projectorShadowFrustums,
             ) ?: return null
         latest = null
         return culling
