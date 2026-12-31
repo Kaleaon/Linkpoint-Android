@@ -345,6 +345,8 @@
         <item quantity="other">+%1$d 个排队中</item>
     </plurals>
     <string name="mcp_bridge_action_kill_switch">紧急停止</string>
+    <string name="mcp_bridge_error_background_start">无法从后台启动 MCP 桥接；请打开 Linkpoint 后重试。</string>
+    <string name="mcp_bridge_error_foreground_service_failed">无法启动 MCP 桥接前台服务。</string>
     <string name="mcp_bridge_error_no_wifi_ipv4">未找到 Wi-Fi IPv4 地址。请连接 Wi-Fi 或使用仅本机 / WSS 中继模式。</string>
     <string name="mcp_bridge_error_session_not_initialized">查看器会话尚未初始化。</string>
     <string name="mcp_bridge_error_start_failed">无法启动 MCP 服务器</string>

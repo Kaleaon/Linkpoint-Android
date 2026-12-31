@@ -406,11 +406,13 @@ class AutomationRuleEngine(
         if (forbiddenStep != null) {
             val blockMsg = "Blocked automatic rule '${rule.name}': tool '${forbiddenStep.toolName}' is not permitted."
             policy.recordAuditEvent(
-                clientName = AUTOMATION_CLIENT_NAME,
-                action = "RULE_BLOCKED",
-                summary = blockMsg,
+                actor = McpAuditActor.AutoRule,
+                event = McpAuditEvent.AutomationRuleBlockedDisallowedTool(
+                    ruleName = rule.name,
+                    toolName = forbiddenStep.toolName,
+                    triggerType = rule.triggerType,
+                ),
                 decision = McpAuditDecision.DENIED_BY_POLICY,
-                note = rule.triggerType.name,
             )
             val _ = _events.tryEmit(AutomationRuleEvent.Blocked(rule, blockMsg, nowMs))
             return
@@ -420,11 +422,12 @@ class AutomationRuleEngine(
         if (rule.triggerType.blocksTeleportSteps && AutomationStepBuilders.containsTeleportStep(routine)) {
             val blockMsg = "Blocked automatic rule '${rule.name}': teleport_to_slurl is disallowed on ${rule.triggerType.name} triggers."
             policy.recordAuditEvent(
-                clientName = AUTOMATION_CLIENT_NAME,
-                action = "RULE_LOOP_GUARD",
-                summary = blockMsg,
+                actor = McpAuditActor.AutoRule,
+                event = McpAuditEvent.AutomationRuleBlockedTeleportLoop(
+                    ruleName = rule.name,
+                    triggerType = rule.triggerType,
+                ),
                 decision = McpAuditDecision.DENIED_BY_POLICY,
-                note = "teleport_loop_guard",
             )
             val _ = _events.tryEmit(AutomationRuleEvent.Blocked(rule, blockMsg, nowMs))
             return
