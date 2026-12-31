@@ -20,6 +20,7 @@ import app.linkpoint.viewer.world.VirtualWorldNode
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.WorldRenderOptimization.RenderResolutionProfile
 import app.linkpoint.viewer.world.WorldSurfaceView
+import app.linkpoint.viewer.world.effectiveWorldLodFactor
 import app.linkpoint.viewer.world.isParcelOverlayActive
 import app.linkpoint.viewer.world.recomputeMemoryBudgetForDeviceTier
 import app.linkpoint.viewer.world.resizeAndSweepGpuGeometryCaches
@@ -368,7 +369,7 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
             isEs3 = es3Pipeline,
             supportsUintIndices = glContext.supportsUintIndices,
             sharedPool = sharedPool,
-            lodFactorProvider = { lodFactor },
+            lodFactorProvider = { effectiveWorldLodFactor(lodFactor, 1f, deviceTier) },
             geometrySignature = { objectSignature(it, null, 0L) },
             onHudMediaPickProvider = { onHudMediaPick },
             onHudClickActionProvider = { onHudClickAction },
@@ -378,7 +379,7 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
             materialFetcher = materialFetcher,
             legacyMaterialFetcher = legacyMaterialFetcher,
         ).also {
-            it.pbrMaterialsEnabled = pbrMaterialsEnabled
+            it.pbrMaterialsEnabled = effectivePbrMaterialsEnabled()
             it.setViewport(viewportWidth, viewportHeight)
         }
     val post = GlesPostBloomPass(isEs3 = es3Pipeline, maxSamples = glContext.maxSamples).also { it.initGpuResources() }

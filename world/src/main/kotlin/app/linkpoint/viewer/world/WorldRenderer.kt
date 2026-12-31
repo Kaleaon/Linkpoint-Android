@@ -321,7 +321,7 @@ class WorldRenderer(
     internal val frameDrawLoad = FilamentDrawLoadAccumulator()
     internal val currentBudget: AdaptiveFrameGovernor.BudgetSnapshot get() = framePacing.currentBudget
 
-    override fun effectiveLodFactor(): Float = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier)
+    override fun effectiveLodFactor(): Float = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier, deviceTier)
     internal val performanceHintController = RenderPerformanceHintController.create(context)
     internal val bgPrepWorker = createBgPrepWorker()
     internal val geometryWorker = createGeometryWorker()
@@ -1303,6 +1303,8 @@ class WorldRenderer(
             }
         }
 
+    internal fun effectivePbrMaterialsEnabled(): Boolean = pbrMaterialsEnabled && deviceTier != DeviceTier.CONSTRAINED
+
     @Volatile override var renderAttachedLights: Boolean = RenderSettingBounds.DEFAULT_RENDER_ATTACHED_LIGHTS
         set(value) {
             if (field != value) {
@@ -1327,7 +1329,7 @@ class WorldRenderer(
         budget = budget,
         worldLodFactor = lodFactor,
         userAvatarLodFactor = avatarLodFactor,
-        worldPbrMaterialsEnabled = pbrMaterialsEnabled,
+        worldPbrMaterialsEnabled = effectivePbrMaterialsEnabled(),
         userAvatarPbrMaterialsMode = avatarPbrMaterialsMode,
         worldDrawDistanceMeters = drawDistanceMeters,
         userAvatarDrawDistanceMeters = avatarDrawDistanceMeters,
@@ -1339,11 +1341,12 @@ class WorldRenderer(
     )
 
     internal fun isPbrEnabledForObject(o: SimObject): Boolean {
+        if (deviceTier == DeviceTier.CONSTRAINED) return false
         val attachRoot = session.scene.attachmentRoot(o)
         return if (attachRoot != null && !AttachmentPoint.isHud(attachRoot.attachmentPoint)) {
             resolveAvatarQualityPolicy().avatarPbrEnabled
         } else {
-            pbrMaterialsEnabled
+            effectivePbrMaterialsEnabled()
         }
     }
 

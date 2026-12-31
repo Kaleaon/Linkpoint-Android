@@ -465,6 +465,8 @@ class GlesWorldRenderer(
             }
         }
 
+    internal fun effectivePbrMaterialsEnabled(): Boolean = pbrMaterialsEnabled && deviceTier != DeviceTier.CONSTRAINED
+
     @Volatile override var renderAttachedLights: Boolean = app.linkpoint.viewer.world.RenderSettingBounds.DEFAULT_RENDER_ATTACHED_LIGHTS
         set(value) {
             if (field != value) {
@@ -489,7 +491,7 @@ class GlesWorldRenderer(
         budget = budget,
         worldLodFactor = lodFactor,
         userAvatarLodFactor = avatarLodFactor,
-        worldPbrMaterialsEnabled = pbrMaterialsEnabled,
+        worldPbrMaterialsEnabled = effectivePbrMaterialsEnabled(),
         userAvatarPbrMaterialsMode = avatarPbrMaterialsMode,
         worldDrawDistanceMeters = drawDistanceMeters,
         userAvatarDrawDistanceMeters = avatarDrawDistanceMeters,
@@ -501,11 +503,12 @@ class GlesWorldRenderer(
     )
 
     internal fun isPbrEnabledForObject(o: SimObject): Boolean {
+        if (deviceTier == DeviceTier.CONSTRAINED) return false
         val attachRoot = session.scene.attachmentRoot(o)
         return if (attachRoot != null && !AttachmentPoint.isHud(attachRoot.attachmentPoint)) {
             resolveAvatarQualityPolicy().avatarPbrEnabled
         } else {
-            pbrMaterialsEnabled
+            effectivePbrMaterialsEnabled()
         }
     }
 
@@ -928,9 +931,10 @@ class GlesWorldRenderer(
     internal fun effectiveDrawDistanceMeters(): Float = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
         userDrawDistanceMeters = drawDistanceMeters,
         drawDistanceScale = currentBudget.drawDistanceScale,
+        deviceTier = deviceTier,
     )
 
-    override fun effectiveLodFactor(): Float = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier)
+    override fun effectiveLodFactor(): Float = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier, deviceTier)
 
     internal fun resolveAvatarSkinDistances(
         maxAvatarDistanceMeters: Float? = null,
@@ -948,6 +952,7 @@ class GlesWorldRenderer(
     internal fun effectiveMaxDrawnObjects(): Int = WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
         userMaxDrawnObjects = maxDrawnObjects,
         drawnObjectsScale = currentBudget.drawnObjectsScale,
+        deviceTier = deviceTier,
     )
 
     internal fun effectiveMaxAvatarComplexity(): Int = WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(
@@ -1704,6 +1709,9 @@ class GlesWorldRenderer(
             },
             applyNonGlState = { tier ->
                 val previousEffectiveArc = effectiveMaxAvatarComplexity()
+                val previousEffectiveDrawDist = effectiveDrawDistanceMeters()
+                val previousEffectiveMaxObjects = effectiveMaxDrawnObjects()
+                val previousEffectivePbr = effectivePbrMaterialsEnabled()
                 deviceTier = tier
                 if (glInitialized) {
                     softwareRendererCaps = resolveGlesSoftwareRendererCapabilities(
@@ -1743,7 +1751,11 @@ class GlesWorldRenderer(
                     surfaceScaleState.onSurfaceChanged(viewportWidth, viewportHeight)
                 }
                 applySurfaceScaleIfNeeded(attachedSurface?.holder)
-                if (tierResult.shadowsDirty || tierResult.postProcessingDirty || tierResult.budgetTierChanged || effectiveArcChanged) {
+                val effectiveCapsChanged =
+                    effectiveDrawDistanceMeters() != previousEffectiveDrawDist ||
+                        effectiveMaxDrawnObjects() != previousEffectiveMaxObjects ||
+                        effectivePbrMaterialsEnabled() != previousEffectivePbr
+                if (tierResult.shadowsDirty || tierResult.postProcessingDirty || tierResult.budgetTierChanged || effectiveArcChanged || effectiveCapsChanged) {
                     forceSync = true
                 }
                 if (tier == DeviceTier.CONSTRAINED) {
