@@ -174,6 +174,10 @@ internal class WaterRippleFieldController<T : Any>(
         }
     }
 
+    fun release(onBeforeDestroyTexture: (T) -> Unit = {}) {
+        releaseResources(onBeforeDestroyTexture, deferred = true)
+    }
+
     fun destroy(onBeforeDestroyTexture: (T) -> Unit = {}) {
         releaseResources(onBeforeDestroyTexture, deferred = false)
     }
@@ -351,6 +355,15 @@ internal class WaterRippleGpuField(
     /** Injects an external splash/ripple impulse in world space (no-op if disabled). */
     fun injectImpulse(worldX: Float, worldY: Float, radiusMeters: Float, strength: Float) {
         controller.injectImpulse(worldX, worldY, radiusMeters, strength)
+    }
+
+    /**
+     * Unbinds and retires the resident GPU ripple texture via deferred destruction and drops the
+     * native staging ring so mid-session trims and tier downgrades reclaim memory without racing
+     * in-flight frames.
+     */
+    fun release(onBeforeDestroyTexture: (Texture) -> Unit = {}) {
+        controller.release(onBeforeDestroyTexture)
     }
 
     fun destroy(onBeforeDestroyTexture: (Texture) -> Unit = {}) {
