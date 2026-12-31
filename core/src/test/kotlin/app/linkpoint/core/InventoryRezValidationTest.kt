@@ -316,4 +316,153 @@ class InventoryRezValidationTest {
             validateRezInventoryItem(shortcutToLockedNoCopy, true, inv, guard) { false },
         )
     }
+
+    @Test
+    fun validateRezInventoryItemEnforcesProtectedFolderAndActivelyWornGuardsForNoCopyAndLinks() {
+        val protectedVaultId = UUID(0L, 20L)
+        val nestedProtectedId = UUID(0L, 21L)
+
+        val protectedNoCopy = sampleItem(
+            id = UUID(2L, 1L),
+            parentId = nestedProtectedId,
+            name = "Protected Vase",
+            ownerMask = 0L,
+        )
+        val protectedCopyable = sampleItem(
+            id = UUID(2L, 2L),
+            parentId = nestedProtectedId,
+            name = "Protected Copyable Vase",
+            ownerMask = 0x7FFFFFFFL,
+        )
+        val linkToProtectedNoCopy = sampleItem(
+            id = UUID(2L, 3L),
+            parentId = objectsId,
+            name = "Shortcut To Protected Vase",
+            assetType = AT_LINK,
+            invType = 6,
+            assetId = protectedNoCopy.id,
+            ownerMask = 0x7FFFFFFFL,
+        )
+        val wornNoCopy = sampleItem(
+            id = UUID(2L, 4L),
+            parentId = objectsId,
+            name = "Worn NoCopy HUD",
+            ownerMask = 0L,
+        )
+        val wornCopyable = sampleItem(
+            id = UUID(2L, 5L),
+            parentId = objectsId,
+            name = "Worn Copyable HUD",
+            ownerMask = 0x7FFFFFFFL,
+        )
+        val linkToWornNoCopy = sampleItem(
+            id = UUID(2L, 6L),
+            parentId = objectsId,
+            name = "Shortcut To Worn HUD",
+            assetType = AT_LINK,
+            invType = 6,
+            assetId = wornNoCopy.id,
+            ownerMask = 0x7FFFFFFFL,
+        )
+
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                objectsId to InventoryFolder(objectsId, rootId, "Objects", 6, 1),
+                trashId to InventoryFolder(trashId, rootId, "Trash", 14, 1),
+                protectedVaultId to InventoryFolder(protectedVaultId, rootId, "Vault", -1, 1),
+                nestedProtectedId to InventoryFolder(nestedProtectedId, protectedVaultId, "Heirlooms", -1, 1),
+            ),
+            items = mapOf(
+                nestedProtectedId to listOf(protectedNoCopy, protectedCopyable),
+                objectsId to listOf(linkToProtectedNoCopy, wornNoCopy, wornCopyable, linkToWornNoCopy),
+            ),
+            loaded = setOf(rootId, objectsId, trashId, protectedVaultId, nestedProtectedId),
+            userProtectedFolderIds = setOf(protectedVaultId),
+        )
+        val activeWornIds = setOf(wornNoCopy.id, wornCopyable.id)
+
+        // Direct protected no-copy item is blocked before isPendingNoCopyRez
+        val protectedInvalid = validateRezInventoryItem(
+            item = protectedNoCopy,
+            canRez = true,
+            inventory = inv,
+            activeWornItemIds = activeWornIds,
+        ) {
+            fail("pending check should not run when protected-folder guard blocks rez")
+            true
+        } as RezItemValidation.Invalid
+        assertTrue(protectedInvalid.result is OutfitActionResult.Failed)
+        assertEquals(
+            SessionNoticeReason.ItemInsideProtectedFolder("Protected Vase", "Vault"),
+            protectedInvalid.typedReason,
+        )
+        assertTrue(protectedInvalid.emitNoticeInResult)
+
+        // AT_LINK targeting protected no-copy item is also blocked
+        val linkProtectedInvalid = validateRezInventoryItem(
+            item = linkToProtectedNoCopy,
+            canRez = true,
+            inventory = inv,
+            activeWornItemIds = activeWornIds,
+        ) { false } as RezItemValidation.Invalid
+        assertTrue(linkProtectedInvalid.result is OutfitActionResult.Failed)
+        assertEquals(
+            SessionNoticeReason.ItemInsideProtectedFolder("Protected Vase", "Vault"),
+            linkProtectedInvalid.typedReason,
+        )
+        assertTrue(linkProtectedInvalid.emitNoticeInResult)
+
+        // Direct actively worn no-copy item is blocked before isPendingNoCopyRez
+        val wornInvalid = validateRezInventoryItem(
+            item = wornNoCopy,
+            canRez = true,
+            inventory = inv,
+            activeWornItemIds = activeWornIds,
+        ) {
+            fail("pending check should not run when actively-worn guard blocks rez")
+            true
+        } as RezItemValidation.Invalid
+        assertTrue(wornInvalid.result is OutfitActionResult.Failed)
+        assertEquals(
+            SessionNoticeReason.WornItemCannotRez("Worn NoCopy HUD"),
+            wornInvalid.typedReason,
+        )
+        assertTrue(wornInvalid.emitNoticeInResult)
+
+        // AT_LINK targeting actively worn no-copy item is also blocked
+        val linkWornInvalid = validateRezInventoryItem(
+            item = linkToWornNoCopy,
+            canRez = true,
+            inventory = inv,
+            activeWornItemIds = activeWornIds,
+        ) { false } as RezItemValidation.Invalid
+        assertTrue(linkWornInvalid.result is OutfitActionResult.Failed)
+        assertEquals(
+            SessionNoticeReason.WornItemCannotRez("Worn NoCopy HUD"),
+            linkWornInvalid.typedReason,
+        )
+        assertTrue(linkWornInvalid.emitNoticeInResult)
+
+        // Copyable items in protected folders or actively worn remain allowed
+        assertEquals(
+            RezItemValidation.Valid(protectedCopyable),
+            validateRezInventoryItem(
+                item = protectedCopyable,
+                canRez = true,
+                inventory = inv,
+                activeWornItemIds = activeWornIds,
+            ) { false },
+        )
+        assertEquals(
+            RezItemValidation.Valid(wornCopyable),
+            validateRezInventoryItem(
+                item = wornCopyable,
+                canRez = true,
+                inventory = inv,
+                activeWornItemIds = activeWornIds,
+            ) { false },
+        )
+    }
 }

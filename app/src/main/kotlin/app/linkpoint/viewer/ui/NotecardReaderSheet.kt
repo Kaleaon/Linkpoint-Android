@@ -73,6 +73,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSectionHeaderRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
@@ -539,38 +540,34 @@ internal fun NotecardReaderBottomSheet(
                                 if (LocalLinkpointLook.current.sectionTitleChrome.dividerKind != SectionTitleDividerKind.DOUBLE_EDITORIAL) {
                                     ThemedHorizontalDivider()
                                 }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    ThemedSectionTitle(
-                                        title = stringResource(R.string.notecard_embedded_items_header, embeddedItems.size),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("notecard_embedded_items_header"),
-                                    )
-                                    if (embeddedItems.size >= 2) {
-                                        ThemedButton(
-                                            onClick = { copyAllItems() },
-                                            enabled = !copyingAll && !allCopied,
-                                            variant = ThemedButtonVariant.OUTLINED,
-                                            modifier = Modifier
-                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                .testTag("notecard_copy_all_button"),
-                                        ) {
-                                            Text(
-                                                text = stringResource(
-                                                    if (copyingAll) {
-                                                        R.string.notecard_copy_all_copying
-                                                    } else {
-                                                        R.string.notecard_copy_all
-                                                    },
-                                                ),
-                                            )
+                                ThemedSectionHeaderRow(
+                                    title = stringResource(R.string.notecard_embedded_items_header, embeddedItems.size),
+                                    titleModifier = Modifier.testTag("notecard_embedded_items_header"),
+                                    trailingAction = if (embeddedItems.size >= 2) {
+                                        {
+                                            ThemedButton(
+                                                onClick = { copyAllItems() },
+                                                enabled = !copyingAll && !allCopied,
+                                                variant = ThemedButtonVariant.OUTLINED,
+                                                modifier = Modifier
+                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                    .testTag("notecard_copy_all_button"),
+                                            ) {
+                                                Text(
+                                                    text = stringResource(
+                                                        if (copyingAll) {
+                                                            R.string.notecard_copy_all_copying
+                                                        } else {
+                                                            R.string.notecard_copy_all
+                                                        },
+                                                    ),
+                                                )
+                                            }
                                         }
-                                    }
-                                }
+                                    } else {
+                                        null
+                                    },
+                                )
 
                                 statusMessage?.let { feedback ->
                                     // Mirror c1179 / iOS s2113 (40f09687):
