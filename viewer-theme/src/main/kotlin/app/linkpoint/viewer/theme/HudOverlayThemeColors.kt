@@ -224,11 +224,12 @@ fun ColorScheme.hudRecessedOverlayColors(
  *
  * Clamps [baseColor] via [ColorContrast.ensureMinContrastAgainstAll] against [surfaceBackground]
  * composited over worst-case `#000000` and `#FFFFFF` 3D viewport backdrops so the resolved border
- * achieves at least [ColorContrast.WCAG_AA_CHROME] (`3.0:1`, or `4.5:1` when
+ * achieves at least [ColorContrast.WCAG_AA_CHROME] (`3.0:1`, or `4.5:1` when [highContrast] or
  * [ResolvedLook.highContrast] is `true`) while preserving hue identity. Escalates translucent
  * alpha upward toward `1.0f` only when [ColorContrast.compositedContrastRatio] falls below the
  * active target floor. Resolves to crisp opaque `1.0f` borders in Brutalist, Cyberpunk, wireframe
- * HUD packs, when [glassEnabled] is `false`, and when [ResolvedLook.highContrast] is `true`.
+ * HUD packs, when [glassEnabled] is `false`, and when [highContrast] or
+ * [ResolvedLook.highContrast] is `true`.
  */
 fun ColorScheme.hudOverlayBorderColor(
     look: ResolvedLook,
@@ -236,7 +237,9 @@ fun ColorScheme.hudOverlayBorderColor(
     minAlpha: Float = look.hudOverlayBorderAlpha,
     surfaceBackground: Color = Color.Unspecified,
     glassEnabled: Boolean = true,
+    highContrast: Boolean = look.highContrast,
 ): Color {
+    val effectiveHighContrast = highContrast || look.highContrast
     val effectiveSurface = if (surfaceBackground == Color.Unspecified) {
         hudOverlaySurface(look, glassEnabled = glassEnabled)
     } else if (!glassEnabled) {
@@ -244,7 +247,7 @@ fun ColorScheme.hudOverlayBorderColor(
     } else {
         surfaceBackground
     }
-    val effectiveAlpha = if (!glassEnabled || look.highContrast) {
+    val effectiveAlpha = if (!glassEnabled || effectiveHighContrast) {
         1f
     } else {
         look.hudOverlayBorderAlpha.coerceAtLeast(minAlpha).coerceIn(0f, 1f)
@@ -257,7 +260,7 @@ fun ColorScheme.hudOverlayBorderColor(
             ColorContrast.compositeOver(effectiveSurface, Color.White),
         )
     }
-    val targetRatio = if (look.highContrast) {
+    val targetRatio = if (effectiveHighContrast) {
         ColorContrast.WCAG_HIGH_CONTRAST_CHROME
     } else {
         ColorContrast.WCAG_AA_CHROME
