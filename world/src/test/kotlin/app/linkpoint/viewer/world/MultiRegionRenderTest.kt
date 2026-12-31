@@ -503,6 +503,10 @@ class MultiRegionRenderTest {
             override fun destroy() {
                 destroyed = true
             }
+
+            override fun destroyDeferred() {
+                destroyed = true
+            }
         }
 
         val rootTerrain = FakeTerrainTarget(rootTex, rootMat)
