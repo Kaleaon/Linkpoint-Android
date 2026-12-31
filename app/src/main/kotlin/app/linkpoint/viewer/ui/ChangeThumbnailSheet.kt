@@ -427,26 +427,29 @@ internal fun InventoryThumbnailPreview(
     fallbackIcon: ImageVector,
     modifier: Modifier = Modifier,
     fallbackTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    imageTestTag: String? = null,
+    placeholderTestTag: String? = null,
 ) {
+    val textureViewLocked = rememberRlvaTextureViewLocked(host)
     val validId = normalizeThumbnailTextureId(textureId)
-    var imageBitmap by remember(validId) { mutableStateOf<ImageBitmap?>(null) }
+    var imageBitmap by remember(validId, textureViewLocked) { mutableStateOf<ImageBitmap?>(null) }
 
-    LaunchedEffect(validId) {
+    LaunchedEffect(validId, textureViewLocked) {
         imageBitmap = null
-        if (validId == null) return@LaunchedEffect
+        if (validId == null || textureViewLocked) return@LaunchedEffect
         val decoded = host.textures.awaitTexture(validId) ?: return@LaunchedEffect
         imageBitmap = withContext(Dispatchers.Default) {
             decoded.toBoundedThumbnailBitmap()?.asImageBitmap()
         }
     }
 
-    val bmp = imageBitmap
+    val bmp = if (textureViewLocked) null else imageBitmap
     if (bmp != null) {
         Image(
             bitmap = bmp,
             contentDescription = contentDescription,
             contentScale = ContentScale.Crop,
-            modifier = modifier,
+            modifier = modifier.let { base -> if (imageTestTag != null) base.testTag(imageTestTag) else base },
         )
     } else {
         Box(
@@ -454,10 +457,12 @@ internal fun InventoryThumbnailPreview(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = fallbackIcon,
+                imageVector = if (textureViewLocked) LinkpointIcons.System.Locked else fallbackIcon,
                 contentDescription = null,
                 tint = fallbackTint,
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier
+                    .size(24.dp)
+                    .let { base -> if (placeholderTestTag != null) base.testTag(placeholderTestTag) else base },
             )
         }
     }
@@ -571,14 +576,17 @@ internal fun ChangeThumbnailSheet(
         }
     }
 
+    val textureViewLocked = rememberRlvaTextureViewLocked(host)
     // Resolve current preview bitmap (synced texture or local WebP cache for outfits).
     val previewBitmap by produceState<Bitmap?>(
         initialValue = null,
         key1 = accountScope,
-        key2 = target.id,
+        key2 = Pair(target.id, textureViewLocked),
         key3 = Triple(remoteTextureId, thumbnailRevision, target.isOutfitFolder),
     ) {
-        value = if (target.isOutfitFolder) {
+        value = if (textureViewLocked) {
+            null
+        } else if (target.isOutfitFolder) {
             resolveOutfitThumbnailBitmap(
                 store = host.outfitLookbookStore,
                 accountScope = accountScope,
@@ -789,8 +797,9 @@ internal fun ChangeThumbnailSheet(
             // Centered 4:3 Preview
             ChangeThumbnailPreviewHeader(
                 target = target,
-                previewBitmap = previewBitmap,
+                previewBitmap = if (textureViewLocked) null else previewBitmap,
                 aisSupported = aisSupported,
+                textureViewLocked = textureViewLocked,
             )
 
             // Inline status / progress banner
@@ -1102,6 +1111,7 @@ private fun ChangeThumbnailPreviewHeader(
     target: ChangeThumbnailTarget,
     previewBitmap: Bitmap?,
     aisSupported: Boolean,
+    textureViewLocked: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     Column(
@@ -1119,13 +1129,15 @@ private fun ChangeThumbnailPreviewHeader(
                 .testTag("change_thumbnail_preview"),
         ) {
             val contentCs = MaterialTheme.colorScheme
-            val bmp = previewBitmap?.takeIf { !it.isRecycled }?.asImageBitmap()
+            val bmp = if (textureViewLocked) null else previewBitmap?.takeIf { !it.isRecycled }?.asImageBitmap()
             if (bmp != null) {
                 Image(
                     bitmap = bmp,
                     contentDescription = target.name,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("change_thumbnail_preview_image"),
                 )
             } else {
                 Box(
@@ -1133,14 +1145,20 @@ private fun ChangeThumbnailPreviewHeader(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = when (target) {
-                            is ChangeThumbnailTarget.OutfitFolder -> LinkpointIcons.Avatar.Outfit
-                            is ChangeThumbnailTarget.GeneralFolder -> LinkpointIcons.Inventory.Folder
-                            is ChangeThumbnailTarget.Item -> LinkpointIcons.Inventory.Object
+                        imageVector = if (textureViewLocked) {
+                            LinkpointIcons.System.Locked
+                        } else {
+                            when (target) {
+                                is ChangeThumbnailTarget.OutfitFolder -> LinkpointIcons.Avatar.Outfit
+                                is ChangeThumbnailTarget.GeneralFolder -> LinkpointIcons.Inventory.Folder
+                                is ChangeThumbnailTarget.Item -> LinkpointIcons.Inventory.Object
+                            }
                         },
                         contentDescription = null,
                         tint = contentCs.onSurfaceVariant,
-                        modifier = Modifier.size(36.dp),
+                        modifier = Modifier
+                            .size(36.dp)
+                            .testTag("change_thumbnail_preview_placeholder"),
                     )
                 }
             }

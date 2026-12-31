@@ -503,6 +503,83 @@ interface MessagesInventoryBuilders {
         return Outgoing(Msg.InventoryDescendents, w.toByteArray(), true)
     }
 
+    /**
+     * Encode `InventoryDescendents` (Low 278) into one or more UDP-safe packets bounded by
+     * [maxDatagramBytes] and the 255-entry wire limit while preserving the total [descendents] count.
+     */
+    fun inventoryDescendentsChunks(
+        folderId: UUID,
+        ownerId: UUID,
+        version: Int,
+        descendents: Int,
+        folders: List<InventoryFolder>,
+        items: List<InventoryItem>,
+        maxDatagramBytes: Int = 1_200,
+    ): List<Outgoing> {
+        if (folders.isEmpty() && items.isEmpty()) {
+            return listOf(
+                inventoryDescendents(
+                    folderId = folderId,
+                    ownerId = ownerId,
+                    version = version,
+                    descendents = descendents,
+                    folders = emptyList(),
+                    items = emptyList(),
+                ),
+            )
+        }
+        val budget = maxDatagramBytes.coerceAtLeast(512)
+        // 6-byte PacketCodec header + 4-byte Low message number + 40-byte AgentData + 2 count bytes.
+        val fixedOverhead = 10 + 42
+        val packets = ArrayList<Outgoing>()
+        var batchFolders = ArrayList<InventoryFolder>()
+        var batchItems = ArrayList<InventoryItem>()
+        var currentBytes = fixedOverhead
+
+        fun flush() {
+            if (batchFolders.isEmpty() && batchItems.isEmpty()) return
+            packets += inventoryDescendents(
+                folderId = folderId,
+                ownerId = ownerId,
+                version = version,
+                descendents = descendents,
+                folders = batchFolders,
+                items = batchItems,
+            )
+            batchFolders = ArrayList()
+            batchItems = ArrayList()
+            currentBytes = fixedOverhead
+        }
+
+        for (folder in folders) {
+            val nameBytes = truncateUtf8Bytes(folder.name, 63).toByteArray(Charsets.UTF_8).size
+            val entryBytes = 35 + nameBytes
+            if ((batchFolders.isNotEmpty() || batchItems.isNotEmpty()) &&
+                (batchFolders.size >= 255 || currentBytes + entryBytes > budget)
+            ) {
+                flush()
+            }
+            batchFolders += folder
+            currentBytes += entryBytes
+        }
+
+        for (item in items) {
+            val nameBytes = truncateUtf8Bytes(item.name, 63).toByteArray(Charsets.UTF_8).size
+            val descBytes = truncateUtf8Bytes(item.description, 127).toByteArray(Charsets.UTF_8).size
+            val entryBytes = 140 + nameBytes + descBytes
+            if ((batchFolders.isNotEmpty() || batchItems.isNotEmpty()) &&
+                (batchItems.size >= 255 || currentBytes + entryBytes > budget)
+            ) {
+                flush()
+            }
+            batchItems += item
+            currentBytes += entryBytes
+        }
+
+        flush()
+        return packets
+    }
+
     fun requestTaskInventory(agentId: UUID, sessionId: UUID, localId: Long): Outgoing = Outgoing(
         Msg.RequestTaskInventory,
         Messages.agentData(agentId, sessionId).u32(localId).toByteArray(),

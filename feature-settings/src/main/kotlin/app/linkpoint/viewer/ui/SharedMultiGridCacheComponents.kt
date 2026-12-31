@@ -89,7 +89,7 @@ fun SharedCachePurgeActionRow(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(LinkpointIcons.Action.ClearList, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
                 Text(viewerStringResource("settings_cache_settings_clear_current_grid", "Clear Grid Cache"))
             }
         },
@@ -103,7 +103,7 @@ fun SharedCachePurgeActionRow(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(LinkpointIcons.Action.ClearList, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
                 Text(viewerStringResource("settings_cache_settings_clear_all_grids", "Clear All Grids"))
             }
         },
