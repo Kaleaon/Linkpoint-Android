@@ -4,6 +4,7 @@ import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AssetUploadResult
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.SystemChatReason
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.Messages
 import kotlinx.coroutines.CancellationException
@@ -106,7 +107,7 @@ internal class ViewerSessionAssetUploadScope(
                 }
             }
             if (isQuoteCurrent(quote)) {
-                system("Uploaded ${quote.assetType} \"${quote.name}\"")
+                system(SystemChatReason.UploadedAsset(quote.assetType, quote.name))
             }
             return result
         }

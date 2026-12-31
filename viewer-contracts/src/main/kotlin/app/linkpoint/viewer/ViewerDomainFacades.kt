@@ -7,6 +7,7 @@ import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoseTimelineState
+import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.AvatarSpatialOffset
 import app.linkpoint.core.scene.BodyLandmark3D
 import app.linkpoint.core.scene.BodyLandmarkType
@@ -19,6 +20,7 @@ import app.linkpoint.core.scene.FaceCaptureFrame
 import app.linkpoint.core.scene.FaceRetargetOptions
 import app.linkpoint.core.scene.FaceRetargetResult
 import app.linkpoint.core.scene.GroupPosePreset
+import app.linkpoint.core.scene.IkLimb
 import app.linkpoint.core.scene.MocapProcessResult
 import app.linkpoint.core.scene.MultiAvatarPoseState
 import app.linkpoint.core.scene.PoseAnimExportOptions
@@ -55,6 +57,7 @@ interface AvatarPoserFacade {
     val customGroupPosePresets: StateFlow<List<GroupPosePreset>>
     val canUndo: StateFlow<Boolean>
     val canRedo: StateFlow<Boolean>
+    val groundedFeet: StateFlow<Set<IkLimb>>
 
     fun selectTargetAvatar(avatarId: UUID?)
     fun activeTargetPoseState(): AvatarPoseState
@@ -62,7 +65,18 @@ interface AvatarPoserFacade {
     fun setAvatarPoserEnabled(enabled: Boolean, avatarId: UUID? = null)
     fun setAvatarPoserMirror(mirror: Boolean, avatarId: UUID? = null)
     fun setAvatarPoseBone(boneName: String, rotation: BoneRotationDeg, avatarId: UUID? = null)
+    fun setAvatarPoseBones(
+        rotations: Map<String, BoneRotationDeg>,
+        avatarId: UUID? = null,
+        applyMirror: Boolean? = null,
+    )
     fun setAvatarPoseBonePosition(boneName: String, offset: BonePositionOffset, avatarId: UUID? = null)
+    fun setFootGrounded(
+        limb: IkLimb,
+        grounded: Boolean,
+        avatarHeightMeters: Float = AvatarRig.REST_HEIGHT,
+        avatarId: UUID? = null,
+    )
     fun setAvatarSpatialOffset(offset: AvatarSpatialOffset, avatarId: UUID? = null)
     fun nudgeAvatarSpatialOffset(
         deltaX: Float = 0f,

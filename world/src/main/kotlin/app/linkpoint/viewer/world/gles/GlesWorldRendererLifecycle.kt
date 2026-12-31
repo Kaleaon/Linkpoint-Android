@@ -20,6 +20,7 @@ import app.linkpoint.viewer.world.VirtualWorldNode
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.WorldRenderOptimization.RenderResolutionProfile
 import app.linkpoint.viewer.world.WorldSurfaceView
+import app.linkpoint.viewer.world.effectiveWorldLodFactor
 import app.linkpoint.viewer.world.isParcelOverlayActive
 import app.linkpoint.viewer.world.recomputeMemoryBudgetForDeviceTier
 import app.linkpoint.viewer.world.resizeAndSweepGpuGeometryCaches
@@ -368,7 +369,7 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
             isEs3 = es3Pipeline,
             supportsUintIndices = glContext.supportsUintIndices,
             sharedPool = sharedPool,
-            lodFactorProvider = { lodFactor },
+            lodFactorProvider = { effectiveWorldLodFactor(lodFactor, 1f, deviceTier) },
             geometrySignature = { objectSignature(it, null, 0L) },
             onHudMediaPickProvider = { onHudMediaPick },
             onHudClickActionProvider = { onHudClickAction },
@@ -378,7 +379,7 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
             materialFetcher = materialFetcher,
             legacyMaterialFetcher = legacyMaterialFetcher,
         ).also {
-            it.pbrMaterialsEnabled = pbrMaterialsEnabled
+            it.pbrMaterialsEnabled = effectivePbrMaterialsEnabled()
             it.setViewport(viewportWidth, viewportHeight)
         }
     val post = GlesPostBloomPass(isEs3 = es3Pipeline, maxSamples = glContext.maxSamples).also { it.initGpuResources() }
@@ -520,16 +521,17 @@ internal fun GlesWorldRenderer.handleContextLost(recoverySurface: Surface?) {
     releaseGlBackedStateWithoutContext()
 
     glContext.destroy()
+    val allowEs2WindowMsaa = shouldAllowEs2WindowMsaa()
     val surface =
         recoverySurface?.takeIf { it.isValid }
             ?: attachedSurface?.holder?.surface?.takeIf { it.isValid }
     if (surface != null) {
-        if (glContext.attachWindowSurface(surface)) {
+        if (glContext.attachWindowSurface(surface, allowEs2WindowMsaa = allowEs2WindowMsaa)) {
             ensureGlInitialized()
             surfaceFrameRateApplier.reset()
             vsyncDirty = true
         }
-    } else if (glContext.initialize()) {
+    } else if (glContext.initialize(allowEs2WindowMsaa = allowEs2WindowMsaa)) {
         ensureGlInitialized()
     }
 }
@@ -552,7 +554,12 @@ internal fun GlesWorldRenderer.handleSurfaceError() {
             presentationPacing.reset()
         },
         detachWindowSurface = { glContext.detachWindowSurface() },
-        attachWindowSurface = { glContext.attachWindowSurfaceStatus(checkNotNull(surface)) },
+        attachWindowSurface = {
+            glContext.attachWindowSurfaceStatus(
+                checkNotNull(surface),
+                allowEs2WindowMsaa = shouldAllowEs2WindowMsaa(),
+            )
+        },
         onRecovered = {
             surfaceFrameRateApplier.reset()
             vsyncDirty = true
@@ -1167,6 +1174,7 @@ internal fun GlesWorldRenderer.drainPendingTrim(
         releaseWeatherBuffers = { envPasses?.releaseWeatherBuffers() },
         releaseTerrainStagingBuffers = { envPasses?.trimTerrainMemory(trimTier) },
         releaseGeometryScratchBuffers = { GlesGeometryBuilder.releaseScratchBuffers() },
+        onScratchLifecycleTrim = scratchLifecycleCoordinator::onMemoryTrim,
         clearSculptFaceCache = { pickingSupport.clearSculptFaceCache() },
         releasePostTargets = ::releaseOffscreenPostTargets,
         releaseShadowTargets = { envPasses?.releaseShadowTargets() },
@@ -1542,6 +1550,7 @@ internal fun GlesWorldRenderer.evictInactiveCachesOnRegionChange() {
         releaseParticleBuffers = { envPasses?.releaseParticleBuffers() },
         releaseWeatherBuffers = { envPasses?.releaseWeatherBuffers() },
         releaseGeometryScratchBuffers = { GlesGeometryBuilder.releaseScratchBuffers() },
+        onScratchLifecycleRegionChange = scratchLifecycleCoordinator::onRegionChange,
     )
 }
 
@@ -1731,7 +1740,7 @@ internal fun GlesWorldRenderer.destroyImpl() {
     cachedHeightmapSnapshotVersion = -1
     pickingSupport.clearSculptFaceCache()
     viewportPicker.shutdown()
-    bgPrepWorker.shutdown()
+    scratchLifecycleCoordinator.onDestroy()
     performanceHintController.close()
     surfaceScaleState.reset()
     attachedSurface?.holder?.removeCallback(this)

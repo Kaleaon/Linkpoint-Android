@@ -196,20 +196,16 @@ class RoutingParityAndSplitCockpitComposeTest {
             .assertHeightIsAtLeast(48.dp)
             .assertTextContains("SEARCH")
         val _ = composeRule
-            .onNodeWithTag("split_pane_tab_voice")
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(48.dp)
-            .assertTextContains("VOICE")
-        val _ = composeRule
             .onNodeWithTag("split_pane_tab_sound")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertTextContains("SOUND")
+        composeRule.onNodeWithTag("split_pane_tab_voice").assertDoesNotExist()
 
-        val _ = composeRule.onNodeWithTag("split_pane_tab_voice").performClick()
+        val _ = composeRule.onNodeWithTag("split_pane_tab_sound").performClick()
         composeRule.waitForIdle()
 
-        assertEquals(SplitCockpitPane.VOICE, selectedPane)
+        assertEquals(SplitCockpitPane.SOUND, selectedPane)
         composeRule.onNodeWithTag("split_cockpit_tools_menu").assertDoesNotExist()
         assertEquals(
             app.getString(R.string.a11y_state_collapsed),

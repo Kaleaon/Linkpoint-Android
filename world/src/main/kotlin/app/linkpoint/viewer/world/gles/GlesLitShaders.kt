@@ -1196,7 +1196,7 @@ internal object GlesLitShaders {
             ${spotProjectorPbrHelperSnippet("            ", includeClearcoatSheen = !constrained, includeSubsurface = !constrained)}
 
             void main() {
-                vec2 baseUv = (uPbrParams.z > 0.5) ? khrUv(vUv, uKhrBaseXform, uKhrBaseRot) : vUv;
+                vec2 baseUv = khrUv(vUv, uKhrBaseXform, uKhrBaseRot);
                 vec2 baseSampleUv = vec2(baseUv.x, mix(baseUv.y, 1.0 - baseUv.y, uTexFlipY));
                 vec4 tex = ${d.texFn}(uTex, baseSampleUv);
                 vec4 base = tex * $colorVar;

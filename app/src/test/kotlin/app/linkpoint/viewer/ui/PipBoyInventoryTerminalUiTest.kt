@@ -201,6 +201,7 @@ class PipBoyInventoryTerminalUiTest {
         assertFalse(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT, useStartRail = true))
         assertFalse(shouldDockInventoryThumbTabsAtBottom(useStartRail = true, inSplitPane = false))
         assertFalse(shouldDockInventoryThumbTabsAtBottom(useStartRail = false, inSplitPane = true))
+        assertFalse(shouldDockInventoryThumbTabsAtBottom(useStartRail = false, inSplitPane = false, showInlineTabs = true))
 
         // Non-Pip-Boy themes never suppress top bars or dock bottom bars.
         assertFalse(shouldSuppressTopSubViewBar(NavChrome.BOTTOM_DOCK, ScreenSubViewRegistry.SCREEN_INVENTORY, useStartRail = false))
@@ -3423,5 +3424,99 @@ class PipBoyInventoryTerminalUiTest {
         composeRule.onNodeWithText("Compact Item 1", substring = true).performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inventory_sheet_read_notecard").assertIsDisplayed()
+    }
+
+    @Test
+    fun persistedQueryFindToggleClearsSearchAndCollapsesInputInOneTap() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val instanceId = "pipboy_persisted_find_test"
+        setSessionInventory(host.session, sampleState())
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+        val _ = host.inventoryPaneCoordinator.updatePane(instanceId) {
+            it.copy(filterQuery = "Laser")
+        }
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    InventoryScreen(
+                        host = host,
+                        instanceId = instanceId,
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Persisted filterQuery keeps search input visible even though pipBoySearchExpanded starts false.
+            val _ = composeRule.onNodeWithTag("inventory_search_input").assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("Laser Pistol").assertIsDisplayed()
+
+            // First tap on FIND clears the persisted query, collapses the search input, and restores folders.
+            composeRule.onNodeWithTag("inventory_pipboy_find_toggle").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("inventory_search_input").assertDoesNotExist()
+            assertEquals("", host.inventoryPaneCoordinator.paneState(instanceId).filterQuery)
+            val _ = composeRule.onNodeWithText("Gear Locker").assertIsDisplayed()
+
+            // Tapping FIND with a blank query still toggles the search input open and closed.
+            composeRule.onNodeWithTag("inventory_pipboy_find_toggle").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("inventory_search_input").assertIsDisplayed()
+
+            composeRule.onNodeWithTag("inventory_pipboy_find_toggle").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("inventory_search_input").assertDoesNotExist()
+        } finally {
+            host.inventoryPaneCoordinator.disposePane(instanceId)
+        }
+    }
+
+    @Test
+    fun pipBoyShowInlineTabsWithoutSplitPaneDocksThumbTabsAtTop() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionInventory(host.session, sampleState())
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalInSplitCockpitPane provides false) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    Box(Modifier.requiredSize(480.dp, 640.dp)) {
+                        InventoryScreen(
+                            host = host,
+                            showInlineTabs = true,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val thumbTabNodes = composeRule.onAllNodes(hasTestTag("inventory_pipboy_thumb_tabs"))
+            .fetchSemanticsNodes()
+        assertEquals(
+            "Expected exactly one PipBoyInventoryThumbTabs strip when showInlineTabs = true",
+            1,
+            thumbTabNodes.size,
+        )
+
+        val tabsBounds = composeRule.onNodeWithTag("inventory_pipboy_thumb_tabs")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        val commandBarBounds = composeRule.onNodeWithTag("inventory_pipboy_command_bar")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected top-docked thumb tabs (${tabsBounds.bottom}) to render above command bar (${commandBarBounds.top})",
+            tabsBounds.bottom <= commandBarBounds.top + 1.dp,
+        )
     }
 }

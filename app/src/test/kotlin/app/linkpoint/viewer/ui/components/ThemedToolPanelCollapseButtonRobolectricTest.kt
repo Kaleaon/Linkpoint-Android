@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddLocationAlt
-import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -34,6 +32,8 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.icons.filled.AddLocationAlt
+import app.linkpoint.viewer.theme.icons.filled.QrCode2
 import app.linkpoint.viewer.ui.BodyShapeStudioSheet
 import app.linkpoint.viewer.ui.BuildStudioSheet
 import app.linkpoint.viewer.ui.EepEditorDialog

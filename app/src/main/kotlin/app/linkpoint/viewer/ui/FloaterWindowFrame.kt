@@ -812,6 +812,17 @@ internal fun FloaterWindowFrame(
                                     highContrast = look.highContrast,
                                 )
                             }
+                            if (chrome.isOrbitalHudChrome && chrome.orbitalBeaconColor != Color.Unspecified) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(ORBITAL_BEACON_DIAMETER)
+                                        .clip(look.badgeShape)
+                                        .background(chrome.orbitalBeaconColor)
+                                        .clearAndSetSemantics {
+                                            testTag = "floater_orbital_beacon_$panelId"
+                                        },
+                                )
+                            }
                             Text(
                                 text = renderedTitle,
                                 style = titleTextStyle,

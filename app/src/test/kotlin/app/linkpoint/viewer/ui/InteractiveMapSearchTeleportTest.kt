@@ -437,7 +437,7 @@ class InteractiveMapSearchTeleportTest {
 
         val mapSrc = loadPackage("app", "app.linkpoint.viewer.ui") +
             loadPackage("app", "app.linkpoint.viewer.ui")
-        val portraitBranch = mapSrc.substringAfter("val showPortraitBottomChrome").substringBefore("if (showBookmarkDialog)")
+        val portraitBranch = mapSrc.substringAfter("val showPortraitBottomChrome").substringBefore("MapScreenDialogs(")
         // Only the bounded teleport-recovery sheet may scroll in portrait;
         // the map canvas container itself must not be wrapped in verticalScroll.
         assertEquals(

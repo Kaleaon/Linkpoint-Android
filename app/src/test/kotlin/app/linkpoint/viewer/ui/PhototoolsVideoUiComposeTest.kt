@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -14,11 +15,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.env.SkyHyperlapsePreset
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraRail
 import app.linkpoint.core.scene.CameraRailDirection
 import app.linkpoint.core.scene.CameraRailPreset
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.TimelapseConfig
+import app.linkpoint.core.scene.VideoCaptureMode
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -95,7 +99,7 @@ class PhototoolsVideoUiComposeTest {
         composeRule.onNodeWithTag("phototools_capture_2d").assertIsDisplayed()
 
         // Switch to Video mode and expand Video & Replay accordion
-        composeRule.onNodeWithTag("phototools_mode_video").performClick()
+        composeRule.onNodeWithTag("phototools_mode_video").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(PhototoolsCaptureMode.VIDEO, captureMode)
         composeRule.onNodeWithTag("phototools_accordion_capture_video").performScrollTo().performClick()
@@ -175,8 +179,8 @@ class PhototoolsVideoUiComposeTest {
         composeRule.onNodeWithTag("phototools_accordion_capture_video").performScrollTo().performClick()
         composeRule.waitForIdle()
         // Default is World Audio with World Audio caption
-        composeRule.onNodeWithTag("phototools_video_audio_world").assertIsDisplayed()
-        composeRule.onNodeWithTag("phototools_video_audio_mute").assertIsDisplayed()
+        composeRule.onNodeWithTag("phototools_video_audio_world").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("phototools_video_audio_mute").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("phototools_video_caption")
             .assertTextEquals("HUD-free H.264 MP4 · 30 fps max · World Audio")
 
@@ -440,5 +444,176 @@ class PhototoolsVideoUiComposeTest {
             )
         }
         assertEquals(CameraRail.MAX_SAVED_RAILS, host.cameraRails.value.size)
+    }
+
+    @Test
+    fun timelapseAndSkyHyperlapseModeSelectorsAndControlsWork() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        var videoCaptureMode by mutableStateOf(VideoCaptureMode.VIDEO)
+        var intervalMs by mutableStateOf(TimelapseConfig.DEFAULT_INTERVAL_MS)
+        var outputFps by mutableIntStateOf(TimelapseConfig.DEFAULT_OUTPUT_FPS)
+        var dimScreen by mutableStateOf(false)
+        var startPreset by mutableStateOf(SkyHyperlapsePreset.SUNSET)
+        var endPreset by mutableStateOf(SkyHyperlapsePreset.MIDNIGHT)
+        var durationSeconds by mutableIntStateOf(10)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                PhototoolsDrawer(
+                    host = host,
+                    cameraRig = null,
+                    captureMode = PhototoolsCaptureMode.VIDEO,
+                    videoRecordingSupported = true,
+                    videoCaptureMode = videoCaptureMode,
+                    onSelectVideoCaptureMode = { videoCaptureMode = it },
+                    selectedTimelapseIntervalMs = intervalMs,
+                    onSelectTimelapseIntervalMs = { intervalMs = it },
+                    selectedTimelapseOutputFps = outputFps,
+                    onSelectTimelapseOutputFps = { outputFps = it },
+                    dimScreenDuringTimelapse = dimScreen,
+                    onToggleDimScreenDuringTimelapse = { dimScreen = it },
+                    skyHyperlapseStartPreset = startPreset,
+                    onSelectSkyHyperlapseStartPreset = { startPreset = it },
+                    skyHyperlapseEndPreset = endPreset,
+                    onSelectSkyHyperlapseEndPreset = { endPreset = it },
+                    skyHyperlapseDurationSeconds = durationSeconds,
+                    onSelectSkyHyperlapseDurationSeconds = { durationSeconds = it },
+                )
+            }
+        }
+
+        // Expand Video & Replay accordion
+        composeRule.onNodeWithTag("phototools_accordion_capture_video").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // Switch to Time-lapse mode via capture bar selector
+        composeRule.onNodeWithTag("phototools_video_mode_timelapse").performClick()
+        composeRule.waitForIdle()
+        assertEquals(VideoCaptureMode.TIMELAPSE, videoCaptureMode)
+
+        // Instant Replay chip is hidden in Time-lapse mode
+        composeRule.onNodeWithTag("phototools_video_replay_toggle").assertDoesNotExist()
+
+        // Select 5s interval, 24 fps, and toggle dim-screen switch
+        composeRule.onNodeWithTag("phototools_timelapse_interval_5000ms").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(5_000L, intervalMs)
+
+        composeRule.onNodeWithTag("phototools_timelapse_fps_24").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(24, outputFps)
+
+        composeRule.onNodeWithTag("phototools_timelapse_dim_screen_switch").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertTrue(dimScreen)
+
+        // Switch to Sky Hyperlapse mode -> duration and start/end sky preset chips appear
+        composeRule.onNodeWithTag("phototools_video_mode_sky_hyperlapse").performClick()
+        composeRule.waitForIdle()
+        assertEquals(VideoCaptureMode.SKY_HYPERLAPSE, videoCaptureMode)
+
+        composeRule.onNodeWithTag("phototools_hyperlapse_duration_15s").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(15, durationSeconds)
+
+        composeRule.onNodeWithTag("phototools_hyperlapse_start_dawn").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(SkyHyperlapsePreset.DAWN, startPreset)
+
+        composeRule.onNodeWithTag("phototools_hyperlapse_end_golden_hour").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(SkyHyperlapsePreset.GOLDEN_HOUR, endPreset)
+    }
+
+    @Test
+    fun rlvaEnvironmentLockDisablesSkyHyperlapseWhileKeepingTimelapseAvailable() {
+        var mode by mutableStateOf(VideoCaptureMode.SKY_HYPERLAPSE)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                androidx.compose.foundation.layout.Column {
+                    PhototoolsVideoCaptureBarRow(
+                        videoRecordingSupported = true,
+                        videoRecordingState = VideoRecordingSnapshot(),
+                        videoRecordingStateFlow = null,
+                        onStartVideoRecording = {},
+                        onStopVideoRecording = {},
+                        onArmReplayBuffer = {},
+                        onDisarmReplayBuffer = {},
+                        onSaveReplayClip = {},
+                        onHideHud = {},
+                        videoCaptureMode = mode,
+                        onSelectVideoCaptureMode = { mode = it },
+                        envLockedByRlva = true,
+                    )
+                    PhototoolsVideoSettingsSection(
+                        videoRecordingSupported = true,
+                        videoRecordingState = VideoRecordingSnapshot(),
+                        videoRecordingStateFlow = null,
+                        allowedVideoResolutions = listOf(VideoResolution.HD_720P),
+                        effectiveVideoResolution = VideoResolution.HD_720P,
+                        onSelectVideoResolution = {},
+                        selectedVideoAudioMode = VideoAudioMode.MUTE,
+                        onSelectVideoAudioMode = {},
+                        selectedReplayWindowSeconds = 15,
+                        onSelectReplayWindowSeconds = {},
+                        onShareVideoClip = {},
+                        videoCaptureMode = mode,
+                        envLockedByRlva = true,
+                    )
+                }
+            }
+        }
+
+        // Sky Hyperlapse chip and record button are disabled under RLVa @setenv=n, with clear notice
+        composeRule.onNodeWithTag("phototools_video_mode_sky_hyperlapse").assertIsNotEnabled()
+        composeRule.onNodeWithTag("phototools_video_record_toggle").assertIsNotEnabled()
+        composeRule.onNodeWithTag("phototools_sky_hyperlapse_rlva_locked").assertIsDisplayed()
+        composeRule.onNodeWithTag("phototools_hyperlapse_start_dawn").assertIsNotEnabled()
+
+        // Plain Time-lapse remains enabled and selectable
+        composeRule.onNodeWithTag("phototools_video_mode_timelapse").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals(VideoCaptureMode.TIMELAPSE, mode)
+        composeRule.onNodeWithTag("phototools_video_record_toggle").assertIsEnabled()
+        composeRule.onNodeWithTag("phototools_timelapse_interval_2000ms").assertIsEnabled()
+    }
+
+    @Test
+    fun timelapseDimScreenOverlayDisplaysStatsAndHandlesWakeAndStop() {
+        var wakeClicks = 0
+        var stopClicks = 0
+        val recordingSnapshot = VideoRecordingSnapshot(
+            state = VideoRecordingState.RECORDING,
+            elapsedMs = 65_000L,
+            encodedFrames = 30,
+            captureMode = VideoCaptureMode.SKY_HYPERLAPSE,
+            timelapseIntervalMs = 2_000L,
+            timelapseOutputFps = 30,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                TimelapseDimScreenOverlay(
+                    videoRecordingState = recordingSnapshot,
+                    onWakeScreen = { wakeClicks++ },
+                    onStopCapture = { stopClicks++ },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("timelapse_dim_screen_overlay").assertIsDisplayed()
+        composeRule.onNodeWithTag("timelapse_dim_overlay_elapsed").assertTextEquals("Elapsed: 01:05")
+        composeRule.onNodeWithTag("timelapse_dim_overlay_frames").assertTextEquals("Frames: 30")
+        composeRule.onNodeWithTag("timelapse_dim_overlay_output_duration").assertTextEquals("Est. output: 00:01")
+
+        composeRule.onNodeWithTag("timelapse_dim_overlay_wake").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, wakeClicks)
+
+        composeRule.onNodeWithTag("timelapse_dim_overlay_stop").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, stopClicks)
     }
 }
