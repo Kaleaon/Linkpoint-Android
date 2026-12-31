@@ -36,8 +36,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -828,6 +830,12 @@ fun NavigationLayoutDestinationRow(
         }
     }
 
+    val rowTitle = stringResource(
+        FeatureSettingsR.string.settings_nav_layout_row_title,
+        index + 1,
+        destinationLabel,
+    )
+
     val density = LocalLinkpointDensity.current
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
@@ -835,7 +843,11 @@ fun NavigationLayoutDestinationRow(
             .fillMaxWidth()
             .focusRequester(rowFocusRequester)
             .linkpointFocusable(enabled = !canMoveUp && !canMoveDown)
-            .semantics { customActions = rowActions }
+            .semantics {
+                contentDescription = rowTitle
+                stateDescription = statusText
+                customActions = rowActions
+            }
             .testTag("settings_nav_layout_row_$key"),
     ) {
         Column(
@@ -863,11 +875,7 @@ fun NavigationLayoutDestinationRow(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = stringResource(
-                            FeatureSettingsR.string.settings_nav_layout_row_title,
-                            index + 1,
-                            destinationLabel,
-                        ),
+                        text = rowTitle,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 2,
