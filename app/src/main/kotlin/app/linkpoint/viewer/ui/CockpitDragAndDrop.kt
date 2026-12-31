@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,6 +40,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSurfaceTint
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.themedBorder
@@ -509,35 +511,51 @@ internal fun CockpitDropZoneOverlay(
             .testTag(testTag),
         contentAlignment = Alignment.TopCenter,
     ) {
-        ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
-            shape = look.chipShape,
-            containerColor = chipColors.container,
-            contentColor = chipColors.content,
-            border = LocalLinkpointLook.current.borderStroke(color = MaterialTheme.colorScheme.themedBorderTint(accentColor, alpha = 0.7f)),
-            modifier = Modifier
-                .padding(top = LocalLinkpointDensity.current.sectionSpacing, start = LocalLinkpointDensity.current.sectionSpacing, end = LocalLinkpointDensity.current.sectionSpacing)
-                .testTag("${testTag}_chip"),
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        HingeSafeOverlayFrame(
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+            horizontalAnchor = HingeSafeOverlayHorizontalAnchor.LEADING,
+            paneContentAlignment = Alignment.TopCenter,
+            paneTestTag = "${testTag}_hinge_pane",
+            modifier = Modifier.fillMaxSize(),
+        ) { overlayMetrics ->
+            val sectionSpacing = LocalLinkpointDensity.current.sectionSpacing
+            val constrainedWidthModifier = if (overlayMetrics.isConstrained) {
+                Modifier.widthIn(max = (overlayMetrics.paneWidthDp - sectionSpacing * 2).coerceAtLeast(0.dp))
+            } else {
+                Modifier
+            }
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                shape = look.chipShape,
+                containerColor = chipColors.container,
+                contentColor = chipColors.content,
+                border = LocalLinkpointLook.current.borderStroke(color = MaterialTheme.colorScheme.themedBorderTint(accentColor, alpha = 0.7f)),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = sectionSpacing, start = sectionSpacing, end = sectionSpacing)
+                    .then(constrainedWidthModifier)
+                    .testTag("${testTag}_chip"),
             ) {
-                Icon(
-                    imageVector = if (accepted) icon else LinkpointIcons.Action.BlockBan,
-                    contentDescription = null,
-                    tint = chipColors.content,
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = chipColors.content,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    Icon(
+                        imageVector = if (accepted) icon else LinkpointIcons.Action.BlockBan,
+                        contentDescription = null,
+                        tint = chipColors.content,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = chipColors.content,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

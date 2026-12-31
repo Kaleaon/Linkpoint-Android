@@ -12,6 +12,7 @@ import app.linkpoint.core.mcp.DefaultAutomationRules
 import app.linkpoint.core.mcp.McpAccessScope
 import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpExecutionResult
+import app.linkpoint.core.mcp.McpKillSwitchSource
 import app.linkpoint.core.mcp.McpPolicyController
 import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mcp.QuickRoutine
@@ -33,7 +34,6 @@ import app.linkpoint.core.tools.LovenseApiResult
 import app.linkpoint.core.tools.LovenseConfig
 import app.linkpoint.core.tools.LovenseStatusSnapshot
 import app.linkpoint.core.tools.PairingPayload
-import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.viewer.appfunctions.AppFunctionsSyncController
 import app.linkpoint.viewer.appfunctions.AppFunctionsSyncSnapshot
 import app.linkpoint.viewer.appfunctions.PlatformAppFunctionStateBackend
@@ -59,11 +59,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
-import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import java.util.UUID
@@ -248,7 +246,7 @@ interface ViewerHostSettingsDiagnosticsDomain {
     fun setMcpToolPermission(toolName: String, perm: McpToolPermission)
     fun resolveMcpApproval(requestId: String, choice: McpApprovalChoice)
     fun extendMcpApproval(requestId: String)
-    fun triggerMcpKillSwitch(source: String = "HUD")
+    fun triggerMcpKillSwitch(source: McpKillSwitchSource = McpKillSwitchSource.WORLD_HUD)
     suspend fun executeLocalMcpTool(
         toolName: String,
         arguments: JsonObject = buildJsonObject {},
@@ -631,6 +629,7 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
     override val softKeyHost = SoftKeyHost(
         isInterceptBlocked = { with(host) { worldInput.captureListener != null } },
         isExternalTextInputFocused = { with(host) { worldInput.textInputFocused } },
+        externalTextInputFocusedFlowProvider = { with(host) { worldInput.textInputFocusedState } },
     )
 
     /** Performance Monitor overlay toggle on WorldScreen. */
@@ -1190,7 +1189,7 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
         mcpController.extendMcpApproval(requestId)
     }
 
-    override fun triggerMcpKillSwitch(source: String) = with(host) {
+    override fun triggerMcpKillSwitch(source: McpKillSwitchSource) = with(host) {
         mcpController.triggerMcpKillSwitch(source)
     }
 

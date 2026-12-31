@@ -59,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isFinite
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -404,9 +405,11 @@ internal fun ShellBodyWithOverlayInsets(
                         applySafeAreaPadding = true,
                         startEdgeCovered = worldOverlayStart > 0.dp || useStartRail,
                         endEdgeCovered = worldOverlayEnd > 0.dp,
-                        onSizeChanged = { parcelAudioOverlayBottomPx = it.height },
+                        onSizeChanged = {
+                            parcelAudioOverlayBottomPx = it.height
+                            parcelAudioOverlayWidthPx = it.width
+                        },
                     )
-                        .onSizeChanged { parcelAudioOverlayWidthPx = it.width }
                         .padding(
                             top = parcelAudioTopOffset,
                             end = if (leadingPaneWidthDp != null) 0.dp else worldOverlayEnd,
@@ -739,12 +742,36 @@ internal fun TopOverlayStack(
         }
     }
 
+    val windowWidthDp = rememberWindowWidthDp()
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val safeAreaInsets = safeAreaChromeInsets()
+    val safeStartDp = with(density) {
+        (
+            if (layoutDirection == LayoutDirection.Rtl) {
+                safeAreaInsets.getRight(this, layoutDirection)
+            } else {
+                safeAreaInsets.getLeft(this, layoutDirection)
+            }
+            ).toDp()
+    }
+    val safeEndDp = with(density) {
+        (
+            if (layoutDirection == LayoutDirection.Rtl) {
+                safeAreaInsets.getLeft(this, layoutDirection)
+            } else {
+                safeAreaInsets.getRight(this, layoutDirection)
+            }
+            ).toDp()
+    }
     val topOverlayMaxWidth = 460.dp
     val intersectsLeadingClearance = topLeadingClearance.isActive &&
         doesCenteredOverlayIntersectLeadingClearance(
-            containerWidthDp = rememberWindowWidthDp(),
+            containerWidthDp = windowWidthDp,
             centeredWidthDp = topOverlayMaxWidth,
             occupiedLeadingWidthDp = topLeadingClearance.occupiedWidthDp,
+            startPaddingDp = safeStartDp,
+            endPaddingDp = safeEndDp,
         )
     val effectiveTopChromeInsetDp = if (intersectsLeadingClearance) {
         maxOf(topChromeInsetDp, topLeadingClearance.heightDp)
