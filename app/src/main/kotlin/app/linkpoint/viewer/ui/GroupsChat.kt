@@ -928,6 +928,7 @@ internal fun GroupsChat(
                                 chatFontSize = groupChatDisplay.chatFontSize,
                                 showChatTimestamps = groupChatDisplay.showChatTimestamps,
                                 showChatTimestampSeconds = groupChatDisplay.showChatTimestampSeconds,
+                                clockDisplayMode = groupChatDisplay.clockDisplayMode,
                                 chatTextColors = groupChatDisplay.chatTextColors,
                                 friendIds = groupFriendIds,
                                 conversationKey = gid,

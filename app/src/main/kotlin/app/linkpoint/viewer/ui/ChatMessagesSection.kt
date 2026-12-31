@@ -885,6 +885,7 @@ internal fun Messages(
                     chatFontSize = imChatDisplay.chatFontSize,
                     showChatTimestamps = imChatDisplay.showChatTimestamps,
                     showChatTimestampSeconds = imChatDisplay.showChatTimestampSeconds,
+                    clockDisplayMode = imChatDisplay.clockDisplayMode,
                     chatTextColors = imChatDisplay.chatTextColors,
                     friendIds = imFriendIds,
                     conversationKey = id,

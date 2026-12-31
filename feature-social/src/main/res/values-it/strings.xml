@@ -234,6 +234,7 @@
     <string name="group_notice_schedule_action">Pianifica avviso</string>
     <string name="group_notice_schedule_must_be_future">Scegli una data e un\'ora future.</string>
     <string name="group_notice_schedule_offline_hint">Invia automaticamente se connesso; mostra un promemoria locale offline.</string>
+    <string name="group_notice_schedule_zone_local">Locale</string>
     <string name="group_notice_template_delete">Elimina modello</string>
     <string name="group_notice_template_saved">Modello salvato per questo gruppo.</string>
     <string name="group_notice_templates_empty">Nessun modello salvato.</string>
@@ -356,6 +357,9 @@
     <string name="group_sort_alphabetical">Alfabetico</string>
     <string name="group_sort_recent_activity">Attività recente</string>
     <string name="group_sort_unread_first">Non letti prima</string>
+    <string name="inline_slt_time_chip_cd">%1$s nel tuo orario locale: %2$s. Tocca per esportare nel calendario.</string>
+    <string name="inline_slt_time_tomorrow">domani</string>
+    <string name="inline_slt_time_yesterday">ieri</string>
     <string name="pocket_mode_hold_to_talk">Tieni premuto per parlare</string>
     <string name="pocket_mode_mic_muted">Microfono disattivato</string>
     <string name="pocket_mode_mute_mic">Disattiva microfono</string>

@@ -226,6 +226,8 @@
     <string name="group_notice_schedule_action">Schedule notice</string>
     <string name="group_notice_schedule_must_be_future">Choose a future date and time.</string>
     <string name="group_notice_schedule_offline_hint">Sends automatically if connected; posts a local reminder when offline.</string>
+    <string name="group_notice_schedule_zone_local">Local</string>
+    <string name="group_notice_schedule_zone_slt" translatable="false">SLT</string>
     <string name="group_notice_template_delete">Delete template</string>
     <string name="group_notice_template_saved">Template saved for this group.</string>
     <string name="group_notice_templates_empty">No saved templates yet.</string>
@@ -344,6 +346,9 @@
     <string name="group_sort_alphabetical">Alphabetical</string>
     <string name="group_sort_recent_activity">Recent Activity</string>
     <string name="group_sort_unread_first">Unread First</string>
+    <string name="inline_slt_time_chip_cd">%1$s in your local time: %2$s. Tap to export to calendar.</string>
+    <string name="inline_slt_time_tomorrow">tomorrow</string>
+    <string name="inline_slt_time_yesterday">yesterday</string>
     <string name="pocket_mode_hold_to_talk">Hold to Talk</string>
     <string name="pocket_mode_mic_muted">Mic Muted</string>
     <string name="pocket_mode_mute_mic">Mute Mic</string>

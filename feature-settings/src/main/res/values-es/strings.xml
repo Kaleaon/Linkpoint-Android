@@ -582,6 +582,9 @@
     <string name="settings_clear_history_summary">Borra de forma selectiva teletransportes, índice de búsqueda, registros de chat, cookies o contraseñas guardadas sin limpiar cachés 3D.</string>
     <string name="settings_clear_history_summary_done">Borrado: %1$s (%2$s).</string>
     <string name="settings_clear_history_title">Borrar historial</string>
+    <string name="settings_clock_display_mode_both">Ambos</string>
+    <string name="settings_clock_display_mode_label">Zona horaria de reloj y marcas de tiempo</string>
+    <string name="settings_clock_display_mode_local">Local</string>
     <string name="settings_color_vision_mode_off">Desactivado</string>
     <string name="settings_color_vision_mode_protanopia">Protanopía</string>
     <string name="settings_color_vision_mode_tritanopia">Tritanopía</string>

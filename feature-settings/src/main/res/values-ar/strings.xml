@@ -582,6 +582,9 @@
     <string name="settings_clear_history_summary">امسح سجل الانتقالات أو فهرس البحث أو سجلات الدردشة أو ملفات تعريف الارتباط أو كلمات المرور المحفوظة دون حذف الذاكرة ثلاثية الأبعاد.</string>
     <string name="settings_clear_history_summary_done">تم مسح %1$s (%2$s).</string>
     <string name="settings_clear_history_title">مسح السجل</string>
+    <string name="settings_clock_display_mode_both">كلاهما</string>
+    <string name="settings_clock_display_mode_label">المنطقة الزمنية للساعة والطوابع الزمنية</string>
+    <string name="settings_clock_display_mode_local">محلي</string>
     <string name="settings_color_vision_mode_off">إيقاف</string>
     <string name="settings_color_vision_mode_protanopia">عمى الأحمر</string>
     <string name="settings_color_vision_mode_tritanopia">عمى الأزرق</string>

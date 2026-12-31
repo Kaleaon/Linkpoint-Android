@@ -1998,6 +1998,7 @@
     <string name="world_hud_rlva_hidden_notice">تقييد RLVa نشط: شاشات HUD المرتداة مخفية (@showhud=n).</string>
     <string name="world_hud_rlva_touch_locked_notice">تقييد RLVa نشط: التفاعل مع شاشات HUD مقفل (@touchhud=n).</string>
     <string name="world_hud_show_all">اظهروا</string>
+    <string name="world_hud_slt_clock_cd">توقيت سيكند لايف %1$s، التوقيت المحلي %2$s. انقر لتبديل وضع عرض الساعة.</string>
     <plurals name="world_hud_stats_particles">
         <item quantity="zero">%1$d جسيمات</item>
         <item quantity="one">جسيم واحد (%1$d)</item>

@@ -242,6 +242,7 @@
     <string name="group_notice_schedule_action">Запланировать уведомление</string>
     <string name="group_notice_schedule_must_be_future">Выберите дату и время в будущем.</string>
     <string name="group_notice_schedule_offline_hint">Отправляется автоматически при подключении; при отсутствии сети показывает локальное напоминание.</string>
+    <string name="group_notice_schedule_zone_local">Местное</string>
     <string name="group_notice_template_delete">Удалить шаблон</string>
     <string name="group_notice_template_saved">Шаблон сохранён для этой группы.</string>
     <string name="group_notice_templates_empty">Сохранённых шаблонов пока нет.</string>
@@ -369,6 +370,9 @@
     <string name="group_sort_alphabetical">По алфавиту</string>
     <string name="group_sort_recent_activity">Недавняя активность</string>
     <string name="group_sort_unread_first">Сначала непрочитанные</string>
+    <string name="inline_slt_time_chip_cd">%1$s по вашему местному времени: %2$s. Нажмите для экспорта в календарь.</string>
+    <string name="inline_slt_time_tomorrow">завтра</string>
+    <string name="inline_slt_time_yesterday">вчера</string>
     <string name="pocket_mode_hold_to_talk">Удерживайте для речи</string>
     <string name="pocket_mode_mic_muted">Микрофон выкл.</string>
     <string name="pocket_mode_mute_mic">Выкл. микрофон</string>

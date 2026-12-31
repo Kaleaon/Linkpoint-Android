@@ -582,6 +582,9 @@
     <string name="settings_clear_history_summary">Cancella selettivamente teletrasporti, indice di ricerca, registri chat, cookie o password salvate senza svuotare le cache 3D.</string>
     <string name="settings_clear_history_summary_done">Cancellato: %1$s (%2$s).</string>
     <string name="settings_clear_history_title">Cancella cronologia</string>
+    <string name="settings_clock_display_mode_both">Entrambi</string>
+    <string name="settings_clock_display_mode_label">Fuso orario di orologio e marcature temporali</string>
+    <string name="settings_clock_display_mode_local">Locale</string>
     <string name="settings_color_vision_mode_off">Disattiva</string>
     <string name="settings_color_vision_mode_protanopia">Protanopia (rosso)</string>
     <string name="settings_color_vision_mode_tritanopia">Tritanopia (blu)</string>

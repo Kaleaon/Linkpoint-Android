@@ -1466,6 +1466,7 @@
     <string name="world_hud_rlva_hidden_notice">RLVa-Einschränkung aktiv: Getragene HUDs sind ausgeblendet (@showhud=n).</string>
     <string name="world_hud_rlva_touch_locked_notice">RLVa-Einschränkung aktiv: HUD-Interaktion ist gesperrt (@touchhud=n).</string>
     <string name="world_hud_show_all">Alle anzeigen</string>
+    <string name="world_hud_slt_clock_cd">Second-Life-Zeit %1$s, Ortszeit %2$s. Tippen zum Wechseln der Uhrzeitanzeige.</string>
     <plurals name="world_hud_stats_particles">
         <item quantity="one">%1$d Partikel</item>
         <item quantity="other">%1$d Partikel</item>

@@ -90,7 +90,8 @@
       "AUDIO_MUTE",
       "VOICE",
       "QUICK_PREFS",
-      "TOOLS_MENU"
+      "TOOLS_MENU",
+      "SLT_CLOCK"
     ],
     "defaultTransientOverlaysCollapsed": true,
     "transientOverlayDefaults": {

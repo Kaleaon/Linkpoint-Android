@@ -49,6 +49,7 @@ import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonBorder
 import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonColors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -69,6 +70,7 @@ fun GroupNoticeCard(
     exportScope: CoroutineScope,
     showGroupName: Boolean = true,
     digestScoped: Boolean = false,
+    clock: Clock = Clock.systemDefaultZone(),
 ) {
     val ctx = LocalContext.current
     val hostSnack = LocalSnackbarHostState.current
@@ -86,6 +88,13 @@ fun GroupNoticeCard(
     }
     val isEventLike = remember(notice.subject, notice.body) {
         Ics.looksLikeEventNotice(notice.subject, notice.body)
+    }
+    val sltConversions = remember(notice.subject, notice.body, clock) {
+        extractSltTimeConversions(
+            text = "${notice.subject}\n${notice.body}",
+            clock = clock,
+            localZone = clock.zone,
+        )
     }
     val readerState by host.documentAudioReader.state.collectAsStateWithLifecycle()
     val noticeDocId = "group_notice:${notice.id}"
@@ -171,6 +180,16 @@ fun GroupNoticeCard(
                     resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
                     avatarNames = if (hideNames) emptyMap() else null,
                     onRequestAgentNames = if (hideNames) ({}) else null,
+                )
+            }
+
+            if (sltConversions.isNotEmpty()) {
+                InlineSltTimeConversionChips(
+                    conversions = sltConversions,
+                    eventSummary = notice.subject.ifBlank { fallbackNoticeTitle },
+                    eventDescription = notice.body.ifBlank { null },
+                    testTagPrefix = "notice_${notice.id}",
+                    exportScope = exportScope,
                 )
             }
 

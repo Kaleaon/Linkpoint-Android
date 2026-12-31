@@ -178,7 +178,11 @@ internal fun ChatImInboxSection(
             val confLines = conferenceChat[conf.sessionId].orEmpty()
             val lastLine = confLines.lastOrNull()
             val unreadCount = unreadConferences[conf.sessionId] ?: 0
-            val timestampText = formatInboxRowTimestamp(lastLine?.timestampMs, chatDisplayPrefs.showChatTimestamps)
+            val timestampText = formatInboxRowTimestamp(
+                timestampMs = lastLine?.timestampMs,
+                showTimestamps = chatDisplayPrefs.showChatTimestamps,
+                clockDisplayMode = chatDisplayPrefs.clockDisplayMode,
+            )
             val participantLabel = pluralStringResource(
                 R.plurals.chat_conference_participant_count,
                 conf.participantIds.size,
@@ -261,7 +265,11 @@ internal fun ChatImInboxSection(
             val unreadCount = unreadIms[sessionKey] ?: 0
             val blocked = thread.peerId in mutedIds
             val friend = friendsById[thread.peerId]
-            val timestampText = formatInboxRowTimestamp(thread.lastTimestampMs, chatDisplayPrefs.showChatTimestamps)
+            val timestampText = formatInboxRowTimestamp(
+                timestampMs = thread.lastTimestampMs,
+                showTimestamps = chatDisplayPrefs.showChatTimestamps,
+                clockDisplayMode = chatDisplayPrefs.clockDisplayMode,
+            )
             val lp = LocalLinkpoint.current
             ThemedCard(
                 modifier = Modifier

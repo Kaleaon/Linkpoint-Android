@@ -457,12 +457,14 @@ internal fun ConferenceConversationView(
                             line.timestampMs,
                             chatDisplayPrefs.showChatTimestamps,
                             chatDisplayPrefs.showChatTimestampSeconds,
+                            chatDisplayPrefs.clockDisplayMode,
                             locale,
                         ) {
                             formatChatTimestamp(
                                 timestampMs = line.timestampMs,
                                 showTimestamps = chatDisplayPrefs.showChatTimestamps,
                                 showSeconds = chatDisplayPrefs.showChatTimestampSeconds,
+                                clockDisplayMode = chatDisplayPrefs.clockDisplayMode,
                                 locale = locale,
                             )
                         }

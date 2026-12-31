@@ -582,6 +582,9 @@
     <string name="settings_clear_history_summary">Effacez sélectivement les téléportations, l\'index de recherche, les journaux de chat, les cookies ou les mots de passe enregistrés sans vider les caches 3D.</string>
     <string name="settings_clear_history_summary_done">Effacé : %1$s (%2$s).</string>
     <string name="settings_clear_history_title">Effacer l\'historique</string>
+    <string name="settings_clock_display_mode_both">Les deux</string>
+    <string name="settings_clock_display_mode_label">Fuseau horaire de l’horloge et des horodatages</string>
+    <string name="settings_clock_display_mode_local">Local</string>
     <string name="settings_color_vision_mode_off">Désactivé</string>
     <string name="settings_color_vision_mode_protanopia">Protanopie</string>
     <string name="settings_color_vision_mode_tritanopia">Tritanopie</string>
