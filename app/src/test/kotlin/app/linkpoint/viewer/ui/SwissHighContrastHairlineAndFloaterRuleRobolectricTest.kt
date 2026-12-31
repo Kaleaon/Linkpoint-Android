@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -100,6 +101,7 @@ class SwissHighContrastHairlineAndFloaterRuleRobolectricTest {
                     ThemedChip(
                         label = "Nearby",
                         selected = true,
+                        role = Role.Tab,
                         onClick = {},
                         modifier = Modifier.testTag("swiss_hairline_chip"),
                     )

@@ -303,6 +303,34 @@ class CheckAndroidStringEscapingTest(unittest.TestCase):
             self.assertEqual(rc, 0, msg=stderr_buf.getvalue())
             self.assertIn("[check_android_string_escaping] OK: 2 Android resource XML", stdout_buf.getvalue())
 
+    def test_rejects_backslash_escaped_curly_apostrophes(self) -> None:
+        xml_text = (
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            "<resources>\n"
+            '    <string name="fr_bad">Connectez-vous d\\\u2019abord.</string>\n'
+            '    <string name="it_bad">Alla connessione dell\\\u2019audio</string>\n'
+            '    <string name="quoted_bad">"Lorsque l\\\u2019audio se connecte"</string>\n'
+            '    <string name="triple_bs_bad">d\\\\\\\u2019abord</string>\n'
+            '    <string name="ok_unescaped">Connectez-vous d\u2019abord.</string>\n'
+            '    <string name="ok_literal_bs">Path \\\\\u2019ok</string>\n'
+            '    <plurals name="plural_curly">\n'
+            '        <item quantity="one">l\\\u2019objet</item>\n'
+            '        <item quantity="other">les objets d\u2019art</item>\n'
+            "    </plurals>\n"
+            '    <string-array name="array_curly">\n'
+            "        <item>d\\\u2019abord</item>\n"
+            "    </string-array>\n"
+            "</resources>\n"
+        )
+        violations = guard.check_string_xml_content(xml_text, Path("strings.xml"))
+        self.assertEqual(
+            [v.resource_key for v in violations],
+            ["fr_bad", "it_bad", "quoted_bad", "triple_bs_bad", "plural_curly[quantity=one]", "array_curly"],
+        )
+        self.assertTrue(all(v.rule == "escaped_curly_apostrophe" for v in violations))
+        self.assertEqual(violations[0].pattern, "\\\u2019")
+        self.assertEqual(violations[3].pattern, "\\\\\\\u2019")
+
 
 if __name__ == "__main__":
     unittest.main()
