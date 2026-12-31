@@ -7,17 +7,23 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
- * Resolves the effective [MoreSection] for [screen] given the active [visibleNavDestinations].
+ * Resolves the effective [MoreSection] for [screen] given the active [visibleNavDestinations]
+ * and [developerModeEnabled] state.
  *
- * [MoreScreen.INVENTORY] is deduplicated (`null`) while [NavDestination.INVENTORY] is visible
- * in the active primary bar or rail, and dynamically surfaces under [MoreSection.WORLD_AND_ASSETS]
- * whenever [NavDestination.INVENTORY] is hidden.
+ * - Developer-only screens (`screen.requiresDeveloperMode == true`) resolve to `null` while
+ *   [developerModeEnabled] is `false`.
+ * - [MoreScreen.INVENTORY] is deduplicated (`null`) while [NavDestination.INVENTORY] is visible
+ *   in the active primary bar or rail, and dynamically surfaces under [MoreSection.WORLD_AND_ASSETS]
+ *   whenever [NavDestination.INVENTORY] is hidden.
  */
 internal fun resolveMoreScreenSection(
     screen: MoreScreen,
     visibleNavDestinations: Collection<NavDestination> = NavDestination.COMPACT_ITEMS,
-): MoreSection? = when (screen) {
-    MoreScreen.INVENTORY ->
+    developerModeEnabled: Boolean = false,
+): MoreSection? = when {
+    screen.requiresDeveloperMode && !developerModeEnabled -> null
+
+    screen == MoreScreen.INVENTORY ->
         if (NavDestination.INVENTORY !in visibleNavDestinations) {
             MoreSection.WORLD_AND_ASSETS
         } else {
@@ -28,13 +34,19 @@ internal fun resolveMoreScreenSection(
 }
 
 /**
- * Returns all [MoreScreen] entries rendered under [section] for the given [visibleNavDestinations].
+ * Returns all [MoreScreen] entries rendered under [section] for the given [visibleNavDestinations]
+ * and [developerModeEnabled] state.
  */
 internal fun resolveMoreSectionScreens(
     section: MoreSection,
     visibleNavDestinations: Collection<NavDestination> = NavDestination.COMPACT_ITEMS,
+    developerModeEnabled: Boolean = false,
 ): List<MoreScreen> = MoreScreen.entries.filter { screen ->
-    resolveMoreScreenSection(screen, visibleNavDestinations) == section
+    resolveMoreScreenSection(
+        screen = screen,
+        visibleNavDestinations = visibleNavDestinations,
+        developerModeEnabled = developerModeEnabled,
+    ) == section
 }
 
 /**

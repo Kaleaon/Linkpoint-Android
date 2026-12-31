@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
@@ -33,7 +34,9 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
+import app.linkpoint.viewer.world.HudLayoutTransform
 import app.linkpoint.viewer.world.HudOption
+import app.linkpoint.viewer.world.MultiHudState
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
@@ -800,7 +803,7 @@ class HudProgressiveDisclosureRobolectricTest {
                     wornHuds = listOf(wornHud),
                     visibleHudIds = listOf(hudLocalId),
                     detachedSessionHuds = emptyList(),
-                    hudGlobalScale = 1f,
+                    hudScalePercent = 100,
                     performHaptic = { haptics += it },
                     onDetachedSessionHudsChanged = { detachedUpdates += it },
                     onSyncHudState = { syncHudStateCalls++ },
@@ -977,7 +980,7 @@ class HudProgressiveDisclosureRobolectricTest {
                         wornHuds = listOf(lockedNullOption, lockedTempOption, unlockedOption),
                         visibleHudIds = listOf(701L, 702L, 703L),
                         detachedSessionHuds = detachedState,
-                        hudGlobalScale = 1f,
+                        hudScalePercent = 100,
                         performHaptic = {},
                         onDetachedSessionHudsChanged = {
                             detachedUpdates += it
@@ -1072,7 +1075,7 @@ class HudProgressiveDisclosureRobolectricTest {
                         wornHuds = listOf(lockedNullOption),
                         visibleHudIds = listOf(801L),
                         detachedSessionHuds = emptyList(),
-                        hudGlobalScale = 1f,
+                        hudScalePercent = 100,
                         performHaptic = {},
                         onDetachedSessionHudsChanged = { detachedUpdates += it },
                         onSyncHudState = {},
@@ -1096,5 +1099,160 @@ class HudProgressiveDisclosureRobolectricTest {
             app.host.session.rlva.releaseObject(lockedNullFullId)
             app.host.session.setRlvaEnabled(false)
         }
+    }
+
+    @Test
+    fun wornHudPanelRendersDistinctPerHudPixelAndViewportPercentSizesWithFallback() {
+        val compactHud = HudOption(
+            localId = 901L,
+            pointId = 31,
+            pointName = "HUD Center",
+            label = "Compact HUD",
+            widthMeters = 0.2f,
+            heightMeters = 0.1f,
+        )
+        val expandedHud = HudOption(
+            localId = 902L,
+            pointId = 32,
+            pointName = "HUD Top",
+            label = "Expanded HUD",
+            widthMeters = 0.2f,
+            heightMeters = 0.1f,
+        )
+        val invalidScaleHud = HudOption(
+            localId = 903L,
+            pointId = 33,
+            pointName = "HUD Bottom",
+            label = "Fallback HUD",
+            widthMeters = 0.2f,
+            heightMeters = 0.1f,
+        )
+        val scalesById = mapOf(
+            901L to 0.5f,
+            902L to 2.0f,
+            903L to 0f,
+        )
+        var viewportHeightPx by mutableIntStateOf(1000)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WornHudPanel(
+                    wornHuds = listOf(compactHud, expandedHud, invalidScaleHud),
+                    visibleHudIds = listOf(901L, 902L, 903L),
+                    detachedHuds = emptyList(),
+                    viewportHeightPx = viewportHeightPx,
+                    hudScaleFor = { localId -> scalesById[localId] ?: 1f },
+                    canReattach = { false },
+                    hasSharedMedia = { false },
+                    statusMessage = null,
+                    statusIsError = false,
+                    onShowAll = {},
+                    onHideAll = {},
+                    onOpenScaleAndPadding = {},
+                    onToggleHudVisibility = {},
+                    onBringHudToFront = {},
+                    onOpenHudMedia = {},
+                    onAdjustHud = {},
+                    onDetachHud = {},
+                    onDetachAllHuds = {},
+                    onReattachHud = {},
+                    onClose = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_hud_meta_901").assertTextContains("100×50 px", substring = true)
+        val _ = composeRule.onNodeWithTag("world_hud_meta_902").assertTextContains("400×200 px", substring = true)
+        val _ = composeRule.onNodeWithTag("world_hud_meta_903").assertTextContains("200×100 px", substring = true)
+
+        composeRule.runOnIdle {
+            viewportHeightPx = 0
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_hud_meta_901").assertTextContains("10% × 5%", substring = true)
+        val _ = composeRule.onNodeWithTag("world_hud_meta_902").assertTextContains("40% × 20%", substring = true)
+        val _ = composeRule.onNodeWithTag("world_hud_meta_903").assertTextContains("20% × 10%", substring = true)
+    }
+
+    @Test
+    fun worldWornHudSheetQueriesPerHudEffectiveScaleAndRefreshesOnScalePercentUpdate() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val hudSmall = HudOption(
+            localId = 911L,
+            pointId = 31,
+            pointName = "HUD Center",
+            label = "Small HUD",
+            widthMeters = 0.2f,
+            heightMeters = 0.1f,
+        )
+        val hudLarge = HudOption(
+            localId = 912L,
+            pointId = 32,
+            pointName = "HUD Top",
+            label = "Large HUD",
+            widthMeters = 0.2f,
+            heightMeters = 0.1f,
+        )
+        val multiHudState = MultiHudState()
+        assertTrue(multiHudState.reconcileWornHuds(listOf(hudSmall.localId, hudLarge.localId)))
+        multiHudState.focusForEdit(hudSmall.localId)
+        assertEquals(0.5f to true, multiHudState.adjustScale(-0.5f))
+        multiHudState.focusForEdit(hudLarge.localId)
+        assertEquals(1.5f to true, multiHudState.adjustScale(0.5f))
+
+        val renderer = object : FakeWorldRenderEngine() {
+            override val hudScaleFactor: Float
+                get() = multiHudState.activeTransform().scaleFactor
+
+            override fun hudTransformFor(id: Long): HudLayoutTransform = multiHudState.transformFor(id)
+        }
+        var hudScalePercent by mutableIntStateOf(150)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldWornHudSheet(
+                    host = app.host,
+                    renderer = renderer,
+                    ctx = app,
+                    connectionState = ConnectionState.CONNECTED,
+                    surfaceViewHeightPx = 1000,
+                    wornHuds = listOf(hudSmall, hudLarge),
+                    visibleHudIds = listOf(hudSmall.localId, hudLarge.localId),
+                    detachedSessionHuds = emptyList(),
+                    hudScalePercent = hudScalePercent,
+                    performHaptic = {},
+                    onDetachedSessionHudsChanged = {},
+                    onSyncHudState = {},
+                    onHideAllHuds = {},
+                    onOpenScaleAndPadding = {},
+                    onOpenHudMediaTarget = {},
+                    onStartEditingHud = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_hud_meta_911").assertTextContains("100×50 px", substring = true)
+        val _ = composeRule.onNodeWithTag("world_hud_meta_912").assertTextContains("300×150 px", substring = true)
+
+        // Updating global scale in MultiHudState and bumping hudScalePercent refreshes effective sizes (including max clamping).
+        composeRule.runOnIdle {
+            assertTrue(
+                multiHudState.setGlobalLayout(
+                    globalScale = 2.0f,
+                    paddingH = 0f,
+                    paddingTop = 0f,
+                    paddingBottom = 0f,
+                ),
+            )
+            hudScalePercent = (renderer.hudScaleFactor * 100f).toInt()
+        }
+        composeRule.waitForIdle()
+
+        // hudSmall: 0.5 * 2.0 = 1.0 -> 200x100 px; hudLarge: (1.5 * 2.0).coerceIn(0.25, 2.5) = 2.5 -> 500x250 px
+        val _ = composeRule.onNodeWithTag("world_hud_meta_911").assertTextContains("200×100 px", substring = true)
+        val _ = composeRule.onNodeWithTag("world_hud_meta_912").assertTextContains("500×250 px", substring = true)
     }
 }

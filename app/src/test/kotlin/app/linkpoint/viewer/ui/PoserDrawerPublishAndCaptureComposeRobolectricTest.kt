@@ -118,6 +118,11 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private fun expandPoserAccordion(tag: String) {
+        val _ = composeRule.onNodeWithTag(tag).performScrollTo().performClick()
+        composeRule.waitForIdle()
+    }
+
     @Test
     fun poserDrawerDisplaysPublishExportCaptureAndGatesOnActiveBones() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -135,21 +140,27 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
             }
         }
 
+        expandPoserAccordion("poser_accordion_publish_capture")
+
         // Capture Pose is always enabled; Publish Animation and Export .anim are disabled with no posed bones
         val _ = composeRule.onNodeWithTag("poser_capture_pose_button")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertIsEnabled()
         val _ = composeRule.onNodeWithTag("poser_publish_anim_button")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("poser_export_anim_button")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertIsNotEnabled()
 
         // Selecting a built-in preset poses bones and enables both Publish Animation and Export .anim
+        val _ = composeRule.onNodeWithTag("poser_enable_switch").performScrollTo()
         val _ = composeRule.onNodeWithTag("poser_preset_relaxed").performScrollTo().performClick()
         composeRule.waitForIdle()
 
@@ -232,6 +243,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         assertTrue(host.avatarPoseState.value.enabled)
 
         // Open Publish Animation dialog and request quote
+        expandPoserAccordion("poser_accordion_publish_capture")
         val _ = composeRule.onNodeWithTag("poser_publish_anim_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("poser_publish_request_quote_button").performClick()
@@ -280,7 +292,8 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
             }
         }
 
-        val _ = composeRule.onNodeWithTag("poser_capture_pose_button").performClick()
+        expandPoserAccordion("poser_accordion_publish_capture")
+        val _ = composeRule.onNodeWithTag("poser_capture_pose_button").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("poser_capture_dialog_body").assertIsDisplayed()
@@ -298,6 +311,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("poser_capture_cancel_button").performClick()
         composeRule.waitForIdle()
 
+        val _ = composeRule.onNodeWithTag("poser_enable_switch").performScrollTo()
         val _ = composeRule.onNodeWithTag("poser_preset_heroic").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("poser_export_anim_button").performScrollTo().assertIsEnabled()
@@ -348,6 +362,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         assertTrue(bodyShoulderBefore != null)
 
         // Open Capture Pose dialog and switch to Face mode
+        expandPoserAccordion("poser_accordion_publish_capture")
         val _ = composeRule.onNodeWithTag("poser_capture_pose_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("poser_capture_mode_face").assertIsDisplayed().performClick()
@@ -455,6 +470,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("poser_preset_relaxed").performScrollTo().performClick()
         composeRule.waitForIdle()
+        expandPoserAccordion("poser_accordion_publish_capture")
         val _ = composeRule.onNodeWithTag("poser_publish_anim_button").performScrollTo().performClick()
         composeRule.waitForIdle()
 
@@ -531,6 +547,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("poser_preset_wave").performScrollTo().performClick()
         composeRule.waitForIdle()
+        expandPoserAccordion("poser_accordion_publish_capture")
         val _ = composeRule.onNodeWithTag("poser_publish_anim_button").performScrollTo().performClick()
         composeRule.waitForIdle()
 
@@ -650,6 +667,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("poser_preset_relaxed").performScrollTo().performClick()
         composeRule.waitForIdle()
+        expandPoserAccordion("poser_accordion_publish_capture")
         val _ = composeRule.onNodeWithTag("poser_publish_anim_button").performScrollTo().performClick()
         composeRule.waitForIdle()
 
@@ -723,6 +741,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         composeRule.waitForIdle()
 
         // Open Capture Pose dialog from PoserDrawer so showCaptureDialog persistence is also exercised
+        expandPoserAccordion("poser_accordion_publish_capture")
         val _ = composeRule.onNodeWithTag("poser_capture_pose_button").performScrollTo().performClick()
         composeRule.waitForIdle()
 
@@ -1425,6 +1444,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         // Apply preset 1 and add keyframe #1
         val _ = composeRule.onNodeWithTag("poser_preset_relaxed").performScrollTo().performClick()
         composeRule.waitForIdle()
+        expandPoserAccordion("poser_accordion_timeline")
         val _ = composeRule.onNodeWithTag("poser_timeline_add_keyframe_button")
             .performScrollTo()
             .assertIsDisplayed()
@@ -1473,6 +1493,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         composeRule.waitForIdle()
 
         // Publish the multi-keyframe timeline through the two-step fee quote dialog
+        expandPoserAccordion("poser_accordion_publish_capture")
         val _ = composeRule.onNodeWithTag("poser_publish_anim_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("poser_publish_request_quote_button").performClick()
@@ -1804,6 +1825,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
             }
         }
 
+        expandPoserAccordion("poser_accordion_timeline")
         val _ = composeRule.onNodeWithTag("poser_timeline_delete_keyframe_button")
             .performScrollTo()
             .assertIsDisplayed()
@@ -1887,6 +1909,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         }
 
         // Tapping Reset Target with no active pose, offset, or keyframes skips undo snackbar.
+        expandPoserAccordion("poser_accordion_spatial_alignment")
         val _ = composeRule.onNodeWithTag("poser_reset_target_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(null, snackbarHostState.currentSnackbarData)
@@ -1968,6 +1991,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         }
 
         // Compile failure must display localized world_poser_invalid_pose, not raw exception text.
+        expandPoserAccordion("poser_accordion_publish_capture")
         val _ = composeRule.onNodeWithTag("poser_export_anim_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         val expectedCompileMsg = app.getString(

@@ -400,6 +400,7 @@ internal fun GlesEnvironmentPasses.updateEnvironmentImpl(
     waterHeight: Float,
     camera: FloatArray,
     lighting: Lighting,
+    timeSeconds: Float = Float.NaN,
 ) {
     val sky = sample.sky
     val st = sample.state
@@ -430,6 +431,20 @@ internal fun GlesEnvironmentPasses.updateEnvironmentImpl(
             cloudCov,
         )
     starIntensity = starAlpha(sky.starBrightness).toFloat().coerceIn(0f, 1f)
+
+    eepSkyState.update(
+        sample = sample,
+        timeSeconds = timeSeconds,
+        fetchTexture = { id, colorSpace ->
+            val tex = textures.get(id, colorSpace = colorSpace, allowCompactRgb565 = false)
+            tex?.takeIf { it.glId != 0 }?.let { GlesResolvedSkyTexture(it.glId, it.isSrgb) }
+        },
+        peekTexture = { id, colorSpace ->
+            val tex = textures.peekResident(id, colorSpace = colorSpace, allowCompactRgb565 = false)
+            tex?.takeIf { it.glId != 0 }?.let { GlesResolvedSkyTexture(it.glId, it.isSrgb) }
+        },
+        onTouchReleasedTexture = { textures.touch(it) },
+    )
 
     val w = sample.water
     waterFresnel[0] = w.fresnelScale.toFloat()
@@ -479,25 +494,78 @@ internal fun GlesEnvironmentPasses.drawSkyImpl(
     directToneMap: Boolean = true,
     allowAurora: Boolean = true,
     counters: GlesFrameCounters? = null,
+    cloudsProgram: GlesProgram? = null,
 ) {
     if (program == null || skyVbo == 0 || skyIbo == 0) return
-    val activeHorizon =
-        GlesSkyColorPolicy.selectHorizonZenith(horizonLinearColor, horizonColor, directToneMap)
-    val activeZenith =
-        GlesSkyColorPolicy.selectHorizonZenith(zenithLinearColor, zenithColor, directToneMap)
-    val activeSun =
-        GlesSkyColorPolicy.selectHorizonZenith(sunLinearColor, sunColor, directToneMap)
+    val eep = eepSkyState
+    eep.stepCloudScroll(timeSeconds)
+    val fallbackTex = textures.whiteTextureId
+
     GLES20.glDepthMask(false)
     GLES20.glDepthFunc(GLES20.GL_LEQUAL)
     GLES20.glDisable(GLES20.GL_CULL_FACE)
     program.use()
     GLES20.glUniformMatrix4fv(program.uniform("uViewProj"), 1, false, viewRotProj, 0)
-    GLES20.glUniform3fv(program.uniform("uHorizonColor"), 1, activeHorizon, 0)
-    GLES20.glUniform3fv(program.uniform("uZenithColor"), 1, activeZenith, 0)
-    GLES20.glUniform3fv(program.uniform("uSunDir"), 1, sunDir, 0)
-    GLES20.glUniform3fv(program.uniform("uSunColor"), 1, activeSun, 0)
-    GLES20.glUniform3fv(program.uniform("uMoonDir"), 1, moonDir, 0)
-    GLES20.glUniform4fv(program.uniform("uCloudTint"), 1, cloudTint, 0)
+    GLES20.glUniform3fv(program.uniform("uBlueHorizon"), 1, eep.blueHorizon, 0)
+    GLES20.glUniform3fv(program.uniform("uBlueDensity"), 1, eep.blueDensity, 0)
+    GLES20.glUniform3fv(program.uniform("uAmbient"), 1, eep.ambient, 0)
+    GLES20.glUniform3fv(program.uniform("uSunlight"), 1, eep.sunlight, 0)
+    GLES20.glUniform3fv(program.uniform("uGlow"), 1, eep.glow, 0)
+    GLES20.glUniform3fv(program.uniform("uLightNorm"), 1, eep.lightNorm, 0)
+    GLES20.glUniform1f(program.uniform("uHazeHorizon"), eep.hazeHorizon)
+    GLES20.glUniform1f(program.uniform("uHazeDensity"), eep.hazeDensity)
+    GLES20.glUniform1f(program.uniform("uDensityMultiplier"), eep.densityMultiplier)
+    GLES20.glUniform1f(program.uniform("uMaxY"), eep.maxY)
+    GLES20.glUniform1f(program.uniform("uCloudShadow"), eep.cloudShadow)
+    GLES20.glUniform1f(program.uniform("uSunUp"), eep.sunUp)
+    GLES20.glUniform1f(program.uniform("uSunMoonGlow"), eep.sunMoonGlow)
+
+    GLES20.glUniform3fv(program.uniform("uSunDir"), 1, eep.sunDir, 0)
+    GLES20.glUniform3fv(program.uniform("uMoonDir"), 1, eep.moonDir, 0)
+    GLES20.glUniform1f(program.uniform("uSunScale"), eep.sunScale)
+    GLES20.glUniform1f(program.uniform("uMoonScale"), eep.moonScale)
+    GLES20.glUniform1f(program.uniform("uMoonBrightness"), eep.moonBrightness)
+    GLES20.glUniform1f(program.uniform("uMoonUp"), eep.moonUp)
+    GLES20.glUniform1f(program.uniform("uSunBlend"), eep.sunBlend)
+    GLES20.glUniform1f(program.uniform("uUseSunTexture"), eep.useSunTexture)
+    GLES20.glUniform1f(program.uniform("uUseMoonTexture"), eep.useMoonTexture)
+    GLES20.glUniform1f(program.uniform("uMoistureLevel"), eep.moistureLevel)
+    GLES20.glUniform1f(program.uniform("uDropletRadius"), eep.dropletRadius)
+    GLES20.glUniform1f(program.uniform("uIceLevel"), eep.iceLevel)
+    GLES20.glUniform1f(program.uniform("uUseRainbowTexture"), eep.useRainbowTexture)
+    GLES20.glUniform1f(program.uniform("uUseHaloTexture"), eep.useHaloTexture)
+
+    bindSkyTextureSlot(
+        program,
+        "uSunTexture",
+        GlesEepSkyState.SKY_UNIT_SUN,
+        if (eep.sunTextureGlId != 0) eep.sunTextureGlId else fallbackTex,
+    )
+    bindSkyTextureSlot(
+        program,
+        "uSunTextureNext",
+        GlesEepSkyState.SKY_UNIT_SUN_NEXT,
+        if (eep.sunTextureNextGlId != 0) eep.sunTextureNextGlId else fallbackTex,
+    )
+    bindSkyTextureSlot(
+        program,
+        "uMoonTexture",
+        GlesEepSkyState.SKY_UNIT_MOON,
+        if (eep.moonTextureGlId != 0) eep.moonTextureGlId else fallbackTex,
+    )
+    bindSkyTextureSlot(
+        program,
+        "uRainbowTexture",
+        GlesEepSkyState.SKY_UNIT_RAINBOW,
+        if (eep.rainbowTextureGlId != 0) eep.rainbowTextureGlId else fallbackTex,
+    )
+    bindSkyTextureSlot(
+        program,
+        "uHaloTexture",
+        GlesEepSkyState.SKY_UNIT_HALO,
+        if (eep.haloTextureGlId != 0) eep.haloTextureGlId else fallbackTex,
+    )
+
     GLES20.glUniform1f(program.uniform("uStarIntensity"), starIntensity)
     GLES20.glUniform1f(program.uniform("uTime"), timeSeconds)
     GLES20.glUniform1f(program.uniform("uAuroraStrength"), if (allowAurora) aurora.auroraStrength else 0f)
@@ -506,7 +574,7 @@ internal fun GlesEnvironmentPasses.drawSkyImpl(
     GLES20.glUniform3fv(program.uniform("uAuroraSecondary"), 1, aurora.auroraSecondaryColor, 0)
     val linearOutLoc = program.uniform("uLinearOutput")
     if (linearOutLoc >= 0) {
-        GLES20.glUniform1f(linearOutLoc, if (!directToneMap) 1f else 0f)
+        GLES20.glUniform1f(linearOutLoc, GlesEepSkyState.resolveLinearOutputFlag(isEs3, directToneMap))
     }
 
     val locPos = program.attrib("aPosition")
@@ -521,8 +589,104 @@ internal fun GlesEnvironmentPasses.drawSkyImpl(
     if (locPos >= 0) GLES20.glDisableVertexAttribArray(locPos)
     GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
     GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
+    unbindSkyTextureUnits(GlesEepSkyState.SKY_MAX_TEXTURE_UNITS)
     GLES20.glDepthFunc(GLES20.GL_LESS)
     GLES20.glDepthMask(true)
+
+    if (cloudsProgram != null && eep.shouldDrawClouds) {
+        drawSkyCloudsImpl(
+            program = cloudsProgram,
+            viewRotProj = viewRotProj,
+            directToneMap = directToneMap,
+            counters = counters,
+        )
+    }
+}
+
+internal fun GlesEnvironmentPasses.drawSkyCloudsImpl(
+    program: GlesProgram?,
+    viewRotProj: FloatArray,
+    directToneMap: Boolean = true,
+    counters: GlesFrameCounters? = null,
+) {
+    val eep = eepSkyState
+    if (program == null || !eep.shouldDrawClouds || skyVbo == 0 || skyIbo == 0) return
+
+    GLES20.glDepthMask(false)
+    GLES20.glDepthFunc(GLES20.GL_LEQUAL)
+    GLES20.glDisable(GLES20.GL_CULL_FACE)
+    GLES20.glEnable(GLES20.GL_BLEND)
+    GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+    program.use()
+    GLES20.glUniformMatrix4fv(program.uniform("uViewProj"), 1, false, viewRotProj, 0)
+    GLES20.glUniform3fv(program.uniform("uBlueHorizon"), 1, eep.blueHorizon, 0)
+    GLES20.glUniform3fv(program.uniform("uBlueDensity"), 1, eep.blueDensity, 0)
+    GLES20.glUniform3fv(program.uniform("uAmbient"), 1, eep.ambient, 0)
+    GLES20.glUniform3fv(program.uniform("uSunlight"), 1, eep.sunlight, 0)
+    GLES20.glUniform3fv(program.uniform("uGlow"), 1, eep.glow, 0)
+    GLES20.glUniform3fv(program.uniform("uLightNorm"), 1, eep.lightNorm, 0)
+    GLES20.glUniform1f(program.uniform("uHazeHorizon"), eep.hazeHorizon)
+    GLES20.glUniform1f(program.uniform("uHazeDensity"), eep.hazeDensity)
+    GLES20.glUniform1f(program.uniform("uDensityMultiplier"), eep.densityMultiplier)
+    GLES20.glUniform1f(program.uniform("uCloudShadow"), eep.cloudShadow)
+    GLES20.glUniform1f(program.uniform("uSunMoonGlow"), eep.sunMoonGlow)
+
+    GLES20.glUniform3fv(program.uniform("uCloudColor"), 1, eep.cloudColor, 0)
+    GLES20.glUniform3fv(program.uniform("uCloudPosDensity1"), 1, eep.cloudPosDensity1, 0)
+    GLES20.glUniform3fv(program.uniform("uCloudPosDensity2"), 1, eep.cloudPosDensity2, 0)
+    GLES20.glUniform1f(program.uniform("uCloudScale"), eep.cloudScale)
+    GLES20.glUniform1f(program.uniform("uCloudVariance"), eep.cloudVariance)
+    GLES20.glUniform1f(program.uniform("uBlendFactor"), eep.cloudBlendFactor)
+
+    bindSkyTextureSlot(program, "uCloudNoise", GlesEepSkyState.CLOUDS_UNIT_NOISE, eep.cloudNoiseGlId)
+    bindSkyTextureSlot(
+        program,
+        "uCloudNoiseNext",
+        GlesEepSkyState.CLOUDS_UNIT_NOISE_NEXT,
+        if (eep.cloudNoiseNextGlId != 0) eep.cloudNoiseNextGlId else eep.cloudNoiseGlId,
+    )
+
+    val linearOutLoc = program.uniform("uLinearOutput")
+    if (linearOutLoc >= 0) {
+        GLES20.glUniform1f(linearOutLoc, GlesEepSkyState.resolveLinearOutputFlag(isEs3, directToneMap))
+    }
+
+    val locPos = program.attrib("aPosition")
+    GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, skyVbo)
+    GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, skyIbo)
+    if (locPos >= 0) {
+        GLES20.glEnableVertexAttribArray(locPos)
+        GLES20.glVertexAttribPointer(locPos, 3, GLES20.GL_FLOAT, false, 12, 0)
+    }
+    GLES20.glDrawElements(GLES20.GL_TRIANGLES, skyIndexCount, GLES20.GL_UNSIGNED_SHORT, 0)
+    counters?.recordIndexedTriangles(skyIndexCount)
+    if (locPos >= 0) GLES20.glDisableVertexAttribArray(locPos)
+    GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+    GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
+    unbindSkyTextureUnits(GlesEepSkyState.CLOUDS_MAX_TEXTURE_UNITS)
+    GLES20.glDisable(GLES20.GL_BLEND)
+    GLES20.glDepthFunc(GLES20.GL_LESS)
+    GLES20.glDepthMask(true)
+}
+
+private fun bindSkyTextureSlot(
+    program: GlesProgram,
+    uniformName: String,
+    unit: Int,
+    glTexId: Int,
+) {
+    val loc = program.uniform(uniformName)
+    if (loc < 0) return
+    GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
+    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, glTexId)
+    GLES20.glUniform1i(loc, unit)
+}
+
+private fun unbindSkyTextureUnits(count: Int) {
+    for (unit in (count - 1) downTo 0) {
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+    }
 }
 
 internal fun GlesEnvironmentPasses.updateWaterRipplesImpl(
@@ -789,30 +953,19 @@ internal fun GlesEnvironmentPasses.drawWaterImpl(
                 regionRefractPlan.eta ?: 0f,
             )
         }
-        val lvpLoc = program.uniform("uLightViewProj")
-        if (lvpLoc >= 0) {
-            GLES20.glUniformMatrix4fv(lvpLoc, 1, false, shadowLightViewProj, 0)
-        }
-        val shadowMapLoc = program.uniform("uShadowMap")
-        if (shadowMapLoc >= 0) {
-            GLES20.glActiveTexture(GLES20.GL_TEXTURE6)
-            GLES20.glBindTexture(
-                GLES20.GL_TEXTURE_2D,
-                if (shadowActiveThisFrame && shadowDepthTex != 0) shadowDepthTex else textures.whiteTextureId,
-            )
-            GLES20.glUniform1i(shadowMapLoc, 6)
-        }
-        val shadowParamsLoc = program.uniform("uShadowParams")
-        if (shadowParamsLoc >= 0) {
-            val texel = if (shadowSize > 0) 1f / shadowSize.toFloat() else 0.001f
-            GLES20.glUniform4f(
-                shadowParamsLoc,
-                if (shadowActiveThisFrame && shadowDepthTex != 0) 1f else 0f,
-                texel,
-                0.0025f,
-                0.68f,
-            )
-        }
+        uploadGlesSunShadowUniforms(
+            program = program,
+            textureUnit = 6,
+            shadowActive = shadowActiveThisFrame && shadowDepthTex != 0,
+            shadowMapTexId = resolveBoundShadowMapTexId(),
+            nearLightViewProj = shadowLightViewProj,
+            farLightViewProj = shadowLightViewProjFar,
+            atlasWidth = shadowMapAtlasWidth,
+            tileSize = shadowSize,
+            cascadeCount = shadowCascadeCount,
+            nearTexelWorld = shadowNearTexelWorld,
+            farTexelWorld = shadowFarTexelWorld,
+        )
     }
 
     val rippleUnit = if (isEs3) 5 else 2

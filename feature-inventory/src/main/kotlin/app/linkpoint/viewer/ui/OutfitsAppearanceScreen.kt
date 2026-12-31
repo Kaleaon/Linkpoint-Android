@@ -940,6 +940,8 @@ fun launchAppearanceTabWearableCopySave(
                     itemId = itemIdToCopy,
                     newItemId = newWorn.itemId,
                 )
+            } else if (outcome.persisted) {
+                onFailedIntent(null)
             } else {
                 onFailedIntent(
                     FailedWearableSaveIntent.Copy(

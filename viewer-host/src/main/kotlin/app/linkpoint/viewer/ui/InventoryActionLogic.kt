@@ -1184,6 +1184,7 @@ object InventoryActionLogic {
         ) -> BulkInventoryResult,
         trashFolder: suspend (UUID) -> Unit,
         onProgress: (Int, Int) -> Unit = { _, _ -> },
+        formatError: (Throwable) -> String = { "Could not move folder to Trash." },
     ): UngroupFolderOutcome = executeUngroupFolderImpl(
         folder = folder,
         currentState = currentState,
@@ -1191,6 +1192,7 @@ object InventoryActionLogic {
         moveTargetsBulk = moveTargetsBulk,
         trashFolder = trashFolder,
         onProgress = onProgress,
+        formatError = formatError,
     )
 
     /**

@@ -606,6 +606,7 @@ private suspend fun ViewerSession.runBulkInventoryTargetsAsync(
     if (shouldThrottleBulkUdp()) {
         var succeeded = 0
         var failed = 0
+        val succeededIds = LinkedHashSet<UUID>()
         val failedIds = LinkedHashSet<UUID>()
         val errors = ArrayList<String>()
         var done = 0
@@ -613,6 +614,7 @@ private suspend fun ViewerSession.runBulkInventoryTargetsAsync(
             try {
                 if (isFolder) folderAction(id) else itemAction(id)
                 succeeded++
+                succeededIds.add(id)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -631,6 +633,7 @@ private suspend fun ViewerSession.runBulkInventoryTargetsAsync(
             failed = failed,
             failedIds = failedIds,
             errors = errors,
+            succeededIds = succeededIds,
         )
     }
 
@@ -681,12 +684,14 @@ private suspend fun ViewerSession.runBulkInventoryTargetsAsync(
 
     var succeeded = 0
     var failed = 0
+    val succeededIds = LinkedHashSet<UUID>()
     val failedIds = LinkedHashSet<UUID>()
     val errors = ArrayList<String>()
     for (idx in targets.indices) {
         val error = outcomeErrors[idx]
         if (error == null) {
             succeeded++
+            succeededIds.add(targets[idx].first)
         } else {
             failed++
             failedIds.add(targets[idx].first)
@@ -698,6 +703,7 @@ private suspend fun ViewerSession.runBulkInventoryTargetsAsync(
         failed = failed,
         failedIds = failedIds,
         errors = errors,
+        succeededIds = succeededIds,
     )
 }
 
@@ -1384,22 +1390,39 @@ internal suspend fun ViewerSession.fetchNotecardBytesByAssetId(
     val cacheKey = "notecard_$assetId"
     val cached = withContext(Dispatchers.IO) { assetDiskCache?.get(cacheKey) }
     if (cached != null) {
-        onNotecardCached?.invoke(assetId)
+        onNotecardCached?.invoke(
+            NotecardCachedEvent(
+                assetId = assetId,
+                originScope = activeConnectedOriginScopeOrNull(),
+                fromLocalCache = true,
+            ),
+        )
         return cached
     }
     requireConnected()
     val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
         ?: throw java.io.IOException("This region does not offer the ViewerAsset capability.")
+    val expectedIdentity = snapshotSessionIdentity()
+    val expectedGeneration = groupNoticeDigestConnectionGeneration.get()
     val expectedDirGen = assetDiskCache?.dirGeneration()
+    val expectedOrigin = snapshotCurrentOriginScope()
     val url = viewerAssetUrl(cap, "notecard_id", assetId)
     val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 25_000)
     if (!r.ok) {
         throw java.io.IOException("Could not download notecard (HTTP ${r.status}).")
     }
-    withContext(Dispatchers.IO) {
-        assetDiskCache?.put(cacheKey, r.body, expectedDirGeneration = expectedDirGen)
+    if (isSameNotecardSession(expectedIdentity, expectedGeneration, expectedDirGen)) {
+        withContext(Dispatchers.IO) {
+            assetDiskCache?.put(cacheKey, r.body, expectedDirGeneration = expectedDirGen)
+        }
+        onNotecardCached?.invoke(
+            NotecardCachedEvent(
+                assetId = assetId,
+                originScope = expectedOrigin,
+                fromLocalCache = false,
+            ),
+        )
     }
-    onNotecardCached?.invoke(assetId)
     return r.body
 }
 

@@ -92,12 +92,14 @@ class ExternalAoDetectionTest {
     }
 
     @Test
-    fun detectsWornHudRootAndChildPrimUnconditionally() {
+    fun wornHudRequiresPostureTracksIgnoresBentoAndQueuesUncachedAnims() {
         val scene = SceneStore()
         val selfId = UUID.randomUUID()
         val hudRootId = UUID.randomUUID()
         val hudChildId = UUID.randomUUID()
-        val hudAnimId = UUID.randomUUID()
+        val hudPostureAnimId = UUID.randomUUID()
+        val hudBentoAnimId = UUID.randomUUID()
+        val hudUncachedAnimId = UUID.randomUUID()
 
         scene.putObject(SimObject(localId = 1L, fullId = selfId, pcode = PCode.AVATAR))
         scene.putObject(
@@ -116,17 +118,78 @@ class ExternalAoDetectionTest {
                 parentId = 10L,
             ),
         )
-        scene.applyAvatarAnimation(
-            avatarId = selfId,
-            animations = listOf(hudAnimId),
-            animationSources = listOf(hudChildId),
+
+        val decodedCache = mapOf(
+            hudPostureAnimId to testKeyframeAnim("mPelvis", "mTorso"),
+            hudBentoAnimId to testKeyframeAnim("mFaceLipUpperCenter", "mHandIndex1Left"),
         )
 
-        val result = scene.activeExternalAoSources(selfId)
-        assertEquals(1, result.sources.size)
-        assertEquals(ExternalAoConflictKind.HUD, result.primarySource?.kind)
-        assertEquals(10L, result.primarySource?.simObject?.localId)
-        assertTrue(result.pendingBodyAttachmentAnimationIds.isEmpty())
+        // 1. Worn Bento HUD playing only facial/hand tracks produces zero HUD conflicts.
+        scene.applyAvatarAnimation(
+            avatarId = selfId,
+            animations = listOf(AvatarAnimations.STAND_ID, hudBentoAnimId),
+            animationSources = listOf(hudChildId),
+        )
+        val bentoHudResult = scene.activeExternalAoSources(selfId, peekAnimation = decodedCache::get)
+        assertTrue(bentoHudResult.sources.isEmpty())
+        assertTrue(bentoHudResult.pendingAnimationIds.isEmpty())
+
+        // 2. Uncached HUD animation queues in pendingAnimationIds without prematurely flagging HUD.
+        scene.applyAvatarAnimation(
+            avatarId = selfId,
+            animations = listOf(hudUncachedAnimId),
+            animationSources = listOf(hudChildId),
+        )
+        val uncachedHudResult = scene.activeExternalAoSources(selfId, peekAnimation = decodedCache::get)
+        assertTrue(uncachedHudResult.sources.isEmpty())
+        assertEquals(setOf(hudUncachedAnimId), uncachedHudResult.pendingAnimationIds)
+
+        // 3. Worn HUD playing mPelvis/mTorso tracks flags HUD on the HUD root even via child prim source.
+        scene.applyAvatarAnimation(
+            avatarId = selfId,
+            animations = listOf(AvatarAnimations.STAND_ID, hudPostureAnimId),
+            animationSources = listOf(hudChildId),
+        )
+        val postureHudResult = scene.activeExternalAoSources(selfId, peekAnimation = decodedCache::get)
+        assertEquals(1, postureHudResult.sources.size)
+        assertEquals(ExternalAoConflictKind.HUD, postureHudResult.primarySource?.kind)
+        assertEquals(10L, postureHudResult.primarySource?.simObject?.localId)
+        assertEquals(hudPostureAnimId, postureHudResult.primarySource?.animationId)
+        assertTrue(postureHudResult.pendingAnimationIds.isEmpty())
+    }
+
+    @Test
+    fun builtInStandPlusBentoBodyAttachmentWithShorterSourcesProducesZeroConflicts() {
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val bentoHandsId = UUID.randomUUID()
+        val bentoHandAnimId = UUID.randomUUID()
+
+        scene.putObject(SimObject(localId = 1L, fullId = selfId, pcode = PCode.AVATAR))
+        scene.putObject(
+            SimObject(
+                localId = 25L,
+                fullId = bentoHandsId,
+                parentId = 1L,
+                attachmentPoint = 6, // Right Hand
+                attachItemId = UUID.randomUUID(),
+            ),
+        )
+
+        val decodedCache = mapOf(
+            bentoHandAnimId to testKeyframeAnim("mHandIndex1Right", "mHandThumb1Right"),
+        )
+
+        // Second Life omits built-in STAND_ID from AnimationSourceList, so animationSources is shorter than animations.
+        scene.applyAvatarAnimation(
+            avatarId = selfId,
+            animations = listOf(AvatarAnimations.STAND_ID, bentoHandAnimId),
+            animationSources = listOf(bentoHandsId),
+        )
+
+        val result = scene.activeExternalAoSources(selfId, peekAnimation = decodedCache::get)
+        assertTrue("Built-in stand + Bento body attachment must not flag any external AO", result.sources.isEmpty())
+        assertTrue(result.pendingAnimationIds.isEmpty())
     }
 
     @Test
@@ -182,7 +245,7 @@ class ExternalAoDetectionTest {
         )
         val bentoOnly = scene.activeExternalAoSources(selfId, peekAnimation = decodedCache::get)
         assertTrue(bentoOnly.sources.isEmpty())
-        assertTrue(bentoOnly.pendingBodyAttachmentAnimationIds.isEmpty())
+        assertTrue(bentoOnly.pendingAnimationIds.isEmpty())
 
         // 2. Uncached body-attachment animation must NOT flag yet, but must be queued for async decode.
         scene.applyAvatarAnimation(
@@ -192,13 +255,13 @@ class ExternalAoDetectionTest {
         )
         val uncached = scene.activeExternalAoSources(selfId, peekAnimation = decodedCache::get)
         assertTrue(uncached.sources.isEmpty())
-        assertEquals(setOf(uncachedAnimId), uncached.pendingBodyAttachmentAnimationIds)
+        assertEquals(setOf(uncachedAnimId), uncached.pendingAnimationIds)
 
-        // 3. Body attachment with core posture joints flags BODY_ATTACHMENT alongside Bento hands.
+        // 3. Body attachment with core posture joints flags BODY_ATTACHMENT.
         scene.applyAvatarAnimation(
             avatarId = selfId,
             animations = listOf(bentoAnimId, postureAnimId),
-            animationSources = listOf(bentoHandsId, collarId),
+            animationSources = listOf(collarId),
         )
         val bodyConflict = scene.activeExternalAoSources(selfId, peekAnimation = decodedCache::get)
         assertEquals(1, bodyConflict.sources.size)
@@ -207,16 +270,25 @@ class ExternalAoDetectionTest {
     }
 
     @Test
-    fun serverSideOverrideClassifiedForNullAndSelfSourcesExcludingBuiltInAndLocalAnims() {
+    fun serverSideOverrideRequiresPostureTracksExcludesBentoBuiltInAndLocalAnims() {
         val scene = SceneStore()
         val selfId = UUID.randomUUID()
         val serverOverrideNullSourceAnim = UUID.randomUUID()
         val serverOverrideSelfSourceAnim = UUID.randomUUID()
+        val nullSourceBentoAnim = UUID.randomUUID()
+        val uncachedServerAnim = UUID.randomUUID()
         val localClientAoAnim = UUID.randomUUID()
         val builtInStand = AvatarAnimations.STAND_ID
         val builtInTyping = AvatarAnimations.TYPE_ANIM_ID
 
         scene.putObject(SimObject(localId = 1L, fullId = selfId, pcode = PCode.AVATAR))
+
+        val decodedCache = mapOf(
+            serverOverrideNullSourceAnim to testKeyframeAnim("mPelvis"),
+            serverOverrideSelfSourceAnim to testKeyframeAnim("mTorso"),
+            nullSourceBentoAnim to testKeyframeAnim("mFaceEyeLidLeft", "mHandIndex1Left"),
+            localClientAoAnim to testKeyframeAnim("mPelvis", "mChest"),
+        )
 
         // Built-in and locally started animations must NOT be classified as server overrides.
         scene.applyAvatarAnimation(
@@ -226,29 +298,53 @@ class ExternalAoDetectionTest {
         )
         val clean = scene.activeExternalAoSources(
             avatarFullId = selfId,
+            peekAnimation = decodedCache::get,
             locallyStartedAnimations = setOf(localClientAoAnim),
         )
         assertTrue(clean.sources.isEmpty())
+        assertTrue(clean.pendingAnimationIds.isEmpty())
 
-        // Non-built-in animation with NULL_UUID source -> SERVER_OVERRIDE.
+        // Non-built-in null-source Bento clip must produce ZERO SERVER_OVERRIDE conflicts.
+        scene.applyAvatarAnimation(
+            avatarId = selfId,
+            animations = listOf(builtInStand, nullSourceBentoAnim),
+            animationSources = emptyList(),
+        )
+        val bentoNullResult = scene.activeExternalAoSources(selfId, peekAnimation = decodedCache::get)
+        assertTrue("Null-source Bento clip must not trigger SERVER_OVERRIDE", bentoNullResult.sources.isEmpty())
+        assertTrue(bentoNullResult.pendingAnimationIds.isEmpty())
+
+        // Uncached null-source clip enters pendingAnimationIds without prematurely flagging SERVER_OVERRIDE.
+        scene.applyAvatarAnimation(
+            avatarId = selfId,
+            animations = listOf(builtInStand, uncachedServerAnim),
+            animationSources = emptyList(),
+        )
+        val uncachedServerResult = scene.activeExternalAoSources(selfId, peekAnimation = decodedCache::get)
+        assertTrue(uncachedServerResult.sources.isEmpty())
+        assertEquals(setOf(uncachedServerAnim), uncachedServerResult.pendingAnimationIds)
+
+        // Non-built-in core posture animation with empty/NULL_UUID source -> SERVER_OVERRIDE after decode.
         scene.applyAvatarAnimation(
             avatarId = selfId,
             animations = listOf(builtInStand, serverOverrideNullSourceAnim),
             animationSources = listOf(Messages.NULL_UUID, Messages.NULL_UUID),
         )
-        val nullSourceResult = scene.activeExternalAoSources(selfId)
+        val nullSourceResult = scene.activeExternalAoSources(selfId, peekAnimation = decodedCache::get)
         assertEquals(ExternalAoConflictKind.SERVER_OVERRIDE, nullSourceResult.primarySource?.kind)
         assertEquals(serverOverrideNullSourceAnim, nullSourceResult.primarySource?.animationId)
+        assertNull(nullSourceResult.primarySource?.sourceObjectId)
 
-        // Non-built-in animation with selfId source -> SERVER_OVERRIDE.
+        // Non-built-in core posture animation with selfId source -> SERVER_OVERRIDE after decode.
         scene.applyAvatarAnimation(
             avatarId = selfId,
             animations = listOf(serverOverrideSelfSourceAnim),
             animationSources = listOf(selfId),
         )
-        val selfSourceResult = scene.activeExternalAoSources(selfId)
+        val selfSourceResult = scene.activeExternalAoSources(selfId, peekAnimation = decodedCache::get)
         assertEquals(ExternalAoConflictKind.SERVER_OVERRIDE, selfSourceResult.primarySource?.kind)
         assertEquals(serverOverrideSelfSourceAnim, selfSourceResult.primarySource?.animationId)
+        assertEquals(selfId, selfSourceResult.primarySource?.sourceObjectId)
     }
 
     @Test
@@ -266,8 +362,10 @@ class ExternalAoDetectionTest {
             animationSources = listOf(chairId),
         )
 
-        val external = scene.activeExternalAoSources(selfId)
+        val decodedCache = mapOf(sitAnimId to testKeyframeAnim("mPelvis", "mTorso"))
+        val external = scene.activeExternalAoSources(selfId, peekAnimation = decodedCache::get)
         assertTrue(external.sources.isEmpty())
+        assertTrue(external.pendingAnimationIds.isEmpty())
         assertEquals(1, scene.activeWorldAnimationSources(selfId).size)
     }
 

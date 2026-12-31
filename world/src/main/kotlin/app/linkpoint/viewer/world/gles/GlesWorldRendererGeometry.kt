@@ -1272,7 +1272,8 @@ internal inline fun GlesWorldRenderer.rebuildAffectedObjects(
                 sourceScene = session.worldRegions.get(key.regionHandle)?.sceneOrNull
             }
             val o = sourceScene?.get(key.localId)
-            if (d == null || o == null || d.hiddenByOcclusion) {
+            val isShadowOnly = isRootRegion && reflectionCulling.isShadowOnly(key.localId)
+            if (d == null || o == null || (d.hiddenByOcclusion && !isShadowOnly)) {
                 pendingTextureIndex.clearObject(key)
                 commit(key, emptyList())
                 continue
@@ -1293,6 +1294,7 @@ internal inline fun GlesWorldRenderer.rebuildAffectedObjects(
                 outItems = scratchObjectDrawItems,
                 regionHandle = key.regionHandle,
                 sourceScene = sourceScene,
+                shadowOnly = isShadowOnly,
             )
             if (!isRootRegion) {
                 for (i in scratchObjectDrawItems.indices) {
@@ -1330,6 +1332,7 @@ internal inline fun GlesWorldRenderer.rebuildAffectedObjects(
                     maxDim = maxDim,
                     highlightTransparent = highlightTransparent,
                     outItems = scratchObjectDrawItems,
+                    shadowOnly = reflectionCulling.isShadowOnly(attKey.localId),
                 )
                 if (abortWhenCacheDirty && retainedDrawCache.isDirty) return
                 commit(attKey, scratchObjectDrawItems)

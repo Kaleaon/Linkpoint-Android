@@ -44,6 +44,7 @@ from check_kotlin_source_invariants import (
     find_local_config_screen_dimension_violations,
     find_material_icon_family_and_direction_violations,
     find_nested_perform_ui_audio_violations,
+    find_nearby_count_leaf_isolation_violations,
     find_non_ui_root_composable_violations,
     find_obsolete_compose_opt_in_violations,
     find_raw_compose_dialog_violations,
@@ -7048,6 +7049,50 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             core_hits = [v for v in repo_violations if "SyntheticHandler.kt" in v]
             self.assertEqual(len(core_hits), 1)
             self.assertIn("SystemChatReason", core_hits[0])
+
+    def test_nearby_count_leaf_isolation_rejects_root_collection_and_accepts_leaf_delegation(
+        self,
+    ) -> None:
+        people_path = "app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt"
+        split_path = "app/src/main/kotlin/app/linkpoint/viewer/ui/AdaptiveNonWorldSplitHost.kt"
+
+        bad_sources = {
+            people_path: (
+                "fun PeopleHubScreen(host: ViewerHost) {\n"
+                "    val nearby by host.visibleNearby.collectAsStateWithLifecycle()\n"
+                "}\n"
+            ),
+            split_path: (
+                "internal fun NonWorldDetailSidePane(host: ViewerHost) {\n"
+                "    val nearby by host.session.nearby.collectAsStateWithLifecycle()\n"
+                "}\n"
+                "internal fun PersistentRadarMapPane(host: ViewerHost) {\n"
+                "    val nearby by host.visibleNearby.collectAsStateWithLifecycle()\n"
+                "}\n"
+            ),
+        }
+        bad_violations = find_nearby_count_leaf_isolation_violations(bad_sources)
+        self.assertEqual(len(bad_violations), 6)
+        self.assertTrue(any("PeopleHubScreen root must not directly collect" in v for v in bad_violations))
+        self.assertTrue(any("NonWorldDetailSidePane root must not directly collect" in v for v in bad_violations))
+        self.assertTrue(any("PersistentRadarMapPane root must not directly collect" in v for v in bad_violations))
+
+        good_sources = {
+            people_path: (
+                "fun PeopleHubScreen(host: ViewerHost) {\n"
+                "    PeopleHubTabBar(nearbyFlow = host.visibleNearby)\n"
+                "}\n"
+            ),
+            split_path: (
+                "internal fun NonWorldDetailSidePane(host: ViewerHost) {\n"
+                "    NonWorldDetailSummaryLine(nearbyFlow = host.visibleNearby)\n"
+                "}\n"
+                "internal fun PersistentRadarMapPane(host: ViewerHost) {\n"
+                "    PersistentRadarMapCensusLabel(nearbyFlow = host.visibleNearby)\n"
+                "}\n"
+            ),
+        }
+        self.assertEqual(find_nearby_count_leaf_isolation_violations(good_sources), [])
 
 
 if __name__ == "__main__":

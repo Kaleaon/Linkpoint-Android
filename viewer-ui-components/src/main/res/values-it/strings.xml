@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_dpad_capture_active">Controllo acquisito. Usa le frecce per regolare e Indietro per uscire.</string>
+    <string name="account_scope_grid_subtitle">%1$s · Le modifiche si applicano solo a questo account</string>
+    <string name="account_scope_reset_action">Ripristina per questo account</string>
+    <string name="account_scope_saved_for">Salvato per %1$s</string>
     <string name="alpha_body_map_action_next_zone">Zona corporea successiva</string>
     <string name="alpha_body_map_action_previous_zone">Zona corporea precedente</string>
     <string name="alpha_body_map_action_toggle_zone">Attiva o disattiva %1$s</string>
@@ -2015,6 +2018,7 @@
     <string name="inventory_hygiene_badge_keep">Mantieni</string>
     <string name="inventory_hygiene_badge_no_copy_protected">Non copiabile · Protetto</string>
     <string name="inventory_hygiene_badge_worn_protected">Indossato · Protetto</string>
+    <string name="inventory_hygiene_batch_limit_notice">Visualizzazione dei primi %1$d di %2$d — pulisci questo lotto per mostrare i risultati rimanenti.</string>
     <string name="inventory_hygiene_bloat_counts">%1$s · %2$s</string>
     <string name="inventory_hygiene_bloat_empty">Nessuna cartella personale popolata da classificare.</string>
     <string name="inventory_hygiene_bloat_rank">#%1$d</string>
@@ -2401,6 +2405,16 @@
     <string name="parcel_audio_bar_play_cd">Riproduci musica della parcella</string>
     <string name="parcel_audio_bar_retry_cd">Riprova stream musicale della parcella</string>
     <string name="parcel_audio_bar_unmuted_state">Attivo</string>
+    <string name="parcel_video_bar_mute_cd">Silenzia o riattiva l\'audio del video della parcella</string>
+    <string name="parcel_video_bar_pause_cd">Metti in pausa il video della parcella</string>
+    <string name="parcel_video_bar_play_cd">Riproduci video della parcella nel mondo</string>
+    <string name="parcel_video_bar_pop_out_cd">Apri il video della parcella nel lettore 2D</string>
+    <string name="parcel_video_bar_status_blocked">Media parcella · Bloccato</string>
+    <string name="parcel_video_bar_status_buffering">Media parcella · Buffering</string>
+    <string name="parcel_video_bar_status_paused">Media parcella · In pausa</string>
+    <string name="parcel_video_bar_status_playing">Media parcella · In riproduzione</string>
+    <string name="parcel_video_bar_status_stopped">Media parcella · Pronto</string>
+    <string name="parcel_video_bar_title_fallback">Video della parcella</string>
     <string name="quick_reply_channel_group_im">Gruppo</string>
     <string name="quick_reply_channel_private_im">IM diretto</string>
     <string name="quick_reply_dismiss">Ignora</string>
