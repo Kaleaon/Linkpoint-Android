@@ -6658,7 +6658,7 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
                     },
                 }
                 self.assertIn(action, ci_event_types)
-                self.assertEqual(eval_group(ci_group_expr, ctx), "ci-CI-42")
+                self.assertEqual(eval_group(ci_group_expr, ctx), "ci-CI-pull_request-42")
                 self.assertEqual(eval_group("${{ " + verify_if + " }}", ctx), "True")
         self.assertEqual(
             eval_group(
@@ -6672,7 +6672,7 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
                 ci_group_expr,
                 {"github": {"workflow": "CI", "event_name": "push", "ref": "refs/heads/main", "event": {}}},
             ),
-            "ci-CI-refs/heads/main",
+            "ci-CI-push-refs/heads/main",
         )
 
         opensim_wf = load_wf(".github/workflows/opensim-live.yml")
