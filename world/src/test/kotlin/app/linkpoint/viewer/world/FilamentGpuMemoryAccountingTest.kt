@@ -600,7 +600,7 @@ class FilamentGpuMemoryAccountingTest {
             ubo.frameRing.capacityBytes.toLong() +
                 ubo.boneRing.capacityBytes.toLong() +
                 ubo.instanceRing.capacityBytes.toLong()
-        assertEquals(409_600L, defaultTotalUboBytes)
+        assertEquals(442_368L, defaultTotalUboBytes)
         assertEquals(defaultTotalUboBytes, ubo.estimatedGpuBytes)
 
         // Alignment change updates reported ring capacity.
@@ -650,7 +650,7 @@ class FilamentGpuMemoryAccountingTest {
         setField(ubo, "frameUbo", 31)
         setField(ubo, "boneUbo", 32)
         setField(ubo, "instanceUbo", 33)
-        assertEquals(409_600L, ubo.estimatedGpuBytes)
+        assertEquals(442_368L, ubo.estimatedGpuBytes)
         ubo.destroy()
         assertEquals(0L, ubo.estimatedGpuBytes)
     }

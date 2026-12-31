@@ -54,6 +54,7 @@ DEFAULT_MIN_DELTA_ABS = 0.05
 DEFAULT_MIN_DELTA_REL_CAP = 0.15
 MAX_UNCAPPED_NOISE_FLOOR_REL_CAP = 1.0
 DEFAULT_MIN_SAMPLES = 15
+MIN_ENTRY_MIN_SAMPLES = 5
 DEFAULT_MAX_P95_TO_MEDIAN_RATIO = 4.0
 DEFAULT_MIN_DELTA_ABS_BY_UNIT: dict[str, float] = {
     "ms": 0.05,
@@ -2110,10 +2111,14 @@ def validate_baseline_document(
         effective_min_samples = default_min_samples
         if "minSamples" in entry:
             entry_min_samples = entry["minSamples"]
-            if not isinstance(entry_min_samples, int) or isinstance(entry_min_samples, bool) or entry_min_samples < 1:
+            if (
+                not isinstance(entry_min_samples, int)
+                or isinstance(entry_min_samples, bool)
+                or entry_min_samples < MIN_ENTRY_MIN_SAMPLES
+            ):
                 raise ValueError(
                     f"Baseline entry {key!r} has invalid minSamples {entry_min_samples!r} "
-                    "(expected positive integer)"
+                    f"(expected integer >= {MIN_ENTRY_MIN_SAMPLES})"
                 )
             effective_min_samples = entry_min_samples
         if effective_min_samples is not None and sample_count < effective_min_samples:
@@ -3499,7 +3504,6 @@ def build_baseline_document(
                 "hardThresholdPct",
                 "p95SoftThresholdPct",
                 "p95HardThresholdPct",
-                "minSamples",
                 "maxP95ToMedianRatio",
                 "allowBimodalSpread",
                 "tier",
@@ -3507,6 +3511,19 @@ def build_baseline_document(
             ):
                 if override_key in prev:
                     entry[override_key] = prev[override_key]
+            if "minSamples" in prev:
+                raw_prev_min_samples = prev["minSamples"]
+                default_min_samples_val = int(defaults["minSamples"])
+                if (
+                    isinstance(raw_prev_min_samples, int)
+                    and not isinstance(raw_prev_min_samples, bool)
+                    and raw_prev_min_samples >= MIN_ENTRY_MIN_SAMPLES
+                    and (
+                        raw_prev_min_samples > default_min_samples_val
+                        or int(rec["sampleCount"]) < default_min_samples_val
+                    )
+                ):
+                    entry["minSamples"] = raw_prev_min_samples
             if "minDeltaAbs" in prev:
                 allow_uncapped = bool(prev.get("allowUncappedNoiseFloor", False))
                 prev_floor = float(prev["minDeltaAbs"])

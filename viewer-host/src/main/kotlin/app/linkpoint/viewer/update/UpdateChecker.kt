@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import okhttp3.ConnectionSpec
 import okhttp3.Dns
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -107,11 +108,16 @@ class UpdateChecker(
         chain.proceed(chain.request())
     }
 
-    private val policyClient: OkHttpClient = client.newBuilder()
+    internal val policyClient: OkHttpClient = client.newBuilder()
         .followRedirects(false)
         .followSslRedirects(false)
         .dns(policyDns)
         .addNetworkInterceptor(peerIpInterceptor)
+        .apply {
+            if (requireHttps) {
+                val _ = connectionSpecs(listOf(ConnectionSpec.MODERN_TLS))
+            }
+        }
         .build()
 
     /** Evicts idle sockets from the update HTTP client without interrupting active requests. */
