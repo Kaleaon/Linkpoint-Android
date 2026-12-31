@@ -2046,6 +2046,12 @@
     <string name="world_phototools_camera_preset_name">Camera Preset Name</string>
     <string name="world_phototools_camera_roll">Camera Roll</string>
     <string name="world_phototools_cinematic_look_studio">Cinematic Look &amp; Studio</string>
+    <string name="world_phototools_confirm_delete_bookmark_message">Permanently removes the saved camera preset \"%1$s\".</string>
+    <string name="world_phototools_confirm_delete_bookmark_title">Delete Camera Preset?</string>
+    <string name="world_phototools_confirm_delete_look_message">Permanently removes the saved look \"%1$s\".</string>
+    <string name="world_phototools_confirm_delete_look_title">Delete Saved Look?</string>
+    <string name="world_phototools_confirm_delete_rail_message">Permanently removes the saved camera rail \"%1$s\".</string>
+    <string name="world_phototools_confirm_delete_rail_title">Delete Camera Rail?</string>
     <string name="world_phototools_contrast_label">Contrast</string>
     <string name="world_phototools_delete_look">Delete Look</string>
     <string name="world_phototools_delete_preset">Delete preset</string>
@@ -2074,6 +2080,7 @@
     <string name="world_phototools_lightning_activity">Lightning Activity</string>
     <string name="world_phototools_look_name">Look Name</string>
     <string name="world_phototools_midtones">Midtones</string>
+    <string name="world_phototools_overwrite_bookmark_undo">Updated camera preset \"%1$s\"</string>
     <string name="world_phototools_overwrite_preset">Overwrite Preset</string>
     <string name="world_phototools_panel_subtitle">EEP Lighting · Camera Rig · 2D &amp; 360° Snapshots</string>
     <string name="world_phototools_panel_title">Phototools Studio</string>
@@ -2100,12 +2107,15 @@
     <string name="world_phototools_quality_thermal_note">SSAO, TAA, and SSR are paused while thermal protection is active.</string>
     <string name="world_phototools_reset_cam">Reset Cam</string>
     <string name="world_phototools_reset_cam_feedback">Camera reset to standard framing (FOV 60°, roll 0°).</string>
+    <string name="world_phototools_reset_cam_undo">Camera reset to default framing</string>
     <string name="world_phototools_reset_look">Reset Look</string>
+    <string name="world_phototools_reset_look_undo">Look reset to default</string>
     <string name="world_phototools_saturation_label">Saturation</string>
     <string name="world_phototools_save_look">Save Look</string>
     <string name="world_phototools_save_preset">Save Preset</string>
     <string name="world_phototools_saved_camera_presets">Saved Camera Presets</string>
     <string name="world_phototools_saved_looks">Saved Looks</string>
+    <string name="world_phototools_scene_lights_title">Scene Lights</string>
     <string name="world_phototools_section_camera_lens">Camera Lens &amp; Rig</string>
     <string name="world_phototools_section_capture_export">Capture &amp; Export</string>
     <string name="world_phototools_section_eep_sky">EEP Sky &amp; Lighting</string>

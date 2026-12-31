@@ -2202,6 +2202,12 @@
     <string name="world_phototools_camera_preset_name">Nombre del preajuste de cámara</string>
     <string name="world_phototools_camera_roll">Cámara Roll</string>
     <string name="world_phototools_cinematic_look_studio">Aspecto cinematográfico y estudio</string>
+    <string name="world_phototools_confirm_delete_bookmark_message">Elimina permanentemente el preajuste de cámara guardado \"%1$s\".</string>
+    <string name="world_phototools_confirm_delete_bookmark_title">¿Eliminar preajuste de cámara?</string>
+    <string name="world_phototools_confirm_delete_look_message">Elimina permanentemente el estilo guardado \"%1$s\".</string>
+    <string name="world_phototools_confirm_delete_look_title">¿Eliminar estilo guardado?</string>
+    <string name="world_phototools_confirm_delete_rail_message">Elimina permanentemente el riel de cámara guardado \"%1$s\".</string>
+    <string name="world_phototools_confirm_delete_rail_title">¿Eliminar riel de cámara?</string>
     <string name="world_phototools_contrast_label">Contraste</string>
     <string name="world_phototools_delete_look">Eliminar estilo</string>
     <string name="world_phototools_delete_preset">Eliminar preajuste</string>
@@ -2230,6 +2236,7 @@
     <string name="world_phototools_lightning_activity">Actividad de relámpago</string>
     <string name="world_phototools_look_name">Nombre del estilo</string>
     <string name="world_phototools_midtones">Medios tonos</string>
+    <string name="world_phototools_overwrite_bookmark_undo">Preajuste de cámara \"%1$s\" actualizado</string>
     <string name="world_phototools_overwrite_preset">Sobrescribir preajuste</string>
     <string name="world_phototools_panel_subtitle">Iluminación EEP · Cámara · Capturas 2D y 360°</string>
     <string name="world_phototools_panel_title">Estudio de fotoherramientas</string>
@@ -2256,12 +2263,15 @@
     <string name="world_phototools_quality_thermal_note">SSAO, TAA y SSR están en pausa mientras la protección térmica está activa.</string>
     <string name="world_phototools_reset_cam">Restablecer cámara</string>
     <string name="world_phototools_reset_cam_feedback">Cámara restablecida al encuadre estándar (FOV 60°, balanceo 0°).</string>
+    <string name="world_phototools_reset_cam_undo">Cámara restablecida al encuadre predeterminado</string>
     <string name="world_phototools_reset_look">Restablecer estilo</string>
+    <string name="world_phototools_reset_look_undo">Estilo restablecido al valor predeterminado</string>
     <string name="world_phototools_saturation_label">Saturación</string>
     <string name="world_phototools_save_look">Guardar estilo</string>
     <string name="world_phototools_save_preset">Guardar Preset</string>
     <string name="world_phototools_saved_camera_presets">Guardar presillas de cámara</string>
     <string name="world_phototools_saved_looks">Estilos guardados</string>
+    <string name="world_phototools_scene_lights_title">Luces de escena</string>
     <string name="world_phototools_section_camera_lens">Lente y soporte de cámara</string>
     <string name="world_phototools_section_capture_export">Capturar y exportar</string>
     <string name="world_phototools_section_eep_sky">Cielo e iluminación EEP</string>

@@ -485,9 +485,14 @@ internal fun resolveStringResChunk30(name: String): Int = when (name) {
     "inventory_undo_target_missing" -> R.string.inventory_undo_target_missing
     "inventory_ungroup_folder" -> R.string.inventory_ungroup_folder
     "inventory_window_numbered_title" -> R.string.inventory_window_numbered_title
+    "land_watchdog_action_calendar_cd" -> R.string.land_watchdog_action_calendar_cd
+    "land_watchdog_action_delete_cd" -> R.string.land_watchdog_action_delete_cd
+    "land_watchdog_action_edit_cd" -> R.string.land_watchdog_action_edit_cd
+    "land_watchdog_action_teleport_cd" -> R.string.land_watchdog_action_teleport_cd
     "land_watchdog_empty_state" -> R.string.land_watchdog_empty_state
     "land_watchdog_error_expiry_format" -> R.string.land_watchdog_error_expiry_format
     "land_watchdog_field_expiry" -> R.string.land_watchdog_field_expiry
+    "land_watchdog_urgent_badge" -> R.string.land_watchdog_urgent_badge
     "link_manager_retry_failed" -> R.string.link_manager_retry_failed
     "link_manager_scan_remaining_folders" -> R.string.link_manager_scan_remaining_folders
     "link_manager_scope_all_inventory" -> R.string.link_manager_scope_all_inventory
