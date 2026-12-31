@@ -55,6 +55,7 @@ import org.junit.Test
 import java.io.File
 import java.lang.management.ManagementFactory
 import java.util.UUID
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.min
 
@@ -129,6 +130,13 @@ class OpenSimWorkloadBenchmarkTest {
         val teleportTextureFetches: Int,
         val teleportDistinctTexturesSeen: Int,
         val teleportCacheEvictions: Int,
+        val borderCrossingCyclesCompleted: Int = 0,
+        val borderCrossingCount: Int = 0,
+        val borderCrossingTotalDurationMs: Double = 0.0,
+        val borderCrossingAvgDurationMs: Double? = null,
+        val borderCrossingTextureFetches: Int = 0,
+        val borderCrossingDistinctTexturesSeen: Int = 0,
+        val borderCrossingCacheEvictions: Int = 0,
         val bomWearablesBakedCount: Int = 0,
         val bomBakeDurationMs: Double? = null,
         val totalAsset404Count: Int,
@@ -331,6 +339,13 @@ class OpenSimWorkloadBenchmarkTest {
         val teleportTextureFetches: Int,
         val teleportDistinctTexturesSeen: Int,
         val teleportCacheEvictions: Int,
+        val borderCrossingCyclesCompleted: Int,
+        val borderCrossingCount: Int,
+        val borderCrossingTotalDurationMs: Double,
+        val borderCrossingAvgDurationMs: Double?,
+        val borderCrossingTextureFetches: Int,
+        val borderCrossingDistinctTexturesSeen: Int,
+        val borderCrossingCacheEvictions: Int,
         val bomWearablesBakedCount: Int,
         val bomBakeDurationMs: Double?,
         val totalAsset404Count: Int,
@@ -929,7 +944,7 @@ class OpenSimWorkloadBenchmarkTest {
                             AvatarAppearanceResolver.resolveTexture(
                                 sentinel,
                                 account.session.scene.avatarAppearance(selfId),
-                                account.session.scene.snapshot().firstOrNull { it.fullId == selfId }?.textures,
+                                account.session.scene.findByFullId(selfId)?.textures,
                             )
                         if (selfResolved.isBom &&
                             selfResolved.textureId != null &&
@@ -941,7 +956,7 @@ class OpenSimWorkloadBenchmarkTest {
                         val observerSession =
                             connected.firstOrNull { it.session !== account.session }?.session ?: s
                         val fallbackAvatarTextures =
-                            observerSession.scene.snapshot().firstOrNull { it.fullId == selfId }?.textures
+                            observerSession.scene.findByFullId(selfId)?.textures
                                 ?: avatars.firstOrNull { it.fullId == selfId }?.textures
                         return AvatarAppearanceResolver.resolveTexture(
                             sentinel,
@@ -1108,9 +1123,151 @@ class OpenSimWorkloadBenchmarkTest {
                     samplesMs = teleportDurationsMs,
                 )
             }
+
+            // Multi-region seamless border crossing & bounded texture cache turnover benchmark
+            var borderCrossingCyclesCompleted = 0
+            var borderCrossingCount = 0
+            var borderCrossingTotalDurationNs = 0L
+            val borderCrossingDurationsMs = ArrayList<Long>()
+            var borderCrossingTextureFetches = 0
+            var borderCrossingCacheEvictions = 0
+            var borderCrossingTex404 = 0
+            var borderCrossingTexFailed = 0
+            val borderCrossingDistinctTextures = LinkedHashSet<UUID>()
+
+            if (profile == CanonicalWorkloads.REGION_CROSSING_ID && regions.size >= 2) {
+                val crossingFetcher =
+                    TextureFetcher(
+                        http = primary.http,
+                        scope = primary.scope,
+                        capability = { s.capabilities.value["GetTexture"] },
+                        maxDecodedCacheBytes = 4L * 1024L * 1024L,
+                    )
+                val previouslyCached = LinkedHashSet<UUID>()
+                val cycles = canonicalTier.crossingCycles.coerceAtLeast(1)
+
+                suspend fun sampleCrossingRegionTextures(targetRegion: String) {
+                    val regionIndex = regions.indexOf(targetRegion)
+                    check(regionIndex >= 0)
+                    val expectedIds = (0 until canonicalTier.textureBudgetPerRegion).map { i ->
+                        UUID.nameUUIDFromBytes(
+                            "${CanonicalWorkloads.REGION_CROSSING_ID}-$seed-r$regionIndex-tex-$i".toByteArray(Charsets.UTF_8),
+                        )
+                    }.toSet()
+                    var lastObservedIds = emptySet<UUID>()
+                    var lastSceneSize = -1
+                    var lastChangedNs = System.nanoTime()
+                    val regionTexIds =
+                        try {
+                            eventually(timeoutMs = 30_000, what = "stable crossing texture fixture in $targetRegion") {
+                                val snapshot = s.scene.snapshot().filter { !it.isAvatar }
+                                val ids = extractDistinctTextures(snapshot)
+                                val observed = ids.toSet()
+                                val nowNs = System.nanoTime()
+                                if (observed != lastObservedIds || snapshot.size != lastSceneSize) {
+                                    lastObservedIds = observed
+                                    lastSceneSize = snapshot.size
+                                    lastChangedNs = nowNs
+                                }
+                                ids.takeIf {
+                                    s.region.value?.name == targetRegion &&
+                                        "GetTexture" in s.capabilities.value &&
+                                        observed.containsAll(expectedIds) &&
+                                        nowNs - lastChangedNs >= 3_000_000_000L
+                                }
+                            }
+                        } finally {
+                            println(
+                                "LIVE_CROSSING_REGION target=$targetRegion actual=${s.region.value?.name} " +
+                                    "objects=$lastSceneSize expectedTextures=${expectedIds.size} " +
+                                    "presentTextures=${lastObservedIds.count { it in expectedIds }} " +
+                                    "otherTextures=${lastObservedIds.count { it !in expectedIds }} " +
+                                    "getTextureReady=${"GetTexture" in s.capabilities.value}",
+                            )
+                        }
+                    regionTexIds.forEach { val _ = crossingFetcher.request(it) }
+                    eventually(timeoutMs = 90_000, what = "crossing region textures in ${s.region.value?.name}") {
+                        Unit.takeIf { crossingFetcher.pending == 0 }
+                    }
+                    borderCrossingTextureFetches += regionTexIds.size
+                    borderCrossingDistinctTextures += regionTexIds
+                    borderCrossingTexFailed += regionTexIds.count { crossingFetcher.failure(it) != null }
+                    borderCrossingTex404 += regionTexIds.count { is404(crossingFetcher.failure(it)) }
+
+                    val evictedNow = previouslyCached.count { it !in regionTexIds && crossingFetcher.peek(it) == null }
+                    borderCrossingCacheEvictions += evictedNow
+                    previouslyCached.clear()
+                    for (id in regionTexIds) {
+                        if (crossingFetcher.peek(id) != null) previouslyCached += id
+                    }
+                }
+
+                suspend fun crossBorderTo(sourceRegion: String, targetRegion: String, eastbound: Boolean) {
+                    val stageX = if (eastbound) 245f else 11f
+                    s.teleport(sourceRegion, stageX, 128f, 60f)
+                    val _ =
+                        eventually(timeoutMs = 60_000, what = "avatar staged near border of $sourceRegion") {
+                            s.agentPosition.value?.takeIf { pos ->
+                                s.region.value?.name == sourceRegion &&
+                                    if (eastbound) pos.x > 240f else pos.x < 16f
+                            }
+                        }
+                    delay(2_000)
+                    recorder.recordCircuit(s.currentCircuit)
+                    val yaw = if (eastbound) 0f else PI.toFloat()
+                    val crossStartNs = System.nanoTime()
+                    s.setMovement(forward = 1, strafe = 0, yaw = yaw, fly = true)
+                    try {
+                        val _ =
+                            eventually(timeoutMs = 60_000, what = "border crossing into $targetRegion") {
+                                s.region.value?.takeIf { it.name == targetRegion }
+                            }
+                        val _ =
+                            eventually(timeoutMs = 30_000, what = "GetTexture capability in $targetRegion") {
+                                s.capabilities.value.takeIf { "GetTexture" in it }
+                            }
+                    } finally {
+                        s.setMovement(forward = 0, strafe = 0, yaw = yaw, fly = true)
+                    }
+                    val crossElapsedNs = System.nanoTime() - crossStartNs
+                    borderCrossingTotalDurationNs += crossElapsedNs
+                    borderCrossingDurationsMs += (crossElapsedNs / 1_000_000L).coerceAtLeast(0L)
+                    borderCrossingCount++
+                    recorder.recordCircuit(s.currentCircuit)
+                    sampleCrossingRegionTextures(targetRegion)
+                }
+
+                sampleCrossingRegionTextures(startRegion)
+                repeat(cycles) {
+                    for (idx in 0 until regions.lastIndex) {
+                        crossBorderTo(
+                            sourceRegion = regions[idx],
+                            targetRegion = regions[idx + 1],
+                            eastbound = true,
+                        )
+                    }
+                    for (idx in regions.lastIndex downTo 1) {
+                        crossBorderTo(
+                            sourceRegion = regions[idx],
+                            targetRegion = regions[idx - 1],
+                            eastbound = false,
+                        )
+                    }
+                    borderCrossingCyclesCompleted++
+                }
+            }
+
+            if (borderCrossingCount > 0) {
+                recorder.recordOperationNanos(
+                    name = "border_crossing",
+                    elapsedNanos = borderCrossingTotalDurationNs / borderCrossingCount,
+                    budgetMs = canonicalTier.crossingBudgetMs.takeIf { it > 0L } ?: recorder.budgets.borderCrossingMs,
+                    samplesMs = borderCrossingDurationsMs,
+                )
+            }
             recorder.recordCircuit(s.currentCircuit)
 
-            val total404 = tex404 + mesh404 + sculpt404 + mat404 + teleportTex404
+            val total404 = tex404 + mesh404 + sculpt404 + mat404 + teleportTex404 + borderCrossingTex404
 
             return WorkloadMetrics(
                 accountsConnected = connected.size,
@@ -1129,8 +1286,8 @@ class OpenSimWorkloadBenchmarkTest {
                 geoFailures = geoFailures.toList(),
                 texturesRequested = texIds.size,
                 texturesDecoded = texDecoded,
-                texturesFailed = texFailed + teleportTexFailed,
-                texture404Count = tex404 + teleportTex404,
+                texturesFailed = texFailed + teleportTexFailed + borderCrossingTexFailed,
+                texture404Count = tex404 + teleportTex404 + borderCrossingTex404,
                 textureDecodeTotalMs = texDecodeMs,
                 meshesRequested = meshIds.size,
                 meshesDecoded = meshDecoded,
@@ -1160,6 +1317,17 @@ class OpenSimWorkloadBenchmarkTest {
                 teleportTextureFetches = teleportTextureFetches,
                 teleportDistinctTexturesSeen = teleportDistinctTextures.size,
                 teleportCacheEvictions = teleportCacheEvictions,
+                borderCrossingCyclesCompleted = borderCrossingCyclesCompleted,
+                borderCrossingCount = borderCrossingCount,
+                borderCrossingTotalDurationMs = LiveLatencyRecorder.nanosToElapsedMs(borderCrossingTotalDurationNs),
+                borderCrossingAvgDurationMs = if (borderCrossingCount > 0) {
+                    LiveLatencyRecorder.nanosToElapsedMs(borderCrossingTotalDurationNs / borderCrossingCount)
+                } else {
+                    null
+                },
+                borderCrossingTextureFetches = borderCrossingTextureFetches,
+                borderCrossingDistinctTexturesSeen = borderCrossingDistinctTextures.size,
+                borderCrossingCacheEvictions = borderCrossingCacheEvictions,
                 bomWearablesBakedCount = bomWearablesBakedCount,
                 bomBakeDurationMs = if (bomWearablesBakedCount > 0) bomBakeDurationMs else null,
                 totalAsset404Count = total404,
@@ -1267,6 +1435,13 @@ class OpenSimWorkloadBenchmarkTest {
                     teleportTextureFetches = metrics.teleportTextureFetches,
                     teleportDistinctTexturesSeen = metrics.teleportDistinctTexturesSeen,
                     teleportCacheEvictions = metrics.teleportCacheEvictions,
+                    borderCrossingCyclesCompleted = metrics.borderCrossingCyclesCompleted,
+                    borderCrossingCount = metrics.borderCrossingCount,
+                    borderCrossingTotalDurationMs = metrics.borderCrossingTotalDurationMs,
+                    borderCrossingAvgDurationMs = metrics.borderCrossingAvgDurationMs,
+                    borderCrossingTextureFetches = metrics.borderCrossingTextureFetches,
+                    borderCrossingDistinctTexturesSeen = metrics.borderCrossingDistinctTexturesSeen,
+                    borderCrossingCacheEvictions = metrics.borderCrossingCacheEvictions,
                     bomWearablesBakedCount = metrics.bomWearablesBakedCount,
                     bomBakeDurationMs = metrics.bomBakeDurationMs,
                     totalAsset404Count = metrics.totalAsset404Count,
@@ -1353,6 +1528,25 @@ class OpenSimWorkloadBenchmarkTest {
                     assertTrue("Expected >= 2 teleport cycles completed", report.teleportCyclesCompleted >= 2)
                     assertTrue("Expected distinct textures across multiple regions (>= 50), got ${report.teleportDistinctTexturesSeen}", report.teleportDistinctTexturesSeen >= 50)
                     assertTrue("Expected bounded cache turnover/evictions > 0, got ${report.teleportCacheEvictions}", report.teleportCacheEvictions > 0)
+                }
+
+                CanonicalWorkloads.REGION_CROSSING_ID -> {
+                    assertTrue(
+                        "Expected >= ${canonicalTier.crossingCycles} border-crossing cycles completed, got ${report.borderCrossingCyclesCompleted}",
+                        report.borderCrossingCyclesCompleted >= canonicalTier.crossingCycles,
+                    )
+                    assertTrue(
+                        "Expected borderCrossingCount > 0, got ${report.borderCrossingCount}",
+                        report.borderCrossingCount > 0,
+                    )
+                    assertTrue(
+                        "Expected distinct textures across adjacent regions (>= 50), got ${report.borderCrossingDistinctTexturesSeen}",
+                        report.borderCrossingDistinctTexturesSeen >= 50,
+                    )
+                    assertTrue(
+                        "Expected bounded cache turnover/evictions > 0 during region crossings, got ${report.borderCrossingCacheEvictions}",
+                        report.borderCrossingCacheEvictions > 0,
+                    )
                 }
             }
         } finally {

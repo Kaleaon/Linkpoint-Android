@@ -400,9 +400,13 @@ class AdaptiveSplitCockpitTest {
 
     @Test
     fun rootKeepsImAndGroupTriggersDockedInWorldAndPassesDockedStateThroughWorldViewport() {
-        val rootSrc = loadPackage("app", "app.linkpoint.viewer.ui", symbolName = "DeepLinkNavigationEffect")
+        val navEffectsSrc = loadPackage("app", "app.linkpoint.viewer.ui", symbolName = "DeepLinkNavigationEffect")
+        val rootSrc = loadPackage("app", "app.linkpoint.viewer.ui", symbolName = "LinkpointApp")
 
-        val deepLinkHelper = rootSrc.substringAfter("private fun DeepLinkNavigationEffect(").substringBefore("private fun Main(")
+        val deepLinkHelper =
+            navEffectsSrc
+                .substringAfter("internal fun DeepLinkNavigationEffect(")
+                .substringBefore("internal fun RootPendingNavigationEffects(")
         assertTrue(deepLinkHelper.contains("shouldRouteChatTriggerToDockedCockpit(currentDestination, splitCockpitAvailable)"))
         assertTrue(deepLinkHelper.contains("resolveDeepLinkNavigation("))
 

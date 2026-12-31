@@ -12,10 +12,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.brutalistAwareBorderColor
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 
@@ -44,6 +46,7 @@ fun resolveChatTranscriptRowVisuals(
     } else {
         null
     }
+    val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST
     val bubbleBg = when {
         isKeywordMatch && isHistorical -> resolvedAlertStyle.historicalBubbleSurface
         isKeywordMatch -> resolvedAlertStyle.bubbleSurface
@@ -51,9 +54,9 @@ fun resolveChatTranscriptRowVisuals(
         pipBoyTokens != null && isOutgoing -> pipBoyTokens.outgoingLiveRowFill
         pipBoyTokens != null && isHistorical -> pipBoyTokens.incomingHistoricalRowFill
         pipBoyTokens != null -> pipBoyTokens.incomingLiveRowFill
-        isHistorical && isOutgoing -> colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.12f, highContrast = look.highContrast)
+        isHistorical && isOutgoing -> colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.12f, highContrast = look.highContrast, brutalist = isBrutalist)
         isHistorical -> colorScheme.surfaceContainerLow
-        isOutgoing -> colorScheme.subtleContainerTint(ContainerTone.PRIMARY, highContrast = look.highContrast)
+        isOutgoing -> colorScheme.subtleContainerTint(ContainerTone.PRIMARY, highContrast = look.highContrast, brutalist = isBrutalist)
         else -> colorScheme.surfaceContainer
     }
     val bubbleBorder = resolveTranscriptBubbleBorder(
@@ -64,6 +67,7 @@ fun resolveChatTranscriptRowVisuals(
         isOutgoing = isOutgoing,
         isCommandPromptChrome = look.isCommandPromptChrome,
         highContrast = look.highContrast,
+        brutalist = isBrutalist,
     )
     val surfaceStyle = resolveChatTranscriptRowSurfaceStyle(
         look = look,
@@ -284,6 +288,32 @@ fun resolveQueuedChatRowSurfaceStyle(
             startAccentBarColor = accentBarColor,
         )
     }
+    if (look.isCommandPromptChrome) {
+        val pipBoyTokens = resolvePipBoyRuntimeContrastTokens(
+            colorScheme = colorScheme,
+            highContrast = look.highContrast,
+        )
+        val rowFill = pipBoyTokens.outgoingLiveRowFill
+        val borderColor = ColorContrast.ensureMinContrastAgainstBoth(
+            fg = rawAccentColor,
+            bg1 = colorScheme.background,
+            bg2 = rowFill,
+            minRatio = ColorContrast.chromeFloor(look.highContrast),
+        )
+        val borderWidth = look.controlBorderWidth.coerceAtLeast(1.dp)
+        return ChatTranscriptRowSurfaceStyle(
+            containerColor = rowFill,
+            border = look.borderStroke(
+                color = borderColor,
+                width = borderWidth,
+                enforceContrast = false,
+            ),
+            bottomRuleWidth = 0.dp,
+            bottomRuleColor = Color.Transparent,
+            startAccentBarWidth = 0.dp,
+            startAccentBarColor = Color.Transparent,
+        )
+    }
     return ChatTranscriptRowSurfaceStyle(
         containerColor = bubbleBg,
         border = null,
@@ -303,6 +333,7 @@ fun resolveTranscriptBubbleBorder(
     isOutgoing: Boolean,
     isCommandPromptChrome: Boolean = false,
     highContrast: Boolean = false,
+    brutalist: Boolean = false,
 ): Color = when {
     isKeywordMatch && isHistorical -> resolvedAlertStyle.historicalBubbleBorder
 
@@ -320,11 +351,21 @@ fun resolveTranscriptBubbleBorder(
         }
     }
 
-    isHistorical && isOutgoing -> colorScheme.primary.copy(alpha = 0.24f)
+    isHistorical && isOutgoing -> colorScheme.brutalistAwareBorderColor(
+        color = colorScheme.primary,
+        alpha = 0.24f,
+        brutalist = brutalist,
+        highContrast = highContrast,
+    )
 
     isHistorical -> colorScheme.outlineVariant
 
-    isOutgoing -> colorScheme.primary.copy(alpha = 0.35f)
+    isOutgoing -> colorScheme.brutalistAwareBorderColor(
+        color = colorScheme.primary,
+        alpha = 0.35f,
+        brutalist = brutalist,
+        highContrast = highContrast,
+    )
 
     else -> colorScheme.outlineVariant
 }

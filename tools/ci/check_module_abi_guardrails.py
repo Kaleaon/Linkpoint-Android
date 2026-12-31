@@ -15,8 +15,9 @@ Enforces the following invariants across Gradle build scripts (after stripping c
        - `libs.media3.datasource.okhttp`
        - `libs.coil.network.okhttp`
      (`testImplementation` and `androidTestImplementation` remain allowed.)
-  3. `viewer-ui-components/build.gradle.kts` must not export
-     `api(libs.compose.icons.extended)`.
+  3. `viewer-ui-components/build.gradle.kts` must not declare any Gradle project
+     dependency on `:world`, `:media-audio`, or `:viewer-host`, and must not
+     export `api(libs.compose.icons.extended)`.
   4. Compose library modules applying `id("linkpoint.android-compose-library")` must not:
        - re-declare redundant `alias(libs.plugins.kotlin.compose)` or
          `id("org.jetbrains.kotlin.plugin.compose")`, or
@@ -49,12 +50,17 @@ from kotlin_lexing_helpers import (  # noqa: E402
 WORLD_BUILD_REL_PATH = Path("world/build.gradle.kts")
 APP_BUILD_REL_PATH = Path("app/build.gradle.kts")
 VIEWER_UI_COMPONENTS_BUILD_REL_PATH = Path("viewer-ui-components/build.gradle.kts")
-
 COMPOSE_LIBRARY_CONVENTION_PLUGIN_ID = "linkpoint.android-compose-library"
 
 FORBIDDEN_WORLD_API_DEPS: tuple[str, ...] = (
     "libs.filament.android",
     "libs.filamat.android",
+)
+
+FORBIDDEN_VIEWER_UI_COMPONENTS_PROJECT_DEPS: tuple[str, ...] = (
+    ":world",
+    ":media-audio",
+    ":viewer-host",
 )
 
 FORBIDDEN_APP_MAIN_DEPS: tuple[str, ...] = (
@@ -109,6 +115,22 @@ def _find_dependency_calls(
     config_alt = "|".join(re.escape(cfg) for cfg in configurations)
     pattern = re.compile(
         rf"(?<![A-Za-z0-9_])({config_alt})\s*\(\s*{re.escape(dep_accessor)}\s*\)"
+    )
+    hits: list[tuple[int, str]] = []
+    for match in pattern.finditer(stripped_source):
+        line_no = _line_number(stripped_source, match.start())
+        hits.append((line_no, match.group(1)))
+    return hits
+
+
+def _find_project_dependency_calls(
+    stripped_source: str,
+    project_path: str,
+) -> list[tuple[int, str]]:
+    """Find `<config>(project(\"<project_path>\"))` (or `path = \"<project_path>\"`) calls."""
+    pattern = re.compile(
+        rf"(?<![A-Za-z0-9_])([A-Za-z][A-Za-z0-9_]*)\s*\(\s*(?:testFixtures\s*\(\s*)?"
+        rf"project\s*\(\s*(?:path\s*=\s*)?['\"]{re.escape(project_path)}['\"][^)]*\)\s*\)?"
     )
     hits: list[tuple[int, str]] = []
     for match in pattern.finditer(stripped_source):
@@ -176,6 +198,14 @@ def check_module_abi_guardrails(repo_root: Path) -> list[str]:
         viewer_ui_stripped = strip_gradle_comments(
             viewer_ui_components_build.read_text(encoding="utf-8")
         )
+        for proj in FORBIDDEN_VIEWER_UI_COMPONENTS_PROJECT_DEPS:
+            for line_no, cfg in _find_project_dependency_calls(viewer_ui_stripped, proj):
+                violations.append(
+                    f"{VIEWER_UI_COMPONENTS_BUILD_REL_PATH.as_posix()}:{line_no}: forbidden "
+                    f"dependency '{cfg}(project(\"{proj}\"))' couples :viewer-ui-components to "
+                    f"engine/host modules; move shared contracts to :viewer-contracts/:viewer-ui-state "
+                    f"or place host-bound widgets in :viewer-host-ui"
+                )
         for dep in FORBIDDEN_VIEWER_UI_COMPONENTS_API_DEPS:
             for line_no, cfg in _find_dependency_calls(viewer_ui_stripped, ("api",), dep):
                 violations.append(
@@ -234,7 +264,6 @@ def check_module_abi_guardrails(repo_root: Path) -> list[str]:
                         f"feature module; keep it out of main dependencies "
                         f"(testImplementation/androidTestImplementation is allowed if needed)"
                     )
-
     return violations
 
 
