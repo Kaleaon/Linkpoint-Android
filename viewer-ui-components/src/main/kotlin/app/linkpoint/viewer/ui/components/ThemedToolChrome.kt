@@ -787,6 +787,7 @@ fun resolveRetroCloseBevelRaised(
 ): Boolean = if (isPressed) tokens.sunkenPolarity else tokens.raisedPolarity
 
 val LocalPanelSpineHeaderHeightReporter = compositionLocalOf<((Int) -> Unit)?> { null }
+val LocalEmbeddedInPanelSpine = compositionLocalOf { false }
 
 @Composable
 fun PanelSpineDecoration(
@@ -822,7 +823,7 @@ fun PanelSpineContainer(
     fillHeight: Boolean = false,
     content: @Composable (Modifier) -> Unit,
 ) {
-    if (spine != PanelSpineStyle.NONE) {
+    if (spine != PanelSpineStyle.NONE && !LocalEmbeddedInPanelSpine.current) {
         var measuredHeaderHeightPx by remember { mutableIntStateOf(0) }
         val density = LocalDensity.current
         val reportHeaderHeight: (Int) -> Unit = remember {
@@ -837,7 +838,10 @@ fun PanelSpineContainer(
         } else {
             null
         }
-        CompositionLocalProvider(LocalPanelSpineHeaderHeightReporter provides reportHeaderHeight) {
+        CompositionLocalProvider(
+            LocalPanelSpineHeaderHeightReporter provides reportHeaderHeight,
+            LocalEmbeddedInPanelSpine provides true,
+        ) {
             if (fillHeight) {
                 Row(modifier = modifier.fillMaxSize()) {
                     PanelSpineDecoration(

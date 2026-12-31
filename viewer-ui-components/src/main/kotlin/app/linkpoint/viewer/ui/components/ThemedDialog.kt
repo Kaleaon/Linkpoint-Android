@@ -775,6 +775,8 @@ fun ThemedModalDialog(
         CompositionLocalProvider(
             LocalDpadCaptureCoordinator provides dpadCaptureCoordinator,
             LocalInsideModalWindow provides true,
+            LocalEmbeddedInPanelSpine provides false,
+            LocalPanelSpineHeaderHeightReporter provides null,
         ) {
             ProvideModalTransitionAudioScope(transitionAudio) {
                 val dialogView = LocalView.current
@@ -1276,6 +1278,8 @@ fun ThemedDialog(
         CompositionLocalProvider(
             LocalDpadCaptureCoordinator provides dpadCaptureCoordinator,
             LocalInsideModalWindow provides true,
+            LocalEmbeddedInPanelSpine provides false,
+            LocalPanelSpineHeaderHeightReporter provides null,
         ) {
             ProvideModalTransitionAudioScope(transitionAudio) {
                 var panelHasFocus by remember { mutableStateOf(false) }
