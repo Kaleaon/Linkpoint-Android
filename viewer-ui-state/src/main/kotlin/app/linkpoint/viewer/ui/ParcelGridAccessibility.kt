@@ -177,6 +177,19 @@ object ParcelGridAccessibility {
         onReset: () -> Unit,
     ): Boolean {
         if (type != KeyEventType.KeyDown) return false
+        when (classifyKeypadZoomKey(key, type)) {
+            KeypadZoomAction.ZOOM_IN -> {
+                onZoomIn()
+                return true
+            }
+
+            KeypadZoomAction.ZOOM_OUT -> {
+                onZoomOut()
+                return true
+            }
+
+            null -> Unit
+        }
         return when (key) {
             Key.DirectionUp -> {
                 onMoveNorth()
@@ -195,16 +208,6 @@ object ParcelGridAccessibility {
 
             Key.DirectionLeft -> {
                 onMoveWest()
-                true
-            }
-
-            Key.Plus, Key.Equals, Key.NumPadAdd, Key.ZoomIn -> {
-                onZoomIn()
-                true
-            }
-
-            Key.Minus, Key.NumPadSubtract, Key.ZoomOut -> {
-                onZoomOut()
                 true
             }
 

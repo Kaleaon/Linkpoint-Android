@@ -235,7 +235,15 @@ internal fun InventoryActionLogic.capabilitiesForImpl(
             val transferable =
                 rlvaAllowsShare && !inCurrentOutfit && !inProtectedSubtree && !inTrash && !item.isLink && item.canOwnerTransfer && !isActivelyWornNoCopy
             val resolvedItem = state.resolveItem(item)
-            val canRestoreLastPos = !inTrashOrTargetInTrash && isRezzableType && rlvaAllowsRez
+            val resolvedNoCopyDepartureBlocked = !resolvedItem.canOwnerCopy && (
+                state.isItemInUserProtectedSubtree(resolvedItem) ||
+                    resolvedItem.id in activeWornItemIds
+                )
+            val canRezItem = !inTrashOrTargetInTrash &&
+                isRezzableType &&
+                rlvaAllowsRez &&
+                !resolvedNoCopyDepartureBlocked
+            val canRestoreLastPos = canRezItem
             val needsNoCopyRestoreGuard = canRestoreLastPos &&
                 isSecondLifeGrid &&
                 !allowNoCopyRestoreToWorld &&
@@ -257,7 +265,7 @@ internal fun InventoryActionLogic.capabilitiesForImpl(
                 requiresNoCopyTransferConfirm = transferable && !item.canOwnerCopy,
                 canViewProperties = true,
                 canUseItemActions = !inTrashOrTargetInTrash,
-                canRez = !inTrashOrTargetInTrash && isRezzableType && rlvaAllowsRez,
+                canRez = canRezItem,
                 canRestoreToLastPosition = canRestoreLastPos,
                 requiresNoCopyRestoreGuard = needsNoCopyRestoreGuard,
                 canFindOriginal = item.isLink,
