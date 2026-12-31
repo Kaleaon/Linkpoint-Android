@@ -1203,10 +1203,32 @@ private fun InventoryActionSettingsSection(
     if (uiState.parcel != null) {
         SafeListItem(
             headlineContent = { Text(stringResource(FeatureInventoryR.string.inventory_settings_apply_parcel)) },
-            supportingContent = { Text(stringResource(FeatureInventoryR.string.inventory_settings_apply_parcel_desc)) },
-            leadingContent = { Icon(LinkpointIcons.World.LandmarkPin, contentDescription = null) },
+            supportingContent = {
+                Text(
+                    stringResource(
+                        if (uiState.envLockedByRlva) {
+                            ViewerResourceBridge.stringResByName("world_phototools_sky_env_locked_rlva")
+                        } else {
+                            FeatureInventoryR.string.inventory_settings_apply_parcel_desc
+                        },
+                    ),
+                )
+            },
+            leadingContent = {
+                val stateTokens = rememberThemedControlStateTokens()
+                Icon(
+                    LinkpointIcons.World.LandmarkPin,
+                    contentDescription = null,
+                    tint = if (uiState.envLockedByRlva) {
+                        stateTokens.listRowDisabledIconColor
+                    } else {
+                        LocalContentColor.current
+                    },
+                )
+            },
             modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 .testTag("inventory_sheet_settings_apply_parcel"),
+            enabled = !uiState.envLockedByRlva,
             role = Role.Button,
             onClick = {
                 onApplySettingsToParcelRequest(resolved)

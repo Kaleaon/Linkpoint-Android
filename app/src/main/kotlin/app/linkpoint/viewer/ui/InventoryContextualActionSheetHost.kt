@@ -826,7 +826,11 @@ internal fun InventoryContextualActionSheetHost(
                 },
                 onApplySettingsToParcelRequest = { item ->
                     activeSheetTarget = null
-                    confirmApplySettingsParcel = item
+                    if (!host.session.rlva.canSetEnvironment()) {
+                        outfitNotice = ctx.getString(R.string.social_info_notice_env_restricted_rlva)
+                    } else {
+                        confirmApplySettingsParcel = item
+                    }
                 },
                 onOpenSettingsInEepEditor = { item ->
                     activeSheetTarget = null

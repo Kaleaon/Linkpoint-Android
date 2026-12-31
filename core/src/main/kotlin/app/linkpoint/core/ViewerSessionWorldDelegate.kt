@@ -355,7 +355,7 @@ internal class ViewerSessionWorldDelegate(
     override suspend fun applySettingsAssetToGrid(
         assetId: UUID,
         parcelLocalId: Int?,
-    ): ParsedEnvironmentSettings = with(session) { applySettingsAssetToGridImpl(assetId, parcelLocalId) }
+    ): ParsedEnvironmentSettings? = with(session) { applySettingsAssetToGridImpl(assetId, parcelLocalId) }
     override suspend fun resolveParcelIdForLandResources(parcel: ParcelInfo?): UUID? = with(session) { resolveParcelIdForLandResourcesImpl(parcel) }
     override suspend fun requestLandResources(parcelId: UUID): CapabilityResourceResult<LandResourcesReport> = with(session) { requestLandResourcesImpl(parcelId) }
     override suspend fun requestCurrentParcelLandResources(): CapabilityResourceResult<LandResourcesReport> = with(session) { requestCurrentParcelLandResourcesImpl() }
