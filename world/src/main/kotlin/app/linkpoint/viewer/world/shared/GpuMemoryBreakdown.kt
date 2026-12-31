@@ -61,6 +61,7 @@ class GpuMemoryBreakdown {
             refractionTargetBytes: Long = 0L,
             sceneDepthTargetBytes: Long = 0L,
             projectorGoboAtlasTargetBytes: Long = 0L,
+            godRaysTargetBytes: Long = 0L,
             pboStagingBytes: Long = 0L,
             arrayGhostOverlayGeometryBytes: Long = 0L,
             debugMarkerGeometryBytes: Long = 0L,
@@ -98,6 +99,7 @@ class GpuMemoryBreakdown {
                 refractionTargetBytes.coerceAtLeast(0L) +
                 sceneDepthTargetBytes.coerceAtLeast(0L) +
                 projectorGoboAtlasTargetBytes.coerceAtLeast(0L) +
+                godRaysTargetBytes.coerceAtLeast(0L) +
                 uniformBufferBytes.coerceAtLeast(0L),
         )
     }
