@@ -1317,7 +1317,12 @@
     <string name="texture_console_state_queued">待機中</string>
     <string name="texture_console_state_stream">読み込み</string>
     <string name="texture_console_subtitle_format">%1$s 件常駐 · %2$s 件待機</string>
+    <string name="texture_console_vram_bar_cd">テクスチャVRAM使用量</string>
+    <string name="texture_console_vram_bar_state">%1$s / %2$s MB (%3$s)、%4$s</string>
     <string name="texture_console_vram_summary">ビデオメモリ %1$s / %2$s MB (%3$s)</string>
+    <string name="texture_console_vram_tier_critical">危険</string>
+    <string name="texture_console_vram_tier_normal">正常</string>
+    <string name="texture_console_vram_tier_warning">警告</string>
     <string name="upload_bulk_add_files">ファイルを追加</string>
     <string name="upload_bulk_add_photos">写真を追加</string>
     <string name="upload_bulk_clear">クリア</string>

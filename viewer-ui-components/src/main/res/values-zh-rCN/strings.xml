@@ -2125,6 +2125,9 @@
     <string name="outfits_action_wear_count">穿戴 (%1$d)</string>
     <string name="outfits_arc_above_limit">超出上限 %1$s</string>
     <string name="outfits_arc_ceiling_tris">上限 %1$s · %2$s 三角面</string>
+    <string name="outfits_arc_meter_cd">化身复杂度</string>
+    <string name="outfits_arc_meter_state_above">%1$s / %2$s，超出上限</string>
+    <string name="outfits_arc_meter_state_within">%1$s / %2$s，在上限内</string>
     <string name="outfits_arc_over_ceiling_tris">超出上限 %1$s · %2$s 三角面</string>
     <string name="outfits_arc_tris_only">%1$s 三角面</string>
     <string name="outfits_arc_unavailable">区域场景加载完成前，化身复杂度不可用。</string>

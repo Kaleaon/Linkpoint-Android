@@ -1462,7 +1462,12 @@
     <string name="texture_console_state_queued">في الانتظار</string>
     <string name="texture_console_state_stream">بث</string>
     <string name="texture_console_subtitle_format">%1$s مقيم · %2$s في الانتظار</string>
+    <string name="texture_console_vram_bar_cd">استخدام VRAM للخامات</string>
+    <string name="texture_console_vram_bar_state">%1$s من %2$s ميغابايت (%3$s)، %4$s</string>
     <string name="texture_console_vram_summary">ذاكرة الفيديو &#x2066;%1$s / %2$s&#x2069; ميجابايت (%3$s)</string>
+    <string name="texture_console_vram_tier_critical">حرج</string>
+    <string name="texture_console_vram_tier_normal">عادي</string>
+    <string name="texture_console_vram_tier_warning">تحذير</string>
     <string name="upload_bulk_add_files">إضافة ملفات</string>
     <string name="upload_bulk_add_photos">إضافة صور</string>
     <string name="upload_bulk_clear">مسح</string>

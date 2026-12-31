@@ -1375,7 +1375,12 @@
     <string name="texture_console_state_queued">EN FILE</string>
     <string name="texture_console_state_stream">FLUX</string>
     <string name="texture_console_subtitle_format">%1$s résidentes · %2$s en file</string>
+    <string name="texture_console_vram_bar_cd">Utilisation VRAM des textures</string>
+    <string name="texture_console_vram_bar_state">%1$s sur %2$s Mo (%3$s), %4$s</string>
     <string name="texture_console_vram_summary">Mémoire vidéo %1$s / %2$s Mo (%3$s)</string>
+    <string name="texture_console_vram_tier_critical">Critique</string>
+    <string name="texture_console_vram_tier_normal">Normal</string>
+    <string name="texture_console_vram_tier_warning">Avertissement</string>
     <string name="upload_bulk_add_files">Ajouter des fichiers</string>
     <string name="upload_bulk_add_photos">Ajouter des photos</string>
     <string name="upload_bulk_clear">Effacer</string>

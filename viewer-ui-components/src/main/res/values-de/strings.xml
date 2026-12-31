@@ -2206,6 +2206,9 @@
     <string name="outfits_action_wear_count">Tragen (%1$d)</string>
     <string name="outfits_arc_above_limit">Über dem Limit von %1$s</string>
     <string name="outfits_arc_ceiling_tris">Obergrenze %1$s · %2$s Dreiecke</string>
+    <string name="outfits_arc_meter_cd">Avatar-Komplexität</string>
+    <string name="outfits_arc_meter_state_above">%1$s von %2$s, über dem Limit</string>
+    <string name="outfits_arc_meter_state_within">%1$s von %2$s, im Limit</string>
     <string name="outfits_arc_over_ceiling_tris">%1$s über der Obergrenze · %2$s Dreiecke</string>
     <string name="outfits_arc_tris_only">%1$s Dreiecke</string>
     <string name="outfits_arc_unavailable">Die Avatar-Komplexität ist erst verfügbar, wenn die Regionsszene geladen ist.</string>

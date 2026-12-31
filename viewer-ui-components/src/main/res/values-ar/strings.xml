@@ -2530,6 +2530,9 @@
     <string name="outfits_action_wear_count">ارتداء (%1$d)</string>
     <string name="outfits_arc_above_limit">أعلى من الحد %1$s</string>
     <string name="outfits_arc_ceiling_tris">الحد الأقصى %1$s · %2$s مثلث</string>
+    <string name="outfits_arc_meter_cd">تعقيد الأفاتار</string>
+    <string name="outfits_arc_meter_state_above">%1$s من %2$s، فوق الحد</string>
+    <string name="outfits_arc_meter_state_within">%1$s من %2$s، ضمن الحد</string>
     <string name="outfits_arc_over_ceiling_tris">يتجاوز الحد بمقدار %1$s · %2$s مثلث</string>
     <string name="outfits_arc_tris_only">%1$s مثلث</string>
     <string name="outfits_arc_unavailable">تعقيد الأفاتار غير متاح حتى يكتمل تحميل مشهد المنطقة.</string>

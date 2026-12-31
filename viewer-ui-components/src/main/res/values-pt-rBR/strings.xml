@@ -2287,6 +2287,9 @@
     <string name="outfits_action_wear_count">Vestir (%1$d)</string>
     <string name="outfits_arc_above_limit">Acima do limite de %1$s</string>
     <string name="outfits_arc_ceiling_tris">Limite de %1$s · %2$s triângulos</string>
+    <string name="outfits_arc_meter_cd">Complexidade do avatar</string>
+    <string name="outfits_arc_meter_state_above">%1$s de %2$s, acima do limite</string>
+    <string name="outfits_arc_meter_state_within">%1$s de %2$s, dentro do limite</string>
     <string name="outfits_arc_over_ceiling_tris">%1$s acima do limite · %2$s triângulos</string>
     <string name="outfits_arc_tris_only">%1$s triângulos</string>
     <string name="outfits_arc_unavailable">A complexidade do avatar fica indisponível até que a cena da região seja carregada.</string>
