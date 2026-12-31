@@ -25,6 +25,7 @@ import app.linkpoint.core.scene.CameraLookPreferences
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CameraSnapPreset
 import app.linkpoint.core.scene.StudioBackdropMode
+import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.PictureInPicturePolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SpatialPinRenderScope
@@ -548,7 +549,7 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
                         batterySaver = batterySaver,
                     )
                     hudLoupeSnapshotJob = scope.launch {
-                        val bmp = runCatching {
+                        val bmp = runCatchingCancellable {
                             captureViewportSnapshotBitmap(
                                 sv = sv,
                                 renderer = renderer,
