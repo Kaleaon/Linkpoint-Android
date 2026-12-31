@@ -78,7 +78,7 @@ fun stargateTacticalColors(
     colorScheme: ColorScheme,
     accentColor: Color = colorScheme.primary,
     surfaceBackground: Color = colorScheme.surfaceContainerLow,
-    highContrast: Boolean = false,
+    highContrast: Boolean,
 ): StargateTacticalColors {
     val contrastBackgrounds = when {
         surfaceBackground == Color.Transparent -> listOf(colorScheme.surface.copy(alpha = 1f))
@@ -158,7 +158,7 @@ fun resolveStargateTacticalFrameColors(
     containerColor: Color,
     colorScheme: ColorScheme,
     topSurfaceColor: Color? = null,
-    highContrast: Boolean = false,
+    highContrast: Boolean,
 ): StargateTacticalFrameColors {
     val bottomColors = stargateTacticalColors(
         colorScheme = colorScheme,
@@ -192,268 +192,6 @@ fun resolveStargateTacticalFrameColors(
         bottomBorderColor = bottomColors.border,
         chevronColor = topColors.chevronActive,
     )
-}
-
-/**
- * WCAG 2.2 AA contrast-verified color set for Cyberpunk tactical corner ticks,
- * wireframe accents, segmented telemetry bars, dividers, and labels.
- */
-@Immutable
-data class CyberpunkTacticalColors(
-    val border: Color,
-    val tick: Color,
-    val telemetryActive: Color,
-    val telemetryIdle: Color,
-    val divider: Color,
-    val labelColor: Color,
-)
-
-/**
- * Computes WCAG 2.2 AA contrast-safe colors for Cyberpunk tactical borders,
- * corner ticks, telemetry bars, dividers (>= 3.0:1 non-text contrast), and tactical
- * labels (>= 4.5:1 text contrast) against [surfaceBackground].
- */
-fun cyberpunkTacticalColors(
-    colorScheme: ColorScheme,
-    accentColor: Color = colorScheme.primary,
-    surfaceBackground: Color = colorScheme.surfaceContainerLow,
-    highContrast: Boolean = false,
-): CyberpunkTacticalColors {
-    val bg = surfaceBackground.copy(alpha = 1f)
-    val chromeFloor = ColorContrast.chromeFloor(highContrast)
-    val textFloor = ColorContrast.textFloor(highContrast)
-    val border = ColorContrast.ensureMinContrast(
-        fg = accentColor,
-        bg = bg,
-        minRatio = chromeFloor,
-    )
-    val tick = ColorContrast.ensureMinContrast(
-        fg = accentColor,
-        bg = bg,
-        minRatio = chromeFloor,
-    )
-    val telemetryActive = ColorContrast.ensureMinContrast(
-        fg = accentColor,
-        bg = bg,
-        minRatio = chromeFloor,
-    )
-    val telemetryIdle = ColorContrast.ensureMinContrast(
-        fg = colorScheme.secondary,
-        bg = bg,
-        minRatio = chromeFloor,
-    )
-    val divider = ColorContrast.ensureMinContrast(
-        fg = accentColor,
-        bg = bg,
-        minRatio = chromeFloor,
-    )
-    val labelColor = ColorContrast.bestOnColor(
-        container = bg,
-        preferred = accentColor,
-        alternate = colorScheme.onSurface,
-        minRatio = textFloor,
-    )
-    return CyberpunkTacticalColors(
-        border = border,
-        tick = tick,
-        telemetryActive = telemetryActive,
-        telemetryIdle = telemetryIdle,
-        divider = divider,
-        labelColor = labelColor,
-    )
-}
-
-/**
- * Draws crisp Cyberpunk chamfered neon corner ticks and optional top-edge wireframe accent
- * ticks around a HUD surface, cockpit container, or profile card without altering layout bounds.
- */
-fun Modifier.cyberpunkTacticalFrame(
-    borderColor: Color,
-    tickColor: Color = borderColor,
-    cutSize: Dp = 8.dp,
-    armLength: Dp = 10.dp,
-    strokeWidth: Dp = 2.dp,
-    showTopEdgeTicks: Boolean = true,
-    cornerRadii: SurfaceCornerRadii? = null,
-): Modifier = cyberpunkCornerTicks(
-    color = borderColor,
-    cutSize = cutSize,
-    armLength = armLength,
-    strokeWidth = strokeWidth,
-    cornerRadii = cornerRadii,
-).drawWithCache {
-    onDrawWithContent {
-        drawContent()
-        if (!showTopEdgeTicks) return@onDrawWithContent
-        val w = size.width
-        val h = size.height
-        if (w < 64.dp.toPx() || h < 20.dp.toPx()) return@onDrawWithContent
-
-        val sw = strokeWidth.toPx().coerceAtLeast(1f)
-        val half = sw / 2f
-        val tickW = 8.dp.toPx()
-        val tickGap = 4.dp.toPx()
-        val tickCount = 3
-        val totalW = tickW * tickCount + tickGap * (tickCount - 1)
-        val startX = (w - totalW) * 0.5f
-        val dropH = 2.dp.toPx()
-        for (i in 0 until tickCount) {
-            val left = startX + i * (tickW + tickGap)
-            val right = left + tickW
-            drawLine(
-                color = tickColor,
-                start = Offset(left, half),
-                end = Offset(right, half),
-                strokeWidth = sw,
-                cap = StrokeCap.Square,
-            )
-            if (i == 1) {
-                val dropY = half + dropH
-                drawLine(
-                    color = tickColor,
-                    start = Offset(left, half),
-                    end = Offset(left, dropY),
-                    strokeWidth = sw,
-                    cap = StrokeCap.Square,
-                )
-                drawLine(
-                    color = tickColor,
-                    start = Offset(right, half),
-                    end = Offset(right, dropY),
-                    strokeWidth = sw,
-                    cap = StrokeCap.Square,
-                )
-            }
-        }
-    }
-}
-
-/**
- * Convenience overload of [cyberpunkTacticalFrame] that resolves WCAG 2.2 AA tactical border and
- * wireframe tick colors against [containerColor] via [cyberpunkTacticalColors].
- */
-fun Modifier.cyberpunkTacticalFrameForSurface(
-    accentColor: Color,
-    containerColor: Color,
-    colorScheme: ColorScheme,
-    cutSize: Dp = 8.dp,
-    armLength: Dp = 10.dp,
-    strokeWidth: Dp = 2.dp,
-    showTopEdgeTicks: Boolean = true,
-    cornerRadii: SurfaceCornerRadii? = null,
-    highContrast: Boolean = false,
-): Modifier {
-    val tacticalColors = cyberpunkTacticalColors(
-        colorScheme = colorScheme,
-        accentColor = accentColor,
-        surfaceBackground = containerColor,
-        highContrast = highContrast,
-    )
-    return cyberpunkTacticalFrame(
-        borderColor = tacticalColors.border,
-        tickColor = tacticalColors.tick,
-        cutSize = cutSize,
-        armLength = armLength,
-        strokeWidth = strokeWidth,
-        showTopEdgeTicks = showTopEdgeTicks,
-        cornerRadii = cornerRadii,
-    )
-}
-
-/**
- * Maps a normalized `[0f, 1f]` telemetry ratio to `[0, segmentCount]` active Cyberpunk segments.
- */
-fun resolveCyberpunkTelemetrySegments(
-    fraction: Float,
-    segmentCount: Int = 8,
-): Int {
-    if (segmentCount <= 0 || !fraction.isFinite() || fraction <= 0f) return 0
-    return kotlin.math.round(fraction.coerceIn(0f, 1f) * segmentCount).toInt().coerceIn(0, segmentCount)
-}
-
-/**
- * Maps live frame rate against [targetFps] to a normalized `[0f, 1f]` Cyberpunk telemetry ratio.
- * Unmeasured FPS (`<= 0`) returns `0f`.
- */
-fun resolveCyberpunkFpsRatio(
-    fps: Int,
-    targetFps: Int,
-): Float {
-    if (fps <= 0) return 0f
-    val safeTarget = targetFps.coerceAtLeast(1)
-    return (fps.toFloat() / safeTarget.toFloat()).coerceIn(0f, 1f)
-}
-
-/**
- * Compact Cyberpunk segmented neon telemetry bar for header and HUD surfaces.
- * Uses [cyberpunkTacticalColors] so active and idle segments satisfy WCAG 2.2 AA non-text
- * contrast (`>= 3.0:1`), respects RTL direction, and renders statically without non-essential motion.
- */
-@Composable
-fun CyberpunkTelemetryHeaderRule(
-    modifier: Modifier = Modifier,
-    activeIndex: Int? = null,
-    fillFraction: Float? = null,
-    segmentCount: Int = 8,
-    accentColor: Color = MaterialTheme.colorScheme.primary,
-    surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerLow,
-) {
-    val cs = MaterialTheme.colorScheme
-    val highContrast = LocalHighContrastEnabled.current || LocalLinkpointLook.current.highContrast
-    val tactical = cyberpunkTacticalColors(
-        colorScheme = cs,
-        accentColor = accentColor,
-        surfaceBackground = surfaceBackground,
-        highContrast = highContrast,
-    )
-    Canvas(modifier = modifier.clipToBounds()) {
-        if (segmentCount <= 0 || size.width <= 0f || size.height <= 0f) return@Canvas
-        val capWidth = 2.dp.toPx()
-        val gap = 3.dp.toPx()
-        // Terminal neon end-caps
-        drawRect(
-            color = tactical.tick,
-            topLeft = Offset.Zero,
-            size = Size(capWidth, size.height),
-        )
-        drawRect(
-            color = tactical.tick,
-            topLeft = Offset(size.width - capWidth, 0f),
-            size = Size(capWidth, size.height),
-        )
-        val innerStart = capWidth + gap
-        val innerWidth = (size.width - (capWidth + gap) * 2f).coerceAtLeast(0f)
-        if (innerWidth <= 0f) return@Canvas
-
-        val segments = resolveStargateChevronSegments(
-            totalWidth = innerWidth,
-            count = segmentCount,
-            preferredGapPx = gap,
-            isRtl = layoutDirection == LayoutDirection.Rtl,
-        )
-        if (segments.isEmpty()) return@Canvas
-
-        val filledSegments = fillFraction?.let {
-            resolveCyberpunkTelemetrySegments(fraction = it, segmentCount = segmentCount)
-        }
-        val clampedActive = activeIndex?.let { ((it % segmentCount) + segmentCount) % segmentCount }
-        val idleHeight = (size.height * 0.5f).coerceAtLeast(1.5f)
-        val idleTop = (size.height - idleHeight) * 0.5f
-
-        for (segment in segments) {
-            val i = segment.logicalIndex
-            val isActive = when {
-                filledSegments != null -> i < filledSegments
-                clampedActive != null -> i == clampedActive
-                else -> i == 0
-            }
-            drawRect(
-                color = if (isActive) tactical.telemetryActive else tactical.telemetryIdle,
-                topLeft = Offset(innerStart + segment.left, if (isActive) 0f else idleTop),
-                size = Size(segment.width, if (isActive) size.height else idleHeight),
-            )
-        }
-    }
 }
 
 /**
@@ -703,7 +441,7 @@ fun Modifier.stargateTacticalFrameForSurface(
     showChevronNotches: Boolean = true,
     topSurfaceColor: Color? = null,
     cornerRadii: SurfaceCornerRadii? = null,
-    highContrast: Boolean = false,
+    highContrast: Boolean,
 ): Modifier {
     val frameColors = resolveStargateTacticalFrameColors(
         accentColor = accentColor,
@@ -780,6 +518,7 @@ fun resolveChromeSurfaceFramingSpec(
             colorScheme = colorScheme,
             accentColor = accentColor,
             surfaceBackground = containerColor,
+            highContrast = highContrast,
         )
     } else {
         null
@@ -863,6 +602,7 @@ fun Modifier.chromeSurfaceFrame(
         } else {
             null
         },
+        highContrast = highContrast,
     )
 
     SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS -> if (includeCyberpunkCornerTicks) {
@@ -874,6 +614,7 @@ fun Modifier.chromeSurfaceFrame(
             showTopEdgeTicks = showTopEdgeTicks,
             cornerRadii = cornerRadii,
             highContrast = highContrast,
+            topSurfaceColor = topSurfaceColor,
         )
     } else {
         this
@@ -1026,12 +767,14 @@ fun StargateChevronTelemetryAccent(
     chevronCount: Int = 7,
     accentColor: Color = MaterialTheme.colorScheme.primary,
     surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    highContrast: Boolean = LocalHighContrastEnabled.current || LocalLinkpointLook.current.highContrast,
 ) {
     val cs = MaterialTheme.colorScheme
     val tactical = stargateTacticalColors(
         colorScheme = cs,
         accentColor = accentColor,
         surfaceBackground = surfaceBackground,
+        highContrast = highContrast,
     )
     val chevronPath = remember { Path() }
     val segmentCache = remember { StargateChevronSegmentCache() }
@@ -1960,77 +1703,4 @@ private fun DrawScope.drawArtDecoSteppedFrame(
     drawCorner(w, 0f, -1f, 1f, topBrush)
     drawCorner(0f, h, 1f, -1f, bodyBrush)
     drawCorner(w, h, -1f, -1f, bodyBrush)
-}
-
-/**
- * Stepped geometric Art Deco double-hairline rule divider tinted by the active palette's
- * metallic gold tokens (degrading to solid accent gold in reduced-motion or high-contrast mode).
- */
-@Composable
-fun ArtDecoRuleHeaderDivider(
-    modifier: Modifier = Modifier,
-    metallic: MetallicEffect? = LocalLinkpoint.current.metallic,
-    fallbackAccent: Color = MaterialTheme.colorScheme.primary,
-    showSteppedTicks: Boolean = true,
-    isFocused: Boolean = true,
-    surfaceBackground: Color = LocalThemedSurfaceBackdropColor.current ?: MaterialTheme.colorScheme.surface,
-) {
-    val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
-    val highContrast = rememberHighContrastEnabled()
-    val style = remember(metallic, fallbackAccent, reducedMotion, highContrast, isFocused, surfaceBackground) {
-        resolveArtDecoMetallicStyle(
-            metallic = metallic,
-            fallbackAccent = fallbackAccent,
-            reducedMotion = reducedMotion,
-            highContrast = highContrast,
-            isFocused = isFocused,
-            surfaceBackground = surfaceBackground,
-        )
-    }
-    Canvas(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(if (showSteppedTicks) 6.dp else 4.dp),
-    ) {
-        val w = size.width
-        val h = size.height
-        if (w <= 2f || h <= 2f) return@Canvas
-        val primaryStroke = 1.5.dp.toPx().coerceAtLeast(1f)
-        val secondaryStroke = 1.dp.toPx().coerceAtLeast(1f)
-        val brush = style.horizontalBrush(w)
-        val topY = primaryStroke / 2f
-        val bottomY = (h - secondaryStroke / 2f).coerceAtLeast(topY + primaryStroke)
-
-        // Primary upper metallic hairline
-        drawLine(
-            brush = brush,
-            start = Offset(0f, topY),
-            end = Offset(w, topY),
-            strokeWidth = primaryStroke,
-        )
-
-        // Inset lower stepped hairline using calibrated subtleColor at full alpha
-        val stepInset = if (showSteppedTicks) 8.dp.toPx().coerceAtMost(w * 0.15f) else 0f
-        drawLine(
-            color = style.subtleColor,
-            start = Offset(stepInset, bottomY),
-            end = Offset((w - stepInset).coerceAtLeast(stepInset), bottomY),
-            strokeWidth = secondaryStroke,
-        )
-
-        if (showSteppedTicks && stepInset >= 3f) {
-            drawLine(
-                brush = brush,
-                start = Offset(stepInset, topY),
-                end = Offset(stepInset, bottomY),
-                strokeWidth = secondaryStroke,
-            )
-            drawLine(
-                brush = brush,
-                start = Offset(w - stepInset, topY),
-                end = Offset(w - stepInset, bottomY),
-                strokeWidth = secondaryStroke,
-            )
-        }
-    }
 }

@@ -57,6 +57,7 @@ import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 /**
  * Themed hero banner at the top of [SettingsScreen], reflecting the active Layout Pack chrome,
@@ -120,11 +121,7 @@ fun SettingsHeroBanner(
                     )
                     SettingsAccentBadge(text = layoutName, accent = cs.secondary)
                     SettingsAccentBadge(
-                        text = viewerStringResource(
-                            "settings_settings_theme_style_graphics_badge",
-                            "Graphics: %1\$s",
-                            activeGraphicsLabel,
-                        ),
+                        text = stringResource(FeatureSettingsR.string.settings_settings_theme_style_graphics_badge, activeGraphicsLabel),
                         accent = lp.ok,
                     )
                 }
@@ -151,7 +148,7 @@ fun SettingsHeroBanner(
             }
         }
         Text(
-            text = viewerStringResource("settings_settings_theme_style_linkpoint_is_an_open_source", "Linkpoint is an open-source third-party viewer. It is not made by, affiliated with, or endorsed by Linden Lab. Second Life is a trademark of Linden Lab."),
+            text = stringResource(FeatureSettingsR.string.settings_settings_theme_style_linkpoint_is_an_open_source),
             style = MaterialTheme.typography.labelSmall,
             color = cs.onSurfaceVariant,
         )

@@ -136,6 +136,7 @@ internal fun DesktopMenuBar(
     val isArtDeco = state.layout.navChrome == NavChrome.LEFT_RAIL
     val isCyberpunk = state.layout.navChrome == NavChrome.CYBERPUNK
     val isStargateCommand = state.layout.navChrome == NavChrome.STARGATE_COMMAND
+    val isPressEditorial = state.layout.navChrome == NavChrome.BOTTOM_EDITORIAL
     val isSwissGrid = isSwissGridLayout(state.layout)
     val showFullBleedSwissDivider = isSwissGrid && !useFrostedCapsuleChrome && !showFullBleedFrostedDivider
     val isOrbitalHud = state.layout.navChrome == NavChrome.ORBITAL_HUD
@@ -148,6 +149,8 @@ internal fun DesktopMenuBar(
         isGlossTreatment = isGlossTreatment,
         isAquaPorcelain = isAquaPorcelain,
         useFrostedGlass = useFrostedGlass,
+        isPressEditorial = isPressEditorial,
+        isMenuBar = true,
     )
     val lcarsSweepColors = if (showLcarsSweep) {
         resolveLcarsDesktopSweepColors(
@@ -160,7 +163,11 @@ internal fun DesktopMenuBar(
         null
     }
     val stargateColors = if (isStargateCommand) {
-        stargateTacticalColors(cs, surfaceBackground = barContainerColor)
+        stargateTacticalColors(
+            colorScheme = cs,
+            surfaceBackground = barContainerColor,
+            highContrast = state.look.highContrast,
+        )
     } else {
         null
     }
@@ -211,7 +218,7 @@ internal fun DesktopMenuBar(
         orbitalAccentBorderColor != null ->
             state.look.borderStroke(orbitalAccentBorderColor, width = chromeRuleWidth)
 
-        isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isCyberpunk || isStargateCommand || showFullBleedSwissDivider ->
+        isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isCyberpunk || isStargateCommand || showFullBleedSwissDivider || isPressEditorial ->
             null
 
         else ->
@@ -343,6 +350,8 @@ internal fun DesktopMenuBar(
                     isCyberpunk = isCyberpunk,
                     showFullBleedFrostedDivider = showFullBleedFrostedDivider,
                     showFullBleedSwissDivider = showFullBleedSwissDivider,
+                    isPressEditorial = isPressEditorial,
+                    useDoubleEditorialRule = true,
                     chromeRuleWidth = chromeRuleWidth,
                     barContainerColor = barContainerColor,
                 )
@@ -535,6 +544,7 @@ internal fun DesktopMenuButtonsRow(
                         canUndo = desktopChrome.canUndoBuild,
                         canRedo = desktopChrome.canRedoBuild,
                         isConnected = desktopChrome.isConnected,
+                        isRtl = isRtl,
                     )
                     if (result.consumed) {
                         val prevFocused = navState.focusedMenuIndex
@@ -725,6 +735,7 @@ internal fun DesktopMenuButtonsRow(
                                     canUndo = desktopChrome.canUndoBuild,
                                     canRedo = desktopChrome.canRedoBuild,
                                     isConnected = desktopChrome.isConnected,
+                                    isRtl = isRtl,
                                 )
                                 if (result.consumed) {
                                     navState = result.state

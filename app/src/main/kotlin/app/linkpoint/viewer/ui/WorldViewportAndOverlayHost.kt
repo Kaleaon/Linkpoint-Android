@@ -464,6 +464,7 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
     sideToolbarStartClearanceDp: Dp = 0.dp,
     sideToolbarEndClearanceDp: Dp = 0.dp,
     defaultSlotOccupancy: WorldHudDefaultSlotOccupancy = WorldHudDefaultSlotOccupancy.ALL_DEFAULT,
+    isRtl: Boolean = false,
 ): Pair<DesktopCameraHudPlacement?, List<HudRect>> {
     if (!isDesktopViewport || zenMode || imeVisible || showArPassthroughHud) {
         return null to emptyList()
@@ -653,6 +654,7 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
         taskbarWidthDp = effectiveTaskbarWidthDp,
         taskbarHeightDp = effectiveTaskbarHeightDp,
         hasDesktopTaskbar = hasDesktopTaskbar,
+        isRtl = isRtl,
     )
     return placement to obstacles
 }

@@ -37,6 +37,8 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.tools.RlvaTrustPreset
@@ -46,11 +48,11 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Canvas as ComposeCanvas
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 enum class HudOverlayCornerStyle {
     CHAMFER,
@@ -142,40 +144,38 @@ fun CrtScanlineOverlay(
 
 @Composable
 fun rlvaPresetDisplayName(preset: RlvaTrustPreset): String = when (preset) {
-    RlvaTrustPreset.STRICT_OWNER_ONLY -> viewerStringResource("social_rlva_preset_strict_owner_only", "Strict Owner Only")
-    RlvaTrustPreset.FURNITURE_SAFE -> viewerStringResource("social_rlva_preset_furniture_safe", "Furniture Safe")
-    RlvaTrustPreset.ROLEPLAY_RELAY -> viewerStringResource("social_rlva_preset_roleplay_relay", "Roleplay Relay")
-    RlvaTrustPreset.CUSTOM -> viewerStringResource("social_rlva_preset_custom", "Custom")
+    RlvaTrustPreset.STRICT_OWNER_ONLY -> stringResource(UiComponentsR.string.social_rlva_preset_strict_owner_only)
+    RlvaTrustPreset.FURNITURE_SAFE -> stringResource(UiComponentsR.string.social_rlva_preset_furniture_safe)
+    RlvaTrustPreset.ROLEPLAY_RELAY -> stringResource(UiComponentsR.string.social_rlva_preset_roleplay_relay)
+    RlvaTrustPreset.CUSTOM -> stringResource(UiComponentsR.string.social_rlva_preset_custom)
 }
 
 @Composable
 fun pendingInboundUploadBannerLabel(upload: PendingInboundUpload): String = when (upload) {
     is PendingInboundUpload.StagedImage ->
-        viewerStringResource("inbound_share_login_ready_image", "Ready to upload: %1\$s", upload.displayName)
+        stringResource(UiComponentsR.string.inbound_share_login_ready_image, upload.displayName)
 
     is PendingInboundUpload.StagedImageBatch ->
-        viewerPluralStringResource(
-            "inbound_share_login_ready_image_batch",
-            "Ready to upload %1\$d image",
-            "Ready to upload %1\$d images",
+        pluralStringResource(
+            UiComponentsR.plurals.inbound_share_login_ready_image_batch,
             upload.items.size,
             upload.items.size,
         )
 
     PendingInboundUpload.OpenTextureMode ->
-        viewerStringResource("inbound_share_login_ready_texture_mode", "Ready to upload texture")
+        stringResource(UiComponentsR.string.inbound_share_login_ready_texture_mode)
 
     is PendingInboundUpload.SharedText ->
-        viewerStringResource("inbound_share_login_ready_text", "Shared text ready")
+        stringResource(UiComponentsR.string.inbound_share_login_ready_text)
 
     is PendingInboundUpload.LocalTexturePromotion ->
-        viewerStringResource("inbound_share_login_ready_image", "Ready to upload: %1\$s", upload.displayName)
+        stringResource(UiComponentsR.string.inbound_share_login_ready_image, upload.displayName)
 
     is PendingInboundUpload.LocalPbrMaterialPromotion ->
         viewerStringResource("upload_pbr_pack_banner", "Ready to upload PBR pack: %1\$s", upload.displayName)
 
     is PendingInboundUpload.LocalMeshPromotion ->
-        viewerStringResource("world_local_mesh_promotion_banner", "Ready to promote mesh: %1\$s", upload.displayName)
+        stringResource(UiComponentsR.string.world_local_mesh_promotion_banner, upload.displayName)
 }
 
 private val PhysicsLegendPrimColor = Color(0xFF38BDF8) // guardrail-allow-hardcoded-color: matches 3D Physics Shapes Prim fill
@@ -188,9 +188,9 @@ fun PhysicsShapesLegendRow(modifier: Modifier = Modifier) {
     val swatchShape = look.swatchShape
     val density = look.densityTokens
     val entries = listOf(
-        Triple(PhysicsLegendPrimColor, viewerStringResource("world_physics_legend_prim", "Prim"), "prim"),
-        Triple(PhysicsLegendConvexHullColor, viewerStringResource("world_physics_legend_convex_hull", "Convex Hull"), "convex_hull"),
-        Triple(PhysicsLegendNoneColor, viewerStringResource("world_physics_legend_none", "None"), "none"),
+        Triple(PhysicsLegendPrimColor, stringResource(UiComponentsR.string.world_physics_legend_prim), "prim"),
+        Triple(PhysicsLegendConvexHullColor, stringResource(UiComponentsR.string.world_physics_legend_convex_hull), "convex_hull"),
+        Triple(PhysicsLegendNoneColor, stringResource(UiComponentsR.string.world_physics_legend_none), "none"),
     )
     FlowRow(
         modifier = modifier
@@ -232,10 +232,10 @@ fun ObjectUpdatesLegendRow(modifier: Modifier = Modifier) {
     val swatchShape = look.swatchShape
     val density = look.densityTokens
     val entries = listOf(
-        Triple(ObjectUpdateLegendTerseColor, viewerStringResource("world_object_updates_legend_terse", "Terse"), "terse"),
-        Triple(ObjectUpdateLegendFullColor, viewerStringResource("world_object_updates_legend_full", "Full"), "full"),
-        Triple(ObjectUpdateLegendKillColor, viewerStringResource("world_object_updates_legend_kill", "Kill"), "kill"),
-        Triple(ObjectUpdateLegendMaterialColor, viewerStringResource("world_object_updates_legend_material", "Material"), "material"),
+        Triple(ObjectUpdateLegendTerseColor, stringResource(UiComponentsR.string.world_object_updates_legend_terse), "terse"),
+        Triple(ObjectUpdateLegendFullColor, stringResource(UiComponentsR.string.world_object_updates_legend_full), "full"),
+        Triple(ObjectUpdateLegendKillColor, stringResource(UiComponentsR.string.world_object_updates_legend_kill), "kill"),
+        Triple(ObjectUpdateLegendMaterialColor, stringResource(UiComponentsR.string.world_object_updates_legend_material), "material"),
     )
     FlowRow(
         modifier = modifier
@@ -272,10 +272,10 @@ fun ObjectUpdatesCompactLegendPill(modifier: Modifier = Modifier) {
     val density = look.densityTokens
     val cs = MaterialTheme.colorScheme
     val entries = listOf(
-        Triple(ObjectUpdateLegendTerseColor, viewerStringResource("world_object_updates_legend_terse", "Terse"), "terse"),
-        Triple(ObjectUpdateLegendFullColor, viewerStringResource("world_object_updates_legend_full", "Full"), "full"),
-        Triple(ObjectUpdateLegendKillColor, viewerStringResource("world_object_updates_legend_kill", "Kill"), "kill"),
-        Triple(ObjectUpdateLegendMaterialColor, viewerStringResource("world_object_updates_legend_material", "Material"), "material"),
+        Triple(ObjectUpdateLegendTerseColor, stringResource(UiComponentsR.string.world_object_updates_legend_terse), "terse"),
+        Triple(ObjectUpdateLegendFullColor, stringResource(UiComponentsR.string.world_object_updates_legend_full), "full"),
+        Triple(ObjectUpdateLegendKillColor, stringResource(UiComponentsR.string.world_object_updates_legend_kill), "kill"),
+        Triple(ObjectUpdateLegendMaterialColor, stringResource(UiComponentsR.string.world_object_updates_legend_material), "material"),
     )
     ThemedSurface(
         modifier = modifier,

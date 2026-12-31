@@ -51,6 +51,7 @@ import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /** Live state snapshot for a pinned toggle control, including runtime policy overrides. */
 data class QuickPrefsToggleState(
@@ -371,7 +372,7 @@ object QuickPrefsCatalog {
                         resolution.effectiveAvatarLodFactor < avatarQualityState.requestedAvatarLodFactor - 0.01f
                     val badgeLabel = controlCap.sliderGovernorBadgeKey(lodScaledOrClamped)?.localizedLabel()
                     val targetLabel = if (clampedTarget <= RenderSettingBounds.AVATAR_LOD_FACTOR_MATCH_WORLD) {
-                        stringResource(R.string.settings_graphics_avatar_lod_match_world)
+                        stringResource(UiComponentsR.string.settings_graphics_avatar_lod_match_world)
                     } else {
                         LocaleFormatters.formatMultiplier(clampedTarget, locale = locale)
                     }
@@ -389,7 +390,7 @@ object QuickPrefsCatalog {
                             null
                         },
                         summary = if (lodScaledOrClamped) {
-                            stringResource(R.string.settings_graphics_avatar_lod_summary_ceiling)
+                            stringResource(UiComponentsR.string.settings_graphics_avatar_lod_summary_ceiling)
                         } else {
                             null
                         },
@@ -434,7 +435,7 @@ object QuickPrefsCatalog {
                                 stringResource(AvatarPbrMaterialsMode.BASE_COLOR_ONLY.shortLabelRes),
                             )
                             val ceilingSummary = stringResource(
-                                R.string.settings_graphics_avatar_pbr_mode_summary_ceiling,
+                                UiComponentsR.string.settings_graphics_avatar_pbr_mode_summary_ceiling,
                             )
                             "$effectiveReadout — $ceilingSummary"
                         }
@@ -511,7 +512,7 @@ object QuickPrefsCatalog {
                         drawDistanceRestricted && avatarQualityState.worldDrawDistanceScaledDown,
                     )?.localizedLabel()
                     val targetLabel = if (clampedTarget <= RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD) {
-                        stringResource(R.string.settings_graphics_avatar_draw_distance_match_world)
+                        stringResource(UiComponentsR.string.settings_graphics_avatar_draw_distance_match_world)
                     } else {
                         "${LocaleFormatters.formatInteger(clampedTarget.roundToInt(), locale)} m"
                     }
@@ -524,7 +525,7 @@ object QuickPrefsCatalog {
                             )
                         },
                         summary = if (drawDistanceRestricted) {
-                            stringResource(R.string.settings_graphics_avatar_draw_distance_summary_ceiling)
+                            stringResource(UiComponentsR.string.settings_graphics_avatar_draw_distance_summary_ceiling)
                         } else {
                             null
                         },
@@ -578,10 +579,10 @@ object QuickPrefsCatalog {
                         ?.localizedLabel()
                     val targetLabel = when (clampedTarget) {
                         RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO ->
-                            stringResource(R.string.settings_graphics_max_attachments_per_avatar_tick_auto)
+                            stringResource(UiComponentsR.string.settings_graphics_max_attachments_per_avatar_tick_auto)
 
                         RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_UNLIMITED ->
-                            stringResource(R.string.settings_graphics_max_attachments_per_avatar_unlimited)
+                            stringResource(UiComponentsR.string.settings_graphics_max_attachments_per_avatar_unlimited)
 
                         else -> LocaleFormatters.formatInteger(clampedTarget, locale)
                     }
@@ -594,7 +595,7 @@ object QuickPrefsCatalog {
                             )
                         },
                         summary = if (cappedActiveAttachments != null) {
-                            stringResource(R.string.settings_graphics_max_attachments_per_avatar_summary_ceiling)
+                            stringResource(UiComponentsR.string.settings_graphics_max_attachments_per_avatar_summary_ceiling)
                         } else {
                             null
                         },

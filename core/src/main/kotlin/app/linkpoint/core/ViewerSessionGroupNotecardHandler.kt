@@ -47,8 +47,8 @@ internal fun ViewerSession.activateGroupImpl(groupId: UUID?): Boolean {
         )
         return false
     }
-    circuit!!.send(Messages.activateGroup(agentId, sessionId, groupId ?: UUID(0L, 0L)))
     _activeGroupId.value = groupId
+    circuit!!.send(Messages.activateGroup(agentId, sessionId, groupId ?: UUID(0L, 0L)))
     val label = _groups.value.firstOrNull { it.id == groupId }?.name ?: "None"
     system("Active group: $label")
     return true

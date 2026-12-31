@@ -46,6 +46,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -66,6 +67,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 /**
  * Unlabeled, look-adapted slider wrapping [SkinSlider] with centralized [SliderHapticTracker],
  * [HapticEffect.SLIDER_STEP], and [UiInteractionSound.SLIDER_DETENT] detent feedback.
@@ -220,8 +222,8 @@ fun ThemedLabeledSlider(
                     }
                     Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                     if (useValuePill) {
-                        val pillCd = viewerStringResource("shell_slider_value_pill_cd", "Edit %1\$s value, currently %2\$s", label, formattedValue)
-                        val resetActionLabel = viewerStringResource("shell_slider_reset_default_action", "Reset %1\$s to default", label)
+                        val pillCd = stringResource(UiComponentsR.string.shell_slider_value_pill_cd, label, formattedValue)
+                        val resetActionLabel = stringResource(UiComponentsR.string.shell_slider_reset_default_action, label)
                         val pillInteractionSource = remember { MutableInteractionSource() }
                         val pillShape = LocalLinkpointLook.current.tileShape
                         val pillTagModifier = if (testTagPrefix != null) {
@@ -501,7 +503,7 @@ fun ThemedLabeledSlider(
 
         if (numericInputConfig != null) {
             if (editing && enabled) {
-                val inputCd = viewerStringResource("settings_outfits_appearance_slider_numeric_input_cd", "%1\$s numeric value", label)
+                val inputCd = stringResource(UiComponentsR.string.settings_outfits_appearance_slider_numeric_input_cd, label)
                 val baseFieldModifier = Modifier
                     .widthIn(
                         min = if (numericInputConfig.mode == SliderNumericInputMode.SIGNED_METERS_2M) 84.dp else 68.dp,
@@ -595,7 +597,7 @@ fun ThemedLabeledSlider(
             val stateTokens = rememberThemedControlStateTokens()
             ThemedEntityIconButton(
                 icon = LinkpointIcons.Action.Restart,
-                actionLabel = viewerStringResource("settings_outfits_appearance_reset_slider_action", "Reset"),
+                actionLabel = stringResource(UiComponentsR.string.settings_outfits_appearance_reset_slider_action),
                 entityName = label,
                 onClick = {
                     if (editing) {
@@ -656,8 +658,8 @@ private fun SteppedSkinSlider(
     if (precisionStep != null && precisionStep > 0f) {
         val canDecrease = enabled && value > valueRange.start + 1e-5f
         val canIncrease = enabled && value < valueRange.endInclusive - 1e-5f
-        val decCd = viewerStringResource("shell_slider_decrease_cd", "Decrease %1\$s", label)
-        val incCd = viewerStringResource("shell_slider_increase_cd", "Increase %1\$s", label)
+        val decCd = stringResource(UiComponentsR.string.shell_slider_decrease_cd, label)
+        val incCd = stringResource(UiComponentsR.string.shell_slider_increase_cd, label)
         val decTagModifier = if (testTagPrefix != null) {
             Modifier.testTag("${testTagPrefix}_step_dec")
         } else {
@@ -833,7 +835,7 @@ private fun SliderNumericValueChip(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val performUiAudio = rememberUiAudioPerformer()
-    val editCd = viewerStringResource("settings_outfits_appearance_edit_slider_value_cd", "Edit %1\$s value", label)
+    val editCd = stringResource(UiComponentsR.string.settings_outfits_appearance_edit_slider_value_cd, label)
     val chipShape = resolveSliderNumericValueChipShape(look)
     val chipContainerColor = resolveSliderControlContainerColor(
         look = look,
@@ -844,7 +846,7 @@ private fun SliderNumericValueChip(
         outlineColor = cs.outlineVariant,
     )
     if (hasDefaultValue) {
-        val resetActionLabel = viewerStringResource("shell_slider_reset_default_action", "Reset %1\$s to default", label)
+        val resetActionLabel = stringResource(UiComponentsR.string.shell_slider_reset_default_action, label)
         val chipInteractionSource = remember { MutableInteractionSource() }
         ThemedSurface(
             role = ThemedSurfaceRole.BADGE,
@@ -983,8 +985,8 @@ private fun SliderNumericEntryDialog(
 
     val minText = LocaleFormatters.formatTrimmedDecimal(minDisplay.toDouble(), maxDecimals = maxDecimals)
     val maxText = LocaleFormatters.formatTrimmedDecimal(maxDisplay.toDouble(), maxDecimals = maxDecimals)
-    val invalidError = viewerStringResource("shell_slider_numeric_error_invalid", "Enter a valid number")
-    val rangeError = viewerStringResource("shell_slider_numeric_error_range", "Value must be between %1\$s and %2\$s", minText, maxText)
+    val invalidError = stringResource(UiComponentsR.string.shell_slider_numeric_error_invalid)
+    val rangeError = stringResource(UiComponentsR.string.shell_slider_numeric_error_range, minText, maxText)
     val inputTagModifier = if (testTagPrefix != null) {
         Modifier.testTag("${testTagPrefix}_numeric_input")
     } else {
@@ -997,8 +999,8 @@ private fun SliderNumericEntryDialog(
     }
 
     ThemedDialog(
-        title = viewerStringResource("shell_slider_numeric_dialog_title", "Set %1\$s", label),
-        subtitle = viewerStringResource("shell_slider_numeric_dialog_range", "Valid range: %1\$s to %2\$s", minText, maxText),
+        title = stringResource(UiComponentsR.string.shell_slider_numeric_dialog_title, label),
+        subtitle = stringResource(UiComponentsR.string.shell_slider_numeric_dialog_range, minText, maxText),
         onDismissRequest = onDismiss,
         dismissButton = {
             ThemedButton(
@@ -1006,7 +1008,7 @@ private fun SliderNumericEntryDialog(
                 variant = ThemedButtonVariant.TEXT,
                 modifier = Modifier.defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT),
             ) {
-                Text(viewerStringResource("shell_cancel_action", "Cancel"))
+                Text(stringResource(UiComponentsR.string.shell_cancel_action))
             }
         },
         confirmButton = {
@@ -1038,7 +1040,7 @@ private fun SliderNumericEntryDialog(
                     .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
                     .then(confirmTagModifier),
             ) {
-                Text(viewerStringResource("shell_apply_action", "Apply"))
+                Text(stringResource(UiComponentsR.string.shell_apply_action))
             }
         },
     ) {
@@ -1048,7 +1050,7 @@ private fun SliderNumericEntryDialog(
                 text = it
                 if (errorMessage != null) errorMessage = null
             },
-            label = { Text(viewerStringResource("shell_slider_numeric_dialog_label", "Value")) },
+            label = { Text(stringResource(UiComponentsR.string.shell_slider_numeric_dialog_label)) },
             singleLine = true,
             isError = errorMessage != null,
             supportingText = errorMessage?.let { err -> { Text(err) } },

@@ -71,6 +71,7 @@ import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @Composable
 fun SettingsNavigationLayoutPanel(
@@ -95,7 +96,7 @@ fun SettingsNavigationLayoutPanel(
     val presetLabel = stringResource(presetLabelRes(activePreset))
 
     ThemedToolPanel(
-        title = viewerStringResource("settings_nav_layout_panel_title", "Navigation Layout"),
+        title = stringResource(FeatureSettingsR.string.settings_nav_layout_panel_title),
         subtitle = viewerPluralStringResource(
             "settings_nav_layout_panel_subtitle",
             "%1\$d of %2\$d visible · %3\$s",
@@ -194,7 +195,7 @@ fun NavigationLayoutEditorContent(
         verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
     ) {
         Text(
-            text = viewerStringResource("settings_nav_layout_description", "Reorder, swap, or hide navigation destinations. 3D World and More (Settings) stay reachable for recovery."),
+            text = stringResource(FeatureSettingsR.string.settings_nav_layout_description),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -228,7 +229,7 @@ fun NavigationLayoutEditorContent(
         }
 
         if (chromeMode != RenderedNavChromeMode.START_RAIL) {
-            ThemedSectionTitle(viewerStringResource("settings_nav_layout_compact_slots_title", "Compact Bar Slots"))
+            ThemedSectionTitle(stringResource(FeatureSettingsR.string.settings_nav_layout_compact_slots_title))
 
             ThemedRadioChipGroup(
                 horizontalSpacing = density.listSpacing,
@@ -312,7 +313,7 @@ fun NavigationLayoutEditorContent(
             )
         }
 
-        ThemedSectionTitle(viewerStringResource("settings_nav_layout_presets_title", "Workflow Presets"))
+        ThemedSectionTitle(stringResource(FeatureSettingsR.string.settings_nav_layout_presets_title))
 
         ThemedRadioChipGroup(
             horizontalSpacing = density.listSpacing,
@@ -328,7 +329,7 @@ fun NavigationLayoutEditorContent(
                         lastEditedFeedback = ""
                         onSelectPreset(preset)
                         liveAnnouncement = ctx.getString(
-                            ViewerResourceBridge.stringResByName("settings_nav_layout_announce_preset", "Applied %1\$s navigation layout preset"),
+                            FeatureSettingsR.string.settings_nav_layout_announce_preset,
                             label,
                         )
                     },
@@ -404,7 +405,7 @@ fun NavigationLayoutEditorContent(
                             pendingSwapKey = null
                             onMoveUp(key)
                             val feedback = ctx.getString(
-                                ViewerResourceBridge.stringResByName("settings_nav_layout_announce_moved", "Moved %1\$s to position %2\$d"),
+                                FeatureSettingsR.string.settings_nav_layout_announce_moved,
                                 destinationLabel,
                                 index,
                             )
@@ -418,7 +419,7 @@ fun NavigationLayoutEditorContent(
                             pendingSwapKey = null
                             onMoveDown(key)
                             val feedback = ctx.getString(
-                                ViewerResourceBridge.stringResByName("settings_nav_layout_announce_moved", "Moved %1\$s to position %2\$d"),
+                                FeatureSettingsR.string.settings_nav_layout_announce_moved,
                                 destinationLabel,
                                 index + 2,
                             )
@@ -433,7 +434,7 @@ fun NavigationLayoutEditorContent(
                             activeSource == null -> {
                                 pendingSwapKey = key
                                 val feedback = ctx.getString(
-                                    ViewerResourceBridge.stringResByName("settings_nav_layout_announce_swap_started", "Select another destination to swap with %1\$s"),
+                                    FeatureSettingsR.string.settings_nav_layout_announce_swap_started,
                                     destinationLabel,
                                 )
                                 lastEditedKey = key
@@ -444,7 +445,7 @@ fun NavigationLayoutEditorContent(
                             activeSource == key -> {
                                 pendingSwapKey = null
                                 val feedback = ctx.getString(
-                                    ViewerResourceBridge.stringResByName("settings_nav_layout_announce_swap_cancelled", "Cancelled swap for %1\$s"),
+                                    FeatureSettingsR.string.settings_nav_layout_announce_swap_cancelled,
                                     destinationLabel,
                                 )
                                 lastEditedKey = key
@@ -459,7 +460,7 @@ fun NavigationLayoutEditorContent(
                                 pendingSwapKey = null
                                 onSwap(activeSource, key)
                                 val feedback = ctx.getString(
-                                    ViewerResourceBridge.stringResByName("settings_nav_layout_announce_swapped", "Swapped %1\$s and %2\$s"),
+                                    FeatureSettingsR.string.settings_nav_layout_announce_swapped,
                                     sourceLabel,
                                     destinationLabel,
                                 )
@@ -474,9 +475,9 @@ fun NavigationLayoutEditorContent(
                             pendingSwapKey = null
                             onToggleHidden(key)
                             val feedback = if (isHidden) {
-                                ctx.getString(ViewerResourceBridge.stringResByName("settings_nav_layout_announce_shown", "Showed %1\$s in navigation"), destinationLabel)
+                                ctx.getString(FeatureSettingsR.string.settings_nav_layout_announce_shown, destinationLabel)
                             } else {
-                                ctx.getString(ViewerResourceBridge.stringResByName("settings_nav_layout_announce_hidden", "Hid %1\$s from navigation"), destinationLabel)
+                                ctx.getString(FeatureSettingsR.string.settings_nav_layout_announce_hidden, destinationLabel)
                             }
                             lastEditedKey = key
                             lastEditedFeedback = feedback
@@ -518,7 +519,7 @@ fun NavigationLayoutEditorContent(
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(LocalLinkpointDensity.current.textButtonHorizontalPadding))
-            Text(viewerStringResource("settings_nav_layout_reset_action", "Reset to Default"))
+            Text(stringResource(FeatureSettingsR.string.settings_nav_layout_reset_action))
         }
     }
 }
@@ -720,19 +721,18 @@ fun NavigationLayoutDestinationRow(
             }
         }
     }
-    val moveUpLabel = viewerStringResource("settings_nav_layout_move_up_cd", "Move %1\$s up", destinationLabel)
-    val moveDownLabel = viewerStringResource("settings_nav_layout_move_down_cd", "Move %1\$s down", destinationLabel)
+    val moveUpLabel = stringResource(FeatureSettingsR.string.settings_nav_layout_move_up_cd, destinationLabel)
+    val moveDownLabel = stringResource(FeatureSettingsR.string.settings_nav_layout_move_down_cd, destinationLabel)
     val swapLabel = when {
-        isSwapSource -> viewerStringResource("settings_nav_layout_swap_cancel_cd", "Cancel swap for %1\$s", destinationLabel)
+        isSwapSource -> stringResource(FeatureSettingsR.string.settings_nav_layout_swap_cancel_cd, destinationLabel)
 
-        pendingSwapSourceLabel != null -> viewerStringResource(
-            "settings_nav_layout_swap_complete_cd",
-            "Swap %1\$s with %2\$s",
+        pendingSwapSourceLabel != null -> stringResource(
+            FeatureSettingsR.string.settings_nav_layout_swap_complete_cd,
             pendingSwapSourceLabel,
             destinationLabel,
         )
 
-        else -> viewerStringResource("settings_nav_layout_swap_start_cd", "Swap %1\$s with another destination", destinationLabel)
+        else -> stringResource(FeatureSettingsR.string.settings_nav_layout_swap_start_cd, destinationLabel)
     }
     val swapStateDescription = if (isSwapSource) {
         viewerStringResource("settings_nav_layout_status_swap_source", "Selected to swap · choose another destination")
@@ -740,13 +740,13 @@ fun NavigationLayoutDestinationRow(
         null
     }
     val visibilityLabel = when {
-        isProtected -> viewerStringResource("settings_nav_layout_protected_cd", "%1\$s stays visible for recovery", destinationLabel)
-        isHidden -> viewerStringResource("settings_nav_layout_show_cd", "Show %1\$s", destinationLabel)
-        else -> viewerStringResource("settings_nav_layout_hide_cd", "Hide %1\$s", destinationLabel)
+        isProtected -> stringResource(FeatureSettingsR.string.settings_nav_layout_protected_cd, destinationLabel)
+        isHidden -> stringResource(FeatureSettingsR.string.settings_nav_layout_show_cd, destinationLabel)
+        else -> stringResource(FeatureSettingsR.string.settings_nav_layout_hide_cd, destinationLabel)
     }
     val visibilityStateDescription = when {
         isProtected -> viewerStringResource("settings_nav_layout_status_protected", "Required · always reachable")
-        isHidden -> viewerStringResource("settings_nav_layout_status_hidden", "Hidden")
+        isHidden -> stringResource(FeatureSettingsR.string.settings_nav_layout_status_hidden)
         else -> viewerStringResource("settings_nav_layout_status_visible", "Visible")
     }
     val statusText = when {
@@ -754,7 +754,7 @@ fun NavigationLayoutDestinationRow(
 
         isProtected -> viewerStringResource("settings_nav_layout_status_protected", "Required · always reachable")
 
-        isHidden -> viewerStringResource("settings_nav_layout_status_hidden", "Hidden")
+        isHidden -> stringResource(FeatureSettingsR.string.settings_nav_layout_status_hidden)
 
         else -> when (chromeMode) {
             RenderedNavChromeMode.START_RAIL -> if (isInWideRail) {
@@ -863,9 +863,8 @@ fun NavigationLayoutDestinationRow(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = viewerStringResource(
-                            "settings_nav_layout_row_title",
-                            "%1\$d. %2\$s",
+                        text = stringResource(
+                            FeatureSettingsR.string.settings_nav_layout_row_title,
                             index + 1,
                             destinationLabel,
                         ),
@@ -1017,8 +1016,8 @@ fun presetLabelRes(preset: NavigationLayoutPreset?): Int = when (preset) {
     NavigationLayoutPreset.DEFAULT -> ViewerResourceBridge.stringResByName("settings_nav_layout_preset_default", "Default")
     NavigationLayoutPreset.SOCIAL -> ViewerResourceBridge.stringResByName("settings_nav_layout_preset_social", "Social")
     NavigationLayoutPreset.BUILDER -> ViewerResourceBridge.stringResByName("settings_nav_layout_preset_builder", "Builder")
-    NavigationLayoutPreset.EXPLORER -> ViewerResourceBridge.stringResByName("settings_nav_layout_preset_explorer", "Explorer")
-    null -> ViewerResourceBridge.stringResByName("settings_nav_layout_preset_custom", "Custom")
+    NavigationLayoutPreset.EXPLORER -> FeatureSettingsR.string.settings_nav_layout_preset_explorer
+    null -> FeatureSettingsR.string.settings_nav_layout_preset_custom
 }
 
 fun resolveNavDestination(key: String): NavDestination? = NavDestination.fromRouteName(key)

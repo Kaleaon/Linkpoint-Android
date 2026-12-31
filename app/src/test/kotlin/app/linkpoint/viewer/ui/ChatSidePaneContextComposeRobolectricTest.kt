@@ -60,6 +60,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1024dp-h768dp-land")
@@ -635,7 +636,7 @@ class ChatSidePaneContextComposeRobolectricTest {
         val groupId = UUID.fromString("00000000-0000-4000-8000-00000000dd02")
         val confId = UUID.fromString("00000000-0000-4000-8000-00000000dd03")
         val speakerId = UUID.fromString("00000000-0000-4000-8000-00000000dd04")
-        val notConnectedError = app.getString(R.string.core_notice_not_connected)
+        val notConnectedError = app.getString(UiComponentsR.string.core_notice_not_connected)
         val fallbackBlockError = app.getString(R.string.social_profile_error_update_block_status)
 
         setSessionFlow(session, "_state", ConnectionState.CONNECTED)

@@ -12,6 +12,7 @@ import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -746,7 +747,7 @@ class PlanetScreenTest {
             displayName = "Explorer",
         )
         val inputController = PlanetInputController()
-        var retryNonce by mutableStateOf(0)
+        var retryNonce by mutableIntStateOf(0)
 
         try {
             composeRule.setContent {

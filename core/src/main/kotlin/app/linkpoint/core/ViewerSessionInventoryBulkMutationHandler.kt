@@ -1,7 +1,6 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.ViewerSession.Companion.AIS_BULK_CONCURRENCY
-import app.linkpoint.core.ViewerSession.Companion.AT_LINK
 import app.linkpoint.core.ViewerSession.Companion.UDP_BULK_THROTTLE_MS
 import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.AisHttpException
@@ -1343,6 +1342,7 @@ internal suspend fun ViewerSession.purgeInventoryFolderInternal(
         WornItemBlockedAction.TRASH,
         WornItemBlockedAction.SHARE,
         WornItemBlockedAction.ADD_TO_OBJECT,
+        WornItemBlockedAction.REZ,
         -> InventoryRlvaGuard.FolderMutationAction.PURGE
     }
     requireRlvaFolderMutationAllowed(folderId, rlvaAction)

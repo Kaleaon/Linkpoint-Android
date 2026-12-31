@@ -3,6 +3,9 @@
 
 Scans all production Kotlin source roots (e.g., ``app/src/main/kotlin/``,
 ``viewer-ui-components/src/main/kotlin/``, ``feature-settings/src/main/kotlin/``,
+``viewer-ui-components/src/main/kotlin/``, ``feature-inventory/src/main/kotlin/``,
+``viewer-ui-components/src/main/kotlin/``, ``feature-social/src/main/kotlin/``,
+``viewer-ui-components/src/main/kotlin/``, ``feature-world-tools/src/main/kotlin/``,
 ``feature-build-studio/src/main/kotlin/``, ``wear/src/main/kotlin/``, and any
 other discovered production module roots) for statement-level ``if/else`` (including
 ``else if``) blocks and function-scoped complementary ``if (cond) { ... }`` /
