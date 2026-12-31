@@ -247,7 +247,7 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
             isEs3 = es3Pipeline,
             deviceTier = deviceTier,
             allowGpuMipmapGeneration = caps.allowGpuMipmapGeneration,
-            maxTerrainArrayDimension = caps.maxTerrainArrayDimension,
+            maxTerrainArrayDimension = effectiveTerrainMaxTextureDimension(caps),
             allowTerrainPbrArrays = !caps.isSoftwareRenderer,
         ).also {
             it.initGpuResources()
@@ -371,6 +371,7 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
     textures = texCache
     shaders = lib
     envPasses = env
+    syncAnisotropy(texCache)
     skyIblManager = skyIbl
     lastAppliedDynamicSkyIbl = null
     lastAllowedDynamicSkyIblRebuild = null
@@ -399,6 +400,7 @@ internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     neighborTrimCooldown.clear()
     ownedDrawnGeometryTracker.clear()
     frameCounters.reset()
+    offscreenFrameCounters.reset()
     lastPostPassTelemetry.reset()
     dynamicDrawnIndex.clear()
     pendingTextureIndex.clear()
@@ -1246,6 +1248,7 @@ internal fun GlesWorldRenderer.releaseOffscreenPostTargets() {
     waterReflectionPass?.releaseTargets()
     localProbeCapturePass?.releaseTargets()
     planarMirrorPass?.releaseTargets()
+    envPasses?.releaseWaterRippleField()
     resetLocalProbeBindingState()
 }
 
@@ -1341,6 +1344,10 @@ internal fun GlesWorldRenderer.drainPendingGpuCacheFlush() {
         textures?.flushCachedTextures()
         splitSpecularGpuCache.clear()
         envPasses?.resetTerrainPbrCaches()
+        envPasses?.updateDeviceTier(
+            tier = deviceTier,
+            maxTextureDimension = effectiveTerrainMaxTextureDimension(),
+        )
     }
     if (request.flushMedia) {
         textures?.clearMediaTextures()
@@ -1672,6 +1679,7 @@ internal fun GlesWorldRenderer.destroyImpl() {
         neighborTrimCooldown.clear()
         ownedDrawnGeometryTracker.clear()
         frameCounters.reset()
+        offscreenFrameCounters.reset()
         lastPostPassTelemetry.reset()
         dynamicDrawnIndex.clear()
         readyAttachmentsVersion++

@@ -98,16 +98,39 @@ internal fun resolveGlesEffectBufferCapacities(deviceTier: DeviceTier): GlesEffe
     )
 }
 
+internal fun shouldApplyTerrainArrayAnisotropyOnCreate(
+    levels: Int,
+    anisotropy: Float,
+): Boolean = levels > 1 &&
+    anisotropy.isFinite() &&
+    anisotropy > GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY
+
 /** Low-level OpenGL ES 3.0 `GL_TEXTURE_2D_ARRAY` calls, injectable for pure-JVM testing. */
 interface GlesTerrainArrayGlOps {
-    fun createArrayTexture(dim: Int, levels: Int, srgb: Boolean): Int
+    fun createArrayTexture(
+        dim: Int,
+        levels: Int,
+        srgb: Boolean,
+        anisotropy: Float = GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY,
+    ): Int
+
+    fun setArrayTextureAnisotropy(
+        textureId: Int,
+        anisotropy: Float,
+    ) {}
+
     fun uploadSlice(textureId: Int, layer: Int, dim: Int, buffer: ByteBuffer)
     fun generateMipmaps(textureId: Int)
     fun deleteTexture(textureId: Int)
 }
 
 internal object DefaultGlesTerrainArrayGlOps : GlesTerrainArrayGlOps {
-    override fun createArrayTexture(dim: Int, levels: Int, srgb: Boolean): Int {
+    override fun createArrayTexture(
+        dim: Int,
+        levels: Int,
+        srgb: Boolean,
+        anisotropy: Float,
+    ): Int {
         val ids = IntArray(1)
         GLES20.glGenTextures(1, ids, 0)
         val texId = ids[0]
@@ -125,8 +148,31 @@ internal object DefaultGlesTerrainArrayGlOps : GlesTerrainArrayGlOps {
         GLES20.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
         GLES20.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_REPEAT)
         GLES20.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_REPEAT)
+        if (shouldApplyTerrainArrayAnisotropyOnCreate(safeLevels, anisotropy)) {
+            GLES20.glTexParameterf(
+                GLES30.GL_TEXTURE_2D_ARRAY,
+                GlesAnisotropyPolicy.GL_TEXTURE_MAX_ANISOTROPY_EXT,
+                anisotropy,
+            )
+        }
         GLES20.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, 0)
         return texId
+    }
+
+    override fun setArrayTextureAnisotropy(
+        textureId: Int,
+        anisotropy: Float,
+    ) {
+        if (textureId == 0) return
+        if (!anisotropy.isFinite() || anisotropy < GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY) return
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, textureId)
+        GLES20.glTexParameterf(
+            GLES30.GL_TEXTURE_2D_ARRAY,
+            GlesAnisotropyPolicy.GL_TEXTURE_MAX_ANISOTROPY_EXT,
+            anisotropy,
+        )
+        GLES20.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, 0)
     }
 
     override fun uploadSlice(textureId: Int, layer: Int, dim: Int, buffer: ByteBuffer) {

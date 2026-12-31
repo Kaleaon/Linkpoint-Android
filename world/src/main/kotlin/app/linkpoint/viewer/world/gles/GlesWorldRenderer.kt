@@ -734,6 +734,7 @@ class GlesWorldRenderer(
     internal var frameAvatarSkinPhaseNs: Long = 0L
     internal var frameUiPhaseNs: Long = 0L
     internal val frameCounters = GlesFrameCounters()
+    internal val offscreenFrameCounters = GlesFrameCounters()
     internal val lastPostPassTelemetry = GlesPostPassTelemetrySnapshot()
     internal val skipFrameStats = GlesSkipFrameStatsTracker()
     internal val gpuMemoryBreakdown = app.linkpoint.viewer.world.shared.GpuMemoryBreakdown()
@@ -832,7 +833,7 @@ class GlesWorldRenderer(
     internal val silhouetteUniformScratch = FloatArray(3)
     internal val scratchDrawItems = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
     internal val scratchObjectDrawItems = ArrayList<GlesDrawItem<GlesMeshBuffer>>(16)
-    internal val scratchAffectedObjectIds = HashSet<Long>()
+    internal val scratchAffectedObjectIds = HashSet<app.linkpoint.viewer.world.shared.RegionObjectKey>()
     internal val scratchRevealAvatarIds = ArrayList<Long>()
     internal val pendingTextureIndex = GlesPendingTextureIndex()
     internal val retainedDrawCache = RetainedGlesDrawCache<GlesMeshBuffer>()
@@ -893,6 +894,13 @@ class GlesWorldRenderer(
         userMaxAvatarComplexity = avatarTracker.maxAvatarComplexity,
         avatarComplexityScale = currentBudget.avatarComplexityScale,
         deviceTier = deviceTier,
+    )
+
+    internal fun effectiveTerrainMaxTextureDimension(
+        caps: GlesSoftwareRendererCapabilities = softwareRendererCaps,
+    ): Int = minOf(
+        caps.maxTerrainArrayDimension.coerceAtLeast(1),
+        textureFetcher.maxDimension.coerceAtLeast(1),
     )
 
     internal fun appliedRenderScalePercent(): Int = (appliedRenderScale * 100f).roundToInt().coerceIn(50, 100)
@@ -1365,6 +1373,7 @@ class GlesWorldRenderer(
         targetFps: Int = currentVSyncDecision.targetFps.roundToInt(),
         tex: GlesTextureCache? = textures,
     ) {
+        val memBreakdown = computeGpuMemoryBreakdown()
         stats = buildGles1HzWorldStats(
             currentStats = stats,
             frameCount = frameCount,
@@ -1382,7 +1391,8 @@ class GlesWorldRenderer(
             textureFetcher = textureFetcher,
             previewMipCount = tex?.previewMipCount ?: 0,
             upgradedOnGpuCount = tex?.upgradedOnGpuCount ?: 0,
-            texBytesUsed = computeGpuMemoryBreakdown().textureBytes,
+            texBytesUsed = memBreakdown.textureBytes,
+            gpuMemoryBreakdown = memBreakdown,
             gpuTextureEvictions = tex?.gpuTextureEvictions ?: 0L,
             gpuTextureEvictedBytes = tex?.gpuTextureEvictedBytes ?: 0L,
             skipFrameIdleCount = skipFrameStats.idleCount,
@@ -1636,7 +1646,10 @@ class GlesWorldRenderer(
             },
             applyGlCleanup = { tier ->
                 val hadAllocatedConstrainedTargets = tier == DeviceTier.CONSTRAINED && hasAllocatedOffscreenPostTargets()
-                envPasses?.updateDeviceTier(tier)
+                envPasses?.updateDeviceTier(
+                    tier = tier,
+                    maxTextureDimension = effectiveTerrainMaxTextureDimension(),
+                )
                 shaders?.updateWarmupPolicy(deviceTier = tier, shadowDetail = shadowDetail)
                 textures?.updateDeviceTier(tier)
                 skyIblManager?.updateDeviceTier(tier)
@@ -1650,6 +1663,7 @@ class GlesWorldRenderer(
                         planarMirrorPass?.releaseTargets()
                         envPasses?.releaseShadowTargets()
                         envPasses?.releaseTerrainPbrArrays()
+                        envPasses?.releaseWaterRippleField()
                         refreshGpuMemoryStatsAfterTrim()
                         refreshStatsAfterTrim()
                     }
@@ -1670,7 +1684,8 @@ class GlesWorldRenderer(
         localProbeCapturePass?.hasAllocatedTargets == true ||
         planarMirrorPass?.hasAllocatedTargets == true ||
         envPasses?.hasAllocatedShadowTargets == true ||
-        envPasses?.hasAllocatedTerrainPbrArrays == true
+        envPasses?.hasAllocatedTerrainPbrArrays == true ||
+        envPasses?.hasAllocatedWaterRippleField == true
 
     internal fun resetLocalProbeBindingState() {
         activeLocalProbeTexId = 0

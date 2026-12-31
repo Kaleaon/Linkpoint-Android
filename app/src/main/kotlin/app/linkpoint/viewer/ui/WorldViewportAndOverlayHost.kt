@@ -297,7 +297,10 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 modifier = hudInsetModifier,
                 keypadActive = keypadActive,
             )
-            WorldRadialAndCaptureOverlays(boxScope = this)
+            WorldRadialAndCaptureOverlays(
+                boxScope = this,
+                shellOverlayInsets = shellOverlayInsets,
+            )
             if (hudLoupeActive && !zenMode && !hud2dEditLayoutMode) {
                 HudPrecisionLoupeOverlay(
                     snapshotBitmap = hudLoupeSnapshotBitmap,
@@ -469,6 +472,7 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
             minimapTopClearance = desktopMinimapClearance.minimapTopClearance,
             minimapBudget = desktopMinimapClearance.minimapBudget,
             extraHorizontalInsetDp = extraHudPadH,
+            minimapEndPadding = densityTokens.listSpacing,
             sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
         )
     } else {
