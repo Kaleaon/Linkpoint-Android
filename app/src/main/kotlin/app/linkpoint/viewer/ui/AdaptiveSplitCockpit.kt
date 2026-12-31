@@ -317,8 +317,9 @@ internal fun resolveSplitCockpitSubViewKey(
 
     SplitCockpitPane.PARCEL -> ScreenSubViewRegistry.SCREEN_PARCEL
 
+    SplitCockpitPane.SOUND -> ScreenSubViewRegistry.SCREEN_SOUND
+
     SplitCockpitPane.VOICE,
-    SplitCockpitPane.SOUND,
     -> null
 }
 

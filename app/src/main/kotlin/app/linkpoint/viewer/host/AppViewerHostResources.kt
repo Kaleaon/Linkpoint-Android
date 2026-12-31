@@ -1261,6 +1261,9 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.ENUM_GRAPHICS_PRESET_ULTRA -> R.string.enum_graphics_preset_ultra
         ViewerHostStringKey.ENUM_GRAPHICS_PRESET_ULTRA_SHORT_LABEL -> R.string.enum_graphics_preset_ultra_short_label
         ViewerHostStringKey.ENUM_GRAPHICS_PRESET_ULTRA_SUMMARY -> R.string.enum_graphics_preset_ultra_summary
+        ViewerHostStringKey.SOUND_TAB_ALERTS -> R.string.sound_tab_alerts
+        ViewerHostStringKey.SOUND_TAB_MIXER -> R.string.sound_tab_mixer
+        ViewerHostStringKey.SOUND_TAB_UI_SOUNDS -> R.string.sound_tab_ui_sounds
     }
 
     @PluralsRes

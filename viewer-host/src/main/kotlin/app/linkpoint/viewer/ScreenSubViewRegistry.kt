@@ -104,6 +104,7 @@ class ScreenSubViewRegistry(
         const val SCREEN_SEARCH = "SEARCH"
         const val SCREEN_BUILD = "BUILD"
         const val SCREEN_CALENDAR = "CALENDAR"
+        const val SCREEN_SOUND = "SOUND"
 
         /** All 21 canonical screen keys matching `CSUB` in linkpoint-design `constants.js`. */
         val CANONICAL_SCREENS: Set<String> = linkedSetOf(
@@ -157,6 +158,7 @@ class ScreenSubViewRegistry(
             SCREEN_DIAGNOSTICS,
             SCREEN_OFFLINE_GRID,
             SCREEN_GRID_CONSOLE,
+            SCREEN_SOUND,
         )
 
         /** Returns true when [screenKey] has an active screen consumer for shell/cockpit sub-views. */
@@ -708,6 +710,26 @@ class ScreenSubViewRegistry(
                     labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.CALENDAR_TAB_LAND_WATCHDOG),
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.CALENDAR_TAB_LAND_WATCHDOG_SHORT),
                     code = "02",
+                ),
+            ),
+            SCREEN_SOUND to listOf(
+                SubViewEntry(
+                    id = "mixer",
+                    labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SOUND_TAB_MIXER),
+                    shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SOUND_TAB_MIXER),
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "ui_sounds",
+                    labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SOUND_TAB_UI_SOUNDS),
+                    shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SOUND_TAB_UI_SOUNDS),
+                    code = "02",
+                ),
+                SubViewEntry(
+                    id = "alerts",
+                    labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SOUND_TAB_ALERTS),
+                    shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SOUND_TAB_ALERTS),
+                    code = "03",
                 ),
             ),
         )

@@ -1404,6 +1404,8 @@ internal fun SubViewBarHost(
                             else -> "outfits_tab_appearance"
                         }
 
+                        ScreenSubViewRegistry.SCREEN_SOUND -> "sound_screen_tab_${entry.id}"
+
                         else -> "subview_tab_${screenKey.lowercase()}_${entry.id}"
                     }
                 },
@@ -1475,6 +1477,7 @@ internal fun resolveSubViewKey(
         "DIAGNOSTICS" -> ScreenSubViewRegistry.SCREEN_DIAGNOSTICS
         "OFFLINE_GRID" -> ScreenSubViewRegistry.SCREEN_OFFLINE_GRID
         "GRID_CONSOLE" -> ScreenSubViewRegistry.SCREEN_GRID_CONSOLE
+        "SOUND" -> ScreenSubViewRegistry.SCREEN_SOUND
         else -> null
     }
 }

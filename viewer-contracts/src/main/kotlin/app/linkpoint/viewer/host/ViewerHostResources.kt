@@ -1260,6 +1260,9 @@ enum class ViewerHostStringKey(
     ENUM_GRAPHICS_PRESET_ULTRA("Ultra"),
     ENUM_GRAPHICS_PRESET_ULTRA_SHORT_LABEL("Ultra"),
     ENUM_GRAPHICS_PRESET_ULTRA_SUMMARY("512m draw · 2500 objects · 4.0x LOD · max shadows, TAA, SSAO & SSR"),
+    SOUND_TAB_ALERTS("Alerts"),
+    SOUND_TAB_MIXER("Mixer"),
+    SOUND_TAB_UI_SOUNDS("UI Sounds"),
 }
 
 enum class ViewerHostPluralKey(

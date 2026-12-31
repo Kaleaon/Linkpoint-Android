@@ -71,6 +71,7 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.PendingInboundTextShare
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.audio.AudioSettings
@@ -1431,6 +1432,7 @@ class ControlAudioCuesComposeTest {
         }
 
         try {
+            app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SOUND, "ui_sounds")
             composeRule.setContent {
                 LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
                     SoundScreen(host = app.host)
@@ -1438,7 +1440,7 @@ class ControlAudioCuesComposeTest {
             }
 
             val _ = composeRule
-                .onNodeWithTag("sound_mixer_list")
+                .onNodeWithTag("sound_ui_sounds_list")
                 .performScrollToNode(hasTestTag("sound_test_chat"))
             composeRule.waitForIdle()
 

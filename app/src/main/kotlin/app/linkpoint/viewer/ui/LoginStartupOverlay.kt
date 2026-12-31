@@ -90,6 +90,14 @@ internal fun LoginStartupOverlay(
                     )
                 }
                 ThemedHorizontalDivider()
+                if (startupOverlay == StartupOverlay.SOUND) {
+                    SubViewBarHost(
+                        host = host,
+                        screenKey = app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_SOUND,
+                        hideOnLcars = false,
+                    )
+                    ThemedHorizontalDivider()
+                }
                 when (startupOverlay) {
                     StartupOverlay.SOUND -> SoundScreen(host)
 
