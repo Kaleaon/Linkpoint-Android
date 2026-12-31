@@ -171,7 +171,6 @@ class ClickableSemanticsAuditTest {
         )
     }
 
-
     @Test
     fun scannerRequiresKeypadShortcutOrCompanionControlDeclarationWhenLongClickIsNonNull() {
         val sampleSource =

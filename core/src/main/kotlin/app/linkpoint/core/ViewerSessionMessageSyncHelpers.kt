@@ -3,20 +3,26 @@ package app.linkpoint.core
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.METHOD_GLTF_MATERIAL_OVERRIDE
+import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.parseOverridePayload
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.util.UUID
 
-internal fun ViewerSession.onGenericStreaming(m: Incoming.GenericStreaming) {
+internal fun ViewerSession.onGenericStreaming(
+    m: Incoming.GenericStreaming,
+    targetScene: SceneStore = scene,
+): Boolean {
     if (m.method != METHOD_GLTF_MATERIAL_OVERRIDE) {
         unknownStreamingMethods += m.method
-        return
+        return false
     }
-    try {
-        scene.applyOverride(parseOverridePayload(m.data))
+    return try {
+        targetScene.applyOverride(parseOverridePayload(m.data))
+        true
     } catch (_: IllegalArgumentException) {
         // Malformed override payload: drop it, apply nothing.
+        false
     }
 }
 

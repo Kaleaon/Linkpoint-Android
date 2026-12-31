@@ -1,3 +1,0 @@
-contact_sets_manager_sheet|overlay_catalog_foldable_book_600dp|collapsed_node|text='1 member · Presence alerts'
-contact_sets_manager_sheet|overlay_catalog_foldable_book_600dp|collapsed_node|text='Build Team'
-contact_sets_manager_sheet|overlay_catalog_foldable_book_600dp|min_touch_target|tag='contact_set_delete_btn_set-builders'

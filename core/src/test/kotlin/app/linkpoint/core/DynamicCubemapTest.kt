@@ -9,7 +9,6 @@ import app.linkpoint.core.env.Sky
 import org.junit.Assert.*
 import org.junit.Test
 import java.nio.ByteOrder
-import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.sqrt
 

@@ -62,7 +62,9 @@ internal fun ObjectsDetailInspector(
     val selected = selectionState.selectedObjectSnapshot
     var observedSceneVersion by remember { mutableLongStateOf(host.session.scene.version) }
     var sceneVersionTick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(selected?.localId, selected?.fullId) {
+    val selectedLocalId = selected?.localId
+    val selectedFullId = selected?.fullId
+    LaunchedEffect(selectedLocalId, selectedFullId) {
         if (selected == null) return@LaunchedEffect
         while (true) {
             delay(AREA_SEARCH_FALLBACK_POLL_MS)

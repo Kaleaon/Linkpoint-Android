@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
@@ -1771,15 +1772,6 @@ class WorldHudFoldableHingeSafeComposeRobolectricTest {
         val isSeatedFlow = isSeatedField.get(host.session) as MutableStateFlow<Boolean>
         val originalSeated = isSeatedFlow.value
 
-        fun assertNonOverlapping(label: String, first: DpRect, second: DpRect) {
-            val overlapsHorizontally = first.left < second.right && second.left < first.right
-            val overlapsVertically = first.top < second.bottom && second.top < first.bottom
-            assertTrue(
-                "$label must not overlap (first=$first, second=$second)",
-                !(overlapsHorizontally && overlapsVertically),
-            )
-        }
-
         try {
             host.closePlacesDrawer()
             isSeatedFlow.value = true
@@ -1886,5 +1878,106 @@ class WorldHudFoldableHingeSafeComposeRobolectricTest {
             isSeatedFlow.value = originalSeated
             host.closePlacesDrawer()
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun worldTopCenterBannerSlotAvoidsDockedTrailingDrawerInBookLtrRtlTabletopAndFlat() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val bookPosture = WindowPostureState(DevicePostureKind.BOOK, bookHinge, true, FoldingFeature.OcclusionType.FULL)
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        val tabletopPosture = WindowPostureState(DevicePostureKind.TABLETOP, tabletopHinge, true, FoldingFeature.OcclusionType.FULL)
+        var posture by mutableStateOf(bookPosture)
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        lateinit var density: Density
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            val renderer = remember { FakeWorldRenderEngine() }
+            val focusRequester = remember { FocusRequester() }
+            CompositionLocalProvider(LocalWindowPosture provides posture, LocalLayoutDirection provides direction) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        WorldTopCenterBannerSlot(
+                            activeTopBanner = TopCenterBannerKind.CAPTURE_STATUS,
+                            zenMode = false,
+                            hudTopClearance = 66.dp,
+                            topBannerMaxWidth = 460.dp,
+                            topBannerEndPadding = 340.dp,
+                            dockedTrailingDrawerActive = true,
+                            onHeightChanged = {},
+                            host = app.host,
+                            renderer = renderer,
+                            wornHuds = emptyList(),
+                            displayedHud = null,
+                            hudScalePercent = 100,
+                            onHudScalePercentChange = {},
+                            onExitHudEditLayoutMode = {},
+                            hasCustom2dHudPositions = false,
+                            onReset2dHudLayout = {},
+                            onExitHud2dEditLayoutMode = {},
+                            onCancelDiagnosticPick = {},
+                            mcpStatus = McpRuntimeStatus.Stopped,
+                            mcpKillSwitchEngaged = false,
+                            mcpPendingApprovals = emptyList(),
+                            mcpKillChipFocusRequester = focusRequester,
+                            renderBackendStatus = RenderBackendStatus(),
+                            onOpenGraphicsSettings = {},
+                            miniMapState = MiniMapState(),
+                            autoPilotState = AutoPilotState.Idle,
+                            captureStatus = "Saving high-resolution snapshot to gallery...",
+                            captureInProgress = false,
+                            onDismissCaptureStatus = {},
+                            onResumeFreezeFrame = {},
+                            camMode = CameraMode.ORBIT,
+                            camFocusTarget = null,
+                            griefPanicShield = GriefPanicShieldState(),
+                            griefGuardState = GriefGuardState(),
+                            onOpenGriefGuardTray = {},
+                        )
+                        HingeSafeOverlayFrame(
+                            verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                            horizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
+                            paneContentAlignment = Alignment.TopEnd,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            Box(Modifier.size(width = 300.dp, height = 420.dp).testTag("world_docked_trailing_drawer_slot"))
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val ltrBanner = composeRule.onNodeWithTag("world_top_center_banner_slot").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val ltrDrawer = composeRule.onNodeWithTag("world_docked_trailing_drawer_slot").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertInBookPane("Banner BOOK LTR", ltrBanner, density, bookHinge, bookPosture, LayoutDirection.Ltr, HingeSafeOverlayHorizontalAnchor.LEADING)
+        assertNonOverlapping("BOOK LTR banner vs docked drawer", ltrBanner, ltrDrawer)
+
+        composeRule.runOnUiThread { direction = LayoutDirection.Rtl }
+        composeRule.waitForIdle()
+        val rtlBanner = composeRule.onNodeWithTag("world_top_center_banner_slot").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val rtlDrawer = composeRule.onNodeWithTag("world_docked_trailing_drawer_slot").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertInBookPane("Banner BOOK RTL", rtlBanner, density, bookHinge, bookPosture, LayoutDirection.Rtl, HingeSafeOverlayHorizontalAnchor.LEADING)
+        assertNonOverlapping("BOOK RTL banner vs docked drawer", rtlBanner, rtlDrawer)
+
+        composeRule.runOnUiThread {
+            direction = LayoutDirection.Ltr
+            posture = tabletopPosture
+        }
+        composeRule.waitForIdle()
+        val tabletopBanner = composeRule.onNodeWithTag("world_top_center_banner_slot").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertDisjointFromTabletopHinge("Banner TABLETOP", tabletopBanner, density, tabletopHinge, tabletopPosture, expectUpperPane = true)
+
+        composeRule.runOnUiThread { posture = WindowPostureState() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_top_center_banner_slot").assertIsDisplayed()
+    }
+
+    private fun assertNonOverlapping(label: String, first: DpRect, second: DpRect) {
+        val overlapsHorizontally = first.left < second.right && second.left < first.right
+        val overlapsVertically = first.top < second.bottom && second.top < first.bottom
+        assertTrue("$label must not overlap (first=$first, second=$second)", !(overlapsHorizontally && overlapsVertically))
     }
 }

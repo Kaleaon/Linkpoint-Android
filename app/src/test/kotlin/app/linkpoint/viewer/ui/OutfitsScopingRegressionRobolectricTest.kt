@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -10,6 +12,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -69,6 +72,14 @@ class OutfitsScopingRegressionRobolectricTest {
         field.isAccessible = true
         @Suppress("UNCHECKED_CAST")
         val flow = field.get(session) as MutableStateFlow<InventoryState>
+        flow.value = state
+    }
+
+    private fun setConnectionState(session: ViewerSession, state: ConnectionState) {
+        val field = ViewerSession::class.java.getDeclaredField("_state")
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val flow = field.get(session) as MutableStateFlow<ConnectionState>
         flow.value = state
     }
 
@@ -496,5 +507,44 @@ class OutfitsScopingRegressionRobolectricTest {
         )
         composeRule.onNodeWithTag("outfit_item_trash_badge_$outfitLinkId").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("outfit_item_primary_$outfitLinkId").assertExists()
+    }
+
+    @Test
+    fun protectedActiveBaseOutfitDisablesInPlaceUpdateChip() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val session = host.session
+        session.scene.clear()
+        setAgentId(session, selfId)
+        setConnectionState(session, ConnectionState.CONNECTED)
+        seedInventory(session)
+        session.setUserProtectedFolderIds(emptySet())
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        OutfitsAppearanceScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("outfits_save_in_place_button").assertIsEnabled()
+
+            // Protecting the active base outfit disables the Update chip immediately.
+            session.setUserProtectedFolderIds(setOf(outfitAId))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("outfits_save_in_place_button").assertIsNotEnabled()
+
+            // Unprotecting re-enables the Update chip.
+            session.setUserProtectedFolderIds(emptySet())
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("outfits_save_in_place_button").assertIsEnabled()
+        } finally {
+            session.setUserProtectedFolderIds(emptySet())
+            setConnectionState(session, ConnectionState.DISCONNECTED)
+        }
     }
 }

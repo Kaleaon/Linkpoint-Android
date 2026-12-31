@@ -17,8 +17,6 @@ version, or has conflicting `<resources>` wrapper edits.
 
 from __future__ import annotations
 
-import argparse
-import subprocess
 import sys
 from pathlib import Path
 
@@ -27,12 +25,15 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from sort_string_catalogs import extract_entries  # noqa: E402
-
-DEFAULT_MARKER_SIZE = 7
-
-
-def _normalize_newlines(text: str) -> str:
-    return text.replace("\r\n", "\n").replace("\r", "\n")
+from xml_merge_common import (  # noqa: E402
+    DEFAULT_MARKER_SIZE,
+    fallback_git_merge_file,
+    merge_keyed_blocks,
+    merge_scalar,
+    normalize_newlines,
+    read_merge_inputs,
+    run_merge_driver_cli,
+)
 
 
 def _parse_catalog(
@@ -46,7 +47,7 @@ def _parse_catalog(
     Raises `ValueError` on malformed XML, unsupported structure, or duplicate
     `(name, tag)` keys within the same input file.
     """
-    normalized = _normalize_newlines(raw_text)
+    normalized = normalize_newlines(raw_text)
     if allow_empty and normalized == "":
         return None, {}, None
 
@@ -62,61 +63,6 @@ def _parse_catalog(
     return prefix, entry_map, normalized_suffix
 
 
-def _merge_scalar(base: str | None, ours: str, theirs: str) -> str | None:
-    """Three-way merge a wrapper string (`prefix` or `suffix`).
-
-    Returns `None` if both sides changed the wrapper differently.
-    """
-    if ours == theirs:
-        return ours
-    if base is None:
-        return None
-    if ours == base:
-        return theirs
-    if theirs == base:
-        return ours
-    return None
-
-
-def _format_conflict(
-    ours_block: str | None,
-    theirs_block: str | None,
-    marker_size: int,
-) -> str:
-    lines = [f"{'<' * marker_size} ours"]
-    if ours_block is not None:
-        lines.append(ours_block)
-    lines.append("=" * marker_size)
-    if theirs_block is not None:
-        lines.append(theirs_block)
-    lines.append(f"{'>' * marker_size} theirs")
-    return "\n".join(lines)
-
-
-def _fallback_git_merge_file(
-    base_path: Path,
-    ours_path: Path,
-    theirs_path: Path,
-    marker_size: int,
-) -> int:
-    cmd = [
-        "git",
-        "merge-file",
-        f"--marker-size={marker_size}",
-        "-L",
-        "ours",
-        "-L",
-        "base",
-        "-L",
-        "theirs",
-        str(ours_path),
-        str(base_path),
-        str(theirs_path),
-    ]
-    result = subprocess.run(cmd, check=False)
-    return result.returncode
-
-
 def merge_string_catalogs(
     base_path: Path,
     ours_path: Path,
@@ -129,15 +75,12 @@ def merge_string_catalogs(
     Returns `0` on clean merge, `1` on key-level conflict, or the exit code of
     `git merge-file` on fallback.
     """
-    if marker_size < 1:
-        marker_size = DEFAULT_MARKER_SIZE
-
-    try:
-        base_raw = base_path.read_text(encoding="utf-8")
-        ours_raw = ours_path.read_text(encoding="utf-8")
-        theirs_raw = theirs_path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        return _fallback_git_merge_file(base_path, ours_path, theirs_path, marker_size)
+    marker_size, raw_inputs = read_merge_inputs(
+        base_path, ours_path, theirs_path, marker_size=marker_size
+    )
+    if raw_inputs is None:
+        return fallback_git_merge_file(base_path, ours_path, theirs_path, marker_size)
+    base_raw, ours_raw, theirs_raw = raw_inputs
 
     try:
         base_prefix, base_map, base_suffix = _parse_catalog(
@@ -146,37 +89,19 @@ def merge_string_catalogs(
         ours_prefix, ours_map, ours_suffix = _parse_catalog(ours_raw, ours_path)
         theirs_prefix, theirs_map, theirs_suffix = _parse_catalog(theirs_raw, theirs_path)
     except ValueError:
-        return _fallback_git_merge_file(base_path, ours_path, theirs_path, marker_size)
+        return fallback_git_merge_file(base_path, ours_path, theirs_path, marker_size)
 
     assert ours_prefix is not None and theirs_prefix is not None
     assert ours_suffix is not None and theirs_suffix is not None
 
-    merged_prefix = _merge_scalar(base_prefix, ours_prefix, theirs_prefix)
-    merged_suffix = _merge_scalar(base_suffix, ours_suffix, theirs_suffix)
+    merged_prefix = merge_scalar(base_prefix, ours_prefix, theirs_prefix)
+    merged_suffix = merge_scalar(base_suffix, ours_suffix, theirs_suffix)
     if merged_prefix is None or merged_suffix is None:
-        return _fallback_git_merge_file(base_path, ours_path, theirs_path, marker_size)
+        return fallback_git_merge_file(base_path, ours_path, theirs_path, marker_size)
 
-    all_keys = sorted(base_map.keys() | ours_map.keys() | theirs_map.keys())
-    merged_blocks: list[str] = []
-    has_conflict = False
-
-    for key in all_keys:
-        b = base_map.get(key)
-        o = ours_map.get(key)
-        t = theirs_map.get(key)
-
-        if o == t:
-            if o is not None:
-                merged_blocks.append(o)
-        elif o == b:
-            if t is not None:
-                merged_blocks.append(t)
-        elif t == b:
-            if o is not None:
-                merged_blocks.append(o)
-        else:
-            has_conflict = True
-            merged_blocks.append(_format_conflict(o, t, marker_size))
+    merged_blocks, has_conflict = merge_keyed_blocks(
+        base_map, ours_map, theirs_map, marker_size
+    )
 
     if merged_blocks:
         formatted_body = "\n" + "\n".join(merged_blocks) + "\n"
@@ -188,37 +113,11 @@ def merge_string_catalogs(
     return 1 if has_conflict else 0
 
 
-def _parse_marker_size(raw: str | None) -> int:
-    if raw is None:
-        return DEFAULT_MARKER_SIZE
-    try:
-        parsed = int(raw)
-    except ValueError:
-        return DEFAULT_MARKER_SIZE
-    return parsed if parsed >= 1 else DEFAULT_MARKER_SIZE
-
-
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Git three-way key-level XML merge driver for Android string catalogs."
-    )
-    parser.add_argument("base", type=Path, help="Path to common ancestor version (%%O).")
-    parser.add_argument(
-        "ours", type=Path, help="Path to current/ours version (%%A), overwritten in place."
-    )
-    parser.add_argument("theirs", type=Path, help="Path to other/theirs version (%%B).")
-    parser.add_argument(
-        "marker_size",
-        nargs="?",
-        default=None,
-        help="Optional conflict marker length (%%L, default: 7).",
-    )
-    args = parser.parse_args(argv)
-    return merge_string_catalogs(
-        args.base,
-        args.ours,
-        args.theirs,
-        marker_size=_parse_marker_size(args.marker_size),
+    return run_merge_driver_cli(
+        description="Git three-way key-level XML merge driver for Android string catalogs.",
+        merge_fn=merge_string_catalogs,
+        argv=argv,
     )
 
 

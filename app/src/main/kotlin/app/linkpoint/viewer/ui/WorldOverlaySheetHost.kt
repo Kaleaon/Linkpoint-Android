@@ -16,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.mcp.McpKillSwitchSource
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
@@ -221,7 +222,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                     },
                                     onPanicStopLovense = { host.panicStopLovense() },
                                     onTriggerMcpKillSwitch = {
-                                        host.triggerMcpKillSwitch("World Tools")
+                                        host.triggerMcpKillSwitch(McpKillSwitchSource.WORLD_TOOLS)
                                         activeTool = ActiveWorldTool.NONE
                                     },
                                     onToggleGriefPanicShield = {

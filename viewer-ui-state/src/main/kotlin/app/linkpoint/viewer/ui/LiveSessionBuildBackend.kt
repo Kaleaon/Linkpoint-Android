@@ -17,7 +17,6 @@ import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.rezFoliage
-import app.linkpoint.core.rezPlatform
 import app.linkpoint.core.scene.AlignAxis
 import app.linkpoint.core.scene.AlignEdge
 import app.linkpoint.core.scene.AlignMode

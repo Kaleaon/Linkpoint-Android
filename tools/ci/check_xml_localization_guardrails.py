@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
+import json
 from pathlib import Path
 import re
 import sys
@@ -45,6 +46,7 @@ from kotlin_lexing_helpers import strip_kotlin_comments as _strip_kotlin_comment
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_ALLOWLIST_REL_PATH = Path("app/src/test/resources/localization/english_passthrough_allowlist.txt")
+DEFAULT_GLOSSARY_RULES_REL_PATH = Path("app/src/test/resources/localization/glossary_rules.json")
 DEFAULT_RES_REL_PATH = Path("app/src/main/res")
 WEAR_ALLOWLIST_REL_PATH = Path("wear/src/test/resources/localization/english_passthrough_allowlist.txt")
 WEAR_RES_REL_PATH = Path("wear/src/main/res")
@@ -167,36 +169,31 @@ SENTENCE_WORD_CHAR_RE = re.compile(r"[\w\u0600-\u06FF\u3040-\u30FF\u4E00-\u9FFF\
 ARABIC_HALLUCINATED_ALIF_PREFIX_RE = re.compile(r"^\s*\(أ\)")
 ARABIC_DIACRITICS_RE = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]+")
 ARABIC_CURRENCY_TOKEN_RE = re.compile(r"[+-]?L\$(?:\s*(?:%\d+\$[sdfoxegac]|\d+))?")
-ARABIC_SIGNED_PLACEHOLDER_RE = re.compile(r"(?<![A-Za-z0-9_$])[+-]%\d+\$[sdfoxegac]")
+ARABIC_SIGNED_PLACEHOLDER_RE = re.compile(r"(?<![A-Za-z0-9_$])[+-]%\d+\$(?:[.,0-9]+)?[sdfoxegac]")
 ARABIC_SIGNED_DIGIT_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_$\d])[+-]\d+(?:\.\d+)?")
-BASE_LETTER_A_PREFIX_RE = re.compile(r"^\s*\([Aa]\)")
-FREE_SPACE_OR_ORBIT_BASE_RE = re.compile(r"\bfree\s+(?:orbit|storage|disk|space)\b", re.IGNORECASE)
-HEADROOM_BASE_RE = re.compile(r"\bheadroom\b", re.IGNORECASE)
-ARABIC_EJECT_OR_KICK_BASE_RE = re.compile(r"\b(?:eject|kick)\w*\b", re.IGNORECASE)
-FINANCIAL_BALANCE_BASE_RE = re.compile(r"\bbalances?\b", re.IGNORECASE)
-NON_FINANCIAL_BALANCE_BASE_EXCLUDE_RE = re.compile(
-    r"\b(?:white\s+balance|to\s+balance\b|dynamically\s+balances\b|balances?\s+(?:sharpness|frame\s+latency))",
-    re.IGNORECASE,
+_ARABIC_NUM_ATOM = r"(?:%\d+\$(?:[.,0-9]+)?[sdfoxegac]|\d+(?:\.\d+)?)"
+_ARABIC_STRICT_NUM_ATOM = r"(?:%\d+\$(?:[.,0-9]+)?[dfoxeg]|\d+(?:\.\d+)?)"
+ARABIC_SPACED_SLASH_RATIO_RE = re.compile(
+    rf"(?:L\$\s*)?{_ARABIC_NUM_ATOM}(?:[a-zA-Z%]{{1,3}})?(?:\s+/\s+(?:L\$\s*)?{_ARABIC_NUM_ATOM}(?:[a-zA-Z%]{{1,3}})?)+"
+    rf"|\u2069\s+/\s+\u2066"
 )
-PARCEL_BASE_RE = re.compile(r"\bparcels?\b", re.IGNORECASE)
-PARCEL_PACKAGE_BASE_EXCLUDE_RE = re.compile(r"\b(?:packets?|packages?)\b", re.IGNORECASE)
-BAKE_DOMAIN_BASE_RE = re.compile(r"\b(?:re-?)?bak(?:e|ed|es|ing)\b", re.IGNORECASE)
-SAVE_DOMAIN_BASE_RE = re.compile(r"\bsav(?:e|ed|es|ing)\b", re.IGNORECASE)
-WEAR_DOMAIN_BASE_RE = re.compile(r"\b(?:wear(?:s|ing|ables?)?|worn)\b", re.IGNORECASE)
-GRID_DOMAIN_BASE_RE = re.compile(r"\bgrids?\b", re.IGNORECASE)
-BIO_DOMAIN_BASE_RE = re.compile(r"\bbio\b", re.IGNORECASE)
-BLOOM_DOMAIN_BASE_RE = re.compile(r"\bbloom\b", re.IGNORECASE)
-FLY_DOMAIN_BASE_RE = re.compile(r"\bfly\b", re.IGNORECASE)
-QUOTE_DOMAIN_BASE_RE = re.compile(r"\bquot(?:es?|ed|ing)\b", re.IGNORECASE)
+ARABIC_MULTIPLICATION_DIMENSION_RE = re.compile(rf"{_ARABIC_NUM_ATOM}(?:\s*×\s*{_ARABIC_NUM_ATOM})+")
+ARABIC_NUMERIC_RANGE_RE = re.compile(
+    rf"{_ARABIC_NUM_ATOM}(?:%%|[%xم])?(?:\s*–\s*{_ARABIC_NUM_ATOM}(?:%%|[%xم])?)+"
+    rf"|(?<![A-Za-z0-9_])(?:{_ARABIC_NUM_ATOM}(?:-{_ARABIC_NUM_ATOM})+|[0-9a-fA-F]{{8}}-[0-9a-fA-F]{{4}}-[0-9a-fA-F]{{4}}-[0-9a-fA-F]{{4}}-[0-9a-fA-F]{{12}})(?![A-Za-z0-9_])"
+)
+ARABIC_SLASH_COMMAND_RE = re.compile(
+    r"(?<![A-Za-z0-9_/:$)\u0600-\u06FF])/(?:[A-Za-z][A-Za-z0-9_-]*|%\d+\$[sdfoxegac])"
+)
+ARABIC_COORDINATE_TUPLE_RE = re.compile(
+    rf"\(\s*{_ARABIC_NUM_ATOM}(?:\s*,\s*{_ARABIC_NUM_ATOM}){{1,3}}\s*\)"
+    rf"|\(\s*{_ARABIC_NUM_ATOM}(?:\s*،\s*{_ARABIC_NUM_ATOM}){{2,3}}\s*\)"
+    rf"|\(\s*{_ARABIC_STRICT_NUM_ATOM}\s*،\s*{_ARABIC_STRICT_NUM_ATOM}\s*\)"
+)
+BASE_LETTER_A_PREFIX_RE = re.compile(r"^\s*\([Aa]\)")
 ZH_TRAILING_NAME_ARTIFACT_RE = re.compile(r"Name\s*$")
 ZH_BASE_SEPARATOR_RE = re.compile(r"[·→]")
 ZH_CORRUPTED_SEPARATOR_RE = re.compile(r"""\^|\\(?!['"ntr@?u])""")
-GENERAL_LABEL_BASE_RE = re.compile(r"\bgeneral\b", re.IGNORECASE)
-MATURITY_KEY_EXCLUDE_RE = re.compile(r"(?:^|_)maturity(?:_|$)")
-CONTACT_SHEET_BASE_RE = re.compile(r"\bcontact\s+sheets?\b", re.IGNORECASE)
-SETTINGS_BASE_RE = re.compile(r"\bsettings\b", re.IGNORECASE)
-NO_TOYS_DISCOVERED_BASE_RE = re.compile(r"\bno\s+toys\s+discovered\b", re.IGNORECASE)
-ARROW_PATH_BASE_RE = re.compile(r"→")
 DIRECT_OPEN_CALL_RE = re.compile(
     r"(?:\b(?:File|Paths\.get|Path\.of|resolveAppFile|readAppFile|readAppSource|readResFile|readResXml|read)\s*\(|\.\s*resolve\s*\()"
 )
@@ -245,569 +242,57 @@ class GlossaryRule:
     key_exclude_pattern: re.Pattern[str] | None = None
 
 
-# Rules intentionally kept 1:1 with UiLocalizationCoverageTest.kt.
-GLOSSARY_RULES: tuple[GlossaryRule, ...] = (
-    # 3D & UI jargon mistranslations
-    GlossaryRule(
-        locale_dir_name="values-ar",
-        category="glossary_jargon_mistranslation",
-        base_pattern=re.compile(r"\banti-?aliasing\b", re.IGNORECASE),
-        banned_pattern=re.compile(r"التأشيرات"),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-ar",
-        category="glossary_jargon_mistranslation",
-        base_pattern=re.compile(r"\b(?:UVs?|URIs?)\b", re.IGNORECASE),
-        banned_pattern=re.compile(r"الأشعة فوق البنفسجية"),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-ar",
-        category="glossary_jargon_mistranslation",
-        base_pattern=re.compile(r"\bshaders?\b", re.IGNORECASE),
-        banned_pattern=re.compile(r"المظلات|خطأ مظل"),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-ar",
-        category="glossary_jargon_mistranslation",
-        base_pattern=re.compile(r"\bbug\s+reports?\b", re.IGNORECASE),
-        banned_pattern=re.compile(r"حشر"),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-ar",
-        category="glossary_jargon_mistranslation",
-        base_pattern=re.compile(r"\bjoysticks?\b", re.IGNORECASE),
-        banned_pattern=re.compile(r"حشر"),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-ar",
-        category="glossary_jargon_mistranslation",
-        base_pattern=re.compile(r"\bpaste\b", re.IGNORECASE),
-        banned_pattern=re.compile(r"المعجنات"),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-zh-rCN",
-        category="glossary_jargon_mistranslation",
-        base_pattern=re.compile(r"\bgeometr(?:y|ies)\b", re.IGNORECASE),
-        banned_pattern=re.compile(r"几何美图"),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-zh-rCN",
-        category="glossary_jargon_mistranslation",
-        base_pattern=re.compile(r"\bUVs?\b", re.IGNORECASE),
-        banned_pattern=re.compile(r"紫外线"),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-zh-rCN",
-        category="glossary_jargon_mistranslation",
-        base_pattern=re.compile(r"\brigs?\b", re.IGNORECASE),
-        banned_pattern=re.compile(r"钻机"),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-zh-rCN",
-        category="glossary_jargon_mistranslation",
-        base_pattern=re.compile(r"\banti-?aliasing\b", re.IGNORECASE),
-        banned_pattern=re.compile(r"反变异"),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-zh-rCN",
-        category="glossary_jargon_mistranslation",
-        base_pattern=re.compile(r"\bshaders?\b", re.IGNORECASE),
-        banned_pattern=re.compile(r"遮蔽器"),
-    ),
-    # Free-of-charge & physical-room mistranslations for Free Orbit / free storage / Headroom
-    GlossaryRule(
-        locale_dir_name="values-ar",
-        category="glossary_free_or_headroom_mistranslation",
-        base_pattern=FREE_SPACE_OR_ORBIT_BASE_RE,
-        banned_pattern=re.compile(r"مجاناً?|مجاني|مجانية"),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-de",
-        category="glossary_free_or_headroom_mistranslation",
-        base_pattern=FREE_SPACE_OR_ORBIT_BASE_RE,
-        banned_pattern=re.compile(r"\b(?:kostenlos\w*|gratis)\b", re.IGNORECASE),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-de",
-        category="glossary_free_or_headroom_mistranslation",
-        base_pattern=HEADROOM_BASE_RE,
-        banned_pattern=re.compile(r"\bHeadroom\b"),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-es",
-        category="glossary_free_or_headroom_mistranslation",
-        base_pattern=FREE_SPACE_OR_ORBIT_BASE_RE,
-        banned_pattern=re.compile(r"\b(?:gratuito|gratuita|gratis)\b", re.IGNORECASE),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-es",
-        category="glossary_free_or_headroom_mistranslation",
-        base_pattern=HEADROOM_BASE_RE,
-        banned_pattern=re.compile(r"\bSalón\b", re.IGNORECASE),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-fr",
-        category="glossary_free_or_headroom_mistranslation",
-        base_pattern=FREE_SPACE_OR_ORBIT_BASE_RE,
-        banned_pattern=re.compile(r"\bgratuit(?:e|s|es)?\b", re.IGNORECASE),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-fr",
-        category="glossary_free_or_headroom_mistranslation",
-        base_pattern=HEADROOM_BASE_RE,
-        banned_pattern=re.compile(r"\bSalle de tête\b", re.IGNORECASE),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-ja",
-        category="glossary_free_or_headroom_mistranslation",
-        base_pattern=FREE_SPACE_OR_ORBIT_BASE_RE,
-        banned_pattern=re.compile(r"無料の|自由なディスク"),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-ja",
-        category="glossary_free_or_headroom_mistranslation",
-        base_pattern=HEADROOM_BASE_RE,
-        banned_pattern=re.compile(r"ヘッドルーム"),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-ko",
-        category="glossary_free_or_headroom_mistranslation",
-        base_pattern=FREE_SPACE_OR_ORBIT_BASE_RE,
-        banned_pattern=re.compile(r"무료"),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-pt-rBR",
-        category="glossary_free_or_headroom_mistranslation",
-        base_pattern=FREE_SPACE_OR_ORBIT_BASE_RE,
-        banned_pattern=re.compile(r"\b(?:grátis|gratuito|gratuita)\b", re.IGNORECASE),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-pt-rBR",
-        category="glossary_free_or_headroom_mistranslation",
-        base_pattern=HEADROOM_BASE_RE,
-        banned_pattern=re.compile(r"\bsala de comando\b", re.IGNORECASE),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-zh-rCN",
-        category="glossary_free_or_headroom_mistranslation",
-        base_pattern=FREE_SPACE_OR_ORBIT_BASE_RE,
-        banned_pattern=re.compile(r"免费(?:存储|磁盘|空间|轨道)|自由(?:存储|磁盘)"),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-zh-rCN",
-        category="glossary_free_or_headroom_mistranslation",
-        base_pattern=HEADROOM_BASE_RE,
-        banned_pattern=re.compile(r"前厅"),
-    ),
-    # Arabic Second Life domain mistranslations (simulator, parcel, cache)
-    GlossaryRule(
-        locale_dir_name="values-ar",
-        category="glossary_ar_domain_mistranslation",
-        base_pattern=re.compile(r"\bsimulators?\b", re.IGNORECASE),
-        banned_pattern=re.compile(r"محفز|المحفز"),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-ar",
-        category="glossary_ar_domain_mistranslation",
-        base_pattern=re.compile(r"\bparcels?\b", re.IGNORECASE),
-        banned_pattern=re.compile(r"الطرد|الطرود"),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-ar",
-        category="glossary_ar_domain_mistranslation",
-        base_pattern=re.compile(r"\bparcels?\b", re.IGNORECASE),
-        banned_pattern=re.compile(r"(?<!\S)طرد(?![\u0621-\u064A])"),
-        base_exclude_pattern=ARABIC_EJECT_OR_KICK_BASE_RE,
-    ),
-    GlossaryRule(
-        locale_dir_name="values-ar",
-        category="glossary_ar_domain_mistranslation",
-        base_pattern=re.compile(r"\bcach(?:e|ed|ing)\b", re.IGNORECASE),
-        banned_pattern=re.compile(r"مخبأ|المخبأ|المخبأة|مخبأة|مخبئ|المخابئ"),
-    ),
-    # Physical equilibrium mistranslations for financial account balance
-    GlossaryRule(
-        locale_dir_name="values-de",
-        category="glossary_financial_balance_mistranslation",
-        base_pattern=FINANCIAL_BALANCE_BASE_RE,
-        banned_pattern=re.compile(r"\bGleichgewicht\w*\b", re.IGNORECASE),
-        base_exclude_pattern=NON_FINANCIAL_BALANCE_BASE_EXCLUDE_RE,
-    ),
-    GlossaryRule(
-        locale_dir_name="values-es",
-        category="glossary_financial_balance_mistranslation",
-        base_pattern=FINANCIAL_BALANCE_BASE_RE,
-        banned_pattern=re.compile(r"\bEquilibrio\w*\b", re.IGNORECASE),
-        base_exclude_pattern=NON_FINANCIAL_BALANCE_BASE_EXCLUDE_RE,
-    ),
-    GlossaryRule(
-        locale_dir_name="values-fr",
-        category="glossary_financial_balance_mistranslation",
-        base_pattern=FINANCIAL_BALANCE_BASE_RE,
-        banned_pattern=re.compile(r"(?<![A-Za-zÀ-ÖØ-öø-ÿ])[ÉEé]quilibre", re.IGNORECASE),
-        base_exclude_pattern=NON_FINANCIAL_BALANCE_BASE_EXCLUDE_RE,
-    ),
-    GlossaryRule(
-        locale_dir_name="values-pt-rBR",
-        category="glossary_financial_balance_mistranslation",
-        base_pattern=FINANCIAL_BALANCE_BASE_RE,
-        banned_pattern=re.compile(r"\bEquil[íÍi]brio\w*\b", re.IGNORECASE),
-        base_exclude_pattern=NON_FINANCIAL_BALANCE_BASE_EXCLUDE_RE,
-    ),
-    GlossaryRule(
-        locale_dir_name="values-zh-rCN",
-        category="glossary_financial_balance_mistranslation",
-        base_pattern=FINANCIAL_BALANCE_BASE_RE,
-        banned_pattern=re.compile(r"平衡"),
-        base_exclude_pattern=NON_FINANCIAL_BALANCE_BASE_EXCLUDE_RE,
-    ),
-    GlossaryRule(
-        locale_dir_name="values-ar",
-        category="glossary_financial_balance_mistranslation",
-        base_pattern=FINANCIAL_BALANCE_BASE_RE,
-        banned_pattern=re.compile(r"توازن"),
-        base_exclude_pattern=NON_FINANCIAL_BALANCE_BASE_EXCLUDE_RE,
-    ),
-    # Postal-package mistranslations for Second Life land parcels across Tier-1 locales
-    GlossaryRule(
-        locale_dir_name="values-de",
-        category="glossary_parcel_mistranslation",
-        base_pattern=PARCEL_BASE_RE,
-        banned_pattern=re.compile(r"paket|päckchen", re.IGNORECASE),
-        base_exclude_pattern=PARCEL_PACKAGE_BASE_EXCLUDE_RE,
-    ),
-    GlossaryRule(
-        locale_dir_name="values-ko",
-        category="glossary_parcel_mistranslation",
-        base_pattern=PARCEL_BASE_RE,
-        banned_pattern=re.compile(r"소포|택배|꾸러미"),
-        base_exclude_pattern=PARCEL_PACKAGE_BASE_EXCLUDE_RE,
-    ),
-    GlossaryRule(
-        locale_dir_name="values-ja",
-        category="glossary_parcel_mistranslation",
-        base_pattern=PARCEL_BASE_RE,
-        banned_pattern=re.compile(r"小包|宅配"),
-        base_exclude_pattern=PARCEL_PACKAGE_BASE_EXCLUDE_RE,
-    ),
-    GlossaryRule(
-        locale_dir_name="values-zh-rCN",
-        category="glossary_parcel_mistranslation",
-        base_pattern=PARCEL_BASE_RE,
-        banned_pattern=re.compile(r"包裹|邮包"),
-        base_exclude_pattern=PARCEL_PACKAGE_BASE_EXCLUDE_RE,
-    ),
-    GlossaryRule(
-        locale_dir_name="values-fr",
-        category="glossary_parcel_mistranslation",
-        base_pattern=PARCEL_BASE_RE,
-        banned_pattern=re.compile(r"\b(?:colis|paquets?)\b", re.IGNORECASE),
-        base_exclude_pattern=PARCEL_PACKAGE_BASE_EXCLUDE_RE,
-    ),
-    GlossaryRule(
-        locale_dir_name="values-es",
-        category="glossary_parcel_mistranslation",
-        base_pattern=PARCEL_BASE_RE,
-        banned_pattern=re.compile(r"\b(?:paquetes?|encomiendas?)\b", re.IGNORECASE),
-        base_exclude_pattern=PARCEL_PACKAGE_BASE_EXCLUDE_RE,
-    ),
-    GlossaryRule(
-        locale_dir_name="values-pt-rBR",
-        category="glossary_parcel_mistranslation",
-        base_pattern=PARCEL_BASE_RE,
-        banned_pattern=re.compile(r"\b(?:encomendas?|pacotes?)\b", re.IGNORECASE),
-        base_exclude_pattern=PARCEL_PACKAGE_BASE_EXCLUDE_RE,
-    ),
-    # Second Life domain mistranslations: culinary bake (standard 3D terms 烘焙/запекание/굽기 remain allowed)
-    GlossaryRule(
-        locale_dir_name="values-ar",
-        category="glossary_bake_culinary_mistranslation",
-        base_pattern=BAKE_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"خبز|مخبوز|مخبز"),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-de",
-        category="glossary_bake_culinary_mistranslation",
-        base_pattern=BAKE_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"\b(?:backen|gebacken\w*)\b", re.IGNORECASE),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-es",
-        category="glossary_bake_culinary_mistranslation",
-        base_pattern=BAKE_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"\b(?:horne\w*|pastel\w*)\b", re.IGNORECASE),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-fr",
-        category="glossary_bake_culinary_mistranslation",
-        base_pattern=BAKE_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"\b(?:cuisson\w*|cuite?s?|cuire)\b", re.IGNORECASE),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-pt-rBR",
-        category="glossary_bake_culinary_mistranslation",
-        base_pattern=BAKE_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"\b(?:assar|assad[oa]s?|bolo|cozimento)\b", re.IGNORECASE),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-zh-rCN",
-        category="glossary_bake_culinary_mistranslation",
-        base_pattern=BAKE_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"烤制|烤箱|烘烤"),
-    ),
-    # Second Life domain mistranslations: rescue verbs for UI Save
-    GlossaryRule(
-        locale_dir_name="values-ar",
-        category="glossary_save_rescue_mistranslation",
-        base_pattern=SAVE_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"انقذ|أنقذ|إنقاذ|انقاذ|ينقذ|تنقذ|منقذ"),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-de",
-        category="glossary_save_rescue_mistranslation",
-        base_pattern=SAVE_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"\b(?:rettung|gerettet|rettet|retten)\b", re.IGNORECASE),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-es",
-        category="glossary_save_rescue_mistranslation",
-        base_pattern=SAVE_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"\b(?:salvando|salvado|salvar)\b", re.IGNORECASE),
-    ),
-    # Second Life domain mistranslations: physical abrasion for clothing Wear / Wearable
-    GlossaryRule(
-        locale_dir_name="values-de",
-        category="glossary_wear_abrasion_mistranslation",
-        base_pattern=WEAR_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"\b(?:abnutzung\w*|verschleiß\w*)\b", re.IGNORECASE),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-es",
-        category="glossary_wear_abrasion_mistranslation",
-        base_pattern=WEAR_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"\bdesgaste\w*\b", re.IGNORECASE),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-fr",
-        category="glossary_wear_abrasion_mistranslation",
-        base_pattern=WEAR_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"\busures?\b", re.IGNORECASE),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-ja",
-        category="glossary_wear_abrasion_mistranslation",
-        base_pattern=WEAR_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"摩耗"),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-pt-rBR",
-        category="glossary_wear_abrasion_mistranslation",
-        base_pattern=WEAR_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"\bdesgaste\w*\b", re.IGNORECASE),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-zh-rCN",
-        category="glossary_wear_abrasion_mistranslation",
-        base_pattern=WEAR_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"磨损"),
-    ),
-    # Second Life domain mistranslations: barbecue grill for virtual world Grid
-    GlossaryRule(
-        locale_dir_name="values-es",
-        category="glossary_grid_grill_mistranslation",
-        base_pattern=GRID_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"\bparrilla\w*\b", re.IGNORECASE),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-pt-rBR",
-        category="glossary_grid_grill_mistranslation",
-        base_pattern=GRID_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"\bgrelha\w*\b", re.IGNORECASE),
-    ),
-    # Second Life domain mistranslations: biology for profile Bio
-    GlossaryRule(
-        locale_dir_name="values-ar",
-        category="glossary_bio_biology_mistranslation",
-        base_pattern=BIO_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"بيولوج|الحيوي|أحياء"),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-fr",
-        category="glossary_bio_biology_mistranslation",
-        base_pattern=BIO_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"\bbiologi\w*\b", re.IGNORECASE),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-ko",
-        category="glossary_bio_biology_mistranslation",
-        base_pattern=BIO_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"생물"),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-zh-rCN",
-        category="glossary_bio_biology_mistranslation",
-        base_pattern=BIO_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"生物"),
-    ),
-    # Second Life domain mistranslations: flower blossom for post-FX Bloom
-    GlossaryRule(
-        locale_dir_name="values-ar",
-        category="glossary_bloom_flower_mistranslation",
-        base_pattern=BLOOM_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"زهرة|أزهار|ازهار"),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-de",
-        category="glossary_bloom_flower_mistranslation",
-        base_pattern=BLOOM_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"\b(?:blüte\w*|blume\w*)\b", re.IGNORECASE),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-es",
-        category="glossary_bloom_flower_mistranslation",
-        base_pattern=BLOOM_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"\b(?:florecer|floración|flor)\b", re.IGNORECASE),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-fr",
-        category="glossary_bloom_flower_mistranslation",
-        base_pattern=BLOOM_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"\b(?:floraison\w*|fleur\w*)\b", re.IGNORECASE),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-ja",
-        category="glossary_bloom_flower_mistranslation",
-        base_pattern=BLOOM_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"花|開花"),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-pt-rBR",
-        category="glossary_bloom_flower_mistranslation",
-        base_pattern=BLOOM_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"\b(?:florescer|floração|flor)\b", re.IGNORECASE),
-    ),
-    # Second Life domain mistranslations: housefly insect for avatar Fly
-    GlossaryRule(
-        locale_dir_name="values-es",
-        category="glossary_fly_insect_mistranslation",
-        base_pattern=FLY_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"\bmoscas?\b", re.IGNORECASE),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-fr",
-        category="glossary_fly_insect_mistranslation",
-        base_pattern=FLY_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"\bmouches?\b", re.IGNORECASE),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-pt-rBR",
-        category="glossary_fly_insect_mistranslation",
-        base_pattern=FLY_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"\bmoscas?\b", re.IGNORECASE),
-    ),
-    # Second Life domain mistranslations: literary citation for upload fee Quote
-    GlossaryRule(
-        locale_dir_name="values-ar",
-        category="glossary_quote_citation_mistranslation",
-        base_pattern=QUOTE_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"اقتباس|الاقتباس"),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-de",
-        category="glossary_quote_citation_mistranslation",
-        base_pattern=QUOTE_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"\bzitat\w*\b", re.IGNORECASE),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-fr",
-        category="glossary_quote_citation_mistranslation",
-        base_pattern=QUOTE_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"\bcitations?\b", re.IGNORECASE),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-zh-rCN",
-        category="glossary_quote_citation_mistranslation",
-        base_pattern=QUOTE_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"引用|引文|使用过时参数|coauthors", re.IGNORECASE),
-    ),
-    # Simplified Chinese NMT hallucinations and corrupted technical identifiers
-    GlossaryRule(
-        locale_dir_name="values-zh-rCN",
-        category="glossary_zh_nmt_hallucination",
-        base_pattern=re.compile(r"."),
-        banned_pattern=re.compile(
-            r"(?<![A-Za-z])(?:SASAO|sorder|hoptic|restractLove|Clubbbing|Photology|MeterialParams|App-Privated|Draw\s+District|Inter-\s*World)(?![A-Za-z])",
-            re.IGNORECASE,
-        ),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-zh-rCN",
-        category="glossary_zh_nmt_hallucination",
-        base_pattern=re.compile(r"."),
-        banned_pattern=re.compile(r"畜力率|电池自救器|德伦德"),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-zh-rCN",
-        category="glossary_zh_nmt_hallucination",
-        base_pattern=re.compile(r"\bambient\s+occlusion\b", re.IGNORECASE),
-        banned_pattern=re.compile(r"环境渗透"),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-zh-rCN",
-        category="glossary_zh_nmt_hallucination",
-        base_pattern=re.compile(r"\btap\b", re.IGNORECASE),
-        banned_pattern=re.compile(r"磁带"),
-    ),
-    # CJK maturity rating badge bleed onto non-maturity General labels
-    GlossaryRule(
-        locale_dir_name="values-ko",
-        category="glossary_maturity_badge_bleed",
-        base_pattern=GENERAL_LABEL_BASE_RE,
-        banned_pattern=re.compile(r"\(G\)|전체\s*이용가"),
-        key_exclude_pattern=MATURITY_KEY_EXCLUDE_RE,
-    ),
-    GlossaryRule(
-        locale_dir_name="values-ja",
-        category="glossary_maturity_badge_bleed",
-        base_pattern=GENERAL_LABEL_BASE_RE,
-        banned_pattern=re.compile(r"\(G\)"),
-        key_exclude_pattern=MATURITY_KEY_EXCLUDE_RE,
-    ),
-    GlossaryRule(
-        locale_dir_name="values-zh-rCN",
-        category="glossary_maturity_badge_bleed",
-        base_pattern=GENERAL_LABEL_BASE_RE,
-        banned_pattern=re.compile(r"\(G\)"),
-        key_exclude_pattern=MATURITY_KEY_EXCLUDE_RE,
-    ),
-    # Arabic photography Contact Sheet mistranslated as calling/communication board
-    GlossaryRule(
-        locale_dir_name="values-ar",
-        category="glossary_contact_sheet_mistranslation",
-        base_pattern=CONTACT_SHEET_BASE_RE,
-        banned_pattern=re.compile(r"لوحة\s+الاتصال"),
-    ),
-    # Lovense setup prompt regressions (Arabic transliteration hallucination & Japanese double negative)
-    GlossaryRule(
-        locale_dir_name="values-ar",
-        category="glossary_lovense_setup_mistranslation",
-        base_pattern=SETTINGS_BASE_RE,
-        banned_pattern=re.compile(r"ستينينغز"),
-    ),
-    GlossaryRule(
-        locale_dir_name="values-ja",
-        category="glossary_lovense_setup_mistranslation",
-        base_pattern=NO_TOYS_DISCOVERED_BASE_RE,
-        banned_pattern=re.compile(r"未発見のおもちゃはありません"),
-    ),
-    # Corrupted caret separator on arrowed setup instruction paths
-    GlossaryRule(
-        locale_dir_name="*",
-        category="glossary_arrow_path_corruption",
-        base_pattern=ARROW_PATH_BASE_RE,
-        banned_pattern=re.compile(r"\^"),
-    ),
-)
+def _compile_manifest_regex(pattern: str, ignore_case: bool) -> re.Pattern[str]:
+    return re.compile(pattern, re.IGNORECASE if ignore_case else 0)
+
+
+def load_glossary_rules(
+    manifest_path: Path = REPO_ROOT / DEFAULT_GLOSSARY_RULES_REL_PATH,
+) -> tuple[GlossaryRule, ...]:
+    """Load shared glossary rules from app/src/test/resources/localization/glossary_rules.json."""
+    payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+    raw_rules = payload.get("rules")
+    if not isinstance(raw_rules, list) or not raw_rules:
+        raise ValueError(f"Expected non-empty 'rules' list in {manifest_path}")
+    loaded: list[GlossaryRule] = []
+    for entry in raw_rules:
+        base_exclude = entry.get("baseExcludePattern")
+        key_exclude = entry.get("keyExcludePattern")
+        loaded.append(
+            GlossaryRule(
+                locale_dir_name=entry["localeDirName"],
+                category=entry["category"],
+                base_pattern=_compile_manifest_regex(
+                    entry["basePattern"],
+                    bool(entry.get("baseIgnoreCase", False)),
+                ),
+                banned_pattern=_compile_manifest_regex(
+                    entry["bannedPattern"],
+                    bool(entry.get("bannedIgnoreCase", False)),
+                ),
+                base_exclude_pattern=(
+                    _compile_manifest_regex(
+                        base_exclude,
+                        bool(entry.get("baseExcludeIgnoreCase", False)),
+                    )
+                    if base_exclude is not None
+                    else None
+                ),
+                key_exclude_pattern=(
+                    _compile_manifest_regex(
+                        key_exclude,
+                        bool(entry.get("keyExcludeIgnoreCase", False)),
+                    )
+                    if key_exclude is not None
+                    else None
+                ),
+            )
+        )
+    return tuple(loaded)
+
+
+# Shared with app/src/test/kotlin/app/linkpoint/viewer/ui/UiLocalizationCoverageTest.kt.
+GLOSSARY_RULES: tuple[GlossaryRule, ...] = load_glossary_rules()
 
 
 def is_range_enclosed_in_lri_pdi(text: str, start: int, end: int) -> bool:
@@ -827,12 +312,25 @@ def is_range_enclosed_in_lri_pdi(text: str, start: int, end: int) -> bool:
     return open_at_start and depth == 0
 
 
+def has_balanced_lri_pdi(text: str) -> bool:
+    """Return True iff every U+2066 (LRI) has a matching U+2069 (PDI) and depth never drops below zero."""
+    depth = 0
+    for ch in text:
+        if ch == "\u2066":
+            depth += 1
+        elif ch == "\u2069":
+            depth -= 1
+            if depth < 0:
+                return False
+    return depth == 0
+
+
 def find_arabic_rtl_bidi_violations(
     file_name: str,
     localized_strings: dict[str, str],
     localized_plurals: dict[str, dict[str, str]],
 ) -> list[LocalizationViolation]:
-    """Detect unflipped LTR arrows and unisolated L$/signed tokens in values-ar catalogs."""
+    """Detect unflipped LTR arrows, unbalanced LRI/PDI, and unisolated LTR numeric/command tokens in values-ar catalogs."""
     violations: list[LocalizationViolation] = []
 
     def inspect(resource_label: str, text: str) -> None:
@@ -843,6 +341,14 @@ def find_arabic_rtl_bidi_violations(
                     category="unflipped_rtl_arrow",
                     location=location,
                     detail=f'unflipped LTR arrow in Arabic string ("{text}")',
+                )
+            )
+        if not has_balanced_lri_pdi(text):
+            violations.append(
+                LocalizationViolation(
+                    category="unbalanced_rtl_bidi_isolate",
+                    location=location,
+                    detail=f'unbalanced LRI/PDI BiDi isolate in Arabic string ("{text}")',
                 )
             )
         for match in ARABIC_CURRENCY_TOKEN_RE.finditer(text):
@@ -870,6 +376,51 @@ def find_arabic_rtl_bidi_violations(
                         category="unisolated_rtl_signed_number",
                         location=location,
                         detail=f'unisolated LTR signed token "{match.group(0)}" ("{text}")',
+                    )
+                )
+        for match in ARABIC_SPACED_SLASH_RATIO_RE.finditer(text):
+            if not is_range_enclosed_in_lri_pdi(text, match.start(), match.end()):
+                violations.append(
+                    LocalizationViolation(
+                        category="unisolated_rtl_ratio",
+                        location=location,
+                        detail=f'unisolated LTR ratio token "{match.group(0)}" ("{text}")',
+                    )
+                )
+        for match in ARABIC_MULTIPLICATION_DIMENSION_RE.finditer(text):
+            if not is_range_enclosed_in_lri_pdi(text, match.start(), match.end()):
+                violations.append(
+                    LocalizationViolation(
+                        category="unisolated_rtl_dimension",
+                        location=location,
+                        detail=f'unisolated LTR dimension token "{match.group(0)}" ("{text}")',
+                    )
+                )
+        for match in ARABIC_NUMERIC_RANGE_RE.finditer(text):
+            if not is_range_enclosed_in_lri_pdi(text, match.start(), match.end()):
+                violations.append(
+                    LocalizationViolation(
+                        category="unisolated_rtl_range",
+                        location=location,
+                        detail=f'unisolated LTR range token "{match.group(0)}" ("{text}")',
+                    )
+                )
+        for match in ARABIC_SLASH_COMMAND_RE.finditer(text):
+            if not is_range_enclosed_in_lri_pdi(text, match.start(), match.end()):
+                violations.append(
+                    LocalizationViolation(
+                        category="unisolated_rtl_slash_command",
+                        location=location,
+                        detail=f'unisolated LTR slash command token "{match.group(0)}" ("{text}")',
+                    )
+                )
+        for match in ARABIC_COORDINATE_TUPLE_RE.finditer(text):
+            if not is_range_enclosed_in_lri_pdi(text, match.start(), match.end()):
+                violations.append(
+                    LocalizationViolation(
+                        category="unisolated_rtl_coordinate_tuple",
+                        location=location,
+                        detail=f'unisolated LTR coordinate tuple "{match.group(0)}" ("{text}")',
                     )
                 )
 

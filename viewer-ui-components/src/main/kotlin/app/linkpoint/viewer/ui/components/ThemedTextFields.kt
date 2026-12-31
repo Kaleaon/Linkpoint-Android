@@ -31,10 +31,12 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
@@ -44,6 +46,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Constraints
@@ -51,6 +55,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.FocusRingStyle
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -59,6 +64,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
+import app.linkpoint.viewer.theme.computeInsetFocusOutline
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 
 /**
@@ -102,6 +108,22 @@ fun ThemedTextField(
     shape: Shape? = null,
     accessibilityLabel: String? = null,
 ) {
+    val resolvedKeyboardOptions = resolveSingleLineKeyboardOptions(
+        keyboardOptions = resolveThemedTextFieldKeyboardOptions(
+            visualTransformation = visualTransformation,
+            keyboardOptions = keyboardOptions,
+        ),
+        singleLine = singleLine,
+        enabled = enabled,
+        readOnly = readOnly,
+    )
+    val resolvedKeyboardActions = resolveSingleLineKeyboardActions(
+        keyboardActions = keyboardActions,
+        resolvedKeyboardOptions = resolvedKeyboardOptions,
+        singleLine = singleLine,
+        enabled = enabled,
+        readOnly = readOnly,
+    )
     ThemedTextFieldShell(
         modifier = modifier,
         enabled = enabled,
@@ -121,8 +143,8 @@ fun ThemedTextField(
                 enabled = enabled,
                 readOnly = readOnly,
                 textStyle = mergedTextStyle,
-                keyboardOptions = keyboardOptions,
-                keyboardActions = keyboardActions,
+                keyboardOptions = resolvedKeyboardOptions,
+                keyboardActions = resolvedKeyboardActions,
                 singleLine = singleLine,
                 maxLines = maxLines,
                 minLines = minLines,
@@ -158,8 +180,8 @@ fun ThemedTextField(
             supportingText = resolvedSupportingText,
             isError = effectiveIsError,
             visualTransformation = visualTransformation,
-            keyboardOptions = keyboardOptions,
-            keyboardActions = keyboardActions,
+            keyboardOptions = resolvedKeyboardOptions,
+            keyboardActions = resolvedKeyboardActions,
             singleLine = singleLine,
             maxLines = maxLines,
             minLines = minLines,
@@ -211,6 +233,22 @@ fun ThemedTextField(
     shape: Shape? = null,
     accessibilityLabel: String? = null,
 ) {
+    val resolvedKeyboardOptions = resolveSingleLineKeyboardOptions(
+        keyboardOptions = resolveThemedTextFieldKeyboardOptions(
+            visualTransformation = visualTransformation,
+            keyboardOptions = keyboardOptions,
+        ),
+        singleLine = singleLine,
+        enabled = enabled,
+        readOnly = readOnly,
+    )
+    val resolvedKeyboardActions = resolveSingleLineKeyboardActions(
+        keyboardActions = keyboardActions,
+        resolvedKeyboardOptions = resolvedKeyboardOptions,
+        singleLine = singleLine,
+        enabled = enabled,
+        readOnly = readOnly,
+    )
     ThemedTextFieldShell(
         modifier = modifier,
         enabled = enabled,
@@ -230,8 +268,8 @@ fun ThemedTextField(
                 enabled = enabled,
                 readOnly = readOnly,
                 textStyle = mergedTextStyle,
-                keyboardOptions = keyboardOptions,
-                keyboardActions = keyboardActions,
+                keyboardOptions = resolvedKeyboardOptions,
+                keyboardActions = resolvedKeyboardActions,
                 singleLine = singleLine,
                 maxLines = maxLines,
                 minLines = minLines,
@@ -267,14 +305,78 @@ fun ThemedTextField(
             supportingText = resolvedSupportingText,
             isError = effectiveIsError,
             visualTransformation = visualTransformation,
-            keyboardOptions = keyboardOptions,
-            keyboardActions = keyboardActions,
+            keyboardOptions = resolvedKeyboardOptions,
+            keyboardActions = resolvedKeyboardActions,
             singleLine = singleLine,
             maxLines = maxLines,
             minLines = minLines,
             interactionSource = interactionSource,
             shape = resolvedShape,
             colors = colors,
+        )
+    }
+}
+
+internal fun resolveThemedTextFieldKeyboardOptions(
+    visualTransformation: VisualTransformation,
+    keyboardOptions: KeyboardOptions,
+): KeyboardOptions {
+    if (visualTransformation !is PasswordVisualTransformation) return keyboardOptions
+    val resolvedKeyboardType = when (keyboardOptions.keyboardType) {
+        KeyboardType.Unspecified,
+        KeyboardType.Text,
+        -> KeyboardType.Password
+
+        else -> keyboardOptions.keyboardType
+    }
+    val resolvedAutoCorrect = keyboardOptions.autoCorrectEnabled ?: false
+    if (
+        resolvedKeyboardType == keyboardOptions.keyboardType &&
+        resolvedAutoCorrect == keyboardOptions.autoCorrectEnabled
+    ) {
+        return keyboardOptions
+    }
+    return keyboardOptions.copy(
+        keyboardType = resolvedKeyboardType,
+        autoCorrectEnabled = resolvedAutoCorrect,
+    )
+}
+
+internal fun resolveSingleLineKeyboardOptions(
+    keyboardOptions: KeyboardOptions,
+    singleLine: Boolean,
+    enabled: Boolean,
+    readOnly: Boolean,
+): KeyboardOptions = if (
+    singleLine &&
+    enabled &&
+    !readOnly &&
+    (keyboardOptions.imeAction == ImeAction.Unspecified || keyboardOptions.imeAction == ImeAction.Default)
+) {
+    keyboardOptions.copy(imeAction = ImeAction.Done)
+} else {
+    keyboardOptions
+}
+
+@Composable
+private fun resolveSingleLineKeyboardActions(
+    keyboardActions: KeyboardActions,
+    resolvedKeyboardOptions: KeyboardOptions,
+    singleLine: Boolean,
+    enabled: Boolean,
+    readOnly: Boolean,
+): KeyboardActions {
+    if (!singleLine || !enabled || readOnly) return keyboardActions
+    if (keyboardActions != KeyboardActions.Default) return keyboardActions
+    if (resolvedKeyboardOptions.imeAction != ImeAction.Done) return keyboardActions
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    return remember(keyboardController, focusManager) {
+        KeyboardActions(
+            onDone = {
+                keyboardController?.hide()
+                focusManager.clearFocus()
+            },
         )
     }
 }
@@ -860,6 +962,7 @@ private fun ThemedTextFieldShell(
                             shape = resolvedShape,
                             colors = fieldColors,
                             retroBevel = retroBevel,
+                            focusRingStyle = look.focusRingStyle,
                         )
                     }
 
@@ -1021,6 +1124,7 @@ private fun StackedWellTextFieldDecoration(
     colors: TextFieldColors,
     wellTestTag: String,
     modifier: Modifier,
+    containerColors: TextFieldColors = colors,
 ) {
     Layout(
         content = {
@@ -1070,7 +1174,7 @@ private fun StackedWellTextFieldDecoration(
                             enabled = enabled,
                             isError = isError,
                             interactionSource = interactionSource,
-                            colors = colors,
+                            colors = containerColors,
                             shape = shape,
                         )
                     },
@@ -1151,6 +1255,15 @@ private fun StackedWellTextFieldDecoration(
     }
 }
 
+/**
+ * Resolves the inset depth needed for a retro sunken input well's inner focus or error indicator
+ * to clear the bevel rings drawn by [Modifier.sunkenWellBevel].
+ */
+fun resolveRetroTextFieldBevelInset(retroBevel: RetroControlBevelTokens): Dp {
+    val bevelStroke = retroBevel.thickness.coerceAtMost(1.5.dp)
+    return if (retroBevel.doubleBevel) bevelStroke * 2 else bevelStroke
+}
+
 @Composable
 private fun RetroBevelTextFieldDecoration(
     value: String,
@@ -1169,29 +1282,66 @@ private fun RetroBevelTextFieldDecoration(
     shape: Shape,
     colors: TextFieldColors,
     retroBevel: RetroControlBevelTokens,
+    focusRingStyle: FocusRingStyle,
 ) {
-    val activeBorderColor = when {
+    val activeIndicatorColor = when {
         !enabled -> Color.Transparent
         isError -> colors.errorIndicatorColor
         isFocused -> colors.focusedIndicatorColor
         else -> Color.Transparent
     }
+    val useDottedFocusStroke = !isError && isFocused && focusRingStyle == FocusRingStyle.DOTTED
+    val bevelInset = resolveRetroTextFieldBevelInset(retroBevel)
+    val indicatorStrokeWidth = OutlinedTextFieldDefaults.FocusedBorderThickness
     val wellChromeModifier = Modifier
-        .then(
-            if (activeBorderColor != Color.Transparent) {
-                Modifier.border(
-                    width = OutlinedTextFieldDefaults.FocusedBorderThickness,
-                    color = activeBorderColor,
-                    shape = shape,
-                )
-            } else {
-                Modifier
-            },
-        )
         .sunkenWellBevel(
             thickness = retroBevel.thickness,
             doubleBevel = retroBevel.doubleBevel,
         )
+        .drawWithContent {
+            drawContent()
+            if (activeIndicatorColor != Color.Transparent) {
+                val strokePx = indicatorStrokeWidth.toPx()
+                val insetPx = bevelInset.toPx() + strokePx / 2f
+                val computed = computeInsetFocusOutline(
+                    shape = shape,
+                    size = size,
+                    layoutDirection = layoutDirection,
+                    density = this,
+                    insetPx = insetPx,
+                )
+                if (computed != null) {
+                    val stroke = Stroke(
+                        width = strokePx,
+                        pathEffect = if (useDottedFocusStroke && strokePx > 0f) {
+                            PathEffect.dashPathEffect(floatArrayOf(strokePx, strokePx), phase = 0f)
+                        } else {
+                            null
+                        },
+                    )
+                    val (outline, needsTranslation) = computed
+                    if (needsTranslation) {
+                        translate(left = insetPx, top = insetPx) {
+                            drawOutline(
+                                outline = outline,
+                                color = activeIndicatorColor,
+                                style = stroke,
+                            )
+                        }
+                    } else {
+                        drawOutline(
+                            outline = outline,
+                            color = activeIndicatorColor,
+                            style = stroke,
+                        )
+                    }
+                }
+            }
+        }
+    val containerColors = colors.copy(
+        focusedIndicatorColor = Color.Transparent,
+        errorIndicatorColor = Color.Transparent,
+    )
     StackedWellTextFieldDecoration(
         value = value,
         innerTextField = innerTextField,
@@ -1210,6 +1360,7 @@ private fun RetroBevelTextFieldDecoration(
         colors = colors,
         wellTestTag = RETRO_TEXT_FIELD_WELL_TAG,
         modifier = wellChromeModifier,
+        containerColors = containerColors,
     )
 }
 

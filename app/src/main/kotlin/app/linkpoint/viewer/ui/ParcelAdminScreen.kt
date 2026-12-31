@@ -326,12 +326,12 @@ fun ParcelAdminScreen(host: ViewerHost) {
         }
         val landResourcesController = rememberParcelLandResourcesUiController(
             session = host.session,
-            parcelKey = p?.localId,
+            parcelKey = parcelLocalId,
             isConnected = isConnected,
             hasLandResourcesCap = hasLandResourcesCap,
         )
 
-        LaunchedEffect(activeTab, p?.localId) {
+        LaunchedEffect(activeTab, parcelLocalId) {
             if (p != null && p.localId >= 0) {
                 when (activeTab) {
                     ParcelAdminTab.GENERAL -> {
@@ -367,8 +367,9 @@ fun ParcelAdminScreen(host: ViewerHost) {
         }
 
         val splitSelection = LocalNonWorldSplitSelection.current
-        LaunchedEffect(splitSelection, splitSelection?.isSplitDetailPaneActive, activeSubView, selectedOwnerIds) {
-            if (splitSelection?.isSplitDetailPaneActive == true) {
+        val isSplitDetailPaneActive = splitSelection?.isSplitDetailPaneActive
+        LaunchedEffect(splitSelection, isSplitDetailPaneActive, activeSubView, selectedOwnerIds) {
+            if (isSplitDetailPaneActive == true) {
                 splitSelection.selectParcelContext(
                     tabKey = activeSubView,
                     objectOwnerId = selectedOwnerIds.firstOrNull(),
@@ -376,7 +377,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
             }
         }
 
-        LaunchedEffect(p?.ownerId, allowedList, bannedList) {
+        val parcelOwnerId = p?.ownerId
+        LaunchedEffect(parcelOwnerId, allowedList, bannedList) {
             val ids =
                 buildList {
                     p?.ownerId?.takeIf { it != Messages.NULL_UUID }?.let(::add)

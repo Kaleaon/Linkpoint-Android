@@ -2808,7 +2808,9 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
             "${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}",
         )
         ci_guardrails_conc = (ci_jobs.get("main-static-guardrails") or {}).get("concurrency") or {}
-        self.assertIn("github.run_id", str(ci_guardrails_conc.get("group") or ""))
+        ci_guardrails_group = str(ci_guardrails_conc.get("group") or "").strip()
+        self.assertIn("github.ref", ci_guardrails_group)
+        self.assertNotIn("github.run_id", ci_guardrails_group)
         self.assertIs(ci_guardrails_conc.get("cancel-in-progress"), False)
 
 

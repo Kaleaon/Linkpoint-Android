@@ -233,6 +233,45 @@ fun <T> extractCompactNavDestinations(items: List<T>): List<NavDestination> = if
 
 fun PaddingValues.averageHorizontalPadding(layoutDirection: LayoutDirection): Dp = (calculateStartPadding(layoutDirection) + calculateEndPadding(layoutDirection)) / 2f
 
+/**
+ * Returns `true` only after [ScrollState.maxValue] has been measured to a finite positive overflow
+ * range (`1 until Int.MAX_VALUE`), ensuring frame 1 measures at full width and bars whose tabs fit
+ * without gutters never trigger false overflow.
+ */
+fun hasMeasuredAdaptiveNavBarOverflow(
+    isScrollable: Boolean,
+    maxScrollValue: Int,
+): Boolean = isScrollable && maxScrollValue in 1 until Int.MAX_VALUE
+
+/**
+ * Resolves the inner scroll row [PaddingValues] for [AdaptiveCompactNavBar].
+ *
+ * When [hasMeasuredOverflow] is `true`, symmetric outer overflow gutter slots already reserve
+ * [overflowChevronInset] on both edges, so that inset is deducted from horizontal [contentPadding]
+ * (clamped at `0.dp`) to prevent double-insetting capsule endcaps at scroll limits while preserving
+ * vertical padding. When overflow is inactive or [overflowChevronInset] is `0.dp`, the original
+ * [contentPadding] is returned unchanged.
+ */
+fun resolveAdaptiveNavBarScrollContentPadding(
+    contentPadding: PaddingValues,
+    layoutDirection: LayoutDirection,
+    hasMeasuredOverflow: Boolean,
+    overflowChevronInset: Dp,
+): PaddingValues {
+    val resolvedChevronInset = overflowChevronInset.coerceAtLeast(0.dp)
+    if (!hasMeasuredOverflow || resolvedChevronInset == 0.dp) {
+        return contentPadding
+    }
+    val start = (contentPadding.calculateStartPadding(layoutDirection) - resolvedChevronInset).coerceAtLeast(0.dp)
+    val end = (contentPadding.calculateEndPadding(layoutDirection) - resolvedChevronInset).coerceAtLeast(0.dp)
+    return PaddingValues(
+        start = start,
+        top = contentPadding.calculateTopPadding(),
+        end = end,
+        bottom = contentPadding.calculateBottomPadding(),
+    )
+}
+
 fun resolveAdaptiveCompactNavBarScrollable(
     forceScroll: Boolean,
     forceNonScroll: Boolean,

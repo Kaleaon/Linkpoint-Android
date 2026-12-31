@@ -54,12 +54,26 @@ data class McpPendingApproval(
 data class McpAuditEntry(
     val id: String,
     val timestampMs: Long,
-    val clientName: String,
-    val action: String,
-    val summary: String,
+    val actor: McpAuditActor,
+    val event: McpAuditEvent,
     val decision: McpAuditDecision,
-    val note: String = "",
-)
+) {
+    /** English diagnostic client/actor label for breadcrumbs and headless JVM tests. */
+    val clientName: String
+        get() = actor.englishDiagnosticLabel.take(64)
+
+    /** Machine-readable action identifier for diagnostics and headless JVM tests. */
+    val action: String
+        get() = event.actionCode
+
+    /** English diagnostic summary for breadcrumbs and headless JVM tests. */
+    val summary: String
+        get() = event.englishSummary.take(160)
+
+    /** English diagnostic note for breadcrumbs and headless JVM tests. */
+    val note: String
+        get() = event.englishNote.take(120)
+}
 
 /**
  * Governance, synchronous human-in-the-loop confirmation queue, and Emergency Kill Switch
@@ -252,15 +266,9 @@ class McpPolicyController(
         _fullControlActive.value = profile == McpPermissionProfile.FULL_CONTROL
         _permissions.value = permissionsMap.toMap()
         recordAudit(
-            clientName = "User",
-            action = "PROFILE_${profile.name}",
-            summary = "Applied permission profile: ${profile.label}",
+            actor = McpAuditActor.User,
+            event = McpAuditEvent.PermissionProfileApplied(profile),
             decision = McpAuditDecision.ALLOWED,
-            note = if (profile == McpPermissionProfile.FULL_CONTROL) {
-                "All tools auto-allowed incl. confirmation-floor tools until profile/manual/session change"
-            } else {
-                ""
-            },
         )
     }
 
@@ -370,7 +378,10 @@ class McpPolicyController(
      *   auto-approval; the user must re-select the Full Control profile
      * - Invokes [onStopAvatar] to halt active autopilot and avatar movement
      */
-    fun triggerKillSwitch(source: String = "User", onStopAvatar: (() -> Unit)? = null) {
+    fun triggerKillSwitch(
+        source: McpKillSwitchSource = McpKillSwitchSource.USER,
+        onStopAvatar: (() -> Unit)? = null,
+    ) {
         _killSwitchEngaged.value = true
         _fullControlActive.value = false
         sessionApprovedTools.clear()
@@ -402,9 +413,8 @@ class McpPolicyController(
 
         onStopAvatar?.invoke()
         recordAudit(
-            clientName = source,
-            action = "EMERGENCY_KILL_SWITCH",
-            summary = "Halted agent actions & avatar movement",
+            actor = McpAuditActor.KillSwitch(source),
+            event = McpAuditEvent.KillSwitchEngaged(source),
             decision = McpAuditDecision.KILLED,
         )
     }
@@ -414,9 +424,8 @@ class McpPolicyController(
         if (_killSwitchEngaged.value) {
             _killSwitchEngaged.value = false
             recordAudit(
-                clientName = "User",
-                action = "REARM_MCP",
-                summary = "Emergency Kill Switch reset",
+                actor = McpAuditActor.User,
+                event = McpAuditEvent.KillSwitchReset,
                 decision = McpAuditDecision.ALLOWED,
             )
         }
@@ -428,18 +437,14 @@ class McpPolicyController(
 
     /** Record an explicit governance or local-routine lifecycle event in the live audit trail. */
     fun recordAuditEvent(
-        clientName: String,
-        action: String,
-        summary: String,
+        actor: McpAuditActor,
+        event: McpAuditEvent,
         decision: McpAuditDecision,
-        note: String = "",
     ) {
         recordAudit(
-            clientName = clientName,
-            action = action,
-            summary = summary,
+            actor = actor,
+            event = event,
             decision = decision,
-            note = note,
         )
     }
 
@@ -458,21 +463,34 @@ class McpPolicyController(
         userInitiated: Boolean = false,
     ): McpExecutionResult {
         val requestEpoch = sessionEpochCounter.get()
-        val summary = summarizeArguments(arguments)
+        val actor = McpAuditActor.fromClientName(clientName)
+        val argumentsSummary = summarizeArguments(arguments)
+        val pendingSummary = argumentsSummary.ifEmpty { McpAuditEvent.NO_ARGUMENTS_ENGLISH }
         val def = McpCatalog.TOOLS_BY_NAME[toolName]
             ?: return McpExecutionResult(isError = true, text = "Unknown tool: $toolName").also {
-                recordAudit(clientName, toolName, summary, McpAuditDecision.ERROR, "Unknown tool")
+                recordAudit(
+                    actor = actor,
+                    event = McpAuditEvent.UnknownTool(toolName = toolName, argumentsSummary = argumentsSummary),
+                    decision = McpAuditDecision.ERROR,
+                )
             }
 
         val outcome = authorizeToolAccess(
             clientName = clientName,
+            actor = actor,
             def = def,
-            auditAction = toolName,
-            summary = summary,
+            pendingSummary = pendingSummary,
             pendingTitle = def.title,
             offDenialText = "Permission denied: tool '$toolName' is disabled (OFF) by the user.",
             requestEpoch = requestEpoch,
             userInitiated = userInitiated,
+            rejectionEvent = { note ->
+                McpAuditEvent.ToolCall(
+                    toolName = toolName,
+                    argumentsSummary = argumentsSummary,
+                    rejectionReason = note,
+                )
+            },
         )
         val decisionForAudit = when (outcome) {
             is AuthorizationOutcome.Rejected -> return outcome.result
@@ -488,11 +506,13 @@ class McpPolicyController(
         }
         if (sessionEpochCounter.get() == requestEpoch) {
             recordAudit(
-                clientName = clientName,
-                action = toolName,
-                summary = summary,
+                actor = actor,
+                event = McpAuditEvent.ToolCall(
+                    toolName = toolName,
+                    argumentsSummary = argumentsSummary,
+                    resultPreview = result.text.take(120),
+                ),
                 decision = if (result.isError) McpAuditDecision.ERROR else decisionForAudit,
-                note = result.text.take(120),
             )
         }
         return result
@@ -505,28 +525,45 @@ class McpPolicyController(
         bridge: McpSessionBridge,
     ): McpExecutionResult {
         val requestEpoch = sessionEpochCounter.get()
-        val auditAction = "read:$uri"
+        val actor = McpAuditActor.fromClientName(clientName)
         val resource = McpCatalog.RESOURCES_BY_URI[uri]
             ?: return McpExecutionResult(isError = true, text = "Unknown resource URI: $uri").also {
-                recordAudit(clientName, auditAction, uri, McpAuditDecision.ERROR, "Unknown resource URI")
+                recordAudit(
+                    actor = actor,
+                    event = McpAuditEvent.ResourceRead(
+                        uri = uri,
+                        rejectionReason = McpToolAuditNote.UNKNOWN_RESOURCE_URI,
+                    ),
+                    decision = McpAuditDecision.ERROR,
+                )
             }
         val governingTool = McpCatalog.TOOLS_BY_NAME[resource.governingToolName]
             ?: return McpExecutionResult(
                 isError = true,
                 text = "Permission denied: unknown governing tool '${resource.governingToolName}' for resource '$uri'.",
             ).also {
-                recordAudit(clientName, auditAction, uri, McpAuditDecision.DENIED_BY_POLICY, "Unknown governing tool")
+                recordAudit(
+                    actor = actor,
+                    event = McpAuditEvent.ResourceRead(
+                        uri = uri,
+                        rejectionReason = McpToolAuditNote.UNKNOWN_GOVERNING_TOOL,
+                    ),
+                    decision = McpAuditDecision.DENIED_BY_POLICY,
+                )
             }
 
         val outcome = authorizeToolAccess(
             clientName = clientName,
+            actor = actor,
             def = governingTool,
-            auditAction = auditAction,
-            summary = uri,
+            pendingSummary = uri,
             pendingTitle = resource.name,
             offDenialText = "Permission denied: resource '$uri' requires tool '${governingTool.name}', which is disabled (OFF) by the user.",
             requestEpoch = requestEpoch,
             userInitiated = false,
+            rejectionEvent = { note ->
+                McpAuditEvent.ResourceRead(uri = uri, rejectionReason = note)
+            },
         )
         val decisionForAudit = when (outcome) {
             is AuthorizationOutcome.Rejected -> return outcome.result
@@ -542,11 +579,12 @@ class McpPolicyController(
         }
         if (sessionEpochCounter.get() == requestEpoch) {
             recordAudit(
-                clientName = clientName,
-                action = auditAction,
-                summary = uri,
+                actor = actor,
+                event = McpAuditEvent.ResourceRead(
+                    uri = uri,
+                    resultPreview = result.text.take(120),
+                ),
                 decision = if (result.isError) McpAuditDecision.ERROR else decisionForAudit,
-                note = result.text.take(120),
             )
         }
         return result
@@ -554,18 +592,19 @@ class McpPolicyController(
 
     private suspend fun authorizeToolAccess(
         clientName: String,
+        actor: McpAuditActor,
         def: McpToolDefinition,
-        auditAction: String,
-        summary: String,
+        pendingSummary: String,
         pendingTitle: String,
         offDenialText: String,
         requestEpoch: Long,
         userInitiated: Boolean,
+        rejectionEvent: (McpToolAuditNote) -> McpAuditEvent,
     ): AuthorizationOutcome {
         val toolName = def.name
 
         if (_killSwitchEngaged.value) {
-            recordAudit(clientName, auditAction, summary, McpAuditDecision.KILLED, "Kill Switch active")
+            recordAudit(actor, rejectionEvent(McpToolAuditNote.KILL_SWITCH_ACTIVE), McpAuditDecision.KILLED)
             return AuthorizationOutcome.Rejected(
                 McpExecutionResult(
                     isError = true,
@@ -576,7 +615,7 @@ class McpPolicyController(
 
         val perm = permissionFor(toolName)
         if (perm == McpToolPermission.OFF) {
-            recordAudit(clientName, auditAction, summary, McpAuditDecision.DENIED_BY_POLICY, "Tool set to OFF")
+            recordAudit(actor, rejectionEvent(McpToolAuditNote.TOOL_SET_TO_OFF), McpAuditDecision.DENIED_BY_POLICY)
             return AuthorizationOutcome.Rejected(
                 McpExecutionResult(
                     isError = true,
@@ -611,7 +650,7 @@ class McpPolicyController(
                 toolName = toolName,
                 toolTitle = pendingTitle,
                 category = def.category,
-                argumentsSummary = summary,
+                argumentsSummary = pendingSummary,
                 createdAtMs = now,
                 expiresAtMs = initialExpiresAtMs,
                 canApproveForSession = !def.requireConfirmationFloor,
@@ -701,7 +740,7 @@ class McpPolicyController(
             }
 
             if (_killSwitchEngaged.value) {
-                recordAudit(clientName, auditAction, summary, McpAuditDecision.KILLED, "Cancelled by Kill Switch")
+                recordAudit(actor, rejectionEvent(McpToolAuditNote.CANCELLED_BY_KILL_SWITCH), McpAuditDecision.KILLED)
                 return AuthorizationOutcome.Rejected(
                     McpExecutionResult(isError = true, text = "Cancelled: Emergency Kill Switch was triggered."),
                 )
@@ -710,7 +749,7 @@ class McpPolicyController(
             when (choice) {
                 null -> {
                     val elapsedSec = ((clock() - now).coerceAtLeast(initialTimeoutMs) / 1000L)
-                    recordAudit(clientName, auditAction, summary, McpAuditDecision.TIMED_OUT, "No user response")
+                    recordAudit(actor, rejectionEvent(McpToolAuditNote.NO_USER_RESPONSE), McpAuditDecision.TIMED_OUT)
                     return AuthorizationOutcome.Rejected(
                         McpExecutionResult(
                             isError = true,
@@ -720,7 +759,7 @@ class McpPolicyController(
                 }
 
                 McpApprovalChoice.DENY -> {
-                    recordAudit(clientName, auditAction, summary, McpAuditDecision.DENIED_BY_USER, "User denied")
+                    recordAudit(actor, rejectionEvent(McpToolAuditNote.USER_DENIED), McpAuditDecision.DENIED_BY_USER)
                     return AuthorizationOutcome.Rejected(
                         McpExecutionResult(isError = true, text = "Action denied by user."),
                     )
@@ -763,7 +802,7 @@ class McpPolicyController(
         // auto-allowed solely by Full Control must not run if Full Control just ended
         // (an explicitly approved floor tool still runs on its approval).
         if (_killSwitchEngaged.value) {
-            recordAudit(clientName, auditAction, summary, McpAuditDecision.KILLED, "Kill Switch active")
+            recordAudit(actor, rejectionEvent(McpToolAuditNote.KILL_SWITCH_ACTIVE), McpAuditDecision.KILLED)
             return AuthorizationOutcome.Rejected(
                 McpExecutionResult(
                     isError = true,
@@ -775,7 +814,7 @@ class McpPolicyController(
             decisionForAudit == McpAuditDecision.ALLOWED &&
             !_fullControlActive.value
         ) {
-            recordAudit(clientName, auditAction, summary, McpAuditDecision.DENIED_BY_POLICY, "Full Control ended")
+            recordAudit(actor, rejectionEvent(McpToolAuditNote.FULL_CONTROL_ENDED), McpAuditDecision.DENIED_BY_POLICY)
             return AuthorizationOutcome.Rejected(
                 McpExecutionResult(
                     isError = true,
@@ -788,33 +827,34 @@ class McpPolicyController(
     }
 
     private fun summarizeArguments(args: JsonObject): String {
-        if (args.isEmpty()) return "(no arguments)"
+        if (args.isEmpty()) return ""
         return args.entries.joinToString(", ") { (k, v) ->
             // Redact password/token fields from audit logs ([REDACTED] is the house form, cf. BugReportModels sanitizer)
-            val valueStr = if (k.contains("password", ignoreCase = true) || k.contains("token", ignoreCase = true)) {
+            val rawValue = v.toString()
+            val valueStr = if (
+                k.contains("password", ignoreCase = true) ||
+                k.contains("token", ignoreCase = true) ||
+                rawValue.contains("Bearer ", ignoreCase = true)
+            ) {
                 "[REDACTED]"
             } else {
-                v.toString().take(48)
+                rawValue.take(48)
             }
             "$k=$valueStr"
         }.take(160)
     }
 
     private fun recordAudit(
-        clientName: String,
-        action: String,
-        summary: String,
+        actor: McpAuditActor,
+        event: McpAuditEvent,
         decision: McpAuditDecision,
-        note: String = "",
     ) {
         val entry = McpAuditEntry(
             id = UUID.randomUUID().toString().take(10),
             timestampMs = clock(),
-            clientName = clientName.take(64),
-            action = action,
-            summary = summary.take(160),
+            actor = actor,
+            event = event,
             decision = decision,
-            note = note.take(120),
         )
         _auditLog.value = (listOf(entry) + _auditLog.value).take(MAX_AUDIT_ENTRIES)
     }

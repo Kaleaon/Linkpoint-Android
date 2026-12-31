@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,11 +45,17 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
+import app.linkpoint.viewer.ui.components.resolveTerminalCrtBorderColor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -57,9 +64,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class OfflineGridControlCardsComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -686,6 +695,168 @@ class OfflineGridControlCardsComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("offline_grid_oar_preview_card").assertIsDisplayed()
         assertTrue(observedCardStyle != CardStyle.CHAMFER && observedCardStyle != CardStyle.FLAT)
+    }
+
+    @Test
+    fun oarPreviewBorderResolverUsesThemeTokensAcrossPacksAndContrastModes() {
+        val packs = listOf(
+            LayoutPacks.TERMINAL,
+            LayoutPacks.PIP_BOY,
+            LayoutPacks.CYBERPUNK,
+            LayoutPacks.METRO,
+            LayoutPacks.POLISHED,
+        )
+        val palette = Palettes.byKey("vaporwave")
+
+        for (highContrast in listOf(false, true)) {
+            val expectedMinContrast = if (highContrast) {
+                ColorContrast.WCAG_HIGH_CONTRAST_CHROME
+            } else {
+                ColorContrast.WCAG_AA_CHROME
+            }
+            for (pack in packs) {
+                val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, pack, highContrast = highContrast)
+                val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                val spec = resolveOfflineGridOarPreviewBorderSpec(
+                    look = look,
+                    layout = pack,
+                    colorScheme = cs,
+                )
+
+                assertEquals(
+                    "${pack.key} (hc=$highContrast) strokeWidth should match controlBorderWidth",
+                    look.controlBorderWidth,
+                    spec.strokeWidth,
+                )
+                assertEquals(
+                    "${pack.key} (hc=$highContrast) cornerRadius should match layout.cornerMedium",
+                    pack.cornerMedium,
+                    spec.cornerRadius,
+                )
+                assertEquals(
+                    "${pack.key} (hc=$highContrast) chamfered should match CardStyle.CHAMFER",
+                    pack.look.card == CardStyle.CHAMFER,
+                    spec.chamfered,
+                )
+
+                val contrast = ColorContrast.compositedContrastRatio(
+                    spec.color,
+                    look.panelSurface.copy(alpha = 1f),
+                )
+                assertTrue(
+                    "${pack.key} (hc=$highContrast) border contrast $contrast < ${look.chromeFloor}",
+                    contrast >= look.chromeFloor && contrast >= expectedMinContrast,
+                )
+
+                when (pack) {
+                    LayoutPacks.TERMINAL -> {
+                        val expectedWidth = if (highContrast) 2.dp else 1.dp
+                        assertEquals(expectedWidth, spec.strokeWidth)
+                        assertEquals(4.dp, spec.cornerRadius)
+                        assertFalse("TERMINAL should use solid wireframe border", spec.dashed)
+                        assertEquals(
+                            resolveTerminalCrtBorderColor(
+                                accentColor = cs.primary,
+                                panelSurface = look.panelSurface,
+                                chromeFloor = look.chromeFloor,
+                            ),
+                            spec.color,
+                        )
+                    }
+
+                    LayoutPacks.PIP_BOY -> {
+                        assertFalse("PIP_BOY (TERMINAL_CRT) should use solid wireframe border", spec.dashed)
+                        assertTrue(
+                            "PIP_BOY border width should be >= ${if (highContrast) 2.dp else 1.dp}",
+                            spec.strokeWidth >= if (highContrast) 2.dp else 1.dp,
+                        )
+                        assertEquals(
+                            resolveTerminalCrtBorderColor(
+                                accentColor = cs.primary,
+                                panelSurface = look.panelSurface,
+                                chromeFloor = look.chromeFloor,
+                            ),
+                            spec.color,
+                        )
+                    }
+
+                    LayoutPacks.CYBERPUNK -> {
+                        assertTrue("CYBERPUNK should preserve chamfered geometry", spec.chamfered)
+                        assertEquals(!highContrast, spec.dashed)
+                        if (highContrast) {
+                            assertTrue("CYBERPUNK HC border must be >= 2.dp", spec.strokeWidth >= 2.dp)
+                        }
+                    }
+
+                    LayoutPacks.METRO -> {
+                        assertNull("METRO uses CardStyle.FLAT with null cardBorder", look.cardBorder)
+                        assertEquals(!highContrast, spec.dashed)
+                        assertTrue(
+                            "METRO border width must respect controlBorderWidth floor",
+                            spec.strokeWidth >= if (highContrast) 2.dp else 1.dp,
+                        )
+                    }
+
+                    LayoutPacks.POLISHED -> {
+                        assertEquals(!highContrast, spec.dashed)
+                        assertTrue(
+                            "POLISHED border width must respect controlBorderWidth floor",
+                            spec.strokeWidth >= if (highContrast) 2.dp else 1.dp,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun oarPreviewCardRendersInTerminalStandardAndHighContrastModes() {
+        var highContrast by mutableStateOf(false)
+        var observedSpec: OfflineGridOarPreviewBorderSpec? = null
+        val preview = OfflineGridOarPreview(
+            fileName = "crt-sandbox.oar",
+            regionName = "CRT Sandbox",
+            gridX = 1000,
+            gridY = 1000,
+            primCount = 42,
+            assetEntryCount = 9,
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("vaporwave"),
+                    layout = LayoutPacks.TERMINAL,
+                    highContrastOverride = highContrast,
+                ) {
+                    observedSpec = resolveOfflineGridOarPreviewBorderSpec(
+                        look = LocalLinkpointLook.current,
+                        layout = LocalLinkpointLayout.current,
+                        colorScheme = MaterialTheme.colorScheme,
+                    )
+                    OfflineGridOarPreviewCard(preview = preview)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("offline_grid_oar_preview_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("offline_grid_oar_preview_filename")
+            .assertIsDisplayed()
+            .assertTextContains("crt-sandbox.oar", substring = true)
+        assertEquals(1.dp, observedSpec?.strokeWidth)
+        assertEquals(false, observedSpec?.dashed)
+
+        composeRule.runOnUiThread { highContrast = true }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("offline_grid_oar_preview_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("offline_grid_oar_preview_filename")
+            .assertIsDisplayed()
+            .assertTextContains("crt-sandbox.oar", substring = true)
+        assertEquals(2.dp, observedSpec?.strokeWidth)
+        assertEquals(false, observedSpec?.dashed)
     }
 
     @Test

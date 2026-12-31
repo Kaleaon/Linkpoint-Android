@@ -15,6 +15,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import app.linkpoint.viewer.theme.R as ViewerThemeR
 
 class CustomThemeCodecTest {
 
@@ -585,9 +586,16 @@ class CustomThemeCodecTest {
             CustomThemeCodec.auditCustomThemeContrast(DARK_CUSTOM_COLORS, lightFallback).isEmpty(),
         )
 
+        val priCPair = CustomThemeCodec.CUSTOM_THEME_CONTRAST_PAIRS.single {
+            it.labelRes == R.string.theme_studio_contrast_ink_pric
+        }
+        assertEquals("onpriC", priCPair.foregroundKey)
+        assertEquals("priC", priCPair.backgroundKey)
+
         val failingColors = LIGHT_CUSTOM_COLORS.toMutableMap().apply {
             put("ink", "#94A3B8")
             put("ink2", "#CBD5E1")
+            put("onpriC", "#CBD5E1")
         }
         val warnings = CustomThemeCodec.auditCustomThemeContrast(failingColors, darkFallback)
         val labels = warnings.map { it.labelRes }.toSet()
@@ -834,61 +842,80 @@ class CustomThemeCodecTest {
     }
 
     @Test
-    fun auditCustomThemeContrastHighContrastFloorSurfacesSubSevenPairsAcrossAll64Palettes() {
+    fun auditRenderedThemeContrastProducesZeroWarningsAcrossAll64PalettesAndFlagsEditedDrift() {
         assertEquals(64, Palettes.ALL.size)
         val standardFloor = ColorContrast.textFloor(highContrast = false)
         val highContrastFloor = ColorContrast.textFloor(highContrast = true)
         assertEquals(4.5, standardFloor, 0.0001)
         assertEquals(7.0, highContrastFloor, 0.0001)
 
-        var totalExtraHighContrastWarnings = 0
+        val defaultLayout = LayoutPacks.DEFAULT
+        val voidLayout = LayoutPacks.ALL.first { it.useVoidBackground }
+
         for (palette in Palettes.ALL) {
             val colors = CustomThemeCodec.fallbackColorsForPalette(palette)
-            for (useVoid in listOf(false, true)) {
-                val standardWarnings = CustomThemeCodec.auditCustomThemeContrast(
-                    colors = colors,
-                    fallbackColors = colors,
-                    minRatio = standardFloor,
-                    useVoidBackground = useVoid,
-                    fallbackLight = palette.light,
-                )
-                val hcWarnings = CustomThemeCodec.auditCustomThemeContrast(
-                    colors = colors,
-                    fallbackColors = colors,
-                    minRatio = highContrastFloor,
-                    useVoidBackground = useVoid,
-                    fallbackLight = palette.light,
-                )
-                assertTrue(
-                    "${palette.key} (void=$useVoid) high-contrast warnings must be a superset of AA warnings",
-                    hcWarnings.size >= standardWarnings.size,
-                )
-                assertTrue(
-                    "${palette.key} (void=$useVoid) all AA warnings must have ratio < 4.5",
-                    standardWarnings.all { it.ratio < standardFloor },
-                )
-                assertTrue(
-                    "${palette.key} (void=$useVoid) all high-contrast warnings must have ratio < 7.0",
-                    hcWarnings.all { it.ratio < highContrastFloor },
-                )
-                val standardLabels = standardWarnings.map { it.labelRes }.toSet()
-                val extraWarnings = hcWarnings.filter { it.labelRes !in standardLabels }
-                assertTrue(
-                    "${palette.key} (void=$useVoid) newly surfaced high-contrast warnings must fall in [4.5, 7.0)",
-                    extraWarnings.all { it.ratio >= standardFloor && it.ratio < highContrastFloor },
-                )
-                totalExtraHighContrastWarnings += extraWarnings.size
+            for (layout in listOf(defaultLayout, voidLayout)) {
+                for (highContrast in listOf(false, true)) {
+                    val result = CustomThemeCodec.auditRenderedThemeContrast(
+                        draftColors = colors,
+                        basePalette = palette,
+                        fallbackColors = colors,
+                        layout = layout,
+                        highContrast = highContrast,
+                    )
+                    assertTrue(
+                        "Expected 0 rendered warnings for ${palette.key} (layout=${layout.key}, highContrast=$highContrast), got ${result.renderedWarnings}",
+                        result.renderedWarnings.isEmpty(),
+                    )
+                    assertTrue(
+                        "Expected 0 adjusted user-edit warnings for unmodified ${palette.key} (layout=${layout.key}, highContrast=$highContrast), got ${result.adjustedUserEditWarnings}",
+                        result.adjustedUserEditWarnings.isEmpty(),
+                    )
+                    assertTrue(result.isEmpty)
+                }
             }
         }
+
+        // Editing ink2 to match surf on ink palette flags adjusted user-edit warning while rendered stays protected.
+        val inkBase = Palettes.byKey("ink")
+        val inkFallback = CustomThemeCodec.fallbackColorsForPalette(inkBase)
+        val editedInk2 = inkFallback + ("ink2" to "#101A1C")
+        val ink2Audit = CustomThemeCodec.auditRenderedThemeContrast(
+            draftColors = editedInk2,
+            basePalette = inkBase,
+            fallbackColors = inkFallback,
+            layout = defaultLayout,
+            highContrast = false,
+        )
+        assertTrue("Rendered clamping should keep renderedWarnings empty", ink2Audit.renderedWarnings.isEmpty())
         assertTrue(
-            "Expected canonical palettes to surface additional [4.5, 7.0) warnings under High-Contrast floor",
-            totalExtraHighContrastWarnings > 0,
+            "Expected adjusted user-edit warning for ink2 on surf at ~1.0:1",
+            ink2Audit.adjustedUserEditWarnings.any {
+                it.labelRes == R.string.theme_studio_contrast_ink2_surf && it.ratio < 1.1
+            },
+        )
+
+        // Editing primary to a dark value on an OLED Void layout flags adjusted user-edit warning on void surfaces.
+        val aeroBase = Palettes.byKey("aero")
+        val aeroFallback = CustomThemeCodec.fallbackColorsForPalette(aeroBase)
+        val editedAeroPri = aeroFallback + ("pri" to "#101A1C")
+        val voidEditAudit = CustomThemeCodec.auditRenderedThemeContrast(
+            draftColors = editedAeroPri,
+            basePalette = aeroBase,
+            fallbackColors = aeroFallback,
+            layout = voidLayout,
+            highContrast = false,
+        )
+        assertTrue("Rendered void clamping should keep renderedWarnings empty", voidEditAudit.renderedWarnings.isEmpty())
+        assertTrue(
+            "Expected adjusted user-edit warning for edited dark pri on OLED Void bg",
+            voidEditAudit.adjustedUserEditWarnings.any {
+                it.labelRes == ViewerThemeR.string.theme_studio_contrast_pri_bg && it.ratio < standardFloor
+            },
         )
 
         // Synthetic mid-band pair (~5.7:1 on #000000 -> #888888): passes 4.5:1 but flagged at 7.0:1.
-        val base = Palettes.byKey("ink")
-        val fallback = CustomThemeCodec.fallbackColorsForPalette(base)
-        val midBandColors = fallback.toMutableMap().apply {
+        val midBandColors = inkFallback.toMutableMap().apply {
             put("bg", "#000000")
             put("surf", "#000000")
             put("surf2", "#000000")
@@ -900,12 +927,12 @@ class CustomThemeCodecTest {
 
         val stdWarnings = CustomThemeCodec.auditCustomThemeContrast(
             colors = midBandColors,
-            fallbackColors = fallback,
+            fallbackColors = inkFallback,
             minRatio = standardFloor,
         )
         val hcWarnings = CustomThemeCodec.auditCustomThemeContrast(
             colors = midBandColors,
-            fallbackColors = fallback,
+            fallbackColors = inkFallback,
             minRatio = highContrastFloor,
         )
         assertFalse(
@@ -915,6 +942,29 @@ class CustomThemeCodecTest {
         assertTrue(
             "ink2 on surf (~5.7:1) must warn at 7.0:1",
             hcWarnings.any { it.labelRes == R.string.theme_studio_contrast_ink2_surf },
+        )
+
+        val stdRenderedAudit = CustomThemeCodec.auditRenderedThemeContrast(
+            draftColors = midBandColors,
+            basePalette = inkBase,
+            fallbackColors = inkFallback,
+            layout = defaultLayout,
+            highContrast = false,
+        )
+        val hcRenderedAudit = CustomThemeCodec.auditRenderedThemeContrast(
+            draftColors = midBandColors,
+            basePalette = inkBase,
+            fallbackColors = inkFallback,
+            layout = defaultLayout,
+            highContrast = true,
+        )
+        assertFalse(
+            "Edited ink2 on surf (~5.7:1) must not warn at 4.5:1",
+            stdRenderedAudit.allWarnings.any { it.labelRes == R.string.theme_studio_contrast_ink2_surf },
+        )
+        assertTrue(
+            "Edited ink2 on surf (~5.7:1) must warn at 7.0:1 in adjustedUserEditWarnings",
+            hcRenderedAudit.adjustedUserEditWarnings.any { it.labelRes == R.string.theme_studio_contrast_ink2_surf },
         )
     }
 

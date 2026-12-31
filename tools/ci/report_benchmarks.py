@@ -527,6 +527,45 @@ def _is_opensim_workload_report(payload: Any) -> bool:
     )
 
 
+_OPENSIM_BASE_METRICS: frozenset[str] = frozenset({
+    "loginDurationMs",
+    "streamSettleDurationMs",
+    "primGeometryBuildMs",
+    "textureDecodeTotalMs",
+    "heapDeltaMb",
+})
+
+
+def _expected_opensim_metrics_for_canonical_tier(tier: dict[str, Any]) -> frozenset[str]:
+    expected = set(_OPENSIM_BASE_METRICS)
+    if int(tier.get("meshCount") or 0) > 0:
+        expected.add("meshDecodeTotalMs")
+    if int(tier.get("sculptCount") or 0) > 0:
+        expected.add("sculptDecodeTotalMs")
+    if int(tier.get("pbrMaterialCount") or 0) > 0:
+        expected.add("materialDecodeTotalMs")
+    if (
+        tier.get("bomAppearanceMode") == "wearable_baked_visual_params"
+        or int(tier.get("bomWearableCount") or 0) > 0
+    ):
+        expected.add("bomBakeDurationMs")
+    if tier.get("transitionMode") == "border-crossing":
+        expected.add("borderCrossingAvgDurationMs")
+    elif int(tier.get("regionCount") or 1) >= 2:
+        expected.add("teleportAvgDurationMs")
+    return frozenset(expected)
+
+
+def _canonical_opensim_metrics_by_profile(
+    manifest_path: str | os.PathLike[str] | None = None,
+) -> dict[str, frozenset[str]]:
+    manifest = load_canonical_workloads(manifest_path)
+    return {
+        tier["id"]: _expected_opensim_metrics_for_canonical_tier(tier)
+        for tier in manifest["tiers"]
+    }
+
+
 def _extract_opensim_workload_samples(
     payload: dict[str, Any],
 ) -> list[tuple[str, str, str, str, float, dict[str, Any] | None]]:
@@ -534,21 +573,31 @@ def _extract_opensim_workload_samples(
     if not profile:
         raise ValueError("OpenSim workload report missing non-empty 'profile' field")
     commit = payload.get("commit") if isinstance(payload.get("commit"), dict) else None
-    allowed_metrics = OPENSIM_WORKLOAD_METRICS_BY_PROFILE.get(profile)
+    canonical_required_metrics = _canonical_opensim_metrics_by_profile().get(profile)
+    allowed_metrics = (
+        canonical_required_metrics
+        if canonical_required_metrics is not None
+        else OPENSIM_WORKLOAD_METRICS_BY_PROFILE.get(profile)
+    )
     samples: list[tuple[str, str, str, str, float, dict[str, Any] | None]] = []
     for metric_name, unit, direction in OPENSIM_WORKLOAD_METRICS:
-        if metric_name not in payload:
-            continue
         if allowed_metrics is not None and metric_name not in allowed_metrics:
-            continue
-        raw_val = payload[metric_name]
-        if raw_val is None:
             continue
         count_field = _OPENSIM_METRIC_COUNT_GUARDS.get(metric_name)
         if count_field is not None and count_field in payload:
             count_val = payload[count_field]
             if isinstance(count_val, (int, float)) and not isinstance(count_val, bool) and count_val <= 0:
+                if canonical_required_metrics is not None and metric_name in canonical_required_metrics:
+                    raise ValueError(
+                        f"OpenSim workload report {profile}::{metric_name} is required by "
+                        f"{CANONICAL_WORKLOADS_REL_PATH} but {count_field}={count_val!r} (expected > 0)"
+                    )
                 continue
+        if metric_name not in payload:
+            continue
+        raw_val = payload[metric_name]
+        if raw_val is None:
+            continue
         if not isinstance(raw_val, (int, float)) or isinstance(raw_val, bool) or not math.isfinite(float(raw_val)):
             raise ValueError(f"OpenSim workload report {profile}::{metric_name} has invalid numeric value {raw_val!r}")
         samples.append((profile, metric_name, unit, direction, float(raw_val), commit))

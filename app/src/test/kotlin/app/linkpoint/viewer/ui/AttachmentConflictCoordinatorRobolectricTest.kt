@@ -5,11 +5,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
@@ -26,6 +31,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.world.FakeWorldRenderEngine
+import app.linkpoint.viewer.world.HudOption
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -479,5 +487,192 @@ class AttachmentConflictCoordinatorRobolectricTest {
         val _ = composeRule.onNodeWithTag("lookbook_outfit_item_menu_wear_$candidateOutfitLinkId").performClick()
 
         val _ = composeRule.onNodeWithTag("attachment_conflict_resolver_sheet").assertIsDisplayed()
+    }
+
+    @Test
+    fun worldWornHudSheetReattachBelowCapRemovesDetachedHudAndTriggersConfirmHaptic() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val (inv, _) = buildTestInventory(wornAttachmentCount = 0)
+        val (circuitScope, circuit) = attachTestCircuit(app.host.session)
+        try {
+            setSessionFlow(app.host.session, "_inventory", inv)
+            setWornAttachmentIds(app.host.session, emptySet())
+
+            val hudLocalId = 4101L
+            val detachedHud = HudOption(
+                localId = hudLocalId,
+                fullId = UUID.fromString("00000000-0000-4000-8000-000000009101"),
+                pointId = 31,
+                pointName = "HUD Center 2",
+                label = "Laser Gauntlet",
+                attachItemId = candidateAttachmentId,
+            )
+            val renderer = FakeWorldRenderEngine()
+            val haptics = mutableListOf<HapticEffect>()
+            var detachedSessionHuds by mutableStateOf(listOf(detachedHud))
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    WorldWornHudSheet(
+                        host = app.host,
+                        renderer = renderer,
+                        ctx = app,
+                        connectionState = ConnectionState.CONNECTED,
+                        surfaceViewHeightPx = 1000,
+                        wornHuds = emptyList(),
+                        visibleHudIds = emptyList(),
+                        detachedSessionHuds = detachedSessionHuds,
+                        hudGlobalScale = 1f,
+                        performHaptic = { haptics += it },
+                        onDetachedSessionHudsChanged = { detachedSessionHuds = it },
+                        onSyncHudState = {},
+                        onHideAllHuds = {},
+                        onOpenScaleAndPadding = {},
+                        onOpenHudMediaTarget = {},
+                        onStartEditingHud = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+
+            val _ = composeRule.onNodeWithTag("world_hud_reattach_$hudLocalId").performScrollTo().performClick()
+            composeRule.waitForIdle()
+
+            assertEquals(0, composeRule.onAllNodesWithTag("attachment_conflict_resolver_sheet").fetchSemanticsNodes().size)
+            assertTrue(detachedSessionHuds.isEmpty())
+            assertEquals(listOf(HapticEffect.CONFIRM), haptics)
+        } finally {
+            detachTestCircuit(app.host.session, circuitScope, circuit)
+        }
+    }
+
+    @Test
+    fun worldWornHudSheetReattachAtCapOpensConflictSheetDetachesAndRetriesInPlace() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val (inv, wornItems) = buildTestInventory(wornAttachmentCount = AttachmentOccupancySnapshot.MAX_ATTACHMENTS)
+        val (circuitScope, circuit) = attachTestCircuit(app.host.session)
+        try {
+            setSessionFlow(app.host.session, "_inventory", inv)
+            setWornAttachmentIds(app.host.session, wornItems.map { it.id }.toSet())
+
+            val hudLocalId = 4102L
+            val detachedHud = HudOption(
+                localId = hudLocalId,
+                fullId = UUID.fromString("00000000-0000-4000-8000-000000009102"),
+                pointId = 31,
+                pointName = "HUD Center 2",
+                label = "Laser Gauntlet",
+                attachItemId = candidateAttachmentId,
+            )
+            val renderer = FakeWorldRenderEngine()
+            val haptics = mutableListOf<HapticEffect>()
+            var detachedSessionHuds by mutableStateOf(listOf(detachedHud))
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    WorldWornHudSheet(
+                        host = app.host,
+                        renderer = renderer,
+                        ctx = app,
+                        connectionState = ConnectionState.CONNECTED,
+                        surfaceViewHeightPx = 1000,
+                        wornHuds = emptyList(),
+                        visibleHudIds = emptyList(),
+                        detachedSessionHuds = detachedSessionHuds,
+                        hudGlobalScale = 1f,
+                        performHaptic = { haptics += it },
+                        onDetachedSessionHudsChanged = { detachedSessionHuds = it },
+                        onSyncHudState = {},
+                        onHideAllHuds = {},
+                        onOpenScaleAndPadding = {},
+                        onOpenHudMediaTarget = {},
+                        onStartEditingHud = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+
+            // Preflight 38-item cap opens AttachmentConflictResolverSheet and keeps pending HUD in detachedSessionHuds
+            val _ = composeRule.onNodeWithTag("world_hud_reattach_$hudLocalId").performScrollTo().performClick()
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("attachment_conflict_resolver_sheet").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("conflict_action_retry_attach").assertIsNotEnabled()
+            assertEquals(listOf(detachedHud), detachedSessionHuds)
+            assertEquals(listOf(HapticEffect.REJECT), haptics)
+
+            // Detaching another worn item inside the resolver frees a slot while keeping the pending HUD in detachedSessionHuds
+            val _ = composeRule.onNodeWithTag("conflict_cap_detach_list")
+                .performScrollToNode(hasTestTag("conflict_cap_detach_$occupiedAttachmentId"))
+            val _ = composeRule.onNodeWithTag("conflict_cap_detach_$occupiedAttachmentId").performClick()
+            composeRule.waitForIdle()
+
+            assertEquals(listOf(detachedHud), detachedSessionHuds)
+            val _ = composeRule.onNodeWithTag("conflict_action_retry_attach").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+
+            assertEquals(0, composeRule.onAllNodesWithTag("attachment_conflict_resolver_sheet").fetchSemanticsNodes().size)
+            assertTrue(detachedSessionHuds.isEmpty())
+            assertEquals(listOf(HapticEffect.REJECT, HapticEffect.CONFIRM), haptics)
+        } finally {
+            detachTestCircuit(app.host.session, circuitScope, circuit)
+        }
+    }
+
+    @Test
+    fun worldWornHudSheetDismissesConflictResolverSheetOnDisconnect() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val (inv, wornItems) = buildTestInventory(wornAttachmentCount = AttachmentOccupancySnapshot.MAX_ATTACHMENTS)
+        setSessionFlow(app.host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(app.host.session, "_inventory", inv)
+        setWornAttachmentIds(app.host.session, wornItems.map { it.id }.toSet())
+
+        val hudLocalId = 4103L
+        val detachedHud = HudOption(
+            localId = hudLocalId,
+            fullId = UUID.fromString("00000000-0000-4000-8000-000000009103"),
+            pointId = 31,
+            pointName = "HUD Center 2",
+            label = "Laser Gauntlet",
+            attachItemId = candidateAttachmentId,
+        )
+        val renderer = FakeWorldRenderEngine()
+        var connectionState by mutableStateOf(ConnectionState.CONNECTED)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldWornHudSheet(
+                    host = app.host,
+                    renderer = renderer,
+                    ctx = app,
+                    connectionState = connectionState,
+                    surfaceViewHeightPx = 1000,
+                    wornHuds = emptyList(),
+                    visibleHudIds = emptyList(),
+                    detachedSessionHuds = listOf(detachedHud),
+                    hudGlobalScale = 1f,
+                    performHaptic = {},
+                    onDetachedSessionHudsChanged = {},
+                    onSyncHudState = {},
+                    onHideAllHuds = {},
+                    onOpenScaleAndPadding = {},
+                    onOpenHudMediaTarget = {},
+                    onStartEditingHud = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_hud_reattach_$hudLocalId").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("attachment_conflict_resolver_sheet").assertIsDisplayed()
+
+        composeRule.runOnIdle {
+            connectionState = ConnectionState.DISCONNECTED
+            setSessionFlow(app.host.session, "_state", ConnectionState.DISCONNECTED)
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(0, composeRule.onAllNodesWithTag("attachment_conflict_resolver_sheet").fetchSemanticsNodes().size)
     }
 }

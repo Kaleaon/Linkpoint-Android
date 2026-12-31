@@ -46,6 +46,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -111,12 +112,13 @@ internal fun MapInspectorSheet(
         val sel = selectedTarget
         val selIsSameRegion = sel != null && sel.gridX == r.gridX && sel.gridY == r.gridY
         val selBlock = sel?.let { mapBlocks[it.gridX to it.gridY] }
-        val defaultSelectedZ = remember(sel, selIsSameRegion, selBlock?.waterHeight) {
+        val selBlockWaterHeight = selBlock?.waterHeight
+        val defaultSelectedZ = remember(sel, selIsSameRegion, selBlockWaterHeight) {
             if (sel != null) {
                 MapScreenAccessibility.resolveLandingAltitude(
                     isSameRegion = selIsSameRegion,
                     agentZ = snapshotAgentZ(host),
-                    targetWaterHeight = selBlock?.waterHeight,
+                    targetWaterHeight = selBlockWaterHeight,
                 )
             } else {
                 SlurlParser.DEFAULT_Z.toFloat()
@@ -177,7 +179,7 @@ internal fun MapInspectorSheet(
                             .width(32.dp)
                             .height(4.dp)
                             .clip(layout.dragHandleShape())
-                            .background(cs.outline.copy(alpha = 0.6f)),
+                            .background(cs.themedBorderTint(cs.outline, alpha = 0.6f)),
                     )
                 }
 
@@ -357,7 +359,7 @@ internal fun MapInspectorPeekHandle(
                 .align(Alignment.CenterHorizontally)
                 .size(width = 32.dp, height = 4.dp)
                 .clip(layout.dragHandleShape())
-                .background(cs.outline.copy(alpha = 0.6f)),
+                .background(cs.themedBorderTint(cs.outline, alpha = 0.6f)),
         )
         Row(
             modifier = Modifier.fillMaxWidth(),

@@ -3,9 +3,7 @@ package app.linkpoint.viewer.ui.components
 import android.content.Context
 import android.provider.Settings
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
@@ -14,7 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -30,7 +27,6 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -481,6 +477,10 @@ object AccessibleControlsDefaults {
      * Computes contrast-safe colors (`>= 4.5:1` text, `>= 3.0:1` icon and border) for a
      * self-tinted status pill or multi-line/key-value telemetry tile rendered over
      * [parentSurface] with a translucent [tintSource] fill at [blendFraction].
+     *
+     * When [brutalist] or [highContrast] is `true`, `containerColor` is forced to the opaque
+     * [effectiveBg] (`alpha == 1f`) so Brutalist and high-contrast themes never emit translucent
+     * container washes.
      */
     fun resolveTintedSurfaceColors(
         parentSurface: Color,
@@ -489,6 +489,7 @@ object AccessibleControlsDefaults {
         rawText: Color = tintSource,
         rawIcon: Color = tintSource,
         rawBorder: Color = tintSource,
+        brutalist: Boolean = false,
         highContrast: Boolean = false,
     ): StatusBadgeColors {
         val opaqueParent = parentSurface.copy(alpha = 1f)
@@ -496,25 +497,8 @@ object AccessibleControlsDefaults {
         val chromeFloor = ColorContrast.chromeFloor(highContrast)
         val textFloor = ColorContrast.textFloor(highContrast)
         val rawEffectiveBg = ColorContrast.blend(opaqueParent, tintSource, clampedFraction)
-        val effectiveBg = if (
-            maxOf(
-                ColorContrast.contrastRatio(ColorContrast.WHITE, rawEffectiveBg),
-                ColorContrast.contrastRatio(ColorContrast.BLACK, rawEffectiveBg),
-            ) >= textFloor
-        ) {
-            rawEffectiveBg
-        } else {
-            val textAnchor = if (
-                ColorContrast.contrastRatio(ColorContrast.WHITE, rawEffectiveBg) >=
-                ColorContrast.contrastRatio(ColorContrast.BLACK, rawEffectiveBg)
-            ) {
-                ColorContrast.WHITE
-            } else {
-                ColorContrast.BLACK
-            }
-            ColorContrast.ensureMinContrast(fg = rawEffectiveBg, bg = textAnchor, minRatio = textFloor)
-        }
-        val containerColor = if (highContrast) effectiveBg else tintSource.copy(alpha = clampedFraction)
+        val effectiveBg = ensureHighContrastBackgroundAnchor(rawEffectiveBg, textFloor)
+        val containerColor = if (brutalist || highContrast) effectiveBg else tintSource.copy(alpha = clampedFraction)
 
         val safeBorder = ColorContrast.ensureMinContrastAgainstBoth(
             fg = rawBorder,
@@ -544,8 +528,9 @@ object AccessibleControlsDefaults {
 
     /**
      * Computes contrast-safe colors (`>= 4.5:1` text, `>= 3.0:1` icon and border, or `>= 7.0:1`
-     * text and `>= 4.5:1` icon and border when [highContrast] is `true`) for
-     * [ThemedStatusBadge] across all palettes and layout packs (WCAG 2.2 G207).
+     * text and `>= 4.5:1` icon and border when [highContrast] is `true`, with opaque fills when
+     * [brutalist] or [highContrast] is `true`) for [ThemedStatusBadge] across all palettes and
+     * layout packs (WCAG 2.2 G207).
      */
     fun resolveStatusBadgeColors(
         tone: StatusBadgeTone,
@@ -559,6 +544,7 @@ object AccessibleControlsDefaults {
         warn: Color,
         outlineVariant: Color,
         blendFraction: Float? = null,
+        brutalist: Boolean = false,
         highContrast: Boolean = false,
     ): StatusBadgeColors {
         val accent = when (tone) {
@@ -580,6 +566,7 @@ object AccessibleControlsDefaults {
             rawText = rawText,
             rawIcon = accent,
             rawBorder = rawBorder,
+            brutalist = brutalist,
             highContrast = highContrast,
         )
     }
@@ -587,8 +574,9 @@ object AccessibleControlsDefaults {
     /**
      * Computes contrast-safe multi-role colors (`>= 4.5:1` primary, title accent, and secondary
      * metadata text, or `>= 7.0:1` in [highContrast]; `>= 3.0:1` icon and border against both
-     * [parentSurface] and the composited fill, or `>= 4.5:1` in [highContrast]) for
-     * [ThemedStatusCard] across all palettes and layout packs.
+     * [parentSurface] and the composited fill, or `>= 4.5:1` in [highContrast]; opaque fills when
+     * [brutalist] or [highContrast] is `true`) for [ThemedStatusCard] across all palettes and
+     * layout packs.
      */
     fun resolveStatusCardColors(
         tone: StatusBadgeTone,
@@ -603,6 +591,7 @@ object AccessibleControlsDefaults {
         outlineVariant: Color,
         blendFraction: Float? = null,
         rawTitleAccent: Color? = null,
+        brutalist: Boolean = false,
         highContrast: Boolean = false,
     ): StatusCardColors {
         val textFloor = ColorContrast.textFloor(highContrast)
@@ -618,6 +607,7 @@ object AccessibleControlsDefaults {
             warn = warn,
             outlineVariant = outlineVariant,
             blendFraction = blendFraction,
+            brutalist = brutalist,
             highContrast = highContrast,
         )
         val effectiveBg = badgeColors.effectiveBackground
@@ -692,8 +682,10 @@ object AccessibleControlsDefaults {
     }
 
     /**
-     * Computes contrast-safe colors (`>= 4.5:1` text, `>= 3.0:1` border and icon) for a teleport
-     * milestone tile against the modal surface across all 41 palettes × 8 layout packs.
+     * Computes contrast-safe colors (`>= 4.5:1` text, `>= 3.0:1` border and icon, or `>= 7.0:1`
+     * text and `>= 4.5:1` border and icon with opaque reached containers when [highContrast] is
+     * `true`) for a teleport milestone tile against the modal surface across all 64 palettes × 21
+     * layout packs.
      */
     fun resolveTeleportMilestoneColors(
         reached: Boolean,
@@ -706,15 +698,23 @@ object AccessibleControlsDefaults {
         error: Color,
         outlineVariant: Color,
         brutalist: Boolean = false,
+        highContrast: Boolean = false,
     ): MilestoneAccessibleColors {
-        val effectiveBg = when {
+        val textFloor = ColorContrast.textFloor(highContrast)
+        val chromeFloor = ColorContrast.chromeFloor(highContrast)
+        val rawEffectiveBg = when {
             !reached -> surface.copy(alpha = 1f)
             brutalist -> surfaceVariant.copy(alpha = 1f)
             else -> ColorContrast.blend(surface, surfaceVariant, 0.5f)
         }
+        val effectiveBg = if (highContrast) {
+            ensureHighContrastBackgroundAnchor(rawEffectiveBg, textFloor)
+        } else {
+            rawEffectiveBg
+        }
         val itemBg = when {
             !reached -> Color.Transparent
-            brutalist -> effectiveBg
+            brutalist || highContrast -> effectiveBg
             else -> surfaceVariant.copy(alpha = 0.5f)
         }
         val rawAccent = if (isFailed) error else primary
@@ -726,17 +726,17 @@ object AccessibleControlsDefaults {
             fg = rawBorder,
             bg1 = surface,
             bg2 = effectiveBg,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
         val safeIcon = ColorContrast.ensureMinContrast(
             fg = rawIcon,
             bg = effectiveBg,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
         val safeText = ColorContrast.ensureMinContrast(
             fg = rawText,
             bg = effectiveBg,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
 
         return MilestoneAccessibleColors(
@@ -778,7 +778,9 @@ object AccessibleControlsDefaults {
 
     /**
      * Resolves contrast-safe container, icon, and border colors for [MasterAudioMuteButton]
-     * across all Linkpoint palettes and layout packs with zero hardcoded colors.
+     * across all Linkpoint palettes and layout packs with zero hardcoded colors (`>= 4.5:1` icon
+     * and `>= 3.0:1` border in AA mode; `>= 7.0:1` icon, `>= 4.5:1` border, and opaque containers
+     * when [highContrast] is `true`).
      */
     fun resolveMasterAudioMuteColors(
         muted: Boolean,
@@ -793,61 +795,93 @@ object AccessibleControlsDefaults {
         tonalFloating: Boolean = false,
         overlaySurfaceAlpha: Float = HUD_OVERLAY_SURFACE_ALPHA,
         brutalist: Boolean = false,
+        highContrast: Boolean = false,
     ): MasterAudioMuteColors {
-        val floatingAlpha = if (brutalist) 1f else overlaySurfaceAlpha.coerceIn(HUD_OVERLAY_SURFACE_ALPHA, 1f)
+        val textFloor = ColorContrast.textFloor(highContrast)
+        val chromeFloor = ColorContrast.chromeFloor(highContrast)
+        val forceOpaque = brutalist || highContrast
+        val floatingAlpha = if (forceOpaque) 1f else overlaySurfaceAlpha.coerceIn(HUD_OVERLAY_SURFACE_ALPHA, 1f)
         val rawContainer = when {
             !muted && tonalFloating -> ColorContrast.blend(surface, primaryContainer, 0.25f).copy(alpha = floatingAlpha)
-            !muted && brutalist -> primaryContainer.copy(alpha = 1f)
+            !muted && forceOpaque -> primaryContainer.copy(alpha = 1f)
             !muted -> primaryContainer.copy(alpha = MAX_SUBTLE_CONTAINER_TINT_ALPHA)
             tonalFloating -> surface.copy(alpha = floatingAlpha)
-            brutalist -> surfaceContainer.copy(alpha = 1f)
+            forceOpaque -> surfaceContainer.copy(alpha = 1f)
             else -> surfaceContainer
         }
-        val effectiveBg = if (rawContainer.alpha < 0.999f) {
+        val rawEffectiveBg = if (rawContainer.alpha < 0.999f) {
             ColorContrast.blend(surface, rawContainer.copy(alpha = 1f), rawContainer.alpha)
         } else {
             rawContainer
         }
+        val effectiveBg = if (highContrast) {
+            ensureHighContrastBackgroundAnchor(rawEffectiveBg, textFloor)
+        } else {
+            rawEffectiveBg
+        }
+        val containerColor = if (highContrast) effectiveBg else rawContainer
         val rawIcon = if (muted) error else primary
         val rawBorder = if (muted) outlineVariant else primary
 
         val safeIcon = if (tonalFloating) {
-            val darkBackdropBg = compositeOverSrgb(rawContainer, Color.Black) // guardrail-allow-hardcoded-color: WCAG worst-case backdrop
-            val lightBackdropBg = compositeOverSrgb(rawContainer, Color.White) // guardrail-allow-hardcoded-color: WCAG worst-case backdrop
+            val darkBackdropBg = compositeOverSrgb(containerColor, Color.Black) // guardrail-allow-hardcoded-color: WCAG worst-case backdrop
+            val lightBackdropBg = compositeOverSrgb(containerColor, Color.White) // guardrail-allow-hardcoded-color: WCAG worst-case backdrop
             ColorContrast.ensureMinContrastAgainstAll(
                 fg = rawIcon,
                 backgrounds = listOf(effectiveBg, darkBackdropBg, lightBackdropBg),
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = textFloor,
             )
         } else {
             ColorContrast.ensureMinContrast(
                 fg = rawIcon,
                 bg = effectiveBg,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = textFloor,
             )
         }
         val safeBorder = if (tonalFloating) {
-            val darkBackdropBg = compositeOverSrgb(rawContainer, Color.Black) // guardrail-allow-hardcoded-color: WCAG worst-case backdrop
-            val lightBackdropBg = compositeOverSrgb(rawContainer, Color.White) // guardrail-allow-hardcoded-color: WCAG worst-case backdrop
+            val darkBackdropBg = compositeOverSrgb(containerColor, Color.Black) // guardrail-allow-hardcoded-color: WCAG worst-case backdrop
+            val lightBackdropBg = compositeOverSrgb(containerColor, Color.White) // guardrail-allow-hardcoded-color: WCAG worst-case backdrop
             ColorContrast.ensureMinContrastAgainstAll(
                 fg = rawBorder,
                 backgrounds = listOf(surface, effectiveBg, darkBackdropBg, lightBackdropBg),
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = chromeFloor,
             )
         } else {
             ColorContrast.ensureMinContrastAgainstBoth(
                 fg = rawBorder,
                 bg1 = surface,
                 bg2 = effectiveBg,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = chromeFloor,
             )
         }
         return MasterAudioMuteColors(
-            containerColor = rawContainer,
+            containerColor = containerColor,
             effectiveBackground = effectiveBg,
             iconTint = safeIcon,
             borderColor = safeBorder,
         )
+    }
+
+    private fun ensureHighContrastBackgroundAnchor(
+        rawEffectiveBg: Color,
+        textFloor: Double,
+    ): Color = if (
+        maxOf(
+            ColorContrast.contrastRatio(ColorContrast.WHITE, rawEffectiveBg),
+            ColorContrast.contrastRatio(ColorContrast.BLACK, rawEffectiveBg),
+        ) >= textFloor
+    ) {
+        rawEffectiveBg
+    } else {
+        val textAnchor = if (
+            ColorContrast.contrastRatio(ColorContrast.WHITE, rawEffectiveBg) >=
+            ColorContrast.contrastRatio(ColorContrast.BLACK, rawEffectiveBg)
+        ) {
+            ColorContrast.WHITE
+        } else {
+            ColorContrast.BLACK
+        }
+        ColorContrast.ensureMinContrast(fg = rawEffectiveBg, bg = textAnchor, minRatio = textFloor)
     }
 
     private fun compositeOverSrgb(fg: Color, bg: Color): Color {

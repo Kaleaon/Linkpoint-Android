@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonColors
@@ -10,6 +11,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import app.linkpoint.viewer.theme.HudChipBorderColorRole
 import app.linkpoint.viewer.theme.HudChipInactiveColorRole
@@ -20,6 +22,9 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import app.linkpoint.viewer.ui.components.LiquidGlassShaderSources
 import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -35,6 +40,7 @@ import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlContentColor
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroOuterRimColor
+import app.linkpoint.viewer.ui.components.resolveGlossedSurfaceTreatment
 import app.linkpoint.viewer.ui.components.resolveHudChipBorderPolicy
 import app.linkpoint.viewer.ui.components.resolveHudChipGlossCornerRadii
 import app.linkpoint.viewer.ui.components.resolveHudOverlayBadgeColors
@@ -44,7 +50,9 @@ import app.linkpoint.viewer.ui.components.resolveThemedAccordionHeaderColors
 import app.linkpoint.viewer.ui.components.resolveThemedAccordionHeaderShape
 import app.linkpoint.viewer.ui.components.resolveThemedAccordionHeaderSurfaceContainerColor
 import app.linkpoint.viewer.ui.components.resolveThemedButtonGlossStyle
+import app.linkpoint.viewer.ui.components.resolveThemedCardSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedFilledTonalIconButtonColors
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceBackdropPolicy
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import app.linkpoint.viewer.ui.components.resolveThemedTabColors
@@ -2429,6 +2437,406 @@ class AeroGlossContrastContractTest {
 
         assertTrue(
             "HUD overlay badge Aero gloss & high-contrast contract failures (${failures.size}):\n" +
+                failures.take(40).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun glossedSurfaceTreatmentSpecPassesWcagAaAcrossAll64PalettesOnOpaqueAndTranslucentContainers() {
+        val aeroPack = LayoutPacks.FRUTIGER_AERO
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        fun srgbOver(fg: Color, bg: Color, alpha: Float): Color = Color(
+            red = bg.red + (fg.red - bg.red) * alpha,
+            green = bg.green + (fg.green - bg.green) * alpha,
+            blue = bg.blue + (fg.blue - bg.blue) * alpha,
+            alpha = 1f,
+        )
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, aeroPack)
+            val extra = buildLinkpointExtraColors(palette, aeroPack)
+            val look = LookResolver.resolve(aeroPack, cs, extra)
+            val highlight = ColorContrast.specularHighlightFor(cs, extra)
+            val hudSurface = cs.hudOverlaySurface(look)
+
+            val cases = listOf(
+                Triple("surfaceContainer", cs.surfaceContainer, 1f),
+                Triple("surfaceContainerHigh", cs.surfaceContainerHigh, 1f),
+                Triple("hudOverlaySurface(95%)", hudSurface, hudSurface.alpha),
+            )
+
+            for ((caseName, container, alpha) in cases) {
+                val spec = resolveGlossedSurfaceTreatment(
+                    resolvedContainer = container,
+                    colorScheme = cs,
+                    specularHighlight = highlight,
+                    rawContentColor = cs.onSurface,
+                    containerAlpha = alpha,
+                    minTextContrast = look.textFloor,
+                )
+                val opaqueBase = container.copy(alpha = 1f)
+                val agslPeak = ColorContrast.aeroGlossAgslCompositedSurface(opaqueBase, highlight)
+                val oklabPeak = ColorContrast.aeroGlossCompositedSurface(opaqueBase, highlight)
+                val backgrounds = buildList {
+                    add("base" to opaqueBase)
+                    add("agslPeak" to agslPeak)
+                    add("oklabPeak" to oklabPeak)
+                    if (alpha < 1f) {
+                        add("agslPeakOverBlack(sRGB)" to srgbOver(agslPeak, ColorContrast.BLACK, alpha))
+                        add("agslPeakOverWhite(sRGB)" to srgbOver(agslPeak, ColorContrast.WHITE, alpha))
+                        add("oklabPeakOverBlack" to ColorContrast.compositeOver(oklabPeak.copy(alpha = alpha), ColorContrast.BLACK))
+                        add("oklabPeakOverWhite" to ColorContrast.compositeOver(oklabPeak.copy(alpha = alpha), ColorContrast.WHITE))
+                    }
+                }
+                val tokens = listOf(
+                    "contentColor" to spec.contentColor,
+                    "onSurface" to spec.onSurface,
+                    "onSurfaceVariant" to spec.onSurfaceVariant,
+                    "primary" to spec.primary,
+                    "secondary" to spec.secondary,
+                    "tertiary" to spec.tertiary,
+                    "error" to spec.error,
+                )
+                for ((tokenName, fg) in tokens) {
+                    for ((bgName, bg) in backgrounds) {
+                        val ratio = ColorContrast.contrastRatio(fg, bg)
+                        if (ratio < ColorContrast.WCAG_AA_TEXT - epsilon) {
+                            failures += "${palette.key}[$caseName] $tokenName vs $bgName: ${"%.2f".format(ratio)}:1 < 4.5:1"
+                        }
+                    }
+                }
+                val errHueDist = ColorContrast.hueDistance(
+                    ColorContrast.toHsl(spec.error).h,
+                    ColorContrast.toHsl(spec.primary).h,
+                )
+                val errLumDist = ColorContrast.contrastRatio(spec.error, spec.primary)
+                if (
+                    spec.error == spec.primary ||
+                    (
+                        errHueDist < ColorContrast.STATUS_ERR_PRIMARY_MIN_HUE_DEG &&
+                            errLumDist < ColorContrast.STATUS_LUMINANCE_FALLBACK_RATIO
+                        )
+                ) {
+                    failures += "${palette.key}[$caseName] error not distinct from primary (dHue=$errHueDist, lumRatio=${"%.2f".format(errLumDist)})"
+                }
+            }
+
+            // High Contrast mode downgrades GLOSS -> STANDARD, keeps hudOverlaySurfaceAlpha == 1.0f, and holds >= 7.0:1
+            val hcCs = buildLinkpointColorScheme(palette, aeroPack, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, aeroPack, hcCs, highContrast = true)
+            val hcLook = LookResolver.resolve(aeroPack, hcCs, hcExtra, highContrast = true)
+            if (hcLook.surfaceTreatment != SurfaceTreatment.STANDARD) {
+                failures += "${palette.key}[hc] expected STANDARD surfaceTreatment, got ${hcLook.surfaceTreatment}"
+            }
+            if (hcLook.hudOverlaySurfaceAlpha < 1f - 0.0001f) {
+                failures += "${palette.key}[hc] expected hudOverlaySurfaceAlpha == 1.0f, got ${hcLook.hudOverlaySurfaceAlpha}"
+            }
+            for ((bgName, bg) in listOf("surfaceContainer" to hcCs.surfaceContainer, "surfaceContainerHigh" to hcCs.surfaceContainerHigh)) {
+                val hcTokens = listOf(
+                    "onSurface" to hcCs.onSurface,
+                    "onSurfaceVariant" to hcCs.onSurfaceVariant,
+                    "primary" to hcCs.primary,
+                    "secondary" to hcCs.secondary,
+                    "tertiary" to hcCs.tertiary,
+                    "error" to hcCs.error,
+                )
+                for ((tokenName, fg) in hcTokens) {
+                    val ratio = ColorContrast.contrastRatio(fg, bg)
+                    if (ratio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT - epsilon) {
+                        failures += "${palette.key}[hc,$bgName] $tokenName: ${"%.2f".format(ratio)}:1 < 7.0:1"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "GlossedSurfaceTreatmentSpec 64-palette contrast failures (${failures.size}):\n" +
+                failures.take(40).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun moreScreenResolversReturnGlossCalibratedSecondaryInkAcrossAll64Palettes() {
+        val aeroPack = LayoutPacks.FRUTIGER_AERO
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, aeroPack)
+            val extra = buildLinkpointExtraColors(palette, aeroPack)
+            val look = LookResolver.resolve(aeroPack, cs, extra)
+            val highlight = ColorContrast.specularHighlightFor(cs, extra)
+
+            val tileSubtitle = resolveMoreHubTileSubtitleColor(
+                isFrosted = false,
+                tileSurfaceColor = cs.surfaceContainer,
+                sectionBaseColor = cs.surfaceContainerHigh,
+                preferredSubtitleColor = cs.onSurfaceVariant,
+                specularHighlight = highlight,
+                isLight = extra.isLight,
+                minTextContrast = look.textFloor,
+                navChrome = NavChrome.FRUTIGER_AERO,
+            )
+            val tileTargets = listOf(
+                "base" to cs.surfaceContainer,
+                "agslPeak" to ColorContrast.aeroGlossAgslCompositedSurface(cs.surfaceContainer, highlight),
+                "oklabPeak" to ColorContrast.aeroGlossCompositedSurface(cs.surfaceContainer, highlight),
+            )
+            for ((bgName, bg) in tileTargets) {
+                val ratio = ColorContrast.contrastRatio(tileSubtitle, bg)
+                if (ratio < ColorContrast.WCAG_AA_TEXT - epsilon) {
+                    failures += "${palette.key}[tileSubtitle] vs $bgName: ${"%.2f".format(ratio)}:1 < 4.5:1"
+                }
+            }
+
+            val profileSecondary = resolveMoreProfileSecondaryInk(
+                isFrostedProfile = false,
+                look = look,
+                fallback = cs.onSurfaceVariant,
+            )
+            val profileTargets = listOf(
+                "cardBase" to look.cardContrastSurface,
+                "cardAgslPeak" to ColorContrast.aeroGlossAgslCompositedSurface(look.cardContrastSurface, look.specularHighlight),
+                "cardOklabPeak" to ColorContrast.aeroGlossCompositedSurface(look.cardContrastSurface, look.specularHighlight),
+                "panelBase" to look.panelSurface,
+                "panelAgslPeak" to ColorContrast.aeroGlossAgslCompositedSurface(look.panelSurface, look.specularHighlight),
+                "panelOklabPeak" to ColorContrast.aeroGlossCompositedSurface(look.panelSurface, look.specularHighlight),
+            )
+            for ((bgName, bg) in profileTargets) {
+                val ratio = ColorContrast.contrastRatio(profileSecondary, bg)
+                if (ratio < ColorContrast.WCAG_AA_TEXT - epsilon) {
+                    failures += "${palette.key}[profileSecondary] vs $bgName: ${"%.2f".format(ratio)}:1 < 4.5:1"
+                }
+            }
+
+            // High Contrast mode: profile secondary ink passes through at >= 7.0:1 and tile subtitle holds >= 7.0:1
+            val hcCs = buildLinkpointColorScheme(palette, aeroPack, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, aeroPack, hcCs, highContrast = true)
+            val hcLook = LookResolver.resolve(aeroPack, hcCs, hcExtra, highContrast = true)
+            val hcTileSubtitle = resolveMoreHubTileSubtitleColor(
+                isFrosted = false,
+                tileSurfaceColor = hcCs.surfaceContainer,
+                sectionBaseColor = hcCs.surfaceContainerHigh,
+                preferredSubtitleColor = hcCs.onSurfaceVariant,
+                specularHighlight = hcExtra.specularHighlight,
+                isLight = hcExtra.isLight,
+                minTextContrast = hcLook.textFloor,
+                navChrome = NavChrome.FRUTIGER_AERO,
+            )
+            val hcTileRatio = ColorContrast.contrastRatio(hcTileSubtitle, hcCs.surfaceContainer)
+            if (hcTileRatio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT - epsilon) {
+                failures += "${palette.key}[hc,tileSubtitle]: ${"%.2f".format(hcTileRatio)}:1 < 7.0:1"
+            }
+            val hcProfileSecondary = resolveMoreProfileSecondaryInk(
+                isFrostedProfile = false,
+                look = hcLook,
+                fallback = hcCs.onSurfaceVariant,
+            )
+            if (hcProfileSecondary != hcCs.onSurfaceVariant) {
+                failures += "${palette.key}[hc,profileSecondary] must pass through fallback in High Contrast mode"
+            }
+            val hcProfileRatio = ColorContrast.contrastRatio(hcProfileSecondary, hcLook.panelSurface)
+            if (hcProfileRatio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT - epsilon) {
+                failures += "${palette.key}[hc,profileSecondary]: ${"%.2f".format(hcProfileRatio)}:1 < 7.0:1"
+            }
+        }
+
+        assertTrue(
+            "MoreScreenResolvers Aero gloss contrast failures (${failures.size}):\n" +
+                failures.take(40).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun nestedAeroGlossBackdropPolicyAndTabRowSuppressDoubleGlossAcrossAll64Palettes() {
+        assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
+        val failures = mutableListOf<String>()
+        val epsilon = 0.01
+
+        for (palette in Palettes.ALL) {
+            for (pack in glossPacks) {
+                val cs = buildLinkpointColorScheme(palette, pack, highContrast = false)
+                val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = false)
+                val look = LookResolver.resolve(pack, cs, extra, highContrast = false)
+                val tag = "${palette.key}×${pack.key}"
+
+                // 1. Standalone surface outside Aero gloss host owns shader backdrop
+                val (_, outerPolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = true,
+                    role = ThemedSurfaceRole.CARD,
+                    inAeroGlossHost = false,
+                )
+                if (!outerPolicy.useShaderBackdrop || outerPolicy.surfaceColor != Color.Transparent) {
+                    failures += "$tag outer surface must activate Aero gloss shader backdrop"
+                }
+
+                // 2. Neutral nested surface & card suppress second gloss pass, zero elevation, keep tonal inset + 1dp hairline border
+                val (nestedStyle, nestedPolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = true,
+                    role = ThemedSurfaceRole.TILE,
+                    inAeroGlossHost = true,
+                )
+                val isLightRef = ColorContrast.relativeLuminance(nestedStyle.containerColor.copy(alpha = 1f)) >= 0.35
+                val expectedInset = resolveFrostedInsetContainerColor(colorScheme = cs, isLight = isLightRef)
+                if (nestedPolicy.useShaderBackdrop) {
+                    failures += "$tag nested surface must disable useShaderBackdrop"
+                }
+                if (nestedPolicy.tonalElevation != 0.dp || nestedPolicy.shadowElevation != 0.dp) {
+                    failures += "$tag nested surface must zero elevations (tonal=${nestedPolicy.tonalElevation}, shadow=${nestedPolicy.shadowElevation})"
+                }
+                if (nestedPolicy.surfaceColor != expectedInset) {
+                    failures += "$tag nested neutral surface must use tonal inset fill"
+                }
+                if (nestedPolicy.surfaceBorder?.width != 1.dp) {
+                    failures += "$tag nested neutral surface must retain 1dp hairline border"
+                }
+
+                val nestedCardPolicy = resolveThemedCardSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = true,
+                    inAeroGlossHost = true,
+                )
+                if (nestedCardPolicy.useShaderBackdrop) {
+                    failures += "$tag nested card must disable useShaderBackdrop"
+                }
+                if (nestedCardPolicy.tonalElevation != 0.dp || nestedCardPolicy.shadowElevation != 0.dp) {
+                    failures += "$tag nested card must zero elevations"
+                }
+                if (nestedCardPolicy.surfaceBorder?.width != 1.dp) {
+                    failures += "$tag nested card must retain 1dp hairline border"
+                }
+
+                // 3. Semantic banner action buttons (ShowFriendsOnlyHudBanner / WorldFrozenBanner) keep semantic fill and caller border without second gloss
+                for ((toneName, tone) in listOf("PRIMARY" to ContainerTone.PRIMARY, "SECONDARY" to ContainerTone.SECONDARY)) {
+                    val actionColors = cs.opaqueContainerColors(tone)
+                    val callerBorder = BorderStroke(1.dp, cs.primary)
+                    val (bannerActionStyle, bannerActionPolicy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = true,
+                        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                        containerColor = actionColors.container,
+                        contentColor = actionColors.content,
+                        border = callerBorder,
+                        inAeroGlossHost = true,
+                    )
+                    if (bannerActionPolicy.useShaderBackdrop) {
+                        failures += "$tag nested $toneName banner action must skip second gloss pass"
+                    }
+                    if (bannerActionPolicy.surfaceColor != actionColors.container) {
+                        failures += "$tag nested $toneName banner action must preserve semantic container color"
+                    }
+                    if (bannerActionPolicy.surfaceBorder != bannerActionStyle.border || bannerActionPolicy.surfaceBorder?.width != 1.dp) {
+                        failures += "$tag nested $toneName banner action must preserve caller border"
+                    }
+                    val actionTextRatio = ColorContrast.contrastRatio(actionColors.content, actionColors.container)
+                    if (actionTextRatio < ColorContrast.WCAG_AA_TEXT - epsilon) {
+                        failures += "$tag nested $toneName banner action contrast ${"%.2f".format(actionTextRatio)}:1 < 4.5:1"
+                    }
+                }
+
+                // 4. Nested ThemedTabRow inside an Aero gloss host uses tonal inset fill and passes 4.5:1 text / 3.0:1 chrome
+                val nestedTabRow = resolveThemedTabRowStyle(
+                    look = look,
+                    inFrostedHost = false,
+                    glassEnabled = true,
+                    colorScheme = cs,
+                    inAeroGlossHost = true,
+                )
+                val expectedTabInset = resolveFrostedInsetContainerColor(colorScheme = cs, isLight = look.isLight)
+                if (nestedTabRow.containerColor != expectedTabInset) {
+                    failures += "$tag nested tab row must use tonal inset container color"
+                }
+                val hostBase = cs.surfaceContainerHigh.copy(alpha = 1f)
+                val hostGlossed = ColorContrast.aeroGlossCompositedSurface(
+                    base = hostBase,
+                    highlight = look.specularHighlight,
+                )
+                val tabEnvelope = listOf(
+                    hostBase,
+                    hostGlossed,
+                    ColorContrast.compositeOver(expectedTabInset, hostBase),
+                    ColorContrast.compositeOver(expectedTabInset, hostGlossed),
+                )
+                for (bg in tabEnvelope) {
+                    val contentRatio = ColorContrast.contrastRatio(nestedTabRow.contentColor, bg)
+                    if (contentRatio < ColorContrast.WCAG_AA_TEXT - epsilon) {
+                        failures += "$tag nested tab row contentColor ${"%.2f".format(contentRatio)}:1 < 4.5:1"
+                    }
+                    val unselectedRatio = ColorContrast.contrastRatio(nestedTabRow.unselectedContentColor, bg)
+                    if (unselectedRatio < ColorContrast.WCAG_AA_TEXT - epsilon) {
+                        failures += "$tag nested tab row unselectedContentColor ${"%.2f".format(unselectedRatio)}:1 < 4.5:1"
+                    }
+                    val dividerRatio = ColorContrast.contrastRatio(nestedTabRow.dividerColor, bg)
+                    if (dividerRatio < ColorContrast.WCAG_AA_CHROME - epsilon) {
+                        failures += "$tag nested tab row dividerColor ${"%.2f".format(dividerRatio)}:1 < 3.0:1"
+                    }
+                }
+
+                // 5. High-contrast mode resolves STANDARD treatment and passes 7.0:1 text / 4.5:1 chrome
+                val hcCs = buildLinkpointColorScheme(palette, pack, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(palette, pack, hcCs, highContrast = true)
+                val hcLook = LookResolver.resolve(pack, hcCs, hcExtra, highContrast = true)
+                val hcTabRow = resolveThemedTabRowStyle(
+                    look = hcLook,
+                    inFrostedHost = false,
+                    glassEnabled = true,
+                    colorScheme = hcCs,
+                    inAeroGlossHost = true,
+                )
+                val hcBg = hcTabRow.containerColor.copy(alpha = 1f)
+                val hcContentRatio = ColorContrast.contrastRatio(hcTabRow.contentColor, hcBg)
+                if (hcContentRatio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT - epsilon) {
+                    failures += "$tag high-contrast nested tab row contentColor ${"%.2f".format(hcContentRatio)}:1 < 7.0:1"
+                }
+                val hcUnselectedRatio = ColorContrast.contrastRatio(hcTabRow.unselectedContentColor, hcBg)
+                if (hcUnselectedRatio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT - epsilon) {
+                    failures += "$tag high-contrast nested tab row unselectedContentColor ${"%.2f".format(hcUnselectedRatio)}:1 < 7.0:1"
+                }
+                val hcDividerRatio = ColorContrast.contrastRatio(hcTabRow.dividerColor, hcBg)
+                if (hcDividerRatio < ColorContrast.WCAG_HIGH_CONTRAST_CHROME - epsilon) {
+                    failures += "$tag high-contrast nested tab row dividerColor ${"%.2f".format(hcDividerRatio)}:1 < 4.5:1"
+                }
+            }
+        }
+
+        // 6. Non-gloss packs (FROSTED, AQUA_PORCELAIN, BEVEL, STANDARD) are unaffected by inAeroGlossHost
+        val samplePalette = Palettes.ALL.first()
+        for (nonGlossPack in listOf(LayoutPacks.LIQUID_GLASS, LayoutPacks.MAC_AQUA, LayoutPacks.WIN95, LayoutPacks.DEFAULT)) {
+            val cs = buildLinkpointColorScheme(samplePalette, nonGlossPack)
+            val extra = buildLinkpointExtraColors(samplePalette, nonGlossPack, cs)
+            val look = LookResolver.resolve(nonGlossPack, cs, extra)
+            val baseline = resolveThemedSurfaceBackdropPolicy(
+                surfaceTreatment = look.surfaceTreatment,
+                colorScheme = cs,
+                glassEnabled = true,
+                resolvedContainerColor = cs.surfaceContainerHigh,
+                defaultBorder = look.cardBorder,
+                inAeroGlossHost = false,
+            )
+            val withFlag = resolveThemedSurfaceBackdropPolicy(
+                surfaceTreatment = look.surfaceTreatment,
+                colorScheme = cs,
+                glassEnabled = true,
+                resolvedContainerColor = cs.surfaceContainerHigh,
+                defaultBorder = look.cardBorder,
+                inAeroGlossHost = true,
+            )
+            assertEquals("${nonGlossPack.key} must be unaffected by inAeroGlossHost", baseline, withFlag)
+        }
+
+        assertTrue(
+            "Nested Aero gloss backdrop & tab row contract failures (${failures.size}):\n" +
                 failures.take(40).joinToString("\n"),
             failures.isEmpty(),
         )

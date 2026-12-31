@@ -290,6 +290,9 @@ class SharedRenderResourcePool(
         SharedGeometryKey.AvatarJellyDollSilhouette -> false
     }
 
+    private val workerConcurrencyLock = Any()
+    private var powerConstrainedWorkerCap: Int? = null
+
     /** Shared worker permit limiter bounding combined concurrent CPU split-pack jobs across caches. */
     internal val splitPackWorkerPermitLimiter: SplitPackWorkerPermitLimiter = SplitPackWorkerPermitLimiter(
         initialMaxConcurrentWorkers = SharedTextureStreamer.workerCountForDeviceTier(
@@ -302,6 +305,16 @@ class SharedRenderResourcePool(
         workerPermitLimiter = splitPackWorkerPermitLimiter,
     )
 
+    /** Shared bounded LRU background cache for CPU-packed split `KHR_materials_clearcoat` RG8 textures. */
+    val splitClearcoatPackCache: SplitClearcoatPackCache = SplitClearcoatPackCache(
+        workerPermitLimiter = splitPackWorkerPermitLimiter,
+    )
+
+    /** Shared bounded LRU background cache for CPU-packed split `KHR_materials_sheen` RGBA8 textures. */
+    val splitSheenPackCache: SplitSheenPackCache = SplitSheenPackCache(
+        workerPermitLimiter = splitPackWorkerPermitLimiter,
+    )
+
     /** Shared bounded LRU background cache for CPU-packed linear RG transmission/thickness textures. */
     val splitTransmissionThicknessPackCache: SplitTransmissionThicknessPackCache = SplitTransmissionThicknessPackCache(
         workerPermitLimiter = splitPackWorkerPermitLimiter,
@@ -309,6 +322,11 @@ class SharedRenderResourcePool(
 
     /** Shared bounded LRU background cache for CPU-repacked linear RGBA8 ORM textures. */
     val ormRepackPackCache: OrmRepackCache = OrmRepackCache(
+        workerPermitLimiter = splitPackWorkerPermitLimiter,
+    )
+
+    /** Shared bounded LRU background cache for CPU-packed linear RG8/RGBA8 clearcoat+iridescence textures. */
+    val clearcoatIridescencePackCache: ClearcoatIridescencePackCache = ClearcoatIridescencePackCache(
         workerPermitLimiter = splitPackWorkerPermitLimiter,
     )
 
@@ -431,6 +449,14 @@ class SharedRenderResourcePool(
             newMaxEntries = profile.splitSpecularPackCacheEntries,
             newMaxBytes = profile.splitSpecularPackCacheBytes,
         )
+        splitClearcoatPackCache.resize(
+            newMaxEntries = profile.splitSpecularPackCacheEntries,
+            newMaxBytes = profile.splitSpecularPackCacheBytes,
+        )
+        splitSheenPackCache.resize(
+            newMaxEntries = profile.splitSpecularPackCacheEntries,
+            newMaxBytes = profile.splitSpecularPackCacheBytes,
+        )
         splitTransmissionThicknessPackCache.resize(
             newMaxEntries = profile.splitTransmissionThicknessPackCacheEntries,
             newMaxBytes = profile.splitTransmissionThicknessPackCacheBytes,
@@ -439,12 +465,43 @@ class SharedRenderResourcePool(
             newMaxEntries = profile.ormRepackPackCacheEntries,
             newMaxBytes = profile.ormRepackPackCacheBytes,
         )
-        splitPackWorkerPermitLimiter.updateConcurrency(profile.deviceTier)
-        textureStreamer.updateWorkerConcurrency(profile.deviceTier)
+        clearcoatIridescencePackCache.resize(
+            newMaxEntries = profile.ormRepackPackCacheEntries,
+            newMaxBytes = profile.ormRepackPackCacheBytes,
+        )
+        synchronized(workerConcurrencyLock) {
+            val tierWorkers = SharedFramePacingCoordinator.workerCountForDeviceTier(profile.deviceTier)
+            val effectiveWorkers = powerConstrainedWorkerCap?.let { cap -> minOf(tierWorkers, cap) } ?: tierWorkers
+            splitPackWorkerPermitLimiter.updateMaxConcurrentWorkers(effectiveWorkers)
+            textureStreamer.updateWorkerCount(effectiveWorkers)
+        }
         textureStreamer.updateMaxReadyForGpuBytes(SharedTextureStreamer.capForTexturePoolBytes(nextTexCap))
         synchronized(geometryLock) {
             evictGeometryToBudgetLocked(nextGeomCap)
             evictRiggedGeometryToBudgetLocked(minOf(nextGeomCap, nextRiggedCap))
+        }
+    }
+
+    /**
+     * Apply a resolved background worker concurrency limit from [SharedFramePacingCoordinator]
+     * to both [splitPackWorkerPermitLimiter] and [textureStreamer].
+     *
+     * When [powerConstrained] is `true` (thermal pressure or Battery Saver), the active cap is
+     * retained so subsequent [applyBudgetProfile] calls do not raise worker concurrency above the
+     * thermal/battery limit until [powerConstrained] returns to `false`.
+     */
+    fun updateWorkerConcurrency(
+        maxWorkers: Int,
+        powerConstrained: Boolean = false,
+    ) {
+        val safeWorkers = maxWorkers.coerceIn(
+            SharedFramePacingCoordinator.MIN_BACKGROUND_WORKERS,
+            SharedFramePacingCoordinator.MAX_BACKGROUND_WORKERS,
+        )
+        synchronized(workerConcurrencyLock) {
+            powerConstrainedWorkerCap = if (powerConstrained) safeWorkers else null
+            splitPackWorkerPermitLimiter.updateMaxConcurrentWorkers(safeWorkers)
+            textureStreamer.updateWorkerCount(safeWorkers)
         }
     }
 
@@ -892,8 +949,11 @@ class SharedRenderResourcePool(
         textureStagingPool.clear()
         geometryScratchPool.clear()
         splitSpecularPackCache.trimMemory(aggressive)
+        splitClearcoatPackCache.trimMemory(aggressive)
+        splitSheenPackCache.trimMemory(aggressive)
         splitTransmissionThicknessPackCache.trimMemory(aggressive)
         ormRepackPackCache.trimMemory(aggressive)
+        clearcoatIridescencePackCache.trimMemory(aggressive)
         if (aggressive) {
             synchronized(textureLock) {
                 val _ = textureEpoch.incrementAndGet()
@@ -924,8 +984,11 @@ class SharedRenderResourcePool(
             _texturePoolBytes = 0L
         }
         splitSpecularPackCache.clear()
+        splitClearcoatPackCache.clear()
+        splitSheenPackCache.clear()
         splitTransmissionThicknessPackCache.clear()
         ormRepackPackCache.clear()
+        clearcoatIridescencePackCache.clear()
         textureStreamer.clear()
         textureStagingPool.clear()
         geometryScratchPool.clear()
@@ -938,8 +1001,11 @@ class SharedRenderResourcePool(
     /** Shut down background streaming worker threads cleanly. */
     fun shutdown() {
         splitSpecularPackCache.close()
+        splitClearcoatPackCache.close()
+        splitSheenPackCache.close()
         splitTransmissionThicknessPackCache.close()
         ormRepackPackCache.close()
+        clearcoatIridescencePackCache.close()
         textureStreamer.shutdown()
         clear()
     }

@@ -2,7 +2,9 @@ package app.linkpoint.viewer.appfunctions
 
 import android.content.Context
 import app.linkpoint.core.mcp.McpAppFunctionsSchema
+import app.linkpoint.core.mcp.McpAuditActor
 import app.linkpoint.core.mcp.McpAuditDecision
+import app.linkpoint.core.mcp.McpAuditEvent
 import app.linkpoint.core.mcp.McpCatalog
 import app.linkpoint.core.mcp.McpExecutionResult
 import app.linkpoint.core.mcp.McpPolicyController
@@ -251,14 +253,13 @@ object AppFunctionsDispatcher {
         execContext: AppFunctionsExecutionContext,
     ): AppFunctionDispatchResult {
         val policy = execContext.policyController
+        val actor = McpAuditActor.ExternalIntent(callingSource.trim().take(64))
         val clientName = buildExternalIntentClientName(callingSource)
         if (!execContext.isExternalRoutineIntentEnabled()) {
             policy.recordAuditEvent(
-                clientName = clientName,
-                action = McpAppFunctionsSchema.RUN_QUICK_ROUTINE_TOOL_NAME,
-                summary = "Blocked external routine intent while opt-in toggle is disabled",
+                actor = actor,
+                event = McpAuditEvent.ExternalRoutineIntentDisabled,
                 decision = McpAuditDecision.DENIED_BY_POLICY,
-                note = "External intent triggers are disabled by default",
             )
             return AppFunctionDispatchResult.Error(
                 kind = AppFunctionErrorKind.DISABLED,
@@ -276,11 +277,9 @@ object AppFunctionsDispatcher {
             )
         if (!tokenValid) {
             policy.recordAuditEvent(
-                clientName = clientName,
-                action = McpAppFunctionsSchema.RUN_QUICK_ROUTINE_TOOL_NAME,
-                summary = "Rejected external routine intent with missing or invalid trigger token",
+                actor = actor,
+                event = McpAuditEvent.ExternalRoutineIntentInvalidToken,
                 decision = McpAuditDecision.DENIED_BY_POLICY,
-                note = "Invalid trigger token",
             )
             return AppFunctionDispatchResult.Error(
                 kind = AppFunctionErrorKind.DENIED,
@@ -431,13 +430,12 @@ object AppFunctionsDispatcher {
         execContext: AppFunctionsExecutionContext,
     ): AppFunctionDispatchResult {
         val policy = execContext.policyController
+        val actor = McpAuditActor.fromClientName(clientName)
         if (policy.killSwitchEngaged.value) {
             policy.recordAuditEvent(
-                clientName = clientName,
-                action = McpAppFunctionsSchema.RUN_QUICK_ROUTINE_TOOL_NAME,
-                summary = "Blocked by Emergency Kill Switch",
+                actor = actor,
+                event = McpAuditEvent.AppFunctionRoutineBlockedByKillSwitch,
                 decision = McpAuditDecision.KILLED,
-                note = QuickRoutineRunner.KILL_SWITCH_REASON,
             )
             return AppFunctionDispatchResult.Error(
                 kind = AppFunctionErrorKind.DENIED,
@@ -480,11 +478,12 @@ object AppFunctionsDispatcher {
         }
         if (disallowedStep != null) {
             policy.recordAuditEvent(
-                clientName = clientName,
-                action = McpAppFunctionsSchema.RUN_QUICK_ROUTINE_TOOL_NAME,
-                summary = "Blocked disallowed step '${disallowedStep.toolName}' in routine '${matched.name}'",
+                actor = actor,
+                event = McpAuditEvent.AppFunctionRoutineDisallowedTool(
+                    routineName = matched.name,
+                    toolName = disallowedStep.toolName,
+                ),
                 decision = McpAuditDecision.DENIED_BY_POLICY,
-                note = "Tool is not exposed to AppFunctions",
             )
             return AppFunctionDispatchResult.Error(
                 kind = AppFunctionErrorKind.DENIED,

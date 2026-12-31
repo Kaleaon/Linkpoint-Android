@@ -26,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -47,7 +48,7 @@ import kotlin.math.roundToInt
  * Semantic look-driven content column that enforces the active layout pack's reading
  * [app.linkpoint.viewer.theme.ResolvedLook.measure] (centered max width when non-null, such as
  * Press's 520dp column), [app.linkpoint.viewer.theme.ResolvedLook.spacingUnit] default padding,
- * [app.linkpoint.viewer.theme.ResolvedLook.listSpacing] vertical spacing, and optional tonal
+ * [app.linkpoint.viewer.theme.ResolvedLook.cardStackSpacing] vertical spacing, and optional tonal
  * [recessed] (`surfaceDim`) or [highlighted] (`surfaceBright`) backdrop.
  */
 @Composable
@@ -62,7 +63,7 @@ fun ThemedContentColumn(
 ) {
     val look = LocalLinkpointLook.current
     val resolvedPadding = contentPadding ?: PaddingValues(look.spacingUnit)
-    val resolvedSpacing = verticalSpacing ?: look.listSpacing
+    val resolvedSpacing = verticalSpacing ?: look.cardStackSpacing
     val maxMeasure = look.measure
     val backdropModifier = when {
         highlighted -> Modifier.background(look.highlightedSurface)
@@ -309,7 +310,7 @@ class MovableFocusController(initialKey: Any?) {
     var hasFocus: Boolean = false
     var lastKnownKey: Any? = initialKey
     var restoreFocusPending by mutableStateOf(false)
-    var transitionToken by mutableStateOf(0)
+    var transitionToken by mutableIntStateOf(0)
 
     fun onTransitionKey(nextKey: Any?) {
         if (nextKey != lastKnownKey) {

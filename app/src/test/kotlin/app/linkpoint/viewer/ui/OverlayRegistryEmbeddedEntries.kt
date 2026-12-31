@@ -579,7 +579,7 @@ internal object OverlayRegistryEmbeddedEntries {
         ConcreteOverlayEntry(
             surfaceId = "world_map_controls_sheet",
             displayName = "World Map Controls Sheet",
-            relativeFilePath = "WorldMapCanvasAndTiles.kt",
+            relativeFilePath = "WorldMapSearchAndControls.kt",
             composableSymbol = "WorldMapControlsSheet",
             archetype = OverlayArchetype.WORLD_HUD_DRAWER,
             rootTag = "map_controls_sheet",
@@ -693,7 +693,6 @@ internal object OverlayRegistryEmbeddedEntries {
             surfaceId = "post_group_notice_dialog",
             displayName = "Post Group Notice Dialog",
             relativeFilePath = "PostGroupNoticeDialog.kt",
-            composableSymbol = "PostGroupNoticeDialog",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rootTag = "post_group_notice_dialog",
             rendersAsDialog = true,

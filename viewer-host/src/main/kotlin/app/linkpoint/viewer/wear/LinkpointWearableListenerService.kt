@@ -8,6 +8,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.OutfitsInventorySnapshot
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.model.SessionActionResult
 import app.linkpoint.core.sendInstantMessageResult
 import app.linkpoint.core.teleportHomeResult
 import app.linkpoint.core.tools.PresenceStatus
@@ -80,9 +81,7 @@ fun handleWearImReply(
     }
 }
 
-fun handleWearTeleportHome(host: ViewerHost): Boolean = runCatching {
-    host.session.teleportHomeResult().isExecuted
-}.getOrDefault(false)
+fun handleWearTeleportHome(host: ViewerHost): SessionActionResult = host.session.teleportHomeResult()
 
 fun handleWearRespondToOffer(
     context: Context,
@@ -222,7 +221,7 @@ object WearCommandCoordinator {
         onToggleVoiceMute: () -> Unit,
         readMutedAfterToggle: () -> Boolean,
         onSetPresenceStatus: (PresenceStatus) -> Unit,
-        onTeleportHome: () -> Boolean,
+        onTeleportHome: () -> SessionActionResult,
         onSendImReply: (peerId: String, message: String, peerName: String?) -> Boolean = { _, _, _ -> false },
         onRunQuickRoutine: (routineId: String) -> Boolean = { false },
         onStopQuickRoutine: () -> Boolean = { false },
@@ -300,14 +299,21 @@ object WearCommandCoordinator {
             }
 
             WearCommand.TeleportHome -> {
-                val succeeded = runCatching { onTeleportHome() }.getOrDefault(false)
-                if (succeeded) {
-                    onForceWearSync(context, current)
-                    WearCommandResult(executed = true, publishedSnapshot = current)
-                } else {
+                val outcomeResult = runCatching { onTeleportHome() }
+                if (outcomeResult.isFailure) {
                     val _ = SessionPresenceStore.publish(context, SessionPresenceSnapshot.OFFLINE, forceImmediate = true)
                     onForceWearSync(context, SessionPresenceSnapshot.OFFLINE)
                     WearCommandResult(executed = false, publishedSnapshot = SessionPresenceSnapshot.OFFLINE)
+                } else {
+                    val executed = when (outcomeResult.getOrThrow()) {
+                        SessionActionResult.Executed -> true
+
+                        is SessionActionResult.BlockedByRlva,
+                        is SessionActionResult.Skipped,
+                        -> false
+                    }
+                    onForceWearSync(context, current)
+                    WearCommandResult(executed = executed, publishedSnapshot = current)
                 }
             }
 
@@ -412,7 +418,17 @@ class LinkpointWearableListenerService : WearableListenerService() {
             onSetPresenceStatus = { status -> host?.setPresenceStatus(status) },
             onTeleportHome = {
                 val activeHost = host
-                activeHost != null && handleWearTeleportHome(activeHost)
+                    ?: throw IllegalStateException("ViewerHost unavailable")
+                if (activeHost.session.state.value != ConnectionState.CONNECTED) {
+                    throw IllegalStateException("Session disconnected")
+                }
+                val result = handleWearTeleportHome(activeHost)
+                if (result is SessionActionResult.Skipped &&
+                    activeHost.session.state.value != ConnectionState.CONNECTED
+                ) {
+                    throw IllegalStateException(result.reason)
+                }
+                result
             },
             onSendImReply = { peerId, message, peerName ->
                 val activeHost = host ?: return@execute false

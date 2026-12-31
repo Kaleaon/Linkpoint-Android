@@ -6,7 +6,6 @@ import app.linkpoint.core.net.HttpStatusException
 import app.linkpoint.core.net.PermanentFailureException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*

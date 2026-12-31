@@ -160,21 +160,23 @@ internal fun ViewerSession.createLandmarkHereImpl(
     val defaultName = if (parcelName != null) "$parcelName, $simName ($px, $py, $pz)" else "$simName ($px, $py, $pz)"
     val lmName = customName?.trim()?.takeIf { it.isNotEmpty() } ?: defaultName
     val lmDesc = customDescription?.trim()?.takeIf { it.isNotEmpty() } ?: "$simName ($px, $py, $pz)"
-    val folderId = if (targetFolderId != null) {
-        requireNotLibraryFolder(
-            targetFolderId,
-            "Cannot save landmarks inside the Library.",
-            SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.LANDMARK),
+    val folderId = targetFolderId ?: defaultFolderForAssetType(FT_LANDMARK)
+    val favFolderId = if (addToFavorites) favoritesFolderId()?.takeIf { it != folderId } else null
+    requireCreationDestinationAllowed(
+        folderId = folderId,
+        kind = InventoryCreationKind.LANDMARK,
+        libraryMessage = "Cannot save landmarks inside the Library.",
+        trashMessage = "Cannot save landmarks inside Trash.",
+        currentOutfitMessage = "Cannot save landmarks inside Current Outfit.",
+    )
+    if (favFolderId != null) {
+        requireCreationDestinationAllowed(
+            folderId = favFolderId,
+            kind = InventoryCreationKind.LANDMARK,
+            libraryMessage = "Cannot save landmarks inside the Library.",
+            trashMessage = "Cannot save landmarks inside Trash.",
+            currentOutfitMessage = "Cannot save landmarks inside Current Outfit.",
         )
-        requireNotTrashFolder(
-            targetFolderId,
-            "Cannot save landmarks inside Trash.",
-            SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.LANDMARK),
-        )
-        requireNotCurrentOutfitFolder(targetFolderId, "Cannot save landmarks inside Current Outfit.")
-        targetFolderId
-    } else {
-        defaultFolderForAssetType(FT_LANDMARK)
     }
     val callbackId = nextInventoryCallbackId()
     val txId = UUID.randomUUID()
@@ -197,7 +199,6 @@ internal fun ViewerSession.createLandmarkHereImpl(
             folderId = folderId,
         ),
     )
-    val favFolderId = if (addToFavorites) favoritesFolderId()?.takeIf { it != folderId } else null
     var favTxId: UUID? = null
     var favCallbackId = 0L
     val favItem = if (favFolderId != null) {

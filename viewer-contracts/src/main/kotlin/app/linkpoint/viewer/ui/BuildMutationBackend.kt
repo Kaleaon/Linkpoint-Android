@@ -159,7 +159,7 @@ interface BuildMutationBackend {
     ): Boolean
 
     fun rezPlatform(
-        widthMeters: Float,
+        widthMeters: Float = 5f,
         onError: (String) -> Unit = {},
     ): Boolean = false
 

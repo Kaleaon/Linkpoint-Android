@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ColorScheme
@@ -36,11 +37,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -69,6 +70,7 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 /**
  * Resolved semantic color set for [ViewportGizmoOverlay] axes, avatar clearance silhouettes,
@@ -91,6 +93,7 @@ fun resolveViewportGizmoColors(
     colorScheme: ColorScheme,
     extra: app.linkpoint.viewer.theme.LinkpointColors,
     colorVisionMode: app.linkpoint.viewer.theme.ColorVisionMode = app.linkpoint.viewer.theme.ColorVisionMode.OFF,
+    chromeFloor: Double = app.linkpoint.viewer.theme.ColorContrast.WCAG_AA_CHROME,
 ): ViewportGizmoColors {
     val haloColor = extra.reticleHalo
     if (!colorVisionMode.isActive) {
@@ -111,7 +114,7 @@ fun resolveViewportGizmoColors(
             app.linkpoint.viewer.theme.ColorContrast.ensureMinContrast(
                 it,
                 haloColor,
-                app.linkpoint.viewer.theme.ColorContrast.WCAG_AA_CHROME,
+                chromeFloor,
             )
         } ?: colorScheme.error
     val cvdOk = app.linkpoint.viewer.theme.ColorVisionPalette.okAnchor(colorVisionMode, isLightHalo)
@@ -119,7 +122,7 @@ fun resolveViewportGizmoColors(
             app.linkpoint.viewer.theme.ColorContrast.ensureMinContrast(
                 it,
                 haloColor,
-                app.linkpoint.viewer.theme.ColorContrast.WCAG_AA_CHROME,
+                chromeFloor,
             )
         } ?: extra.ok
     val cvdInfo = app.linkpoint.viewer.theme.ColorVisionPalette.infoAnchor(colorVisionMode, isLightHalo)
@@ -127,7 +130,7 @@ fun resolveViewportGizmoColors(
             app.linkpoint.viewer.theme.ColorContrast.ensureMinContrast(
                 it,
                 haloColor,
-                app.linkpoint.viewer.theme.ColorContrast.WCAG_AA_CHROME,
+                chromeFloor,
             )
         } ?: extra.info
     val cvdWarn = app.linkpoint.viewer.theme.ColorVisionPalette.warnAnchor(colorVisionMode, isLightHalo)
@@ -135,7 +138,7 @@ fun resolveViewportGizmoColors(
             app.linkpoint.viewer.theme.ColorContrast.ensureMinContrast(
                 it,
                 haloColor,
-                app.linkpoint.viewer.theme.ColorContrast.WCAG_AA_CHROME,
+                chromeFloor,
             )
         } ?: extra.warn
     return ViewportGizmoColors(
@@ -174,6 +177,7 @@ fun ViewportGizmoOverlay(
     onMeasureSwapPins: () -> Unit = {},
     onMeasureAvatarSilhouetteToggle: () -> Unit = {},
     onMeasureAvatarHeightCycle: () -> Unit = {},
+    horizontalAnchor: HingeSafeOverlayHorizontalAnchor = HingeSafeOverlayHorizontalAnchor.LEADING,
 ) {
     if (!visible) return
     val state by stateFlow.collectAsStateWithLifecycle()
@@ -181,12 +185,14 @@ fun ViewportGizmoOverlay(
 
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val look = app.linkpoint.viewer.theme.LocalLinkpointLook.current
     val colorVisionMode = app.linkpoint.viewer.theme.LocalColorVisionMode.current
-    val gizmoColors = remember(cs, lp, colorVisionMode) {
+    val gizmoColors = remember(cs, lp, colorVisionMode, look.chromeFloor) {
         resolveViewportGizmoColors(
             colorScheme = cs,
             extra = lp,
             colorVisionMode = colorVisionMode,
+            chromeFloor = look.chromeFloor,
         )
     }
     val density = LocalDensity.current
@@ -465,7 +471,10 @@ fun ViewportGizmoOverlay(
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = contentCs.onSurface,
-                    modifier = Modifier.padding(horizontal = densitySpacing.listSpacing, vertical = 6.dp),
+                    modifier = Modifier.padding(
+                        horizontal = densitySpacing.listSpacing,
+                        vertical = densitySpacing.compactSpacing,
+                    ),
                 )
             }
         }
@@ -544,7 +553,7 @@ fun ViewportGizmoOverlay(
                 ) {
                     val innerCs = MaterialTheme.colorScheme
                     Text(
-                        text = viewerStringResource("world_build_studio_measure_pin_a_hint", "Point A pinned — tap Point B"),
+                        text = stringResource(BuildStudioR.string.world_build_studio_measure_pin_a_hint),
                         style = MaterialTheme.typography.labelMedium,
                         color = innerCs.onSurface,
                         modifier = Modifier.padding(
@@ -563,9 +572,8 @@ fun ViewportGizmoOverlay(
                         GizmoAxis.Z -> "Z"
                     }
                     val gapFormatted = "${LocaleFormatters.formatDecimal(span.gapMeters, decimals = 2)} m"
-                    val badgeText = viewerStringResource(
-                        "world_build_studio_measure_clearance_badge",
-                        "%1\$s %2\$s",
+                    val badgeText = stringResource(
+                        BuildStudioR.string.world_build_studio_measure_clearance_badge,
                         axisLetter,
                         gapFormatted,
                     )
@@ -604,9 +612,8 @@ fun ViewportGizmoOverlay(
                     val targetHeightFormatted = LocaleFormatters.formatMeters(silhouette.heightMeters)
                     val avatarBadgeText = if (silhouette.clearanceInsufficient && silhouette.measuredVerticalClearanceMeters != null) {
                         val measuredFormatted = "${LocaleFormatters.formatDecimal(silhouette.measuredVerticalClearanceMeters!!, decimals = 2)} m"
-                        viewerStringResource(
-                            "world_build_studio_measure_avatar_low_clearance",
-                            "Low clearance: %1\$s < %2\$s",
+                        stringResource(
+                            BuildStudioR.string.world_build_studio_measure_avatar_low_clearance,
                             measuredFormatted,
                             targetHeightFormatted,
                         )
@@ -650,25 +657,22 @@ fun ViewportGizmoOverlay(
         if (terrainBrush != null) {
             val radiusFormatted = LocaleFormatters.formatDecimal(terrainBrush.radiusMeters, decimals = 1)
             val badgeText = when {
-                terrainBrush.isBlocked -> viewerStringResource("world_terrain_sculpt_ring_blocked", "Terraforming blocked")
+                terrainBrush.isBlocked -> stringResource(BuildStudioR.string.world_terrain_sculpt_ring_blocked)
 
-                terrainBrush.isSampleMode -> viewerStringResource(
-                    "world_terrain_sculpt_ring_sample_badge",
-                    "Sample Z · %1\$s m",
+                terrainBrush.isSampleMode -> stringResource(
+                    BuildStudioR.string.world_terrain_sculpt_ring_sample_badge,
                     LocaleFormatters.formatDecimal(terrainBrush.centerWorld.z, decimals = 1),
                 )
 
-                terrainBrush.lockedHeightMeters != null -> viewerStringResource(
-                    "world_terrain_sculpt_ring_locked_badge",
-                    "%1\$s · %2\$s m · Z %3\$s m",
+                terrainBrush.lockedHeightMeters != null -> stringResource(
+                    BuildStudioR.string.world_terrain_sculpt_ring_locked_badge,
                     terrainBrush.actionLabel,
                     radiusFormatted,
                     LocaleFormatters.formatDecimal(terrainBrush.lockedHeightMeters!!, decimals = 1),
                 )
 
-                else -> viewerStringResource(
-                    "world_terrain_sculpt_ring_badge",
-                    "%1\$s · %2\$s m",
+                else -> stringResource(
+                    BuildStudioR.string.world_terrain_sculpt_ring_badge,
                     terrainBrush.actionLabel,
                     radiusFormatted,
                 )
@@ -710,127 +714,144 @@ fun ViewportGizmoOverlay(
 
         if (!state.isPoserMode && state.terrainBrush == null) {
             val densityTokens = LocalLinkpointLook.current.densityTokens
-            ThemedFlowActionRow(
-                horizontalSpacing = densityTokens.listSpacing,
-                fillMaxWidth = false,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .windowInsetsPadding(safeDrawingInsets)
-                    .padding(top = topHudClearance, start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.screenPadding)
-                    .testTag("viewport_gizmo_mode_bar"),
-            ) {
+            val screenPadding = LocalLinkpointDensity.current.screenPadding
+            HingeSafeOverlayFrame(
+                verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                horizontalAnchor = horizontalAnchor,
+                paneContentAlignment = Alignment.TopCenter,
+                paneTestTag = "viewport_gizmo_mode_bar_hinge_pane",
+                modifier = Modifier.fillMaxSize(),
+            ) { overlayMetrics ->
+                val constrainedWidthModifier = if (overlayMetrics.isConstrained) {
+                    Modifier.widthIn(
+                        max = (overlayMetrics.paneWidthDp - screenPadding * 2).coerceAtLeast(0.dp),
+                    )
+                } else {
+                    Modifier
+                }
                 ThemedFlowActionRow(
                     horizontalSpacing = densityTokens.listSpacing,
                     fillMaxWidth = false,
                     modifier = Modifier
-                        .selectableGroup()
-                        .testTag("viewport_gizmo_mode_group"),
+                        .align(Alignment.TopCenter)
+                        .windowInsetsPadding(safeDrawingInsets)
+                        .padding(top = topHudClearance, start = screenPadding, end = screenPadding)
+                        .then(constrainedWidthModifier)
+                        .testTag("viewport_gizmo_mode_bar"),
                 ) {
-                    ThemedHudChip(
-                        label = viewerStringResource("inventory_bulk_move", "Move"),
-                        icon = LinkpointIcons.Action.MoveObject,
-                        selected = state.mode == GizmoMode.TRANSLATE,
-                        role = Role.RadioButton,
-                        allowHairlineTab = false,
-                        onClick = { onModeChange(GizmoMode.TRANSLATE) },
-                        modifier = Modifier.testTag("gizmo_mode_translate"),
-                    )
-                    ThemedHudChip(
-                        label = viewerStringResource("world_build_studio_rotation", "Rotation"),
-                        icon = LinkpointIcons.Action.RotateRight,
-                        selected = state.mode == GizmoMode.ROTATE,
-                        role = Role.RadioButton,
-                        allowHairlineTab = false,
-                        onClick = { onModeChange(GizmoMode.ROTATE) },
-                        modifier = Modifier.testTag("gizmo_mode_rotate"),
-                    )
-                    ThemedHudChip(
-                        label = viewerStringResource("world_build_studio_size_section", "Size (m)"),
-                        icon = LinkpointIcons.Action.Straighten,
-                        selected = state.mode == GizmoMode.SCALE,
-                        role = Role.RadioButton,
-                        allowHairlineTab = false,
-                        onClick = { onModeChange(GizmoMode.SCALE) },
-                        modifier = Modifier.testTag("gizmo_mode_scale"),
-                    )
-                    ThemedHudChip(
-                        label = viewerStringResource("world_build_studio_measure_mode", "Measure"),
-                        icon = LinkpointIcons.Action.Pin,
-                        selected = state.mode == GizmoMode.MEASURE,
-                        role = Role.RadioButton,
-                        allowHairlineTab = false,
-                        onClick = { onModeChange(GizmoMode.MEASURE) },
-                        modifier = Modifier.testTag("gizmo_mode_measure"),
-                    )
-                }
-                val frameLabel = stringResource(
-                    if (state.coordFrame == GizmoCoordFrame.WORLD) {
-                        ViewerResourceBridge.stringResByName("world_build_studio_grid_frame_world", "World")
-                    } else {
-                        ViewerResourceBridge.stringResByName("world_build_studio_grid_frame_local", "Local")
-                    },
-                )
-                ThemedHudChip(
-                    label = frameLabel,
-                    icon = LinkpointIcons.World.PublicGlobe,
-                    active = state.coordFrame == GizmoCoordFrame.LOCAL,
-                    role = Role.Button,
-                    contentDescription = viewerStringResource("world_build_studio_grid_frame_cd", "Coordinate frame"),
-                    stateDescription = frameLabel,
-                    onClick = onCoordFrameToggle,
-                    modifier = Modifier.testTag("gizmo_frame_toggle"),
-                )
-                ThemedHudChip(
-                    label = viewerStringResource("world_build_studio_grid_snap_off", "Snap"),
-                    icon = LinkpointIcons.World.GridNetwork,
-                    checked = state.snapEnabled,
-                    role = Role.Switch,
-                    onClick = onSnapToggle,
-                    modifier = Modifier.testTag("gizmo_snap_toggle"),
-                )
-                if (state.mode == GizmoMode.MEASURE) {
-                    val measure = state.measureState
-                    val showAvatar = measure?.showAvatarSilhouette == true
-                    val avatarHeight = measure?.avatarHeightMeters
-                        ?: app.linkpoint.viewer.world.shared.ViewportGizmoProjector.DEFAULT_AVATAR_HEIGHT_METERS
-                    ThemedHudChip(
-                        label = viewerStringResource("world_build_studio_measure_avatar_toggle", "Avatar"),
-                        icon = LinkpointIcons.Avatar.Stand,
-                        checked = showAvatar,
-                        role = Role.Switch,
-                        onClick = onMeasureAvatarSilhouetteToggle,
-                        modifier = Modifier.testTag("gizmo_measure_avatar_toggle"),
-                    )
-                    if (showAvatar) {
-                        val heightLabel = LocaleFormatters.formatMeters(avatarHeight)
+                    ThemedFlowActionRow(
+                        horizontalSpacing = densityTokens.listSpacing,
+                        fillMaxWidth = false,
+                        modifier = Modifier
+                            .selectableGroup()
+                            .testTag("viewport_gizmo_mode_group"),
+                    ) {
                         ThemedHudChip(
-                            label = heightLabel,
-                            icon = LinkpointIcons.Action.UploadToTop,
-                            role = Role.Button,
-                            contentDescription = viewerStringResource("world_build_studio_measure_avatar_height_cd", "Standing avatar clearance height"),
-                            stateDescription = heightLabel,
-                            onClick = onMeasureAvatarHeightCycle,
-                            modifier = Modifier.testTag("gizmo_measure_avatar_height"),
+                            label = viewerStringResource("inventory_bulk_move", "Move"),
+                            icon = LinkpointIcons.Action.MoveObject,
+                            selected = state.mode == GizmoMode.TRANSLATE,
+                            role = Role.RadioButton,
+                            allowHairlineTab = false,
+                            onClick = { onModeChange(GizmoMode.TRANSLATE) },
+                            modifier = Modifier.testTag("gizmo_mode_translate"),
+                        )
+                        ThemedHudChip(
+                            label = viewerStringResource("world_build_studio_rotation", "Rotation"),
+                            icon = LinkpointIcons.Action.RotateRight,
+                            selected = state.mode == GizmoMode.ROTATE,
+                            role = Role.RadioButton,
+                            allowHairlineTab = false,
+                            onClick = { onModeChange(GizmoMode.ROTATE) },
+                            modifier = Modifier.testTag("gizmo_mode_rotate"),
+                        )
+                        ThemedHudChip(
+                            label = stringResource(BuildStudioR.string.world_build_studio_size_section),
+                            icon = LinkpointIcons.Action.Straighten,
+                            selected = state.mode == GizmoMode.SCALE,
+                            role = Role.RadioButton,
+                            allowHairlineTab = false,
+                            onClick = { onModeChange(GizmoMode.SCALE) },
+                            modifier = Modifier.testTag("gizmo_mode_scale"),
+                        )
+                        ThemedHudChip(
+                            label = stringResource(BuildStudioR.string.world_build_studio_measure_mode),
+                            icon = LinkpointIcons.Action.Pin,
+                            selected = state.mode == GizmoMode.MEASURE,
+                            role = Role.RadioButton,
+                            allowHairlineTab = false,
+                            onClick = { onModeChange(GizmoMode.MEASURE) },
+                            modifier = Modifier.testTag("gizmo_mode_measure"),
                         )
                     }
-                    val hasBothPins = measure?.ruler?.hasSegment == true
-                    val hasAnyPin = measure?.ruler != null
-                    ThemedHudChip(
-                        label = viewerStringResource("world_build_studio_measure_swap", "Swap"),
-                        icon = LinkpointIcons.Action.Refresh,
-                        enabled = hasBothPins,
-                        role = Role.Button,
-                        onClick = onMeasureSwapPins,
-                        modifier = Modifier.testTag("gizmo_measure_swap"),
+                    val frameLabel = stringResource(
+                        when (state.coordFrame) {
+                            GizmoCoordFrame.WORLD -> BuildStudioR.string.world_build_studio_grid_frame_world
+                            GizmoCoordFrame.LOCAL -> BuildStudioR.string.world_build_studio_grid_frame_local
+                            GizmoCoordFrame.REFERENCE -> BuildStudioR.string.world_build_studio_grid_frame_reference
+                        },
                     )
                     ThemedHudChip(
-                        label = viewerStringResource("world_build_studio_measure_reset", "Reset"),
-                        icon = LinkpointIcons.Action.ResetUndo,
-                        enabled = hasAnyPin,
+                        label = frameLabel,
+                        icon = LinkpointIcons.World.PublicGlobe,
+                        active = state.coordFrame != GizmoCoordFrame.WORLD,
                         role = Role.Button,
-                        onClick = onMeasureReset,
-                        modifier = Modifier.testTag("gizmo_measure_reset"),
+                        contentDescription = stringResource(BuildStudioR.string.world_build_studio_grid_frame_cd),
+                        stateDescription = frameLabel,
+                        onClick = onCoordFrameToggle,
+                        modifier = Modifier.testTag("gizmo_frame_toggle"),
                     )
+                    ThemedHudChip(
+                        label = stringResource(BuildStudioR.string.world_build_studio_grid_snap_off),
+                        icon = LinkpointIcons.World.GridNetwork,
+                        checked = state.snapEnabled,
+                        role = Role.Switch,
+                        onClick = onSnapToggle,
+                        modifier = Modifier.testTag("gizmo_snap_toggle"),
+                    )
+                    if (state.mode == GizmoMode.MEASURE) {
+                        val measure = state.measureState
+                        val showAvatar = measure?.showAvatarSilhouette == true
+                        val avatarHeight = measure?.avatarHeightMeters
+                            ?: app.linkpoint.viewer.world.shared.ViewportGizmoProjector.DEFAULT_AVATAR_HEIGHT_METERS
+                        ThemedHudChip(
+                            label = viewerStringResource("world_build_studio_measure_avatar_toggle", "Avatar"),
+                            icon = LinkpointIcons.Avatar.Stand,
+                            checked = showAvatar,
+                            role = Role.Switch,
+                            onClick = onMeasureAvatarSilhouetteToggle,
+                            modifier = Modifier.testTag("gizmo_measure_avatar_toggle"),
+                        )
+                        if (showAvatar) {
+                            val heightLabel = LocaleFormatters.formatMeters(avatarHeight)
+                            ThemedHudChip(
+                                label = heightLabel,
+                                icon = LinkpointIcons.Action.UploadToTop,
+                                role = Role.Button,
+                                contentDescription = stringResource(BuildStudioR.string.world_build_studio_measure_avatar_height_cd),
+                                stateDescription = heightLabel,
+                                onClick = onMeasureAvatarHeightCycle,
+                                modifier = Modifier.testTag("gizmo_measure_avatar_height"),
+                            )
+                        }
+                        val hasBothPins = measure?.ruler?.hasSegment == true
+                        val hasAnyPin = measure?.ruler != null
+                        ThemedHudChip(
+                            label = stringResource(BuildStudioR.string.world_build_studio_measure_swap),
+                            icon = LinkpointIcons.Action.Refresh,
+                            enabled = hasBothPins,
+                            role = Role.Button,
+                            onClick = onMeasureSwapPins,
+                            modifier = Modifier.testTag("gizmo_measure_swap"),
+                        )
+                        ThemedHudChip(
+                            label = stringResource(BuildStudioR.string.world_build_studio_measure_reset),
+                            icon = LinkpointIcons.Action.ResetUndo,
+                            enabled = hasAnyPin,
+                            role = Role.Button,
+                            onClick = onMeasureReset,
+                            modifier = Modifier.testTag("gizmo_measure_reset"),
+                        )
+                    }
                 }
             }
         }

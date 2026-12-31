@@ -458,6 +458,36 @@ class CompanionSessionManager(
         }
     }
 
+    @androidx.annotation.VisibleForTesting
+    internal fun registerCompanionForTesting(
+        accountScope: String,
+        profile: SavedAccountProfile,
+        gridLabel: String,
+        boundGrid: Grid,
+        canonicalAccountScope: String,
+        sessionScope: CoroutineScope,
+        session: ViewerSession,
+        autoReconnectController: AutoReconnectController,
+        connectionState: ConnectionState = ConnectionState.CONNECTED,
+    ) {
+        val entry = ManagedCompanion(
+            accountScope = accountScope,
+            profile = profile,
+            gridLabel = gridLabel,
+            boundGrid = boundGrid,
+            canonicalAccountScope = canonicalAccountScope,
+            sessionScope = sessionScope,
+            session = session,
+            autoReconnectController = autoReconnectController,
+            connectionState = connectionState,
+        )
+        synchronized(lock) {
+            companions[accountScope] = entry
+        }
+        attachSessionObservers(entry)
+        publishSnapshot()
+    }
+
     /** True while at least one companion session is connected, connecting, or reconnecting. */
     fun hasActiveCompanionSessions(): Boolean = activeSessionCount() > 0
 

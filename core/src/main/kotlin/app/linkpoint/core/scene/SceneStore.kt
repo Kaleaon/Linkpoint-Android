@@ -1185,8 +1185,18 @@ class SceneStore(
         version++
     }
 
-    /** Apply a raw simulator message. Returns local ids the viewer should request in full. */
-    fun process(rx: Received): List<Long> = processPacketHelper(rx)
+    /**
+     * Apply a raw simulator message. Returns local ids the viewer should request in full.
+     * When [maxObjects] is finite (used for bounded neighboring regions), new object insertions
+     * and unknown-object fetch requests stop once the store reaches [maxObjects].
+     */
+    fun process(rx: Received, maxObjects: Int = Int.MAX_VALUE): List<Long> = processPacketHelper(rx, maxObjects)
+
+    /**
+     * Evict excess objects down to [maxObjects] (removing non-avatar prims first) and return
+     * the number of objects removed. Used when tightening active neighbor budgets on tier downgrade.
+     */
+    fun trimToMaxObjects(maxObjects: Int): Int = trimToMaxObjectsHelper(maxObjects)
 
     /**
      * Region-space position and rotation of [o] at [nowNanos], using bounded dead-reckoning

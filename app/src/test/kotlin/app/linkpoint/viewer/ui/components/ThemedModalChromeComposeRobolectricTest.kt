@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -27,6 +28,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -48,6 +50,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ExperienceSummary
@@ -64,6 +67,7 @@ import app.linkpoint.viewer.ui.ExperienceDisplayItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -1179,5 +1183,185 @@ class ThemedModalChromeComposeRobolectricTest {
                 assertEquals("${pack.key} $direction clear bottom", expectedVertical, (outer.bottom - text.bottom).value, 0.5f)
             }
         }
+    }
+
+    @Test
+    fun themedAlertDialogLcarsSpineMatchesHeaderInLtrRtlAndFallsBackWhenHeaderless() {
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        var showIcon by mutableStateOf(false)
+        var showTitle by mutableStateOf(true)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LCARS) {
+                    ThemedAlertDialog(
+                        onDismissRequest = {},
+                        icon = if (showIcon) {
+                            { Icon(Icons.Filled.Close, contentDescription = null) }
+                        } else {
+                            null
+                        },
+                        title = if (showTitle) {
+                            { Text("Update Available") }
+                        } else {
+                            null
+                        },
+                        text = { Text("A newer build is ready to install.") },
+                        confirmButton = {
+                            ThemedButton(onClick = {}) { Text("Install") }
+                        },
+                        playTransitionSound = false,
+                    )
+                }
+            }
+        }
+
+        for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            composeRule.runOnIdle {
+                layoutDirection = direction
+                showIcon = false
+                showTitle = true
+            }
+            composeRule.waitForIdle()
+            val titleTopSweep = composeRule.onNodeWithTag(LCARS_PANEL_SPINE_TAG)
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(LcarsPanelSpineTopSweepBarHeightKey)
+            assertNotNull("$direction title-only alert dialog must report topSweepBarHeight", titleTopSweep)
+            assertTrue("$direction title-only topSweepBarHeight must be > 0.dp", titleTopSweep!! > 0.dp)
+
+            composeRule.runOnIdle {
+                showIcon = true
+                showTitle = false
+            }
+            composeRule.waitForIdle()
+            val iconTopSweep = composeRule.onNodeWithTag(LCARS_PANEL_SPINE_TAG)
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(LcarsPanelSpineTopSweepBarHeightKey)
+            assertNotNull("$direction icon-only alert dialog must report topSweepBarHeight", iconTopSweep)
+            assertTrue("$direction icon-only topSweepBarHeight must be > 0.dp", iconTopSweep!! > 0.dp)
+
+            composeRule.runOnIdle {
+                showIcon = false
+                showTitle = false
+            }
+            composeRule.waitForIdle()
+            val headerlessTopSweep = composeRule.onNodeWithTag(LCARS_PANEL_SPINE_TAG)
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(LcarsPanelSpineTopSweepBarHeightKey)
+            assertNull("$direction headerless alert dialog must keep topSweepBarHeight null", headerlessTopSweep)
+        }
+    }
+
+    @Test
+    fun themedDialogLcarsSubtitleExcludedFromSpineAndHeaderSwitchUpdatesWithoutStaleHeight() {
+        var headerMode by mutableStateOf("panel_chrome")
+        var customHeaderHeightDp by mutableStateOf(96.dp)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LCARS) {
+                ThemedDialog(
+                    onDismissRequest = {},
+                    headerContent = { style, focusRequester, handleDismiss ->
+                        when (headerMode) {
+                            "panel_chrome" -> PanelChromeHeader(
+                                title = "LCARS TELEMETRY",
+                                subtitle = "BELOW HEADER SUBTITLE LINE",
+                                subtitleTestTag = "lcars_dialog_below_subtitle",
+                                style = style,
+                                accentColor = MaterialTheme.colorScheme.primary,
+                                titleModifier = Modifier.linkpointFocusableHeader(focusRequester),
+                                hasFocusableHeaderPadding = true,
+                                onClose = handleDismiss,
+                                showDividerAndBelowSubtitle = true,
+                            )
+
+                            "custom" -> Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(customHeaderHeightDp)
+                                    .testTag("lcars_custom_header"),
+                            )
+
+                            else -> Box(modifier = Modifier)
+                        }
+                    },
+                    playTransitionSound = false,
+                ) {
+                    Text("Dialog body content")
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        val spineBounds = composeRule.onNodeWithTag(LCARS_PANEL_SPINE_TAG).getUnclippedBoundsInRoot()
+        val headerBarBounds = composeRule.onNodeWithTag("tool_panel_chrome_header_content").getUnclippedBoundsInRoot()
+        val subtitleBounds = composeRule.onNodeWithTag("lcars_dialog_below_subtitle").getUnclippedBoundsInRoot()
+        val panelChromeTopSweep = composeRule.onNodeWithTag(LCARS_PANEL_SPINE_TAG)
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(LcarsPanelSpineTopSweepBarHeightKey)
+        val combinedHeaderAndSubtitleHeight = subtitleBounds.bottom - spineBounds.top
+        assertNotNull("PanelChromeHeader dialog must report topSweepBarHeight", panelChromeTopSweep)
+        assertEquals(
+            "Standard ThemedDialog with below-header subtitle must report only PanelChromeHeader bar height",
+            headerBarBounds.height.value,
+            panelChromeTopSweep!!.value,
+            1.5f,
+        )
+        assertTrue(
+            "Standard ThemedDialog topSweepBarHeight ($panelChromeTopSweep) must exclude below-header subtitle ($combinedHeaderAndSubtitleHeight)",
+            panelChromeTopSweep < combinedHeaderAndSubtitleHeight,
+        )
+
+        // Switch from self-reporting PanelChromeHeader to a custom 96.dp header.
+        composeRule.runOnIdle {
+            headerMode = "custom"
+            customHeaderHeightDp = 96.dp
+        }
+        composeRule.waitForIdle()
+        val custom96TopSweep = composeRule.onNodeWithTag(LCARS_PANEL_SPINE_TAG)
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(LcarsPanelSpineTopSweepBarHeightKey)
+        assertNotNull("Custom header must report topSweepBarHeight after switching from PanelChromeHeader", custom96TopSweep)
+        assertEquals("Custom 96.dp header height must be reported without stale PanelChromeHeader value", 96f, custom96TopSweep!!.value, 1.5f)
+
+        // Dynamically resize custom header to 56.dp.
+        composeRule.runOnIdle { customHeaderHeightDp = 56.dp }
+        composeRule.waitForIdle()
+        val custom56TopSweep = composeRule.onNodeWithTag(LCARS_PANEL_SPINE_TAG)
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(LcarsPanelSpineTopSweepBarHeightKey)
+        assertNotNull("Resized custom header must report updated topSweepBarHeight", custom56TopSweep)
+        assertEquals("Resized custom header must update to 56.dp", 56f, custom56TopSweep!!.value, 1.5f)
+
+        // Switch to empty (0-height) header -> fallback stub (null).
+        composeRule.runOnIdle { headerMode = "empty" }
+        composeRule.waitForIdle()
+        val emptyTopSweep = composeRule.onNodeWithTag(LCARS_PANEL_SPINE_TAG)
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(LcarsPanelSpineTopSweepBarHeightKey)
+        assertNull("Empty header must reset topSweepBarHeight to null", emptyTopSweep)
+
+        // Switch back to PanelChromeHeader -> bar-only height restored.
+        composeRule.runOnIdle { headerMode = "panel_chrome" }
+        composeRule.waitForIdle()
+        val restoredPanelChromeTopSweep = composeRule.onNodeWithTag(LCARS_PANEL_SPINE_TAG)
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(LcarsPanelSpineTopSweepBarHeightKey)
+        assertNotNull("Restored PanelChromeHeader must report topSweepBarHeight", restoredPanelChromeTopSweep)
+        assertEquals(
+            "Restored PanelChromeHeader must match header bar height",
+            headerBarBounds.height.value,
+            restoredPanelChromeTopSweep!!.value,
+            1.5f,
+        )
     }
 }

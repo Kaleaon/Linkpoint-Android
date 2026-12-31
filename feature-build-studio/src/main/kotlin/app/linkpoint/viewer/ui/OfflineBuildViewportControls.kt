@@ -33,8 +33,8 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
-import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.world.DressingRoomLightingPreset
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 private fun buildStudioLightingPresetLabelRes(preset: DressingRoomLightingPreset): Int = when (preset) {
     DressingRoomLightingPreset.SOFT_STUDIO -> ViewerResourceBridge.stringResByName("offline_dressing_room_light_soft_studio", "Soft Studio")
@@ -60,7 +60,7 @@ fun OfflineBuildViewportFallbackCard(
             verticalArrangement = Arrangement.Center,
         ) {
             Text(
-                text = viewerStringResource("offline_build_studio_viewport_fallback_title", "2D Inspector Mode"),
+                text = stringResource(BuildStudioR.string.offline_build_studio_viewport_fallback_title),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = contentCs.onSurface,
@@ -68,7 +68,7 @@ fun OfflineBuildViewportFallbackCard(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = viewerStringResource("offline_build_studio_viewport_fallback_body", "3D preview is paused or unavailable on this device. Numeric Object, Texture, and Align controls remain fully active."),
+                text = stringResource(BuildStudioR.string.offline_build_studio_viewport_fallback_body),
                 style = MaterialTheme.typography.bodySmall,
                 color = contentCs.onSurfaceVariant,
                 maxLines = if (app.linkpoint.viewer.theme.currentEffectiveFontScale() >= COMPACT_FONT_SCALE_BREAKPOINT) 1 else 2,
@@ -109,15 +109,15 @@ fun OfflineBuildViewportControlBar(
     onInspectInAr: (() -> Unit)? = null,
 ) {
     var lightingMenuExpanded by remember { mutableStateOf(false) }
-    val resetCd = viewerStringResource("offline_build_studio_viewport_reset_cd", "Reset 3D viewport camera")
-    val focusCd = viewerStringResource("offline_build_studio_viewport_focus_cd", "Focus camera on selected prims")
-    val lightingCd = viewerStringResource("offline_build_studio_viewport_lighting_cd", "Choose studio lighting preset")
-    val inspectArCd = viewerStringResource("ar_inspector_launch_build_studio_cd", "Inspect build linkset in AR at tabletop or true scale")
+    val resetCd = stringResource(BuildStudioR.string.offline_build_studio_viewport_reset_cd)
+    val focusCd = stringResource(BuildStudioR.string.offline_build_studio_viewport_focus_cd)
+    val lightingCd = stringResource(BuildStudioR.string.offline_build_studio_viewport_lighting_cd)
+    val inspectArCd = stringResource(BuildStudioR.string.ar_inspector_launch_build_studio_cd)
     val toggleModeCd = stringResource(
         if (is2DMode) {
-            ViewerResourceBridge.stringResByName("offline_build_studio_viewport_mode_3d_cd", "Switch viewport to 3D preview mode")
+            BuildStudioR.string.offline_build_studio_viewport_mode_3d_cd
         } else {
-            ViewerResourceBridge.stringResByName("offline_build_studio_viewport_mode_2d_cd", "Switch viewport to 2D inspector mode")
+            BuildStudioR.string.offline_build_studio_viewport_mode_2d_cd
         },
     )
 
@@ -129,7 +129,7 @@ fun OfflineBuildViewportControlBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ThemedChip(
-            label = viewerStringResource("offline_build_studio_viewport_reset", "Reset View"),
+            label = stringResource(BuildStudioR.string.offline_build_studio_viewport_reset),
             icon = LinkpointIcons.Action.Refresh,
             selected = false,
             onClick = onResetCamera,
@@ -139,7 +139,7 @@ fun OfflineBuildViewportControlBar(
                 .testTag("offline_build_viewport_reset_camera"),
         )
         ThemedChip(
-            label = viewerStringResource("offline_build_studio_viewport_focus", "Focus"),
+            label = stringResource(BuildStudioR.string.offline_build_studio_viewport_focus),
             icon = LinkpointIcons.World.TargetCrosshair,
             selected = false,
             enabled = hasSelection,
@@ -194,7 +194,7 @@ fun OfflineBuildViewportControlBar(
         )
         if (onToggleEditLinked != null) {
             ThemedChip(
-                label = viewerStringResource("world_build_studio_edit_linked", "Edit linked"),
+                label = stringResource(BuildStudioR.string.world_build_studio_edit_linked),
                 icon = LinkpointIcons.Action.LinkSlurl,
                 checked = editLinkedEnabled,
                 onClick = { onToggleEditLinked(!editLinkedEnabled) },
@@ -205,7 +205,7 @@ fun OfflineBuildViewportControlBar(
         }
         if (onToggleMultiSelect != null) {
             ThemedChip(
-                label = viewerStringResource("world_build_studio_multi_select", "Multi-select"),
+                label = stringResource(BuildStudioR.string.world_build_studio_multi_select),
                 icon = LinkpointIcons.Action.SelectChecked,
                 checked = multiSelectEnabled,
                 onClick = { onToggleMultiSelect(!multiSelectEnabled) },
@@ -216,7 +216,7 @@ fun OfflineBuildViewportControlBar(
         }
         if (onInspectInAr != null) {
             ThemedChip(
-                label = viewerStringResource("ar_inspector_launch_build_studio", "Inspect in AR"),
+                label = stringResource(BuildStudioR.string.ar_inspector_launch_build_studio),
                 icon = LinkpointIcons.Media.Camera,
                 selected = false,
                 enabled = canInspectInAr,

@@ -6,10 +6,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -26,12 +28,15 @@ import app.linkpoint.core.model.ParcelExperiencesState
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.RegionExperiencesState
 import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -270,8 +275,19 @@ class LandAndEstateExperiencesComposeRobolectricTest {
             }
         }
 
-        // Single-tap Remove (1 tap)
+        // Tapping Remove opens ConfirmDestructiveDialog; Cancel aborts removal
         val _ = composeRule.onNodeWithTag("test_experience_remove_$expNeon").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("test_experiences_remove_confirm_btn").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("test_experiences_remove_cancel_btn").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(emptyList<Pair<LandExperienceListKind, UUID>>(), removedCalls)
+        composeRule.onNodeWithTag("test_experiences_remove_confirm_btn").assertDoesNotExist()
+
+        // Tapping Remove again and Confirm triggers onRemoveExperience
+        val _ = composeRule.onNodeWithTag("test_experience_remove_$expNeon").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("test_experiences_remove_confirm_btn").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(LandExperienceListKind.ALLOWED to expNeon), removedCalls)
 
@@ -283,5 +299,178 @@ class LandAndEstateExperiencesComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("test_experiences_add_confirm_btn").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(LandExperienceListKind.ALLOWED to newExpId), addedCalls)
+    }
+
+    @Test
+    fun failedAddShowsMappedErrorInsideDialogWithoutLeakingRawDetails() {
+        val newExpId = UUID.fromString("eeeeeeee-5555-5555-5555-555555555555")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LandExperiencesPanel(
+                    scopeTag = "test",
+                    categories = listOf(LandExperienceListKind.ALLOWED),
+                    listsByCategory = mapOf(LandExperienceListKind.ALLOWED to emptyList()),
+                    summaries = emptyMap(),
+                    isConnected = true,
+                    capabilitiesAvailable = true,
+                    findByNameAvailable = false,
+                    canEdit = true,
+                    loading = false,
+                    error = null,
+                    helperTextFor = { "Helper" },
+                    onAddExperience = { _, _ ->
+                        Result.failure(IllegalStateException("RegionExperiences HTTP 500 internal trace"))
+                    },
+                    onRemoveExperience = { _, _ -> Result.success(Unit) },
+                    onRefresh = {},
+                    onSearchByName = { Result.success(emptyList()) },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("test_experiences_add_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("test_experiences_add_input").performTextInput(newExpId.toString())
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("test_experiences_add_confirm_btn").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("test_experiences_add_dialog").assertIsDisplayed()
+        val errorNode = composeRule.onNodeWithTag("test_experiences_add_error").assertIsDisplayed()
+        val errorText = errorNode.fetchSemanticsNode().config[SemanticsProperties.Text]
+            .joinToString("") { it.text }
+        assertTrue("Expected non-blank mapped add error", errorText.isNotBlank())
+        assertFalse("Raw capability name leaked: $errorText", errorText.contains("RegionExperiences"))
+        assertFalse("Raw HTTP status leaked: $errorText", errorText.contains("HTTP 500"))
+        composeRule.onNodeWithTag("test_experiences_error_banner").assertDoesNotExist()
+
+        // Editing the query clears the modal add error
+        composeRule.onNodeWithTag("test_experiences_add_input").performTextInput("x")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("test_experiences_add_error").assertDoesNotExist()
+    }
+
+    @Test
+    fun blankMessageExceptionsShowLocalizedFallbacksForAddRemoveAndSearch() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val addFallback = app.getString(R.string.settings_land_experiences_add_failed)
+        val removeFallback = app.getString(R.string.settings_land_experiences_remove_failed)
+        val searchFallback = app.getString(R.string.settings_land_experiences_search_failed)
+        val newExpId = UUID.fromString("eeeeeeee-5555-5555-5555-555555555555")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LandExperiencesPanel(
+                    scopeTag = "test",
+                    categories = listOf(LandExperienceListKind.ALLOWED),
+                    listsByCategory = mapOf(LandExperienceListKind.ALLOWED to listOf(expNeon)),
+                    summaries = mapOf(
+                        expNeon to ExperienceSummary(expNeon, "Neon Quest RPG", ownerName = "Linden Games", maturity = 21),
+                    ),
+                    isConnected = true,
+                    capabilitiesAvailable = true,
+                    findByNameAvailable = true,
+                    canEdit = true,
+                    loading = false,
+                    error = null,
+                    helperTextFor = { "Helper" },
+                    onAddExperience = { _, _ -> Result.failure(IllegalStateException("")) },
+                    onRemoveExperience = { _, _ -> Result.failure(IllegalStateException("   ")) },
+                    onRefresh = {},
+                    onSearchByName = { Result.failure(IllegalStateException("")) },
+                )
+            }
+        }
+
+        // Blank remove error shows localized fallback in parent banner after confirmation
+        val _ = composeRule.onNodeWithTag("test_experience_remove_$expNeon").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("test_experiences_remove_confirm_btn").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("test_experiences_error_banner")
+            .assertIsDisplayed()
+            .assertTextContains(removeFallback, substring = true)
+
+        // Blank search error shows localized fallback inside dialog
+        val _ = composeRule.onNodeWithTag("test_experiences_add_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("test_experiences_add_input").performTextInput("Neon")
+        composeRule.mainClock.advanceTimeBy(300)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("test_experiences_add_error")
+            .assertIsDisplayed()
+            .assertTextContains(searchFallback, substring = true)
+
+        // Dismiss and reopen to test blank add error fallback inside dialog
+        val _ = composeRule.onNodeWithTag("test_experiences_add_cancel_btn").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("test_experiences_add_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("test_experiences_add_input").performTextInput(newExpId.toString())
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("test_experiences_add_confirm_btn").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("test_experiences_add_error")
+            .assertIsDisplayed()
+            .assertTextContains(addFallback, substring = true)
+    }
+
+    @Test
+    fun rawCapabilityAndHttpErrorsAreNotLeakedForRemoveAndSearch() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LandExperiencesPanel(
+                    scopeTag = "test",
+                    categories = listOf(LandExperienceListKind.ALLOWED),
+                    listsByCategory = mapOf(LandExperienceListKind.ALLOWED to listOf(expNeon)),
+                    summaries = mapOf(
+                        expNeon to ExperienceSummary(expNeon, "Neon Quest RPG", ownerName = "Linden Games", maturity = 21),
+                    ),
+                    isConnected = true,
+                    capabilitiesAvailable = true,
+                    findByNameAvailable = true,
+                    canEdit = true,
+                    loading = false,
+                    error = null,
+                    helperTextFor = { "Helper" },
+                    onAddExperience = { _, _ -> Result.success(Unit) },
+                    onRemoveExperience = { _, _ ->
+                        Result.failure(IllegalStateException("RegionExperiences HTTP 403 forbidden"))
+                    },
+                    onRefresh = {},
+                    onSearchByName = {
+                        Result.failure(IllegalStateException("FindExperienceByName HTTP 503 unavailable"))
+                    },
+                )
+            }
+        }
+
+        // Remove failure maps raw capability/HTTP error
+        val _ = composeRule.onNodeWithTag("test_experience_remove_$expNeon").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("test_experiences_remove_confirm_btn").performClick()
+        composeRule.waitForIdle()
+        val bannerText = composeRule.onNodeWithTag("test_experiences_error_banner")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().config[SemanticsProperties.Text]
+            .joinToString("") { it.text }
+        assertTrue("Expected non-blank mapped remove error", bannerText.isNotBlank())
+        assertFalse("Raw capability name leaked: $bannerText", bannerText.contains("RegionExperiences"))
+        assertFalse("Raw HTTP status leaked: $bannerText", bannerText.contains("HTTP 403"))
+
+        // Search failure maps raw capability/HTTP error
+        val _ = composeRule.onNodeWithTag("test_experiences_add_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("test_experiences_add_input").performTextInput("Neon")
+        composeRule.mainClock.advanceTimeBy(300)
+        composeRule.waitForIdle()
+        val searchErrorText = composeRule.onNodeWithTag("test_experiences_add_error")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().config[SemanticsProperties.Text]
+            .joinToString("") { it.text }
+        assertTrue("Expected non-blank mapped search error", searchErrorText.isNotBlank())
+        assertFalse("Raw capability name leaked: $searchErrorText", searchErrorText.contains("FindExperienceByName"))
+        assertFalse("Raw HTTP status leaked: $searchErrorText", searchErrorText.contains("HTTP 503"))
     }
 }

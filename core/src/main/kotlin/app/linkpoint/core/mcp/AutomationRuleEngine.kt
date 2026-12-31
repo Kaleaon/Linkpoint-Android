@@ -1,6 +1,7 @@
 package app.linkpoint.core.mcp
 
 import app.linkpoint.core.net.NetworkTransport
+import app.linkpoint.core.tools.RegionRatingKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -10,12 +11,198 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import java.util.Locale
 
+/** Power or thermal condition that triggered a [AutomationTriggerType.BATTERY_OR_THERMAL] rule. */
+enum class AutomationPowerCause {
+    BATTERY_SAVER,
+    THERMAL_THROTTLE,
+}
+
+/**
+ * Pure-JVM structured payload describing why an [AutomationRule] fired.
+ *
+ * UI layers render localized banners from these typed variants; [toDiagnosticSummary] provides
+ * an English diagnostic string strictly for internal MCP audit records and debug logs.
+ */
+sealed interface AutomationTriggerPayload {
+    val ruleName: String
+    val triggerType: AutomationTriggerType
+
+    data class RegionEntered(
+        override val ruleName: String,
+        val regionName: String?,
+    ) : AutomationTriggerPayload {
+        override val triggerType: AutomationTriggerType get() = AutomationTriggerType.REGION_ENTER
+    }
+
+    data class ParcelEntered(
+        override val ruleName: String,
+        val parcelName: String?,
+    ) : AutomationTriggerPayload {
+        override val triggerType: AutomationTriggerType get() = AutomationTriggerType.PARCEL_ENTER
+    }
+
+    data class RegionMaturityEntered(
+        override val ruleName: String,
+        val maturity: RegionRatingKind,
+    ) : AutomationTriggerPayload {
+        override val triggerType: AutomationTriggerType get() = AutomationTriggerType.REGION_MATURITY_ENTER
+    }
+
+    data class CrowdCountHigh(
+        override val ruleName: String,
+        val avatarCount: Int,
+    ) : AutomationTriggerPayload {
+        override val triggerType: AutomationTriggerType get() = AutomationTriggerType.CROWD_COUNT_HIGH
+    }
+
+    data class CrowdCountLow(
+        override val ruleName: String,
+        val avatarCount: Int,
+    ) : AutomationTriggerPayload {
+        override val triggerType: AutomationTriggerType get() = AutomationTriggerType.CROWD_COUNT_LOW
+    }
+
+    data class FriendNearby(
+        override val ruleName: String,
+    ) : AutomationTriggerPayload {
+        override val triggerType: AutomationTriggerType get() = AutomationTriggerType.FRIEND_NEARBY
+    }
+
+    data class FriendOnline(
+        override val ruleName: String,
+    ) : AutomationTriggerPayload {
+        override val triggerType: AutomationTriggerType get() = AutomationTriggerType.FRIEND_ONLINE
+    }
+
+    data class ScheduleWindowStarted(
+        override val ruleName: String,
+        val scheduleWindow: AutomationScheduleWindow,
+    ) : AutomationTriggerPayload {
+        override val triggerType: AutomationTriggerType get() = AutomationTriggerType.SCHEDULE_WINDOW_START
+    }
+
+    data class BatterySaverActivated(
+        override val ruleName: String,
+    ) : AutomationTriggerPayload {
+        override val triggerType: AutomationTriggerType get() = AutomationTriggerType.BATTERY_SAVER
+    }
+
+    data class ThermalThrottleActivated(
+        override val ruleName: String,
+    ) : AutomationTriggerPayload {
+        override val triggerType: AutomationTriggerType get() = AutomationTriggerType.THERMAL_THROTTLE
+    }
+
+    data class BatteryOrThermalActivated(
+        override val ruleName: String,
+        val cause: AutomationPowerCause,
+    ) : AutomationTriggerPayload {
+        override val triggerType: AutomationTriggerType get() = AutomationTriggerType.BATTERY_OR_THERMAL
+    }
+
+    data class AppBackgrounded(
+        override val ruleName: String,
+    ) : AutomationTriggerPayload {
+        override val triggerType: AutomationTriggerType get() = AutomationTriggerType.APP_BACKGROUND
+    }
+
+    data class BluetoothAudioConnected(
+        override val ruleName: String,
+        val deviceLabel: String?,
+    ) : AutomationTriggerPayload {
+        override val triggerType: AutomationTriggerType get() = AutomationTriggerType.BLUETOOTH_AUDIO_CONNECTED
+    }
+
+    data class BluetoothAudioDisconnected(
+        override val ruleName: String,
+    ) : AutomationTriggerPayload {
+        override val triggerType: AutomationTriggerType get() = AutomationTriggerType.BLUETOOTH_AUDIO_DISCONNECTED
+    }
+
+    data class NetworkWifiConnected(
+        override val ruleName: String,
+    ) : AutomationTriggerPayload {
+        override val triggerType: AutomationTriggerType get() = AutomationTriggerType.NETWORK_WIFI
+    }
+
+    data class NetworkCellularConnected(
+        override val ruleName: String,
+    ) : AutomationTriggerPayload {
+        override val triggerType: AutomationTriggerType get() = AutomationTriggerType.NETWORK_CELLULAR
+    }
+
+    data class CarModeConnected(
+        override val ruleName: String,
+    ) : AutomationTriggerPayload {
+        override val triggerType: AutomationTriggerType get() = AutomationTriggerType.CAR_MODE_CONNECTED
+    }
+
+    data class CarModeDisconnected(
+        override val ruleName: String,
+    ) : AutomationTriggerPayload {
+        override val triggerType: AutomationTriggerType get() = AutomationTriggerType.CAR_MODE_DISCONNECTED
+    }
+
+    /** English diagnostic summary strictly for internal MCP audit records and debug logs. */
+    fun toDiagnosticSummary(): String = when (this) {
+        is RegionEntered -> "$ruleName ran on arrival at ${regionName.orEmpty().ifBlank { "region" }}"
+
+        is ParcelEntered -> "$ruleName ran on entering ${parcelName.orEmpty().ifBlank { "parcel" }}"
+
+        is RegionMaturityEntered -> "$ruleName ran on entering ${maturity.label} region"
+
+        is CrowdCountHigh -> "$ruleName ran when nearby crowd reached $avatarCount avatars"
+
+        is CrowdCountLow -> "$ruleName ran when nearby crowd dropped to $avatarCount avatars"
+
+        is FriendNearby -> "$ruleName ran when a matching friend arrived nearby"
+
+        is FriendOnline -> "$ruleName ran when a matching friend came online"
+
+        is ScheduleWindowStarted -> "$ruleName ran at scheduled window ${scheduleWindow.format()}"
+
+        is BatterySaverActivated -> "$ruleName ran when Battery Saver activated"
+
+        is ThermalThrottleActivated -> "$ruleName ran on thermal throttling"
+
+        is BatteryOrThermalActivated -> {
+            val causeLabel = when (cause) {
+                AutomationPowerCause.THERMAL_THROTTLE -> "thermal throttling"
+                AutomationPowerCause.BATTERY_SAVER -> "Battery Saver"
+            }
+            "$ruleName ran on $causeLabel"
+        }
+
+        is AppBackgrounded -> "$ruleName ran when app moved to background"
+
+        is BluetoothAudioConnected -> {
+            val cleanLabel = deviceLabel?.trim()?.takeIf { it.isNotEmpty() }
+            if (cleanLabel != null) {
+                "$ruleName ran when Bluetooth audio connected ($cleanLabel)"
+            } else {
+                "$ruleName ran when Bluetooth audio connected"
+            }
+        }
+
+        is BluetoothAudioDisconnected -> "$ruleName ran when Bluetooth audio disconnected"
+
+        is NetworkWifiConnected -> "$ruleName ran when connected to Wi-Fi"
+
+        is NetworkCellularConnected -> "$ruleName ran when switched to cellular data"
+
+        is CarModeConnected -> "$ruleName ran when Android Auto connected"
+
+        is CarModeDisconnected -> "$ruleName ran when Android Auto disconnected"
+    }
+}
+
 /** Event emitted by [AutomationRuleEngine] when an automatic rule fires or is blocked. */
 sealed class AutomationRuleEvent {
     data class Fired(
         val rule: AutomationRule,
         val routine: QuickRoutine,
         val reason: String,
+        val triggerPayload: AutomationTriggerPayload,
         val triggeredAtMs: Long,
     ) : AutomationRuleEvent()
 
@@ -50,7 +237,7 @@ class AutomationRuleEngine(
     private val scope: CoroutineScope,
     private val rulesProvider: () -> List<AutomationRule>,
     private val routinesProvider: () -> List<QuickRoutine>,
-    private val onBeforeExecute: ((AutomationRule, QuickRoutine, String) -> Unit)? = null,
+    private val onBeforeExecute: ((AutomationRule, QuickRoutine, AutomationTriggerPayload) -> Unit)? = null,
     private val clockMs: () -> Long = System::currentTimeMillis,
 ) {
     private val lock = Any()
@@ -109,8 +296,8 @@ class AutomationRuleEngine(
                 continue
             }
 
-            val transitionReason = evaluateTransitionReason(rule, prev, next) ?: continue
-            scheduleDebouncedExecution(rule, next, transitionReason)
+            val triggerPayload = evaluateTransitionPayload(rule, prev, next) ?: continue
+            scheduleDebouncedExecution(rule, next, triggerPayload)
         }
     }
 
@@ -159,7 +346,7 @@ class AutomationRuleEngine(
     private fun scheduleDebouncedExecution(
         rule: AutomationRule,
         expectedSnapshot: AutomationContextSnapshot,
-        reason: String,
+        triggerPayload: AutomationTriggerPayload,
     ) {
         val nowMs = clockMs()
         synchronized(lock) {
@@ -170,7 +357,7 @@ class AutomationRuleEngine(
             pendingJobs.remove(rule.id)?.cancel()
 
             if (rule.debounceMs <= 0L) {
-                executeRuleIfEligibleLocked(rule, expectedSnapshot, reason)
+                executeRuleIfEligibleLocked(rule, expectedSnapshot, triggerPayload)
                 return
             }
 
@@ -183,7 +370,7 @@ class AutomationRuleEngine(
                     // Verify rule is still enabled in the latest rules list.
                     val latestRule = rulesProvider().firstOrNull { it.id == rule.id } ?: return@launch
                     if (!latestRule.enabled) return@launch
-                    executeRuleIfEligibleLocked(latestRule, current, reason)
+                    executeRuleIfEligibleLocked(latestRule, current, triggerPayload)
                 }
             }
             pendingJobs[rule.id] = job
@@ -193,7 +380,7 @@ class AutomationRuleEngine(
     private fun executeRuleIfEligibleLocked(
         rule: AutomationRule,
         snapshot: AutomationContextSnapshot,
-        reason: String,
+        triggerPayload: AutomationTriggerPayload,
     ) {
         val nowMs = clockMs()
         if (policy.killSwitchEngaged.value) {
@@ -219,11 +406,13 @@ class AutomationRuleEngine(
         if (forbiddenStep != null) {
             val blockMsg = "Blocked automatic rule '${rule.name}': tool '${forbiddenStep.toolName}' is not permitted."
             policy.recordAuditEvent(
-                clientName = AUTOMATION_CLIENT_NAME,
-                action = "RULE_BLOCKED",
-                summary = blockMsg,
+                actor = McpAuditActor.AutoRule,
+                event = McpAuditEvent.AutomationRuleBlockedDisallowedTool(
+                    ruleName = rule.name,
+                    toolName = forbiddenStep.toolName,
+                    triggerType = rule.triggerType,
+                ),
                 decision = McpAuditDecision.DENIED_BY_POLICY,
-                note = rule.triggerType.name,
             )
             val _ = _events.tryEmit(AutomationRuleEvent.Blocked(rule, blockMsg, nowMs))
             return
@@ -233,11 +422,12 @@ class AutomationRuleEngine(
         if (rule.triggerType.blocksTeleportSteps && AutomationStepBuilders.containsTeleportStep(routine)) {
             val blockMsg = "Blocked automatic rule '${rule.name}': teleport_to_slurl is disallowed on ${rule.triggerType.name} triggers."
             policy.recordAuditEvent(
-                clientName = AUTOMATION_CLIENT_NAME,
-                action = "RULE_LOOP_GUARD",
-                summary = blockMsg,
+                actor = McpAuditActor.AutoRule,
+                event = McpAuditEvent.AutomationRuleBlockedTeleportLoop(
+                    ruleName = rule.name,
+                    triggerType = rule.triggerType,
+                ),
                 decision = McpAuditDecision.DENIED_BY_POLICY,
-                note = "teleport_loop_guard",
             )
             val _ = _events.tryEmit(AutomationRuleEvent.Blocked(rule, blockMsg, nowMs))
             return
@@ -246,8 +436,9 @@ class AutomationRuleEngine(
         // Double-check condition still holds at execution time.
         if (!isConditionActive(rule, snapshot)) return
 
-        onBeforeExecute?.invoke(rule, routine, reason)
-        val started = runner.start(routine = routine, scope = scope, triggerSource = reason)
+        val diagnosticSummary = triggerPayload.toDiagnosticSummary()
+        onBeforeExecute?.invoke(rule, routine, triggerPayload)
+        val started = runner.start(routine = routine, scope = scope, triggerSource = diagnosticSummary)
         if (started) {
             lastFiredAtMs[rule.id] = nowMs
             if (rule.triggerType == AutomationTriggerType.CROWD_COUNT_HIGH ||
@@ -259,7 +450,8 @@ class AutomationRuleEngine(
                 AutomationRuleEvent.Fired(
                     rule = rule,
                     routine = routine,
-                    reason = reason,
+                    reason = diagnosticSummary,
+                    triggerPayload = triggerPayload,
                     triggeredAtMs = nowMs,
                 ),
             )
@@ -466,11 +658,11 @@ class AutomationRuleEngine(
                 matchesOptionalDeviceLabel(condition.matchValue, snapshot.bluetoothAudioDeviceLabel)
     }
 
-    private fun evaluateTransitionReason(
+    private fun evaluateTransitionPayload(
         rule: AutomationRule,
         prev: AutomationContextSnapshot,
         next: AutomationContextSnapshot,
-    ): String? {
+    ): AutomationTriggerPayload? {
         if (!matchesGridScope(rule, next)) return null
         if (!areGuardConditionsActive(rule, next)) return null
         return when (rule.triggerType) {
@@ -478,7 +670,10 @@ class AutomationRuleEngine(
                 val regionChanged = next.regionHandle != prev.regionHandle ||
                     !next.regionName.equals(prev.regionName, ignoreCase = true)
                 if (regionChanged && matchesLocation(rule.matchValue, next.regionName)) {
-                    "${rule.name} ran on arrival at ${next.regionName.orEmpty().ifBlank { "region" }}"
+                    AutomationTriggerPayload.RegionEntered(
+                        ruleName = rule.name,
+                        regionName = next.regionName?.trim()?.takeIf { it.isNotEmpty() },
+                    )
                 } else {
                     null
                 }
@@ -489,7 +684,10 @@ class AutomationRuleEngine(
                     next.regionHandle != prev.regionHandle ||
                     !next.parcelName.equals(prev.parcelName, ignoreCase = true)
                 if (parcelChanged && matchesLocation(rule.matchValue, next.parcelName)) {
-                    "${rule.name} ran on entering ${next.parcelName.orEmpty().ifBlank { "parcel" }}"
+                    AutomationTriggerPayload.ParcelEntered(
+                        ruleName = rule.name,
+                        parcelName = next.parcelName?.trim()?.takeIf { it.isNotEmpty() },
+                    )
                 } else {
                     null
                 }
@@ -502,7 +700,10 @@ class AutomationRuleEngine(
                 if (regionOrMaturityChanged &&
                     AutomationMaturityMatcher.matches(rule.matchValue, next.regionMaturity)
                 ) {
-                    "${rule.name} ran on entering ${next.regionMaturity.label} region"
+                    AutomationTriggerPayload.RegionMaturityEntered(
+                        ruleName = rule.name,
+                        maturity = next.regionMaturity,
+                    )
                 } else {
                     null
                 }
@@ -516,7 +717,10 @@ class AutomationRuleEngine(
                     AutomationCrowdThreshold.DEFAULT_HIGH_THRESHOLD,
                 )
                 if (prev.nearbyAvatarCount < threshold && next.nearbyAvatarCount >= threshold) {
-                    "${rule.name} ran when nearby crowd reached ${next.nearbyAvatarCount} avatars"
+                    AutomationTriggerPayload.CrowdCountHigh(
+                        ruleName = rule.name,
+                        avatarCount = next.nearbyAvatarCount,
+                    )
                 } else {
                     null
                 }
@@ -530,7 +734,10 @@ class AutomationRuleEngine(
                     AutomationCrowdThreshold.DEFAULT_LOW_THRESHOLD,
                 )
                 if (prev.nearbyAvatarCount > threshold && next.nearbyAvatarCount <= threshold) {
-                    "${rule.name} ran when nearby crowd dropped to ${next.nearbyAvatarCount} avatars"
+                    AutomationTriggerPayload.CrowdCountLow(
+                        ruleName = rule.name,
+                        avatarCount = next.nearbyAvatarCount,
+                    )
                 } else {
                     null
                 }
@@ -552,7 +759,7 @@ class AutomationRuleEngine(
                     contactSetMemberIds = next.nearbyContactSetMemberIds,
                 )
                 if ((nextMatches - prevMatches).isNotEmpty()) {
-                    "${rule.name} ran when a matching friend arrived nearby"
+                    AutomationTriggerPayload.FriendNearby(ruleName = rule.name)
                 } else {
                     null
                 }
@@ -574,7 +781,7 @@ class AutomationRuleEngine(
                     contactSetMemberIds = next.onlineContactSetMemberIds,
                 )
                 if ((nextMatches - prevMatches).isNotEmpty()) {
-                    "${rule.name} ran when a matching friend came online"
+                    AutomationTriggerPayload.FriendOnline(ruleName = rule.name)
                 } else {
                     null
                 }
@@ -585,7 +792,10 @@ class AutomationRuleEngine(
                 val wasActive = window.isActiveAt(prev.localMinuteOfDay, prev.localDayOfWeek)
                 val isActive = window.isActiveAt(next.localMinuteOfDay, next.localDayOfWeek)
                 if (!wasActive && isActive) {
-                    "${rule.name} ran at scheduled window ${window.format()}"
+                    AutomationTriggerPayload.ScheduleWindowStarted(
+                        ruleName = rule.name,
+                        scheduleWindow = window,
+                    )
                 } else {
                     null
                 }
@@ -593,7 +803,7 @@ class AutomationRuleEngine(
 
             AutomationTriggerType.BATTERY_SAVER -> {
                 if (!prev.batterySaverActive && next.batterySaverActive) {
-                    "${rule.name} ran when Battery Saver activated"
+                    AutomationTriggerPayload.BatterySaverActivated(ruleName = rule.name)
                 } else {
                     null
                 }
@@ -601,7 +811,7 @@ class AutomationRuleEngine(
 
             AutomationTriggerType.THERMAL_THROTTLE -> {
                 if (!prev.thermalThrottlingActive && next.thermalThrottlingActive) {
-                    "${rule.name} ran on thermal throttling"
+                    AutomationTriggerPayload.ThermalThrottleActivated(ruleName = rule.name)
                 } else {
                     null
                 }
@@ -611,8 +821,15 @@ class AutomationRuleEngine(
                 val prevActive = prev.batterySaverActive || prev.thermalThrottlingActive
                 val nextActive = next.batterySaverActive || next.thermalThrottlingActive
                 if (!prevActive && nextActive) {
-                    val cause = if (next.thermalThrottlingActive) "thermal throttling" else "Battery Saver"
-                    "${rule.name} ran on $cause"
+                    val cause = if (next.thermalThrottlingActive) {
+                        AutomationPowerCause.THERMAL_THROTTLE
+                    } else {
+                        AutomationPowerCause.BATTERY_SAVER
+                    }
+                    AutomationTriggerPayload.BatteryOrThermalActivated(
+                        ruleName = rule.name,
+                        cause = cause,
+                    )
                 } else {
                     null
                 }
@@ -620,7 +837,7 @@ class AutomationRuleEngine(
 
             AutomationTriggerType.APP_BACKGROUND -> {
                 if (prev.appInForeground && !next.appInForeground) {
-                    "${rule.name} ran when app moved to background"
+                    AutomationTriggerPayload.AppBackgrounded(ruleName = rule.name)
                 } else {
                     null
                 }
@@ -632,12 +849,10 @@ class AutomationRuleEngine(
                 val nowMatching = next.bluetoothAudioConnected &&
                     matchesOptionalDeviceLabel(rule.matchValue, next.bluetoothAudioDeviceLabel)
                 if (!wasMatching && nowMatching) {
-                    val label = next.bluetoothAudioDeviceLabel?.trim()?.takeIf { it.isNotEmpty() }
-                    if (label != null) {
-                        "${rule.name} ran when Bluetooth audio connected ($label)"
-                    } else {
-                        "${rule.name} ran when Bluetooth audio connected"
-                    }
+                    AutomationTriggerPayload.BluetoothAudioConnected(
+                        ruleName = rule.name,
+                        deviceLabel = next.bluetoothAudioDeviceLabel?.trim()?.takeIf { it.isNotEmpty() },
+                    )
                 } else {
                     null
                 }
@@ -645,7 +860,7 @@ class AutomationRuleEngine(
 
             AutomationTriggerType.BLUETOOTH_AUDIO_DISCONNECTED -> {
                 if (prev.bluetoothAudioConnected && !next.bluetoothAudioConnected) {
-                    "${rule.name} ran when Bluetooth audio disconnected"
+                    AutomationTriggerPayload.BluetoothAudioDisconnected(ruleName = rule.name)
                 } else {
                     null
                 }
@@ -653,7 +868,7 @@ class AutomationRuleEngine(
 
             AutomationTriggerType.NETWORK_WIFI -> {
                 if (prev.networkTransport != NetworkTransport.WIFI && next.networkTransport == NetworkTransport.WIFI) {
-                    "${rule.name} ran when connected to Wi-Fi"
+                    AutomationTriggerPayload.NetworkWifiConnected(ruleName = rule.name)
                 } else {
                     null
                 }
@@ -661,7 +876,7 @@ class AutomationRuleEngine(
 
             AutomationTriggerType.NETWORK_CELLULAR -> {
                 if (prev.networkTransport != NetworkTransport.CELLULAR && next.networkTransport == NetworkTransport.CELLULAR) {
-                    "${rule.name} ran when switched to cellular data"
+                    AutomationTriggerPayload.NetworkCellularConnected(ruleName = rule.name)
                 } else {
                     null
                 }
@@ -669,7 +884,7 @@ class AutomationRuleEngine(
 
             AutomationTriggerType.CAR_MODE_CONNECTED -> {
                 if (!prev.carModeActive && next.carModeActive) {
-                    "${rule.name} ran when Android Auto connected"
+                    AutomationTriggerPayload.CarModeConnected(ruleName = rule.name)
                 } else {
                     null
                 }
@@ -677,7 +892,7 @@ class AutomationRuleEngine(
 
             AutomationTriggerType.CAR_MODE_DISCONNECTED -> {
                 if (prev.carModeActive && !next.carModeActive) {
-                    "${rule.name} ran when Android Auto disconnected"
+                    AutomationTriggerPayload.CarModeDisconnected(ruleName = rule.name)
                 } else {
                     null
                 }

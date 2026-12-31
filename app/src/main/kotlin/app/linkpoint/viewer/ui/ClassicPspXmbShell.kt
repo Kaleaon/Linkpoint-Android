@@ -20,6 +20,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 
@@ -85,6 +86,8 @@ internal fun PspXmbShell(
 
         Row(modifier = Modifier.fillMaxSize()) {
             if (renderedNavChromeMode == RenderedNavChromeMode.START_RAIL) {
+                val effectiveFontScale = currentEffectiveFontScale()
+                val railLabelLineHeight = currentRailLabelLineHeight()
                 DecoratedScrollableShellRail(
                     color = cs.surfaceContainerLow,
                     contentColor = chromeColors.primaryForeground,
@@ -104,10 +107,14 @@ internal fun PspXmbShell(
                     itemCount = state.navLayout.wideItems.size,
                     baseItemHeight = 71.dp,
                     baseHeaderHeight = railBudget.baseHeaderHeight,
-                    primaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+                    primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                        fontScale = effectiveFontScale,
+                        labelLineHeight = railLabelLineHeight,
+                        minIconSlotHeight = 24.dp,
+                    ),
                     minHeaderHeight = railBudget.minHeaderHeight,
-                    secondaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
                     extraFixedHeight = railBudget.extraFixedHeight,
+                    labelLineHeight = railLabelLineHeight,
                 ) {
                     val isCompressed = fitMetrics.compressionPass > 0
                     if (compactPolicy.mergeHeaderIntoRail) {

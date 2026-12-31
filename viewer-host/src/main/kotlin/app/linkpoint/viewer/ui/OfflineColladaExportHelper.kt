@@ -11,10 +11,12 @@ import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.BLANK_MATERIAL_ASSET_ID
 import app.linkpoint.core.scene.EditableStudioMesh
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.MeshLod
+import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimMesh
 import app.linkpoint.core.scene.PrimToColladaExporter
 import app.linkpoint.core.scene.PrimVolume
@@ -386,7 +388,7 @@ object OfflineColladaExportHelper {
                     warnings = resolverWarnings,
                 )
             } else {
-                { obj, detail -> PrimVolume.build(obj.params, detail) }
+                ::resolveDefaultGeometry
             }
         val pbrByLocalId = LinkedHashMap<Long, Map<Int, ResolvedPbr>>(prims.size)
         val rawPbrResolver = buildPbrResolver(
@@ -848,8 +850,16 @@ object OfflineColladaExportHelper {
     }
 
     private fun hasCustomGeometry(prims: List<SimObject>): Boolean = prims.any { obj ->
+        if (PCode.isFoliage(obj.pcode)) return@any true
         val sculpt = obj.sculpt
         sculpt != null && sculpt.kind != SculptKind.NONE
+    }
+
+    private fun resolveDefaultGeometry(obj: SimObject, detail: Int): PrimMesh = if (PCode.isFoliage(obj.pcode)) {
+        val tier = MeshLod.detailTierForPrimDetail(detail)
+        PrimMesh(FoliageMeshGenerator.build(obj, detailTier = tier, heightmap = null))
+    } else {
+        PrimVolume.build(obj.params, detail)
     }
 
     private class SculptCacheEntry(
@@ -949,6 +959,8 @@ object OfflineColladaExportHelper {
             val editableMesh = editableMeshProvider?.invoke(obj.localId)
             if (editableMesh != null) {
                 editableMesh.toPrimMesh()
+            } else if (PCode.isFoliage(obj.pcode)) {
+                resolveDefaultGeometry(obj, detail)
             } else {
                 val sculpt = obj.sculpt
                 if (sculpt == null || sculpt.kind == SculptKind.NONE) {

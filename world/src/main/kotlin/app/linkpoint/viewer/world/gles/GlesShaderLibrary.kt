@@ -14,8 +14,10 @@ enum class GlesShaderProgramId(
     SKY("gles_sky"),
     TERRAIN("gles_terrain"),
     PRIM_LIT("gles_prim_lit"),
+    PRIM_LIT_EXT("gles_prim_lit_ext"),
     PRIM_UNLIT("gles_prim_unlit"),
     RIGGED_MESH("gles_rigged_mesh"),
+    RIGGED_MESH_EXT("gles_rigged_mesh_ext"),
     WATER("gles_water"),
     PARTICLE("gles_particle"),
     HUD("gles_hud"),
@@ -67,8 +69,10 @@ object GlesShaderCatalog {
         setOf(
             GlesShaderProgramId.TERRAIN,
             GlesShaderProgramId.PRIM_LIT,
+            GlesShaderProgramId.PRIM_LIT_EXT,
             GlesShaderProgramId.PRIM_UNLIT,
             GlesShaderProgramId.RIGGED_MESH,
+            GlesShaderProgramId.RIGGED_MESH_EXT,
             GlesShaderProgramId.PARTICLE,
         )
 
@@ -107,6 +111,7 @@ object GlesShaderCatalog {
     val INSTANCED_PROGRAM_IDS: List<GlesShaderProgramId> =
         listOf(
             GlesShaderProgramId.PRIM_LIT,
+            GlesShaderProgramId.PRIM_LIT_EXT,
             GlesShaderProgramId.PRIM_UNLIT,
             GlesShaderProgramId.SHADOW_DEPTH,
             GlesShaderProgramId.SHADOW_DEPTH_MASKED,
@@ -114,6 +119,7 @@ object GlesShaderCatalog {
 
     fun supportsInstancing(id: GlesShaderProgramId): Boolean = when (id) {
         GlesShaderProgramId.PRIM_LIT,
+        GlesShaderProgramId.PRIM_LIT_EXT,
         GlesShaderProgramId.PRIM_UNLIT,
         GlesShaderProgramId.SHADOW_DEPTH,
         GlesShaderProgramId.SHADOW_DEPTH_MASKED,
@@ -516,8 +522,10 @@ object GlesShaderCatalog {
         GlesShaderProgramId.SKY -> GlesEnvironmentShaders.skyShader(useEs3)
         GlesShaderProgramId.TERRAIN -> GlesTerrainAndWaterShaders.terrainShader(useEs3)
         GlesShaderProgramId.PRIM_LIT -> GlesLitShaders.primLitShader(useEs3, profile)
+        GlesShaderProgramId.PRIM_LIT_EXT -> GlesLitExtShaders.primLitExtShader(useEs3, profile)
         GlesShaderProgramId.PRIM_UNLIT -> GlesLitShaders.primUnlitShader(useEs3, profile)
         GlesShaderProgramId.RIGGED_MESH -> GlesLitShaders.riggedMeshShader(useEs3, profile)
+        GlesShaderProgramId.RIGGED_MESH_EXT -> GlesLitExtShaders.riggedMeshExtShader(useEs3, profile)
         GlesShaderProgramId.WATER -> GlesTerrainAndWaterShaders.waterShader(useEs3)
         GlesShaderProgramId.PARTICLE -> GlesEnvironmentShaders.particleShader(useEs3, profile)
         GlesShaderProgramId.HUD -> GlesEnvironmentShaders.hudShader(useEs3)
@@ -541,6 +549,7 @@ object GlesShaderCatalog {
         profile: GlesShaderProfile = GlesShaderProfile.STANDARD,
     ): GlesShaderPair? = when (id) {
         GlesShaderProgramId.PRIM_LIT -> GlesLitShaders.primLitInstancedShader(profile)
+        GlesShaderProgramId.PRIM_LIT_EXT -> GlesLitExtShaders.primLitExtInstancedShader(profile)
         GlesShaderProgramId.PRIM_UNLIT -> GlesLitShaders.primUnlitInstancedShader(profile)
         GlesShaderProgramId.SHADOW_DEPTH -> GlesEnvironmentShaders.shadowDepthInstancedShader()
         GlesShaderProgramId.SHADOW_DEPTH_MASKED -> GlesEnvironmentShaders.shadowDepthMaskedInstancedShader()
@@ -556,11 +565,12 @@ object GlesShaderCatalog {
             listOf("aPosition", "aNormal", "aUv")
         }
 
-        GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.PRIM_UNLIT, GlesShaderProgramId.HUD -> {
+        GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.PRIM_LIT_EXT, GlesShaderProgramId.PRIM_UNLIT, GlesShaderProgramId.HUD -> {
             listOf("aPosition", "aNormal", "aUv")
         }
 
         GlesShaderProgramId.RIGGED_MESH,
+        GlesShaderProgramId.RIGGED_MESH_EXT,
         GlesShaderProgramId.AVATAR_SILHOUETTE,
         -> {
             listOf("aPosition", "aNormal", "aUv", "aJoints", "aWeights")
@@ -637,6 +647,16 @@ class GlesProgram(
         private set
     var uSheenParamsLoc: Int = -1
         private set
+    var uExtMapFlagsLoc: Int = -1
+        private set
+    var uExtMapFlipYLoc: Int = -1
+        private set
+    var uExtChannelParamsLoc: Int = -1
+        private set
+    var uAnisotropyParamsLoc: Int = -1
+        private set
+    var uIridescenceParamsLoc: Int = -1
+        private set
     var uSubsurfaceParamsLoc: Int = -1
         private set
     var uSubsurfaceColorLoc: Int = -1
@@ -678,6 +698,22 @@ class GlesProgram(
     var uKhrThicknessXformLoc: Int = -1
         private set
     var uKhrThicknessRotLoc: Int = -1
+        private set
+    var uKhrClearcoatXformLoc: Int = -1
+        private set
+    var uKhrClearcoatRotLoc: Int = -1
+        private set
+    var uKhrClearcoatNormalXformLoc: Int = -1
+        private set
+    var uKhrClearcoatNormalRotLoc: Int = -1
+        private set
+    var uKhrSheenXformLoc: Int = -1
+        private set
+    var uKhrSheenRotLoc: Int = -1
+        private set
+    var uKhrAnisotropyXformLoc: Int = -1
+        private set
+    var uKhrAnisotropyRotLoc: Int = -1
         private set
     var uEmissiveFactorLoc: Int = -1
         private set
@@ -763,6 +799,11 @@ class GlesProgram(
         uGltfSpecularLoc = uniformLookup("uGltfSpecular")
         uClearCoatParamsLoc = uniformLookup("uClearCoatParams")
         uSheenParamsLoc = uniformLookup("uSheenParams")
+        uExtMapFlagsLoc = uniformLookup("uExtMapFlags")
+        uExtMapFlipYLoc = uniformLookup("uExtMapFlipY")
+        uExtChannelParamsLoc = uniformLookup("uExtChannelParams")
+        uAnisotropyParamsLoc = uniformLookup("uAnisotropyParams")
+        uIridescenceParamsLoc = uniformLookup("uIridescenceParams")
         uSubsurfaceParamsLoc = uniformLookup("uSubsurfaceParams")
         uSubsurfaceColorLoc = uniformLookup("uSubsurfaceColor")
         uTransmissionParamsLoc = uniformLookup("uTransmissionParams")
@@ -784,6 +825,14 @@ class GlesProgram(
         uKhrTransmissionRotLoc = uniformLookup("uKhrTransmissionRot")
         uKhrThicknessXformLoc = uniformLookup("uKhrThicknessXform")
         uKhrThicknessRotLoc = uniformLookup("uKhrThicknessRot")
+        uKhrClearcoatXformLoc = uniformLookup("uKhrClearcoatXform")
+        uKhrClearcoatRotLoc = uniformLookup("uKhrClearcoatRot")
+        uKhrClearcoatNormalXformLoc = uniformLookup("uKhrClearcoatNormalXform")
+        uKhrClearcoatNormalRotLoc = uniformLookup("uKhrClearcoatNormalRot")
+        uKhrSheenXformLoc = uniformLookup("uKhrSheenXform")
+        uKhrSheenRotLoc = uniformLookup("uKhrSheenRot")
+        uKhrAnisotropyXformLoc = uniformLookup("uKhrAnisotropyXform")
+        uKhrAnisotropyRotLoc = uniformLookup("uKhrAnisotropyRot")
         uEmissiveFactorLoc = uniformLookup("uEmissiveFactor")
         uEmissiveMaskLoc = uniformLookup("uEmissiveMask")
         uLegacyNormalUvLoc = uniformLookup("uLegacyNormalUv")
@@ -844,6 +893,11 @@ class GlesProgram(
         uGltfSpecularLoc = -1
         uClearCoatParamsLoc = -1
         uSheenParamsLoc = -1
+        uExtMapFlagsLoc = -1
+        uExtMapFlipYLoc = -1
+        uExtChannelParamsLoc = -1
+        uAnisotropyParamsLoc = -1
+        uIridescenceParamsLoc = -1
         uSubsurfaceParamsLoc = -1
         uSubsurfaceColorLoc = -1
         uTransmissionParamsLoc = -1
@@ -865,6 +919,14 @@ class GlesProgram(
         uKhrTransmissionRotLoc = -1
         uKhrThicknessXformLoc = -1
         uKhrThicknessRotLoc = -1
+        uKhrClearcoatXformLoc = -1
+        uKhrClearcoatRotLoc = -1
+        uKhrClearcoatNormalXformLoc = -1
+        uKhrClearcoatNormalRotLoc = -1
+        uKhrSheenXformLoc = -1
+        uKhrSheenRotLoc = -1
+        uKhrAnisotropyXformLoc = -1
+        uKhrAnisotropyRotLoc = -1
         uEmissiveFactorLoc = -1
         uEmissiveMaskLoc = -1
         uLegacyNormalUvLoc = -1
@@ -1388,6 +1450,8 @@ class GlesShaderLibrary(
                 GlesShaderProgramId.GOD_RAYS,
                 GlesShaderProgramId.WEATHER_PRECIP,
                 GlesShaderProgramId.AVATAR_SILHOUETTE,
+                GlesShaderProgramId.PRIM_LIT_EXT,
+                GlesShaderProgramId.RIGGED_MESH_EXT,
             )
     }
 

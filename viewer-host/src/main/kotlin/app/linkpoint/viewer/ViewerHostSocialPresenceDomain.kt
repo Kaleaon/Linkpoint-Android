@@ -10,7 +10,6 @@ import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.PaymentNotice
-import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AssetBlacklistEntry
 import app.linkpoint.core.scene.AssetBlacklistSnapshot
 import app.linkpoint.core.scene.AssetBlacklistStore
@@ -407,6 +406,7 @@ internal class ViewerHostSocialPresenceDomainImpl(
         isPrivacyShieldActive = { with(host) { privacyShieldState.value.isActive } },
         isHideLocationActive = { with(host) { privacyShieldState.value.effectiveHideLocation(rlvaEnabled.value && !session.rlva.canShowLocation()) } },
         stringsProvider = { with(host) { CommuteBriefingStrings.fromContext(app) } },
+        sessionEpochProvider = { with(host) { chatIntelligenceController.sessionEpoch.value } },
     )
 
     override val groupNoticeDigestCacheStore = GroupNoticeDigestCacheStore(
