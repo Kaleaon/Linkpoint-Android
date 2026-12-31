@@ -416,6 +416,7 @@ class RlvaSharedFolderParityAndHardeningTest {
         val detachRequests = MutableStateFlow<List<UUID>>(emptyList())
 
         val grid = MockGrid().apply {
+            suppressAgentWearablesUpdate = true
             onUdpPacket = { pkt ->
                 when (pkt.messageId) {
                     Msg.ChatFromViewer -> {
