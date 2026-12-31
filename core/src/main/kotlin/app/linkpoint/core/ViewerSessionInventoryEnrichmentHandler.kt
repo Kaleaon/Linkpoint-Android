@@ -813,6 +813,24 @@ internal fun ViewerSession.publishDerivedInventoryCreatorNamesRevision() {
     }
 }
 
+internal fun ViewerSession.resetInventoryStateForSessionReset(originBeforeReset: SessionOriginScope?) {
+    val snapshotBeforeReset = _inventory.value
+    if (snapshotBeforeReset.folders.isNotEmpty() || snapshotBeforeReset.items.isNotEmpty()) {
+        onBeforeInventoryReset?.invoke(InventoryResetSnapshot(snapshotBeforeReset, originBeforeReset))
+    }
+    updateInventoryState { _, index ->
+        index.clear()
+        folderChildrenIndex.clear()
+        folderParentIndex.clear()
+        folderAccessOrder.clear()
+        clearAllActiveInventoryPathsLocked()
+        activeSubtreePrefetchPinCounts.clear()
+        lastOpenedFolderId = null
+        folderIndexDirty = true
+        InventoryState()
+    }
+}
+
 internal fun ViewerSession.resetDerivedInventoryCountersAndCreatorNames() {
     _receivedItemsCount.value = 0
     synchronized(creatorNamesPublishLock) {

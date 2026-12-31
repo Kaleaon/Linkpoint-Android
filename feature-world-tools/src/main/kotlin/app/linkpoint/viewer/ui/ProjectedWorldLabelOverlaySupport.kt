@@ -37,6 +37,7 @@ data class MeasuredAvatarNameplateLayout(
     val arcBadgeH: Float,
     val contentW: Float,
     val contentH: Float,
+    val voiceLeadingWidth: Float = 0f,
 )
 
 /** Resolved contrast-checked name text and border colors for an avatar nameplate. */
@@ -68,8 +69,14 @@ fun measureAvatarNameplateLayout(
     arcGap: Float,
     arcPadH: Float,
     arcPadV: Float,
+    voiceIndicatorWidthPx: Float = 0f,
+    voiceIndicatorHeightPx: Float = 0f,
+    voiceIndicatorGapPx: Float = 0f,
 ): MeasuredAvatarNameplateLayout {
     val showName = allowAvatarNames && label.text.isNotEmpty()
+    val hasVoiceIndicator = allowAvatarNames && label.voiceEnabled && voiceIndicatorWidthPx > 0f
+    val voiceLeadingWidth = if (hasVoiceIndicator) voiceIndicatorWidthPx + voiceIndicatorGapPx else 0f
+    val effectiveMaxTextWidthPx = (maxTextWidthPx - voiceLeadingWidth.roundToInt()).coerceAtLeast(16)
     val groupTitleText = if (allowAvatarNames) {
         label.groupTitle?.trim()?.takeIf { it.isNotEmpty() }
     } else {
@@ -81,7 +88,7 @@ fun measureAvatarNameplateLayout(
             style = groupTitleStyle,
             overflow = TextOverflow.Ellipsis,
             maxLines = 1,
-            constraints = Constraints(maxWidth = maxTextWidthPx),
+            constraints = Constraints(maxWidth = effectiveMaxTextWidthPx),
         )
     } else {
         null
@@ -92,7 +99,7 @@ fun measureAvatarNameplateLayout(
             style = nameplateTitleStyle,
             overflow = TextOverflow.Ellipsis,
             maxLines = 1,
-            constraints = Constraints(maxWidth = maxTextWidthPx),
+            constraints = Constraints(maxWidth = effectiveMaxTextWidthPx),
         )
     } else {
         null
@@ -108,7 +115,7 @@ fun measureAvatarNameplateLayout(
             style = nameplateSubStyle,
             overflow = TextOverflow.Ellipsis,
             maxLines = 1,
-            constraints = Constraints(maxWidth = maxTextWidthPx),
+            constraints = Constraints(maxWidth = effectiveMaxTextWidthPx),
         )
     } else {
         null
@@ -126,7 +133,7 @@ fun measureAvatarNameplateLayout(
             style = arcBadgeTextStyle,
             overflow = TextOverflow.Ellipsis,
             maxLines = 1,
-            constraints = Constraints(maxWidth = (maxTextWidthPx - arcPadH * 2f).roundToInt().coerceAtLeast(16)),
+            constraints = Constraints(maxWidth = (effectiveMaxTextWidthPx - arcPadH * 2f).roundToInt().coerceAtLeast(16)),
         )
     } else {
         null
@@ -134,12 +141,13 @@ fun measureAvatarNameplateLayout(
     val arcBadgeW = arcLayout?.let { it.size.width.toFloat() + arcPadH * 2f } ?: 0f
     val arcBadgeH = arcLayout?.let { it.size.height.toFloat() + arcPadV * 2f } ?: 0f
 
-    val contentW = maxOf(
+    val textContentW = maxOf(
         groupTitleLayout?.size?.width?.toFloat() ?: 0f,
         titleLayout?.size?.width?.toFloat() ?: 0f,
         subLayout?.size?.width?.toFloat() ?: 0f,
         arcBadgeW,
     )
+    val contentW = if (textContentW > 0f) textContentW + voiceLeadingWidth else 0f
     var contentH = 0f
     if (groupTitleLayout != null) {
         contentH += groupTitleLayout.size.height.toFloat()
@@ -156,6 +164,9 @@ fun measureAvatarNameplateLayout(
         if (contentH > 0f) contentH += arcGap
         contentH += arcBadgeH
     }
+    if (hasVoiceIndicator && contentH > 0f) {
+        contentH = maxOf(contentH, voiceIndicatorHeightPx)
+    }
     return MeasuredAvatarNameplateLayout(
         groupTitleLayout = groupTitleLayout,
         titleLayout = titleLayout,
@@ -165,6 +176,7 @@ fun measureAvatarNameplateLayout(
         arcBadgeH = arcBadgeH,
         contentW = contentW,
         contentH = contentH,
+        voiceLeadingWidth = voiceLeadingWidth,
     )
 }
 

@@ -10,6 +10,7 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.Received
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PhysicsLocomotionResolver
 import app.linkpoint.core.scene.Vec3
@@ -417,6 +418,59 @@ class SessionPhysicsLocomotionReconciliationTest {
                     s.logout()
                 }
             }
+        }
+    }
+
+    @Test
+    fun customAoNullPostureUpdatesTypingDirectlyFromPacket() = runBlocking {
+        FakeSim().use { sim ->
+            withTestScope { sc ->
+                val customTypingAnim = UUID.randomUUID()
+                val s = createTestViewerSession(noHttp, sc)
+                s.typingAnimationOverrideProvider = { customTypingAnim }
+                val customAoStand = UUID.randomUUID()
+                try {
+                    s.connect(login(sim.socket.localPort, sim.agent))
+                    // Register avatar without collisionPlane or motion so resolveLocalPosture returns null.
+                    registerSelfAvatar(s, sim.agent, pos = Vec3(128f, 128f, 25f))
+
+                    // Built-in typing UUID sets isTyping = true while posture is null.
+                    sim.inject(avatarAnimationPacket(sim.agent, customAoStand, AvatarAnimations.TYPE_ANIM_ID))
+                    val _ = s.locomotion.awaitState(what = "typing active with custom AO and null posture") { it.isTyping }
+
+                    // Subsequent custom-AO packet without typing UUID must clear isTyping back to false.
+                    sim.inject(avatarAnimationPacket(sim.agent, customAoStand))
+                    val _ = s.locomotion.awaitState(what = "typing cleared with custom AO and null posture") { !it.isTyping }
+
+                    // Custom typing override UUID also transitions true -> false when posture is null.
+                    sim.inject(avatarAnimationPacket(sim.agent, customAoStand, customTypingAnim))
+                    val _ = s.locomotion.awaitState(what = "custom typing active with null posture") { it.isTyping }
+
+                    sim.inject(avatarAnimationPacket(sim.agent, customAoStand))
+                    val _ = s.locomotion.awaitState(what = "custom typing cleared with null posture") { !it.isTyping }
+                } finally {
+                    s.logout()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun clearReconciledPostureResetsTypingFlag() {
+        withTestScope { sc ->
+            val session = createTestViewerSession(noHttp, sc)
+            session._locomotion.value = session._locomotion.value.copy(isTyping = true)
+            assertTrue(session.locomotion.value.isTyping)
+
+            session.clearReconciledPosture()
+            assertFalse("clearReconciledPosture must reset isTyping", session.locomotion.value.isTyping)
+
+            session._locomotion.value = session._locomotion.value.copy(isTyping = true)
+            session.resetNavigationAndSitState(clearFlight = true, clearSeatedState = false)
+            assertFalse(
+                "resetNavigationAndSitState(clearFlight = true) must reset isTyping",
+                session.locomotion.value.isTyping,
+            )
         }
     }
 }

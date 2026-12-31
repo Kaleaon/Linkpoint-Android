@@ -61,6 +61,8 @@ import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.ParcelVenueLocation
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.clockDisplayMode
+import app.linkpoint.viewer.data.ClockDisplayMode
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.theme.DensityProfile
@@ -94,6 +96,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.PI
@@ -246,7 +251,7 @@ class WorldHudTopEssentialsComposeRobolectricTest {
                 )
 
                 val expectedChips = defaultTopEssentialsChips(isTabletViewport = vp.isTablet)
-                val expectedCount = if (vp.isTablet) 4 else 3
+                val expectedCount = if (vp.isTablet) 5 else 3
                 assertEquals("Expected $expectedCount default chips on $label", expectedCount, expectedChips.size)
 
                 if (!vp.isTablet) {
@@ -1804,5 +1809,67 @@ class WorldHudTopEssentialsComposeRobolectricTest {
                 1.5f,
             )
         }
+    }
+
+    @Test
+    fun sltClockChipDisplaysLiveSltTimeAndCyclesClockDisplayModeOnTap() {
+        // 2026-01-15T20:30:00Z -> 12:30 SLT (PST), 15:30 New York (EST)
+        val fixedClock = Clock.fixed(
+            Instant.parse("2026-01-15T20:30:00Z"),
+            ZoneId.of("America/New_York"),
+        )
+        assertEquals(ClockDisplayMode.LOCAL, host.clockDisplayMode.value)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWorldHudClock provides fixedClock) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.DEFAULT,
+                ) {
+                    val worldState = rememberTestWorldScreenState(
+                        app = app,
+                        host = host,
+                        renderer = renderer,
+                    )
+                    val metrics = remember {
+                        createTestMetrics(
+                            widthDp = 800.dp,
+                            heightDp = 1280.dp,
+                            isTablet = true,
+                            topStartAvailableWidth = 600.dp,
+                        )
+                    }
+                    Box(modifier = Modifier.width(600.dp)) {
+                        with(worldState) {
+                            WorldHudTopEssentialsChips(metrics = metrics)
+                        }
+                    }
+                }
+            }
+        }
+
+        val clockChip = composeRule.onNodeWithTag(DefaultTopEssentialsChip.SLT_CLOCK.testTag)
+            .assertIsDisplayed()
+            .assertHasClickAction()
+            .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+            .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
+        composeRule.onNodeWithText("12:30 SLT").assertIsDisplayed()
+
+        // Tap 1: LOCAL -> BOTH
+        clockChip.performClick()
+        composeRule.waitForIdle()
+        assertEquals(ClockDisplayMode.BOTH, host.clockDisplayMode.value)
+        composeRule.onNodeWithText("12:30 SLT / 15:30").assertIsDisplayed()
+
+        // Tap 2: BOTH -> SLT
+        clockChip.performClick()
+        composeRule.waitForIdle()
+        assertEquals(ClockDisplayMode.SLT, host.clockDisplayMode.value)
+        composeRule.onNodeWithText("12:30 SLT").assertIsDisplayed()
+
+        // Tap 3: SLT -> LOCAL
+        clockChip.performClick()
+        composeRule.waitForIdle()
+        assertEquals(ClockDisplayMode.LOCAL, host.clockDisplayMode.value)
     }
 }
