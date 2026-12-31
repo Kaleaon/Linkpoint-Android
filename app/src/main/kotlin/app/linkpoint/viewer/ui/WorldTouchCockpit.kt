@@ -307,6 +307,7 @@ fun WorldTouchCockpit(
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
+        val surfaceCs = MaterialTheme.colorScheme
         Column(modifier = Modifier.fillMaxSize()) {
             TouchCockpitHeader(
                 presentationState = presentationState,
@@ -321,7 +322,7 @@ fun WorldTouchCockpit(
             )
             if (isArtDeco) {
                 ArtDecoRuleHeaderDivider(
-                    fallbackAccent = cs.primary,
+                    fallbackAccent = surfaceCs.primary,
                     showSteppedTicks = true,
                     surfaceBackground = look.viewportOverlaySurface,
                     modifier = Modifier.testTag("world_touch_cockpit_art_deco_header_divider"),
