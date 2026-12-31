@@ -17,6 +17,8 @@ class ShellTopLeadingClearanceTest {
     fun zeroClearance_isInactiveAndProducesZeroUnconsumedClearance() {
         val zero = ShellTopLeadingClearance.Zero
         assertFalse(zero.isActive)
+        assertFalse(ShellTopLeadingClearance(heightDp = 60.dp, occupiedWidthDp = 0.dp).isActive)
+        assertFalse(ShellTopLeadingClearance(heightDp = 0.dp, occupiedWidthDp = 446.dp).isActive)
         assertEquals(0.dp, zero.occupiedContentWidthDp)
         assertEquals(0.dp, zero.resolveUnconsumedTopClearanceDp(topSafeAreaInsetDp = 24.dp))
     }
@@ -117,6 +119,34 @@ class ShellTopLeadingClearanceTest {
                 centeredWidthDp = 320.dp,
                 occupiedLeadingWidthDp = 368.dp,
                 startPaddingDp = 400.dp,
+                endPaddingDp = 12.dp,
+            ),
+        )
+
+        // Post-rail HUD container on 1280dp tablet (occupiedContentWidthDp = 362dp, width = 1196dp):
+        // Narrow 220dp banner starts at 12 + (1172 - 220) / 2 = 488dp >= 362dp -> clear.
+        val clearance = ShellTopLeadingClearance(
+            heightDp = 84.dp,
+            occupiedWidthDp = 446.dp,
+            contentStartOffsetDp = 84.dp,
+        )
+        assertFalse(
+            doesCenteredOverlayIntersectLeadingClearance(
+                containerWidthDp = 1196.dp,
+                centeredWidthDp = 220.dp,
+                occupiedLeadingWidthDp = clearance.occupiedContentWidthDp,
+                startPaddingDp = 12.dp,
+                endPaddingDp = 12.dp,
+            ),
+        )
+        // Post-rail HUD container on 1024dp tablet (occupiedContentWidthDp = 362dp, width = 940dp):
+        // Narrow 220dp banner starts at 12 + (916 - 220) / 2 = 360dp < 362dp -> intersects.
+        assertTrue(
+            doesCenteredOverlayIntersectLeadingClearance(
+                containerWidthDp = 940.dp,
+                centeredWidthDp = 220.dp,
+                occupiedLeadingWidthDp = clearance.occupiedContentWidthDp,
+                startPaddingDp = 12.dp,
                 endPaddingDp = 12.dp,
             ),
         )
