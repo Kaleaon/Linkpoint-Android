@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipData
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -47,7 +45,7 @@ import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
-import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.data.SafPendingActionStore
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -156,27 +154,21 @@ internal fun VoiceLiveCaptionsMixerHostSection(
     val saveFailedNotice = stringResource(R.string.social_voice_captions_save_failed)
     val clearedNotice = stringResource(R.string.social_voice_captions_cleared)
     val undoLabel = stringResource(R.string.shell_undo_action)
-    val pendingExport = remember { PendingVoiceCaptionExport() }
-    val saveTranscriptLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("text/plain"),
-    ) { uri ->
-        val content = pendingExport.take()
-        if (uri != null && content == null) {
-            captionFeedback = VoiceCaptionFeedback(saveFailedNotice, isError = true)
-        } else if (uri != null && content != null) {
-            scope.launch {
-                val saved = withContext(Dispatchers.IO) {
-                    SafDocumentWriter.writeText(
-                        context = ctx,
-                        uri = uri,
-                        content = content,
-                    ).isSuccess
-                }
-                captionFeedback = if (saved) {
-                    VoiceCaptionFeedback(savedNotice)
-                } else {
-                    VoiceCaptionFeedback(saveFailedNotice, isError = true)
-                }
+    val saveTranscriptLauncher = rememberSafPendingCreateDocumentLauncher(
+        mimeType = "text/plain",
+    ) { uri, token, _ ->
+        val _ = scope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                SafPendingActionStore.writeStagedPayloadToUri(
+                    context = ctx,
+                    uri = uri,
+                    token = token,
+                ).isSuccess
+            }
+            captionFeedback = if (saved) {
+                VoiceCaptionFeedback(savedNotice)
+            } else {
+                VoiceCaptionFeedback(saveFailedNotice, isError = true)
             }
         }
     }
@@ -201,14 +193,21 @@ internal fun VoiceLiveCaptionsMixerHostSection(
         },
         onSaveTranscript = {
             val content = captionState.formatTranscript(locale = AppLocaleController.resolveEffectiveLocale(ctx))
-            if (pendingExport.begin(content)) {
-                val _ = saveTranscriptLauncher.safeLaunch("linkpoint-voice-transcript.txt") {
-                    pendingExport.cancel()
-                    captionFeedback = VoiceCaptionFeedback(
-                        message = ctx.getString(R.string.picker_file_unavailable),
-                        isError = true,
-                    )
-                }
+            if (content.isNotBlank()) {
+                saveTranscriptLauncher.launchWithStagedText(
+                    suggestedFileName = "linkpoint-voice-transcript.txt",
+                    content = content,
+                    requireIdle = true,
+                    onStageFailed = {
+                        captionFeedback = VoiceCaptionFeedback(saveFailedNotice, isError = true)
+                    },
+                    onUnavailable = {
+                        captionFeedback = VoiceCaptionFeedback(
+                            message = ctx.getString(R.string.picker_file_unavailable),
+                            isError = true,
+                        )
+                    },
+                )
             }
         },
         onClearTranscript = {
@@ -702,28 +701,22 @@ fun VoiceLiveCaptionOverlay(
     val savedNotice = stringResource(R.string.social_voice_captions_saved)
     val saveFailedNotice = stringResource(R.string.social_voice_captions_save_failed)
     val pickerUnavailableNotice = stringResource(R.string.picker_file_unavailable)
-    val pendingExport = remember { PendingVoiceCaptionExport() }
 
-    val saveLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("text/plain"),
-    ) { uri ->
-        val content = pendingExport.take()
-        if (uri != null && content == null) {
-            feedback = VoiceCaptionFeedback(saveFailedNotice, isError = true)
-        } else if (uri != null && content != null) {
-            scope.launch {
-                val saved = withContext(Dispatchers.IO) {
-                    SafDocumentWriter.writeText(
-                        context = ctx,
-                        uri = uri,
-                        content = content,
-                    ).isSuccess
-                }
-                feedback = if (saved) {
-                    VoiceCaptionFeedback(savedNotice)
-                } else {
-                    VoiceCaptionFeedback(saveFailedNotice, isError = true)
-                }
+    val saveLauncher = rememberSafPendingCreateDocumentLauncher(
+        mimeType = "text/plain",
+    ) { uri, token, _ ->
+        val _ = scope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                SafPendingActionStore.writeStagedPayloadToUri(
+                    context = ctx,
+                    uri = uri,
+                    token = token,
+                ).isSuccess
+            }
+            feedback = if (saved) {
+                VoiceCaptionFeedback(savedNotice)
+            } else {
+                VoiceCaptionFeedback(saveFailedNotice, isError = true)
             }
         }
     }
@@ -745,11 +738,18 @@ fun VoiceLiveCaptionOverlay(
         },
         onSaveTranscript = {
             val content = captionState.formatTranscript(locale = AppLocaleController.resolveEffectiveLocale(ctx))
-            if (pendingExport.begin(content)) {
-                val _ = saveLauncher.safeLaunch("linkpoint-voice-transcript.txt") {
-                    pendingExport.cancel()
-                    feedback = VoiceCaptionFeedback(pickerUnavailableNotice, isError = true)
-                }
+            if (content.isNotBlank()) {
+                saveLauncher.launchWithStagedText(
+                    suggestedFileName = "linkpoint-voice-transcript.txt",
+                    content = content,
+                    requireIdle = true,
+                    onStageFailed = {
+                        feedback = VoiceCaptionFeedback(saveFailedNotice, isError = true)
+                    },
+                    onUnavailable = {
+                        feedback = VoiceCaptionFeedback(pickerUnavailableNotice, isError = true)
+                    },
+                )
             }
         },
         onHideCaptions = {

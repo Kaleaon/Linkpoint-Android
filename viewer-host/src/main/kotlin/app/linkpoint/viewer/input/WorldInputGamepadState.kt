@@ -195,6 +195,7 @@ internal data class AggregatedGamepadAxes(
     val rightStickY: Float = 0f,
     val leftTrigger: Float = 0f,
     val rightTrigger: Float = 0f,
+    val rawRightTrigger: Float = 0f,
     val anyR2AxisHeld: Boolean = false,
     val anyDigitalR2Held: Boolean = false,
 )
@@ -206,6 +207,7 @@ internal fun aggregateGamepadStates(states: Collection<PerDeviceGamepadState>): 
     var rightStickY = 0f
     var leftTrigger = 0f
     var rightTrigger = 0f
+    var rawRightTrigger = 0f
     var anyR2AxisHeld = false
     var anyDigitalR2Held = false
     for (state in states) {
@@ -215,6 +217,7 @@ internal fun aggregateGamepadStates(states: Collection<PerDeviceGamepadState>): 
         rightStickY += state.rightStickY
         if (state.leftTrigger > leftTrigger) leftTrigger = state.leftTrigger
         if (state.rightTrigger > rightTrigger) rightTrigger = state.rightTrigger
+        if (state.rawRightTrigger > rawRightTrigger) rawRightTrigger = state.rawRightTrigger
         if (state.r2AxisHeld) anyR2AxisHeld = true
         if (KeyEvent.KEYCODE_BUTTON_R2 in state.digitalHeldPadButtons) anyDigitalR2Held = true
     }
@@ -225,6 +228,7 @@ internal fun aggregateGamepadStates(states: Collection<PerDeviceGamepadState>): 
         rightStickY = rightStickY,
         leftTrigger = leftTrigger,
         rightTrigger = rightTrigger,
+        rawRightTrigger = rawRightTrigger,
         anyR2AxisHeld = anyR2AxisHeld,
         anyDigitalR2Held = anyDigitalR2Held,
     )

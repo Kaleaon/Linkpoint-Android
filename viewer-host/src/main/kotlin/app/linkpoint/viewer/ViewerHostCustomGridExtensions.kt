@@ -579,6 +579,7 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
             ) {
                 if (!removedCacheKeyInUse || exclusiveScopesToPurge.isNotEmpty()) {
                     gridCacheMutex.withLock {
+                        val _ = advanceCacheTopologyEpoch()
                         if (removedCacheKeyInUse) {
                             for (accountScope in exclusiveScopesToPurge) {
                                 cancelPendingAppSearchSyncsForAccount(accountScope)
