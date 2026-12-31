@@ -7,12 +7,14 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.METHOD_GLTF_MATERIAL_OVERRIDE
 import app.linkpoint.core.scene.MiniMapNavigation
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.parseOverridePayload
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainPatch
 import kotlinx.coroutines.cancel
@@ -410,9 +412,9 @@ class MultiRegionFederationTest {
                         simIp = "127.0.0.1",
                         simPort = east.socket.localPort,
                     )
-                    eastEntry.heightmap.put(TerrainPatch(x = 1, y = 1, heights = FloatArray(16 * 16) { 35f }))
+                    eastEntry.getOrCreateHeightmap().put(TerrainPatch(x = 1, y = 1, heights = FloatArray(16 * 16) { 35f }))
                     val preloadedEastPrimId = UUID.randomUUID()
-                    eastEntry.scene.putObject(
+                    eastEntry.getOrCreateScene().putObject(
                         SimObject(
                             localId = 202L,
                             fullId = preloadedEastPrimId,
@@ -460,8 +462,155 @@ class MultiRegionFederationTest {
                     // Departed west region must be demoted into worldRegions as a neighbor entry
                     val demotedWest = session.worldRegions.get(westHandle)
                     assertNotNull("Departed west region should be demoted into worldRegions", demotedWest)
-                    assertEquals(1, demotedWest?.heightmap?.patchCount)
-                    assertNotNull(demotedWest?.scene?.get(101L))
+                    assertEquals(1, demotedWest?.heightmapOrNull?.patchCount)
+                    assertNotNull(demotedWest?.sceneOrNull?.get(101L))
+                } finally {
+                    session.logout()
+                    scope.cancel()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun childSimulatorRoutesGltfMaterialOverridesIntoNeighborSceneWithoutCollidingWithRoot(): Unit = runBlocking {
+        FakeSim("WestOvr", 1000, 1000).use { west ->
+            FakeSim("EastOvr", 1001, 1000, agent = west.agent).use { east ->
+                val eastHandle = handleOf(east.gridX, east.gridY)
+                val queues = ScriptedEventQueues()
+                val http = FakeHttp { url, _ ->
+                    val sim = url.removePrefix("https://caps.test/").substringBefore('/')
+                    when {
+                        url.endsWith("/seed") -> HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/$sim/eq")).toByteArray(),
+                        )
+
+                        url.endsWith("/eq") -> queues.queue(sim).pollResponse()
+
+                        else -> HttpResponse(404, ByteArray(0))
+                    }
+                }
+                val scope = liveIoTestScope()
+                val session = ViewerSession(
+                    http,
+                    scope,
+                    eventQueueBaseBackoffMs = 20L,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                    eventQueueMinHeldPollMs = 0L,
+                    logoutTimeoutMs = DEFAULT_TEST_LOGOUT_TIMEOUT_MS,
+                )
+                try {
+                    session.connect(loginResult(west, "https://caps.test/west/seed"))
+                    val _ = session.region.awaitStateValue(what = "WestOvr region") { it?.takeIf { r -> r.name == "WestOvr" } }
+
+                    // Enable east child simulator via EventQueue
+                    queues.queue("west").add(
+                        mapOf(
+                            "message" to "EnableSimulator",
+                            "body" to mapOf(
+                                "SimulatorInfo" to listOf(
+                                    mapOf(
+                                        "Handle" to handleBytes(eastHandle),
+                                        "IP" to loopback,
+                                        "Port" to east.socket.localPort,
+                                    ),
+                                ),
+                            ),
+                        ),
+                    )
+                    val _ = east.awaitPacket(Msg.UseCircuitCode)
+                    val _ = session.worldRegions.revision.awaitState(
+                        timeoutMs = 5_000L,
+                        what = "east child region registered",
+                    ) { session.worldRegions.get(eastHandle) != null }
+
+                    fun streamingBody(method: Int, payload: ByteArray): ByteArray = WireWriter().u16(method).bin2(payload).toByteArray()
+
+                    // Seed a root 0x4175 override on colliding localId = 42
+                    val rootPayload = "{'id':i42,'te':[i0],'od':[{'rf':r0.2}]}".toByteArray(Charsets.UTF_8)
+                    session.scene.applyOverride(parseOverridePayload(rootPayload))
+                    assertEquals(0.2f, session.scene.overridesFor(42L)?.get(0)?.roughnessFactor ?: -1f, 0.001f)
+
+                    // Inject a child 0x4175 override on colliding localId = 42 BEFORE the neighbor SimObject arrives
+                    val revBeforeChildOverride = session.worldRegions.revision.value
+                    val neighborPayload = "{'id':i42,'te':[i0],'od':[{'rf':r0.85}]}".toByteArray(Charsets.UTF_8)
+                    east.inject(
+                        Outgoing(
+                            Msg.GenericStreamingMessage,
+                            streamingBody(METHOD_GLTF_MATERIAL_OVERRIDE, neighborPayload),
+                            reliable = false,
+                        ),
+                    )
+                    val _ = session.worldRegions.revision.awaitState(
+                        timeoutMs = 5_000L,
+                        what = "east child 0x4175 override applied",
+                    ) { rev ->
+                        rev > revBeforeChildOverride &&
+                            session.worldRegions.get(eastHandle)?.sceneOrNull?.overridesFor(42L) != null
+                    }
+
+                    val eastEntry = session.worldRegions.get(eastHandle)!!
+                    val eastScene = eastEntry.sceneOrNull!!
+                    assertEquals(0.85f, eastScene.overridesFor(42L)?.get(0)?.roughnessFactor ?: -1f, 0.001f)
+                    assertEquals(
+                        "Child 0x4175 override must not overwrite colliding root localId override",
+                        0.2f,
+                        session.scene.overridesFor(42L)?.get(0)?.roughnessFactor ?: -1f,
+                        0.001f,
+                    )
+
+                    // Malformed 0x4175 payload and unknown streaming method on child simulator must not
+                    // clobber existing neighbor overrides; follow with a valid sentinel override to
+                    // synchronize in-order delivery without wall-clock polling.
+                    val structuralBeforeMalformed = eastScene.structuralVersion
+                    val revBeforeSentinel = session.worldRegions.revision.value
+                    east.inject(
+                        Outgoing(
+                            Msg.GenericStreamingMessage,
+                            streamingBody(METHOD_GLTF_MATERIAL_OVERRIDE, "{'id':i42,'od':[]}".toByteArray(Charsets.UTF_8)),
+                            reliable = false,
+                        ),
+                    )
+                    east.inject(
+                        Outgoing(
+                            Msg.GenericStreamingMessage,
+                            streamingBody(0x9999, byteArrayOf(1, 2, 3)),
+                            reliable = false,
+                        ),
+                    )
+                    east.inject(
+                        Outgoing(
+                            Msg.GenericStreamingMessage,
+                            streamingBody(
+                                METHOD_GLTF_MATERIAL_OVERRIDE,
+                                "{'id':i999,'te':[i0],'od':[{'rf':r0.4}]}".toByteArray(Charsets.UTF_8),
+                            ),
+                            reliable = false,
+                        ),
+                    )
+                    val _ = session.worldRegions.revision.awaitState(
+                        timeoutMs = 5_000L,
+                        what = "east child sentinel 0x4175 override applied",
+                    ) { rev ->
+                        rev > revBeforeSentinel &&
+                            eastScene.overridesFor(999L) != null
+                    }
+                    assertTrue(
+                        "Unknown streaming method on child simulator should be recorded",
+                        0x9999 in session.unknownStreamingMethods,
+                    )
+                    assertEquals(
+                        "Only the valid sentinel override should bump neighbor structuralVersion",
+                        structuralBeforeMalformed + 1L,
+                        eastScene.structuralVersion,
+                    )
+                    assertEquals(
+                        "Malformed 0x4175 payload must preserve prior neighbor override",
+                        0.85f,
+                        eastScene.overridesFor(42L)?.get(0)?.roughnessFactor ?: -1f,
+                        0.001f,
+                    )
                 } finally {
                     session.logout()
                     scope.cancel()

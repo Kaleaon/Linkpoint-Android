@@ -186,6 +186,7 @@ class ThermalStabilityInstrumentationTest {
         assertFalse(standardEmulator.enforceStrictHardwarePacingGate)
         assertFalse(standardEmulator.useFullViewport)
         assertEquals(ThermalSoakExecutionConfig.HARDWARE_GRID_TEXTURE_SIZE_PX, standardEmulator.textureSizePx)
+        assertEquals(null, standardEmulator.textureDimensionsOverride)
         assertTrue(
             "Expected emulator sampling window > 1400ms, got ${standardEmulator.phaseSamplingWindowMs}ms",
             standardEmulator.phaseSamplingWindowMs > 1_400L,
@@ -197,6 +198,10 @@ class ThermalStabilityInstrumentationTest {
             totalDeviceRamBytes = 1024L * 1024L * 1024L,
         )
         assertEquals(ThermalSoakExecutionConfig.EMULATOR_CONSTRAINED_GRID_TEXTURE_SIZE_PX, constrainedEmulator.textureSizePx)
+        assertEquals(
+            listOf(ThermalSoakExecutionConfig.EMULATOR_CONSTRAINED_GRID_TEXTURE_SIZE_PX),
+            constrainedEmulator.textureDimensionsOverride,
+        )
         assertEquals(ThermalSoakExecutionConfig.SOAK_CLASSIFICATION_EMULATOR_FUNCTIONAL, constrainedEmulator.soakClassification)
         assertFalse(constrainedEmulator.useFullViewport)
         assertTrue(constrainedEmulator.phaseSamplingWindowMs > 1_400L)
@@ -212,6 +217,7 @@ class ThermalStabilityInstrumentationTest {
         assertTrue(physicalDevice.enforceStrictHardwarePacingGate)
         assertTrue(physicalDevice.useFullViewport)
         assertEquals(ThermalSoakExecutionConfig.HARDWARE_GRID_TEXTURE_SIZE_PX, physicalDevice.textureSizePx)
+        assertEquals(null, physicalDevice.textureDimensionsOverride)
         assertEquals(ThermalSoakExecutionConfig.HARDWARE_NOMINAL_MAX_PACING_RATIO, physicalDevice.nominalMaxPacingRatio)
         assertEquals(ThermalSoakExecutionConfig.HARDWARE_ELEVATED_MAX_PACING_RATIO, physicalDevice.elevatedMaxPacingRatio)
         assertEquals(ThermalSoakExecutionConfig.HARDWARE_THROTTLING_MAX_PACING_RATIO, physicalDevice.throttlingMaxPacingRatio)
@@ -486,6 +492,7 @@ class ThermalStabilityInstrumentationTest {
         val localGrid = AndroidLoopbackMultiRegionGrid(
             workloadTier = workloadTier,
             regionCount = if (useRegionCrossing) maxOf(MOCK_GRID_REGION_COUNT, workloadTier.regionCount) else MOCK_GRID_REGION_COUNT,
+            textureDimensionsOverride = execConfig.textureDimensionsOverride,
         ).start()
         var filamentRenderer: WorldRenderer? = null
         var glesRenderer: GlesWorldRenderer? = null
@@ -1162,7 +1169,8 @@ class ThermalStabilityInstrumentationTest {
                         pacingGateMode = execConfig.pacingGateMode,
                         enforceStrictHardwarePacingGate = execConfig.enforceStrictHardwarePacingGate,
                         isSoftwareEmulator = isSoftwareEmulator,
-                        textureSizePx = execConfig.textureSizePx,
+                        textureSizePx = localGrid.effectiveTextureDimensions.first(),
+                        textureDimensionsPx = localGrid.effectiveTextureDimensions,
                         phaseSampleCount = execConfig.samplesPerPhase,
                         phaseSampleIntervalMs = execConfig.phaseSampleIntervalMs,
                         phaseSamplingWindowMs = execConfig.phaseSamplingWindowMs,
@@ -1184,7 +1192,8 @@ class ThermalStabilityInstrumentationTest {
                     Log.i(
                         LOG_TAG,
                         "THERMAL_STABILITY_REPORT[$backendName]: profile=$executionProfile " +
-                            "pacingGate=${execConfig.pacingGateMode} textureSizePx=${execConfig.textureSizePx} " +
+                            "pacingGate=${execConfig.pacingGateMode} textureSizePx=${report.textureSizePx} " +
+                            "textureDimensionsPx=${report.textureDimensionsPx} " +
                             "windowMs=${execConfig.phaseSamplingWindowMs} passed=$passed oscillations=$oscillationCount " +
                             "violations=${gateDecision.violations.size}",
                     )
@@ -1679,7 +1688,8 @@ class ThermalStabilityInstrumentationTest {
                         viewportWidthPx = viewportWidthPx,
                         viewportHeightPx = viewportHeightPx,
                         workload = LiveThermalSoakWorkload(
-                            textureSizePx = soakSpec.textureSizePx,
+                            textureSizePx = localGrid.effectiveTextureDimensions.first(),
+                            textureDimensionsPx = localGrid.effectiveTextureDimensions,
                             primTexturesPerRegion = soakSpec.primTexturesPerRegion,
                             meshesPerRegion = soakSpec.meshesPerRegion,
                             extraAvatarsPerRegion = soakSpec.extraAvatarsPerRegion,
@@ -2084,6 +2094,7 @@ class ThermalStabilityInstrumentationTest {
         val enforceStrictHardwarePacingGate: Boolean,
         val isSoftwareEmulator: Boolean,
         val textureSizePx: Int,
+        val textureDimensionsPx: List<Int>,
         val phaseSampleCount: Int,
         val phaseSampleIntervalMs: Long,
         val phaseSamplingWindowMs: Long,
@@ -2114,6 +2125,10 @@ class ThermalStabilityInstrumentationTest {
             put("enforceStrictHardwarePacingGate", enforceStrictHardwarePacingGate)
             put("isSoftwareEmulator", isSoftwareEmulator)
             put("textureSizePx", textureSizePx)
+            put(
+                "textureDimensionsPx",
+                buildJsonArray { textureDimensionsPx.forEach { add(JsonPrimitive(it)) } },
+            )
             put("phaseSampleCount", phaseSampleCount)
             put("phaseSampleIntervalMs", phaseSampleIntervalMs)
             put("phaseSamplingWindowMs", phaseSamplingWindowMs)
@@ -2128,6 +2143,7 @@ class ThermalStabilityInstrumentationTest {
 
     private data class LiveThermalSoakWorkload(
         val textureSizePx: Int,
+        val textureDimensionsPx: List<Int>,
         val primTexturesPerRegion: Int,
         val meshesPerRegion: Int,
         val extraAvatarsPerRegion: Int,
@@ -2135,6 +2151,10 @@ class ThermalStabilityInstrumentationTest {
     ) {
         fun toJsonObject(): JsonObject = buildJsonObject {
             put("textureSizePx", textureSizePx)
+            put(
+                "textureDimensionsPx",
+                buildJsonArray { textureDimensionsPx.forEach { add(JsonPrimitive(it)) } },
+            )
             put("primTexturesPerRegion", primTexturesPerRegion)
             put("meshesPerRegion", meshesPerRegion)
             put("extraAvatarsPerRegion", extraAvatarsPerRegion)

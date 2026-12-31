@@ -294,8 +294,11 @@ fun TelemetryPreviewTile(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                .padding(
+                    horizontal = look.densityTokens.textButtonHorizontalPadding,
+                    vertical = look.densityTokens.compactSpacing,
+                ),
+            verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
         ) {
             Text(
                 text = label,

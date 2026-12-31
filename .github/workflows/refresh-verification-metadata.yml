@@ -217,7 +217,6 @@ jobs:
             :viewer-host-ui:compileReleaseKotlin \
             :feature-build-studio:compileReleaseKotlin \
             :feature-settings:compileReleaseKotlin \
-            :app:verifyDesignTokensParity \
             :app:checkDebugAarMetadata \
             :app:checkReleaseAarMetadata \
             :app:compileDebugUnitTestKotlin \
@@ -296,7 +295,6 @@ jobs:
             :viewer-host-ui:compileReleaseKotlin \
             :feature-build-studio:compileReleaseKotlin \
             :feature-settings:compileReleaseKotlin \
-            :app:verifyDesignTokensParity \
             :app:checkDebugAarMetadata \
             :app:checkReleaseAarMetadata \
             :app:compileDebugUnitTestKotlin \

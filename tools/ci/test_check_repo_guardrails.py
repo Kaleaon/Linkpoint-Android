@@ -116,7 +116,7 @@ def _stub_polling_guardrail_test(module_name: str, package_name: str) -> str:
         "\n"
         "class NoWallClockPollingGuardrailTest {\n"
         "    fun verifyGuardrails() {\n"
-        f'        WallClockPollingScanner.verifyModuleAgainstBaseline("{module_name}")\n'
+        f'        WallClockPollingScanner.verifyNoWallClockPolling("{module_name}")\n'
         f'        WallClockPollingScanner.verifyRealDispatcherBaseline("{module_name}")\n'
         "    }\n"
         "}\n"
@@ -2228,6 +2228,41 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         res_prune = self._run_guardrails(fixture_prune)
         self.assertNotEqual(res_prune.returncode, 0)
         self.assertIn("prune-actions-caches.yml: must set a non-empty concurrency.group with cancel-in-progress: false", res_prune.stderr)
+
+        fixture_guardrails_run_id = self._create_repo_fixture(writable_dirs=(".github",))
+        ci_guardrails_path = fixture_guardrails_run_id / ".github/workflows/ci.yml"
+        ci_guardrails_content = ci_guardrails_path.read_text(encoding="utf-8")
+        target_guardrails_group = "group: ci-main-static-guardrails-${{ github.ref }}"
+        self.assertIn(target_guardrails_group, ci_guardrails_content)
+        ci_guardrails_path.write_text(
+            ci_guardrails_content.replace(
+                target_guardrails_group,
+                "group: ci-main-static-guardrails-${{ github.run_id }}",
+                1,
+            ),
+            encoding="utf-8",
+        )
+        res_guardrails_run_id = self._run_guardrails(fixture_guardrails_run_id)
+        self.assertNotEqual(res_guardrails_run_id.returncode, 0)
+        self.assertIn(
+            "ci.yml (job main-static-guardrails): concurrency.group must be ref-scoped (github.ref, not github.run_id)",
+            res_guardrails_run_id.stderr,
+        )
+
+        fixture_prune_unfiltered = self._create_repo_fixture(writable_dirs=(".github",))
+        prune_unfiltered_path = fixture_prune_unfiltered / ".github/workflows/prune-actions-caches.yml"
+        target_prune_if = "if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled')"
+        self.assertIn(target_prune_if, prune_content)
+        prune_unfiltered_path.write_text(
+            prune_content.replace(target_prune_if, "if: github.ref == 'refs/heads/main'", 1),
+            encoding="utf-8",
+        )
+        res_prune_unfiltered = self._run_guardrails(fixture_prune_unfiltered)
+        self.assertNotEqual(res_prune_unfiltered.returncode, 0)
+        self.assertIn(
+            "prune-actions-caches.yml (job prune-superseded-caches): if must skip cancelled workflow_run completions on main",
+            res_prune_unfiltered.stderr,
+        )
 
         fixture_late = self._create_repo_fixture(writable_dirs=(".github",))
         reusable_path = fixture_late / ".github/workflows/reusable-verify.yml"
@@ -8789,7 +8824,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("check_polling_guardrail_coverage error", result.stderr)
         self.assertIn(
             "Module 'app' (app/src/test/kotlin) is missing "
-            "WallClockPollingScanner.verifyModuleAgainstBaseline coverage.",
+            "WallClockPollingScanner.verifyNoWallClockPolling coverage.",
             result.stderr,
         )
         self.assertIn(

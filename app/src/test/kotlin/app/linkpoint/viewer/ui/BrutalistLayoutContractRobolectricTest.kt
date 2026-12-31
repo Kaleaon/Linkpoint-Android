@@ -3440,19 +3440,19 @@ class BrutalistLayoutContractRobolectricTest {
             )
         }
 
-        for (pack in listOf(LayoutPacks.STARGATE, LayoutPacks.POLISHED, LayoutPacks.METRO)) {
+        for (pack in listOf(LayoutPacks.STARGATE, LayoutPacks.METRO)) {
             val cs = buildLinkpointColorScheme(firstPalette, pack)
             val extra = buildLinkpointExtraColors(firstPalette, pack)
             val look = LookResolver.resolve(pack, cs, extra)
             val colors = resolveRadialPieSliceColors(cs, extra, look, glassEnabled = true)
             assertEquals(
-                "${pack.key} must preserve 0.28f activeStroke",
-                cs.onPrimaryContainer.copy(alpha = 0.28f),
+                "${pack.key} must route activeStroke through hudOverlayBorderColor",
+                cs.hudOverlayBorderColor(look, cs.onPrimaryContainer, look.hudOverlayBorderAlpha, colors.activeFill, true),
                 colors.activeStroke,
             )
             assertEquals(
-                "${pack.key} must preserve 0.16f inactiveStroke",
-                cs.onSurface.copy(alpha = 0.16f),
+                "${pack.key} must route inactiveStroke through hudOverlayBorderColor",
+                cs.hudOverlayBorderColor(look, cs.outlineVariant, look.hudOverlayBorderAlpha, colors.inactiveFill, true),
                 colors.inactiveStroke,
             )
         }
