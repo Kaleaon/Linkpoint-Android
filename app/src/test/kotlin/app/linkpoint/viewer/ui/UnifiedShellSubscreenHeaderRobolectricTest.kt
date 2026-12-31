@@ -49,6 +49,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 class UnifiedShellSubscreenHeaderRobolectricTest {
@@ -171,13 +172,8 @@ class UnifiedShellSubscreenHeaderRobolectricTest {
 
     @Test
     fun nonBottomDockShellsHostMoreSubscreenHeaderInSingleTopBarWithoutInlineDuplicate() {
-        val chromesToVerify = listOf(
-            NavChrome.PIP_BOY,
-            NavChrome.STARGATE_COMMAND,
-            NavChrome.LIQUID_GLASS,
-            NavChrome.M3_EXPRESSIVE,
-            NavChrome.TOP_PIVOT,
-        )
+        val chromesToVerify = NavChrome.entries
+        assertEquals("Expected all 21 NavChrome shells to be verified", 21, chromesToVerify.size)
         val host = testHost()
         var activeChrome by mutableStateOf(chromesToVerify.first())
         var returnedTo: NavDestination? = null
@@ -217,10 +213,127 @@ class UnifiedShellSubscreenHeaderRobolectricTest {
             }
         }
 
-        for (chrome in chromesToVerify) {
-            returnedTo = null
+        try {
+            for (chrome in chromesToVerify) {
+                returnedTo = null
+                composeRule.runOnUiThread {
+                    activeChrome = chrome
+                    val _ = host.requestAppNavigation(moreScreen = MoreScreen.SETTINGS.name)
+                }
+                composeRule.waitForIdle()
+
+                composeRule.onAllNodesWithTag("more_back_button").assertCountEquals(1)
+                val _ = composeRule.onNodeWithTag("more_back_button")
+                    .assertIsDisplayed()
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+                composeRule.onAllNodesWithTag("more_return_tab_chip").assertCountEquals(1)
+                val _ = composeRule.onNodeWithTag("more_return_tab_chip")
+                    .assertIsDisplayed()
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+
+                val _ = composeRule.onNodeWithTag("more_return_tab_chip").performClick()
+                composeRule.waitForIdle()
+                assertEquals("Return chip should route back to WORLD in $chrome", NavDestination.WORLD, returnedTo)
+            }
+        } finally {
+            host.pendingMoreNavigation.value = null
+        }
+    }
+
+    @Test
+    fun win95ClassicShellHostsNestedBomLayerManagerHeaderWithoutDuplicateBackButton() {
+        val pack = LayoutPacks.ALL.first { it.navChrome == NavChrome.WIN95_CLASSIC }
+        val host = testHost()
+        var backedOut = false
+
+        composeRule.setContent {
+            val controller = remember { ShellSubscreenHeaderController() }
+            var showBom by remember { mutableStateOf(true) }
+            LinkpointTheme(palette = Palettes.byKey("win95_classic"), layout = pack) {
+                CompositionLocalProvider(
+                    LocalShellSubscreenHeaderController provides controller,
+                ) {
+                    Box(Modifier.size(width = 411.dp, height = 840.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.WIN95_CLASSIC,
+                            state = makeState(
+                                pack = pack,
+                                selected = NavDestination.OUTFITS,
+                                subscreenHeader = controller.activeHeader,
+                            ),
+                        ) {
+                            if (showBom) {
+                                BomLayerManagerTab(
+                                    host = host,
+                                    onBackToOutfits = {
+                                        backedOut = true
+                                        showBom = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onAllNodesWithTag("bom_back_to_outfits_button").assertCountEquals(1)
+        val _ = composeRule.onNodeWithTag("bom_back_to_outfits_button")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertTrue("Win95 shell-hosted BOM back button must invoke onBackToOutfits", backedOut)
+        composeRule.onAllNodesWithTag("bom_back_to_outfits_button").assertCountEquals(0)
+        // Silver menu bar remains intact beneath the Win95 titlebar
+        val _ = composeRule.onNodeWithTag("win95_menu_file").assertIsDisplayed()
+    }
+
+    @Test
+    fun win95ClassicShellHostsMoreSubscreenHeaderOnPortraitPreservingMenuBar() {
+        val pack = LayoutPacks.ALL.first { it.navChrome == NavChrome.WIN95_CLASSIC }
+        val host = testHost()
+        var returnedTo: NavDestination? = null
+
+        composeRule.setContent {
+            val controller = remember { ShellSubscreenHeaderController() }
+            val moreHeaderHostCallback: (ShellSubscreenHeader?) -> Unit = remember(controller) {
+                { header -> controller.set("more_subscreen", header) }
+            }
+            LinkpointTheme(palette = Palettes.byKey("win95_classic"), layout = pack) {
+                CompositionLocalProvider(
+                    LocalShellSubscreenHeaderController provides controller,
+                    LocalMoreSubscreenHeaderHost provides moreHeaderHostCallback,
+                ) {
+                    Box(Modifier.size(width = 411.dp, height = 840.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.WIN95_CLASSIC,
+                            state = makeState(
+                                pack = pack,
+                                selected = NavDestination.MORE,
+                                subscreenHeader = controller.activeHeader,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize()) {
+                                MoreScreen(
+                                    host = host,
+                                    returnDestination = NavDestination.WORLD,
+                                    onReturnToDestination = { returnedTo = it },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        try {
             composeRule.runOnUiThread {
-                activeChrome = chrome
                 val _ = host.requestAppNavigation(moreScreen = MoreScreen.SETTINGS.name)
             }
             composeRule.waitForIdle()
@@ -235,10 +348,119 @@ class UnifiedShellSubscreenHeaderRobolectricTest {
                 .assertIsDisplayed()
                 .assertWidthIsAtLeast(48.dp)
                 .assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithText("Settings & appearance", useUnmergedTree = true)
+                .assertIsDisplayed()
+            composeRule.onAllNodesWithTag("shell_win95_compact_action_tray").assertCountEquals(0)
+            composeRule.onAllNodesWithTag("shell_win95_titlebar_icon").assertCountEquals(0)
+            listOf("win95_menu_file", "win95_menu_view", "win95_menu_world", "win95_menu_help").forEach { tag ->
+                val _ = composeRule.onNodeWithTag(tag).assertIsDisplayed()
+            }
 
+            val _ = composeRule.onNodeWithTag("more_back_button").performClick()
+            composeRule.waitForIdle()
+            composeRule.onAllNodesWithTag("more_back_button").assertCountEquals(0)
+            composeRule.onAllNodesWithTag("shell_win95_titlebar_icon").assertCountEquals(1)
+
+            composeRule.runOnUiThread {
+                val _ = host.requestAppNavigation(moreScreen = MoreScreen.SETTINGS.name)
+            }
+            composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("more_return_tab_chip").performClick()
             composeRule.waitForIdle()
-            assertEquals("Return chip should route back to WORLD in $chrome", NavDestination.WORLD, returnedTo)
+            assertEquals(
+                "Return chip should route back to WORLD in WIN95_CLASSIC portrait",
+                NavDestination.WORLD,
+                returnedTo,
+            )
+        } finally {
+            host.pendingMoreNavigation.value = null
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun win95ClassicShellHostsMoreSubscreenHeaderOnTabletPreservingMenuBar() {
+        val pack = LayoutPacks.ALL.first { it.navChrome == NavChrome.WIN95_CLASSIC }
+        val host = testHost()
+        var returnedTo: NavDestination? = null
+
+        composeRule.setContent {
+            val controller = remember { ShellSubscreenHeaderController() }
+            val moreHeaderHostCallback: (ShellSubscreenHeader?) -> Unit = remember(controller) {
+                { header -> controller.set("more_subscreen", header) }
+            }
+            LinkpointTheme(palette = Palettes.byKey("win95_classic"), layout = pack) {
+                CompositionLocalProvider(
+                    LocalShellSubscreenHeaderController provides controller,
+                    LocalMoreSubscreenHeaderHost provides moreHeaderHostCallback,
+                ) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.WIN95_CLASSIC,
+                            state = makeState(
+                                pack = pack,
+                                selected = NavDestination.MORE,
+                                subscreenHeader = controller.activeHeader,
+                            ).copy(
+                                isWide = true,
+                                viewportWidthDp = 1024.dp,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize()) {
+                                MoreScreen(
+                                    host = host,
+                                    returnDestination = NavDestination.WORLD,
+                                    onReturnToDestination = { returnedTo = it },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        try {
+            composeRule.runOnUiThread {
+                val _ = host.requestAppNavigation(moreScreen = MoreScreen.SETTINGS.name)
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onAllNodesWithTag("more_back_button").assertCountEquals(1)
+            val _ = composeRule.onNodeWithTag("more_back_button")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+            composeRule.onAllNodesWithTag("more_return_tab_chip").assertCountEquals(1)
+            val _ = composeRule.onNodeWithTag("more_return_tab_chip")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithText("Settings & appearance", useUnmergedTree = true)
+                .assertIsDisplayed()
+            composeRule.onAllNodesWithTag("shell_win95_compact_action_tray").assertCountEquals(0)
+            composeRule.onAllNodesWithTag("shell_win95_titlebar_icon").assertCountEquals(0)
+            listOf("win95_menu_file", "win95_menu_view", "win95_menu_world", "win95_menu_help").forEach { tag ->
+                val _ = composeRule.onNodeWithTag(tag).assertIsDisplayed()
+            }
+
+            val _ = composeRule.onNodeWithTag("more_back_button").performClick()
+            composeRule.waitForIdle()
+            composeRule.onAllNodesWithTag("more_back_button").assertCountEquals(0)
+            composeRule.onAllNodesWithTag("shell_win95_titlebar_icon").assertCountEquals(1)
+
+            composeRule.runOnUiThread {
+                val _ = host.requestAppNavigation(moreScreen = MoreScreen.SETTINGS.name)
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("more_return_tab_chip").performClick()
+            composeRule.waitForIdle()
+            assertEquals(
+                "Return chip should route back to WORLD in WIN95_CLASSIC tablet",
+                NavDestination.WORLD,
+                returnedTo,
+            )
+        } finally {
+            host.pendingMoreNavigation.value = null
         }
     }
 
