@@ -330,7 +330,7 @@ fun ColumnScope.LoginBrandHeader(
                         .bevel3DFrame(sunken = false, doubleBevel = false)
                         .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)
                         .testTag("login_header_winamp_titlebar"),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -348,18 +348,19 @@ fun ColumnScope.LoginBrandHeader(
                         color = winampHeaderColors.bitrateColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        softWrap = false,
                     )
                 }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .testTag("login_header_winamp_eq_well")
                         .background(cs.background)
                         .bevel3DFrame(sunken = true, doubleBevel = false)
                         .padding(
                             horizontal = LocalLinkpointDensity.current.compactSpacing,
                             vertical = LocalLinkpointDensity.current.microSpacing,
-                        )
-                        .testTag("login_header_winamp_eq_well"),
+                        ),
                 ) {
                     // Omitted levels is intentional here: offline login header renders a static theme preview.
                     WinampEqVisualizer(
