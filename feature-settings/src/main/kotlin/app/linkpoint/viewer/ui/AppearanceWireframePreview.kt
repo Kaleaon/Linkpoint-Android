@@ -768,12 +768,12 @@ fun LayoutWireframePreview(
                 val frameStrokeColor = ColorContrast.ensureMinContrast(
                     accent,
                     frameBg,
-                    ColorContrast.WCAG_AA_CHROME,
+                    ColorContrast.chromeFloor(highContrast),
                 )
                 val gridLineColor = ColorContrast.ensureMinContrast(
                     muted,
                     frameBg,
-                    ColorContrast.WCAG_AA_CHROME,
+                    ColorContrast.chromeFloor(highContrast),
                 )
                 val layout = computeTerminalWireframeGeometry(
                     widthPx = w,

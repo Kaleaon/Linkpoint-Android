@@ -102,6 +102,8 @@ fun MasterAudioMuteButton(
         tonalFloating = tonalFloating,
         overlaySurfaceAlpha = look.hudOverlaySurfaceAlpha,
         brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
+        textFloor = look.textFloor,
+        chromeFloor = look.chromeFloor,
     )
     val interactionSource = remember { MutableInteractionSource() }
     val isRetroBevel = look.usesRetroBevelChrome()

@@ -321,7 +321,7 @@ internal fun resolveViewportHoverTooltipFrameStyle(
                 highlight = aeroColors.highlight,
                 preferred = colorScheme.onSurface,
                 alternate = colorScheme.onPrimaryContainer,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = look.textFloor,
             ),
             useAeroGloss = true,
             aeroAccent = aeroColors.accent,
@@ -344,7 +344,7 @@ internal fun resolveViewportHoverTooltipFrameStyle(
         val textColor = ColorContrast.ensureMinContrastAgainstAll(
             fg = look.liquidGlassForeground,
             backgrounds = tokens.compositeEnvelope,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = look.textFloor,
         )
         ViewportHoverTooltipFrameStyle(
             cornerStyle = HudOverlayCornerStyle.ROUNDED,

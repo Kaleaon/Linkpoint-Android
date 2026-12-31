@@ -609,6 +609,8 @@ fun TeleportModalSheetContent(
                                 error = errColor,
                                 outlineVariant = contentCs.outlineVariant,
                                 brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
+                                textFloor = look.textFloor,
+                                chromeFloor = look.chromeFloor,
                             )
                             Row(
                                 modifier = Modifier

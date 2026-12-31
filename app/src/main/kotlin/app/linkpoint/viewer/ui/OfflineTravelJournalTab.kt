@@ -700,12 +700,13 @@ private fun OfflineSpatialPinCard(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val cardSurface = if (look.cardSurface == Color.Transparent) cs.surface else look.cardSurface
-    val accent = remember(pin.color, cardSurface, cs, look.surfaceTreatment) {
+    val accent = remember(pin.color, cardSurface, cs, look.surfaceTreatment, look.chromeFloor) {
         resolveSpatialPinBadgeAccentColor(
             pinColor = pin.color,
             containerSurface = cardSurface,
             colorScheme = cs,
             isGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS,
+            chromeFloor = look.chromeFloor,
         )
     }
     val density = look.densityTokens

@@ -33,9 +33,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocalHingeSafeModalPaneMetrics
+import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CancellationException
@@ -266,6 +268,38 @@ fun computeSoftKeySlotPlacements(
 }
 
 /**
+ * Resolved enabled and disabled foreground colors for [SoftKeyBar].
+ */
+data class SoftKeyBarColors(
+    val foreground: Color,
+    val disabled: Color,
+)
+
+/**
+ * Pure-JVM resolver for [SoftKeyBar] enabled and disabled label colors using [textFloor] and
+ * [ThemedControlStateTokens.disabledAlpha] so High Contrast mode enforces 7.0:1 active labels and
+ * elevated disabled alpha.
+ */
+fun resolveSoftKeyBarColors(
+    containerColor: Color,
+    onSurface: Color,
+    onBackground: Color,
+    textFloor: Double,
+    stateTokens: ThemedControlStateTokens,
+): SoftKeyBarColors {
+    val foreground = ColorContrast.bestOnColor(
+        container = containerColor,
+        preferred = onSurface,
+        alternate = onBackground,
+        minRatio = textFloor,
+    )
+    return SoftKeyBarColors(
+        foreground = foreground,
+        disabled = foreground.copy(alpha = stateTokens.disabledAlpha),
+    )
+}
+
+/**
  * Compact, theme-aware bottom soft-key legend bar for flip phones and keypad handsets.
  *
  * Keeps vertical footprint compact (`>= 32.dp`) for 320x533dp displays while expanding cleanly
@@ -291,21 +325,25 @@ fun SoftKeyBar(
     val activeEntry = entryState?.value
     val textInputFocusedState = registry?.isTextInputFocused?.collectAsStateWithLifecycle()
     val textInputFocused = textInputFocusedState?.value == true
+    val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
+    val stateTokens = rememberThemedControlStateTokens()
     val containerColor = cs.surfaceContainerHigh
-    val foregroundColor = remember(containerColor, cs.onSurface, cs.onBackground) {
-        ColorContrast.bestOnColor(
-            container = containerColor,
-            preferred = cs.onSurface,
-            alternate = cs.onBackground,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+    val barColors = remember(containerColor, cs.onSurface, cs.onBackground, look.textFloor, stateTokens.disabledAlpha) {
+        resolveSoftKeyBarColors(
+            containerColor = containerColor,
+            onSurface = cs.onSurface,
+            onBackground = cs.onBackground,
+            textFloor = look.textFloor,
+            stateTokens = stateTokens,
         )
     }
-    val disabledColor = foregroundColor.copy(alpha = 0.5f)
+    val foregroundColor = barColors.foreground
+    val disabledColor = barColors.disabled
     val leftLabel = activeEntry?.left?.label.orEmpty()
     val centerLabel = activeEntry?.center?.label.orEmpty()
     val rightLabel = activeEntry?.right?.label.orEmpty()
-    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val densityTokens = look.densityTokens
     val slotSpacing = densityTokens.listSpacing
     val windowWidthDp = rememberWindowWidthDp()
     val resolvedBookLeadingPaneWidthDp = when {

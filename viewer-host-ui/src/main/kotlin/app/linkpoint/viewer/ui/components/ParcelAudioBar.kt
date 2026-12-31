@@ -1049,6 +1049,8 @@ private fun ParcelAudioMuteToggleButton(
         outlineVariant = cs.outlineVariant,
         tonalFloating = false,
         brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
+        textFloor = look.textFloor,
+        chromeFloor = look.chromeFloor,
     )
     ParcelAudioToggleButton(
         checked = muted,

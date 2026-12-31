@@ -350,39 +350,40 @@ fun GridConsoleScreen(
     val warnSelected = GridConsoleSeverity.WARN in activeLevels
     val errorSelected = GridConsoleSeverity.ERROR in activeLevels
 
+    val look = LocalLinkpointLook.current
     val inactiveChipBg = cs.surfaceContainerHigh
     val inactiveChipFg = ColorContrast.bestOnColor(
         container = inactiveChipBg,
         preferred = cs.onSurfaceVariant,
         alternate = cs.onSurface,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = look.textFloor,
     )
     val allChipFg = ColorContrast.bestOnColor(
         container = cs.primary,
         preferred = cs.onPrimary,
         alternate = cs.scrim,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = look.textFloor,
     )
     val infoChipFg = ColorContrast.bestOnColor(
         container = lp.ok,
         preferred = cs.onPrimaryContainer,
         alternate = cs.scrim,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = look.textFloor,
     )
     val warnChipFg = ColorContrast.bestOnColor(
         container = lp.warn,
         preferred = cs.onPrimaryContainer,
         alternate = cs.scrim,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = look.textFloor,
     )
     val errorChipFg = ColorContrast.bestOnColor(
         container = cs.error,
         preferred = cs.onError,
         alternate = cs.scrim,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = look.textFloor,
     )
     val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
-    val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
+    val screenPadding = look.densityTokens.screenPadding
     val embeddedInFloater = LocalEmbeddedInFloater.current
     ResponsiveScreenContainer(
         modifier = modifier.fillMaxSize().testTag("grid_console_screen"),

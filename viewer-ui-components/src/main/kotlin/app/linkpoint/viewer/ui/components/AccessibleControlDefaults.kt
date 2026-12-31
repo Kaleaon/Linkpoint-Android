@@ -706,6 +706,8 @@ object AccessibleControlsDefaults {
         error: Color,
         outlineVariant: Color,
         brutalist: Boolean = false,
+        textFloor: Double = ColorContrast.WCAG_AA_TEXT,
+        chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
     ): MilestoneAccessibleColors {
         val effectiveBg = when {
             !reached -> surface.copy(alpha = 1f)
@@ -726,17 +728,17 @@ object AccessibleControlsDefaults {
             fg = rawBorder,
             bg1 = surface,
             bg2 = effectiveBg,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
         val safeIcon = ColorContrast.ensureMinContrast(
             fg = rawIcon,
             bg = effectiveBg,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
         val safeText = ColorContrast.ensureMinContrast(
             fg = rawText,
             bg = effectiveBg,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
 
         return MilestoneAccessibleColors(
@@ -793,6 +795,8 @@ object AccessibleControlsDefaults {
         tonalFloating: Boolean = false,
         overlaySurfaceAlpha: Float = HUD_OVERLAY_SURFACE_ALPHA,
         brutalist: Boolean = false,
+        textFloor: Double = ColorContrast.WCAG_AA_TEXT,
+        chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
     ): MasterAudioMuteColors {
         val floatingAlpha = if (brutalist) 1f else overlaySurfaceAlpha.coerceIn(HUD_OVERLAY_SURFACE_ALPHA, 1f)
         val rawContainer = when {
@@ -817,13 +821,13 @@ object AccessibleControlsDefaults {
             ColorContrast.ensureMinContrastAgainstAll(
                 fg = rawIcon,
                 backgrounds = listOf(effectiveBg, darkBackdropBg, lightBackdropBg),
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = textFloor,
             )
         } else {
             ColorContrast.ensureMinContrast(
                 fg = rawIcon,
                 bg = effectiveBg,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = textFloor,
             )
         }
         val safeBorder = if (tonalFloating) {
@@ -832,14 +836,14 @@ object AccessibleControlsDefaults {
             ColorContrast.ensureMinContrastAgainstAll(
                 fg = rawBorder,
                 backgrounds = listOf(surface, effectiveBg, darkBackdropBg, lightBackdropBg),
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = chromeFloor,
             )
         } else {
             ColorContrast.ensureMinContrastAgainstBoth(
                 fg = rawBorder,
                 bg1 = surface,
                 bg2 = effectiveBg,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = chromeFloor,
             )
         }
         return MasterAudioMuteColors(

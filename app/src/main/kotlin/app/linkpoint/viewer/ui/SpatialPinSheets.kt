@@ -91,6 +91,7 @@ internal fun resolveSpatialPinBadgeAccentColor(
     containerSurface: Color,
     colorScheme: ColorScheme,
     isGloss: Boolean,
+    chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
 ): Color {
     val baseSurface = if (containerSurface == Color.Transparent || containerSurface.alpha <= 0f) {
         colorScheme.surface.copy(alpha = 1f)
@@ -112,7 +113,7 @@ internal fun resolveSpatialPinBadgeAccentColor(
         val candidate = ColorContrast.ensureMinContrastAgainstAll(
             fg = rawAccent,
             backgrounds = containerSurfaces + tintedFills,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
         if (candidate == resolved) {
             return resolved
@@ -157,12 +158,13 @@ internal fun SpatialPinDetailSheet(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val accent = remember(pin.color, cs, look.surfaceTreatment) {
+    val accent = remember(pin.color, cs, look.surfaceTreatment, look.chromeFloor) {
         resolveSpatialPinBadgeAccentColor(
             pinColor = pin.color,
             containerSurface = cs.surfaceContainerHigh,
             colorScheme = cs,
             isGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS,
+            chromeFloor = look.chromeFloor,
         )
     }
     var confirmDelete by remember(pin.id) { mutableStateOf(false) }
@@ -675,12 +677,13 @@ private fun SpatialPinImportPreviewRow(entry: SharedSpatialPinEntry) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val cardSurface = if (look.cardSurface == Color.Transparent) cs.surface else look.cardSurface
-    val accent = remember(entry.color, cardSurface, cs, look.surfaceTreatment) {
+    val accent = remember(entry.color, cardSurface, cs, look.surfaceTreatment, look.chromeFloor) {
         resolveSpatialPinBadgeAccentColor(
             pinColor = entry.color,
             containerSurface = cardSurface,
             colorScheme = cs,
             isGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS,
+            chromeFloor = look.chromeFloor,
         )
     }
     ThemedCard(modifier = Modifier.fillMaxWidth()) {
