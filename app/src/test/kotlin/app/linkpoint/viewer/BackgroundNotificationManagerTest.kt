@@ -188,7 +188,7 @@ class BackgroundNotificationManagerTest {
     @Test
     fun `channel definitions expose eleven distinct channels separate from connection`() {
         val channels = BackgroundNotificationChannel.entries
-        assertEquals(11, channels.size)
+        assertEquals(12, channels.size)
         assertEquals(
             setOf(
                 "private_im",
@@ -202,12 +202,13 @@ class BackgroundNotificationManagerTest {
                 "keyword_alerts",
                 "mcp_approvals",
                 "event_reminders",
+                "scheduled_group_notices",
             ),
             channels.map { it.channelId }.toSet(),
         )
         assertFalse(channels.any { it.channelId == "connection" || it.channelId == "messages" })
-        assertEquals(11, channels.map { it.displayName }.toSet().size)
-        assertEquals(11, channels.map { it.description }.toSet().size)
+        assertEquals(12, channels.map { it.displayName }.toSet().size)
+        assertEquals(12, channels.map { it.description }.toSet().size)
         assertTrue(channels.filterNot { it == BackgroundNotificationChannel.RADAR_ALERTS }.all { it.showBadge })
         assertFalse(BackgroundNotificationChannel.RADAR_ALERTS.showBadge)
         assertEquals(
@@ -699,6 +700,7 @@ class BackgroundNotificationManagerTest {
                 "keyword_alerts",
                 "mcp_approvals",
                 "event_reminders",
+                "scheduled_group_notices",
             ),
             createdIds,
         )
@@ -1110,6 +1112,7 @@ class BackgroundNotificationManagerTest {
                 "create:keyword_alerts_v1:default",
                 "create:mcp_approvals_v1:default",
                 "create:event_reminders_v1:default",
+                "create:scheduled_group_notices_v1:default",
             ),
             events,
         )

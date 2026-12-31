@@ -224,6 +224,60 @@ class CheckTestShardTimingsManifestTest(unittest.TestCase):
             errors_flat, _ = checker.check_manifest_drift(root, reject_synthetic=True)
             self.assertTrue(any("synthetic linear step grids" in e for e in errors_flat), errors_flat)
 
+    def test_cli_require_provenance_and_reject_synthetic_flags(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            names = [f"Sample{i:02d}Test" for i in range(20)]
+            _create_test_files(root, names)
+            measured_timings = {
+                f"app/linkpoint/viewer/{name}": round(0.113 + (idx * 0.179) + ((idx % 5) * 0.017), 3)
+                for idx, name in enumerate(names)
+            }
+            manifest_path = root / checker.DEFAULT_MANIFEST_REL
+            manifest_path.parent.mkdir(parents=True, exist_ok=True)
+            valid_doc = {
+                "schemaVersion": 1,
+                "source": "app-test-shard-timings-refresh",
+                "provenance": {
+                    "workflow": "App Test Shard Timings Refresh",
+                    "runId": "52900000001",
+                    "commitSha": "b" * 40,
+                    "shardCount": 4,
+                },
+                "classCount": len(measured_timings),
+                "totalSeconds": round(sum(measured_timings.values()), 3),
+                "classTimingsSeconds": dict(sorted(measured_timings.items())),
+            }
+            manifest_path.write_text(json.dumps(valid_doc, indent=2) + "\n", encoding="utf-8")
+
+            stdout = io.StringIO()
+            stderr = io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                rc = checker.main(
+                    ["--repo-root", str(root), "--require-provenance", "--reject-synthetic"]
+                )
+            self.assertEqual(rc, 0, stderr.getvalue())
+
+            synthetic_timings = {
+                f"app/linkpoint/viewer/{name}": round(0.2 + 0.3 * idx, 3)
+                for idx, name in enumerate(names)
+            }
+            synthetic_doc = {
+                **valid_doc,
+                "totalSeconds": round(sum(synthetic_timings.values()), 3),
+                "classTimingsSeconds": dict(sorted(synthetic_timings.items())),
+            }
+            manifest_path.write_text(json.dumps(synthetic_doc, indent=2) + "\n", encoding="utf-8")
+
+            stdout_fail = io.StringIO()
+            stderr_fail = io.StringIO()
+            with contextlib.redirect_stdout(stdout_fail), contextlib.redirect_stderr(stderr_fail):
+                rc_fail = checker.main(
+                    ["--repo-root", str(root), "--require-provenance", "--reject-synthetic"]
+                )
+            self.assertEqual(rc_fail, 1)
+            self.assertIn("synthetic linear step grids", stderr_fail.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
