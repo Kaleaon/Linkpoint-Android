@@ -3572,4 +3572,80 @@ class WorldInputTest {
         assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = false, isGamepad = true))
         assertFalse(controller.axes.value.transientSprint)
     }
+
+    @Test
+    fun dualEventControllerRightTriggerPressedUsesRawThresholdAcrossDeadzones() {
+        for (deadzone in listOf(0.15f, 0.30f)) {
+            val controller = WorldInputController(InputConfig.DEFAULT.copy(stickDeadzone = deadzone))
+            controller.worldActive = true
+            controller.viewportFocused = true
+
+            // Emit a digital R2 press+release first so virtual R2 axis holds are suppressed for device 7.
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = true, isGamepad = true, gamepadDeviceId = 7))
+            assertTrue(controller.axes.value.rightTriggerPressed)
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = false, isGamepad = true, gamepadDeviceId = 7))
+            assertFalse(controller.axes.value.rightTriggerPressed)
+
+            // Just below the 0.55f raw threshold: rightTriggerPressed remains false while analog zoom uses shaped output.
+            assertTrue(controller.dispatchMotionDirect(rawRightTrigger = 0.54f, gamepadDeviceId = 7))
+            assertFalse("rawRightTrigger=0.54f must not set rightTriggerPressed (deadzone=$deadzone)", controller.axes.value.rightTriggerPressed)
+            assertEquals(InputConfig.shapeAxis(0.54f, deadzone), controller.axes.value.zoomDelta, 1e-4f)
+
+            // At 0.55f raw travel: rightTriggerPressed engages regardless of deadzone/quadratic shaping, while zoomDelta stays shaped.
+            assertTrue(controller.dispatchMotionDirect(rawRightTrigger = 0.55f, gamepadDeviceId = 7))
+            assertTrue("rawRightTrigger=0.55f must set rightTriggerPressed (deadzone=$deadzone)", controller.axes.value.rightTriggerPressed)
+            assertEquals(InputConfig.shapeAxis(0.55f, deadzone), controller.axes.value.zoomDelta, 1e-4f)
+
+            // Releasing back below 0.55f clears rightTriggerPressed.
+            assertTrue(controller.dispatchMotionDirect(rawRightTrigger = 0.54f, gamepadDeviceId = 7))
+            assertFalse(controller.axes.value.rightTriggerPressed)
+        }
+    }
+
+    @Test
+    fun rawRightTriggerThresholdRespectsMultiGamepadAggregationDisconnectAndGuards() {
+        val connectedNames = mutableListOf("Pad A", "Pad B")
+        val connectedIds = mutableListOf(7, 11)
+        val controller = WorldInputController(
+            initialConfig = InputConfig.DEFAULT.copy(stickDeadzone = 0.30f),
+            connectedGamepadsProvider = { connectedNames.toList() },
+            connectedGamepadIdsProvider = { connectedIds.toList() },
+        )
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        // Suppress virtual R2 holds on both controllers to exercise the aggregated rawRightTrigger path.
+        for (deviceId in listOf(7, 11)) {
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = true, isGamepad = true, gamepadDeviceId = deviceId))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = false, isGamepad = true, gamepadDeviceId = deviceId))
+        }
+
+        // Pad A at 0.45f and Pad B at 0.55f: max rawRightTrigger across devices sets rightTriggerPressed.
+        assertTrue(controller.dispatchMotionDirect(rawRightTrigger = 0.45f, gamepadDeviceId = 7))
+        assertFalse(controller.axes.value.rightTriggerPressed)
+        assertTrue(controller.dispatchMotionDirect(rawRightTrigger = 0.55f, gamepadDeviceId = 11))
+        assertTrue(controller.axes.value.rightTriggerPressed)
+
+        // Disconnecting Pad B clears its PerDeviceGamepadState so rawRightTrigger does not stay latched.
+        val _ = connectedNames.remove("Pad B")
+        val _ = connectedIds.remove(11)
+        controller.onHardwareDeviceRemoved(11)
+        assertFalse(controller.axes.value.rightTriggerPressed)
+
+        // Pad A pulled to 0.55f engages rightTriggerPressed, but rebinding R2 or disabling gamepad clears it.
+        assertTrue(controller.dispatchMotionDirect(rawRightTrigger = 0.55f, gamepadDeviceId = 7))
+        assertTrue(controller.axes.value.rightTriggerPressed)
+
+        controller.updateConfig(
+            InputConfig.DEFAULT.copy(stickDeadzone = 0.30f).withGamepadButtonMapped(KeyEvent.KEYCODE_BUTTON_R2, WorldAction.JUMP_FLY_UP),
+        )
+        assertFalse(controller.axes.value.rightTriggerPressed)
+
+        controller.updateConfig(InputConfig.DEFAULT.copy(stickDeadzone = 0.30f))
+        assertTrue(controller.dispatchMotionDirect(rawRightTrigger = 0.55f, gamepadDeviceId = 7))
+        assertTrue(controller.axes.value.rightTriggerPressed)
+
+        controller.updateConfig(InputConfig.DEFAULT.copy(stickDeadzone = 0.30f, gamepadEnabled = false))
+        assertFalse(controller.axes.value.rightTriggerPressed)
+    }
 }

@@ -474,7 +474,8 @@ object LocalGridRuntime {
         tierDefaults: DeviceTierDefaults = DeviceTierDefaults.STANDARD,
         targetServer: LocalGridServer? = activeServer,
     ): StudioProjectRecoveryResult {
-        val rawResult = studioProjectStore(filesDir, tierDefaults).openWithRecovery(
+        val store = studioProjectStore(filesDir, tierDefaults)
+        val rawResult = store.openWithRecovery(
             limits = tierDefaults.pfsReadLimits,
         )
         val replayed = StudioProjectStore.replayJournalEntries(
@@ -488,11 +489,14 @@ object LocalGridRuntime {
         )
         val recoveredProject = result.project
         if (recoveredProject != null) {
+            val _ = store.saveAtomic(recoveredProject, clearJournal = true)
             retainProjectResources(recoveredProject)
             val recoveredPrims = recoveredProject.prims
             if (recoveredPrims.isNotEmpty() || replayed.appliedEntries.isNotEmpty()) {
                 targetServer?.replaceSceneObjects(recoveredPrims)
             }
+        } else {
+            store.clearJournal()
         }
         return result
     }

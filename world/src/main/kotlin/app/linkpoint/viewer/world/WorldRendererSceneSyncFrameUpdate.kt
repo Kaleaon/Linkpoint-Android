@@ -300,6 +300,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             sceneVersionChanged = structuralChanged,
             forceSync = forceSync ||
                 geometryWorker.hasReady() ||
+                geometryWorker.hasPendingRiggedMeshFailures() ||
                 cubemapCapture.needsSceneSync(activeFrameCubemapToken) ||
                 materialChanged ||
                 (anyPendingStreams && now - lastSync > syncIntervalNs),

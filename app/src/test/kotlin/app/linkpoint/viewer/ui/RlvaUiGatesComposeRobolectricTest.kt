@@ -310,7 +310,7 @@ class RlvaUiGatesComposeRobolectricTest {
                     wornHuds = listOf(hudAlpha, hudBeta),
                     visibleHudIds = listOf(101L, 102L),
                     detachedSessionHuds = emptyList(),
-                    hudGlobalScale = 1f,
+                    hudScalePercent = 100,
                     performHaptic = {},
                     onDetachedSessionHudsChanged = {},
                     onSyncHudState = {},

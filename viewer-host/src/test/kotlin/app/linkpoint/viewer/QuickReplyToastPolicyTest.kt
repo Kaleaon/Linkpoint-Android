@@ -206,4 +206,42 @@ class QuickReplyToastPolicyTest {
         assertEquals(QuickReplyToastAction.SHOW, decision.action)
         assertTrue(decision.evictOldestVisible)
     }
+
+    @Test
+    fun scaledToastTtlAppliesToShowAndCoalesceDecisions() {
+        val scaledTtl = 30_000L
+        val showDecision = QuickReplyToastPolicy.decide(
+            candidate(),
+            context().copy(toastTtlMs = scaledTtl),
+        )
+        assertEquals(QuickReplyToastAction.SHOW, showDecision.action)
+        assertEquals(100_000L + scaledTtl, showDecision.expiresAtMs)
+
+        val key = QuickReplyToastPolicy.coalesceKey(candidate())
+        val coalesceDecision = QuickReplyToastPolicy.decide(
+            candidate(timestampMs = 101_000L),
+            context(
+                nowMs = 101_000L,
+                visibleCoalesceKeys = setOf(key),
+                lastShownAtByCoalesceKey = mapOf(key to 100_000L),
+                visibleToastCount = 1,
+            ).copy(toastTtlMs = scaledTtl),
+        )
+        assertEquals(QuickReplyToastAction.COALESCE_INTO_VISIBLE, coalesceDecision.action)
+        assertEquals(101_000L + scaledTtl, coalesceDecision.expiresAtMs)
+    }
+
+    @Test
+    fun indefiniteLongMaxValueTtlDoesNotOverflow() {
+        val decision = QuickReplyToastPolicy.decide(
+            candidate(),
+            context(nowMs = 100_000L).copy(toastTtlMs = Long.MAX_VALUE),
+        )
+        assertEquals(QuickReplyToastAction.SHOW, decision.action)
+        assertEquals(Long.MAX_VALUE, decision.expiresAtMs)
+        assertEquals(
+            Long.MAX_VALUE,
+            QuickReplyToastPolicy.computeExpiresAtMs(Long.MAX_VALUE - 500L, 10_000L),
+        )
+    }
 }
