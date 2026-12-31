@@ -111,6 +111,7 @@ class ThemedSegmentedSelectorStargateComposeRobolectricTest {
                     accentColor = cs.primary,
                     containerColor = opaqueContainer,
                     colorScheme = cs,
+                    highContrast = false,
                 )
                 val bottomRatio = ColorContrast.contrastRatio(frameColors.bottomBorderColor, opaqueContainer)
                 if (bottomRatio < ColorContrast.WCAG_AA_CHROME) {
@@ -168,6 +169,7 @@ class ThemedSegmentedSelectorStargateComposeRobolectricTest {
                         accentColor = cs.primary,
                         containerColor = look.segInactiveContainer.copy(alpha = 1f),
                         colorScheme = cs,
+                        highContrast = look.highContrast,
                     ).bottomBorderColor
                     Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
                         Column {
