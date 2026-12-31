@@ -1354,19 +1354,29 @@ class CameraRig {
             moveRefreshDue: Boolean,
             autoPilotIdle: Boolean,
             cameraTurnPulseActive: Boolean,
-        ): CameraMovementStep = resolveCameraMovementStep(
-            mode = mode,
-            cameraYaw = cameraYaw,
-            lockedYawOffset = lockedYawOffset,
-            currentAvatarYaw = currentAvatarYaw,
-            lastDispatchedAvatarYaw = lastDispatchedAvatarYaw,
-            hasMovementInput = hasMovementInput,
-            explicitTurn = explicitTurn,
-            stateChanged = stateChanged,
-            moveRefreshDue = moveRefreshDue,
-            autoPilotIdle = autoPilotIdle,
-            cameraTurnPulseActive = cameraTurnPulseActive,
-        )
+        ): CameraMovementStep {
+            if (mode == CameraMode.FLYCAM) {
+                return CameraMovementStep(
+                    shouldDispatch = false,
+                    avatarYaw = wrapAngle(currentAvatarYaw),
+                    effectiveTurn = 0,
+                    headingChangedFromCamera = false,
+                )
+            }
+            return resolveCameraMovementStep(
+                mode = mode,
+                cameraYaw = cameraYaw,
+                lockedYawOffset = lockedYawOffset,
+                currentAvatarYaw = currentAvatarYaw,
+                lastDispatchedAvatarYaw = lastDispatchedAvatarYaw,
+                hasMovementInput = hasMovementInput,
+                explicitTurn = explicitTurn,
+                stateChanged = stateChanged,
+                moveRefreshDue = moveRefreshDue,
+                autoPilotIdle = autoPilotIdle,
+                cameraTurnPulseActive = cameraTurnPulseActive,
+            )
+        }
 
         internal val ZERO_UUID: UUID = UUID(0L, 0L)
     }
