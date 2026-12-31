@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.scene.EditableStudioMesh
+import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PlanarUvCacheKey
@@ -14,6 +15,7 @@ import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import java.util.UUID
+import kotlin.math.sqrt
 
 /**
  * Builds mirrored (and optionally rest-pose flexible-deformed) CPU [MeshFace] geometry for a
@@ -117,14 +119,83 @@ internal data class UploadedStudioPrimFace<F>(
 )
 
 /**
+ * Compact canonical key for a flexible prim's normalized world rotation.
+ *
+ * Components are normalized to unit length, sign-canonicalized so equivalent quaternions `q` and
+ * `-q` produce identical keys, and converted to IEEE-754 bits with `-0.0f` mapped to `+0.0f`.
+ */
+internal data class FlexibleRotationKey(
+    val xBits: Int,
+    val yBits: Int,
+    val zBits: Int,
+    val wBits: Int,
+)
+
+private const val MIN_FLEXIBLE_QUAT_LEN_SQ: Float = 1e-12f
+
+private fun canonicalZero(value: Float): Float = if (value == 0f) 0f else value
+
+/**
+ * Returns a canonical [FlexibleRotationKey] when [flexible] is non-null, or `null` for
+ * non-flexible prims.
+ *
+ * Mirrors [FlexibleParams.deformFaceInto]'s finite-length guard so degenerate or non-finite
+ * quaternions map consistently to identity, and enforces a canonical sign so `q` and `-q`
+ * (including 180-degree rotations with `w == 0f`) compare equal.
+ */
+internal fun canonicalFlexibleRotationKey(
+    flexible: FlexibleParams?,
+    worldRot: Quat,
+): FlexibleRotationKey? {
+    if (flexible == null) return null
+    val lenSq = worldRot.x * worldRot.x +
+        worldRot.y * worldRot.y +
+        worldRot.z * worldRot.z +
+        worldRot.w * worldRot.w
+    val nx: Float
+    val ny: Float
+    val nz: Float
+    val nw: Float
+    if (lenSq > MIN_FLEXIBLE_QUAT_LEN_SQ && lenSq.isFinite()) {
+        val invLen = 1f / sqrt(lenSq)
+        nx = worldRot.x * invLen
+        ny = worldRot.y * invLen
+        nz = worldRot.z * invLen
+        nw = worldRot.w * invLen
+    } else {
+        nx = 0f
+        ny = 0f
+        nz = 0f
+        nw = 1f
+    }
+    val flipSign = when {
+        nw != 0f -> nw < 0f
+        nz != 0f -> nz < 0f
+        ny != 0f -> ny < 0f
+        else -> nx < 0f
+    }
+    val cx = canonicalZero(if (flipSign) -nx else nx)
+    val cy = canonicalZero(if (flipSign) -ny else ny)
+    val cz = canonicalZero(if (flipSign) -nz else nz)
+    val cw = canonicalZero(if (flipSign) -nw else nw)
+    return FlexibleRotationKey(
+        xBits = cx.toBits(),
+        yBits = cy.toBits(),
+        zBits = cz.toBits(),
+        wBits = cw.toBits(),
+    )
+}
+
+/**
  * Per-prim upload metadata retained by [OfflineBuildStudioRenderer] to classify in-place
- * transform updates vs planar UV re-projection vs single-prim mirror rebuilds.
+ * transform updates vs planar UV re-projection vs single-prim mirror/flexible rebuilds.
  */
 internal class UploadedStudioPrim<F>(
     val localId: Long,
     val mirrorMask: Int,
     var planarUvCacheKey: PlanarUvCacheKey?,
     val faces: List<UploadedStudioPrimFace<F>>,
+    val flexibleRotationKey: FlexibleRotationKey? = null,
 )
 
 /** Incremental sync strategy for a single uploaded prim during transform-only updates. */
@@ -149,8 +220,13 @@ internal fun classifyStudioPrimTransformSync(
     currentPlanarKey: PlanarUvCacheKey?,
     nextMirrorMask: Int,
     nextPlanarKey: PlanarUvCacheKey?,
+    currentFlexibleRotationKey: FlexibleRotationKey? = null,
+    nextFlexibleRotationKey: FlexibleRotationKey? = null,
 ): StudioPrimSyncAction {
     if (nextMirrorMask != currentMirrorMask) {
+        return StudioPrimSyncAction.REBUILD_PRIM
+    }
+    if (nextFlexibleRotationKey != currentFlexibleRotationKey) {
         return StudioPrimSyncAction.REBUILD_PRIM
     }
     if (nextPlanarKey == currentPlanarKey) {
@@ -169,11 +245,14 @@ internal fun classifyStudioPrimTransformSync(
 
 /**
  * Synchronizes uploaded Offline Build Studio prims during transform-dirty frames:
- * - Non-planar prims with unchanged [Geometry.mirrorMask] take the fast matrix-only path.
- * - Planar prims whose scale changed without a mirror-mask flip re-project UVs from their cached
- *   unprojected CPU faces and upload in place via [updateFaceVertices], falling back to
- *   [rebuildSinglePrim] if any face fails vertex-count validation.
- * - Prims whose [Geometry.mirrorMask] or planar face assignment changed rebuild only that prim.
+ * - Non-planar prims with unchanged [Geometry.mirrorMask] and flexible rotation take the fast
+ *   matrix-only path.
+ * - Planar prims whose scale changed without a mirror-mask flip or flexible rotation change
+ *   re-project UVs from their cached unprojected CPU faces and upload in place via
+ *   [updateFaceVertices], falling back to [rebuildSinglePrim] if any face fails vertex-count
+ *   validation.
+ * - Prims whose [Geometry.mirrorMask], flexible rotation key, or planar face assignment changed
+ *   rebuild only that prim.
  */
 internal fun <F> syncUploadedStudioPrimsInPlace(
     uploadedPrimsByLocalId: MutableMap<Long, UploadedStudioPrim<F>>,
@@ -193,12 +272,15 @@ internal fun <F> syncUploadedStudioPrimsInPlace(
         val (worldPos, worldRot) = worldTransformOf(obj)
         val nextMirrorMask = PrimGeometryNormalizer.mirrorMask(obj.scale)
         val nextPlanarKey = PlanarUvProjector.cacheKey(obj.textures, obj.scale)
+        val nextFlexibleRotationKey = canonicalFlexibleRotationKey(obj.flexible, worldRot)
         when (
             classifyStudioPrimTransformSync(
                 currentMirrorMask = entry.mirrorMask,
                 currentPlanarKey = entry.planarUvCacheKey,
                 nextMirrorMask = nextMirrorMask,
                 nextPlanarKey = nextPlanarKey,
+                currentFlexibleRotationKey = entry.flexibleRotationKey,
+                nextFlexibleRotationKey = nextFlexibleRotationKey,
             )
         ) {
             StudioPrimSyncAction.MATRIX_ONLY -> {

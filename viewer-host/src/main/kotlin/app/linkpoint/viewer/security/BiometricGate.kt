@@ -134,6 +134,54 @@ object BiometricGatePolicy {
         return GateDecision.RequirePrompt
     }
 
+    /**
+     * Evaluates and dispatches a saved-account switch (e.g., from a launcher shortcut) with
+     * fail-closed semantics whenever [GateDecision.blocksCredentialRelease] is true.
+     *
+     * - [GateDecision.AllowDirectly] invokes [onAuthorized] with `biometricVerified = false`.
+     * - [GateDecision.FallbackUnavailable] fails closed and invokes [onBlocked] without reading
+     *   credentials or signing in.
+     * - [GateDecision.RequirePrompt] invokes [prompt] and only calls [onAuthorized] with
+     *   `biometricVerified = true` on [BiometricAuthResult.Succeeded]; any cancellation, failure,
+     *   or unavailable result invokes [onBlocked].
+     */
+    fun dispatchSavedAccountSwitch(
+        enabled: Boolean,
+        hasSavedCredential: Boolean,
+        capability: BiometricCapability,
+        prompt: (onResult: (BiometricAuthResult) -> Unit) -> Unit,
+        onAuthorized: (biometricVerified: Boolean) -> Unit,
+        onBlocked: (reason: BiometricAuthResult?) -> Unit = {},
+    ) {
+        val decision = evaluateSavedAccountGate(
+            enabled = enabled,
+            hasSavedCredential = hasSavedCredential,
+            capability = capability,
+        )
+        if (!decision.blocksCredentialRelease) {
+            onAuthorized(false)
+            return
+        }
+        when (decision) {
+            GateDecision.AllowDirectly -> onAuthorized(false)
+
+            is GateDecision.FallbackUnavailable -> onBlocked(BiometricAuthResult.NotAvailable(decision.capability))
+
+            GateDecision.RequirePrompt -> {
+                prompt { authResult ->
+                    when (authResult) {
+                        BiometricAuthResult.Succeeded -> onAuthorized(true)
+
+                        BiometricAuthResult.Cancelled,
+                        is BiometricAuthResult.Failed,
+                        is BiometricAuthResult.NotAvailable,
+                        -> onBlocked(authResult)
+                    }
+                }
+            }
+        }
+    }
+
     fun isCancellationErrorCode(errorCode: Int): Boolean = errorCode == BiometricPrompt.ERROR_USER_CANCELED ||
         errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON ||
         errorCode == BiometricPrompt.ERROR_CANCELED

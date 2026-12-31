@@ -1082,17 +1082,37 @@ class ThemeAndLayoutTest {
                 "${pack.key}.startDockedDrawerShape must be CutCornerShape, got ${drawer::class.simpleName}",
                 drawer is CutCornerShape,
             )
-            assertTrue("${pack.key}.startDockedDrawerShape topStart must be > 0px", drawer.topStart.toPx(sampleSize, density) > 0f)
-            assertEquals(0f, drawer.topEnd.toPx(sampleSize, density), 0.001f)
-            assertTrue("${pack.key}.startDockedDrawerShape bottomStart must be > 0px", drawer.bottomStart.toPx(sampleSize, density) > 0f)
-            assertEquals(0f, drawer.bottomEnd.toPx(sampleSize, density), 0.001f)
+            if (pack.chamferMode == ChamferMode.ASYMMETRIC_TWO_CORNER) {
+                assertEquals(
+                    CutCornerShape(topStart = 0.dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 8.dp),
+                    drawer,
+                )
+                assertEquals(0f, drawer.topStart.toPx(sampleSize, density), 0.001f)
+                assertEquals(0f, drawer.topEnd.toPx(sampleSize, density), 0.001f)
+                assertEquals(8f, drawer.bottomStart.toPx(sampleSize, density), 0.001f)
+                assertEquals(0f, drawer.bottomEnd.toPx(sampleSize, density), 0.001f)
+            } else {
+                assertTrue("${pack.key}.startDockedDrawerShape topStart must be > 0px", drawer.topStart.toPx(sampleSize, density) > 0f)
+                assertEquals(0f, drawer.topEnd.toPx(sampleSize, density), 0.001f)
+                assertTrue("${pack.key}.startDockedDrawerShape bottomStart must be > 0px", drawer.bottomStart.toPx(sampleSize, density) > 0f)
+                assertEquals(0f, drawer.bottomEnd.toPx(sampleSize, density), 0.001f)
+            }
 
             val dragHandle = pack.dragHandleShape()
             assertTrue(
                 "${pack.key}.dragHandleShape must be CutCornerShape, got ${dragHandle::class.simpleName}",
                 dragHandle is CutCornerShape,
             )
-            assertEquals(2f, dragHandle.topStart.toPx(sampleSize, density), 0.001f)
+            if (pack.chamferMode == ChamferMode.ASYMMETRIC_TWO_CORNER) {
+                assertEquals(cyberpunkChamferShape(2.dp), dragHandle)
+                assertEquals(0f, dragHandle.topStart.toPx(sampleSize, density), 0.001f)
+                assertEquals(2f, dragHandle.topEnd.toPx(sampleSize, density), 0.001f)
+                assertEquals(0f, dragHandle.bottomEnd.toPx(sampleSize, density), 0.001f)
+                assertEquals(2f, dragHandle.bottomStart.toPx(sampleSize, density), 0.001f)
+            } else {
+                assertEquals(CutCornerShape(2.dp), dragHandle)
+                assertEquals(2f, dragHandle.topStart.toPx(sampleSize, density), 0.001f)
+            }
         }
     }
 
@@ -1119,6 +1139,14 @@ class ThemeAndLayoutTest {
             if (pack.look.card == CardStyle.CAP) continue
             val shape = pack.startDockedDrawerShape()
             when {
+                pack.chamferMode == ChamferMode.ASYMMETRIC_TWO_CORNER -> {
+                    assertTrue("${pack.key} must remain CutCornerShape", shape is CutCornerShape)
+                    assertEquals(0f, shape.topStart.toPx(sampleSize, density), 0.001f)
+                    assertEquals(0f, shape.topEnd.toPx(sampleSize, density), 0.001f)
+                    assertEquals(0f, shape.bottomEnd.toPx(sampleSize, density), 0.001f)
+                    assertEquals(CYBERPUNK_CHAMFER_CUT_SIZE.value, shape.bottomStart.toPx(sampleSize, density), 0.001f)
+                }
+
                 pack.look.card == CardStyle.CHAMFER -> {
                     assertTrue("${pack.key} must remain CutCornerShape", shape is CutCornerShape)
                     val expectedPx = pack.cornerMedium.coerceAtLeast(6.dp).value

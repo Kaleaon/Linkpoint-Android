@@ -32,6 +32,7 @@
     "defaultVisible": false,
     "optInToggleControl": true,
     "preserveKeyboardShortcutsWhenOpen": [
+      "Ctrl+Shift+K",
       "Ctrl+K",
       "Cmd+K"
     ]
