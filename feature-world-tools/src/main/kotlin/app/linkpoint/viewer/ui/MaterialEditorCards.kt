@@ -58,7 +58,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ViewportBoundedPreviewContainer
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -606,7 +606,7 @@ fun MaterialUvTransformsCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 52.dp)
-                    .audioClickable(role = Role.Button, onClick = onToggleExpanded)
+                    .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = onToggleExpanded)
                     .padding(horizontal = density.screenPadding, vertical = density.listSpacing)
                     .testTag("material_editor_uv_toggle"),
                 verticalAlignment = Alignment.CenterVertically,

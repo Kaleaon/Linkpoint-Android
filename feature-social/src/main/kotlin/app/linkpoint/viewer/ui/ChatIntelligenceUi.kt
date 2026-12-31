@@ -61,8 +61,8 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import java.util.Locale
 import java.util.UUID
 import app.linkpoint.feature.social.R as FeatureSocialR
@@ -337,7 +337,8 @@ private fun DigestInteractiveBadgesSection(
                             Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(
+                                .themedAudioClickable(
+                                    drawBorder = false,
                                     onClickLabel = openSlurlLabel,
                                     role = Role.Button,
                                 ) { onOpenSlurl(slurl) }

@@ -57,9 +57,9 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
-import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.calibrateThemedButtonColors
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.themedAudioToggleable
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import java.util.UUID
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
@@ -188,7 +188,8 @@ fun ColumnScope.LinkManagerReplaceTab(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 56.dp)
-                    .audioToggleable(
+                    .themedAudioToggleable(
+                        drawBorder = false,
                         value = deleteLinksOnly,
                         enabled = !isRunning,
                         role = Role.Switch,

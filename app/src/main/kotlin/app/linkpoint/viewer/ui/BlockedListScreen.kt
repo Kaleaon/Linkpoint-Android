@@ -87,9 +87,9 @@ import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -693,7 +693,7 @@ private fun CopyableUuidButton(
             .semantics(mergeDescendants = true) {
                 contentDescription = copyCd
             }
-            .audioClickable(role = Role.Button) { onCopy(uuid) }
+            .themedAudioClickable(drawBorder = false, role = Role.Button) { onCopy(uuid) }
             .padding(vertical = 4.dp)
             .testTag("blocked_copy_uuid_$uuidText"),
         verticalAlignment = Alignment.CenterVertically,

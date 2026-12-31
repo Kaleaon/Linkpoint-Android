@@ -54,8 +54,8 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
 import app.linkpoint.viewer.ui.qr.QrSummaryRow
@@ -349,7 +349,7 @@ internal fun MapInspectorPeekHandle(
                     dragDeltaPx = 0f
                 },
             )
-            .audioClickable(role = Role.Button) { onExpandedChange(!isExpanded) }
+            .themedAudioClickable(drawBorder = false, role = Role.Button) { onExpandedChange(!isExpanded) }
             .padding(vertical = LocalLinkpointDensity.current.microSpacing)
             .testTag("map_inspector_handle"),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),

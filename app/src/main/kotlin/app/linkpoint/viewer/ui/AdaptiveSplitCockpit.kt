@@ -69,10 +69,10 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
-import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveFloaterGeometryPopoverBorder
+import app.linkpoint.viewer.ui.components.themedAudioSelectable
 
 internal val SPLIT_COCKPIT_EXPAND_CHIP_MIN_SIZE: Dp = 48.dp
 internal val SPLIT_COCKPIT_EXPAND_HUD_GAP: Dp = 4.dp
@@ -481,7 +481,8 @@ fun AdaptiveSplitCockpitPane(
                                                     Color.Transparent
                                                 },
                                             )
-                                            .audioSelectable(
+                                            .themedAudioSelectable(
+                                                drawBorder = false,
                                                 selected = isSelected,
                                                 role = Role.Tab,
                                                 sound = UiInteractionSound.TAB_SWITCH,

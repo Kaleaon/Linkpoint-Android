@@ -636,7 +636,8 @@ fun PipBoyTerminalLogRow(
                             val actionLabel = messageActionLabel.orEmpty()
                             Modifier
                                 .defaultMinSize(minHeight = PIP_BOY_MIN_TOUCH_TARGET)
-                                .audioCombinedClickable(
+                                .themedAudioCombinedClickable(
+                                    drawBorder = false,
                                     role = Role.Button,
                                     onClickLabel = actionLabel,
                                     onLongClickLabel = actionLabel,

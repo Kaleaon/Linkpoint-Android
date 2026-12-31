@@ -111,7 +111,6 @@ import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
 import app.linkpoint.viewer.ui.components.drawPipBoyPeripheralCompassReticle
 import app.linkpoint.viewer.ui.components.linkpointFocusable
@@ -124,6 +123,7 @@ import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import java.util.UUID
 import kotlin.math.PI
@@ -722,7 +722,10 @@ internal fun WorldRadialPieMenuContent(
                     contentDescription = dismissScrimCd
                     role = Role.Button
                 }
-                .audioClickable(
+                .themedAudioClickable(
+                    drawBorder = false,
+                    pointerIcon = null,
+                    enableHover = false,
                     role = Role.Button,
                     sound = null,
                     onClick = handleDismiss,
@@ -1115,7 +1118,8 @@ internal fun WorldRadialPieMenuContent(
                                 }
                                 slice.stateDescription?.let { stateDescription = it }
                             }
-                            .audioClickable(
+                            .themedAudioClickable(
+                                drawBorder = false,
                                 enabled = slice.enabled,
                                 onClickLabel = slice.label,
                                 role = Role.Button,

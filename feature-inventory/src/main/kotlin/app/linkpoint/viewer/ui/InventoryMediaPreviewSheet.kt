@@ -64,9 +64,9 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.util.UUID
@@ -778,7 +778,7 @@ fun InventoryMediaPreviewSheetContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
-                    .audioClickable(role = Role.Button, onClick = onAddToAo)
+                    .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = onAddToAo)
                     .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)
                     .testTag("inventory_preview_add_to_ao"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -809,7 +809,7 @@ fun InventoryMediaPreviewSheetContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
-                .audioClickable(role = Role.Button, onClick = onMoreActions)
+                .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = onMoreActions)
                 .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)
                 .testTag("inventory_preview_more_actions"),
             verticalAlignment = Alignment.CenterVertically,

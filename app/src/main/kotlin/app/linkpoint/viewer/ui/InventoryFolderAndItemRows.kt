@@ -37,8 +37,8 @@ import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioCombinedClickable
-import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.themedAudioCombinedClickable
+import app.linkpoint.viewer.ui.components.themedAudioToggleable
 
 @Composable
 internal fun FolderRow(
@@ -75,7 +75,8 @@ internal fun FolderRow(
     }
     val rowInteractionModifier = focusModifier.then(
         if (isMultiSelectMode) {
-            Modifier.audioToggleable(
+            Modifier.themedAudioToggleable(
+                drawBorder = false,
                 value = isSelected,
                 enabled = !busy,
                 role = Role.Checkbox,
@@ -87,7 +88,8 @@ internal fun FolderRow(
                 onValueChange = { onToggleSelect() },
             )
         } else {
-            Modifier.audioCombinedClickable(
+            Modifier.themedAudioCombinedClickable(
+                drawBorder = false,
                 enabled = !busy,
                 role = Role.Button,
                 onClickLabel = stringResource(R.string.inventory_open_folder_action),
@@ -346,7 +348,8 @@ internal fun ItemRow(
     val leadingIcon = remember(effectiveType) { inventoryItemLeadingIcon(effectiveType) }
     val itemRowModifier = (
         if (isMultiSelectMode) {
-            Modifier.audioToggleable(
+            Modifier.themedAudioToggleable(
+                drawBorder = false,
                 value = isSelected,
                 enabled = !busy,
                 role = Role.Checkbox,
@@ -358,7 +361,8 @@ internal fun ItemRow(
                 onValueChange = { onToggleSelect() },
             )
         } else {
-            Modifier.audioCombinedClickable(
+            Modifier.themedAudioCombinedClickable(
+                drawBorder = false,
                 enabled = !busy,
                 role = Role.Button,
                 onClickLabel = stringResource(R.string.inventory_open_item_action),

@@ -89,7 +89,6 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.consumeModalSurfaceTaps
 import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
@@ -97,6 +96,7 @@ import app.linkpoint.viewer.ui.components.rememberHighContrastEnabled
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -460,7 +460,9 @@ internal fun SoundRadarOverlayContent(
                                             interactionSource = blipInteractionSource,
                                             shape = LocalLinkpointLook.current.badgeShape,
                                         )
-                                        .audioClickable(
+                                        .themedAudioClickable(
+                                            shape = LocalLinkpointLook.current.badgeShape,
+                                            drawBorder = false,
                                             interactionSource = blipInteractionSource,
                                             indication = null,
                                             role = Role.Button,

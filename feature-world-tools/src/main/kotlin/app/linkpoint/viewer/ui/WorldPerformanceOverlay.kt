@@ -72,13 +72,13 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.pipBoyTelemetryColors
 import app.linkpoint.viewer.ui.components.resolveCyberpunkFpsRatio
 import app.linkpoint.viewer.ui.components.resolvePipBoyFpsGaugeSegments
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import app.linkpoint.viewer.world.WorldStats
 import kotlin.math.roundToInt
@@ -368,7 +368,7 @@ fun WorldPerformanceMonitorOverlay(
                     Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = HUD_MIN_TOUCH_TARGET)
-                        .audioClickable(role = Role.Button, onClick = onToggleExpanded)
+                        .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = onToggleExpanded)
                         .linkpointExpandableState(
                             expanded = expanded,
                             expandedStateLabel = expandedStateLabel,
@@ -698,7 +698,7 @@ private fun PerfOverlaySectionToggle(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = HUD_MIN_TOUCH_TARGET)
-            .audioClickable(role = Role.Button, onClick = onToggle)
+            .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = onToggle)
             .semantics(mergeDescendants = true) {
                 stateDescription = stateText
             }

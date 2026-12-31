@@ -73,12 +73,12 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
+import app.linkpoint.viewer.ui.components.themedAudioClickable
+import app.linkpoint.viewer.ui.components.themedAudioToggleable
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.Locale
 import java.util.UUID
@@ -212,7 +212,8 @@ internal fun SpendGuardrailBanner(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .audioToggleable(
+                        .themedAudioToggleable(
+                            drawBorder = false,
                             value = acknowledged,
                             role = Role.Switch,
                             onValueChange = onAcknowledgedChange,
@@ -797,7 +798,7 @@ internal fun TransactionsInsightsSection(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .semantics { stateDescription = stateText }
-                    .audioClickable(role = Role.Button, onClick = onToggleExpanded)
+                    .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = onToggleExpanded)
                     .testTag("transactions_insights_toggle"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),

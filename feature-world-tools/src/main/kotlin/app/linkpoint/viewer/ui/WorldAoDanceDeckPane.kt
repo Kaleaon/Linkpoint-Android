@@ -50,8 +50,8 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import java.util.UUID
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
@@ -460,7 +460,8 @@ fun AoDanceDeckPane(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(
+                                .themedAudioClickable(
+                                    drawBorder = false,
                                     role = Role.Button,
                                     onClickLabel = stringResource(FeatureWorldToolsR.string.world_ao_play_anim_cd, dance.name),
                                 ) { onPlayDanceNow(dance.assetId) }

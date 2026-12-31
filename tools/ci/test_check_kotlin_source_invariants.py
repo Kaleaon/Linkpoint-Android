@@ -6449,14 +6449,17 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 "    Box(modifier = Modifier.audioClickable(onClick = onClick)) {}",
                 "    Box(modifier = Modifier.audioSelectable(selected = true, interactionSource = separateSrc, onClick = onClick)) {}",
                 "    Box(modifier = Modifier.audioToggleable(value = false, onValueChange = {})) {}",
+                "    Box(modifier = Modifier.audioCombinedClickable(onClickLabel = \"Open\", onClick = onClick)) {}",
                 "}",
             ]
         )
         mixed_hits = find_unthemed_audio_interactive_violations(mixed_source, rel)
-        self.assertEqual(len(mixed_hits), 3, msg=f"Expected 3 unpaired hits, got: {mixed_hits}")
+        self.assertEqual(len(mixed_hits), 4, msg=f"Expected 4 unpaired hits, got: {mixed_hits}")
         self.assertIn(f"{rel}:10: .audioClickable", mixed_hits[0])
         self.assertIn(f"{rel}:11: .audioSelectable", mixed_hits[1])
         self.assertIn(f"{rel}:12: .audioToggleable", mixed_hits[2])
+        self.assertIn(f"{rel}:13: .audioCombinedClickable", mixed_hits[3])
+        self.assertIn(".themedAudioCombinedClickable", mixed_hits[3])
 
         # Paired chains (before/after), themedAudio* helpers, split-wrapper shared interactionSource,
         # extension declarations, and comments/strings must all pass.
@@ -6465,12 +6468,19 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 "@Composable",
                 "fun Modifier.audioClickable(onClick: () -> Unit): Modifier = this",
                 "@Composable",
+                "fun Modifier.audioCombinedClickable(onClickLabel: String, onClick: () -> Unit): Modifier = this",
+                "@Composable",
                 "fun CleanScreen(onClick: () -> Unit) {",
                 "    val src = remember { MutableInteractionSource() }",
                 "    Row(",
                 "        modifier = Modifier",
                 "            .themedInteractiveState(interactionSource = src)",
                 "            .audioClickable(interactionSource = src, onClick = onClick),",
+                "    ) {}",
+                "    Row(",
+                "        modifier = Modifier",
+                "            .themedInteractiveState(interactionSource = src)",
+                "            .audioCombinedClickable(onClickLabel = \"Open\", interactionSource = src, onClick = onClick),",
                 "    ) {}",
                 "    Row(",
                 "        modifier = Modifier",
@@ -6486,7 +6496,9 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 "    Box(modifier = Modifier.themedAudioClickable(onClick = onClick)) {}",
                 "    Box(modifier = Modifier.themedAudioSelectable(selected = true, onClick = onClick)) {}",
                 "    Box(modifier = Modifier.themedAudioToggleable(value = true, onValueChange = {})) {}",
+                "    Box(modifier = Modifier.themedAudioCombinedClickable(onClickLabel = \"Open\", onClick = onClick)) {}",
                 "    // Box(modifier = Modifier.audioClickable(onClick = onClick)) {}",
+                "    // Box(modifier = Modifier.audioCombinedClickable(onClickLabel = \"Open\", onClick = onClick)) {}",
                 '    val literal = ".audioClickable(onClick = onClick)"',
                 "}",
             ]

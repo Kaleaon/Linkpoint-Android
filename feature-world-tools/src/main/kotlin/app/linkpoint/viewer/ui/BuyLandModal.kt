@@ -71,10 +71,10 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedAudioToggleable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -657,7 +657,9 @@ fun BuyLandModal(
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
                             .clip(LocalLinkpointLook.current.tileShape)
-                            .audioToggleable(
+                            .themedAudioToggleable(
+                                shape = LocalLinkpointLook.current.tileShape,
+                                drawBorder = false,
                                 value = covenantAccepted,
                                 role = Role.Checkbox,
                                 onValueChange = {

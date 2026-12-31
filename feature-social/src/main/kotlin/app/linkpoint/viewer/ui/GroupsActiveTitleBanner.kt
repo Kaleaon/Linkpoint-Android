@@ -32,7 +32,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import java.util.UUID
@@ -314,7 +314,7 @@ fun GroupListCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
-                    .audioClickable(role = Role.Button) { onSelectGroup() }
+                    .themedAudioClickable(drawBorder = false, role = Role.Button) { onSelectGroup() }
                     .testTagForGroupId("group_name", group.id),
                 verticalArrangement = Arrangement.spacedBy(compactSpacing),
             ) {

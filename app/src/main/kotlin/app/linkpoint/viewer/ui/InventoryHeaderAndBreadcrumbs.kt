@@ -52,11 +52,11 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.autoWorldTextInputFocus
 import app.linkpoint.viewer.ui.components.linkpointFieldLabel
 import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.retroInputWell
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import java.util.UUID
 
@@ -409,7 +409,7 @@ private fun InventoryBreadcrumbStrip(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .stripFocusableItem()
                         .themedEnabledState(!mutationBusy)
-                        .audioClickable(enabled = !mutationBusy, role = Role.Button) {
+                        .themedAudioClickable(drawBorder = false, enabled = !mutationBusy, role = Role.Button) {
                             clearActiveSelection()
                             if (hasActiveSearch) {
                                 clearSearchAndFilters()

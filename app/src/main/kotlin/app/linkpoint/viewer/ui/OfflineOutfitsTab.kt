@@ -78,10 +78,10 @@ import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.WIDE_GRID_MAX_COLUMNS
 import app.linkpoint.viewer.ui.components.adaptiveGridMinCellSize
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.movableFocusPreserving
 import app.linkpoint.viewer.ui.components.rememberMovableFocusController
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -542,7 +542,8 @@ private fun OfflineOutfitCard(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .audioClickable(
+                        .themedAudioClickable(
+                            drawBorder = false,
                             role = Role.Button,
                             onClickLabel = stringResource(R.string.offline_dressing_room_open_preview_cd, displayTitle),
                             onClick = onOpenDressingRoom,
