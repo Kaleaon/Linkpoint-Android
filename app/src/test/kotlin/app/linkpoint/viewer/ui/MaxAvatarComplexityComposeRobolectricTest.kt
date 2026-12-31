@@ -8,6 +8,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertRangeInfoEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -91,8 +92,9 @@ class MaxAvatarComplexityComposeRobolectricTest {
 
         val meshTab = composeRule.onNodeWithTag("settings_graphics_tab_mesh_avatars")
         val _ = meshTab.performScrollTo()
-        val _ = meshTab.performClick()
+        val _ = meshTab.performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
+        val _ = meshTab.assertIsSelected()
 
         val arcSlider = composeRule.onNodeWithTag("settings_arc_slider")
         val _ = arcSlider.performScrollTo()
@@ -137,8 +139,9 @@ class MaxAvatarComplexityComposeRobolectricTest {
 
         val meshTab = composeRule.onNodeWithTag("settings_graphics_tab_mesh_avatars")
         val _ = meshTab.performScrollTo()
-        val _ = meshTab.performClick()
+        val _ = meshTab.performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
+        val _ = meshTab.assertIsSelected()
 
         val arcSlider = composeRule.onNodeWithTag("settings_arc_slider")
         val _ = arcSlider.performScrollTo()
