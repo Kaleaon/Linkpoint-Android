@@ -218,10 +218,10 @@ internal class WorldRendererDiagnosticsDelegate(
                             onBeforeRetire = { materials.unbindLocalBoxProbeToWhiteCubemap() },
                         )
                     },
+                    releaseCubemapGgxPrefilter = { cubemapGgxPrefilterPass.releaseResources() },
                     teardownArCorePassthrough = ::teardownArCorePassthroughResources,
                 )
             }
-            cubemapGgxPrefilterPass.releaseResources()
             if (fromStoppedHandler) {
                 // Stopped trim executes outside beginFrame()/endFrame(), so RECLAIM_MEMORY is safe now.
                 pendingTrimReclaimMemorySkipFrame = false
@@ -236,11 +236,14 @@ internal class WorldRendererDiagnosticsDelegate(
                 val _ = flushStoppedTrimTexturesBounded(
                     timeoutNanos = STOPPED_TRIM_FLUSH_TIMEOUT_NS,
                     flushAndWait = { ns -> engine.flushAndWait(ns) },
-                    flushAllTextures = { textureDestroyer.flushAll() },
+                    flushAllTextures = {
+                        textureDestroyer.flushAll()
+                        cubemapGgxPrefilterPass.flushDeferredResources()
+                    },
                     onTimeout = { waitedNanos ->
                         android.util.Log.w(
                             "WorldRenderer",
-                            "Filament engine.flushAndWait($waitedNanos ns) timed out during stopped memory trim; deferring textureDestroyer.flushAll()",
+                            "Filament engine.flushAndWait($waitedNanos ns) timed out during stopped memory trim; deferring textureDestroyer.flushAll() and prefilter deferred flush",
                         )
                     },
                 )
@@ -818,6 +821,7 @@ internal class WorldRendererDiagnosticsDelegate(
             }
             physicsOverlayRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)
             arrayGhostOverlayRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)
+            cubemapGgxPrefilterPass.collectActiveMaterialInstances(activeNativeObjects, rm)
             materials.reclaimUnusedRetired(activeNativeObjects)
         }
     }
