@@ -52,6 +52,9 @@ private fun classifyRawErrorMessageResId(
         lower.contains("not connected") || lower.contains("disconnected") ->
             ViewerResourceBridge.stringResByName("core_notice_not_connected", "Not connected to a simulator.")
 
+        lower.contains("insufficient permissions") ->
+            ViewerResourceBridge.stringResByName("core_error_insufficient_permissions", "Access denied (insufficient permissions).")
+
         lower.contains("no capability") ||
             (
                 lower.contains("capability") && (

@@ -34,7 +34,8 @@ object LookResolver {
 
     internal val PILL_CORNER_SHAPE: Shape = RoundedCornerShape(999.dp)
 
-    val sheetChamferDragHandleShape: Shape = CutCornerShape(2.dp)
+    /** Resolves pack-matched chamfered drag handle geometry (`2.dp` asymmetric blade for Cyberpunk, symmetric `2.dp` cut for Stargate). */
+    fun sheetChamferDragHandleShapeFor(resolvedLook: ResolvedLook): Shape = resolveSheetChamferDragHandleShape(resolvedLook)
 
     const val HIGH_CONTRAST_CHROME_FLOOR = ColorContrast.WCAG_HIGH_CONTRAST_CHROME
 
@@ -589,7 +590,7 @@ object LookResolver {
      * BOX/FLAT/RULE/BEVEL rectangles, sharp QUIET micro-radius (2.dp), otherwise circular.
      */
     fun desktopTaskbarFocusIndicatorShapeFor(look: ResolvedLook): Shape = when {
-        look.look.card == CardStyle.CHAMFER -> CutCornerShape(2.dp)
+        look.look.card == CardStyle.CHAMFER -> resolveMicroChromeChamferShape(look.chamferMode)
 
         isSharpBevel(look) ||
             (

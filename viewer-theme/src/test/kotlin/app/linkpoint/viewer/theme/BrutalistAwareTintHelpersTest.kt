@@ -269,4 +269,54 @@ class BrutalistAwareTintHelpersTest {
         )
         assertEquals(scheme.primary.copy(alpha = 1f), hostFallback)
     }
+
+    @Test
+    fun brutalistResolversEnforceOpaquePanelOverlayAndFloaterActionButtonAlphasAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        for (palette in Palettes.ALL) {
+            val brutalistScheme = buildLinkpointColorScheme(palette, brutalistLayout, highContrast = false)
+            val brutalistExtra = buildLinkpointExtraColors(palette, brutalistLayout, highContrast = false)
+            val brutalistLook = LookResolver.resolve(brutalistLayout, brutalistScheme, brutalistExtra, highContrast = false)
+            assertEquals(
+                "Brutalist panelSurface must be opaque for ${palette.key}",
+                1f,
+                brutalistLook.panelSurface.alpha,
+                0.0001f,
+            )
+            assertEquals(
+                "Brutalist viewportOverlaySurface must be opaque for ${palette.key}",
+                1f,
+                brutalistLook.viewportOverlaySurface.alpha,
+                0.0001f,
+            )
+            for (isActive in listOf(true, false)) {
+                val floaterChrome = LookResolver.resolveFloaterChrome(
+                    layout = brutalistLayout,
+                    colorScheme = brutalistScheme,
+                    isActive = isActive,
+                    isShaded = false,
+                    highContrast = false,
+                )
+                assertEquals(
+                    "Brutalist actionButtonAlpha must be 1.0f for ${palette.key} (active=$isActive)",
+                    1f,
+                    floaterChrome.actionButtonAlpha,
+                    0.0001f,
+                )
+            }
+        }
+
+        // Non-Brutalist standard pack preserves its translucent surface alphas when highContrast is false
+        val stdScheme = buildLinkpointColorScheme(defaultPalette, standardLayout, highContrast = false)
+        val stdExtra = buildLinkpointExtraColors(defaultPalette, standardLayout, highContrast = false)
+        val stdLook = LookResolver.resolve(standardLayout, stdScheme, stdExtra, highContrast = false)
+        assertTrue(
+            "Non-Brutalist panelSurface must preserve translucent alpha (got ${stdLook.panelSurface.alpha})",
+            stdLook.panelSurface.alpha < 1f,
+        )
+        assertTrue(
+            "Non-Brutalist viewportOverlaySurface must preserve translucent alpha (got ${stdLook.viewportOverlaySurface.alpha})",
+            stdLook.viewportOverlaySurface.alpha < 1f,
+        )
+    }
 }
