@@ -1440,6 +1440,7 @@
     <string name="shell_desktop_shortcut_build_rotate">旋转</string>
     <string name="shell_desktop_shortcut_build_stretch">拉伸</string>
     <string name="shell_desktop_shortcut_command_palette">命令面板</string>
+    <string name="shell_desktop_shortcut_cycle_persistent_side_pane">切换侧边窗格</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">切换窗口与窗格</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">反向切换窗口与窗格</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">诊断与统计</string>
@@ -2140,7 +2141,7 @@
     <string name="shell_update_ready_to_install">Linkpoint %1$s准备安装.</string>
     <string name="shell_update_retry">重试</string>
     <string name="shell_update_skip_version">跳过此版本</string>
-    <string name="shell_update_up_to_date">最新版本是V%1$s,请检查url=值 (帮助).</string>
+    <string name="shell_update_up_to_date">您当前使用的是最新版本 — v%1$s</string>
     <string name="shell_wear_snapshot_save_failed">无法在手机上保存快照</string>
     <string name="shell_wear_snapshot_viewport_inactive">在手机上打开 3D 视图以拍摄快照</string>
     <string name="split_detail_action_pay_again">再次支付</string>
@@ -2217,7 +2218,7 @@
     <string name="tab_friends">好友</string>
     <string name="tab_groups">群组</string>
     <string name="tab_inventory">物品栏</string>
-    <string name="tab_inventory_compact">物品栏</string>
+    <string name="tab_inventory_compact">物品</string>
     <string name="tab_map">地图</string>
     <string name="tab_more">更多</string>
     <string name="tab_mute_list">屏蔽列表</string>

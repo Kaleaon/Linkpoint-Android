@@ -1440,6 +1440,7 @@
     <string name="shell_desktop_shortcut_build_rotate">회전</string>
     <string name="shell_desktop_shortcut_build_stretch">늘리기</string>
     <string name="shell_desktop_shortcut_command_palette">명령 팔레트</string>
+    <string name="shell_desktop_shortcut_cycle_persistent_side_pane">사이드 패널 전환</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">창 및 패널 전환</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">창 및 패널 역순 전환</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">진단 및 통계</string>
@@ -1891,7 +1892,7 @@
     <string name="shell_notification_center_destination_host">대상 호스트: %1$s</string>
     <string name="shell_notification_center_dismiss">닫기</string>
     <string name="shell_notification_center_do_not_disturb">을 얻지 말라</string>
-    <string name="shell_notification_center_from">부터: %1$s</string>
+    <string name="shell_notification_center_from">보낸 사람: %1$s</string>
     <string name="shell_notification_center_grant">주요 특징</string>
     <string name="shell_notification_center_join_chat">채팅 참여</string>
     <string name="shell_notification_center_join_group">그룹 가입</string>
@@ -2217,7 +2218,7 @@
     <string name="tab_friends">친구</string>
     <string name="tab_groups">그룹</string>
     <string name="tab_inventory">인벤토리</string>
-    <string name="tab_inventory_compact">인벤</string>
+    <string name="tab_inventory_compact">아이템</string>
     <string name="tab_map">지도</string>
     <string name="tab_more">더보기</string>
     <string name="tab_mute_list">차단 목록</string>

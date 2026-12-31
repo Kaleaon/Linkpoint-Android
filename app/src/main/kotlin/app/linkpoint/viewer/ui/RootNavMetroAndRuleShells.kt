@@ -55,6 +55,8 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 
+private const val RULE_AND_RAIL_COMPRESSED_LINE_HEIGHT_FACTOR = 0.8125f
+
 /**
  * 4. Metro / Zune HD: authentic Windows Phone 7 & Zune HD typographic panorama shell —
  * uppercase crisp app eyebrow, massive Light-weight lowercase pivot headers with off-edge
@@ -400,8 +402,9 @@ internal fun resolveRuleAndRailNavLabelStyle(
 ): TextStyle {
     val baseSizeSp = if (baseLabelStyle.fontSize.isSpecified) baseLabelStyle.fontSize.value else 11f
     val microSizeSp = (baseSizeSp * (10f / 11f)).coerceAtLeast(10f)
-    val microLineHeight = if (isCompressed && allowCompressedTwoLines && baseLabelStyle.lineHeight.isSpecified) {
-        (baseLabelStyle.lineHeight.value * 0.8125f).sp
+    val microLineHeight = if (isCompressed && allowCompressedTwoLines) {
+        val baseLabelLineHeight = resolveUnscaledRailLabelLineHeightDp(baseLabelStyle.lineHeight)
+        (baseLabelLineHeight.value * RULE_AND_RAIL_COMPRESSED_LINE_HEIGHT_FACTOR).sp
     } else {
         baseLabelStyle.lineHeight
     }
@@ -482,10 +485,8 @@ internal fun RuleAndRailShell(
                 overflowFadeColor = cs.surfaceContainerLow,
             ) {
                 val isCompressed = fitMetrics.compressionPass > 0
-                val allowCompressedTwoLines = canWrapCompressedLabel(
-                    iconHeight = 18.dp,
-                    verticalPadding = 6.dp,
-                )
+                val baseLabelLineHeight = resolveUnscaledRailLabelLineHeightDp(MaterialTheme.typography.labelSmall.lineHeight)
+                val compressedTwoLineLabelHeight = (baseLabelLineHeight.value * RULE_AND_RAIL_COMPRESSED_LINE_HEIGHT_FACTOR).dp
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -532,6 +533,21 @@ internal fun RuleAndRailShell(
                 for (dest in state.navLayout.wideItems) {
                     val active = state.isWideDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
+                    val badgeClearanceHeight = if (badgeCount > 0) {
+                        resolveShellTabBadgeClearance(
+                            fontScale = effectiveFontScale,
+                            iconSize = 18.dp,
+                            badgeCount = badgeCount,
+                        ).top
+                    } else {
+                        0.dp
+                    }
+                    val allowCompressedTwoLines = canWrapCompressedLabel(
+                        iconHeight = 18.dp,
+                        verticalPadding = 6.dp,
+                        lineHeight = compressedTwoLineLabelHeight,
+                        badgeClearanceHeight = badgeClearanceHeight,
+                    )
                     Row(
                         modifier =
                         Modifier
@@ -743,13 +759,15 @@ internal fun RuleAndRailShell(
                     topDividerStyle = ThemedDividerStyle.DOUBLE_EDITORIAL,
                     modifier = Modifier.testTag("shell_rule_rail_bar"),
                 ) {
-                    ThemedHorizontalDivider(
+                    ArtDecoRuleHeaderDivider(
                         modifier = Modifier.testTag("shell_rule_rail_bottom_divider"),
-                        thickness = chromeRuleWidth,
-                        color = railAccentColor,
-                        style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                        metallic = LocalLinkpoint.current.metallic,
+                        fallbackAccent = railAccentColor,
+                        showSteppedTicks = true,
+                        surfaceBackground = cs.surfaceContainerLow,
                     )
                     val barHorizontalPadding = (spacingUnit * 0.25f).coerceIn(0.dp, 4.dp)
+                    val barTopPadding = LocalLinkpointDensity.current.microSpacing.coerceAtLeast(4.dp)
                     val activeCompactTabContentColor = ColorContrast.bestOnColor(
                         container = cs.primaryContainer,
                         preferred = cs.onPrimaryContainer,
@@ -774,7 +792,7 @@ internal fun RuleAndRailShell(
                         selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
                         contentPadding = PaddingValues(
                             start = barHorizontalPadding,
-                            top = LocalLinkpointDensity.current.microSpacing,
+                            top = barTopPadding,
                             end = barHorizontalPadding,
                         ),
                         horizontalArrangement = Arrangement.SpaceEvenly,
