@@ -418,6 +418,26 @@ internal fun formatRlvaSharedFolderReply(
     }
 }
 
+internal val RLVA_CANONICAL_OUTFIT_ORDER: List<WearableType> = listOf(
+    WearableType.GLOVES,
+    WearableType.JACKET,
+    WearableType.PANTS,
+    WearableType.SHIRT,
+    WearableType.SHOES,
+    WearableType.SKIRT,
+    WearableType.SOCKS,
+    WearableType.UNDERPANTS,
+    WearableType.UNDERSHIRT,
+    WearableType.SKIN,
+    WearableType.EYES,
+    WearableType.HAIR,
+    WearableType.SHAPE,
+    WearableType.ALPHA,
+    WearableType.TATTOO,
+    WearableType.PHYSICS,
+    WearableType.UNIVERSAL,
+)
+
 internal fun rlvaWornStateDigit(
     inv: app.linkpoint.core.model.InventoryState,
     items: List<app.linkpoint.core.model.InventoryItem>,
