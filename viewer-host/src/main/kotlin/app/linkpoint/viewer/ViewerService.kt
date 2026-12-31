@@ -601,6 +601,21 @@ open class ViewerService : Service() {
         val _ = runCatching { nm?.cancel(NOTIFICATION_ID) }
     }
 
+    open fun repostMediaNotificationAfterSessionPromotion() {
+        clearMediaNotificationSyncCache()
+        val host = resolveHost() ?: return
+        val mediaState = host.parcelAudio.mediaNotificationState.value
+        syncMediaNotification(
+            context = this,
+            mediaSession = if (mediaState.active) mediaState.mediaSession else null,
+            metadata = mediaState.metadata,
+            isPlaying = mediaState.isPlaying,
+            masterMuted = host.audioSettings.value.masterMuted,
+            backgroundMuted = host.parcelAudio.state.value.backgroundMuted,
+            sleepTimerRemainingText = formatSleepTimerNotificationText(host.sleepTimer.state.value),
+        )
+    }
+
     open fun buildMediaOnlyNotification(
         context: Context,
         nowPlaying: String?,
@@ -1223,6 +1238,7 @@ open class ViewerService : Service() {
             liveSetNotificationState: LiveSetNotificationState? = null,
             clearLiveSetNotificationState: Boolean = false,
             privacyPolicy: NotificationPrivacyPolicy? = null,
+            foregroundEligible: Boolean = true,
         ): Boolean = updateNotificationImpl(
             context = context,
             statusText = statusText,
@@ -1244,6 +1260,7 @@ open class ViewerService : Service() {
             liveSetNotificationState = liveSetNotificationState,
             clearLiveSetNotificationState = clearLiveSetNotificationState,
             privacyPolicy = privacyPolicy,
+            foregroundEligible = foregroundEligible,
         )
 
         /**
