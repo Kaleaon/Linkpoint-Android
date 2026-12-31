@@ -2172,9 +2172,9 @@
     <string name="world_tools_parcel_budget">地块预算</string>
     <string name="world_tools_pip">画中画</string>
     <string name="world_tools_pip_on">画中画 · 开</string>
-    <string name="world_tools_quick_routines">快捷例程</string>
+    <string name="world_tools_quick_routines">快捷偏好</string>
     <string name="world_tools_quick_touch">快速触摸</string>
-    <string name="world_tools_section_more">在更多处打开</string>
+    <string name="world_tools_section_more">更多工具</string>
     <string name="world_tools_section_quick_tools">快捷工具</string>
     <string name="world_tools_snapshot">快照</string>
     <string name="world_tools_stats">点数</string>

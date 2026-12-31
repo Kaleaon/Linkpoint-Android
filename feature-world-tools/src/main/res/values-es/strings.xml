@@ -2284,9 +2284,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_tools_parcel_budget">Presupuesto de parcela</string>
     <string name="world_tools_pip">Imagen en imagen</string>
     <string name="world_tools_pip_on">Imagen en imagen · ACTIVO</string>
-    <string name="world_tools_quick_routines">Rutinas rápidas</string>
+    <string name="world_tools_quick_routines">Preferencias rápidas</string>
     <string name="world_tools_quick_touch">Toque rápido</string>
-    <string name="world_tools_section_more">Abierto en Más</string>
+    <string name="world_tools_section_more">Más herramientas</string>
     <string name="world_tools_section_quick_tools">Herramientas rápidas</string>
     <string name="world_tools_snapshot">Captura</string>
     <string name="world_tools_stats">Estadísticas</string>
