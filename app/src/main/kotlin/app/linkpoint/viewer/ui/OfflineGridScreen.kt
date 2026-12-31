@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -27,11 +28,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,6 +78,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.requestFocusSafely
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -639,6 +646,10 @@ private fun OfflineGridAccountPanel(
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val lastNameFocusRequester = remember { FocusRequester() }
+    val passwordFocusRequester = remember { FocusRequester() }
 
     var firstNameInput by remember { mutableStateOf("") }
     var lastNameInput by remember { mutableStateOf("Resident") }
@@ -646,6 +657,46 @@ private fun OfflineGridAccountPanel(
     var resetTarget by remember { mutableStateOf<LocalGridAccountInfo?>(null) }
     var resetPasswordInput by remember { mutableStateOf("") }
     var accountNotice by remember { mutableStateOf<String?>(null) }
+
+    fun submitCreateAccount() {
+        val first = firstNameInput.trim()
+        val last = lastNameInput.trim()
+        if (first.isBlank() || last.isBlank()) return
+        val pwd = passwordInput.ifBlank { null }
+        scope.launch {
+            val created = withContext(Dispatchers.IO) {
+                try {
+                    Result.success(LocalGridRuntime.createAccount(ctx.filesDir, first, last, pwd))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Result.failure(e)
+                }
+            }
+            created.fold(
+                onSuccess = { acc ->
+                    onAccountsUpdated(
+                        withContext(Dispatchers.IO) {
+                            LocalGridRuntime.listAccounts(ctx.filesDir)
+                        },
+                    )
+                    firstNameInput = ""
+                    passwordInput = ""
+                    accountNotice = ctx.getString(R.string.shell_dest_account_saved, acc.fullName)
+                },
+                onFailure = { err ->
+                    accountNotice = ctx.getString(
+                        R.string.shell_dest_account_create_failed,
+                        err.toUserFacingError(
+                            context = ctx,
+                            fallbackResId = R.string.shell_dest_invalid_input,
+                            logTag = "LocalGridAccount",
+                        ),
+                    )
+                },
+            )
+        }
+    }
 
     ThemedToolPanel(
         title = stringResource(R.string.dest_offline_grid_account_title),
@@ -671,6 +722,10 @@ private fun OfflineGridAccountPanel(
                 onValueChange = { firstNameInput = it },
                 label = { Text(stringResource(R.string.offline_grid_first_name)) },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                keyboardActions = KeyboardActions(
+                    onNext = { val _ = lastNameFocusRequester.requestFocusSafely() },
+                ),
                 modifier = Modifier.weight(1f).testTag("offline_grid_first_name_input"),
             )
             ThemedTextField(
@@ -678,7 +733,14 @@ private fun OfflineGridAccountPanel(
                 onValueChange = { lastNameInput = it },
                 label = { Text(stringResource(R.string.offline_grid_last_name)) },
                 singleLine = true,
-                modifier = Modifier.weight(1f).testTag("offline_grid_last_name_input"),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                keyboardActions = KeyboardActions(
+                    onNext = { val _ = passwordFocusRequester.requestFocusSafely() },
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .focusRequester(lastNameFocusRequester)
+                    .testTag("offline_grid_last_name_input"),
             )
         }
         ThemedTextField(
@@ -690,49 +752,25 @@ private fun OfflineGridAccountPanel(
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Password,
                 autoCorrectEnabled = false,
+                imeAction = ImeAction.Done,
             ),
-            modifier = Modifier.fillMaxWidth().testTag("offline_grid_password_input"),
+            keyboardActions = KeyboardActions(
+                onDone = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                    if (firstNameInput.isNotBlank() && lastNameInput.isNotBlank()) {
+                        submitCreateAccount()
+                    }
+                },
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(passwordFocusRequester)
+                .testTag("offline_grid_password_input"),
         )
         ThemedButton(
             enabled = firstNameInput.isNotBlank() && lastNameInput.isNotBlank(),
-            onClick = {
-                val first = firstNameInput.trim()
-                val last = lastNameInput.trim()
-                val pwd = passwordInput.ifBlank { null }
-                scope.launch {
-                    val created = withContext(Dispatchers.IO) {
-                        try {
-                            Result.success(LocalGridRuntime.createAccount(ctx.filesDir, first, last, pwd))
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            Result.failure(e)
-                        }
-                    }
-                    created.fold(
-                        onSuccess = { acc ->
-                            onAccountsUpdated(
-                                withContext(Dispatchers.IO) {
-                                    LocalGridRuntime.listAccounts(ctx.filesDir)
-                                },
-                            )
-                            firstNameInput = ""
-                            passwordInput = ""
-                            accountNotice = ctx.getString(R.string.shell_dest_account_saved, acc.fullName)
-                        },
-                        onFailure = { err ->
-                            accountNotice = ctx.getString(
-                                R.string.shell_dest_account_create_failed,
-                                err.toUserFacingError(
-                                    context = ctx,
-                                    fallbackResId = R.string.shell_dest_invalid_input,
-                                    logTag = "LocalGridAccount",
-                                ),
-                            )
-                        },
-                    )
-                }
-            },
+            onClick = { submitCreateAccount() },
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
@@ -795,6 +833,50 @@ private fun OfflineGridAccountPanel(
             }
         }
         resetTarget?.let { target ->
+            fun submitResetPassword() {
+                if (resetPasswordInput.isBlank()) return
+                val newPwd = resetPasswordInput
+                scope.launch {
+                    val updated = withContext(Dispatchers.IO) {
+                        try {
+                            Result.success(
+                                LocalGridRuntime.resetPassword(
+                                    ctx.filesDir,
+                                    target.firstName,
+                                    target.lastName,
+                                    newPwd,
+                                ),
+                            )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Result.failure(e)
+                        }
+                    }
+                    updated.fold(
+                        onSuccess = { acc ->
+                            onAccountsUpdated(
+                                withContext(Dispatchers.IO) {
+                                    LocalGridRuntime.listAccounts(ctx.filesDir)
+                                },
+                            )
+                            accountNotice = ctx.getString(R.string.shell_dest_password_updated, acc.fullName)
+                            resetTarget = null
+                            resetPasswordInput = ""
+                        },
+                        onFailure = { err ->
+                            accountNotice = ctx.getString(
+                                R.string.shell_dest_password_reset_failed,
+                                err.toUserFacingError(
+                                    context = ctx,
+                                    fallbackResId = R.string.shell_dest_unknown_error,
+                                    logTag = "LocalGridAccount",
+                                ),
+                            )
+                        },
+                    )
+                }
+            }
             ThemedCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -814,8 +896,20 @@ private fun OfflineGridAccountPanel(
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Password,
                             autoCorrectEnabled = false,
+                            imeAction = ImeAction.Done,
                         ),
-                        modifier = Modifier.fillMaxWidth(),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                keyboardController?.hide()
+                                focusManager.clearFocus()
+                                if (resetPasswordInput.isNotBlank()) {
+                                    submitResetPassword()
+                                }
+                            },
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("offline_grid_reset_password_input"),
                     )
                     ThemedFlowActionRow(
                         horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
@@ -823,49 +917,7 @@ private fun OfflineGridAccountPanel(
                     ) {
                         ThemedButton(
                             enabled = resetPasswordInput.isNotBlank(),
-                            onClick = {
-                                val newPwd = resetPasswordInput
-                                scope.launch {
-                                    val updated = withContext(Dispatchers.IO) {
-                                        try {
-                                            Result.success(
-                                                LocalGridRuntime.resetPassword(
-                                                    ctx.filesDir,
-                                                    target.firstName,
-                                                    target.lastName,
-                                                    newPwd,
-                                                ),
-                                            )
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } catch (e: Exception) {
-                                            Result.failure(e)
-                                        }
-                                    }
-                                    updated.fold(
-                                        onSuccess = { acc ->
-                                            onAccountsUpdated(
-                                                withContext(Dispatchers.IO) {
-                                                    LocalGridRuntime.listAccounts(ctx.filesDir)
-                                                },
-                                            )
-                                            accountNotice = ctx.getString(R.string.shell_dest_password_updated, acc.fullName)
-                                            resetTarget = null
-                                            resetPasswordInput = ""
-                                        },
-                                        onFailure = { err ->
-                                            accountNotice = ctx.getString(
-                                                R.string.shell_dest_password_reset_failed,
-                                                err.toUserFacingError(
-                                                    context = ctx,
-                                                    fallbackResId = R.string.shell_dest_unknown_error,
-                                                    logTag = "LocalGridAccount",
-                                                ),
-                                            )
-                                        },
-                                    )
-                                }
-                            },
+                            onClick = { submitResetPassword() },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         ) {
                             Text(stringResource(R.string.offline_grid_reset_password_btn))
