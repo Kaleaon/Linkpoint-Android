@@ -826,7 +826,6 @@ class SettingsGradleInclusionTest {
                 "media-audio/build.gradle.kts",
                 "viewer-contracts/build.gradle.kts",
                 "viewer-data/build.gradle.kts",
-                "viewer-host-ui/build.gradle.kts",
                 "viewer-host/build.gradle.kts",
                 "viewer-host-ui/build.gradle.kts",
                 "viewer-theme/build.gradle.kts",
