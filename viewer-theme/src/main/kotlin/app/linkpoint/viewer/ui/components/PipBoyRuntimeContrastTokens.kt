@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -430,6 +431,94 @@ fun DrawScope.drawPipBoyPeripheralCompassReticle(
             end = end,
             strokeWidth = strokePx,
             cap = StrokeCap.Butt,
+        )
+    }
+}
+
+/**
+ * Draws an allocation-free Vault-Tec Pip-Boy phosphor viewport reticle around [center] with four
+ * corner brackets at [radius], four cardinal ticks between [tickInnerPx] and [tickOuterPx], and an
+ * optional square center pip when [centerPipRadiusPx] is positive. When [haloColor] has non-zero
+ * alpha, renders a contrasting halo pass behind every stroke and pip first so the reticle stays
+ * legible over dark, mid-tone, and bright 3D scenes.
+ */
+fun DrawScope.drawPipBoyViewportReticle(
+    center: Offset,
+    radius: Float,
+    strokeColor: Color,
+    haloColor: Color,
+    strokeWidthPx: Float,
+    haloPadPx: Float,
+    bracketLegLengthPx: Float = (radius * 0.42f).coerceAtLeast(3.dp.toPx()),
+    tickInnerPx: Float = radius + 2.dp.toPx(),
+    tickOuterPx: Float = radius + 5.dp.toPx(),
+    centerPipRadiusPx: Float = 0f,
+    pipHaloPadPx: Float = 1.25.dp.toPx(),
+    cap: StrokeCap = StrokeCap.Square,
+) {
+    if (radius <= 0f) return
+    val cx = center.x
+    val cy = center.y
+    val left = cx - radius
+    val right = cx + radius
+    val top = cy - radius
+    val bottom = cy + radius
+    val leg = bracketLegLengthPx.coerceIn(1f, radius * 0.85f)
+    val drawTicks = tickOuterPx > tickInnerPx
+    val drawPip = centerPipRadiusPx > 0f
+    val drawHalo = haloColor.alpha > 0f
+    val haloStrokeWidthPx = strokeWidthPx + haloPadPx
+
+    if (drawHalo) {
+        // Four corner brackets (halo pass)
+        drawLine(haloColor, Offset(left, top + leg), Offset(left, top), strokeWidth = haloStrokeWidthPx, cap = cap)
+        drawLine(haloColor, Offset(left, top), Offset(left + leg, top), strokeWidth = haloStrokeWidthPx, cap = cap)
+        drawLine(haloColor, Offset(right - leg, top), Offset(right, top), strokeWidth = haloStrokeWidthPx, cap = cap)
+        drawLine(haloColor, Offset(right, top), Offset(right, top + leg), strokeWidth = haloStrokeWidthPx, cap = cap)
+        drawLine(haloColor, Offset(right, bottom - leg), Offset(right, bottom), strokeWidth = haloStrokeWidthPx, cap = cap)
+        drawLine(haloColor, Offset(right, bottom), Offset(right - leg, bottom), strokeWidth = haloStrokeWidthPx, cap = cap)
+        drawLine(haloColor, Offset(left + leg, bottom), Offset(left, bottom), strokeWidth = haloStrokeWidthPx, cap = cap)
+        drawLine(haloColor, Offset(left, bottom), Offset(left, bottom - leg), strokeWidth = haloStrokeWidthPx, cap = cap)
+
+        if (drawTicks) {
+            drawLine(haloColor, Offset(cx - tickOuterPx, cy), Offset(cx - tickInnerPx, cy), strokeWidth = haloStrokeWidthPx, cap = cap)
+            drawLine(haloColor, Offset(cx + tickInnerPx, cy), Offset(cx + tickOuterPx, cy), strokeWidth = haloStrokeWidthPx, cap = cap)
+            drawLine(haloColor, Offset(cx, cy - tickOuterPx), Offset(cx, cy - tickInnerPx), strokeWidth = haloStrokeWidthPx, cap = cap)
+            drawLine(haloColor, Offset(cx, cy + tickInnerPx), Offset(cx, cy + tickOuterPx), strokeWidth = haloStrokeWidthPx, cap = cap)
+        }
+
+        if (drawPip) {
+            val haloHalf = centerPipRadiusPx + pipHaloPadPx
+            drawRect(
+                color = haloColor,
+                topLeft = Offset(cx - haloHalf, cy - haloHalf),
+                size = Size(haloHalf * 2f, haloHalf * 2f),
+            )
+        }
+    }
+
+    // Four corner brackets (foreground phosphor pass)
+    drawLine(strokeColor, Offset(left, top + leg), Offset(left, top), strokeWidth = strokeWidthPx, cap = cap)
+    drawLine(strokeColor, Offset(left, top), Offset(left + leg, top), strokeWidth = strokeWidthPx, cap = cap)
+    drawLine(strokeColor, Offset(right - leg, top), Offset(right, top), strokeWidth = strokeWidthPx, cap = cap)
+    drawLine(strokeColor, Offset(right, top), Offset(right, top + leg), strokeWidth = strokeWidthPx, cap = cap)
+    drawLine(strokeColor, Offset(right, bottom - leg), Offset(right, bottom), strokeWidth = strokeWidthPx, cap = cap)
+    drawLine(strokeColor, Offset(right, bottom), Offset(right - leg, bottom), strokeWidth = strokeWidthPx, cap = cap)
+    drawLine(strokeColor, Offset(left + leg, bottom), Offset(left, bottom), strokeWidth = strokeWidthPx, cap = cap)
+    drawLine(strokeColor, Offset(left, bottom), Offset(left, bottom - leg), strokeWidth = strokeWidthPx, cap = cap)
+
+    if (drawTicks) {
+        drawLine(strokeColor, Offset(cx - tickOuterPx, cy), Offset(cx - tickInnerPx, cy), strokeWidth = strokeWidthPx, cap = cap)
+        drawLine(strokeColor, Offset(cx + tickInnerPx, cy), Offset(cx + tickOuterPx, cy), strokeWidth = strokeWidthPx, cap = cap)
+        drawLine(strokeColor, Offset(cx, cy - tickOuterPx), Offset(cx, cy - tickInnerPx), strokeWidth = strokeWidthPx, cap = cap)
+        drawLine(strokeColor, Offset(cx, cy + tickInnerPx), Offset(cx, cy + tickOuterPx), strokeWidth = strokeWidthPx, cap = cap)
+    }
+
+    if (drawPip) {
+        drawRect(
+            color = strokeColor,
+            topLeft = Offset(cx - centerPipRadiusPx, cy - centerPipRadiusPx),
+            size = Size(centerPipRadiusPx * 2f, centerPipRadiusPx * 2f),
         )
     }
 }
