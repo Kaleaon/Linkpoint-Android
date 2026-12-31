@@ -371,11 +371,16 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
     )
     val bottomSlots = WorldHudSlotLayout.resolve(thumbstickPlacement, effectiveOneHandedMode)
     val pick = selectedPick
-    val dockedViewportHostActive = !zenMode &&
-        pick == null &&
-        !showSnapshotPreview &&
-        !isHidingCaptureOverlaysForSnapshot &&
-        (activeTool.presentationMode == WorldToolPresentationMode.DOCKED_VIEWPORT || camControlsExpanded)
+    val dockedViewportHostActive = shouldShowDockedViewportHost(
+        zenMode = zenMode,
+        hasSelectedPick = pick != null,
+        showSnapshotPreview = showSnapshotPreview,
+        isHidingCaptureOverlaysForSnapshot = isHidingCaptureOverlaysForSnapshot,
+        capturing360 = capturing360,
+        hud2dEditLayoutMode = hud2dEditLayoutMode,
+        activeTool = activeTool,
+        camControlsExpanded = camControlsExpanded,
+    )
     val effectiveDockedWidthTier = if (camControlsExpanded) {
         DockedToolHostWidthTier.STANDARD_DRAWER
     } else {
