@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.login.Grid
@@ -41,7 +43,6 @@ import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -59,44 +60,45 @@ class TeleportScreenComposeRobolectricTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun moreHubAndMcpNavigationOpenDedicatedTeleportScreenWithSubViews() {
+    fun moreHubAndMcpNavigationOpenPlacesDrawerHistoryAndFavorites() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         host.closePlacesDrawer()
-        host.subViews.select(ScreenSubViewRegistry.SCREEN_TELEPORT, "landmark")
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Box(Modifier.fillMaxSize()) {
                     MoreScreen(host = host)
+                    val drawerOpen by host.placesDrawerOpen.collectAsStateWithLifecycle()
+                    if (drawerOpen) {
+                        PlacesDrawer(
+                            host = host,
+                            onDismiss = host::closePlacesDrawer,
+                        )
+                    }
                 }
             }
         }
 
-        val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_teleport"))
-        val _ = composeRule.onNodeWithTag("more_item_teleport").performClick()
+        // Teleport/Destinations are folded into the single Places tile (Favorites).
+        composeRule.onNodeWithTag("more_item_teleport").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_places"))
+        val _ = composeRule.onNodeWithTag("more_item_places").performClick()
         composeRule.waitForIdle()
 
-        assertEquals("TELEPORT", host.activeMoreSubscreen.value)
-        assertEquals(
-            ScreenSubViewRegistry.SCREEN_TELEPORT,
-            resolveSubViewKey(NavDestination.MORE, host.activeMoreSubscreen.value, null, null),
-        )
-        assertFalse(host.placesDrawerOpen.value)
-        val _ = composeRule.onNodeWithTag("teleport_screen").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("teleport_resolver_card").assertIsDisplayed()
+        assertTrue(host.placesDrawerOpen.value)
+        assertEquals(PlacesTab.FAVORITES, host.placesDrawerTab.value)
+        val _ = composeRule.onNodeWithTag("places_drawer").assertIsDisplayed()
 
-        // Navigate back and verify MCP pendingMoreNavigation also routes to TELEPORT
-        val _ = composeRule.onNodeWithTag("more_back_button").performClick()
-        composeRule.waitForIdle()
+        // MCP pendingMoreNavigation TELEPORT routes to PlacesDrawer History.
         composeRule.runOnUiThread {
             host.pendingMoreNavigation.value = 501L to "TELEPORT"
         }
         composeRule.waitForIdle()
 
-        assertEquals("TELEPORT", host.activeMoreSubscreen.value)
-        assertFalse(host.placesDrawerOpen.value)
-        val _ = composeRule.onNodeWithTag("teleport_screen").assertIsDisplayed()
+        assertTrue(host.placesDrawerOpen.value)
+        assertEquals(PlacesTab.HISTORY, host.placesDrawerTab.value)
+        val _ = composeRule.onNodeWithTag("places_drawer").assertIsDisplayed()
     }
 
     @Test

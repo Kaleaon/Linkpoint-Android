@@ -304,33 +304,63 @@ fun LinkpointTheme(
     val effectiveHighContrast = highContrastOverride ?: systemHighContrast
     val hasActiveCustomTheme = customTheme != null && customTheme.active && customTheme.colors.isNotEmpty()
     val useMaterialYouDynamic = palette.isDynamicPalette() && !hasActiveCustomTheme
-
-    val resolvedBasePalette = remember(palette.key, palette.c, systemDarkTheme) {
-        if (palette.isDynamicPalette()) {
-            Palettes.dynamicFallbackFor(darkTheme = systemDarkTheme)
-        } else {
-            palette
-        }
-    }
-    val effectivePalette = remember(resolvedBasePalette.key, resolvedBasePalette.c, customTheme) {
-        CustomThemeCodec.mergeWithPalette(resolvedBasePalette, customTheme)
-    }
-    val rawDynamicScheme = if (useMaterialYouDynamic) {
+    val rawDynamicScheme = if (palette.isDynamicPalette()) {
         rememberPlatformDynamicColorScheme(darkTheme = systemDarkTheme)
     } else {
         null
     }
+
+    val resolvedBasePalette = remember(
+        palette.key,
+        palette.c,
+        systemDarkTheme,
+        hasActiveCustomTheme,
+        rawDynamicScheme,
+        layout.key,
+        effectiveHighContrast,
+        colorVisionMode,
+    ) {
+        if (!palette.isDynamicPalette()) {
+            palette
+        } else if (hasActiveCustomTheme && rawDynamicScheme != null) {
+            val dynamicScheme = buildLinkpointColorScheme(
+                dynamicScheme = rawDynamicScheme,
+                isLight = !systemDarkTheme,
+                layout = layout,
+                highContrast = effectiveHighContrast,
+                colorVisionMode = colorVisionMode,
+            )
+            val dynamicExtra = buildLinkpointExtraColors(
+                dynamicScheme = rawDynamicScheme,
+                isLight = !systemDarkTheme,
+                layout = layout,
+                scheme = dynamicScheme,
+                highContrast = effectiveHighContrast,
+                colorVisionMode = colorVisionMode,
+            )
+            CustomThemeCodec.paletteFromDynamicColors(
+                scheme = dynamicScheme,
+                extra = dynamicExtra,
+                darkTheme = systemDarkTheme,
+            )
+        } else {
+            Palettes.dynamicFallbackFor(darkTheme = systemDarkTheme)
+        }
+    }
+    val effectivePalette = remember(resolvedBasePalette, customTheme) {
+        CustomThemeCodec.mergeWithPalette(resolvedBasePalette, customTheme)
+    }
     val scheme = remember(
+        useMaterialYouDynamic,
         rawDynamicScheme,
         systemDarkTheme,
-        effectivePalette.key,
-        effectivePalette.c,
+        effectivePalette,
         customTheme,
         layout.key,
         effectiveHighContrast,
         colorVisionMode,
     ) {
-        if (rawDynamicScheme != null) {
+        if (useMaterialYouDynamic && rawDynamicScheme != null) {
             buildLinkpointColorScheme(
                 dynamicScheme = rawDynamicScheme,
                 isLight = !systemDarkTheme,
@@ -348,17 +378,17 @@ fun LinkpointTheme(
         }
     }
     val extra = remember(
+        useMaterialYouDynamic,
         rawDynamicScheme,
         systemDarkTheme,
-        effectivePalette.key,
-        effectivePalette.c,
+        effectivePalette,
         customTheme,
         layout.key,
         scheme,
         effectiveHighContrast,
         colorVisionMode,
     ) {
-        if (rawDynamicScheme != null) {
+        if (useMaterialYouDynamic && rawDynamicScheme != null) {
             buildLinkpointExtraColors(
                 dynamicScheme = rawDynamicScheme,
                 isLight = !systemDarkTheme,

@@ -254,7 +254,8 @@ object McpCatalog {
             title = "Session Login, Logout & Local Grid",
             description = "Control session lifecycle: login_saved (uses Android Keystore saved credentials without exposing them), login_credentials, switch_alt, logout, start_local_grid, or stop_local_grid.",
             category = McpToolCategory.APP_CONTROL,
-            defaultPermission = McpToolPermission.ASK,
+            defaultPermission = McpToolPermission.OFF,
+            requireConfirmationFloor = true,
             inputSchema = objectSchema(
                 "action" to prop("string"),
                 "gridKey" to prop("string"),

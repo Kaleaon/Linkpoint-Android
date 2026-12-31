@@ -75,6 +75,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isFinite
 import androidx.compose.ui.unit.isSpecified
@@ -95,6 +96,17 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /**
+ * Reads the active `labelSmall` line height in `dp` from [MaterialTheme.typography], falling back
+ * to [SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT] (`16.dp`) when unspecified or non-`sp`.
+ */
+@Composable
+internal fun currentRailLabelLineHeight(): Dp = MaterialTheme.typography.labelSmall.lineHeight
+    .takeIf { it.isSp }
+    ?.value
+    ?.dp
+    ?: SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT
+
+/**
  * Scope provided to callers of [ScrollableShellRail], [DecoratedScrollableShellRail], and
  * [AdaptiveM3NavigationRail] exposing solved `fitRail` dimensions and automatic
  * [BringIntoViewRequester] / focus-scroll wiring for each rail item.
@@ -102,6 +114,7 @@ import kotlinx.coroutines.launch
 internal interface AdaptiveShellRailScope : ColumnScope {
     val fitMetrics: FitRailMetrics
     val fontScale: Float
+    val labelLineHeight: Dp
     val itemHeight: Dp
     val subItemHeight: Dp
     val headerHeight: Dp
@@ -112,13 +125,15 @@ internal interface AdaptiveShellRailScope : ColumnScope {
     fun canWrapCompressedLabel(
         iconHeight: Dp = 18.dp,
         verticalPadding: Dp = 4.dp,
-        lineHeight: Dp = SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT,
+        lineHeight: Dp = this.labelLineHeight,
+        badgeClearanceHeight: Dp = 0.dp,
     ): Boolean = canWrapCompressedRailLabel(
         fitMetrics = fitMetrics,
         fontScale = fontScale,
         iconHeight = iconHeight,
         verticalPadding = verticalPadding,
         lineHeight = lineHeight,
+        badgeClearanceHeight = badgeClearanceHeight,
     )
 
     @Composable
@@ -128,6 +143,20 @@ internal interface AdaptiveShellRailScope : ColumnScope {
         applyMinHeight: Boolean = true,
         destination: NavDestination? = null,
     ): Modifier
+}
+
+/**
+ * Extracts an unscaled `Dp` line height from an `sp` [TextUnit] without multiplying by
+ * `LocalDensity.current.fontScale`, so rail budget and wrap-guard helpers can apply
+ * `effectiveFontScale` exactly once.
+ */
+internal fun resolveUnscaledRailLabelLineHeightDp(
+    lineHeight: TextUnit,
+    fallback: Dp = SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT,
+): Dp = if (lineHeight.isSp && lineHeight.value.isFinite() && lineHeight.value > 0f) {
+    lineHeight.value.dp
+} else {
+    sanitizeShellRailBudgetDp(fallback)
 }
 
 /**
@@ -233,6 +262,7 @@ private class AdaptiveShellRailScopeImpl(
     columnScope: ColumnScope,
     override val fitMetrics: FitRailMetrics,
     override val fontScale: Float,
+    override val labelLineHeight: Dp,
     override val isOverflowing: Boolean,
     override val remainingHeight: Dp,
     private val scrollState: ScrollState,
@@ -382,6 +412,7 @@ internal fun DecoratedScrollableShellRail(
     secondarySubItemMinHeight: Dp = primarySubItemMinHeight,
     extraFixedHeight: Dp = 0.dp,
     pinnedPrimaryItemCount: Int = 0,
+    labelLineHeight: Dp = currentRailLabelLineHeight(),
     overflowFadeColor: Color = color,
     content: @Composable AdaptiveShellRailScope.() -> Unit,
 ) {
@@ -418,6 +449,7 @@ internal fun DecoratedScrollableShellRail(
             secondarySubItemMinHeight = secondarySubItemMinHeight,
             extraFixedHeight = extraFixedHeight,
             pinnedPrimaryItemCount = pinnedPrimaryItemCount,
+            labelLineHeight = labelLineHeight,
             overflowFadeColor = overflowFadeColor,
             content = content,
         )
@@ -456,6 +488,7 @@ internal fun ScrollableShellRail(
     secondarySubItemMinHeight: Dp = primarySubItemMinHeight,
     extraFixedHeight: Dp = 0.dp,
     pinnedPrimaryItemCount: Int = 0,
+    labelLineHeight: Dp = currentRailLabelLineHeight(),
     overflowFadeColor: Color = MaterialTheme.colorScheme.surfaceContainer,
     surfaceTreatment: SurfaceTreatment = LocalLinkpointLook.current.surfaceTreatment,
     content: @Composable AdaptiveShellRailScope.() -> Unit,
@@ -505,6 +538,7 @@ internal fun ScrollableShellRail(
             extraFixedHeight = extraFixedHeight,
             pinnedPrimaryItemCount = pinnedPrimaryItemCount,
             fontScale = fontScale,
+            labelLineHeight = labelLineHeight,
         )
         val overflowThresholdPx = if (fitMetrics.requiresScroll) {
             tightOverflowThresholdPx
@@ -625,6 +659,7 @@ internal fun ScrollableShellRail(
                         columnScope = this,
                         fitMetrics = fitMetrics,
                         fontScale = fontScale,
+                        labelLineHeight = labelLineHeight,
                         isOverflowing = isOverflowing,
                         remainingHeight = remainingHeight,
                         scrollState = scrollState,
@@ -670,6 +705,7 @@ internal fun AdaptiveM3NavigationRail(
     baseHeaderHeight: Dp = 0.dp,
     minHeaderHeight: Dp = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
     extraFixedHeight: Dp = 4.dp,
+    labelLineHeight: Dp = currentRailLabelLineHeight(),
     overflowFadeColor: Color = containerColor,
     content: @Composable AdaptiveShellRailScope.() -> Unit,
 ) {
@@ -722,6 +758,7 @@ internal fun AdaptiveM3NavigationRail(
                 minHeaderHeight = minHeaderHeight,
                 extraFixedHeight = extraFixedHeight,
                 fontScale = fontScale,
+                labelLineHeight = labelLineHeight,
             )
             val fitMetrics = solvedM3Rail.fitMetrics
             val appliedTopSpacerHeight = solvedM3Rail.appliedTopSpacerHeight
@@ -805,6 +842,7 @@ internal fun AdaptiveM3NavigationRail(
                             columnScope = this,
                             fitMetrics = fitMetrics,
                             fontScale = fontScale,
+                            labelLineHeight = labelLineHeight,
                             isOverflowing = isOverflowing,
                             remainingHeight = remainingHeight,
                             scrollState = scrollState,

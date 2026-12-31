@@ -80,6 +80,7 @@ import app.linkpoint.viewer.ui.SoftKeyAction
 import app.linkpoint.viewer.ui.SoftKeyHost
 import app.linkpoint.viewer.ui.SoftKeyPriority
 import app.linkpoint.viewer.ui.dispatchComposeKeyEvent
+import app.linkpoint.viewer.ui.rememberImeVisible
 /**
  * Accessible layout-pack modal alert dialog built on [ThemedDialog].
  *
@@ -320,6 +321,7 @@ fun resolveThemedDropdownSurfacePolicy(
         isSharpBevel = LookResolver.isSharpBevel(look),
         minTextContrast = look.textFloor,
         minChromeContrast = look.chromeFloor,
+        chromeProfile = look.chromeProfile,
     )
     return style to policy
 }
@@ -402,6 +404,7 @@ fun Modifier.themedDropdownSurfaceTreatment(
 private fun Modifier.popupOverlayPreviewKeyEvent(
     softKeyRegistry: SoftKeyHost?,
     focusedView: android.view.View,
+    isImeVisible: Boolean,
     dpadCaptureCoordinator: DpadCaptureCoordinator,
     canDismiss: Boolean,
     onDismiss: () -> Unit,
@@ -411,6 +414,7 @@ private fun Modifier.popupOverlayPreviewKeyEvent(
             keyEvent,
             focusedView = focusedView,
             ignoreTextInputLock = true,
+            isImeVisible = isImeVisible,
         ) == true
     ) {
         true
@@ -519,6 +523,7 @@ fun ThemedDropdownMenu(
         currentOnDismissRequest()
     }
     val softKeyRegistry = LocalSoftKeyRegistry.current
+    val hostImeVisible = rememberImeVisible()
     val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
     // ui-audio-primitive: ThemedDropdownMenu wraps Material3 DropdownMenu with menu audio
     DropdownMenu(
@@ -539,6 +544,7 @@ fun ThemedDropdownMenu(
         border = surfacePolicy.surfaceBorder,
     ) {
         val popupView = LocalView.current
+        val imeVisible = hostImeVisible || rememberImeVisible()
         PopupOverlaySoftKeyHost(
             enabled = expanded,
             canDismiss = properties.dismissOnBackPress,
@@ -559,6 +565,7 @@ fun ThemedDropdownMenu(
                         modifier = Modifier.popupOverlayPreviewKeyEvent(
                             softKeyRegistry = softKeyRegistry,
                             focusedView = popupView,
+                            isImeVisible = imeVisible,
                             dpadCaptureCoordinator = dpadCaptureCoordinator,
                             canDismiss = properties.dismissOnBackPress,
                             onDismiss = handleDismissRequest,
@@ -624,6 +631,7 @@ fun ThemedPopup(
         }
     }
     val softKeyRegistry = LocalSoftKeyRegistry.current
+    val hostImeVisible = rememberImeVisible()
     val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
     // ui-audio-primitive: ThemedPopup wraps Compose Popup with overlay audio
     Popup(
@@ -637,6 +645,7 @@ fun ThemedPopup(
         properties = properties,
     ) {
         val popupView = LocalView.current
+        val imeVisible = hostImeVisible || rememberImeVisible()
         PopupOverlaySoftKeyHost(
             enabled = true,
             canDismiss = properties.dismissOnBackPress,
@@ -647,6 +656,7 @@ fun ThemedPopup(
                 modifier = Modifier.popupOverlayPreviewKeyEvent(
                     softKeyRegistry = softKeyRegistry,
                     focusedView = popupView,
+                    isImeVisible = imeVisible,
                     dpadCaptureCoordinator = dpadCaptureCoordinator,
                     canDismiss = properties.dismissOnBackPress,
                     onDismiss = handleDismissRequest,
@@ -748,6 +758,7 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
         currentOnDismissRequest()
     }
     val softKeyRegistry = LocalSoftKeyRegistry.current
+    val hostImeVisible = rememberImeVisible()
     val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
     // ui-audio-primitive: ThemedExposedDropdownMenu wraps Material3 ExposedDropdownMenu with menu audio
     ExposedDropdownMenu(
@@ -769,6 +780,7 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
         border = surfacePolicy.surfaceBorder,
     ) {
         val popupView = LocalView.current
+        val imeVisible = hostImeVisible || rememberImeVisible()
         PopupOverlaySoftKeyHost(
             enabled = expanded,
             canDismiss = true,
@@ -789,6 +801,7 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
                         modifier = Modifier.popupOverlayPreviewKeyEvent(
                             softKeyRegistry = softKeyRegistry,
                             focusedView = popupView,
+                            isImeVisible = imeVisible,
                             dpadCaptureCoordinator = dpadCaptureCoordinator,
                             canDismiss = true,
                             onDismiss = handleDismissRequest,
