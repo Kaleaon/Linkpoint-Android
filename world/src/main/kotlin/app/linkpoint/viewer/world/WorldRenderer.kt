@@ -33,6 +33,7 @@ import app.linkpoint.viewer.world.shared.MainThreadMarshal
 import app.linkpoint.viewer.world.shared.OrmRepackCache
 import app.linkpoint.viewer.world.shared.OwnedDrawnGeometryTracker
 import app.linkpoint.viewer.world.shared.ReadyPackedGeometry
+import app.linkpoint.viewer.world.shared.RendererScratchLifecycleCoordinator
 import app.linkpoint.viewer.world.shared.SecondaryPassVisibilityVolumes
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy
@@ -46,6 +47,8 @@ import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.shared.SharedWaterPrimSyncCache
+import app.linkpoint.viewer.world.shared.SplitClearcoatPackCache
+import app.linkpoint.viewer.world.shared.SplitSheenPackCache
 import app.linkpoint.viewer.world.shared.SplitSpecularPackCache
 import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessPackCache
 import app.linkpoint.viewer.world.shared.ThrottledPssSampler
@@ -317,6 +320,8 @@ class WorldRenderer(
     internal var cachedDrawnTriangleCount: Int = 0
     internal val frameDrawLoad = FilamentDrawLoadAccumulator()
     internal val currentBudget: AdaptiveFrameGovernor.BudgetSnapshot get() = framePacing.currentBudget
+
+    override fun effectiveLodFactor(): Float = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier, deviceTier)
     internal val performanceHintController = RenderPerformanceHintController.create(context)
     internal val bgPrepWorker = createBgPrepWorker()
     internal val geometryWorker = createGeometryWorker()
@@ -390,6 +395,30 @@ class WorldRenderer(
 
     internal fun splitTransmissionThicknessGpuBytes(): Long = if (splitTransmissionThicknessGpuCacheLazy.isInitialized()) {
         splitTransmissionThicknessGpuCache.estimatedGpuBytes
+    } else {
+        0L
+    }
+
+    internal val splitClearcoatPackCache: SplitClearcoatPackCache
+        get() = sharedPool.splitClearcoatPackCache
+    internal val splitClearcoatGpuCacheLazy = lazy(LazyThreadSafetyMode.NONE) { createSplitClearcoatGpuCache() }
+    internal val splitClearcoatGpuCache: FilamentSplitClearcoatCache
+        by splitClearcoatGpuCacheLazy
+
+    internal fun splitClearcoatGpuBytes(): Long = if (splitClearcoatGpuCacheLazy.isInitialized()) {
+        splitClearcoatGpuCache.estimatedGpuBytes
+    } else {
+        0L
+    }
+
+    internal val splitSheenPackCache: SplitSheenPackCache
+        get() = sharedPool.splitSheenPackCache
+    internal val splitSheenGpuCacheLazy = lazy(LazyThreadSafetyMode.NONE) { createSplitSheenGpuCache() }
+    internal val splitSheenGpuCache: FilamentSplitSheenCache
+        by splitSheenGpuCacheLazy
+
+    internal fun splitSheenGpuBytes(): Long = if (splitSheenGpuCacheLazy.isInitialized()) {
+        splitSheenGpuCache.estimatedGpuBytes
     } else {
         0L
     }
@@ -626,6 +655,32 @@ class WorldRenderer(
         computeUnderwater = true,
     )
     internal val avatarRenderer = AvatarRenderer(engine, animFetcher, sharedPool)
+    internal val scratchLifecycleCoordinator = RendererScratchLifecycleCoordinator().apply {
+        register(
+            onMemoryTrim = { tier ->
+                if (tier.isAggressive) {
+                    avatarRenderer.trimBoneStagingBuffers()
+                }
+            },
+            onRegionChange = {
+                avatarRenderer.trimBoneStagingBuffers()
+            },
+            onDestroy = {
+                avatarRenderer.trimBoneStagingBuffers()
+            },
+        )
+        register(
+            onMemoryTrim = {
+                bgPrepWorker.invalidate()
+            },
+            onRegionChange = {
+                bgPrepWorker.invalidate()
+            },
+            onDestroy = {
+                bgPrepWorker.shutdown()
+            },
+        )
+    }
     internal val avatarRevealCoordinator = SharedAvatarRevealCoordinator()
     internal val pendingRiggedAttachmentOwners = HashSet<Long>()
 
@@ -1248,6 +1303,25 @@ class WorldRenderer(
             }
         }
 
+    internal fun effectivePbrMaterialsEnabled(): Boolean = pbrMaterialsEnabled && deviceTier != DeviceTier.CONSTRAINED
+
+    @Volatile override var renderAttachedLights: Boolean = RenderSettingBounds.DEFAULT_RENDER_ATTACHED_LIGHTS
+        set(value) {
+            if (field != value) {
+                field = value
+                forceSync = true
+            }
+        }
+
+    @Volatile override var maxLocalLights: Int = RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO
+        set(value) {
+            val clamped = RenderSettingBounds.clampMaxLocalLights(value)
+            if (field != clamped) {
+                field = clamped
+                forceSync = true
+            }
+        }
+
     internal fun resolveAvatarQualityPolicy(
         budget: AdaptiveFrameGovernor.BudgetSnapshot = currentBudget,
     ): AvatarQualityResolution = SharedAvatarQualityPolicy.resolve(
@@ -1255,7 +1329,7 @@ class WorldRenderer(
         budget = budget,
         worldLodFactor = lodFactor,
         userAvatarLodFactor = avatarLodFactor,
-        worldPbrMaterialsEnabled = pbrMaterialsEnabled,
+        worldPbrMaterialsEnabled = effectivePbrMaterialsEnabled(),
         userAvatarPbrMaterialsMode = avatarPbrMaterialsMode,
         worldDrawDistanceMeters = drawDistanceMeters,
         userAvatarDrawDistanceMeters = avatarDrawDistanceMeters,
@@ -1267,11 +1341,12 @@ class WorldRenderer(
     )
 
     internal fun isPbrEnabledForObject(o: SimObject): Boolean {
+        if (deviceTier == DeviceTier.CONSTRAINED) return false
         val attachRoot = session.scene.attachmentRoot(o)
         return if (attachRoot != null && !AttachmentPoint.isHud(attachRoot.attachmentPoint)) {
             resolveAvatarQualityPolicy().avatarPbrEnabled
         } else {
-            pbrMaterialsEnabled
+            effectivePbrMaterialsEnabled()
         }
     }
 
@@ -1542,7 +1617,10 @@ class WorldRenderer(
         timeoutMs: Long,
     ): HdrLinearFrame? = hudDelegate.captureHdrLinearFrame(maxEdgePx, timeoutMs)
 
-    override fun isOffscreenSnapshotEligible(): Boolean = hudDelegate.isOffscreenSnapshotEligible()
+    override fun isOffscreenSnapshotEligible(
+        batterySaverActive: Boolean,
+        thermalProtectionActive: Boolean,
+    ): Boolean = hudDelegate.isOffscreenSnapshotEligible(batterySaverActive, thermalProtectionActive)
 
     override fun resolveMaxOffscreenSnapshotDimensionPx(): Int = hudDelegate.resolveMaxOffscreenSnapshotDimensionPx()
 

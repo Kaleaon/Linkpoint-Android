@@ -222,10 +222,18 @@ internal object GlesFramebufferInvalidationPolicy {
 
     /**
      * Attachments on a transient offscreen color-only FBO (Dual-Kawase bloom pyramid FBOs,
-     * `dofFboA`, `dofFboB`, `ssaoFboA`, `ssaoFboB`, `ssrFbo`) that may be discarded once later
-     * passes finish reading it.
+     * `dofFboA`, `dofFboB`, `ssaoFboA`, `ssaoFboB`, `ssrFbo`, `fxaaLdrFbo`) that may be discarded
+     * once later passes finish reading it.
      */
     fun transientColorAttachments(isEs3: Boolean): IntArray = if (isEs3) COLOR0_ONLY else EMPTY
+
+    /**
+     * Attachments on `sceneMsaaFbo` (`GL_READ_FRAMEBUFFER`) that may be discarded immediately
+     * after `glBlitFramebuffer` resolves the multisampled scene into `sceneFbo` or framebuffer `0`.
+     * Discarding both multisampled color and depth prevents tile-based mobile GPUs from writing
+     * transient multisample buffers back to RAM.
+     */
+    fun msaaPostResolveAttachments(isEs3: Boolean): IntArray = if (isEs3) COLOR0_AND_DEPTH else EMPTY
 }
 
 /**
@@ -445,7 +453,12 @@ data class GlesOffscreenAllocationPlan(
     val allocateSsaoFbos: Boolean = false,
     val allocateSsrFbo: Boolean = false,
     val allocateMaterialMask: Boolean = false,
-)
+    val allocateMsaaFbo: Boolean = false,
+    val msaaSamples: Int = 0,
+    val allocateFxaaLdrFbo: Boolean = false,
+) {
+    val allocateAnyTarget: Boolean get() = allocateSceneFbo || allocateMsaaFbo
+}
 
 /**
  * Pure-Kotlin scene color-space routing policy for OpenGL ES 3.0:

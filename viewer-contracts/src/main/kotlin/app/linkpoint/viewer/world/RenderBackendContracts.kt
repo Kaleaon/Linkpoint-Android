@@ -2,11 +2,13 @@ package app.linkpoint.viewer.world
 
 import android.os.Build
 import androidx.annotation.StringRes
+import app.linkpoint.core.DeviceTier
 
 /** Minimal preferences contract for GPU probe and Vulkan auto-fallback persistence. */
 interface RenderBackendPrefs {
     var cachedGpuRenderer: String
     var cachedGpuRendererFingerprint: String
+    var cachedGpuMaxTextureSize: Int
     var vulkanAutoFallbackFingerprint: String
     var vulkanAutoFallbackAppVersion: String
     var vulkanAutoFallbackReason: String
@@ -238,8 +240,11 @@ data class RenderBackendStatus(
             activeFilamentApi == FilamentBackendApi.VULKAN &&
             vulkanCapability.isVulkanBelow12
 
-    /** Effective PBR enablement combining the user preference with the active-backend Vulkan < 1.2 auto-fallback policy. */
-    fun effectivePbrEnabled(userEnabled: Boolean): Boolean = userEnabled && !pbrAutoDisabledForVulkan
+    /** Effective PBR enablement combining the user preference, device tier ceiling, and active-backend Vulkan < 1.2 auto-fallback policy. */
+    fun effectivePbrEnabled(
+        userEnabled: Boolean,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+    ): Boolean = userEnabled && deviceTier != DeviceTier.CONSTRAINED && !pbrAutoDisabledForVulkan
 }
 
 /**

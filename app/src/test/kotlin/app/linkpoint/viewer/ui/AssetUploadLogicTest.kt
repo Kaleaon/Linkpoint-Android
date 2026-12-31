@@ -617,10 +617,17 @@ class AssetUploadLogicTest {
         assertTrue(expiredState is UploadQuoteState.Expired)
         assertNull(AssetUploadLogic.quoteFeeForDisplay(UploadAssetKind.MESH, expiredState))
 
-        // Non-expiry upload failure routes to Failed
+        // Non-expiry upload failure routes to Failed without leaking raw exception text by default
         val failedState = AssetUploadLogic.transitionAfterUploadFailure(IllegalStateException("Network timeout"))
         assertTrue(failedState is UploadQuoteState.Failed)
-        assertEquals("Network timeout", (failedState as UploadQuoteState.Failed).message)
+        assertEquals("", (failedState as UploadQuoteState.Failed).message)
+
+        val formattedFailedState = AssetUploadLogic.transitionAfterUploadFailure(
+            error = IllegalStateException("Network timeout"),
+            formatError = { "Localized upload failure" },
+        )
+        assertTrue(formattedFailedState is UploadQuoteState.Failed)
+        assertEquals("Localized upload failure", (formattedFailedState as UploadQuoteState.Failed).message)
     }
 
     @Test

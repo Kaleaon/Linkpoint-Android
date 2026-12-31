@@ -42,6 +42,12 @@ internal object AppViewerUiNamedResources {
         if (c36 != 0) return c36
         val c37 = resolveStringResChunk37(name)
         if (c37 != 0) return c37
+        val c38 = resolveStringResChunk38(name)
+        if (c38 != 0) return c38
+        val c39 = resolveStringResChunk39(name)
+        if (c39 != 0) return c39
+        val c40 = resolveStringResChunk40(name)
+        if (c40 != 0) return c40
         return 0
     }
 
@@ -285,6 +291,8 @@ internal object AppViewerUiNamedResources {
         "world_outfit_lookbook_item_count" -> R.plurals.world_outfit_lookbook_item_count
         "world_world_ao_animation_count" -> R.plurals.world_world_ao_animation_count
         "world_world_ao_slot_count" -> R.plurals.world_world_ao_slot_count
+        "outfits_tags_overflow_cd" -> R.plurals.outfits_tags_overflow_cd
+        "world_parcel_highlight_banner_label_prims" -> R.plurals.world_parcel_highlight_banner_label_prims
         else -> 0
     }
 

@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_dpad_capture_active">コントロールを操作中です。矢印キーで調整し、戻るキーで終了します。</string>
+    <string name="account_scope_grid_subtitle">%1$s · 変更はこのアカウントにのみ適用されます</string>
+    <string name="account_scope_reset_action">このアカウントをリセット</string>
+    <string name="account_scope_saved_for">%1$s 用に保存</string>
     <string name="alpha_body_map_action_next_zone">次の部位</string>
     <string name="alpha_body_map_action_previous_zone">前の部位</string>
     <string name="alpha_body_map_action_toggle_zone">%1$sを切り替え</string>
@@ -1634,6 +1637,7 @@
     <string name="inventory_hygiene_badge_keep">保持</string>
     <string name="inventory_hygiene_badge_no_copy_protected">コピー不可 · 保護済み</string>
     <string name="inventory_hygiene_badge_worn_protected">装着中 · 保護済み</string>
+    <string name="inventory_hygiene_batch_limit_notice">上位 %1$d / %2$d 件を表示中 — このバッチを整理すると残りの項目が表示されます。</string>
     <string name="inventory_hygiene_bloat_counts">%1$s · %2$s</string>
     <string name="inventory_hygiene_bloat_empty">ランク付けできるアイテム入りフォルダがありません。</string>
     <string name="inventory_hygiene_bloat_rank">#%1$d</string>
@@ -1938,6 +1942,16 @@
     <string name="parcel_audio_bar_play_cd">区画音楽を再生</string>
     <string name="parcel_audio_bar_retry_cd">区画音楽ストリームを再試行</string>
     <string name="parcel_audio_bar_unmuted_state">ミュート解除</string>
+    <string name="parcel_video_bar_mute_cd">区画ビデオのミュートを切り替え</string>
+    <string name="parcel_video_bar_pause_cd">インワールド区画ビデオを一時停止</string>
+    <string name="parcel_video_bar_play_cd">インワールド区画ビデオを再生</string>
+    <string name="parcel_video_bar_pop_out_cd">区画ビデオを2Dプレーヤーで開く</string>
+    <string name="parcel_video_bar_status_blocked">区画メディア · ブロック済み</string>
+    <string name="parcel_video_bar_status_buffering">区画メディア · バッファリング中</string>
+    <string name="parcel_video_bar_status_paused">区画メディア · 一時停止</string>
+    <string name="parcel_video_bar_status_playing">区画メディア · 再生中</string>
+    <string name="parcel_video_bar_status_stopped">区画メディア · 準備完了</string>
+    <string name="parcel_video_bar_title_fallback">区画ビデオ</string>
     <string name="quick_reply_channel_group_im">グループ</string>
     <string name="quick_reply_channel_private_im">ダイレクトIM</string>
     <string name="quick_reply_dismiss">閉じる</string>

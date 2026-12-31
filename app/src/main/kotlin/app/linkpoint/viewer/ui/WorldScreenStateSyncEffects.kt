@@ -135,9 +135,16 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     LaunchedEffect(renderer, softShadowPcssEnabled) { renderer.softShadowPcssEnabled = softShadowPcssEnabled }
     val effectsBudgetTier by host.effectsBudgetTier.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, effectsBudgetTier) { renderer.effectsBudgetTier = effectsBudgetTier }
+    val renderAttachedLights by host.renderAttachedLights.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, renderAttachedLights) { renderer.renderAttachedLights = renderAttachedLights }
+    val maxLocalLights by host.maxLocalLights.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, maxLocalLights) { renderer.maxLocalLights = maxLocalLights }
     val pbrMaterialsEnabled by host.pbrMaterialsEnabled.collectAsStateWithLifecycle()
     val pbrAutoDisabledForVulkan = renderBackendStatus.pbrAutoDisabledForVulkan
-    val effectivePbrMaterialsEnabled = renderBackendStatus.effectivePbrEnabled(pbrMaterialsEnabled)
+    val effectivePbrMaterialsEnabled = renderBackendStatus.effectivePbrEnabled(
+        userEnabled = pbrMaterialsEnabled,
+        deviceTier = deviceTier,
+    )
     LaunchedEffect(renderer, effectivePbrMaterialsEnabled, pbrAutoDisabledForVulkan) {
         renderer.pbrAutoDisabledForVulkan = pbrAutoDisabledForVulkan
         renderer.pbrMaterialsEnabled = effectivePbrMaterialsEnabled
@@ -397,6 +404,7 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
                 val trimTier = mapTrimMemoryLevel(level, deviceTier)
                 if (trimTier != null) {
                     clearHudLoupeSession()
+                    handleContactSheetMemoryTrim(trimTier)
                     if (cameraPassthroughState.isCameraXActive) {
                         passthroughMemoryTrimPaused = true
                     }
@@ -409,6 +417,7 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
             @Deprecated("Deprecated in Android ComponentCallbacks")
             override fun onLowMemory() {
                 clearHudLoupeSession()
+                handleContactSheetMemoryTrim(MemoryTrimTier.AGGRESSIVE)
                 if (cameraPassthroughState.isCameraXActive) {
                     passthroughMemoryTrimPaused = true
                 }
@@ -504,6 +513,13 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
                 },
                 clearPreview = { clearSnapshotPreview() },
             )
+            handleContactSheetMemoryTrim(event.tier)
+        }
+    }
+    LaunchedEffect(contactSheetCanDismiss, retakingTurnaroundTileIndex, contactSheetTrimPending) {
+        if (contactSheetCanDismiss && retakingTurnaroundTileIndex == null && contactSheetTrimPending) {
+            clearContactSheetStudio()
+            captureStatus = ctx.getString(R.string.contact_sheet_status_trimmed_memory)
         }
     }
     DisposableEffect(owner) {
@@ -879,6 +895,11 @@ internal fun WorldScreenState.SyncAvatarLocomotionSessionFlags() {
     this.avatarHealth = avatarHealth
     this.parcelAllowsDamage = parcelAllowsDamage
     this.quickTouch = quickTouch
+    LaunchedEffect(isFlying, isSeated) {
+        if (isFlying || isSeated) {
+            postureExpanded = false
+        }
+    }
 }
 
 @Composable

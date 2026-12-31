@@ -53,6 +53,7 @@ class TextureFetcher(
     maxSourcePixels: Long = J2kDecoder.DEFAULT_MAX_SOURCE_PIXELS,
     tierMaxDimension: Int = MAX_SUPPORTED_DIMENSION,
     internal val localTextureResolver: ((UUID) -> TextureData?)? = null,
+    internal val bakedTextureResolver: ((UUID) -> TextureData?)? = null,
     maxFailureEntries: Int = DEFAULT_MAX_FAILURE_ENTRIES,
     maxRequestedTargets: Int = DEFAULT_MAX_REQUESTED_TARGETS,
     maxLocalPreparedEntries: Int = LocalTextureRegistry.DEFAULT_MAX_ENTRIES,
@@ -290,10 +291,37 @@ class TextureFetcher(
         hasAlpha: Boolean,
         usage: TextureUsage,
         profile: TextureCompressionProfile,
+        highPriority: Boolean = false,
+        distantOrPressured: Boolean = false,
     ): TexturePixelFormat = if (usage.isTangentNormalMap) {
         if (hasAlpha && !usage.isLuminanceBump) TexturePixelFormat.RGBA8 else TexturePixelFormat.RG8
     } else {
-        profile.formatFor(hasAlpha)
+        profile.formatFor(
+            hasAlpha = hasAlpha,
+            usage = usage,
+            highPriority = highPriority,
+            distantOrPressured = distantOrPressured,
+        )
+    }
+
+    internal fun isPixelFormatCompatibleWithProfile(
+        format: TexturePixelFormat,
+        hasAlpha: Boolean,
+        usage: TextureUsage,
+        profile: TextureCompressionProfile,
+    ): Boolean {
+        if (usage.isTangentNormalMap) {
+            return format == expectedPixelFormatFor(hasAlpha, usage, profile)
+        }
+        if (!profile.isEnabled) {
+            return format == TexturePixelFormat.RGBA8
+        }
+        if (usage != TextureUsage.SRGB_COLOR) {
+            return format == profile.formatFor(hasAlpha)
+        }
+        return format == profile.formatFor(hasAlpha) ||
+            format == (if (hasAlpha) profile.worldDiffuseAlphaFormat else profile.worldDiffuseOpaqueFormat) ||
+            format == (if (hasAlpha) profile.pressureDiffuseAlphaFormat else profile.pressureDiffuseOpaqueFormat)
     }
 
     private fun reconcileCachesForCapChange(oldCap: Int, newCap: Int) {
@@ -338,6 +366,13 @@ class TextureFetcher(
     @Volatile
     internal var activeBlockCompressor: TextureBlockCompressor? = blockCompressor
 
+    /**
+     * Driven by the active renderer when VRAM utilization or thermal pressure is elevated so new
+     * world diffuse decodes automatically step down to higher-ratio compression (e.g. ASTC 8x8).
+     */
+    @Volatile
+    var compressionPressureElevated: Boolean = false
+
     /** Currently active GPU block-compression target profile. */
     val activeCompressionProfile: TextureCompressionProfile get() = compressionProfile
 
@@ -355,7 +390,7 @@ class TextureFetcher(
         val effectiveProfile = if (compressor != null) profile else TextureCompressionProfile.UNCOMPRESSED
         for ((key, deferred) in ArrayList(fullCache.entries)) {
             val data = deferred.completedValueOrNull() ?: continue
-            if (data.pixelFormat != expectedPixelFormatFor(data.hasAlpha, data.usage, effectiveProfile)) {
+            if (!isPixelFormatCompatibleWithProfile(data.pixelFormat, data.hasAlpha, data.usage, effectiveProfile)) {
                 if (fullCache.remove(key, deferred)) {
                     untrackFullDecoded(key)
                     removeRequestedTarget(key)
@@ -364,7 +399,7 @@ class TextureFetcher(
         }
         for ((key, deferred) in ArrayList(mipCache.entries)) {
             val data = deferred.completedValueOrNull() ?: continue
-            if (data.pixelFormat != expectedPixelFormatFor(data.hasAlpha, data.usage, effectiveProfile)) {
+            if (!isPixelFormatCompatibleWithProfile(data.pixelFormat, data.hasAlpha, data.usage, effectiveProfile)) {
                 if (mipCache.remove(key, deferred)) {
                     untrackMipDecoded(key)
                 }
@@ -570,9 +605,12 @@ class TextureFetcher(
             return peekLocalTexture(id, usage)
         }
         val key = UsageCacheKey(id, usage)
-        val value = fullCache[key]?.completedValueOrNull() ?: return null
-        synchronized(decodedLock) { val _ = fullDecodedLru[key] }
-        return value
+        val value = fullCache[key]?.completedValueOrNull()
+        if (value != null) {
+            synchronized(decodedLock) { val _ = fullDecodedLru[key] }
+            return value
+        }
+        return bakedTextureResolver?.invoke(id)
     }
 
     /** Predictive low-resolution preview mipmap if decoded (and not yet released). */
@@ -593,6 +631,9 @@ class TextureFetcher(
         if (isNullUuid(id) || AvatarTextureSlots.isBomSentinel(id)) return false
         if (LocalTextureRegistry.isLocalTextureId(id)) {
             return localTextureResolver?.invoke(id) != null
+        }
+        if (bakedTextureResolver?.invoke(id) != null) {
+            return true
         }
         if (usage != null) {
             val key = UsageCacheKey(id, usage)
@@ -721,6 +762,7 @@ class TextureFetcher(
         targetMaxDimension: Int,
         highPriority: Boolean = false,
         usage: TextureUsage = TextureUsage.LINEAR_DATA,
+        isDistant: Boolean = false,
     ): Boolean {
         if (isNullUuid(id)) return false
         if (AvatarTextureSlots.isBomSentinel(id)) return false
@@ -733,6 +775,7 @@ class TextureFetcher(
             targetMaxDimension = targetMaxDimension,
             highPriority = highPriority,
             usage = usage,
+            isDistant = isDistant,
         ) != null
     }
 
@@ -844,10 +887,17 @@ class TextureFetcher(
         targetMaxDimension: Int = maxDimension,
         highPriority: Boolean = false,
         usage: TextureUsage = TextureUsage.LINEAR_DATA,
+        isDistant: Boolean = false,
         onReady: (TextureData) -> Unit,
         onFailed: (Throwable) -> Unit = {},
     ): Boolean {
-        val deferred = requestForDistanceDeferred(id, targetMaxDimension, highPriority, usage = usage) ?: return false
+        val deferred = requestForDistanceDeferred(
+            id = id,
+            targetMaxDimension = targetMaxDimension,
+            highPriority = highPriority,
+            usage = usage,
+            isDistant = isDistant,
+        ) ?: return false
         deferred.invokeOnCompletion { cause ->
             if (cause != null) {
                 onFailed(cause)
@@ -1008,12 +1058,14 @@ class TextureFetcher(
         isPreview: Boolean,
         profile: TextureCompressionProfile,
         usage: TextureUsage = TextureUsage.LINEAR_DATA,
-    ): String = formatAndTrackCompressedCacheKey(id, targetMaxDimension, isPreview, profile, usage)
+        tierTag: String = "",
+    ): String = formatAndTrackCompressedCacheKey(id, targetMaxDimension, isPreview, profile, usage, tierTag)
 
     companion object {
         const val MIN_PRELOAD_MIP_DIM: Int = 32
         const val DEFAULT_PRELOAD_MIP_DIM: Int = 64
         const val AVATAR_PRELOAD_MIP_DIM: Int = 128
+        const val DISTANT_COMPRESSION_MAX_DIM: Int = 256
         const val DEFAULT_MAX_DIMENSION: Int = 512
         const val MAX_SUPPORTED_DIMENSION: Int = 1024
         const val DEFAULT_MAX_CONCURRENT: Int = 3
@@ -1050,6 +1102,7 @@ class TextureFetcher(
             maxDimension: Int = tier.maxDimension,
             maxStagedRawBytes: Long = DEFAULT_MAX_STAGED_RAW_BYTES,
             localTextureResolver: ((UUID) -> TextureData?)? = null,
+            bakedTextureResolver: ((UUID) -> TextureData?)? = null,
         ): TextureFetcher = TextureFetcher(
             http = http,
             scope = scope,
@@ -1070,6 +1123,7 @@ class TextureFetcher(
             maxSourcePixels = tier.maxSourcePixels,
             tierMaxDimension = tier.maxAllowedDimension,
             localTextureResolver = localTextureResolver,
+            bakedTextureResolver = bakedTextureResolver,
             maxLocalPreparedEntries = tier.maxLocalPreparedEntries,
             maxLocalPreparedBytes = tier.maxLocalPreparedBytes,
         )

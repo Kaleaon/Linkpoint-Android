@@ -1463,6 +1463,56 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
             result = self._run("--repo-root", str(root), "--require-tier1")
             self.assertEqual(result.returncode, 0, msg=result.stderr)
 
+    def test_rejects_hallucinated_desktop_mnemonics_and_allows_maturity_and_unit_tags(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            bad_cases = [
+                ("bad_zh_all", "All", "values-zh-rCN", "全部( A)"),
+                ("bad_zh_group_everyone", "Group &amp; Everyone", "values-zh-rCN", "组( E)"),
+                ("bad_zh_fullwidth", "Camera &amp; Hover", "values-zh-rCN", "相机高频（ H）"),
+                ("bad_zh_trailing_space", "Refresh", "values-zh-rCN", "刷新(R )"),
+                ("bad_ja_mnemonic", "All", "values-ja", "すべて( A)"),
+            ]
+            for name, base_text, target_locale, bad_text in bad_cases:
+                _append_case_string(res_dir, name, base_text, target_locale, bad_text)
+
+            zh_xml = res_dir / "values-zh-rCN/strings.xml"
+            zh_xml.write_text(
+                zh_xml.read_text(encoding="utf-8").replace(
+                    '<item quantity="other">%1$s 有 %2$d 个项目</item>',
+                    '<item quantity="other">%1$s 有 %2$d 个项目( A)</item>',
+                ),
+                encoding="utf-8",
+            )
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[hallucinated_desktop_mnemonic]", result.stderr)
+            for name, _, target_locale, _ in bad_cases:
+                self.assertIn(f"{target_locale}/strings.xml:string:{name}", result.stderr)
+            self.assertIn("values-zh-rCN/strings.xml:plurals:items_count[other]", result.stderr)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            good_cases = [
+                ("ok_zh_maturity_adult", "Adult", "values-zh-rCN", "成人 (A)"),
+                ("ok_zh_maturity_general", "General (G)", "values-zh-rCN", "大众 (G)"),
+                ("ok_zh_maturity_moderate", "Moderate", "values-zh-rCN", "适度 (M)"),
+                ("ok_zh_unit_meter", "Grid units (m)", "values-zh-rCN", "单位 (m)"),
+                ("ok_zh_clean_amp", "Group &amp; Everyone", "values-zh-rCN", "群组与所有人"),
+                ("ok_ja_fullwidth_unit", "Size (m)", "values-ja", "サイズ（m）"),
+                ("ok_base_has_spaced", "Example ( A)", "values-zh-rCN", "示例 ( A)"),
+            ]
+            for name, base_text, target_locale, good_text in good_cases:
+                _append_case_string(res_dir, name, base_text, target_locale, good_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertEqual(result.returncode, 0, msg=result.stderr)
+
     def test_tier1_shared_glossary_rules_and_marketplace_exemptions(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

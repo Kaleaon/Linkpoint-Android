@@ -181,6 +181,7 @@ BASE_LETTER_A_PREFIX_RE = re.compile(r"^\s*\([Aa]\)")
 ZH_TRAILING_NAME_ARTIFACT_RE = re.compile(r"Name\s*$")
 ZH_BASE_SEPARATOR_RE = re.compile(r"[·→]")
 ZH_CORRUPTED_SEPARATOR_RE = re.compile(r"""\^|\\(?!['"ntr@?u])""")
+HALLUCINATED_DESKTOP_MNEMONIC_RE = re.compile(r"[\(（](?:\s+[A-Za-z]\s*|\s*[A-Za-z]\s+)[\)）]")
 DIRECT_OPEN_CALL_RE = re.compile(
     r"(?:\b(?:File|Paths\.get|Path\.of|resolveAppFile|readAppFile|readAppSource|readResFile|readResXml|read)\s*\(|\.\s*resolve\s*\()"
 )
@@ -478,6 +479,18 @@ def check_glossary_and_prefix_violations(
                 category="zh_separator_corruption",
                 location=location,
                 detail=f'corrupted "^" or "\\" separator in "{localized_text}" (base="{base_text}")',
+            )
+        )
+
+    if (
+        HALLUCINATED_DESKTOP_MNEMONIC_RE.search(localized_text) is not None
+        and HALLUCINATED_DESKTOP_MNEMONIC_RE.search(base_text) is None
+    ):
+        found.append(
+            LocalizationViolation(
+                category="hallucinated_desktop_mnemonic",
+                location=location,
+                detail=f'hallucinated desktop mnemonic token in "{localized_text}" (base="{base_text}")',
             )
         )
 

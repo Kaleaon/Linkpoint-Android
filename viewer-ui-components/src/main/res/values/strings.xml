@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_dpad_capture_active">Control captured. Use arrows to adjust, Back to exit.</string>
+    <string name="account_scope_grid_subtitle">%1$s · Changes apply only to this account</string>
+    <string name="account_scope_reset_action">Reset for this account</string>
+    <string name="account_scope_saved_for">Saved for %1$s</string>
     <string name="alpha_body_map_action_next_zone">Next body zone</string>
     <string name="alpha_body_map_action_previous_zone">Previous body zone</string>
     <string name="alpha_body_map_action_toggle_zone">Toggle %1$s</string>
@@ -1660,6 +1663,7 @@
     <string name="inventory_hygiene_badge_keep">Keep</string>
     <string name="inventory_hygiene_badge_no_copy_protected">No Copy · Protected</string>
     <string name="inventory_hygiene_badge_worn_protected">Worn · Protected</string>
+    <string name="inventory_hygiene_batch_limit_notice">Showing top %1$d of %2$d — clean this batch to surface remaining findings.</string>
     <string name="inventory_hygiene_bloat_counts">%1$s · %2$s</string>
     <string name="inventory_hygiene_bloat_empty">No populated personal folders to rank yet.</string>
     <string name="inventory_hygiene_bloat_rank">#%1$d</string>
@@ -2005,6 +2009,16 @@
     <string name="parcel_audio_bar_play_cd">Play parcel music</string>
     <string name="parcel_audio_bar_retry_cd">Retry parcel music stream</string>
     <string name="parcel_audio_bar_unmuted_state">Unmuted</string>
+    <string name="parcel_video_bar_mute_cd">Mute or unmute parcel video</string>
+    <string name="parcel_video_bar_pause_cd">Pause in-world parcel video</string>
+    <string name="parcel_video_bar_play_cd">Play in-world parcel video</string>
+    <string name="parcel_video_bar_pop_out_cd">Open parcel video in 2D player</string>
+    <string name="parcel_video_bar_status_blocked">Parcel Media · Blocked</string>
+    <string name="parcel_video_bar_status_buffering">Parcel Media · Buffering</string>
+    <string name="parcel_video_bar_status_paused">Parcel Media · Paused</string>
+    <string name="parcel_video_bar_status_playing">Parcel Media · Playing</string>
+    <string name="parcel_video_bar_status_stopped">Parcel Media · Ready</string>
+    <string name="parcel_video_bar_title_fallback">Parcel Video</string>
     <string name="quick_reply_channel_group_im">Group</string>
     <string name="quick_reply_channel_private_im">Direct IM</string>
     <string name="quick_reply_dismiss">Dismiss</string>

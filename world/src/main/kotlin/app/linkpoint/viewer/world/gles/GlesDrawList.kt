@@ -699,7 +699,10 @@ internal fun <T> filterDrawItemsForMainPass(
                 break
             }
         }
-        if (!anyItemReflectionOnly) return items
+        if (!anyItemReflectionOnly) {
+            if (out !== items) out.clear()
+            return items
+        }
     }
     out.clear()
     for (i in items.indices) {
@@ -735,6 +738,47 @@ internal fun <T> filterOpaqueDrawItemsForReflectionPass(
 )
 
 /**
+ * Populates reusable [out] with opaque draw items eligible for a directional sun or spotlight
+ * projector shadow pass:
+ * - Includes all main-pass items (items not marked [GlesDrawItem.reflectionOnly] and not in
+ *   [nonMainLocalIds]).
+ * - Includes root-region off-frustum or HZB-occluded shadow-only items present in
+ *   [shadowOnlyLocalIds].
+ * - Excludes reflection-only (water reflection, planar mirror, local probe) and mouselook-only
+ *   items that are not in [shadowOnlyLocalIds].
+ */
+internal fun <T> filterOpaqueDrawItemsForShadowPass(
+    opaqueItems: List<GlesDrawItem<T>>,
+    nonMainLocalIds: Set<Long>,
+    shadowOnlyLocalIds: Set<Long>,
+    out: MutableList<GlesDrawItem<T>>,
+): List<GlesDrawItem<T>> {
+    if (nonMainLocalIds.isEmpty() && shadowOnlyLocalIds.isEmpty()) {
+        var anyItemReflectionOnly = false
+        for (i in opaqueItems.indices) {
+            if (opaqueItems[i].reflectionOnly) {
+                anyItemReflectionOnly = true
+                break
+            }
+        }
+        if (!anyItemReflectionOnly) {
+            if (out !== opaqueItems) out.clear()
+            return opaqueItems
+        }
+    }
+    out.clear()
+    for (i in opaqueItems.indices) {
+        val item = opaqueItems[i]
+        if (item.regionHandle == 0L && shadowOnlyLocalIds.isNotEmpty() && item.localId in shadowOnlyLocalIds) {
+            out += item
+        } else if (!item.reflectionOnly && (item.regionHandle != 0L || item.localId !in nonMainLocalIds)) {
+            out += item
+        }
+    }
+    return out
+}
+
+/**
  * Reusable primitive scratch workspace for stable back-to-front sorting of transparent draw items
  * relative to a pass camera position (e.g. planar water or planar mirror reflection passes) without
  * per-frame allocations or mutating [GlesDrawItem.distSq].
@@ -750,13 +794,20 @@ class GlesTransparentSortScratch(initialCapacity: Int = 128) {
 
     internal fun ensureCapacity(required: Int) {
         if (required <= distSq.size) return
-        var newCap = distSq.size
+        var newCap = distSq.size.coerceAtLeast(initialSize)
         while (newCap < required) {
             newCap = if (newCap > Int.MAX_VALUE / 2) required else newCap * 2
         }
         distSq = FloatArray(newCap)
         indices = IntArray(newCap)
         auxIndices = IntArray(newCap)
+    }
+
+    /** Release high-water-mark sort arrays back to empty arrays; reallocated lazily on next sort. */
+    fun clear() {
+        distSq = FloatArray(0)
+        indices = IntArray(0)
+        auxIndices = IntArray(0)
     }
 }
 
@@ -918,7 +969,10 @@ private fun <T> filterDrawItemsForReflectionPass(
     copyWhenUnfiltered: Boolean = false,
 ): List<GlesDrawItem<T>> {
     if (reflectionCuller == null && allReflectionOnlyLocalIds.isEmpty()) {
-        if (!copyWhenUnfiltered) return items
+        if (!copyWhenUnfiltered) {
+            if (out !== items) out.clear()
+            return items
+        }
         out.clear()
         for (i in items.indices) {
             out += items[i]

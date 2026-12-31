@@ -1,0 +1,1466 @@
+{
+  "$schema": "https://kaleaon.github.io/linkpoint-design/skin-contracts-schema.v2.json",
+  "schemaVersion": 2,
+  "sourceCommit": "35617e794f0e59e721aa9e4d888f4266fefcd711",
+  "contentHash": "sha256:66c31d442dc0287a599b22029b4e6d629c5ca86858467ce781a3340af3aae4c8",
+  "sourceContentHash": "sha256:66c31d442dc0287a599b22029b4e6d629c5ca86858467ce781a3340af3aae4c8",
+  "metadata": {
+    "id": "linkpoint-skin-contracts-v2",
+    "name": "Linkpoint Canonical Skin-Control, Chamfer, Border-Floor, Contrast, Search-Preset, Adaptive Layout & AGSL Shader Contracts (v2)",
+    "description": "Canonical cross-platform behavioral contracts (v2) combining all 6 SkinControlProfile axes (96 interactive control variants), all 21 NavChrome per-pack control profiles, 3 ChamferMode geometry policies, controlBorderFloorPolicy, searchInputPreset, AGSL shader contracts, and declarative rules for ThemedInlineStatusBanner, tactile bevel forwarding surfaces, Mac Aqua / Liquid Glass / Pip-Boy contrast policies, ThemedButtonStateSemantics, ThemedTextFieldErrorPolicy, and adaptive layouts.",
+    "version": "2.0.0",
+    "references": {
+      "layoutSchema": "docs/layout-schema.v3.json",
+      "webLookHelpers": "docs/shared/look.js",
+      "androidShaders": "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/LiquidGlassShaderSources.kt",
+      "androidLookModels": "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LookTokenModels.kt",
+      "androidLookResolver": "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LookResolver.kt",
+      "androidControlResolver": "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LookControlAndSegmentResolver.kt",
+      "androidSkinProgressControl": "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinProgressControl.kt",
+      "androidThemedTextFields": "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedTextFields.kt",
+      "appleTheme": "Linkpoint/Theme.swift",
+      "androidSkinControls": "app/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt",
+      "tokenSchemaV7": "schemas/android-canonical-tokens.schema.v7.json"
+    }
+  },
+  "shaders": {
+    "REFRACTIVE_GLASS_AGSL": {
+      "id": "REFRACTIVE_GLASS_AGSL",
+      "sourceSymbol": "LiquidGlassShaderSources.REFRACTIVE_GLASS_AGSL",
+      "sourceFile": "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/LiquidGlassShaderSources.kt",
+      "minApiLevel": 33,
+      "fallbackMinApiLevel": 26,
+      "fallbackStrategy": "Multi-stop translucent vertical gradient fill + top specular cap brush + 1dp hairline border stroke",
+      "defaultCornerRadiusDp": 22,
+      "uniforms": [
+        {
+          "name": "uResolution",
+          "glslType": "float2",
+          "unit": "px",
+          "min": [
+            1,
+            1
+          ],
+          "default": [
+            360,
+            120
+          ],
+          "description": "Surface width and height in pixels, clamped to >= (1.0, 1.0)."
+        },
+        {
+          "name": "uCornerRadius",
+          "glslType": "float",
+          "unit": "px",
+          "min": 0,
+          "max": 128,
+          "default": 22,
+          "description": "Top rounded-rectangle SDF corner radius in pixels, clamped to min(halfSize.x, halfSize.y) and 128px."
+        },
+        {
+          "name": "uBottomCornerRadius",
+          "glslType": "float",
+          "unit": "px",
+          "min": 0,
+          "max": 128,
+          "default": 22,
+          "description": "Bottom rounded-rectangle SDF corner radius in pixels (0 for flat-bottom docked sheets), clamped to min(halfSize.x, halfSize.y) and 128px."
+        },
+        {
+          "name": "uCornerRadii",
+          "glslType": "float4",
+          "unit": "px",
+          "min": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "max": [
+            128,
+            128,
+            128,
+            128
+          ],
+          "default": [
+            22,
+            22,
+            22,
+            22
+          ],
+          "description": "Per-corner physical rounded-rectangle SDF radii in pixels ordered as (topLeft, topRight, bottomRight, bottomLeft), each clamped to min(halfSize.x, halfSize.y) and 128px."
+        },
+        {
+          "name": "uTint",
+          "glslType": "float4",
+          "colorRole": "surface",
+          "alphaMin": 0,
+          "alphaMax": 0.98,
+          "description": "Base frosted glass surface tint RGBA."
+        },
+        {
+          "name": "uAccent",
+          "glslType": "float4",
+          "colorRole": "primary",
+          "alphaMin": 0,
+          "alphaMax": 1,
+          "description": "Chromatic edge dispersion and bottom internal caustic accent RGBA."
+        },
+        {
+          "name": "uHighlight",
+          "glslType": "float4",
+          "colorRole": "onSurface",
+          "alphaMin": 0,
+          "alphaMax": 1,
+          "description": "Upper specular meniscus and inner refractive rim highlight RGBA."
+        },
+        {
+          "name": "uRefraction",
+          "glslType": "float",
+          "unit": "ratio",
+          "min": 0,
+          "max": 1.5,
+          "default": 1,
+          "description": "Fresnel refraction, specular meniscus, caustic, and micro-grain strength multiplier."
+        },
+        {
+          "name": "uIsLight",
+          "glslType": "float",
+          "unit": "flag",
+          "min": 0,
+          "max": 1,
+          "default": 0,
+          "description": "Light-mode indicator (0.0 for dark themes, 1.0 for light themes) boosting top specular reflectance."
+        }
+      ],
+      "derivedBounds": {
+        "fresnelRimMinPx": 14,
+        "fresnelCornerRatio": 0.65,
+        "fresnelExponent": 2.2,
+        "meniscusBaseY": 0.24,
+        "meniscusCurveAmplitude": 0.07,
+        "frostGrainAmplitude": 0.018,
+        "outputAlphaMax": 0.98,
+        "outerBorderStrokeDp": 1,
+        "outerBorderMinContrast": 3
+      }
+    },
+    "FRUTIGER_AERO_GLOSS_AGSL": {
+      "id": "FRUTIGER_AERO_GLOSS_AGSL",
+      "sourceSymbol": "LiquidGlassShaderSources.FRUTIGER_AERO_GLOSS_AGSL",
+      "sourceFile": "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/LiquidGlassShaderSources.kt",
+      "minApiLevel": 33,
+      "fallbackMinApiLevel": 26,
+      "fallbackStrategy": "Solid base round-rect fill + 4-stop vertical wet-glass horizon gradient overlay",
+      "defaultCornerRadiusDp": 12,
+      "uniforms": [
+        {
+          "name": "uResolution",
+          "glslType": "float2",
+          "unit": "px",
+          "min": [
+            1,
+            1
+          ],
+          "default": [
+            360,
+            120
+          ],
+          "description": "Surface width and height in pixels, clamped to >= (1.0, 1.0)."
+        },
+        {
+          "name": "uBase",
+          "glslType": "float4",
+          "colorRole": "surface",
+          "alphaMin": 0,
+          "alphaMax": 1,
+          "description": "Base glossy surface RGBA preserved in shader output alpha."
+        },
+        {
+          "name": "uAccent",
+          "glslType": "float4",
+          "colorRole": "secondary",
+          "alphaMin": 0,
+          "alphaMax": 1,
+          "description": "Luminous aurora bottom reflection accent RGBA."
+        },
+        {
+          "name": "uHighlight",
+          "glslType": "float4",
+          "colorRole": "specularHighlight",
+          "alphaMin": 0,
+          "alphaMax": 1,
+          "description": "Curved upper wet-glass specular horizon highlight RGBA."
+        }
+      ],
+      "derivedBounds": {
+        "horizonBaseY": 0.46,
+        "horizonCurveAmplitude": 0.05,
+        "upperGlossPeak": 0.22,
+        "upperGlossPeakDark": 0.14,
+        "upperGlossPeakLight": 0.22,
+        "bottomAuroraPeak": 0.16,
+        "bottomAuroraPeakDark": 0.12,
+        "bottomAuroraPeakLight": 0.16
+      }
+    }
+  },
+  "navChrome": [
+    {
+      "name": "BOTTOM_DOCK",
+      "surfaceTreatment": "FROSTED",
+      "webCardLook": "soft",
+      "chamferMode": "NONE",
+      "controlProfile": {
+        "switchStyle": "DOCK_PILL",
+        "checkboxStyle": "DOCK_ROUNDED",
+        "radioStyle": "DOCK_RING",
+        "sliderThumbStyle": "DOCK_ORB",
+        "sliderTrackStyle": "ROUNDED",
+        "progressStyle": "SOFT_ROUNDED"
+      },
+      "requiresExplicitControlBranch": true,
+      "description": "Standard floating or docked bottom navigation bar."
+    },
+    {
+      "name": "BOTTOM_EDITORIAL",
+      "surfaceTreatment": "STANDARD",
+      "webCardLook": "quiet",
+      "chamferMode": "NONE",
+      "controlProfile": {
+        "switchStyle": "EDITORIAL_RULE",
+        "checkboxStyle": "EDITORIAL_RULE",
+        "radioStyle": "EDITORIAL_SQUARE",
+        "sliderThumbStyle": "EDITORIAL_MARKER",
+        "sliderTrackStyle": "HAIRLINE",
+        "progressStyle": "HAIRLINE_RULE"
+      },
+      "requiresExplicitControlBranch": true,
+      "description": "Editorial typography-forward bottom navigation with hairline underlines."
+    },
+    {
+      "name": "BOTTOM_TERMINAL",
+      "surfaceTreatment": "STANDARD",
+      "webCardLook": "box",
+      "chamferMode": "NONE",
+      "controlProfile": {
+        "switchStyle": "TERMINAL_BRACKET",
+        "checkboxStyle": "TERMINAL_BOX",
+        "radioStyle": "TERMINAL_RING",
+        "sliderThumbStyle": "TERMINAL_BLOCK",
+        "sliderTrackStyle": "SEGMENTED_BLOCKS",
+        "progressStyle": "SEGMENTED_BLOCKS"
+      },
+      "requiresExplicitControlBranch": true,
+      "description": "Monospace CRT/terminal bottom command bar."
+    },
+    {
+      "name": "BRUTALIST",
+      "surfaceTreatment": "STANDARD",
+      "webCardLook": "box",
+      "chamferMode": "NONE",
+      "controlProfile": {
+        "switchStyle": "BRUTALIST_BLOCK",
+        "checkboxStyle": "BRUTALIST_BLOCK",
+        "radioStyle": "BRUTALIST_SQUARE",
+        "sliderThumbStyle": "BRUTALIST_BLOCK",
+        "sliderTrackStyle": "SHARP",
+        "progressStyle": "SHARP_BLOCK"
+      },
+      "requiresExplicitControlBranch": true,
+      "description": "High-contrast sharp 1dp-bordered brutalist chrome with zero border radius."
+    },
+    {
+      "name": "COMPACT_DOCK",
+      "surfaceTreatment": "STANDARD",
+      "webCardLook": "box",
+      "chamferMode": "NONE",
+      "controlProfile": {
+        "switchStyle": "COMPACT_CAPSULE",
+        "checkboxStyle": "COMPACT_ROUNDED",
+        "radioStyle": "COMPACT_RING",
+        "sliderThumbStyle": "COMPACT_DOT",
+        "sliderTrackStyle": "ROUNDED",
+        "progressStyle": "SOFT_ROUNDED"
+      },
+      "requiresExplicitControlBranch": true,
+      "description": "Dense compact bottom dock for information-heavy layouts."
+    },
+    {
+      "name": "CYBERPUNK",
+      "surfaceTreatment": "STANDARD",
+      "webCardLook": "chamfer",
+      "chamferMode": "ASYMMETRIC_TWO_CORNER",
+      "controlProfile": {
+        "switchStyle": "CYBERPUNK_HUD",
+        "checkboxStyle": "CYBERPUNK_HUD",
+        "radioStyle": "CYBERPUNK_HUD",
+        "sliderThumbStyle": "CYBERPUNK_HUD",
+        "sliderTrackStyle": "CHAMFERED",
+        "progressStyle": "CHAMFERED_HUD"
+      },
+      "requiresExplicitControlBranch": true,
+      "description": "Chamfered neon HUD navigation chrome with asymmetric two-corner blade cuts."
+    },
+    {
+      "name": "FRUTIGER_AERO",
+      "surfaceTreatment": "GLOSS",
+      "webCardLook": "gloss",
+      "chamferMode": "NONE",
+      "controlProfile": {
+        "switchStyle": "AERO_GLOSS",
+        "checkboxStyle": "AERO_GLOSS",
+        "radioStyle": "AERO_GLOSS",
+        "sliderThumbStyle": "AQUA_ORB",
+        "sliderTrackStyle": "ROUNDED",
+        "progressStyle": "GLASS_SPECULAR"
+      },
+      "requiresExplicitControlBranch": true,
+      "description": "Wet-glass glossy Frutiger Aero chrome backed by FRUTIGER_AERO_GLOSS_AGSL."
+    },
+    {
+      "name": "LCARS_SPLIT_FRAME",
+      "surfaceTreatment": "STANDARD",
+      "webCardLook": "cap",
+      "chamferMode": "NONE",
+      "controlProfile": {
+        "switchStyle": "LCARS_PILL",
+        "checkboxStyle": "LCARS_PILL",
+        "radioStyle": "LCARS_PILL",
+        "sliderThumbStyle": "LCARS_PILL",
+        "sliderTrackStyle": "SEGMENTED_PILLS",
+        "progressStyle": "SEGMENTED_PILLS"
+      },
+      "requiresExplicitControlBranch": true,
+      "description": "LCARS Sweep split-frame rail and elbowed header/footer chrome."
+    },
+    {
+      "name": "LEFT_RAIL",
+      "surfaceTreatment": "STANDARD",
+      "webCardLook": "rule",
+      "chamferMode": "NONE",
+      "controlProfile": {
+        "switchStyle": "ART_DECO_DIAMOND",
+        "checkboxStyle": "ART_DECO_DIAMOND",
+        "radioStyle": "ART_DECO_DIAMOND",
+        "sliderThumbStyle": "ART_DECO_DIAMOND",
+        "sliderTrackStyle": "HAIRLINE",
+        "progressStyle": "HAIRLINE_RULE"
+      },
+      "requiresExplicitControlBranch": true,
+      "description": "Vertical left navigation rail (Art Deco / structured console)."
+    },
+    {
+      "name": "LIQUID_GLASS",
+      "surfaceTreatment": "FROSTED",
+      "webCardLook": "frosted",
+      "chamferMode": "NONE",
+      "controlProfile": {
+        "switchStyle": "FROSTED_GLASS",
+        "checkboxStyle": "FROSTED_GLASS",
+        "radioStyle": "FROSTED_GLASS",
+        "sliderThumbStyle": "FROSTED_GLASS",
+        "sliderTrackStyle": "ROUNDED",
+        "progressStyle": "GLASS_SPECULAR"
+      },
+      "highContrastControlProfile": {
+        "switchStyle": "DOCK_PILL",
+        "checkboxStyle": "DOCK_ROUNDED",
+        "radioStyle": "DOCK_RING",
+        "sliderThumbStyle": "DOCK_ORB",
+        "sliderTrackStyle": "ROUNDED",
+        "progressStyle": "SOFT_ROUNDED"
+      },
+      "requiresExplicitControlBranch": true,
+      "description": "Refractive frosted Liquid Glass chrome backed by REFRACTIVE_GLASS_AGSL, downgrading to opaque dock controls in high-contrast mode."
+    },
+    {
+      "name": "M3_EXPRESSIVE",
+      "surfaceTreatment": "STANDARD",
+      "webCardLook": "tonal",
+      "chamferMode": "NONE",
+      "controlProfile": {
+        "switchStyle": "M3_EXPRESSIVE_PILL",
+        "checkboxStyle": "M3_EXPRESSIVE_BOX",
+        "radioStyle": "M3_EXPRESSIVE_RING",
+        "sliderThumbStyle": "M3_EXPRESSIVE_BAR",
+        "sliderTrackStyle": "ROUNDED",
+        "progressStyle": "SOFT_ROUNDED"
+      },
+      "requiresExplicitControlBranch": true,
+      "description": "Material 3 Expressive tonal pill navigation chrome."
+    },
+    {
+      "name": "MAC_AQUA",
+      "surfaceTreatment": "AQUA_PORCELAIN",
+      "webCardLook": "soft",
+      "chamferMode": "NONE",
+      "controlProfile": {
+        "switchStyle": "AQUA_GEL",
+        "checkboxStyle": "AQUA_GEL",
+        "radioStyle": "AQUA_GEL",
+        "sliderThumbStyle": "AQUA_ORB",
+        "sliderTrackStyle": "ROUNDED",
+        "progressStyle": "MAC_AQUA_GEL"
+      },
+      "requiresExplicitControlBranch": true,
+      "description": "Classic Mac Aqua brushed porcelain containers with pinstripe titlebar and gel pill chrome."
+    },
+    {
+      "name": "ORBITAL_HUD",
+      "surfaceTreatment": "FROSTED",
+      "webCardLook": "soft",
+      "chamferMode": "NONE",
+      "controlProfile": {
+        "switchStyle": "ORBITAL_BEACON",
+        "checkboxStyle": "ORBITAL_BEACON",
+        "radioStyle": "ORBITAL_BEACON",
+        "sliderThumbStyle": "ORBITAL_BEACON",
+        "sliderTrackStyle": "ROUNDED",
+        "progressStyle": "GLASS_SPECULAR"
+      },
+      "requiresExplicitControlBranch": true,
+      "description": "Translucent orbital telemetry HUD navigation chrome."
+    },
+    {
+      "name": "PIP_BOY",
+      "surfaceTreatment": "STANDARD",
+      "webCardLook": "crt",
+      "chamferMode": "NONE",
+      "controlProfile": {
+        "switchStyle": "TERMINAL_BRACKET",
+        "checkboxStyle": "TERMINAL_BOX",
+        "radioStyle": "TERMINAL_RING",
+        "sliderThumbStyle": "TERMINAL_BLOCK",
+        "sliderTrackStyle": "SEGMENTED_BLOCKS",
+        "progressStyle": "SEGMENTED_BLOCKS"
+      },
+      "requiresExplicitControlBranch": true,
+      "description": "Phosphor-monochrome Pip-Boy wrist console navigation chrome."
+    },
+    {
+      "name": "PSP_XMB",
+      "surfaceTreatment": "FROSTED",
+      "webCardLook": "soft",
+      "chamferMode": "NONE",
+      "controlProfile": {
+        "switchStyle": "XMB_LINE",
+        "checkboxStyle": "XMB_GLOW",
+        "radioStyle": "XMB_RING",
+        "sliderThumbStyle": "XMB_ORB",
+        "sliderTrackStyle": "ROUNDED",
+        "progressStyle": "GLASS_SPECULAR"
+      },
+      "requiresExplicitControlBranch": true,
+      "description": "Cross Media Bar (XMB) horizontal/vertical axis dot navigation chrome."
+    },
+    {
+      "name": "SKEUOMORPH",
+      "surfaceTreatment": "BEVEL",
+      "webCardLook": "bevel",
+      "chamferMode": "NONE",
+      "controlProfile": {
+        "switchStyle": "SKEUOMORPH_GROOVE",
+        "checkboxStyle": "SKEUOMORPH_WELL",
+        "radioStyle": "SKEUOMORPH_WELL",
+        "sliderThumbStyle": "SKEUOMORPH_KNOB",
+        "sliderTrackStyle": "TACTILE_GROOVE",
+        "progressStyle": "SKEUOMORPH_GROOVE"
+      },
+      "requiresExplicitControlBranch": true,
+      "description": "Tactile stitched/beveled skeuomorphic control chrome."
+    },
+    {
+      "name": "STARGATE_COMMAND",
+      "surfaceTreatment": "STANDARD",
+      "webCardLook": "chamfer",
+      "chamferMode": "SYMMETRIC_FOUR_CORNER",
+      "controlProfile": {
+        "switchStyle": "STARGATE_CHAMFER",
+        "checkboxStyle": "STARGATE_CHAMFER",
+        "radioStyle": "STARGATE_CHAMFER",
+        "sliderThumbStyle": "STARGATE_CHAMFER",
+        "sliderTrackStyle": "CHAMFERED",
+        "progressStyle": "CHAMFERED_HUD"
+      },
+      "requiresExplicitControlBranch": true,
+      "description": "Chevron-accented tactical command console chrome with symmetric four-corner chamfer cuts."
+    },
+    {
+      "name": "SWISS_GRID",
+      "surfaceTreatment": "STANDARD",
+      "webCardLook": "rule",
+      "chamferMode": "NONE",
+      "controlProfile": {
+        "switchStyle": "SWISS_HAIRLINE",
+        "checkboxStyle": "SWISS_HAIRLINE",
+        "radioStyle": "SWISS_SQUARE",
+        "sliderThumbStyle": "SWISS_BAR",
+        "sliderTrackStyle": "HAIRLINE",
+        "progressStyle": "HAIRLINE_RULE"
+      },
+      "requiresExplicitControlBranch": true,
+      "description": "International Typographic Style hairline grid chrome."
+    },
+    {
+      "name": "TOP_PIVOT",
+      "surfaceTreatment": "STANDARD",
+      "webCardLook": "flat",
+      "chamferMode": "NONE",
+      "controlProfile": {
+        "switchStyle": "METRO_BLOCK",
+        "checkboxStyle": "METRO_SQUARE",
+        "radioStyle": "METRO_RING",
+        "sliderThumbStyle": "METRO_BAR",
+        "sliderTrackStyle": "SHARP",
+        "progressStyle": "SHARP_BLOCK"
+      },
+      "requiresExplicitControlBranch": true,
+      "description": "Windows Phone Metro lowercase top pivot navigation chrome."
+    },
+    {
+      "name": "WIN95_CLASSIC",
+      "surfaceTreatment": "BEVEL",
+      "webCardLook": "bevel",
+      "chamferMode": "NONE",
+      "controlProfile": {
+        "switchStyle": "WIN95_BEVEL",
+        "checkboxStyle": "WIN95_INSET",
+        "radioStyle": "WIN95_INSET",
+        "sliderThumbStyle": "WIN95_BEVEL",
+        "sliderTrackStyle": "SHARP",
+        "progressStyle": "RETRO_BEVEL"
+      },
+      "requiresExplicitControlBranch": true,
+      "description": "Windows 95/98 directional 3D raised/inset bevel chrome."
+    },
+    {
+      "name": "WINAMP_CLASSIC",
+      "surfaceTreatment": "BEVEL",
+      "webCardLook": "bevel",
+      "chamferMode": "NONE",
+      "controlProfile": {
+        "switchStyle": "WINAMP_LED",
+        "checkboxStyle": "WINAMP_LED",
+        "radioStyle": "WINAMP_LED",
+        "sliderThumbStyle": "WINAMP_FADER",
+        "sliderTrackStyle": "SHARP",
+        "progressStyle": "RETRO_BEVEL"
+      },
+      "requiresExplicitControlBranch": true,
+      "description": "Classic Winamp media deck chrome with recessed LCD track wells."
+    }
+  ],
+  "chromeEnums": {
+    "ChamferMode": [
+      {
+        "name": "NONE",
+        "description": "Non-chamfered rounded or sharp rectangular geometry."
+      },
+      {
+        "name": "SYMMETRIC_FOUR_CORNER",
+        "description": "Symmetric four-corner 45-degree chamfer cuts (e.g. Stargate Command)."
+      },
+      {
+        "name": "ASYMMETRIC_TWO_CORNER",
+        "description": "Asymmetric two-corner blade chamfer cuts on topEnd and bottomStart (Cyberpunk)."
+      }
+    ],
+    "SliderTrackStyle": [
+      {
+        "name": "ROUNDED",
+        "description": "Standard rounded pill slider track."
+      },
+      {
+        "name": "SHARP",
+        "description": "Zero-radius rectangular slider track."
+      },
+      {
+        "name": "HAIRLINE",
+        "description": "Minimal 1-2dp editorial/Swiss hairline slider track."
+      },
+      {
+        "name": "TACTILE_GROOVE",
+        "description": "Recessed 3D beveled/skeuomorphic slider groove."
+      },
+      {
+        "name": "CHAMFERED",
+        "description": "45-degree cut-corner cyberpunk/command slider track."
+      },
+      {
+        "name": "SEGMENTED_BLOCKS",
+        "description": "Discrete rectangular LED/terminal segments."
+      },
+      {
+        "name": "SEGMENTED_PILLS",
+        "description": "Discrete rounded LCARS/pill segments."
+      }
+    ],
+    "SwitchControlStyle": [
+      {
+        "name": "TERMINAL_BRACKET",
+        "description": "Monospace terminal/Pip-Boy bracketed toggle switch."
+      },
+      {
+        "name": "METRO_BLOCK",
+        "description": "Flat sharp-cornered Metro rectangular switch."
+      },
+      {
+        "name": "LCARS_PILL",
+        "description": "High-contrast LCARS split-pill toggle switch."
+      },
+      {
+        "name": "STARGATE_CHAMFER",
+        "description": "Symmetric chamfered Stargate tactical switch."
+      },
+      {
+        "name": "WINAMP_LED",
+        "description": "Winamp recessed chassis switch with LED status indicator."
+      },
+      {
+        "name": "WIN95_BEVEL",
+        "description": "Windows 95 directional 3D beveled toggle switch."
+      },
+      {
+        "name": "AQUA_GEL",
+        "description": "Classic Mac Aqua luminous gel pill switch."
+      },
+      {
+        "name": "FROSTED_GLASS",
+        "description": "Translucent Liquid Glass refractive pill switch."
+      },
+      {
+        "name": "AERO_GLOSS",
+        "description": "Frutiger Aero wet-glass horizon glossy switch."
+      },
+      {
+        "name": "XMB_LINE",
+        "description": "PSP XMB minimalist luminous axis-line switch."
+      },
+      {
+        "name": "SWISS_HAIRLINE",
+        "description": "Swiss grid precision hairline rectangular switch."
+      },
+      {
+        "name": "BRUTALIST_BLOCK",
+        "description": "Zero-radius bold-bordered brutalist block switch."
+      },
+      {
+        "name": "SKEUOMORPH_GROOVE",
+        "description": "Tactile recessed skeuomorphic groove switch."
+      },
+      {
+        "name": "CYBERPUNK_HUD",
+        "description": "Asymmetric chamfered neon cyberpunk HUD switch."
+      },
+      {
+        "name": "ART_DECO_DIAMOND",
+        "description": "Architectural Art Deco ruled diamond-thumb switch."
+      },
+      {
+        "name": "EDITORIAL_RULE",
+        "description": "Editorial ink-hairline rule switch."
+      },
+      {
+        "name": "ORBITAL_BEACON",
+        "description": "Translucent orbital telemetry beacon switch."
+      },
+      {
+        "name": "COMPACT_CAPSULE",
+        "description": "Dense compact-dock capsule switch."
+      },
+      {
+        "name": "M3_EXPRESSIVE_PILL",
+        "description": "Material 3 Expressive tonal pill switch."
+      },
+      {
+        "name": "DOCK_PILL",
+        "description": "Polished rounded glass-dock pill switch."
+      }
+    ],
+    "CheckboxControlStyle": [
+      {
+        "name": "TERMINAL_BOX",
+        "description": "Monospace terminal/Pip-Boy sharp checkbox."
+      },
+      {
+        "name": "METRO_SQUARE",
+        "description": "Flat zero-radius Metro square checkbox."
+      },
+      {
+        "name": "LCARS_PILL",
+        "description": "Rounded LCARS pill-frame checkbox."
+      },
+      {
+        "name": "STARGATE_CHAMFER",
+        "description": "Symmetric chamfered Stargate tactical checkbox."
+      },
+      {
+        "name": "WIN95_INSET",
+        "description": "Windows 95 sunken 3D bevel inset checkbox."
+      },
+      {
+        "name": "WINAMP_LED",
+        "description": "Winamp recessed LED checkbox."
+      },
+      {
+        "name": "AQUA_GEL",
+        "description": "Classic Mac Aqua glossy gel checkbox."
+      },
+      {
+        "name": "FROSTED_GLASS",
+        "description": "Translucent Liquid Glass frosted checkbox."
+      },
+      {
+        "name": "AERO_GLOSS",
+        "description": "Frutiger Aero wet-glass glossy checkbox."
+      },
+      {
+        "name": "ART_DECO_DIAMOND",
+        "description": "Architectural Art Deco geometric diamond checkbox."
+      },
+      {
+        "name": "XMB_GLOW",
+        "description": "PSP XMB soft-glowing checkbox."
+      },
+      {
+        "name": "SWISS_HAIRLINE",
+        "description": "Swiss grid hairline-bordered square checkbox."
+      },
+      {
+        "name": "BRUTALIST_BLOCK",
+        "description": "Sharp high-contrast brutalist block checkbox."
+      },
+      {
+        "name": "SKEUOMORPH_WELL",
+        "description": "Tactile recessed skeuomorphic well checkbox."
+      },
+      {
+        "name": "CYBERPUNK_HUD",
+        "description": "Asymmetric chamfered cyberpunk HUD checkbox."
+      },
+      {
+        "name": "EDITORIAL_RULE",
+        "description": "Editorial ink-hairline checkbox."
+      },
+      {
+        "name": "ORBITAL_BEACON",
+        "description": "Orbital telemetry beacon checkbox."
+      },
+      {
+        "name": "COMPACT_ROUNDED",
+        "description": "Dense compact-dock rounded checkbox."
+      },
+      {
+        "name": "M3_EXPRESSIVE_BOX",
+        "description": "Material 3 Expressive rounded-box checkbox."
+      },
+      {
+        "name": "DOCK_ROUNDED",
+        "description": "Polished rounded dock checkbox."
+      }
+    ],
+    "RadioControlStyle": [
+      {
+        "name": "TERMINAL_RING",
+        "description": "Monospace terminal/Pip-Boy radio ring."
+      },
+      {
+        "name": "METRO_RING",
+        "description": "Flat crisp Metro radio ring."
+      },
+      {
+        "name": "LCARS_PILL",
+        "description": "LCARS capsule radio indicator."
+      },
+      {
+        "name": "STARGATE_CHAMFER",
+        "description": "Symmetric chamfered Stargate tactical radio indicator."
+      },
+      {
+        "name": "WIN95_INSET",
+        "description": "Windows 95 sunken 3D bevel radio well."
+      },
+      {
+        "name": "WINAMP_LED",
+        "description": "Winamp recessed LED radio indicator."
+      },
+      {
+        "name": "AQUA_GEL",
+        "description": "Classic Mac Aqua luminous gel radio button."
+      },
+      {
+        "name": "FROSTED_GLASS",
+        "description": "Translucent Liquid Glass frosted radio ring."
+      },
+      {
+        "name": "AERO_GLOSS",
+        "description": "Frutiger Aero wet-glass glossy radio ring."
+      },
+      {
+        "name": "ART_DECO_DIAMOND",
+        "description": "Architectural Art Deco diamond radio indicator."
+      },
+      {
+        "name": "XMB_RING",
+        "description": "PSP XMB minimalist luminous radio ring."
+      },
+      {
+        "name": "SWISS_SQUARE",
+        "description": "Swiss grid hairline square radio indicator."
+      },
+      {
+        "name": "BRUTALIST_SQUARE",
+        "description": "Sharp high-contrast brutalist square radio indicator."
+      },
+      {
+        "name": "SKEUOMORPH_WELL",
+        "description": "Tactile recessed skeuomorphic radio well."
+      },
+      {
+        "name": "CYBERPUNK_HUD",
+        "description": "Asymmetric chamfered cyberpunk HUD radio indicator."
+      },
+      {
+        "name": "EDITORIAL_SQUARE",
+        "description": "Editorial hairline square radio indicator with 1.5dp selected border floor."
+      },
+      {
+        "name": "ORBITAL_BEACON",
+        "description": "Orbital telemetry beacon radio indicator."
+      },
+      {
+        "name": "COMPACT_RING",
+        "description": "Dense compact-dock radio ring."
+      },
+      {
+        "name": "M3_EXPRESSIVE_RING",
+        "description": "Material 3 Expressive tonal radio ring."
+      },
+      {
+        "name": "DOCK_RING",
+        "description": "Polished rounded dock radio ring."
+      }
+    ],
+    "SliderThumbStyle": [
+      {
+        "name": "TERMINAL_BLOCK",
+        "description": "Monospace terminal/Pip-Boy rectangular slider thumb."
+      },
+      {
+        "name": "METRO_BAR",
+        "description": "Flat sharp-cornered Metro vertical bar slider thumb."
+      },
+      {
+        "name": "LCARS_PILL",
+        "description": "LCARS rounded pill slider thumb."
+      },
+      {
+        "name": "STARGATE_CHAMFER",
+        "description": "Symmetric chamfered Stargate slider thumb."
+      },
+      {
+        "name": "WINAMP_FADER",
+        "description": "Classic Winamp beveled equalizer fader thumb."
+      },
+      {
+        "name": "WIN95_BEVEL",
+        "description": "Windows 95 directional 3D beveled slider thumb."
+      },
+      {
+        "name": "AQUA_ORB",
+        "description": "Classic Mac Aqua / Frutiger Aero specular glass orb slider thumb."
+      },
+      {
+        "name": "FROSTED_GLASS",
+        "description": "Translucent Liquid Glass frosted slider thumb."
+      },
+      {
+        "name": "XMB_ORB",
+        "description": "PSP XMB glowing orb slider thumb."
+      },
+      {
+        "name": "ART_DECO_DIAMOND",
+        "description": "Architectural Art Deco diamond slider thumb."
+      },
+      {
+        "name": "EDITORIAL_MARKER",
+        "description": "Editorial ink-rule vertical marker slider thumb."
+      },
+      {
+        "name": "M3_EXPRESSIVE_BAR",
+        "description": "Material 3 Expressive vertical bar slider thumb."
+      },
+      {
+        "name": "SWISS_BAR",
+        "description": "Swiss grid precision vertical bar slider thumb."
+      },
+      {
+        "name": "BRUTALIST_BLOCK",
+        "description": "Sharp high-contrast brutalist block slider thumb."
+      },
+      {
+        "name": "SKEUOMORPH_KNOB",
+        "description": "Tactile shaded skeuomorphic metallic knob slider thumb."
+      },
+      {
+        "name": "CYBERPUNK_HUD",
+        "description": "Asymmetric chamfered cyberpunk HUD slider thumb."
+      },
+      {
+        "name": "ORBITAL_BEACON",
+        "description": "Orbital telemetry beacon slider thumb."
+      },
+      {
+        "name": "COMPACT_DOT",
+        "description": "Dense compact-dock circular dot slider thumb."
+      },
+      {
+        "name": "DOCK_ORB",
+        "description": "Polished rounded dock orb slider thumb."
+      }
+    ],
+    "SkinProgressStyle": [
+      {
+        "name": "RETRO_BEVEL",
+        "description": "Windows 95 / Winamp directional 3D beveled progress bar."
+      },
+      {
+        "name": "MAC_AQUA_GEL",
+        "description": "Classic Mac Aqua translucent gel capsule progress bar."
+      },
+      {
+        "name": "SKEUOMORPH_GROOVE",
+        "description": "Tactile recessed skeuomorphic groove progress bar."
+      },
+      {
+        "name": "SEGMENTED_BLOCKS",
+        "description": "Discrete rectangular terminal/Pip-Boy LED progress blocks."
+      },
+      {
+        "name": "SEGMENTED_PILLS",
+        "description": "Discrete rounded LCARS pill progress segments."
+      },
+      {
+        "name": "CHAMFERED_HUD",
+        "description": "45-degree chamfered Cyberpunk / Stargate HUD progress bar."
+      },
+      {
+        "name": "HAIRLINE_RULE",
+        "description": "Minimal hairline-ruled Swiss / Art Deco / Editorial progress indicator."
+      },
+      {
+        "name": "SHARP_BLOCK",
+        "description": "Zero-radius high-contrast Brutalist / Metro progress block."
+      },
+      {
+        "name": "GLASS_SPECULAR",
+        "description": "Refractive / glossy specular progress bar for Liquid Glass, Frutiger Aero, Orbital, and PSP XMB."
+      },
+      {
+        "name": "SOFT_ROUNDED",
+        "description": "Standard rounded capsule progress bar for Polished, Compact, and M3 Expressive."
+      }
+    ],
+    "LoginHeaderStyle": [
+      {
+        "name": "NONE",
+        "description": "No decorative chrome header above the login brand mark."
+      },
+      {
+        "name": "LCARS_ELBOW",
+        "description": "LCARS Sweep elbowed header bar with asymmetric rail/bar radii."
+      },
+      {
+        "name": "EDITORIAL_RULES",
+        "description": "Editorial double-hairline typographic header rules."
+      },
+      {
+        "name": "TERMINAL_BANNER",
+        "description": "Monospace terminal status banner header."
+      },
+      {
+        "name": "ORBITAL_BEACON",
+        "description": "Orbital telemetry beacon header treatment."
+      },
+      {
+        "name": "PIP_BOY_CONSOLE",
+        "description": "Pip-Boy CRT bracketed console header."
+      },
+      {
+        "name": "STARGATE_CHEVRONS",
+        "description": "Stargate command chevron lock status header."
+      },
+      {
+        "name": "LIQUID_GLASS_PILL",
+        "description": "Refractive Liquid Glass capsule header pill."
+      },
+      {
+        "name": "M3_EXPRESSIVE_PILL",
+        "description": "Material 3 Expressive tonal pill header."
+      },
+      {
+        "name": "WINAMP_DECK",
+        "description": "Classic Winamp striped titlebar deck header."
+      },
+      {
+        "name": "WIN95_TITLEBAR",
+        "description": "Retro OS / Windows 95 gradient titlebar header."
+      },
+      {
+        "name": "FRUTIGER_AERO_GLOSS",
+        "description": "Frutiger Aero glossy horizon header strip."
+      },
+      {
+        "name": "PSP_XMB_DOT",
+        "description": "PSP XMB subtle dot-axis header indicator."
+      },
+      {
+        "name": "MAC_AQUA_TITLEBAR",
+        "description": "Classic Mac Aqua pinstripe/gloss titlebar header."
+      },
+      {
+        "name": "SWISS_GRID_RULE",
+        "description": "Swiss grid asymmetric index rule header."
+      },
+      {
+        "name": "BRUTALIST_BLOCK",
+        "description": "Sharp 1dp-bordered brutalist header block."
+      },
+      {
+        "name": "SKEUOMORPH_BEZEL",
+        "description": "Skeuomorphic metallic/leather bezel header."
+      },
+      {
+        "name": "CYBERPUNK_HUD",
+        "description": "Chamfered cyberpunk telemetry HUD header."
+      },
+      {
+        "name": "DOCK_PILL",
+        "description": "Polished rounded glass dock capsule header."
+      },
+      {
+        "name": "COMPACT_STRIP",
+        "description": "Ultra-slim compact dock header strip."
+      },
+      {
+        "name": "ART_DECO_RULE",
+        "description": "Architectural Art Deco ruled geometric header."
+      },
+      {
+        "name": "METRO_PIVOT",
+        "description": "Windows Phone Metro lowercase pivot header."
+      }
+    ],
+    "PreviewCardChrome": [
+      {
+        "name": "STANDARD",
+        "description": "Default bordered or tonal preview card chrome."
+      },
+      {
+        "name": "LIQUID_GLASS",
+        "description": "Refractive frosted glass preview card backed by REFRACTIVE_GLASS_AGSL."
+      },
+      {
+        "name": "BEVEL_3D",
+        "description": "Directional light/dark 3D beveled preview card (Retro OS / Win95)."
+      },
+      {
+        "name": "FRUTIGER_AERO_GLOSS",
+        "description": "Wet-glass glossy preview card backed by FRUTIGER_AERO_GLOSS_AGSL."
+      },
+      {
+        "name": "SWISS_HAIRLINE",
+        "description": "Minimal hairline-ruled Swiss grid preview card."
+      },
+      {
+        "name": "ART_DECO_STEPPED",
+        "description": "Stepped geometric Art Deco preview card with metallic gold corner hairlines."
+      },
+      {
+        "name": "BRUTALIST_FRAME",
+        "description": "Sharp 1dp-bordered brutalist preview card frame."
+      },
+      {
+        "name": "SKEUOMORPH_TACTILE",
+        "description": "Tactile beveled/shaded skeuomorphic preview card."
+      },
+      {
+        "name": "CYBERPUNK_CHAMFER",
+        "description": "Cut-corner chamfered cyberpunk preview card."
+      },
+      {
+        "name": "STARGATE_COMMAND",
+        "description": "Elevated chamfered Stargate Command preview card with tactical accent border."
+      },
+      {
+        "name": "LCARS_CAP",
+        "description": "LCARS Sweep capped bar and pill-end preview card."
+      },
+      {
+        "name": "MAC_AQUA_PINSTRIPE",
+        "description": "Classic Mac Aqua brushed pinstripe preview card."
+      },
+      {
+        "name": "CRT_TERMINAL",
+        "description": "Recessed phosphor CRT terminal preview card."
+      },
+      {
+        "name": "METRO_FLAT",
+        "description": "Flat sharp-cornered Metro accent-bar preview card."
+      },
+      {
+        "name": "PSP_XMB_FROSTED",
+        "description": "Frosted PSP XMB silk-wave preview card clipped inside the card surface."
+      }
+    ]
+  },
+  "surfaceTreatments": [
+    {
+      "name": "STANDARD",
+      "webCardLooks": [
+        "box",
+        "crt",
+        "flat",
+        "rule",
+        "quiet",
+        "cap",
+        "tonal",
+        "chamfer"
+      ],
+      "shaderId": null,
+      "description": "Opaque or hairline-ruled surface without optical glass or bevel shaders."
+    },
+    {
+      "name": "BEVEL",
+      "webCardLooks": [
+        "bevel"
+      ],
+      "shaderId": null,
+      "description": "Directional raised/inset 3D bevel surface matching retroBevelRaised/bevel in docs/shared/look.js."
+    },
+    {
+      "name": "GLOSS",
+      "webCardLooks": [
+        "gloss"
+      ],
+      "shaderId": "FRUTIGER_AERO_GLOSS_AGSL",
+      "description": "Curved wet-glass specular horizon surface matching gloss in docs/shared/look.js."
+    },
+    {
+      "name": "FROSTED",
+      "webCardLooks": [
+        "frosted",
+        "soft"
+      ],
+      "shaderId": "REFRACTIVE_GLASS_AGSL",
+      "description": "Translucent frosted refractive glass surface matching frosted/soft in docs/shared/look.js."
+    },
+    {
+      "name": "AQUA_PORCELAIN",
+      "webCardLooks": [
+        "soft"
+      ],
+      "shaderId": null,
+      "description": "Opaque Mac OS Aqua brushed porcelain sheen with preserved elevated shadows matching soft in docs/shared/look.js."
+    }
+  ],
+  "chamferGeometry": {
+    "cutBoundsDp": {
+      "ASYMMETRIC_TWO_CORNER": {
+        "CARD": 8,
+        "TILE": 8,
+        "FEED": 8,
+        "PANEL": 8,
+        "BADGE": 4
+      },
+      "SYMMETRIC_FOUR_CORNER": {
+        "CARD": 6,
+        "TILE": 5,
+        "FEED": 6,
+        "PANEL": 8,
+        "BADGE": 4
+      },
+      "badgeMinDp": 4,
+      "cardMinDp": 6
+    },
+    "cornerTickStrokeBoundsDp": {
+      "baseMinDp": 1,
+      "highContrastMinDp": 2
+    }
+  },
+  "controlBorderFloorPolicy": {
+    "baseMinWidthDp": 1,
+    "highContrastMinWidthDp": 2,
+    "controlOverrides": {
+      "compactDock": {
+        "switchMinWidthDp": 1,
+        "checkboxMinWidthDp": 1.25,
+        "radioSelectedMinWidthDp": 1.75,
+        "radioUnselectedMinWidthDp": 1.25,
+        "sliderThumbMinWidthDp": 1.25
+      },
+      "editorialRadio": {
+        "selectedMinWidthDp": 1.5,
+        "unselectedMinWidthDp": 1
+      },
+      "brutalistControlMinWidthDp": 1,
+      "editorialControlMinWidthDp": 1,
+      "swissControlMinWidthDp": 1,
+      "segmentedBlock": {
+        "strokeMinWidthDp": 1,
+        "terminalCornerRadiusDp": 2,
+        "defaultCornerRadiusDp": 0
+      },
+      "chamferFloaterMinWidthDp": 1.25
+    }
+  },
+  "searchInputPreset": {
+    "singleLineDefault": true,
+    "submitAction": "search",
+    "resolveUnspecifiedActionTo": "search",
+    "defaultSubmitBehavior": {
+      "dismissKeyboard": true,
+      "clearFocus": true,
+      "preservesQuery": true
+    },
+    "supportsCustomOnSearch": true
+  },
+  "accessibilityGuardrails": {
+    "minTouchTargetDp": 48,
+    "appleHostMinTouchTargetPt": 44,
+    "minChromeContrastRatio": 3,
+    "minTextContrastRatio": 4.5,
+    "highContrastChromeRatio": 4.5,
+    "highContrastTextRatio": 7,
+    "requiredSemantics": [
+      "Role.Switch",
+      "TalkBack contentDescription / stateDescription",
+      "48dp minimum interactive touch target",
+      "Reduced-motion / glass-effects toggle fallback",
+      "Non-color disabled and error presentation"
+    ]
+  },
+  "inlineStatusBanner": {
+    "tones": {
+      "ERROR": {
+        "containerSource": "subtleErrorTint",
+        "borderRole": "error",
+        "contentRole": "error",
+        "iconTintRole": "contentColor",
+        "liveRegionPriority": "ASSERTIVE"
+      },
+      "WARNING": {
+        "containerSource": "surfaceContainerLow",
+        "borderRole": "warn",
+        "contentRole": "onSurface",
+        "iconTintRole": "warn",
+        "liveRegionPriority": "POLITE"
+      },
+      "POSITIVE": {
+        "containerSource": "surfaceContainerLow",
+        "borderRole": "ok",
+        "contentRole": "onSurface",
+        "iconTintRole": "ok",
+        "liveRegionPriority": "POLITE"
+      },
+      "PRIMARY": {
+        "containerSource": "subtlePrimaryTint",
+        "borderRole": "primary",
+        "contentRole": "primary",
+        "iconTintRole": "contentColor",
+        "liveRegionPriority": "POLITE"
+      },
+      "NEUTRAL": {
+        "containerSource": "surfaceContainerLow",
+        "borderRole": "outlineVariant",
+        "contentRole": "onSurfaceVariant",
+        "iconTintRole": "contentColor",
+        "liveRegionPriority": "POLITE"
+      }
+    },
+    "tonalBorderSuppression": {
+      "suppressedWhenCardStyleIs": "TONAL",
+      "restoredInHighContrast": true,
+      "tonalSemanticBlendFraction": 0.16
+    },
+    "liveRegion": {
+      "errorPriority": "ASSERTIVE",
+      "defaultPriority": "POLITE",
+      "callerOverrideWins": true
+    },
+    "actionSlotPadding": {
+      "trailingOnlyVerticalPadding": 6,
+      "defaultVerticalPadding": 10,
+      "iconSize": 18
+    },
+    "surfaceRoleRouting": {
+      "cardRoleCardStyles": [
+        "RULE",
+        "QUIET"
+      ],
+      "defaultRole": "TILE"
+    }
+  },
+  "tactileBevelSurfaces": {
+    "forwardingSurfaces": [
+      {
+        "name": "FLOATER_CAPTION_BUTTON",
+        "forwardsEnabled": true,
+        "forwardsHighContrast": true,
+        "description": "Floater caption buttons forward enabled and highContrast state to rounded tactile bevel."
+      },
+      {
+        "name": "DESKTOP_TASKBAR_TOGGLE",
+        "forwardsEnabled": true,
+        "forwardsHighContrast": true,
+        "description": "Desktop taskbar toggles forward enabled and highContrast state to rounded tactile bevel."
+      },
+      {
+        "name": "SEGMENTED_SELECTOR",
+        "forwardsEnabled": true,
+        "forwardsHighContrast": true,
+        "description": "Segmented selector controls forward enabled and highContrast state to rounded tactile bevel."
+      },
+      {
+        "name": "THEMED_SURFACE",
+        "forwardsEnabled": true,
+        "forwardsHighContrast": true,
+        "description": "ThemedSurface bevel containers forward enabled and highContrast state."
+      },
+      {
+        "name": "TEXT_FIELD_WELL",
+        "forwardsEnabled": true,
+        "forwardsHighContrast": true,
+        "description": "Inset text field wells forward enabled and highContrast state with sunken bevel polarity."
+      }
+    ],
+    "previewCardBevelChrome": "SKEUOMORPH_TACTILE",
+    "disabledAlphaScale": 0.38,
+    "highContrastAlphaScale": 0,
+    "normalRimWidth": 1,
+    "highContrastRimWidthFloor": 2,
+    "disabledConveyedByBevelAlphaAlone": false
+  },
+  "themeContrastPolicies": {
+    "macAqua": {
+      "standardTextFloor": 4.5,
+      "standardChromeFloor": 3,
+      "highContrastTextFloor": 7,
+      "highContrastChromeFloor": 4.5,
+      "suppressEffectsWhenHighContrastOrGlassDisabled": true,
+      "forceOpaqueContainerWhenSuppressed": true,
+      "suppressedEffects": [
+        "pinstripe",
+        "porcelainHighlights",
+        "gelSpecular"
+      ]
+    },
+    "liquidGlass": {
+      "standardTextFloor": 4.5,
+      "standardChromeFloor": 3,
+      "highContrastTextFloor": 7,
+      "highContrastChromeFloor": 4.5,
+      "highContrastCollapsesToOpaqueSurfaceContainerHigh": true,
+      "sectionAlpha": 0.78,
+      "sectionRefraction": 0.85,
+      "chromeTokens": [
+        "foreground",
+        "secondaryForeground",
+        "accentForeground",
+        "rimBorder",
+        "activePillBorder"
+      ]
+    },
+    "pipBoy": {
+      "lightBackgroundLuminanceThreshold": 0.35,
+      "outgoingFillMinSeparation": 1.2,
+      "outgoingLiveFillMinSeparation": 1.28,
+      "minTouchTarget": 48,
+      "compassTickCount": 16,
+      "joystickTickCount": 8,
+      "crosshairAlpha": 0.55,
+      "shoutRingAlpha": 0.58,
+      "chatRingAlpha": 0.55,
+      "whisperRingAlpha": 0.85,
+      "darkTerrainScrimAlpha": 0.72,
+      "lightTerrainScrimAlpha": 0.28,
+      "standardTextFloor": 4.5,
+      "highContrastTextFloor": 7,
+      "standardChromeFloor": 3,
+      "highContrastChromeFloor": 4.5
+    }
+  },
+  "controlSemantics": {
+    "themedButtonStateSemantics": {
+      "checkedAndSelectedMutuallyExclusive": true,
+      "roles": [
+        "BUTTON",
+        "RADIO_BUTTON"
+      ],
+      "menuItemSupportsChecked": false,
+      "iconToggleActiveFillOpacity": 0.14,
+      "iconToggleDisabledBorderOpacity": 0.38,
+      "stateConveyedByColorAlone": false
+    },
+    "themedTextFieldErrorPolicy": {
+      "errorIsColorOnly": false,
+      "requiresNonColorAffordance": true,
+      "effectiveErrorIncludesNonBlankMessage": true,
+      "callerSupportingTextTakesPrecedence": true,
+      "liveRegionPriority": "POLITE",
+      "deduplicateAnnouncements": true,
+      "androidMinTouchTargetDp": 48,
+      "appleMinTouchTargetPt": 44,
+      "cacheLimitBounds": {
+        "minGb": 0.25,
+        "maxGb": 100,
+        "minMb": 256,
+        "maxMb": 102400
+      }
+    }
+  },
+  "adaptiveLayouts": {
+    "adaptiveSplitCockpit": {
+      "wideLayoutMinWidth": 840,
+      "minPaneWidth": 320,
+      "maxPaneWidth": 420,
+      "preferredPaneFraction": 0.36,
+      "maxViewportFraction": 0.5,
+      "androidMinTouchTargetDp": 48,
+      "appleMinTouchTargetPt": 44,
+      "headerBackgroundRoles": {
+        "LCARS_SPLIT_FRAME": "surface",
+        "BOTTOM_TERMINAL": "background",
+        "PIP_BOY": "background",
+        "ORBITAL_HUD": "surfaceContainerHigh",
+        "LIQUID_GLASS": "surfaceContainerHigh",
+        "M3_EXPRESSIVE": "surfaceContainerHigh",
+        "STARGATE_COMMAND": "surfaceContainerLow",
+        "DEFAULT": "surfaceContainerLow"
+      }
+    },
+    "adaptiveComposerInputBar": {
+      "compactWidthThreshold": 400,
+      "compactFontScaleThreshold": 1.3,
+      "minComposerInputWidth": 160,
+      "maxHorizontalSpacing": 6,
+      "minTouchTarget": 48
+    },
+    "adaptiveCardActionBar": {
+      "compactWidthThreshold": 400,
+      "compactFontScaleThreshold": 1.3,
+      "fourColumnMetricStripMinWidth": 600,
+      "strategies": [
+        "OVERFLOW_SECONDARY",
+        "STACKED_ROWS"
+      ],
+      "minTouchTarget": 48
+    },
+    "hingeSafeModalFrame": {
+      "minCreaseGap": 16,
+      "minPaneSize": 120,
+      "minTabletopImePaneHeight": 200,
+      "nestedReusesAncestorMetrics": true
+    }
+  }
+}

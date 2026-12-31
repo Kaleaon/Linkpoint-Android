@@ -1466,6 +1466,7 @@
     <string name="world_hud_rlva_hidden_notice">RLVa-Einschränkung aktiv: Getragene HUDs sind ausgeblendet (@showhud=n).</string>
     <string name="world_hud_rlva_touch_locked_notice">RLVa-Einschränkung aktiv: HUD-Interaktion ist gesperrt (@touchhud=n).</string>
     <string name="world_hud_show_all">Alle anzeigen</string>
+    <string name="world_hud_slt_clock_cd">Second-Life-Zeit %1$s, Ortszeit %2$s. Tippen zum Wechseln der Uhrzeitanzeige.</string>
     <plurals name="world_hud_stats_particles">
         <item quantity="one">%1$d Partikel</item>
         <item quantity="other">%1$d Partikel</item>
@@ -1738,6 +1739,7 @@
     <string name="world_map_pan_west_cd">Nach Westen schwenken</string>
     <string name="world_map_photo_memory_captured_at">Aufgenommen am %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">SLURL kopieren</string>
+    <string name="world_map_photo_memory_copy_style_card">Style-Card kopieren</string>
     <plurals name="world_map_photo_memory_count">
         <item quantity="one">%1$d Foto</item>
         <item quantity="other">%1$d Fotos</item>
@@ -1745,6 +1747,7 @@
     <string name="world_map_photo_memory_file_missing">Das Originalfoto wurde aus der Galerie entfernt. Zwischengespeicherte Vorschau wird angezeigt.</string>
     <string name="world_map_photo_memory_item_label">Foto %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">Foto-Erinnerung öffnen</string>
+    <string name="world_map_photo_memory_outfit_credits_title">Outfit-Credits</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="one">%1$s, %2$d Foto-Erinnerung</item>
         <item quantity="other">%1$s, %2$d Foto-Erinnerungen</item>
@@ -2100,6 +2103,12 @@
     <string name="world_phototools_camera_preset_name">Name der Kameravoreinstellung</string>
     <string name="world_phototools_camera_roll">Kamerarolle</string>
     <string name="world_phototools_cinematic_look_studio">Kino-Look &amp; Studio</string>
+    <string name="world_phototools_confirm_delete_bookmark_message">Entfernt dauerhaft das gespeicherte Kamera-Preset \"%1$s\".</string>
+    <string name="world_phototools_confirm_delete_bookmark_title">Kamera-Preset löschen?</string>
+    <string name="world_phototools_confirm_delete_look_message">Entfernt dauerhaft den gespeicherten Look \"%1$s\".</string>
+    <string name="world_phototools_confirm_delete_look_title">Gespeicherten Look löschen?</string>
+    <string name="world_phototools_confirm_delete_rail_message">Entfernt dauerhaft die gespeicherte Kamerafahrt \"%1$s\".</string>
+    <string name="world_phototools_confirm_delete_rail_title">Kamerafahrt löschen?</string>
     <string name="world_phototools_contrast_label">Kontrast</string>
     <string name="world_phototools_delete_look">Look löschen</string>
     <string name="world_phototools_delete_preset">Voreinstellung löschen</string>
@@ -2128,6 +2137,7 @@
     <string name="world_phototools_lightning_activity">Blitzaktivität</string>
     <string name="world_phototools_look_name">Look-Name</string>
     <string name="world_phototools_midtones">Mitteltöne</string>
+    <string name="world_phototools_overwrite_bookmark_undo">Kamera-Preset \"%1$s\" aktualisiert</string>
     <string name="world_phototools_overwrite_preset">Voreinstellung überschreiben</string>
     <string name="world_phototools_panel_subtitle">EEP-Beleuchtung · Kamera-Rig · 2D- &amp; 360°-Aufnahmen</string>
     <string name="world_phototools_panel_title">Phototools-Studio</string>
@@ -2154,12 +2164,15 @@
     <string name="world_phototools_quality_thermal_note">SSAO, TAA und SSR sind pausiert, solange der Überhitzungsschutz aktiv ist.</string>
     <string name="world_phototools_reset_cam">Cam zurücksetzen</string>
     <string name="world_phototools_reset_cam_feedback">Kamera auf Standardbildausschnitt zurückgesetzt (FOV 60°, Rollen 0°).</string>
+    <string name="world_phototools_reset_cam_undo">Kamera auf Standardausschnitt zurückgesetzt</string>
     <string name="world_phototools_reset_look">Look zurücksetzen</string>
+    <string name="world_phototools_reset_look_undo">Look auf Standard zurückgesetzt</string>
     <string name="world_phototools_saturation_label">Sättigung</string>
     <string name="world_phototools_save_look">Look speichern</string>
     <string name="world_phototools_save_preset">Voreinstellung speichern</string>
     <string name="world_phototools_saved_camera_presets">Gespeicherte Kamera Presets</string>
     <string name="world_phototools_saved_looks">Gespeicherte Looks</string>
+    <string name="world_phototools_scene_lights_title">Szenenlichter</string>
     <string name="world_phototools_section_camera_lens">Kameraobjektiv &amp; Rig</string>
     <string name="world_phototools_section_capture_export">Aufnehmen &amp; Exportieren</string>
     <string name="world_phototools_section_eep_sky">EEP-Himmel &amp; Beleuchtung</string>
@@ -2341,13 +2354,37 @@
     <string name="world_poser_export_failed">.anim-Datei konnte nicht exportiert werden: %1$s</string>
     <string name="world_poser_export_io_error">E/A-Fehler</string>
     <string name="world_poser_export_open_failed">Zieldokument konnte nicht zum Schreiben geöffnet werden.</string>
+    <string name="world_poser_export_pose_action">Pose exportieren</string>
+    <string name="world_poser_export_pose_dialog_body">Wähle ein Format zum Speichern der aktuellen Gelenkdrehungen und Positionsversätze.</string>
+    <string name="world_poser_export_pose_dialog_title">Bearbeitbare Pose exportieren</string>
+    <string name="world_poser_export_pose_failed">Posendatei konnte nicht exportiert werden: %1$s</string>
+    <plurals name="world_poser_export_pose_success">
+        <item quantity="one">Posendatei exportiert (%1$d Knochen).</item>
+        <item quantity="other">Posendatei exportiert (%1$d Knochen).</item>
+    </plurals>
     <plurals name="world_poser_export_success">
         <item quantity="one">Validierte .anim v1.0-Datei exportiert (%1$d Gelenk).</item>
         <item quantity="other">Validierte .anim v1.0-Datei exportiert (%1$d Gelenke).</item>
     </plurals>
+    <string name="world_poser_flip_joint_chip">Gelenk spiegeln</string>
+    <string name="world_poser_flip_pose_chip">Pose spiegeln</string>
     <string name="world_poser_group_preset_apply_summary">Wendet Rollen lokal auf dich und nahe Avatare an</string>
+    <string name="world_poser_import_pose_action">Pose importieren</string>
+    <string name="world_poser_import_pose_failed">Pose konnte nicht importiert werden: %1$s</string>
+    <plurals name="world_poser_import_pose_success">
+        <item quantity="one">%1$d Knochen importiert (Rückgängig zum Zurücksetzen).</item>
+        <item quantity="other">%1$d Knochen importiert (Rückgängig zum Zurücksetzen).</item>
+    </plurals>
+    <plurals name="world_poser_import_pose_success_skipped">
+        <item quantity="one">%1$d Knochen importiert (%2$d nicht unterstützt übersprungen).</item>
+        <item quantity="other">%1$d Knochen importiert (%2$d nicht unterstützt übersprungen).</item>
+    </plurals>
+    <string name="world_poser_import_pose_too_large">Die Posendatei überschreitet das Größenlimit von 2 MiB.</string>
     <string name="world_poser_invalid_pose">Ungültige Pose</string>
     <string name="world_poser_joint_pitch">%1$s Neigen</string>
+    <string name="world_poser_joint_pos_x">%1$s X (Vorwärts)</string>
+    <string name="world_poser_joint_pos_y">%1$s Y (Links)</string>
+    <string name="world_poser_joint_pos_z">%1$s Z (Hoch)</string>
     <string name="world_poser_joint_roll">%1$s Rollen</string>
     <string name="world_poser_joint_yaw">%1$s Gieren</string>
     <string name="world_poser_mirror_lr_summary">Wendet symmetrisches Gieren/Rollen auf gepaarte Gliedmaßen an.</string>
@@ -2432,6 +2469,8 @@
     <string name="world_poser_spatial_offset_y">Versatz Y</string>
     <string name="world_poser_spatial_offset_yaw">Drehung</string>
     <string name="world_poser_spatial_offset_z">Höhe Z</string>
+    <string name="world_poser_symmetrize_lr_chip">Links → Rechts</string>
+    <string name="world_poser_symmetrize_rl_chip">Rechts → Links</string>
     <string name="world_poser_target_jellydoll_badge">%1$s (Vereinfacht)</string>
     <string name="world_poser_target_jellydoll_notice">Dieser Avatar ist derzeit vereinfacht (JellyDoll). Lokale räumliche Ausrichtung funktioniert weiterhin; erhöhe die Komplexität oder rendere ihn immer, um Gelenkposen zu sehen.</string>
     <string name="world_poser_target_self">Ich (Selbst)</string>
@@ -2458,6 +2497,8 @@
         <item quantity="one">%1$d Keyframe · %2$s s</item>
         <item quantity="other">%1$d Keyframes · %2$s s</item>
     </plurals>
+    <string name="world_poser_transform_position">Versatz</string>
+    <string name="world_poser_transform_rotation">Drehung</string>
     <string name="world_posture_controls_cd">Haltungssteuerung</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · Größe %5$s×%6$s×%7$s</string>
     <string name="world_quick_buy_not_for_sale">%1$s steht nicht zum Verkauf</string>
@@ -2584,6 +2625,7 @@
     <string name="world_screen_parcel_media_no_media_on">Keine Medien verfügbar auf %1$s</string>
     <string name="world_screen_parcel_media_none_available">Keine Parcel-Medien verfügbar</string>
     <string name="world_screen_parcel_media_opening">Parcel-Medien werden geöffnet</string>
+    <string name="world_screen_parcel_media_paused">Parzellenmedien pausiert</string>
     <string name="world_screen_parcel_media_playing">Parcel-Medien werden abgespielt</string>
     <string name="world_screen_parcel_media_stopped">Parcel-Medien gestoppt</string>
     <string name="world_screen_parcel_media_unable_open">Parcel-Medien konnten nicht geöffnet werden</string>
@@ -2693,12 +2735,15 @@
     <string name="world_sound_media_kind_audio">Audio</string>
     <string name="world_sound_media_kind_video_or_web">Video oder Webseite</string>
     <string name="world_sound_media_meta_loops">%1$s · Schleife</string>
+    <string name="world_sound_mute_in_world">Video stummschalten</string>
     <string name="world_sound_mute_world_audio">Welt-Audio stummschalten</string>
     <string name="world_sound_open_externally">Extern offen</string>
     <string name="world_sound_parcel_media_none_subtitle">Keine auf der Parzelle</string>
     <string name="world_sound_parcel_media_panel_title">Parzellenmedien (Audio &amp; Video)</string>
     <string name="world_sound_parcel_media_volume_label">Parzellenmedien-Lautstärke</string>
     <string name="world_sound_parcel_video_stream_title">Parzellen-Videostream</string>
+    <string name="world_sound_pause_in_world">In der Welt pausieren</string>
+    <string name="world_sound_play_in_world">In der Welt abspielen</string>
     <string name="world_sound_play_media">Medien abspielen</string>
     <string name="world_sound_radar_blip_cd">%1$s, %2$s entfernt. Tippen für schnelle Lautstärke- und Stummschaltsteuerung.</string>
     <string name="world_sound_radar_open_mixer">Mixer öffnen</string>
@@ -2732,6 +2777,7 @@
     <string name="world_sound_texture_only_no_url">(nur Textur, keine URL)</string>
     <string name="world_sound_this_parcel_has_no_media">Diese Parzelle hat keinen Medienstream.</string>
     <string name="world_sound_underwater_rolloff_factor">Unterwasser-Abfall</string>
+    <string name="world_sound_unmute_in_world">Video-Stummschaltung aufheben</string>
     <string name="world_sound_unmute_world_audio">Welt-Audio einschalten</string>
     <string name="world_sound_uuid_clip_label">Sound-UUID</string>
     <string name="world_sound_video_playback_error">Videowiedergabefehler: %1$s</string>
@@ -2786,6 +2832,10 @@
     <string name="world_tools_rlva_count">RLVa (%1$d)</string>
     <string name="world_tools_section_safety">Sicherheit &amp; Integrationen</string>
     <string name="world_tools_sheet_title">Weltweite Werkzeuge</string>
+    <string name="world_tools_teleport_history_back">Zurück</string>
+    <string name="world_tools_teleport_history_open_full">Vollständigen Verlauf öffnen</string>
+    <string name="world_tools_teleport_history_rlva_blocked">Teleport offline oder durch RLVa gesperrt</string>
+    <string name="world_tools_teleport_history_title">Teleport-Verlauf</string>
     <string name="world_touch_cockpit_disconnected_state">Getrennt</string>
     <string name="world_touch_cockpit_exit">Kino beenden</string>
     <string name="world_touch_cockpit_exit_cd">Kinomodus beenden und 3D-Welt wieder auf diesem Bildschirm anzeigen</string>

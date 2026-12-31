@@ -895,34 +895,34 @@ private fun OxpImportPreflightSection(preflight: StudioPlanPreflightResult) {
                 )
             }
             ThemedHorizontalDivider()
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(BuildStudioR.string.world_oxp_import_capacity_label),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = contentCs.onSurfaceVariant,
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            AdaptiveCompactEntityHeader(
+                title = {
                     Text(
-                        text = stringResource(BuildStudioR.string.world_oxp_import_capacity_needed, preflight.requiredPrims),
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = lp.warn,
-                    )
-                    Text(
-                        text = if (preflight.remainingPrims != null) {
-                            stringResource(BuildStudioR.string.world_oxp_import_capacity_remaining, preflight.remainingPrims!!)
-                        } else {
-                            stringResource(BuildStudioR.string.world_oxp_import_capacity_remaining_unknown)
-                        },
+                        text = stringResource(BuildStudioR.string.world_oxp_import_capacity_label),
                         style = MaterialTheme.typography.bodySmall,
                         color = contentCs.onSurfaceVariant,
                     )
-                }
-            }
+                },
+                trailing = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = stringResource(BuildStudioR.string.world_oxp_import_capacity_needed, preflight.requiredPrims),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = lp.warn,
+                        )
+                        Text(
+                            text = if (preflight.remainingPrims != null) {
+                                stringResource(BuildStudioR.string.world_oxp_import_capacity_remaining, preflight.remainingPrims!!)
+                            } else {
+                                stringResource(BuildStudioR.string.world_oxp_import_capacity_remaining_unknown)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = contentCs.onSurfaceVariant,
+                        )
+                    }
+                },
+            )
         }
     }
 

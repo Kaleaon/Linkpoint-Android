@@ -4109,7 +4109,29 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                 val look = requireNotNull(capturedLook)
                 val chrome = requireNotNull(capturedChrome)
                 val tag = "${layout.key} × $paletteKey"
-                assertEquals("$tag must keep pack-owned DesktopAdaptation", layout.desktopAdaptation, look.desktopAdaptation)
+                if (layout == LayoutPacks.WIN95 || layout == LayoutPacks.PIP_BOY) {
+                    assertEquals("$tag must keep exact pack-owned DesktopAdaptation", layout.desktopAdaptation, look.desktopAdaptation)
+                } else {
+                    assertEquals(
+                        "$tag must keep pack-owned windowChrome geometry, header, and border",
+                        layout.desktopAdaptation.windowChrome.copy(shadow = look.desktopAdaptation.windowChrome.shadow),
+                        look.desktopAdaptation.windowChrome,
+                    )
+                    assertEquals(
+                        "$tag must keep pack-owned menuBar geometry and typography",
+                        layout.desktopAdaptation.menuBar.copy(dropdownShadow = look.desktopAdaptation.menuBar.dropdownShadow),
+                        look.desktopAdaptation.menuBar,
+                    )
+                    assertEquals("$tag must keep pack-owned taskbar", layout.desktopAdaptation.taskbar, look.desktopAdaptation.taskbar)
+                    assertEquals(
+                        "$tag must keep pack-owned cameraHud radii",
+                        layout.desktopAdaptation.cameraHud.copy(shadow = look.desktopAdaptation.cameraHud.shadow),
+                        look.desktopAdaptation.cameraHud,
+                    )
+                    assertEquals("$tag must keep pack-owned sweep", layout.desktopAdaptation.sweep, look.desktopAdaptation.sweep)
+                    assertTrue("$tag elevated window shadow must stay enabled", look.desktopAdaptation.windowChrome.shadow.enabled)
+                    assertTrue("$tag elevated window shadow must stay blurred", look.desktopAdaptation.windowChrome.shadow.blurRadius > 0.dp)
+                }
                 assertFalse("$tag must not enable Art Deco stepped chrome", chrome.isGeometricStepped)
                 composeRule.onNodeWithTag("floater_art_deco_frame_pack_iso").assertDoesNotExist()
                 val baseTitle = if (look.uppercaseLabels) "RADAR" else "Radar"
@@ -4136,6 +4158,33 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("floater_art_deco_frame_pack_iso").assertIsDisplayed()
+
+        // Verify M3_EXPRESSIVE merges daylight shadows on light material_design and keeps dark shadows on material_design_dark
+        composeRule.runOnIdle {
+            activeLayout = LayoutPacks.M3_EXPRESSIVE
+            activePalette = Palettes.byKey("material_design")
+        }
+        composeRule.waitForIdle()
+        val lightM3Look = requireNotNull(capturedLook)
+        val lightM3Chrome = requireNotNull(capturedChrome)
+        assertEquals(24.dp, lightM3Look.desktopAdaptation.windowChrome.panelRadius)
+        assertEquals(0.dp, lightM3Look.desktopAdaptation.windowChrome.borderWidth)
+        assertEquals(Color(0x33000000), lightM3Look.desktopAdaptation.windowChrome.shadow.color)
+        assertEquals(Color(0x2E000000), lightM3Look.desktopAdaptation.menuBar.dropdownShadow.color)
+        assertEquals(Color(0x33000000), lightM3Chrome.shadow.color)
+
+        composeRule.runOnIdle {
+            activeLayout = LayoutPacks.M3_EXPRESSIVE
+            activePalette = Palettes.byKey("material_design_dark")
+        }
+        composeRule.waitForIdle()
+        val darkM3Look = requireNotNull(capturedLook)
+        val darkM3Chrome = requireNotNull(capturedChrome)
+        assertEquals(24.dp, darkM3Look.desktopAdaptation.windowChrome.panelRadius)
+        assertEquals(0.dp, darkM3Look.desktopAdaptation.windowChrome.borderWidth)
+        assertEquals(Color(0x80000000), darkM3Look.desktopAdaptation.windowChrome.shadow.color)
+        assertEquals(Color(0x66000000), darkM3Look.desktopAdaptation.menuBar.dropdownShadow.color)
+        assertEquals(Color(0x80000000), darkM3Chrome.shadow.color)
     }
 
     @OptIn(ExperimentalTestApi::class)

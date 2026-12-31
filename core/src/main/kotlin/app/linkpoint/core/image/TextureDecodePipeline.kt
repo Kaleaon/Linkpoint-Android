@@ -25,10 +25,15 @@ internal fun TextureFetcher.requestForDistanceDeferred(
     targetMaxDimension: Int,
     highPriority: Boolean = false,
     usage: TextureUsage = TextureUsage.LINEAR_DATA,
+    isDistant: Boolean = false,
 ): Deferred<Result<TextureData>>? {
     if (isNullUuid(id)) return null
     if (AvatarTextureSlots.isBomSentinel(id)) return null
     if (LocalTextureRegistry.isLocalTextureId(id)) return null
+    bakedTextureResolver?.invoke(id)?.let { baked ->
+        telemetry.recordRamHit()
+        return CompletableDeferred(Result.success(baked))
+    }
     val safeMax = maxDimension.coerceAtLeast(1)
     val usageMax = if (usage.isLuminanceBump) {
         minOf(safeMax, LegacySurfaceMaterial.DEFAULT_LUMINANCE_MAX_DIM)
@@ -98,9 +103,28 @@ internal fun TextureFetcher.requestForDistanceDeferred(
     val cacheKey = cacheKeyFor(id)
     val profile = compressionProfile
     val compressor = activeBlockCompressor
+    val distantOrPressured = !highPriority &&
+        (
+            isDistant ||
+                compressionPressureElevated ||
+                (clampedTarget <= TextureFetcher.DISTANT_COMPRESSION_MAX_DIM && safeMax > TextureFetcher.DISTANT_COMPRESSION_MAX_DIM)
+            )
+    val tierTag = resolveCompressedCacheTierTag(
+        profile = profile,
+        usage = usage,
+        highPriority = highPriority,
+        distantOrPressured = distantOrPressured,
+    )
     val compCacheKey =
         if ((profile.isEnabled && compressor != null) || usage.isTangentNormalMap) {
-            compressedCacheKeyFor(id, clampedTarget, isPreview = false, profile = profile, usage = usage)
+            compressedCacheKeyFor(
+                id = id,
+                targetMaxDimension = clampedTarget,
+                isPreview = false,
+                profile = profile,
+                usage = usage,
+                tierTag = tierTag,
+            )
         } else {
             null
         }
@@ -131,6 +155,8 @@ internal fun TextureFetcher.requestForDistanceDeferred(
                         clampedTarget,
                         profile,
                         usage,
+                        highPriority = highPriority,
+                        distantOrPressured = distantOrPressured,
                         expectedDirGeneration = expectedDirGen,
                     )
                 } else {
@@ -192,6 +218,8 @@ internal fun TextureFetcher.requestForDistanceDeferred(
                                 profile = profile,
                                 compressor = compressor,
                                 usage = usage,
+                                highPriority = highPriority,
+                                distantOrPressured = distantOrPressured,
                                 existingCompressed = existingCompleted,
                                 isSuperseded = { (getRequestedTarget(usageKey) ?: 0) > clampedTarget },
                             )
@@ -363,9 +391,23 @@ internal fun TextureFetcher.requestMipDeferred(
     val clampedTarget = targetMaxDimension.coerceIn(minTarget, usageMax)
     val profile = compressionProfile
     val compressor = activeBlockCompressor
+    val mipDistantOrPressured = true
+    val mipTierTag = resolveCompressedCacheTierTag(
+        profile = profile,
+        usage = usage,
+        highPriority = false,
+        distantOrPressured = mipDistantOrPressured,
+    )
     val compCacheKey =
         if ((profile.isEnabled && compressor != null) || usage.isTangentNormalMap) {
-            compressedCacheKeyFor(id, clampedTarget, isPreview = true, profile = profile, usage = usage)
+            compressedCacheKeyFor(
+                id = id,
+                targetMaxDimension = clampedTarget,
+                isPreview = true,
+                profile = profile,
+                usage = usage,
+                tierTag = mipTierTag,
+            )
         } else {
             null
         }
@@ -390,6 +432,8 @@ internal fun TextureFetcher.requestMipDeferred(
                         clampedTarget,
                         profile,
                         usage,
+                        highPriority = false,
+                        distantOrPressured = mipDistantOrPressured,
                         expectedDirGeneration = expectedDirGen,
                     )
                 } else {
@@ -454,6 +498,8 @@ internal fun TextureFetcher.requestMipDeferred(
                                 profile = profile,
                                 compressor = compressor,
                                 usage = usage,
+                                highPriority = false,
+                                distantOrPressured = mipDistantOrPressured,
                                 isSuperseded = { fullCache.containsKey(usageKey) },
                             )
                         }.also {
@@ -548,6 +594,20 @@ internal fun TextureFetcher.requestMipDeferred(
     return MipRequestResult(job, newlyQueued = true)
 }
 
+private fun resolveCompressedCacheTierTag(
+    profile: TextureCompressionProfile,
+    usage: TextureUsage,
+    highPriority: Boolean,
+    distantOrPressured: Boolean,
+): String {
+    if (!profile.hasAdaptiveDiffuseTiers || usage != TextureUsage.SRGB_COLOR) return ""
+    return when {
+        highPriority -> "hp"
+        distantOrPressured -> "dp"
+        else -> ""
+    }
+}
+
 private fun TextureFetcher.buildTextureData(
     img: J2kImage,
     isPreviewMip: Boolean,
@@ -555,6 +615,8 @@ private fun TextureFetcher.buildTextureData(
     profile: TextureCompressionProfile,
     compressor: TextureBlockCompressor?,
     usage: TextureUsage,
+    highPriority: Boolean = false,
+    distantOrPressured: Boolean = false,
     existingCompressed: TextureData? = null,
     isSuperseded: () -> Boolean = { false },
 ): TextureData {
@@ -699,7 +761,12 @@ private fun TextureFetcher.buildTextureData(
     }
     if (profile.isEnabled && compressor != null && cappedImg.width > 0 && cappedImg.height > 0) {
         val topDown = TextureOps.toTopDownRgba(cappedImg)
-        val targetFormat = profile.formatFor(topDown.hasAlpha)
+        val targetFormat = profile.formatFor(
+            hasAlpha = topDown.hasAlpha,
+            usage = usage,
+            highPriority = highPriority,
+            distantOrPressured = distantOrPressured,
+        )
         if (targetFormat.isCompressed) {
             if (existingCompressed != null &&
                 existingCompressed.pixelFormat == targetFormat &&

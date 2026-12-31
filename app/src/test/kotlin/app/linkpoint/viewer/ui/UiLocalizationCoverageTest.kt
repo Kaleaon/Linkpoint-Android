@@ -1759,6 +1759,7 @@ class UiLocalizationCoverageTest {
     private val zhTrailingNameArtifactRegex = Regex("""Name\s*$""")
     private val zhBaseSeparatorRegex = Regex("""[·→]""")
     private val zhCorruptedSeparatorRegex = Regex("""\^|\\(?!['"ntr@?u])""")
+    private val hallucinatedDesktopMnemonicRegex = Regex("""[\(（](?:\s+[A-Za-z]\s*|\s*[A-Za-z]\s+)[\)）]""")
 
     private fun compileManifestRegex(pattern: String, ignoreCase: Boolean): Regex = if (ignoreCase) Regex(pattern, RegexOption.IGNORE_CASE) else Regex(pattern)
 
@@ -2227,6 +2228,13 @@ class UiLocalizationCoverageTest {
             zhCorruptedSeparatorRegex.find(localizedText) != null
         ) {
             violations += "$localeDirName/$fileName:$resourceLabel [zh_separator_corruption] (\"$localizedText\")"
+        }
+
+        // 12d. Hallucinated spaced desktop accelerator tokens such as "( A)" or "( E)" absent from base English text
+        if (hallucinatedDesktopMnemonicRegex.find(localizedText) != null &&
+            hallucinatedDesktopMnemonicRegex.find(baseText) == null
+        ) {
+            violations += "$localeDirName/$fileName:$resourceLabel [hallucinated_desktop_mnemonic] (\"$localizedText\")"
         }
 
         // 13. Base-text-conditioned domain glossary and NMT jargon guardrails
@@ -3650,6 +3658,85 @@ class UiLocalizationCoverageTest {
                 violations,
             )
         }
+    }
+
+    @Test
+    fun desktopMnemonicGuardrailRejectsSpacedLatinTokensAndAllowsMaturityAndUnitTags() {
+        val badZh = findSemanticQualityViolations(
+            localeDirName = "values-zh-rCN",
+            fileName = "strings_shell.xml",
+            localizedStrings = mapOf(
+                "all_tab" to "全部( A)",
+                "group_everyone" to "组( E)",
+                "cam_hover_fullwidth" to "相机高频（ H）",
+                "refresh_trailing_space" to "刷新(R )",
+            ),
+            localizedPlurals = mapOf(
+                "items_plural" to mapOf(
+                    "other" to "%1\$d 个项目( A)",
+                ),
+            ),
+            baseStrings = mapOf(
+                "all_tab" to "All",
+                "group_everyone" to "Group & Everyone",
+                "cam_hover_fullwidth" to "Camera & Hover",
+                "refresh_trailing_space" to "Refresh",
+            ),
+            basePlurals = mapOf(
+                "items_plural" to "%1\$d items",
+            ),
+            allowlist = emptyMap(),
+        )
+        assertEquals(
+            setOf(
+                """values-zh-rCN/strings_shell.xml:string:all_tab [hallucinated_desktop_mnemonic] ("全部( A)")""",
+                """values-zh-rCN/strings_shell.xml:string:group_everyone [hallucinated_desktop_mnemonic] ("组( E)")""",
+                """values-zh-rCN/strings_shell.xml:string:cam_hover_fullwidth [hallucinated_desktop_mnemonic] ("相机高频（ H）")""",
+                """values-zh-rCN/strings_shell.xml:string:refresh_trailing_space [hallucinated_desktop_mnemonic] ("刷新(R )")""",
+                """values-zh-rCN/strings_shell.xml:plurals:items_plural[other] [hallucinated_desktop_mnemonic] ("%1${'$'}d 个项目( A)")""",
+            ),
+            badZh.toSet(),
+        )
+
+        val goodZh = findSemanticQualityViolations(
+            localeDirName = "values-zh-rCN",
+            fileName = "strings_settings.xml",
+            localizedStrings = mapOf(
+                "maturity_adult" to "成人 (A)",
+                "maturity_general" to "大众 (G)",
+                "maturity_moderate" to "适度 (M)",
+                "unit_meter" to "单位 (m)",
+                "clean_amp" to "群组与所有人",
+                "base_has_spaced" to "示例 ( A)",
+            ),
+            localizedPlurals = emptyMap(),
+            baseStrings = mapOf(
+                "maturity_adult" to "Adult",
+                "maturity_general" to "General (G)",
+                "maturity_moderate" to "Moderate",
+                "unit_meter" to "Grid units (m)",
+                "clean_amp" to "Group & Everyone",
+                "base_has_spaced" to "Example ( A)",
+            ),
+            basePlurals = emptyMap(),
+            allowlist = emptyMap(),
+        )
+        assertEquals(emptyList<String>(), goodZh)
+
+        val goodJa = findSemanticQualityViolations(
+            localeDirName = "values-ja",
+            fileName = "strings_world.xml",
+            localizedStrings = mapOf(
+                "size_meters" to "サイズ（m）",
+            ),
+            localizedPlurals = emptyMap(),
+            baseStrings = mapOf(
+                "size_meters" to "Size (m)",
+            ),
+            basePlurals = emptyMap(),
+            allowlist = emptyMap(),
+        )
+        assertEquals(emptyList<String>(), goodJa)
     }
 
     @Test
@@ -7499,12 +7586,22 @@ class UiLocalizationCoverageTest {
             File(repoRoot, "settings.gradle.kts").isFile,
         )
 
-        val baseValuesDir = File(resDir, "values")
-        val baseXmlFiles = baseValuesDir
-            .listFiles { file -> file.isFile && file.name.startsWith("strings") && file.name.endsWith(".xml") }
-            ?.sortedBy { it.name }
+        // Decentralization moved string catalogs out of :app into feature/viewer
+        // modules, so a named key may be defined in any module's base values
+        // catalog; AppViewerUiNamedResources resolves it against that module's
+        // R class. Collect definitions from every module, not just :app.
+        val baseXmlFiles = repoRoot
+            .listFiles()
+            ?.filter { it.isDirectory }
+            ?.flatMap { moduleDir ->
+                File(moduleDir, "src/main/res/values")
+                    .listFiles { file -> file.isFile && file.name.endsWith(".xml") }
+                    ?.toList()
+                    .orEmpty()
+            }
+            ?.sortedBy { it.path }
             .orEmpty()
-        assertTrue("Expected base strings*.xml catalogs in ${baseValuesDir.path}", baseXmlFiles.isNotEmpty())
+        assertTrue("Expected base values XML catalogs under ${repoRoot.path}", baseXmlFiles.isNotEmpty())
 
         val factory = DocumentBuilderFactory.newInstance()
         val baseXmlStrings = mutableSetOf<String>()
@@ -7522,7 +7619,7 @@ class UiLocalizationCoverageTest {
         }
 
         val stringCallRegex = Regex(
-            """\b(?:viewerStringResource|stringResByName)\s*\(\s*(?:name\s*=\s*)?"([a-z0-9_]+)"|\bgetStringByName\s*\(\s*(?:context\s*=\s*)?[^,()]+,\s*(?:name\s*=\s*)?"([a-z0-9_]+)"""",
+            """\b(?:viewerStringResource|stringResByName)\s*\(\s*(?:name\s*=\s*)?"([a-z0-9_]+)"|\bgetStringByName\s*\(\s*(?:context\s*=\s*)?[^,()]+,\s*(?:name\s*=\s*)?"([a-z0-9_]+)"|\blabelResName\s*=\s*"([a-z0-9_]+)"""",
             setOf(RegexOption.MULTILINE, RegexOption.DOT_MATCHES_ALL),
         )
         val pluralCallRegex = Regex(
@@ -7550,7 +7647,9 @@ class UiLocalizationCoverageTest {
                     val relPath = ktFile.relativeTo(repoRoot).invariantSeparatorsPath
                     val content = readUtf8(ktFile)
                     for (match in stringCallRegex.findAll(content)) {
-                        val key = match.groupValues[1].ifEmpty { match.groupValues[2] }
+                        val key = match.groupValues[1]
+                            .ifEmpty { match.groupValues[2] }
+                            .ifEmpty { match.groupValues[3] }
                         referencedStrings.getOrPut(key) { mutableListOf() } += relPath
                     }
                     for (match in pluralCallRegex.findAll(content)) {
@@ -7597,7 +7696,7 @@ class UiLocalizationCoverageTest {
             missingStringsInTable,
         )
         assertEquals(
-            "Every static named string key must exist in app/src/main/res/values/strings*.xml",
+            "Every static named string key must exist in some module src/main/res/values/*.xml",
             emptyList<String>(),
             missingStringsInXml,
         )
@@ -7607,7 +7706,7 @@ class UiLocalizationCoverageTest {
             missingPluralsInTable,
         )
         assertEquals(
-            "Every static named plural key must exist in app/src/main/res/values/strings*.xml",
+            "Every static named plural key must exist in some module src/main/res/values/*.xml",
             emptyList<String>(),
             missingPluralsInXml,
         )
@@ -7638,6 +7737,36 @@ class UiLocalizationCoverageTest {
             "Expected restored plural key 'offline_outbox_queue_full' to resolve to a non-zero R.plurals ID",
             AppViewerUiNamedResources.resolvePluralRes("offline_outbox_queue_full") != 0,
         )
+
+        // Dynamically built names the static scan cannot see: foliage species
+        // labels interpolate the species ID, and Stargate sector labels feed
+        // stringResByName through the enum's labelResName. Every concrete name
+        // must resolve non-zero or stringResource(0) crashes at runtime.
+        val dynamicStringKeys = buildList {
+            for (speciesId in 0..20) add("world_build_foliage_tree_species_$speciesId")
+            for (speciesId in 0..5) add("world_build_foliage_grass_species_$speciesId")
+            addAll(
+                listOf(
+                    "shell_stargate_sector_armory",
+                    "shell_stargate_sector_cartography",
+                    "shell_stargate_sector_comms",
+                    "shell_stargate_sector_command",
+                    "shell_stargate_sector_contacts",
+                    "shell_stargate_sector_gate_room",
+                    "shell_stargate_sector_operations",
+                ),
+            )
+        }
+        for (key in dynamicStringKeys) {
+            assertTrue(
+                "Expected dynamic string key '$key' to resolve to a non-zero R.string ID",
+                AppViewerUiNamedResources.resolveStringRes(key) != 0,
+            )
+            assertTrue(
+                "Expected dynamic string key '$key' to exist in some module base values XML",
+                key in baseXmlStrings,
+            )
+        }
     }
 
     @Test

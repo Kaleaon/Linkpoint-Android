@@ -88,6 +88,7 @@ import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.world.createViewportTouchController
+import app.linkpoint.viewer.world.effectiveWorldLodFactor
 import app.linkpoint.viewer.world.recomputeMemoryBudgetForDeviceTier
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
@@ -96,6 +97,7 @@ import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.FreezeFrameClock
 import app.linkpoint.viewer.world.shared.MainThreadMarshal
+import app.linkpoint.viewer.world.shared.RendererScratchLifecycleCoordinator
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
 import app.linkpoint.viewer.world.shared.SharedFlexiblePrimPolicy
@@ -463,6 +465,25 @@ class GlesWorldRenderer(
             }
         }
 
+    internal fun effectivePbrMaterialsEnabled(): Boolean = pbrMaterialsEnabled && deviceTier != DeviceTier.CONSTRAINED
+
+    @Volatile override var renderAttachedLights: Boolean = app.linkpoint.viewer.world.RenderSettingBounds.DEFAULT_RENDER_ATTACHED_LIGHTS
+        set(value) {
+            if (field != value) {
+                field = value
+                forceSync = true
+            }
+        }
+
+    @Volatile override var maxLocalLights: Int = app.linkpoint.viewer.world.RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO
+        set(value) {
+            val clamped = app.linkpoint.viewer.world.RenderSettingBounds.clampMaxLocalLights(value)
+            if (field != clamped) {
+                field = clamped
+                forceSync = true
+            }
+        }
+
     internal fun resolveAvatarQualityPolicy(
         budget: app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetSnapshot = currentBudget,
     ): app.linkpoint.viewer.world.shared.AvatarQualityResolution = app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy.resolve(
@@ -470,7 +491,7 @@ class GlesWorldRenderer(
         budget = budget,
         worldLodFactor = lodFactor,
         userAvatarLodFactor = avatarLodFactor,
-        worldPbrMaterialsEnabled = pbrMaterialsEnabled,
+        worldPbrMaterialsEnabled = effectivePbrMaterialsEnabled(),
         userAvatarPbrMaterialsMode = avatarPbrMaterialsMode,
         worldDrawDistanceMeters = drawDistanceMeters,
         userAvatarDrawDistanceMeters = avatarDrawDistanceMeters,
@@ -482,11 +503,12 @@ class GlesWorldRenderer(
     )
 
     internal fun isPbrEnabledForObject(o: SimObject): Boolean {
+        if (deviceTier == DeviceTier.CONSTRAINED) return false
         val attachRoot = session.scene.attachmentRoot(o)
         return if (attachRoot != null && !AttachmentPoint.isHud(attachRoot.attachmentPoint)) {
             resolveAvatarQualityPolicy().avatarPbrEnabled
         } else {
-            pbrMaterialsEnabled
+            effectivePbrMaterialsEnabled()
         }
     }
 
@@ -813,6 +835,9 @@ class GlesWorldRenderer(
     internal val categoryBeaconCollector = CategoryBeaconCollector()
     internal var lastStructuralVersion = -1L
     internal var lastJellyDollStateVersion = -1L
+    internal var lastSyncedMeshDecodeVersion = -1L
+    internal var lastSyncedMaterialCompletionVersion = -1L
+    internal var lastSyncedLegacyMaterialCompletionVersion = -1L
     internal var lastSyncedMouselook: Boolean = false
     internal var rlvaMaxAvatarDistanceMeters: Float? = null
     internal var rlvaCameraTextureOverride: app.linkpoint.core.tools.RlvaCameraTextureOverride? = null
@@ -838,8 +863,6 @@ class GlesWorldRenderer(
     internal val adaptiveExposure = AdaptiveExposure()
     internal var adaptiveExposureEv: Float = 0f
     internal var lastSyncedBounceLightLevel: Int = -1
-    internal var lastSyncedAdaptiveExposureEnabled: Boolean = false
-    internal var lastSyncedPhototoolsExposureOverride: Boolean = false
     internal var lastWeatherShelterCheckNs = 0L
     internal var cachedWeatherSheltered = false
     internal val baseSunLightColor = floatArrayOf(1.0f, 0.95f, 0.85f)
@@ -908,7 +931,10 @@ class GlesWorldRenderer(
     internal fun effectiveDrawDistanceMeters(): Float = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
         userDrawDistanceMeters = drawDistanceMeters,
         drawDistanceScale = currentBudget.drawDistanceScale,
+        deviceTier = deviceTier,
     )
+
+    override fun effectiveLodFactor(): Float = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier, deviceTier)
 
     internal fun resolveAvatarSkinDistances(
         maxAvatarDistanceMeters: Float? = null,
@@ -926,6 +952,7 @@ class GlesWorldRenderer(
     internal fun effectiveMaxDrawnObjects(): Int = WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
         userMaxDrawnObjects = maxDrawnObjects,
         drawnObjectsScale = currentBudget.drawnObjectsScale,
+        deviceTier = deviceTier,
     )
 
     internal fun effectiveMaxAvatarComplexity(): Int = WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(
@@ -948,6 +975,43 @@ class GlesWorldRenderer(
         tidProvider = { Process.myTid() },
         onWorkerThreadStarted = { tid -> performanceHintController.registerWorkerThread(tid) },
     )
+    internal val scratchLifecycleCoordinator = RendererScratchLifecycleCoordinator().apply {
+        register(
+            onMemoryTrim = { tier ->
+                if (tier.isAggressive) {
+                    cpuSkinScratch.clear()
+                }
+            },
+            onRegionChange = {
+                cpuSkinScratch.clear()
+            },
+            onDestroy = {
+                cpuSkinScratch.clear()
+            },
+        )
+        register(
+            onMemoryTrim = {
+                reflectionCulling.reset()
+            },
+            onRegionChange = {
+                reflectionCulling.reset()
+            },
+            onDestroy = {
+                reflectionCulling.reset()
+            },
+        )
+        register(
+            onMemoryTrim = {
+                bgPrepWorker.invalidate()
+            },
+            onRegionChange = {
+                bgPrepWorker.invalidate()
+            },
+            onDestroy = {
+                bgPrepWorker.shutdown()
+            },
+        )
+    }
     internal val predictivePreloadCoordinator =
         SharedPredictivePreloadCoordinator(
             bgPrepWorker,
@@ -1309,6 +1373,7 @@ class GlesWorldRenderer(
         worldTouchGrab.cancelActiveGrab()
         started = false
         lastFrameNanos = 0L
+        clearRetainedDrawCacheAndScratch()
         gpuTimerRing.releaseQueries(
             contextValid = glContext.isInitialized && (glContext.makeCurrentOffscreen() || glContext.makeCurrentWindow()),
         )
@@ -1644,6 +1709,9 @@ class GlesWorldRenderer(
             },
             applyNonGlState = { tier ->
                 val previousEffectiveArc = effectiveMaxAvatarComplexity()
+                val previousEffectiveDrawDist = effectiveDrawDistanceMeters()
+                val previousEffectiveMaxObjects = effectiveMaxDrawnObjects()
+                val previousEffectivePbr = effectivePbrMaterialsEnabled()
                 deviceTier = tier
                 if (glInitialized) {
                     softwareRendererCaps = resolveGlesSoftwareRendererCapabilities(
@@ -1683,10 +1751,19 @@ class GlesWorldRenderer(
                     surfaceScaleState.onSurfaceChanged(viewportWidth, viewportHeight)
                 }
                 applySurfaceScaleIfNeeded(attachedSurface?.holder)
-                if (tierResult.shadowsDirty || tierResult.postProcessingDirty || tierResult.budgetTierChanged || effectiveArcChanged) {
+                val effectiveCapsChanged =
+                    effectiveDrawDistanceMeters() != previousEffectiveDrawDist ||
+                        effectiveMaxDrawnObjects() != previousEffectiveMaxObjects ||
+                        effectivePbrMaterialsEnabled() != previousEffectivePbr
+                if (tierResult.shadowsDirty || tierResult.postProcessingDirty || tierResult.budgetTierChanged || effectiveArcChanged || effectiveCapsChanged) {
                     forceSync = true
                 }
-                retainedDrawCache.invalidate()
+                if (tier == DeviceTier.CONSTRAINED) {
+                    retainedDrawCache.clear()
+                    pendingTextureIndex.clear()
+                } else {
+                    retainedDrawCache.invalidate()
+                }
             },
             applyGlCleanup = { tier ->
                 val hadAllocatedConstrainedTargets = tier == DeviceTier.CONSTRAINED && hasAllocatedOffscreenPostTargets()

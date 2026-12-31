@@ -6,6 +6,7 @@ import app.linkpoint.core.scene.BeaconClassifier
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.world.EffectsBudgetTier
 import app.linkpoint.viewer.world.GraphicsPreset
+import app.linkpoint.viewer.world.RenderSettingBounds
 import app.linkpoint.viewer.world.ThermalPressure
 import app.linkpoint.viewer.world.WeatherRenderer
 import app.linkpoint.viewer.world.WorldRenderOptimization
@@ -40,6 +41,8 @@ data class ResolvedEffectsBudget(
     val textureAnimStepDivisor: Int = SharedTextureAnimPolicy.FULL_STEP_DIVISOR,
     val hudTextureAnimStepDivisor: Int = SharedTextureAnimPolicy.HUD_FULL_STEP_DIVISOR,
     val maxTextureAnimDistanceMeters: Float = Float.POSITIVE_INFINITY,
+    val maxFilamentStudioLocalLights: Int = maxFilamentLocalLights,
+    val maxGlesStudioLocalLights: Int = maxGlesLocalLights,
 )
 
 /**
@@ -99,6 +102,7 @@ object SharedEffectsBudgetResolver {
         baseWeatherShelterCheckIntervalNs: Long = DEFAULT_WEATHER_SHELTER_CHECK_INTERVAL_NS,
         baseCategoryBeaconRefreshIntervalNs: Long = DEFAULT_CATEGORY_BEACON_REFRESH_INTERVAL_NS,
         effectsBudgetTier: EffectsBudgetTier? = null,
+        userMaxLocalLights: Int = RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO,
     ): ResolvedEffectsBudget {
         val tierDefaults = DeviceTierDefaults.forTier(deviceTier)
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
@@ -161,25 +165,37 @@ object SharedEffectsBudgetResolver {
             governorBudget.weatherShelterCheckIntervalScale
         }.coerceAtLeast(1f)
 
-        val maxFilamentLocalLights = if (baseFilamentLights <= 0) {
+        val clampedUserMaxLocalLights = RenderSettingBounds.clampMaxLocalLights(userMaxLocalLights)
+        val hardwareFilamentLocalLights = if (baseFilamentLights <= 0) {
             0
         } else {
             (baseFilamentLights * effectiveLocalLightScale)
                 .roundToInt()
                 .coerceIn(MIN_LOCAL_LIGHTS, LocalLightBudgeter.DEFAULT_FILAMENT_MAX_LOCAL_LIGHTS)
         }
-        val maxGlesLocalLights = if (baseGlesLights <= 0) {
+        val hardwareGlesLocalLights = if (baseGlesLights <= 0) {
             0
         } else {
             (baseGlesLights * effectiveLocalLightScale)
                 .roundToInt()
                 .coerceIn(MIN_LOCAL_LIGHTS, LocalLightBudgeter.DEFAULT_GLES_MAX_LOCAL_LIGHTS)
         }
+        val maxFilamentLocalLights = when {
+            clampedUserMaxLocalLights == RenderSettingBounds.MAX_LOCAL_LIGHTS_OFF -> 0
+            clampedUserMaxLocalLights > 0 -> minOf(hardwareFilamentLocalLights, clampedUserMaxLocalLights)
+            else -> hardwareFilamentLocalLights
+        }
+        val maxGlesLocalLights = when {
+            clampedUserMaxLocalLights == RenderSettingBounds.MAX_LOCAL_LIGHTS_OFF -> 0
+            clampedUserMaxLocalLights > 0 -> minOf(hardwareGlesLocalLights, clampedUserMaxLocalLights)
+            else -> hardwareGlesLocalLights
+        }
 
         val clampedDrawDistance = WorldRenderOptimization.clampDrawDistance(drawDistanceMeters)
         val effectiveDrawDistance = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
             userDrawDistanceMeters = clampedDrawDistance,
             drawDistanceScale = governorBudget.drawDistanceScale,
+            deviceTier = deviceTier,
         )
         val maxLightRangeMeters = effectiveDrawDistance
             .coerceAtMost(clampedDrawDistance)
@@ -371,6 +387,8 @@ object SharedEffectsBudgetResolver {
             textureAnimStepDivisor = textureAnimStepDivisor,
             hudTextureAnimStepDivisor = hudTextureAnimStepDivisor,
             maxTextureAnimDistanceMeters = maxTextureAnimDistanceMeters,
+            maxFilamentStudioLocalLights = hardwareFilamentLocalLights,
+            maxGlesStudioLocalLights = hardwareGlesLocalLights,
         )
     }
 }

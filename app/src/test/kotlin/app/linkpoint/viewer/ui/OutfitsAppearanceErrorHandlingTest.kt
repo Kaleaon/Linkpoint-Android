@@ -612,12 +612,48 @@ class OutfitsAppearanceErrorHandlingTest {
         assertEquals(copiedWorn, blankBakeFailed.newWorn)
         assertEquals("Could not save wearable copy", blankBakeFailed.errorMessage)
 
-        // 5. Upload exception -> newWorn is null and generic fallback error is surfaced without leaking raw message.
-        val uploadFailed = executeWearableCopySave(isConnected = true) {
+        // 5. Pre-upload exception -> newWorn is null, persisted is false, and generic fallback error is surfaced.
+        val uploadFailed = executeWearableCopySave(
+            isConnected = true,
+            currentSyncState = {
+                app.linkpoint.core.model.AppearanceSyncState.Failed(
+                    failureReason = app.linkpoint.core.model.AppearanceSyncFailureReason.SaveWearableFailed(
+                        isCopy = true,
+                        detail = "Asset upload failed",
+                    ),
+                    retryable = true,
+                    persisted = false,
+                )
+            },
+        ) {
             throw IOException("Asset upload failed")
         }
         assertNull(uploadFailed.newWorn)
+        assertFalse(uploadFailed.persisted)
         assertEquals("Could not save wearable copy", uploadFailed.errorMessage)
+
+        // 5b. Post-upload exception (persisted = true) -> newWorn is null, persisted is true, and error is surfaced.
+        val postUploadFailed = executeWearableCopySave(
+            isConnected = true,
+            currentSyncState = {
+                app.linkpoint.core.model.AppearanceSyncState.Failed(
+                    failureReason = app.linkpoint.core.model.AppearanceSyncFailureReason.SaveWearableFailed(
+                        isCopy = true,
+                        detail = "COF sync failed",
+                    ),
+                    retryable = true,
+                    persisted = true,
+                )
+            },
+        ) {
+            throw IOException("COF sync failed")
+        }
+        assertNull(postUploadFailed.newWorn)
+        assertTrue(postUploadFailed.persisted)
+        assertEquals("Could not save wearable copy", postUploadFailed.errorMessage)
+        assertTrue(ok.persisted)
+        assertTrue(bakeFailed.persisted)
+        assertFalse(offline.persisted)
 
         // 6. CancellationException propagates.
         try {

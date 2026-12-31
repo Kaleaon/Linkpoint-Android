@@ -216,6 +216,7 @@ class OfflineBuildStudioRendererTest {
         val prefs = object : RenderBackendPrefs {
             override var cachedGpuRenderer: String = ""
             override var cachedGpuRendererFingerprint: String = ""
+            override var cachedGpuMaxTextureSize: Int = 0
             override var vulkanAutoFallbackFingerprint: String = ""
             override var vulkanAutoFallbackAppVersion: String = ""
             override var vulkanAutoFallbackReason: String = ""
@@ -4444,8 +4445,8 @@ class OfflineBuildStudioRendererTest {
             assertEquals(setOf(TextureColorSpace.SRGB), spaces[sheenPackedTex])
             assertEquals(setOf(TextureColorSpace.LINEAR), spaces[sheenRoughnessOnlyTex])
             assertEquals(setOf(TextureColorSpace.LINEAR), spaces[splitClearcoatTex])
+            assertEquals(setOf(TextureColorSpace.LINEAR), spaces[splitClearcoatRoughTex])
             assertEquals(setOf(TextureColorSpace.LINEAR), spaces[anisotropyTex])
-            assertFalse("Unbound split clearcoat roughness must not be queued", splitClearcoatRoughTex in spaces)
             assertFalse("Unbound SPECULAR must not be queued", specularTex in spaces)
         }
 
@@ -4583,7 +4584,7 @@ class OfflineBuildStudioRendererTest {
         assertEquals(2f, roughnessOnlyPlan.sheenChannelMask, 1e-6f)
         assertFalse(roughnessOnlyPlan.sheenUsesSrgb)
 
-        // 3. Mismatched transforms fall back to primary clearcoat/sheen color (mask 1f).
+        // 3. Unit-periodic mismatched transforms (and distinct roughness UUIDs) schedule split packing (mask 3f).
         val mismatchedTransformPbr = ResolvedPbr(
             baseColor = floatArrayOf(1f, 1f, 1f, 1f),
             metallic = 0f,
@@ -4606,9 +4607,61 @@ class OfflineBuildStudioRendererTest {
             ),
         )
         val mismatchedPlan = resolveBuildStudioFaceMaterial(faceApp, mismatchedTransformPbr, legacyMaterial = null).extendedPbr
-        assertEquals(1f, mismatchedPlan.clearcoatChannelMask, 1e-6f)
-        assertEquals(1f, mismatchedPlan.sheenChannelMask, 1e-6f)
+        assertEquals(3f, mismatchedPlan.clearcoatChannelMask, 1e-6f)
+        assertTrue(mismatchedPlan.clearcoatNeedsPacked)
+        assertEquals(ccTex, mismatchedPlan.clearcoatRoughnessId)
+        assertEquals(transformB, mismatchedPlan.clearcoatRoughnessKhr)
+        assertEquals(3f, mismatchedPlan.sheenChannelMask, 1e-6f)
+        assertTrue(mismatchedPlan.sheenNeedsPacked)
+        assertEquals(sheenTex, mismatchedPlan.sheenRoughnessId)
+        assertEquals(transformB, mismatchedPlan.sheenRoughnessKhr)
         assertTrue(mismatchedPlan.sheenUsesSrgb)
+
+        // 3b. Non-periodic mismatched transforms (e.g. rotated or fractional scale) fall back to primary (mask 1f).
+        val nonPeriodicTransform = TextureTransform(offsetU = 0.1f, scaleU = 1.5f, scaleV = 1f, rotation = 0.5f)
+        val nonPeriodicPbr = mismatchedTransformPbr.copy(
+            textures = mapOf(
+                TextureSlot.CLEARCOAT to ccTex,
+                TextureSlot.CLEARCOAT_ROUGHNESS to ccRoughTex,
+                TextureSlot.SHEEN_COLOR to sheenTex,
+                TextureSlot.SHEEN_ROUGHNESS to sheenRoughTex,
+            ),
+            transforms = mapOf(
+                TextureSlot.CLEARCOAT to transformA,
+                TextureSlot.CLEARCOAT_ROUGHNESS to nonPeriodicTransform,
+                TextureSlot.SHEEN_COLOR to transformA,
+                TextureSlot.SHEEN_ROUGHNESS to nonPeriodicTransform,
+            ),
+        )
+        val nonPeriodicPlan = resolveBuildStudioFaceMaterial(faceApp, nonPeriodicPbr, legacyMaterial = null).extendedPbr
+        assertEquals(1f, nonPeriodicPlan.clearcoatChannelMask, 1e-6f)
+        assertFalse(nonPeriodicPlan.clearcoatNeedsPacked)
+        assertEquals(null, nonPeriodicPlan.clearcoatRoughnessId)
+        assertEquals(1f, nonPeriodicPlan.sheenChannelMask, 1e-6f)
+        assertFalse(nonPeriodicPlan.sheenNeedsPacked)
+        assertEquals(null, nonPeriodicPlan.sheenRoughnessId)
+        assertTrue(nonPeriodicPlan.sheenUsesSrgb)
+
+        // 3c. Packed split clearcoat/sheen overrides bind mask 3f and propagate sRGB decode override.
+        val packedBinding = resolveBuildStudioExtendedPbrBinding(
+            plan = mismatchedPlan,
+            shader = WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT,
+            deviceTier = DeviceTier.STANDARD,
+            allowLit = true,
+            colorRequiresShaderSrgbDecode = false,
+            colorTexture = { "color:$it" },
+            linearTexture = { "linear:$it" },
+            targetMaxDimension = 512,
+            packedClearcoat = { BuildStudioPackedTexture("packed:cc", TextureTransform()) },
+            packedSheen = { BuildStudioPackedTexture("packed:sheen", TextureTransform(), requiresShaderSrgbDecode = true) },
+        )
+        assertEquals("packed:cc", packedBinding.clearcoatTexture)
+        assertEquals(3f, packedBinding.clearcoatChannelMask, 1e-6f)
+        assertEquals(TextureTransform(), packedBinding.clearcoatKhr)
+        assertEquals("packed:sheen", packedBinding.sheenTexture)
+        assertEquals(3f, packedBinding.sheenChannelMask, 1e-6f)
+        assertEquals(TextureTransform(), packedBinding.sheenKhr)
+        assertTrue(packedBinding.sheenTextureRequiresShaderSrgbDecode)
 
         // 4. Disabled when allowExtendedPbr = false.
         val disabledPlan = resolveBuildStudioFaceMaterial(

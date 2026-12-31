@@ -4,6 +4,7 @@ import app.linkpoint.core.appearance.AppearanceBakeCoordinator
 import app.linkpoint.core.chat.ChatOutboundOptions
 import app.linkpoint.core.env.SettingsAssetFetcher
 import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GridSearchTab
 import app.linkpoint.core.model.InventoryItem
@@ -41,9 +42,18 @@ internal fun ViewerSession.startDerivedInventoryObserver() {
             // and outfits snapshots immediately after releasing inventoryLock so lock hold
             // time never includes extraction or downstream StateFlow emission.
             if (!Thread.holdsLock(inventoryLock)) {
+                publishDerivedReceivedItemsCount()
+                publishDerivedInventoryCreatorNamesRevision()
                 publishDerivedLandmarks()
                 publishDerivedOutfitsSnapshot()
                 publishDerivedFavoriteWearables()
+            }
+        }
+    }
+    val _ = scope.launch(Dispatchers.Unconfined) {
+        _knownNames.collect {
+            if (!Thread.holdsLock(inventoryLock)) {
+                publishDerivedInventoryCreatorNamesRevision()
             }
         }
     }
@@ -269,6 +279,33 @@ internal fun ViewerSession.setLslBridgeMoveLockImpl(enabled: Boolean) {
 
 internal fun ViewerSession.setLslBridgeMoveLockAutoReleaseImpl(enabled: Boolean) {
     lslBridge.setMoveLockAutoRelease(enabled)
+}
+
+/**
+ * Read the current session locomotion snapshot and synchronize both Flight Assist and MoveLock
+ * with [lslBridge] in a single authoritative pass.
+ */
+internal fun ViewerSession.syncLslBridgeLocomotionState(
+    isMovingIntentionally: Boolean? = null,
+    rlvaCanFly: Boolean = this@syncLslBridgeLocomotionState.rlva.canFly(),
+    altitudeMeters: Float? = this@syncLslBridgeLocomotionState._agentPosition.value?.z,
+) {
+    val moving = isMovingIntentionally ?: run {
+        if (_autoPilot.value !is AutoPilotState.Idle) {
+            false
+        } else {
+            val loco = _locomotion.value
+            loco.forward != 0 || loco.strafe != 0 || loco.up != 0
+        }
+    }
+    val seated = _isSeated.value || pendingSitTarget == PendingSitTarget.OBJECT
+    lslBridge.syncLocomotionState(
+        isFlying = _isFlying.value,
+        isSeated = seated,
+        isMovingIntentionally = moving,
+        rlvaCanFly = rlvaCanFly,
+        altitudeMeters = altitudeMeters,
+    )
 }
 
 internal fun ViewerSession.setRlvaOwnerVerificationModeImpl(mode: RlvaOwnerVerificationMode) {

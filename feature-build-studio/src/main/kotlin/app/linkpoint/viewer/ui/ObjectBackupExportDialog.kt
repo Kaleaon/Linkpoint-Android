@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.OxpCodecException
 import app.linkpoint.core.scene.OxpExportAuditReport
 import app.linkpoint.core.scene.OxpExportCoordinator
@@ -85,8 +86,14 @@ fun ObjectBackupExportDialog(
     onDismiss: () -> Unit,
     onStatus: (String, Boolean) -> Unit = { _, _ -> },
     deviceTierDefaults: DeviceTierDefaults? = null,
+    legacyMaterialFetcher: LegacyMaterialFetcher? = null,
 ) {
-    val adapter = remember(session) { ViewerSessionOxpExportAdapter(session) }
+    val adapter = remember(session, legacyMaterialFetcher) {
+        ViewerSessionOxpExportAdapter(
+            session = session,
+            legacyMaterialFetcher = legacyMaterialFetcher,
+        )
+    }
     ObjectBackupExportDialog(
         exportSession = adapter,
         targetLocalId = targetLocalId,
