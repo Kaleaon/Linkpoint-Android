@@ -3,6 +3,8 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -35,21 +37,35 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.DirLandResult
 import app.linkpoint.core.model.DirPeopleResult
 import app.linkpoint.core.model.DirPlaceResult
+import app.linkpoint.core.model.GridSearchEventDateMode
+import app.linkpoint.core.model.GridSearchLandType
+import app.linkpoint.core.model.GridSearchSortOrder
 import app.linkpoint.core.model.GridSearchState
 import app.linkpoint.core.model.GridSearchTab
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.IOException
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 class GridSearchParcelTeleportComposeRobolectricTest {
@@ -59,12 +75,59 @@ class GridSearchParcelTeleportComposeRobolectricTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    @After
+    fun tearDown() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setConnectionState(app.host.session, ConnectionState.DISCONNECTED)
+        seedGridSearchState(app.host.session, GridSearchState())
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setConnectionState(session: ViewerSession, state: ConnectionState) {
+        val field = ViewerSession::class.java.getDeclaredField("_state")
+        field.isAccessible = true
+        val flow = field.get(session) as MutableStateFlow<ConnectionState>
+        flow.value = state
+    }
+
     @Suppress("UNCHECKED_CAST")
     private fun seedGridSearchState(session: ViewerSession, state: GridSearchState) {
         val field = ViewerSession::class.java.getDeclaredField("_gridSearch")
         field.isAccessible = true
         val flow = field.get(session) as MutableStateFlow<GridSearchState>
         flow.value = state
+    }
+
+    private fun createScreenState(
+        app: TestLinkpointApp,
+        scope: CoroutineScope,
+        teleportAction: suspend (UUID) -> Boolean,
+    ): GridSearchScreenState = GridSearchScreenState(
+        host = app.host,
+        ctx = app,
+        scope = scope,
+        queryState = mutableStateOf(""),
+        filtersExpandedState = mutableStateOf(false),
+        includeGeneralState = mutableStateOf(true),
+        includeModerateState = mutableStateOf(true),
+        includeAdultState = mutableStateOf(false),
+        placeCategoryState = mutableIntStateOf(0),
+        eventCategoryState = mutableIntStateOf(0),
+        eventDateModeState = mutableStateOf(GridSearchEventDateMode.UPCOMING),
+        eventDayOffsetState = mutableIntStateOf(0),
+        classifiedCategoryState = mutableIntStateOf(0),
+        landTypeState = mutableStateOf(GridSearchLandType.ALL),
+        maxPriceTextState = mutableStateOf(""),
+        minAreaTextState = mutableStateOf(""),
+        sortOrderState = mutableStateOf(GridSearchSortOrder.DEFAULT),
+        regionFilterState = mutableStateOf(""),
+        regionDraftState = mutableStateOf(""),
+        initialTab = GridSearchTab.PLACES,
+    ).apply {
+        disconnectedMsg = app.getString(R.string.shell_reconnecting_action_unavailable)
+        searchFailedMsg = app.getString(R.string.grid_search_failed)
+        teleportFailedMsg = app.getString(FeatureWorldToolsR.string.my_land_teleport_failed)
+        parcelTeleportAction = teleportAction
     }
 
     @Test
@@ -443,5 +506,211 @@ class GridSearchParcelTeleportComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("grid_search_status_message")
             .assertIsDisplayed()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+    }
+
+    @Test
+    fun gridSearchPlacesRowTeleportReturningFalseShowsInlineErrorAndReenablesButton() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setConnectionState(app.host.session, ConnectionState.CONNECTED)
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "places")
+        val parcelId = UUID.randomUUID()
+        seedGridSearchState(
+            app.host.session,
+            GridSearchState(
+                tab = GridSearchTab.PLACES,
+                query = "Oxbridge",
+                hasSearched = true,
+                places = listOf(
+                    DirPlaceResult(
+                        parcelId = parcelId,
+                        name = "Caledon Oxbridge University",
+                        forSale = false,
+                        auction = false,
+                        dwell = 4820f,
+                    ),
+                ),
+            ),
+        )
+
+        var invokedParcelId: UUID? = null
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                GridSearchScreen(
+                    host = app.host,
+                    onTeleportToParcel = { id ->
+                        invokedParcelId = id
+                        false
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val teleportBtn = composeRule.onNodeWithTag("grid_search_place_row_teleport")
+        val _ = teleportBtn.assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(parcelId, invokedParcelId)
+        val expectedError = app.getString(FeatureWorldToolsR.string.my_land_teleport_failed)
+        val _ = composeRule.onNodeWithTag("grid_search_status_message")
+            .assertIsDisplayed()
+            .assertTextContains(expectedError)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+        val _ = composeRule.onNodeWithTag("grid_search_place_row_teleport").assertIsEnabled()
+    }
+
+    @Test
+    fun gridSearchLandSalesRowTeleportThrowingIoExceptionShowsInlineErrorAndReenablesButton() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setConnectionState(app.host.session, ConnectionState.CONNECTED)
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "land_sales")
+        val parcelId = UUID.randomUUID()
+        seedGridSearchState(
+            app.host.session,
+            GridSearchState(
+                tab = GridSearchTab.LAND_SALES,
+                query = "",
+                hasSearched = true,
+                landSales = listOf(
+                    DirLandResult(
+                        parcelId = parcelId,
+                        name = "Bay City Fairgrounds",
+                        auction = true,
+                        forSale = true,
+                        salePrice = 12500,
+                        actualArea = 1024,
+                    ),
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                GridSearchScreen(
+                    host = app.host,
+                    onTeleportToParcel = { throw IOException("MapNameRequest timed out") },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val teleportBtn = composeRule.onNodeWithTag("grid_search_land_row_teleport")
+        val _ = teleportBtn.assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        val expectedTimeoutError = app.getString(R.string.core_error_timeout)
+        val _ = composeRule.onNodeWithTag("grid_search_status_message")
+            .assertIsDisplayed()
+            .assertTextContains(expectedTimeoutError)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+        val _ = composeRule.onNodeWithTag("grid_search_land_row_teleport").assertIsEnabled()
+    }
+
+    @Test
+    fun gridSearchPlacesRowTeleportThrowingIllegalArgumentExceptionShowsFallbackErrorAndReenablesButton() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setConnectionState(app.host.session, ConnectionState.CONNECTED)
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "places")
+        val parcelId = UUID.randomUUID()
+        seedGridSearchState(
+            app.host.session,
+            GridSearchState(
+                tab = GridSearchTab.PLACES,
+                query = "Nowhere",
+                hasSearched = true,
+                places = listOf(
+                    DirPlaceResult(
+                        parcelId = parcelId,
+                        name = "Nowhere Parcel",
+                        forSale = false,
+                        auction = false,
+                        dwell = 120f,
+                    ),
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                GridSearchScreen(
+                    host = app.host,
+                    onTeleportToParcel = { throw IllegalArgumentException("Unknown region: Nowhere") },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val teleportBtn = composeRule.onNodeWithTag("grid_search_place_row_teleport")
+        val _ = teleportBtn.assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        val expectedFallbackError = app.getString(FeatureWorldToolsR.string.my_land_teleport_failed)
+        val _ = composeRule.onNodeWithTag("grid_search_status_message")
+            .assertIsDisplayed()
+            .assertTextContains(expectedFallbackError)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+        val _ = composeRule.onNodeWithTag("grid_search_place_row_teleport").assertIsEnabled()
+    }
+
+    @Test
+    fun gridSearchRowTeleportThrowingIllegalStateExceptionUsesDisconnectHandlingAndClearsExactAlarmAction() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setConnectionState(app.host.session, ConnectionState.CONNECTED)
+        val testScope = CoroutineScope(Job() + Dispatchers.Unconfined)
+        try {
+            val state = createScreenState(
+                app = app,
+                scope = testScope,
+                teleportAction = { throw IllegalStateException("Simulator disconnected") },
+            )
+            state.showExactAlarmSettingsAction = true
+
+            val parcelId = UUID.randomUUID()
+            state.teleportToParcelFromRow("place:$parcelId", parcelId)
+
+            assertEquals(state.disconnectedMsg, state.statusMessage)
+            assertTrue(state.statusIsError)
+            assertFalse(state.showExactAlarmSettingsAction)
+            assertNull(state.teleportingItemId)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun gridSearchRowTeleportRethrowsCancellationExceptionWithoutSettingErrorStatus() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setConnectionState(app.host.session, ConnectionState.CONNECTED)
+        val parentJob = Job()
+        val testScope = CoroutineScope(parentJob + Dispatchers.Unconfined)
+        try {
+            val deferred = CompletableDeferred<Boolean>()
+            val state = createScreenState(
+                app = app,
+                scope = testScope,
+                teleportAction = { deferred.await() },
+            )
+            state.showExactAlarmSettingsAction = true
+
+            val parcelId = UUID.randomUUID()
+            val itemKey = "place:$parcelId"
+            state.teleportToParcelFromRow(itemKey, parcelId)
+
+            assertEquals(itemKey, state.teleportingItemId)
+            assertFalse(state.showExactAlarmSettingsAction)
+
+            val childJob = parentJob.children.single()
+            var completionCause: Throwable? = null
+            val _ = childJob.invokeOnCompletion { cause -> completionCause = cause }
+
+            val _ = deferred.completeExceptionally(CancellationException("User cancelled teleport"))
+
+            assertTrue("Expected child coroutine to be cancelled", childJob.isCancelled)
+            assertTrue("Expected CancellationException to be rethrown", completionCause is CancellationException)
+            assertNull("Cancellation must not populate inline error banner", state.statusMessage)
+            assertNull("finally block must reset teleportingItemId", state.teleportingItemId)
+        } finally {
+            testScope.cancel()
+        }
     }
 }
