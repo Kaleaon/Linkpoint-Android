@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.GroupAccountingState
@@ -527,7 +528,7 @@ private fun GroupAccountingCard(
             val contentCs = MaterialTheme.colorScheme
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedIconButton(
@@ -546,9 +547,12 @@ private fun GroupAccountingCard(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = contentCs.onSurface,
+                    textAlign = TextAlign.Center,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("group_accounting_period_label"),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("group_accounting_period_label"),
                 )
                 ThemedIconButton(
                     onClick = { if (currentInterval > 0) onSelectInterval(currentInterval - 1) },

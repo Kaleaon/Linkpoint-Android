@@ -8,7 +8,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -518,39 +517,39 @@ fun ControlsSettingsScreen(host: ViewerHost) {
 
             if (showBindings) {
                 item(key = "controls_reset_bar") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            viewerStringResource("settings_controls_settings_tap_any_key_or_controller", "Tap any key or controller button chip to rebind"),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                        )
-                        ThemedButton(
-                            onClick = {
-                                val previousConfig = config
-                                host.updateInputConfig(InputConfig.DEFAULT)
-                                val msg = ctx.getString(ViewerResourceBridge.stringResByName("settings_controls_reset_defaults_undo", "Reset keyboard and gamepad bindings to defaults"))
-                                val undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo"))
-                                scope.launch {
-                                    showUndoSnackbar(snack, msg, undoLabel) {
-                                        host.updateInputConfig(previousConfig)
+                    AdaptiveCompactEntityHeader(
+                        title = {
+                            Text(
+                                viewerStringResource("settings_controls_settings_tap_any_key_or_controller", "Tap any key or controller button chip to rebind"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        },
+                        trailing = {
+                            ThemedButton(
+                                onClick = {
+                                    val previousConfig = config
+                                    host.updateInputConfig(InputConfig.DEFAULT)
+                                    val msg = ctx.getString(ViewerResourceBridge.stringResByName("settings_controls_reset_defaults_undo", "Reset keyboard and gamepad bindings to defaults"))
+                                    val undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo"))
+                                    scope.launch {
+                                        showUndoSnackbar(snack, msg, undoLabel) {
+                                            host.updateInputConfig(previousConfig)
+                                        }
                                     }
-                                }
-                            },
-                            modifier =
-                            Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("controls_reset_defaults_button"),
-                            variant = ThemedButtonVariant.OUTLINED,
-                        ) {
-                            Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(viewerStringResource("settings_controls_settings_reset_sl_defaults", "Reset SL Defaults"))
-                        }
-                    }
+                                },
+                                modifier =
+                                Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("controls_reset_defaults_button"),
+                                variant = ThemedButtonVariant.OUTLINED,
+                            ) {
+                                Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(viewerStringResource("settings_controls_settings_reset_sl_defaults", "Reset SL Defaults"))
+                            }
+                        },
+                    )
                 }
 
                 for (cat in ActionCategory.entries) {

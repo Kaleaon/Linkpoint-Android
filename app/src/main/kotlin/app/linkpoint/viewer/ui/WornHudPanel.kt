@@ -734,26 +734,23 @@ internal fun WornHudPanel(
 
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = "${stringResource(R.string.world_hud_macros_section)} (${hudTapMacros.size})",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.testTag("world_hud_macros_section"),
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
+        AdaptiveCompactEntityHeader(
+            trailingSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            title = {
+                Text(
+                    text = "${stringResource(R.string.world_hud_macros_section)} (${hudTapMacros.size})",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("world_hud_macros_section"),
+                )
+            },
+            trailing = {
                 Text(
                     text = stringResource(R.string.world_hud_macro_strip_toggle_label),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 val stripToggleCd = stringResource(R.string.world_hud_macro_strip_toggle_label)
                 ThemedSwitch(
@@ -763,8 +760,8 @@ internal fun WornHudPanel(
                         .semantics { contentDescription = stripToggleCd }
                         .testTag("world_hud_macro_strip_switch"),
                 )
-            }
-        }
+            },
+        )
 
         if (hudTapMacros.isEmpty()) {
             Text(

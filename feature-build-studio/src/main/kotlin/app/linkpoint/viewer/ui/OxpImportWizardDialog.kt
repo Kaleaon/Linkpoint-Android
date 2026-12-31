@@ -846,17 +846,15 @@ private fun OxpImportPreflightSection(preflight: StudioPlanPreflightResult) {
                 )
             }
             ThemedHorizontalDivider()
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = viewerStringResource("world_oxp_import_capacity_label", "Prim capacity:"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = contentCs.onSurfaceVariant,
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            AdaptiveCompactEntityHeader(
+                title = {
+                    Text(
+                        text = viewerStringResource("world_oxp_import_capacity_label", "Prim capacity:"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = contentCs.onSurfaceVariant,
+                    )
+                },
+                trailing = {
                     Text(
                         text = viewerStringResource("world_oxp_import_capacity_needed", "%1\$d needed", preflight.requiredPrims),
                         style = MaterialTheme.typography.bodySmall,
@@ -872,8 +870,8 @@ private fun OxpImportPreflightSection(preflight: StudioPlanPreflightResult) {
                         style = MaterialTheme.typography.bodySmall,
                         color = contentCs.onSurfaceVariant,
                     )
-                }
-            }
+                },
+            )
         }
     }
 

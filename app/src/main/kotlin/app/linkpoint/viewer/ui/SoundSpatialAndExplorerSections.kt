@@ -114,27 +114,29 @@ internal fun LiveSpatialMixerSection(
             .testTag("live_spatial_mixer_section"),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = stringResource(R.string.world_sound_live_mixer_title),
-                style = MaterialTheme.typography.labelLarge,
-            )
-            if (overrides.hasOverrides) {
-                ThemedButton(
-                    onClick = onResetAllOverrides,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("live_spatial_mixer_reset_all"),
-                ) {
-                    Text(stringResource(R.string.world_sound_live_mixer_reset_all))
+        AdaptiveCompactEntityHeader(
+            title = {
+                Text(
+                    text = stringResource(R.string.world_sound_live_mixer_title),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            },
+            trailing = if (overrides.hasOverrides) {
+                {
+                    ThemedButton(
+                        onClick = onResetAllOverrides,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("live_spatial_mixer_reset_all"),
+                    ) {
+                        Text(stringResource(R.string.world_sound_live_mixer_reset_all))
+                    }
                 }
-            }
-        }
+            } else {
+                null
+            },
+        )
 
         Text(
             text = stringResource(R.string.world_sound_live_mixer_session_note),

@@ -180,43 +180,43 @@ internal fun InviteGroupMemberDialog(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = stringResource(R.string.group_invite_role_label),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = contentCs.onSurfaceVariant,
-                )
-                Box {
-                    ThemedButton(onClick = { roleMenuExpanded = true }, variant = ThemedButtonVariant.OUTLINED) {
-                        Text(selectedRoleLabel)
-                    }
-                    ThemedDropdownMenu(
-                        expanded = roleMenuExpanded,
-                        onDismissRequest = { roleMenuExpanded = false },
-                    ) {
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.group_invite_role_everyone)) },
-                            onClick = {
-                                selectedRoleId = Messages.NULL_UUID
-                                roleMenuExpanded = false
-                            },
-                        )
-                        roles.filter { it.roleId != Messages.NULL_UUID }.forEach { role ->
+            AdaptiveCompactEntityHeader(
+                title = {
+                    Text(
+                        text = stringResource(R.string.group_invite_role_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = contentCs.onSurfaceVariant,
+                    )
+                },
+                trailing = {
+                    Box {
+                        ThemedButton(onClick = { roleMenuExpanded = true }, variant = ThemedButtonVariant.OUTLINED) {
+                            Text(selectedRoleLabel)
+                        }
+                        ThemedDropdownMenu(
+                            expanded = roleMenuExpanded,
+                            onDismissRequest = { roleMenuExpanded = false },
+                        ) {
                             ThemedDropdownMenuItem(
-                                text = { Text(role.name.ifBlank { role.title }) },
+                                text = { Text(stringResource(R.string.group_invite_role_everyone)) },
                                 onClick = {
-                                    selectedRoleId = role.roleId
+                                    selectedRoleId = Messages.NULL_UUID
                                     roleMenuExpanded = false
                                 },
                             )
+                            roles.filter { it.roleId != Messages.NULL_UUID }.forEach { role ->
+                                ThemedDropdownMenuItem(
+                                    text = { Text(role.name.ifBlank { role.title }) },
+                                    onClick = {
+                                        selectedRoleId = role.roleId
+                                        roleMenuExpanded = false
+                                    },
+                                )
+                            }
                         }
                     }
-                }
-            }
+                },
+            )
 
             if (candidates.isEmpty()) {
                 Text(

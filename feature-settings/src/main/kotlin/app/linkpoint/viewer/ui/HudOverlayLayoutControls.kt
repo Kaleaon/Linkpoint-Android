@@ -435,32 +435,34 @@ fun HudOverlayLayoutControls(
             testTag = "${tagPrefix}_side_toolbar_scale_slider",
         )
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = viewerStringResource("hud_layout_padding_presets_label", "Edge Padding Presets"),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Medium,
-                color = cs.onSurface,
-            )
-            if (activePreset == null) {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
-                    containerColor = cs.secondaryContainer,
-                    contentColor = cs.onSecondaryContainer,
-                    modifier = Modifier.testTag("${tagPrefix}_padding_custom_badge"),
-                ) {
-                    Text(
-                        text = viewerStringResource("hud_layout_padding_custom_badge", "Custom"),
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 2.dp),
-                    )
+        AdaptiveCompactEntityHeader(
+            title = {
+                Text(
+                    text = viewerStringResource("hud_layout_padding_presets_label", "Edge Padding Presets"),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = cs.onSurface,
+                )
+            },
+            trailing = if (activePreset == null) {
+                {
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = cs.secondaryContainer,
+                        contentColor = cs.onSecondaryContainer,
+                        modifier = Modifier.testTag("${tagPrefix}_padding_custom_badge"),
+                    ) {
+                        Text(
+                            text = viewerStringResource("hud_layout_padding_custom_badge", "Custom"),
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 2.dp),
+                        )
+                    }
                 }
-            }
-        }
+            } else {
+                null
+            },
+        )
 
         ThemedFlowActionRow(
             modifier = Modifier.selectableGroup(),

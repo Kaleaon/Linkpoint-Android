@@ -1034,26 +1034,27 @@ private fun PbrScannerSliderControls(
             enabled = enabled,
             onValueChange = { onParamsChange(params.copy(metallicFactor = it)) },
         )
-        Row(
-            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val invertNormalYLabel = viewerStringResource("upload_pbr_invert_normal_y", "Invert Normal Y")
-            Text(
-                text = invertNormalYLabel,
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurface,
-            )
-            ThemedSwitch(
-                checked = params.invertNormalY,
-                onCheckedChange = { onParamsChange(params.copy(invertNormalY = it)) },
-                enabled = enabled,
-                modifier = Modifier
-                    .testTag("camera_pbr_invert_normal_y")
-                    .semantics { contentDescription = invertNormalYLabel },
-            )
-        }
+        val invertNormalYLabel = viewerStringResource("upload_pbr_invert_normal_y", "Invert Normal Y")
+        AdaptiveCompactEntityHeader(
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            title = {
+                Text(
+                    text = invertNormalYLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurface,
+                )
+            },
+            trailing = {
+                ThemedSwitch(
+                    checked = params.invertNormalY,
+                    onCheckedChange = { onParamsChange(params.copy(invertNormalY = it)) },
+                    enabled = enabled,
+                    modifier = Modifier
+                        .testTag("camera_pbr_invert_normal_y")
+                        .semantics { contentDescription = invertNormalYLabel },
+                )
+            },
+        )
     }
 }
 

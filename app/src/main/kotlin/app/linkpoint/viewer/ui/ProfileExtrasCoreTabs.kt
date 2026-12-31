@@ -188,41 +188,41 @@ internal fun ProfileExtrasDialogState.AboutTabContent(
                                 .padding(LocalLinkpointDensity.current.cardPadding),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.social_profile_portraits_title),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                ThemedButton(
-                                    onClick = {
-                                        editAbout = p?.about ?: editAbout
-                                        editFlAbout = p?.flAbout ?: editFlAbout
-                                        editUrl = p?.profileUrl ?: editUrl
-                                        editImageId = p?.imageId?.toString().orEmpty()
-                                        editFlImageId = p?.flImageId?.toString().orEmpty()
-                                        if (p != null) {
-                                            editAllowPublish = (p.flags and ProfileFlagBits.ALLOW_PUBLISH) != 0L
-                                            editMaturePublish = (p.flags and ProfileFlagBits.MATURE_PUBLISH) != 0L
-                                        }
-                                        editingBio = true
-                                        activeTexturePickerSlot = ProfilePortraitSlot.SECOND_LIFE
-                                    },
-                                    variant = ThemedButtonVariant.TONAL,
-                                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("profile_portraits_quick_pick_btn"),
-                                ) {
-                                    Icon(LinkpointIcons.Media.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                                    Text(stringResource(R.string.social_profile_portrait_pick_from_inventory))
-                                }
-                            }
+                            AdaptiveCompactEntityHeader(
+                                title = {
+                                    Text(
+                                        text = stringResource(R.string.social_profile_portraits_title),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                },
+                                trailing = {
+                                    ThemedButton(
+                                        onClick = {
+                                            editAbout = p?.about ?: editAbout
+                                            editFlAbout = p?.flAbout ?: editFlAbout
+                                            editUrl = p?.profileUrl ?: editUrl
+                                            editImageId = p?.imageId?.toString().orEmpty()
+                                            editFlImageId = p?.flImageId?.toString().orEmpty()
+                                            if (p != null) {
+                                                editAllowPublish = (p.flags and ProfileFlagBits.ALLOW_PUBLISH) != 0L
+                                                editMaturePublish = (p.flags and ProfileFlagBits.MATURE_PUBLISH) != 0L
+                                            }
+                                            editingBio = true
+                                            activeTexturePickerSlot = ProfilePortraitSlot.SECOND_LIFE
+                                        },
+                                        variant = ThemedButtonVariant.TONAL,
+                                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("profile_portraits_quick_pick_btn"),
+                                    ) {
+                                        Icon(LinkpointIcons.Media.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                                        Text(stringResource(R.string.social_profile_portrait_pick_from_inventory))
+                                    }
+                                },
+                            )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),

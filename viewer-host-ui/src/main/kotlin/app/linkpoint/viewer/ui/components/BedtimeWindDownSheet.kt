@@ -268,13 +268,15 @@ fun BedtimeWindDownSheetContent(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
             ) {
                 Text(
                     text = viewerStringResource("bedtime_wind_down_title", "Bedtime Wind-Down"),
                     style = MaterialTheme.typography.titleLarge,
                     color = cs.onSurface,
-                    modifier = Modifier.linkpointHeading(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .linkpointHeading(),
                 )
                 Icon(
                     imageVector = LinkpointIcons.System.DarkMode,

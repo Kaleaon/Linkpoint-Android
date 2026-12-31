@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,7 +18,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -154,25 +152,25 @@ fun AltAccountSwitcherDialog(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             item(key = "alt_dialog_presence_header") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    ThemedSectionTitle(viewerStringResource("social_presence_status_section", "Presence Status"))
-                    ThemedButton(
-                        onClick = {
-                            onDismiss()
-                            onOpenPresenceSettings()
-                        },
-                        modifier = Modifier.testTag("alt_dialog_edit_autoreply"),
-                        variant = ThemedButtonVariant.TEXT,
-                    ) {
-                        Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.microSpacing))
-                        Text(viewerStringResource("social_presence_and_logs_auto_reply", "Auto-Reply"))
-                    }
-                }
+                AdaptiveCompactEntityHeader(
+                    title = {
+                        ThemedSectionTitle(viewerStringResource("social_presence_status_section", "Presence Status"))
+                    },
+                    trailing = {
+                        ThemedButton(
+                            onClick = {
+                                onDismiss()
+                                onOpenPresenceSettings()
+                            },
+                            modifier = Modifier.testTag("alt_dialog_edit_autoreply"),
+                            variant = ThemedButtonVariant.TEXT,
+                        ) {
+                            Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.microSpacing))
+                            Text(viewerStringResource("social_presence_and_logs_auto_reply", "Auto-Reply"))
+                        }
+                    },
+                )
             }
 
             item(key = "alt_dialog_presence_chips") {

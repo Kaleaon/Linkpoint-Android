@@ -585,12 +585,13 @@ internal fun TryOnDiffBottomSheet(
                     .fillMaxWidth()
                     .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 Text(
                     text = stringResource(R.string.try_on_diff_sheet_title),
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                     color = contentCs.onSurface,
+                    modifier = Modifier.weight(1f),
                 )
                 ThemedIconButton(
                     onClick = {

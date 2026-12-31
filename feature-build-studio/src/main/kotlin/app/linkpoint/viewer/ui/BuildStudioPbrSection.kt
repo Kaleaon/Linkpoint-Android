@@ -388,49 +388,49 @@ fun BuildStudioPbrSection(
             modifier = Modifier.fillMaxWidth().padding(LocalLinkpointLook.current.densityTokens.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = viewerStringResource("world_build_studio_pbr_base_material", "Base Material"),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = contentCs.onSurface,
-                )
-                val isActiveBadge =
-                    editorState.faceState == MaterialFaceState.OVERRIDE ||
-                        editorState.faceState == MaterialFaceState.BASE_ONLY
-                ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
-                    containerColor = if (isActiveBadge) contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f) else contentCs.surfaceContainerHighest,
-                    borderColor = if (isActiveBadge) {
-                        contentCs.themedBorderTint(contentCs.primaryContainer, alpha = 0.5f)
-                    } else {
-                        null
-                    },
-                    modifier = Modifier.testTag("build_pbr_face_state"),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            AdaptiveCompactEntityHeader(
+                title = {
+                    Text(
+                        text = viewerStringResource("world_build_studio_pbr_base_material", "Base Material"),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = contentCs.onSurface,
+                    )
+                },
+                trailing = {
+                    val isActiveBadge =
+                        editorState.faceState == MaterialFaceState.OVERRIDE ||
+                            editorState.faceState == MaterialFaceState.BASE_ONLY
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = if (isActiveBadge) contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f) else contentCs.surfaceContainerHighest,
+                        borderColor = if (isActiveBadge) {
+                            contentCs.themedBorderTint(contentCs.primaryContainer, alpha = 0.5f)
+                        } else {
+                            null
+                        },
+                        modifier = Modifier.testTag("build_pbr_face_state"),
                     ) {
-                        Box(
-                            modifier =
-                            Modifier
-                                .size(6.dp)
-                                .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
-                                .background(if (isActiveBadge) contentCs.primary else contentCs.onSurfaceVariant),
-                        )
-                        Text(
-                            text = stringResource(BuildStudioTextureLogic.faceStateLabelRes(editorState.faceState)),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isActiveBadge) contentCs.primary else contentCs.onSurfaceVariant,
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        ) {
+                            Box(
+                                modifier =
+                                Modifier
+                                    .size(6.dp)
+                                    .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
+                                    .background(if (isActiveBadge) contentCs.primary else contentCs.onSurfaceVariant),
+                            )
+                            Text(
+                                text = stringResource(BuildStudioTextureLogic.faceStateLabelRes(editorState.faceState)),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isActiveBadge) contentCs.primary else contentCs.onSurfaceVariant,
+                            )
+                        }
                     }
-                }
-            }
+                },
+            )
 
             if (loadingBaseMaterial) {
                 Text(
@@ -1002,37 +1002,37 @@ private fun PbrTextureSlotRow(
             modifier = Modifier.fillMaxWidth().padding(LocalLinkpointLook.current.densityTokens.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val stateTokens = rememberThemedControlStateTokens()
-                Text(
-                    text = slotName,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (enabled) contentCs.onSurfaceVariant else stateTokens.listRowDisabledTitleColor,
-                )
-                ThemedButton(
-                    enabled = enabled,
-                    onClick = { showManualUuid = !showManualUuid },
-                    variant = ThemedButtonVariant.TEXT,
-                    modifier =
-                    Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("${testTagPrefix}_manual_toggle"),
-                ) {
+            val stateTokens = rememberThemedControlStateTokens()
+            AdaptiveCompactEntityHeader(
+                title = {
                     Text(
-                        stringResource(
-                            if (showManualUuid) {
-                                ViewerResourceBridge.stringResByName("world_build_studio_hide_uuid", "Hide UUID")
-                            } else {
-                                ViewerResourceBridge.stringResByName("world_build_studio_manual_uuid", "Manual UUID")
-                            },
-                        ),
+                        text = slotName,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (enabled) contentCs.onSurfaceVariant else stateTokens.listRowDisabledTitleColor,
                     )
-                }
-            }
+                },
+                trailing = {
+                    ThemedButton(
+                        enabled = enabled,
+                        onClick = { showManualUuid = !showManualUuid },
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("${testTagPrefix}_manual_toggle"),
+                    ) {
+                        Text(
+                            stringResource(
+                                if (showManualUuid) {
+                                    ViewerResourceBridge.stringResByName("world_build_studio_hide_uuid", "Hide UUID")
+                                } else {
+                                    ViewerResourceBridge.stringResByName("world_build_studio_manual_uuid", "Manual UUID")
+                                },
+                            ),
+                        )
+                    }
+                },
+            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),

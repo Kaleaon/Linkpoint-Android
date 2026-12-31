@@ -183,11 +183,12 @@ fun BuildStudioContentsTab(
 
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ThemedSectionTitle(
-            viewerStringResource("world_build_studio_object_contents_count", "Object Contents (%1\$s)", items?.size?.toString() ?: "…"),
+            title = viewerStringResource("world_build_studio_object_contents_count", "Object Contents (%1\$s)", items?.size?.toString() ?: "…"),
+            modifier = Modifier.weight(1f),
         )
         ThemedIconButton(
             enabled = canMutate && backend.isLiveSession,

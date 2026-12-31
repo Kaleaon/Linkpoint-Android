@@ -780,12 +780,13 @@ internal fun InventoryMediaPreviewSheetContent(
                     .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)
                     .testTag("inventory_preview_add_to_ao"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.compactSpacing),
             ) {
                 Text(
                     text = stringResource(R.string.social_info_add_to_client_side_ao),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
                 )
                 Icon(
                     imageVector = LinkpointIcons.Avatar.Animation,
@@ -810,12 +811,13 @@ internal fun InventoryMediaPreviewSheetContent(
                 .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)
                 .testTag("inventory_preview_more_actions"),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.compactSpacing),
         ) {
             Text(
                 text = stringResource(R.string.inventory_preview_more_actions),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
             )
             Icon(
                 imageVector = LinkpointIcons.Action.MoreVertical,

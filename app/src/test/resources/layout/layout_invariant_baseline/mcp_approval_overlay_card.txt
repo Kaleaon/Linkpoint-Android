@@ -1,2 +1,1 @@
 mcp_approval_overlay_card|overlay_catalog_foldable_book_600dp|horizontal_overflow|tag='mcp_approval_card'
-mcp_approval_overlay_card|overlay_catalog_font_scale_2.0x|text_mid_word_wrap|text='0s'

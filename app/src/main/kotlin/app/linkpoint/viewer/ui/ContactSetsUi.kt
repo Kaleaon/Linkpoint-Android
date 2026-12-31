@@ -191,18 +191,7 @@ internal fun ContactSetsManagerContent(
     ) {
         when (val currentMode = mode) {
             ContactSetManagerMode.ListSets -> {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = if (showTitleHeader) Arrangement.SpaceBetween else Arrangement.End,
-                ) {
-                    if (showTitleHeader) {
-                        Text(
-                            text = stringResource(R.string.social_contact_sets_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
+                val createButton: @Composable () -> Unit = {
                     ThemedButton(
                         onClick = { mode = ContactSetManagerMode.EditSet(existing = null) },
                         enabled = sets.size < ContactSets.MAX_SETS,
@@ -213,6 +202,26 @@ internal fun ContactSetsManagerContent(
                         Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.social_contact_sets_new))
+                    }
+                }
+                if (showTitleHeader) {
+                    AdaptiveCompactEntityHeader(
+                        title = {
+                            Text(
+                                text = stringResource(R.string.social_contact_sets_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        },
+                        trailing = { createButton() },
+                    )
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        createButton()
                     }
                 }
                 if (showTitleHeader) {

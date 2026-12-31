@@ -936,29 +936,29 @@ internal fun AppearanceEditorTab(
                         title = stringResource(R.string.appearance_grid_hover_title),
                         subtitle = stringResource(R.string.appearance_grid_hover_subtitle),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = LocaleFormatters.formatSignedMeters(hoverHeight, locale = activeLocale),
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = cs.primary,
-                                modifier = Modifier.testTag("shape_hover_value"),
-                            )
-                            ThemedButton(
-                                onClick = { host.setLocalHoverHeight(0f, syncImmediately = true) },
-                                enabled = abs(hoverHeight) > 0.004f,
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("shape_hover_reset"),
-                                variant = ThemedButtonVariant.OUTLINED,
-                            ) {
-                                Text(stringResource(R.string.world_quick_prefs_reset_0_00m))
-                            }
-                        }
+                        AdaptiveCompactEntityHeader(
+                            title = {
+                                Text(
+                                    text = LocaleFormatters.formatSignedMeters(hoverHeight, locale = activeLocale),
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = cs.primary,
+                                    modifier = Modifier.testTag("shape_hover_value"),
+                                )
+                            },
+                            trailing = {
+                                ThemedButton(
+                                    onClick = { host.setLocalHoverHeight(0f, syncImmediately = true) },
+                                    enabled = abs(hoverHeight) > 0.004f,
+                                    modifier =
+                                    Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("shape_hover_reset"),
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                ) {
+                                    Text(stringResource(R.string.world_quick_prefs_reset_0_00m))
+                                }
+                            },
+                        )
                         ThemedLabeledSlider(
                             label = stringResource(R.string.appearance_grid_hover_title),
                             value = hoverHeight.coerceIn(-2.0f, 2.0f),
@@ -1145,48 +1145,48 @@ internal fun AppearanceEditorTab(
                         } else {
                             "${shapeCategoryLabel(selectedShapeCategory)} (${visibleShapeSliders.size})"
                         }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ThemedSectionTitle(heading)
-                        ThemedButton(
-                            onClick = {
-                                val itemId = wornItemId
-                                val current = host.appearanceDraft.state.value
-                                val previousWearable = current.activeWearableFor(WearableType.SHAPE, itemId)
-                                val previousParams = current.params.copyOf()
-                                val wasSlotDirty = current.isSlotDirty(WearableType.SHAPE, itemId)
-                                val nextState = host.appearanceDraft.onResetNeutral(itemId)
-                                statusMessage = ctx.getString(R.string.social_outfits_status_reset_sliders)
-                                errorMessage = null
-                                applyShapePreviewToScene(host = host, selfId = selfId, nextParams = nextState.params)
-                                val msg = ctx.getString(R.string.settings_outfits_reset_shape_undo)
-                                val undoLabel = ctx.getString(R.string.shell_undo_action)
-                                scope.launch {
-                                    val _ = showUndoSnackbar(snack, msg, undoLabel) {
-                                        val restored =
-                                            host.appearanceDraft.restoreSlotSnapshot(
-                                                slot = WearableType.SHAPE,
-                                                previousWearable = previousWearable,
-                                                previousParams = previousParams,
-                                                wasSlotDirty = wasSlotDirty,
-                                                itemId = itemId,
-                                            )
-                                        statusMessage = ctx.getString(R.string.social_outfits_status_restored_sliders)
-                                        errorMessage = null
-                                        applyShapePreviewToScene(host = host, selfId = selfId, nextParams = restored.params)
+                    AdaptiveCompactEntityHeader(
+                        title = {
+                            ThemedSectionTitle(heading)
+                        },
+                        trailing = {
+                            ThemedButton(
+                                onClick = {
+                                    val itemId = wornItemId
+                                    val current = host.appearanceDraft.state.value
+                                    val previousWearable = current.activeWearableFor(WearableType.SHAPE, itemId)
+                                    val previousParams = current.params.copyOf()
+                                    val wasSlotDirty = current.isSlotDirty(WearableType.SHAPE, itemId)
+                                    val nextState = host.appearanceDraft.onResetNeutral(itemId)
+                                    statusMessage = ctx.getString(R.string.social_outfits_status_reset_sliders)
+                                    errorMessage = null
+                                    applyShapePreviewToScene(host = host, selfId = selfId, nextParams = nextState.params)
+                                    val msg = ctx.getString(R.string.settings_outfits_reset_shape_undo)
+                                    val undoLabel = ctx.getString(R.string.shell_undo_action)
+                                    scope.launch {
+                                        val _ = showUndoSnackbar(snack, msg, undoLabel) {
+                                            val restored =
+                                                host.appearanceDraft.restoreSlotSnapshot(
+                                                    slot = WearableType.SHAPE,
+                                                    previousWearable = previousWearable,
+                                                    previousParams = previousParams,
+                                                    wasSlotDirty = wasSlotDirty,
+                                                    itemId = itemId,
+                                                )
+                                            statusMessage = ctx.getString(R.string.social_outfits_status_restored_sliders)
+                                            errorMessage = null
+                                            applyShapePreviewToScene(host = host, selfId = selfId, nextParams = restored.params)
+                                        }
                                     }
-                                }
-                            },
-                            enabled = canEditSliders,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("shape_reset_defaults"),
-                        ) {
-                            Text(stringResource(R.string.settings_outfits_appearance_reset_neutral))
-                        }
-                    }
+                                },
+                                enabled = canEditSliders,
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("shape_reset_defaults"),
+                            ) {
+                                Text(stringResource(R.string.settings_outfits_appearance_reset_neutral))
+                            }
+                        },
+                    )
                 }
                 if (visibleShapeSliders.isEmpty()) {
                     item(key = "shape_empty_search") {

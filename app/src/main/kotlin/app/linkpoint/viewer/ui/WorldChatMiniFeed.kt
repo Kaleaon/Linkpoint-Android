@@ -461,36 +461,36 @@ internal fun WorldChatMiniFeed(
             MaterialTheme.typography.labelSmall
         }
         Column(Modifier.fillMaxWidth()) {
-            Row(
+            AdaptiveCompactEntityHeader(
                 modifier = Modifier
-                    .fillMaxWidth()
                     .background(headerSurface)
                     .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = stringResource(R.string.world_world_chat_bar_local_chat),
-                    style = headerLabelStyle,
-                    fontWeight = FontWeight.SemiBold,
-                    color = pipBoyColors?.headerTextColor ?: contentCs.primary,
-                )
-                ThemedButton(
-                    onClick = onOpenFullChat,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("world_chat_open_full"),
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Text(stringResource(R.string.world_world_chat_bar_full_chat), style = headerLabelStyle)
-                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                    Icon(
-                        imageVector = LinkpointIcons.Action.OpenExternal,
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp),
+                title = {
+                    Text(
+                        text = stringResource(R.string.world_world_chat_bar_local_chat),
+                        style = headerLabelStyle,
+                        fontWeight = FontWeight.SemiBold,
+                        color = pipBoyColors?.headerTextColor ?: contentCs.primary,
                     )
-                }
-            }
+                },
+                trailing = {
+                    ThemedButton(
+                        onClick = onOpenFullChat,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("world_chat_open_full"),
+                        variant = ThemedButtonVariant.TEXT,
+                    ) {
+                        Text(stringResource(R.string.world_world_chat_bar_full_chat), style = headerLabelStyle)
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                        Icon(
+                            imageVector = LinkpointIcons.Action.OpenExternal,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                },
+            )
             if (pipBoyColors != null) {
                 ThemedHorizontalDivider(
                     color = pipBoyColors.sectionDivider,

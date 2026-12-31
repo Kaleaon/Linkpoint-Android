@@ -1401,21 +1401,17 @@ internal fun PaymentNoticeRow(
                     color = if (notice.status == PaymentStatus.FAILED) errColor else contentCs.primary,
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                ) {
+            AdaptiveCompactEntityHeader(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                leading = {
                     Icon(
                         imageVector = if (notice.status == PaymentStatus.FAILED) LinkpointIcons.Status.ErrorOutline else LinkpointIcons.Status.CheckCircle,
                         contentDescription = null,
                         tint = statusColor,
                         modifier = Modifier.size(14.dp),
                     )
+                },
+                title = {
                     val ownerMeta = if (!notice.isResident && !notice.ownerName.isNullOrBlank()) {
                         stringResource(
                             R.string.commerce_payment_notice_owner_prefix,
@@ -1435,13 +1431,15 @@ internal fun PaymentNoticeRow(
                         style = MaterialTheme.typography.labelSmall,
                         color = contentCs.onSurfaceVariant,
                     )
-                }
-                Text(
-                    text = timeText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = contentCs.onSurfaceVariant,
-                )
-            }
+                },
+                trailing = {
+                    Text(
+                        text = timeText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = contentCs.onSurfaceVariant,
+                    )
+                },
+            )
             val detail = notice.description.ifBlank { notice.simulatorMessage }
             if (detail.isNotBlank()) {
                 Text(

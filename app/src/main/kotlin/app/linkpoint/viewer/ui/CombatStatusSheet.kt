@@ -201,20 +201,16 @@ internal fun CombatStatusSheetContent(
             verticalArrangement = Arrangement.spacedBy(compactSpacing),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = stringResource(R.string.world_combat_avatar_health_label),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = cs.onSurface,
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(compactSpacing),
-                ) {
+            AdaptiveCompactEntityHeader(
+                trailingSpacing = compactSpacing,
+                title = {
+                    Text(
+                        text = stringResource(R.string.world_combat_avatar_health_label),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = cs.onSurface,
+                    )
+                },
+                trailing = {
                     if (isLowHealth) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -248,8 +244,8 @@ internal fun CombatStatusSheetContent(
                             }
                             .testTag("combat_status_health_value"),
                     )
-                }
-            }
+                },
+            )
             val healthBarCd = if (isLowHealth) {
                 stringResource(R.string.world_combat_health_bar_low_cd, healthPct)
             } else {
