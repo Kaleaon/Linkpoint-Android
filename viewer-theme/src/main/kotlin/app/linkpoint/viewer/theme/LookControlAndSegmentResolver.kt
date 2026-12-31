@@ -46,6 +46,7 @@ fun resolveControlAndSegmentTokens(
     headerBg: Color,
     isFrosted: Boolean,
     isGloss: Boolean,
+    isAquaPorcelain: Boolean = false,
     glossHighlight: Color,
     frostedCardEnvelope: List<Color>,
     paletteOverlayEnabled: Boolean,
@@ -106,6 +107,21 @@ fun resolveControlAndSegmentTokens(
     } else {
         emptyList()
     }
+    val aquaPorcelainChipInactiveEnvelope = if (isAquaPorcelain) {
+        val isLightBackdrop = ColorContrast.isLightSurface(chipInactiveBg)
+        ColorContrast.aquaPorcelainCompositeEnvelope(
+            base = chipInactiveBg,
+            highlight = ColorContrast.aquaPorcelainHighlightFor(
+                colorScheme = colorScheme,
+                isLightBackdrop = isLightBackdrop,
+                specularHighlight = extra.specularHighlight,
+            ),
+            shadow = colorScheme.scrim,
+            isLightBackdrop = isLightBackdrop,
+        )
+    } else {
+        emptyList()
+    }
     val chipInactiveFg = when {
         isFrosted -> ColorContrast.ensureMinContrastAgainstAll(
             colorScheme.onSurface,
@@ -119,6 +135,12 @@ fun resolveControlAndSegmentTokens(
             preferred = colorScheme.onSurface,
             alternate = colorScheme.onBackground,
             minRatio = textFloor,
+        )
+
+        isAquaPorcelain -> ColorContrast.ensureMinContrastAgainstAll(
+            colorScheme.onSurface,
+            aquaPorcelainChipInactiveEnvelope,
+            textFloor,
         )
 
         else -> ColorContrast.ensureMinContrast(
@@ -147,6 +169,12 @@ fun resolveControlAndSegmentTokens(
             rawChipBorder,
             chipInactiveBg,
             ColorContrast.aeroGlossCompositedSurface(chipInactiveBg, glossHighlight),
+            chromeFloor,
+        )
+
+        isAquaPorcelain -> ColorContrast.ensureMinContrastAgainstAll(
+            rawChipBorder,
+            aquaPorcelainChipInactiveEnvelope,
             chromeFloor,
         )
 

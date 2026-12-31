@@ -298,4 +298,99 @@ class HudOverlayBadgeColorsTest {
             failures.isEmpty(),
         )
     }
+
+    @Test
+    fun all64PalettesMeetWcagAaUnderAquaPorcelainEnvelopeAndHighContrastFloors() {
+        val aquaPack = LayoutPacks.MAC_AQUA
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, aquaPack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, aquaPack, cs, highContrast = highContrast)
+                val look = LookResolver.resolve(aquaPack, cs, extra, highContrast = highContrast)
+                val highlight = ColorContrast.specularHighlightFor(cs, extra)
+                val textFloor = ColorContrast.textFloor(highContrast)
+                val chromeFloor = ColorContrast.chromeFloor(highContrast)
+
+                val cases = listOf(
+                    "onSurface" to resolveHudOverlayBadgeColors(
+                        look = look,
+                        colorScheme = cs,
+                        extra = extra,
+                        preferredContentColor = cs.onSurface,
+                        preferredBorderColor = cs.outlineVariant,
+                    ),
+                    "primary" to resolveHudOverlayBadgeColors(
+                        look = look,
+                        colorScheme = cs,
+                        extra = extra,
+                        preferredContentColor = cs.primary,
+                        preferredBorderColor = cs.outlineVariant,
+                    ),
+                    "error" to resolveHudOverlayBadgeColors(
+                        look = look,
+                        colorScheme = cs,
+                        extra = extra,
+                        preferredContentColor = cs.error,
+                        preferredBorderColor = cs.error,
+                    ),
+                    "warnTinted" to resolveHudOverlayBadgeColors(
+                        look = look,
+                        colorScheme = cs,
+                        extra = extra,
+                        preferredContentColor = extra.warn,
+                        preferredBorderColor = extra.warn,
+                        containerTint = extra.warn,
+                        containerTintAlpha = 0.22f,
+                    ),
+                )
+
+                for ((name, colors) in cases) {
+                    val tag = "${palette.key}[aqua,hc=$highContrast,$name]"
+                    val baseBackdrops = buildList {
+                        add(colors.containerColor.copy(alpha = 1f))
+                        if (colors.containerColor.alpha < 1f) {
+                            add(ColorContrast.compositeOver(colors.containerColor, ColorContrast.BLACK))
+                            add(ColorContrast.compositeOver(colors.containerColor, ColorContrast.WHITE))
+                        }
+                    }
+                    val envelope = if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
+                        baseBackdrops.flatMap { bg ->
+                            val isLightBackdrop = ColorContrast.isLightSurface(bg)
+                            ColorContrast.aquaPorcelainCompositeEnvelope(
+                                base = bg,
+                                highlight = ColorContrast.aquaPorcelainHighlightFor(
+                                    colorScheme = cs,
+                                    isLightBackdrop = isLightBackdrop,
+                                    specularHighlight = highlight,
+                                ),
+                                shadow = cs.scrim,
+                                isLightBackdrop = isLightBackdrop,
+                            )
+                        }.distinct()
+                    } else {
+                        baseBackdrops
+                    }
+                    for (bg in envelope) {
+                        val textRatio = ColorContrast.contrastRatio(colors.contentColor, bg)
+                        if (textRatio < textFloor - epsilon) {
+                            failures += "$tag text ${"%.2f".format(textRatio)}:1 < $textFloor"
+                        }
+                        val borderRatio = ColorContrast.contrastRatio(colors.borderColor, bg)
+                        if (borderRatio < chromeFloor - epsilon) {
+                            failures += "$tag border ${"%.2f".format(borderRatio)}:1 < $chromeFloor"
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "HudOverlayBadgeColors AQUA_PORCELAIN 64-palette failures (${failures.size}):\n" +
+                failures.take(40).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
 }

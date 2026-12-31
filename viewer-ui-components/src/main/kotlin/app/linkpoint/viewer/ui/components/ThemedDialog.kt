@@ -1403,6 +1403,14 @@ fun ThemedDialog(
                     } else {
                         tokens.opaqueSurfaceRef
                     }
+                    val dialogDecorationKind = resolveChromeSurfaceDecorationKind(
+                        pack = pack,
+                        hasContainerColorOverride = resolvedSurfaceColor != Color.Transparent,
+                        glassEnabled = glassEnabled,
+                        highContrast = resolvedLook.highContrast,
+                    )
+                    val isAquaPorcelainHost = dialogDecorationKind == ChromeSurfaceDecorationKind.AQUA_PORCELAIN &&
+                        resolvedSurfaceColor != Color.Transparent
                     val decoratedModifier = baseModifier.rememberThemedChromeSurfaceDecoration(
                         pack = pack,
                         accentColor = accentColor,
@@ -1414,6 +1422,7 @@ fun ThemedDialog(
                         topSurfaceColor = style.headerBackground.takeIf { it != Color.Unspecified && it != Color.Transparent },
                         frameContainerColor = frameContainerColor,
                         frameSurfaceBackground = frameContainerColor,
+                        paintAquaPorcelainFill = isAquaPorcelainHost,
                     )
 
                     val dialogColumn: @Composable (Modifier) -> Unit = { colModifier ->
@@ -1609,7 +1618,7 @@ fun ThemedDialog(
                     Surface(
                         modifier = decoratedModifier,
                         shape = resolvedShape,
-                        color = resolvedSurfaceColor,
+                        color = if (isAquaPorcelainHost) Color.Transparent else resolvedSurfaceColor,
                         contentColor = resolvedContentColor,
                         border = tokens.border,
                         tonalElevation = resolvedTonalElevation,
@@ -1617,11 +1626,7 @@ fun ThemedDialog(
                     ) {
                         CompositionLocalProvider(LocalTonalContainerTier provides dialogTonalTier) {
                             FrostedBackdropScope(
-                                active = resolveChromeSurfaceDecorationKind(
-                                    pack = pack,
-                                    glassEnabled = glassEnabled,
-                                    highContrast = resolvedLook.highContrast,
-                                ) == ChromeSurfaceDecorationKind.FROSTED,
+                                active = dialogDecorationKind == ChromeSurfaceDecorationKind.FROSTED,
                                 containerTint = cs.surfaceContainerHigh,
                                 rawContentColor = resolvedContentColor,
                                 glassAlpha = 0.88f,

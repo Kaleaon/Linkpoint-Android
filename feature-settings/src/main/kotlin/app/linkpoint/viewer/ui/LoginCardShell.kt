@@ -79,7 +79,9 @@ fun LoginCardShell(
         look.loginHeaderStyle == LoginHeaderStyle.MAC_AQUA_TITLEBAR ||
         layout.navChrome == NavChrome.MAC_AQUA
     if (isMacAquaWindowCard) {
-        val cardModifier = if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
+        val cardFillColor = look.cardSurface.copy(alpha = 1f)
+        val isAquaPorcelainCard = look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
+        val cardModifier = if (isAquaPorcelainCard) {
             val porcelainCornerGeometry = resolveThemedSurfaceCornerGeometry(
                 shape = look.cardShape,
                 role = ThemedSurfaceRole.CARD,
@@ -89,6 +91,8 @@ fun LoginCardShell(
                 cornerRadius = porcelainCornerGeometry.effectiveCornerRadius,
                 bottomCornerRadius = porcelainCornerGeometry.effectiveBottomCornerRadius,
                 cornerRadii = porcelainCornerGeometry.asymmetricCornerRadii,
+                containerColor = cardFillColor,
+                paintContainerFill = true,
             )
         } else {
             modifier
@@ -97,7 +101,7 @@ fun LoginCardShell(
             role = ThemedSurfaceRole.CARD,
             modifier = cardModifier,
             shape = look.cardShape,
-            containerColor = look.cardSurface.copy(alpha = 1f),
+            containerColor = if (isAquaPorcelainCard) Color.Transparent else cardFillColor,
             contentColor = look.cardContentColor,
             border = look.cardBorder,
             useDefaultBorder = false,

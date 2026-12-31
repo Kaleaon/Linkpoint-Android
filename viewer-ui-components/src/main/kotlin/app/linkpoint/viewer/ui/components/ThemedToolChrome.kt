@@ -1003,21 +1003,28 @@ fun ThemedToolPanel(
         glassEnabled = glassEnabled,
         highContrast = resolvedLook.highContrast,
     )
+    val effectiveContainerColor = resolveChromeSurfaceContainerColor(
+        pack = pack,
+        fallbackContainerColor = resolvedLook.panelSurface,
+        glassEnabled = glassEnabled,
+        highContrast = resolvedLook.highContrast,
+    )
+    val panelDecorationKind = resolveChromeSurfaceDecorationKind(pack, glassEnabled, resolvedLook.highContrast)
+    val isAquaPorcelainHost = panelDecorationKind == ChromeSurfaceDecorationKind.AQUA_PORCELAIN &&
+        effectiveContainerColor != Color.Transparent
     val baseSurfaceModifier = modifier.semantics { paneTitle = title }
     val surfaceModifier = baseSurfaceModifier.rememberThemedChromeSurfaceDecoration(
         pack = pack,
         accentColor = accentColor,
         colorScheme = cs,
         glassAlpha = 0.82f,
+        containerColorOverride = effectiveContainerColor.takeIf { isAquaPorcelainHost },
         drawRim = effectiveBorder == null,
         glassEnabled = glassEnabled,
         topSurfaceColor = style.headerBackground.takeIf { it != Color.Unspecified && it != Color.Transparent },
         frameContainerColor = resolvedLook.panelSurface,
-        frameSurfaceBackground = resolveChromeSurfaceContainerColor(
-            pack = pack,
-            fallbackContainerColor = resolvedLook.panelSurface,
-            glassEnabled = glassEnabled,
-        ),
+        frameSurfaceBackground = effectiveContainerColor,
+        paintAquaPorcelainFill = isAquaPorcelainHost,
     )
 
     val panelColumn: @Composable (Modifier) -> Unit = { colModifier ->
@@ -1352,12 +1359,6 @@ fun ThemedToolPanel(
             content = panelColumn,
         )
     } else {
-        val effectiveContainerColor = resolveChromeSurfaceContainerColor(
-            pack = pack,
-            fallbackContainerColor = resolvedLook.panelSurface,
-            glassEnabled = glassEnabled,
-            highContrast = resolvedLook.highContrast,
-        )
         val elevation = chromeElevationFor(
             shadowPolicy = style.shadowPolicy,
             elevatedShadow = 8.dp,
@@ -1366,16 +1367,12 @@ fun ThemedToolPanel(
             flatOverlayChrome = style.flatOverlayChrome,
             suppressTonalElevation = style.suppressTonalElevation,
         )
-        val isFrostedHost = resolveChromeSurfaceDecorationKind(
-            pack = pack,
-            glassEnabled = glassEnabled,
-            highContrast = resolvedLook.highContrast,
-        ) == ChromeSurfaceDecorationKind.FROSTED
+        val isFrostedHost = panelDecorationKind == ChromeSurfaceDecorationKind.FROSTED
         ThemedSurface(
             modifier = surfaceModifier,
             role = ThemedSurfaceRole.PANEL,
             shape = style.shape,
-            containerColor = effectiveContainerColor,
+            containerColor = if (isAquaPorcelainHost) Color.Transparent else effectiveContainerColor,
             contentColor = style.bodyContentColor.takeIf { it != Color.Unspecified },
             border = effectiveBorder,
             useDefaultBorder = false,

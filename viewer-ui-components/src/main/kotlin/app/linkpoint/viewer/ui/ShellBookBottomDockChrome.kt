@@ -43,6 +43,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -50,6 +51,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.chromeSurfaceUsesShaderBackdrop
 import app.linkpoint.viewer.ui.components.rememberThemedChromeSurfaceDecoration
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceContainerColor
+import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.resolveSheetShaderBottomCornerRadius
 import app.linkpoint.viewer.ui.components.resolveSheetShaderCornerRadii
 import app.linkpoint.viewer.ui.components.usesShaderBackdrop
@@ -329,6 +331,13 @@ fun DecoratedChromeSurface(
 
         else -> null
     }
+    val isAquaPorcelainHost = applySurfaceTreatment &&
+        resolveChromeSurfaceDecorationKind(
+            pack = pack,
+            glassEnabled = glassEnabled,
+            highContrast = look.highContrast,
+        ) == ChromeSurfaceDecorationKind.AQUA_PORCELAIN &&
+        surfaceStyle.containerColor != Color.Transparent
     val decoratedModifier = modifier.then(
         if (applySurfaceTreatment) {
             Modifier
@@ -338,19 +347,21 @@ fun DecoratedChromeSurface(
                     accentColor = cs.primary,
                     colorScheme = cs,
                     glassAlpha = glassAlpha,
+                    containerColorOverride = surfaceStyle.containerColor.takeIf { isAquaPorcelainHost },
                     cornerRadius = resolvedCornerRadius,
                     bottomCornerRadius = effectiveBottomCornerRadius,
                     drawRim = border == null && !isRectangularEdgeChrome,
                     glassEnabled = glassEnabled,
                     cornerRadii = resolvedCornerRadii,
                     frameSurfaceBackground = surfaceStyle.containerColor,
+                    paintAquaPorcelainFill = isAquaPorcelainHost,
                 )
         } else {
             Modifier
         },
     )
     ThemedSurface(
-        containerColor = surfaceStyle.containerColor,
+        containerColor = if (isAquaPorcelainHost) Color.Transparent else surfaceStyle.containerColor,
         contentColor = contentColor,
         shape = shape,
         border = border,

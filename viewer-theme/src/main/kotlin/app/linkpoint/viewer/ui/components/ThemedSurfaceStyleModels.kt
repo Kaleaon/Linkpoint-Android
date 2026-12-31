@@ -308,6 +308,7 @@ fun resolveThemedSurfaceStyle(
         else -> resolvedContainer
     }
     val isGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS && resolvedContainer != Color.Transparent
+    val isAquaPorcelain = look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN && resolvedContainer != Color.Transparent
     val resolvedContent = contentColor ?: if (isGloss) {
         val glossHighlight = ColorContrast.specularHighlightFor(colorScheme)
         ColorContrast.bestOnGlossedColor(
@@ -319,6 +320,25 @@ fun resolveThemedSurfaceStyle(
                 colorScheme.onSurface
             },
             alternate = colorScheme.onBackground,
+            minRatio = look.textFloor,
+        )
+    } else if (isAquaPorcelain) {
+        val isLightBackdrop = ColorContrast.isLightSurface(contrastBg)
+        ColorContrast.bestOnAquaPorcelainColor(
+            base = contrastBg,
+            highlight = ColorContrast.aquaPorcelainHighlightFor(
+                colorScheme = colorScheme,
+                isLightBackdrop = isLightBackdrop,
+                specularHighlight = look.specularHighlight,
+            ),
+            shadow = colorScheme.scrim,
+            preferred = if (usesDefaultCardSurface) {
+                look.cardContentColor
+            } else {
+                colorScheme.onSurface
+            },
+            alternate = colorScheme.onBackground,
+            isLightBackdrop = isLightBackdrop,
             minRatio = look.textFloor,
         )
     } else if (usesDefaultCardSurface) {

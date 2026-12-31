@@ -308,6 +308,7 @@ fun Modifier.rememberThemedChromeSurfaceDecoration(
     topSurfaceColor: Color? = null,
     frameContainerColor: Color? = null,
     frameSurfaceBackground: Color = containerColorOverride ?: colorScheme.surfaceContainerLow,
+    paintAquaPorcelainFill: Boolean = false,
 ): Modifier {
     val highContrast = LocalLinkpointLook.current.highContrast
     val artDecoMetallicStyle = rememberChromeArtDecoMetallicStyle(
@@ -335,6 +336,7 @@ fun Modifier.rememberThemedChromeSurfaceDecoration(
         topSurfaceColor = topSurfaceColor,
         frameContainerColor = frameContainerColor,
         artDecoSurfaceBackground = frameSurfaceBackground,
+        paintAquaPorcelainFill = paintAquaPorcelainFill,
     )
 }
 
@@ -357,6 +359,7 @@ fun Modifier.themedChromeSurfaceDecoration(
     topSurfaceColor: Color? = null,
     frameContainerColor: Color? = null,
     artDecoSurfaceBackground: Color? = null,
+    paintAquaPorcelainFill: Boolean = false,
 ): Modifier {
     val treatmentModifier = when (
         resolveChromeSurfaceDecorationKind(
@@ -399,6 +402,7 @@ fun Modifier.themedChromeSurfaceDecoration(
                 bottomCornerRadius = bottomCornerRadius ?: porcelainCornerRadius,
                 cornerRadii = cornerRadii,
                 containerColor = containerColorOverride ?: Color.Unspecified,
+                paintContainerFill = paintAquaPorcelainFill,
             )
         }
 
@@ -709,6 +713,23 @@ fun hudSurfaceColors(
             minRatio = textFloor,
         )
 
+        surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> {
+            val isLightBackdrop = ColorContrast.isLightSurface(baseBg)
+            ColorContrast.bestOnAquaPorcelainColor(
+                base = baseBg,
+                highlight = ColorContrast.aquaPorcelainHighlightFor(
+                    colorScheme = colorScheme,
+                    isLightBackdrop = isLightBackdrop,
+                    specularHighlight = glossHighlight,
+                ),
+                shadow = colorScheme.scrim,
+                preferred = preferredFg,
+                alternate = colorScheme.onSurface,
+                isLightBackdrop = isLightBackdrop,
+                minRatio = textFloor,
+            )
+        }
+
         else -> ColorContrast.bestOnColor(
             container = refBg,
             preferred = preferredFg,
@@ -841,6 +862,15 @@ fun ThemedHudSurface(
                 Modifier
             },
         )
+    val decorationKind = resolveChromeSurfaceDecorationKind(
+        pack = pack,
+        hasContainerColorOverride = containerColorOverride != null,
+        glassEnabled = glassEnabled,
+        highContrast = resolvedLook.highContrast,
+    )
+    val isFrostedHost = decorationKind == ChromeSurfaceDecorationKind.FROSTED
+    val isAquaPorcelainHost = decorationKind == ChromeSurfaceDecorationKind.AQUA_PORCELAIN &&
+        effectiveContainerColor != Color.Transparent
     val overrideCornerRadii = resolveHudSurfaceOverrideCornerRadii(shapeOverride)
     val surfaceModifier = modifier
         .then(overlayAccessibilityModifier)
@@ -849,7 +879,7 @@ fun ThemedHudSurface(
             accentColor = accentColor,
             colorScheme = cs,
             glassAlpha = 0.82f,
-            containerColorOverride = containerColorOverride,
+            containerColorOverride = containerColorOverride ?: effectiveContainerColor.takeIf { isAquaPorcelainHost },
             bottomCornerRadius = overrideCornerRadii?.bottomStart,
             rimBorderColor = borderPolicy.rimBorderColor,
             rimBorderWidth = borderPolicy.rimBorderWidth,
@@ -858,6 +888,7 @@ fun ThemedHudSurface(
             glassEnabled = glassEnabled,
             cornerRadii = overrideCornerRadii,
             frameSurfaceBackground = effectiveContainerColor,
+            paintAquaPorcelainFill = isAquaPorcelainHost,
         )
 
     val elevation = chromeElevationFor(
@@ -869,18 +900,11 @@ fun ThemedHudSurface(
         suppressTonalElevation = style.suppressTonalElevation,
     )
 
-    val isFrostedHost = resolveChromeSurfaceDecorationKind(
-        pack = pack,
-        hasContainerColorOverride = containerColorOverride != null,
-        glassEnabled = glassEnabled,
-        highContrast = resolvedLook.highContrast,
-    ) == ChromeSurfaceDecorationKind.FROSTED
-
     ThemedSurface(
         modifier = surfaceModifier,
         role = ThemedSurfaceRole.PANEL,
         shape = shapeOverride ?: style.shape,
-        containerColor = effectiveContainerColor,
+        containerColor = if (isAquaPorcelainHost) Color.Transparent else effectiveContainerColor,
         contentColor = contentColor,
         border = borderPolicy.surfaceBorder,
         useDefaultBorder = false,

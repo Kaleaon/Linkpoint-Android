@@ -270,6 +270,7 @@ internal fun DesktopTaskbar(
         useMacAquaFloatingDock -> LookResolver.buttonShapeFor(state.layout)
         else -> taskbarChrome.quickChatShape
     }
+    val porcelainOwnsFill = isAquaPorcelain && barContainerColor != Color.Transparent
     val taskbarSurfaceModifier = Modifier
         .fillMaxWidth()
         .heightIn(min = taskbarMinHeight)
@@ -290,7 +291,11 @@ internal fun DesktopTaskbar(
 
                 useFrostedCapsuleChrome -> Modifier.consumeDesktopOverlayPointers()
 
-                isAquaPorcelain -> Modifier.macAquaPorcelainSurface(cornerRadius = state.layout.cornerLarge)
+                isAquaPorcelain -> Modifier.macAquaPorcelainSurface(
+                    cornerRadius = if (useMacAquaFloatingDock) state.layout.cornerLarge else 0.dp,
+                    containerColor = barContainerColor,
+                    paintContainerFill = porcelainOwnsFill,
+                )
 
                 else -> Modifier
             },
@@ -300,11 +305,11 @@ internal fun DesktopTaskbar(
     DesktopTaskbarFrame(
         isFloatingDock = isFloatingDock,
         dockShape = dockShape,
-        containerColor = if (useFrostedGlass) Color.Transparent else barContainerColor,
+        containerColor = if (useFrostedGlass || porcelainOwnsFill) Color.Transparent else barContainerColor,
         contentColor = barColors.primaryText,
         border = barBorder,
         shadowElevation = taskbarShadowElevation,
-        applySurfaceTreatment = !isFloatingDock && !useFrostedGlass,
+        applySurfaceTreatment = !isFloatingDock && !useFrostedGlass && !porcelainOwnsFill,
         modifier = outerDockModifier,
         surfaceModifier = taskbarSurfaceModifier,
     ) {

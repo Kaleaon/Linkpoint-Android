@@ -812,24 +812,29 @@ fun resolveMacAquaPorcelainSheenSpec(
 }
 
 /**
- * Renders an opaque Mac OS X Aqua brushed porcelain surface treatment over the container's native
- * fill without replacing the backdrop shader, preserving `ShadowPolicy.ELEVATED` drop shadows and
- * identical rendering across API 26–35 (including when `LocalGlassEffectsEnabled` is `false`).
+ * Renders a Mac OS X Aqua brushed porcelain surface treatment behind child content, preserving
+ * `ShadowPolicy.ELEVATED` drop shadows and identical rendering across API 26–35 (including when
+ * `LocalGlassEffectsEnabled` is `false`).
  *
- * Paints a soft top porcelain highlight, gentle vertical luminance gradient, and subtle inner
- * top hairline rim derived from the active theme tokens and [containerColor] luminance (falling
- * back to `LocalLinkpoint.current.isLight` when [containerColor] is [Color.Unspecified]).
+ * When [paintContainerFill] is `true` and [containerColor] is specified and non-transparent,
+ * paints the base fill inside the clipped rounded contour before applying the porcelain crown
+ * highlight, vertical luminance falloff, and inner top hairline rim (collapsing to an opaque
+ * flat fill without sheen in high-contrast mode). When [paintContainerFill] is `false`, uses
+ * [containerColor] for backdrop luminance detection only so inner-wrapper callers do not
+ * double-paint over an already-painted parent `Surface`.
  */
 fun Modifier.macAquaPorcelainSurface(
     cornerRadius: Dp = 14.dp,
     bottomCornerRadius: Dp = cornerRadius,
     cornerRadii: SurfaceCornerRadii? = null,
     containerColor: Color = Color.Unspecified,
+    paintContainerFill: Boolean = false,
 ): Modifier = this then ThemedMacAquaPorcelainSurfaceElement(
     cornerRadius = cornerRadius,
     bottomCornerRadius = bottomCornerRadius,
     cornerRadii = cornerRadii,
     containerColor = containerColor,
+    paintContainerFill = paintContainerFill,
 )
 
 private data class ThemedMacAquaPorcelainSurfaceElement(
@@ -837,6 +842,7 @@ private data class ThemedMacAquaPorcelainSurfaceElement(
     val bottomCornerRadius: Dp,
     val cornerRadii: SurfaceCornerRadii?,
     val containerColor: Color,
+    val paintContainerFill: Boolean,
 ) : ModifierNodeElement<ThemedMacAquaPorcelainSurfaceNode>() {
 
     override fun create(): ThemedMacAquaPorcelainSurfaceNode = ThemedMacAquaPorcelainSurfaceNode(
@@ -844,6 +850,7 @@ private data class ThemedMacAquaPorcelainSurfaceElement(
         bottomCornerRadius = bottomCornerRadius,
         cornerRadii = cornerRadii,
         containerColor = containerColor,
+        paintContainerFill = paintContainerFill,
     )
 
     override fun update(node: ThemedMacAquaPorcelainSurfaceNode) {
@@ -852,6 +859,7 @@ private data class ThemedMacAquaPorcelainSurfaceElement(
             bottomCornerRadius = bottomCornerRadius,
             cornerRadii = cornerRadii,
             containerColor = containerColor,
+            paintContainerFill = paintContainerFill,
         )
     }
 
@@ -865,6 +873,9 @@ private data class ThemedMacAquaPorcelainSurfaceElement(
         if (containerColor != Color.Unspecified) {
             properties["containerColor"] = containerColor
         }
+        if (paintContainerFill) {
+            properties["paintContainerFill"] = true
+        }
     }
 }
 
@@ -873,6 +884,7 @@ private class ThemedMacAquaPorcelainSurfaceNode(
     private var bottomCornerRadius: Dp,
     private var cornerRadii: SurfaceCornerRadii?,
     private var containerColor: Color,
+    private var paintContainerFill: Boolean,
 ) : Modifier.Node(),
     DrawModifierNode,
     CompositionLocalConsumerModifierNode {
@@ -889,116 +901,134 @@ private class ThemedMacAquaPorcelainSurfaceNode(
         bottomCornerRadius: Dp,
         cornerRadii: SurfaceCornerRadii?,
         containerColor: Color,
+        paintContainerFill: Boolean,
     ) {
         val changed = this.cornerRadius != cornerRadius ||
             this.bottomCornerRadius != bottomCornerRadius ||
             this.cornerRadii != cornerRadii ||
-            this.containerColor != containerColor
+            this.containerColor != containerColor ||
+            this.paintContainerFill != paintContainerFill
         this.cornerRadius = cornerRadius
         this.bottomCornerRadius = bottomCornerRadius
         this.cornerRadii = cornerRadii
         this.containerColor = containerColor
+        this.paintContainerFill = paintContainerFill
         if (changed && isAttached) {
             invalidateDraw()
         }
     }
 
     override fun ContentDrawScope.draw() {
-        drawContent()
-        if (size.width <= 0f || size.height <= 0f) return
+        if (size.width > 0f && size.height > 0f) {
+            val policy = MacAquaAccessibilityPolicy.from(
+                highContrast = currentValueOf(LocalHighContrastEnabled),
+                glassEnabled = currentValueOf(LocalGlassEffectsEnabled),
+            )
+            val shouldPaintFill = paintContainerFill &&
+                containerColor != Color.Unspecified &&
+                containerColor != Color.Transparent
+            val shouldPaintSheen = policy.allowPorcelainHighlights
+            if (shouldPaintFill || shouldPaintSheen) {
+                val maxRadius = minOf(size.width, size.height) * 0.5f
+                val topLeftR = (cornerRadii?.topLeft(layoutDirection) ?: cornerRadius).toPx().coerceIn(0f, maxRadius)
+                val topRightR = (cornerRadii?.topRight(layoutDirection) ?: cornerRadius).toPx().coerceIn(0f, maxRadius)
+                val bottomRightR = (cornerRadii?.bottomRight(layoutDirection) ?: bottomCornerRadius).toPx().coerceIn(0f, maxRadius)
+                val bottomLeftR = (cornerRadii?.bottomLeft(layoutDirection) ?: bottomCornerRadius).toPx().coerceIn(0f, maxRadius)
 
-        val policy = MacAquaAccessibilityPolicy.from(
-            highContrast = currentValueOf(LocalHighContrastEnabled),
-            glassEnabled = currentValueOf(LocalGlassEffectsEnabled),
-        )
-        if (!policy.allowPorcelainHighlights) return
+                val clipPath = if (
+                    cachedClipPath == null ||
+                    cachedSize != size ||
+                    cachedTopLeftRadiusPx != topLeftR ||
+                    cachedTopRightRadiusPx != topRightR ||
+                    cachedBottomRightRadiusPx != bottomRightR ||
+                    cachedBottomLeftRadiusPx != bottomLeftR
+                ) {
+                    Path().apply {
+                        addRoundRect(
+                            RoundRect(
+                                left = 0f,
+                                top = 0f,
+                                right = size.width,
+                                bottom = size.height,
+                                topLeftCornerRadius = CornerRadius(topLeftR, topLeftR),
+                                topRightCornerRadius = CornerRadius(topRightR, topRightR),
+                                bottomRightCornerRadius = CornerRadius(bottomRightR, bottomRightR),
+                                bottomLeftCornerRadius = CornerRadius(bottomLeftR, bottomLeftR),
+                            ),
+                        )
+                    }.also {
+                        cachedClipPath = it
+                        cachedSize = size
+                        cachedTopLeftRadiusPx = topLeftR
+                        cachedTopRightRadiusPx = topRightR
+                        cachedBottomRightRadiusPx = bottomRightR
+                        cachedBottomLeftRadiusPx = bottomLeftR
+                    }
+                } else {
+                    cachedClipPath!!
+                }
 
-        val lp = currentValueOf(LocalLinkpoint)
-        val cs = currentValueOf(LocalLinkpointColorScheme)
-        val sheen = resolveMacAquaPorcelainSheenSpec(
-            containerColor = containerColor,
-            fallbackIsLight = lp.isLight,
-            colorScheme = cs,
-            specularHighlight = lp.specularHighlight,
-        )
-        val highlight = sheen.highlightColor
-        val shadow = sheen.shadowColor
+                clipPath(clipPath) {
+                    if (shouldPaintFill) {
+                        val effectiveBase = if (policy.forceOpaqueContainer) {
+                            containerColor.copy(alpha = 1f)
+                        } else {
+                            containerColor
+                        }
+                        drawRect(color = effectiveBase)
+                    }
 
-        val maxRadius = minOf(size.width, size.height) * 0.5f
-        val topLeftR = (cornerRadii?.topLeft(layoutDirection) ?: cornerRadius).toPx().coerceIn(0f, maxRadius)
-        val topRightR = (cornerRadii?.topRight(layoutDirection) ?: cornerRadius).toPx().coerceIn(0f, maxRadius)
-        val bottomRightR = (cornerRadii?.bottomRight(layoutDirection) ?: bottomCornerRadius).toPx().coerceIn(0f, maxRadius)
-        val bottomLeftR = (cornerRadii?.bottomLeft(layoutDirection) ?: bottomCornerRadius).toPx().coerceIn(0f, maxRadius)
+                    if (shouldPaintSheen) {
+                        val lp = currentValueOf(LocalLinkpoint)
+                        val cs = currentValueOf(LocalLinkpointColorScheme)
+                        val sheen = resolveMacAquaPorcelainSheenSpec(
+                            containerColor = containerColor,
+                            fallbackIsLight = lp.isLight,
+                            colorScheme = cs,
+                            specularHighlight = lp.specularHighlight,
+                        )
+                        val highlight = sheen.highlightColor
+                        val shadow = sheen.shadowColor
 
-        val clipPath = if (
-            cachedClipPath == null ||
-            cachedSize != size ||
-            cachedTopLeftRadiusPx != topLeftR ||
-            cachedTopRightRadiusPx != topRightR ||
-            cachedBottomRightRadiusPx != bottomRightR ||
-            cachedBottomLeftRadiusPx != bottomLeftR
-        ) {
-            Path().apply {
-                addRoundRect(
-                    RoundRect(
-                        left = 0f,
-                        top = 0f,
-                        right = size.width,
-                        bottom = size.height,
-                        topLeftCornerRadius = CornerRadius(topLeftR, topLeftR),
-                        topRightCornerRadius = CornerRadius(topRightR, topRightR),
-                        bottomRightCornerRadius = CornerRadius(bottomRightR, bottomRightR),
-                        bottomLeftCornerRadius = CornerRadius(bottomLeftR, bottomLeftR),
-                    ),
-                )
-            }.also {
-                cachedClipPath = it
-                cachedSize = size
-                cachedTopLeftRadiusPx = topLeftR
-                cachedTopRightRadiusPx = topRightR
-                cachedBottomRightRadiusPx = bottomRightR
-                cachedBottomLeftRadiusPx = bottomLeftR
+                        // Soft top porcelain highlight (gentle crown, no Frutiger Aero horizon split)
+                        val highlightHeight = (size.height * 0.36f).coerceAtLeast(1f)
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0.0f to highlight.copy(alpha = sheen.crownHighlightAlpha),
+                                    0.65f to highlight.copy(alpha = sheen.midHighlightAlpha),
+                                    1.0f to Color.Transparent,
+                                ),
+                                startY = 0f,
+                                endY = highlightHeight,
+                            ),
+                            topLeft = Offset.Zero,
+                            size = Size(size.width, highlightHeight),
+                        )
+
+                        // Gentle vertical porcelain luminance falloff toward the lower edge
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0.0f to Color.Transparent,
+                                    0.55f to Color.Transparent,
+                                    1.0f to shadow.copy(alpha = sheen.bottomShadowAlpha),
+                                ),
+                            ),
+                        )
+
+                        // Subtle inner top hairline rim
+                        val rimPx = 1.dp.toPx().coerceAtLeast(1f)
+                        drawRect(
+                            color = highlight.copy(alpha = sheen.topRimAlpha),
+                            topLeft = Offset.Zero,
+                            size = Size(size.width, rimPx),
+                        )
+                    }
+                }
             }
-        } else {
-            cachedClipPath!!
         }
-
-        clipPath(clipPath) {
-            // Soft top porcelain highlight (gentle crown, no Frutiger Aero horizon split)
-            val highlightHeight = (size.height * 0.36f).coerceAtLeast(1f)
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0.0f to highlight.copy(alpha = sheen.crownHighlightAlpha),
-                        0.65f to highlight.copy(alpha = sheen.midHighlightAlpha),
-                        1.0f to Color.Transparent,
-                    ),
-                    startY = 0f,
-                    endY = highlightHeight,
-                ),
-                topLeft = Offset.Zero,
-                size = Size(size.width, highlightHeight),
-            )
-
-            // Gentle vertical porcelain luminance falloff toward the lower edge
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0.0f to Color.Transparent,
-                        0.55f to Color.Transparent,
-                        1.0f to shadow.copy(alpha = sheen.bottomShadowAlpha),
-                    ),
-                ),
-            )
-
-            // Subtle inner top hairline rim
-            val rimPx = 1.dp.toPx().coerceAtLeast(1f)
-            drawRect(
-                color = highlight.copy(alpha = sheen.topRimAlpha),
-                topLeft = Offset.Zero,
-                size = Size(size.width, rimPx),
-            )
-        }
+        drawContent()
     }
 }
 

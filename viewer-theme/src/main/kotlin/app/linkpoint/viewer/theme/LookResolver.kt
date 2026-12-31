@@ -1172,9 +1172,11 @@ object LookResolver {
         val chromeProfile = surfaceTokens.chromeProfile
         val isFrosted = surfaceTokens.isFrosted
         val isGloss = surfaceTokens.isGloss
+        val isAquaPorcelain = surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
         val glossHighlight = surfaceTokens.glossHighlight
         val glossCardSurface = surfaceTokens.glossCardSurface
         val frostedCardEnvelope = surfaceTokens.frostedCardEnvelope
+        val aquaPorcelainCardEnvelope = surfaceTokens.aquaPorcelainCardEnvelope
         val cardContentColor = surfaceTokens.cardContentColor
         val rawBorderColor = surfaceTokens.rawBorderColor
         val cardBorder = surfaceTokens.cardBorder
@@ -1271,6 +1273,12 @@ object LookResolver {
                 chromeFloor,
             )
 
+            isAquaPorcelain -> ColorContrast.ensureMinContrastAgainstAll(
+                rawOutlinedBtnBorder,
+                aquaPorcelainCardEnvelope,
+                chromeFloor,
+            )
+
             else -> ColorContrast.ensureMinContrast(
                 rawOutlinedBtnBorder,
                 cardContrastSurface,
@@ -1288,6 +1296,12 @@ object LookResolver {
                 colorScheme.primary,
                 cardContrastSurface,
                 glossCardSurface,
+                textFloor,
+            )
+
+            isAquaPorcelain -> ColorContrast.ensureMinContrastAgainstAll(
+                colorScheme.primary,
+                aquaPorcelainCardEnvelope,
                 textFloor,
             )
 
@@ -1312,6 +1326,12 @@ object LookResolver {
                     colorScheme.surface,
                     ColorContrast.aeroGlossCompositedSurface(colorScheme.surface, glossHighlight),
                 ),
+                textFloor,
+            )
+
+            isAquaPorcelain -> ColorContrast.ensureMinContrastAgainstAll(
+                colorScheme.primary,
+                aquaPorcelainCardEnvelope,
                 textFloor,
             )
 
@@ -1382,6 +1402,7 @@ object LookResolver {
             headerBg = headerBg,
             isFrosted = isFrosted,
             isGloss = isGloss,
+            isAquaPorcelain = isAquaPorcelain,
             glossHighlight = glossHighlight,
             frostedCardEnvelope = frostedCardEnvelope,
             paletteOverlayEnabled = paletteOverlayEnabled,
@@ -1625,6 +1646,7 @@ object LookResolver {
             floaterChromeStates = floaterChromeStates,
             glossCardSurface = glossCardSurface,
             frostedCardEnvelope = frostedCardEnvelope,
+            aquaPorcelainCardEnvelope = aquaPorcelainCardEnvelope,
             macAquaPinstripeForeground = macAquaPinstripeForeground,
             macAquaPinstripeSecondaryForeground = macAquaPinstripeSecondaryForeground,
         )

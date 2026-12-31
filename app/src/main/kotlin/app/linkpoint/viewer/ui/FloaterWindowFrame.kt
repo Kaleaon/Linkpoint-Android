@@ -515,13 +515,14 @@ internal fun FloaterWindowFrame(
                 chrome.titleBarBackground
             }
             val isMacAquaChrome = chrome.isMacAquaChrome
+            val porcelainOwnsFill = isMacAquaChrome && chrome.windowSurface != Color.Transparent
             val stargateAccentColor = if (isFocused) cs.primary else cs.outlineVariant
             val artDecoAccentColor = (chrome.border?.brush as? SolidColor)?.value
                 ?: if (isFocused) cs.primary else cs.outlineVariant
             ThemedSurface(
                 role = ThemedSurfaceRole.PANEL,
                 shape = chrome.shape,
-                containerColor = chrome.windowSurface,
+                containerColor = if (porcelainOwnsFill) Color.Transparent else chrome.windowSurface,
                 contentColor = cs.onSurface,
                 border = resolveFloaterSurfaceBorder(
                     chrome = chrome,
@@ -563,6 +564,8 @@ internal fun FloaterWindowFrame(
                             isMacAquaChrome -> {
                                 Modifier.macAquaPorcelainSurface(
                                     cornerRadius = if (shaded) layout.cornerSmall else layout.cornerMedium,
+                                    containerColor = chrome.windowSurface,
+                                    paintContainerFill = porcelainOwnsFill,
                                 )
                             }
 

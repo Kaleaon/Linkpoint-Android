@@ -148,6 +148,12 @@ fun ThemedChip(
         isActiveVisual &&
         look.chipActiveContainer.alpha > 0f
     val applyAquaUnselectedPorcelain = isAquaSurface && enabled && !isActiveVisual
+    val aquaPorcelainChipContainer = if (forceOpaqueContainer) {
+        look.chipInactiveContainer.copy(alpha = 1f)
+    } else {
+        look.chipInactiveContainer
+    }
+    val useAquaUnselectedPorcelainFill = applyAquaUnselectedPorcelain && aquaPorcelainChipContainer != Color.Transparent
     val aquaChipCornerRadius = resolveMacAquaControlCornerRadius(
         shape = shape,
         defaultShape = look.chipShape,
@@ -275,6 +281,8 @@ fun ThemedChip(
                         .clip(resolvedShape)
                         .macAquaPorcelainSurface(
                             cornerRadius = aquaChipCornerRadius,
+                            containerColor = aquaPorcelainChipContainer,
+                            paintContainerFill = useAquaUnselectedPorcelainFill,
                         )
 
                 useAeroGloss ->
@@ -397,6 +405,7 @@ fun ThemedChip(
                     frostedSurface = frostedChipSurface,
                     useRetroBevelContainer = applyRetroBevel,
                     useNestedFrostedInset = useNestedFrostedInset,
+                    useAquaUnselectedPorcelain = useAquaUnselectedPorcelainFill,
                 ),
                 border = if (
                     shouldSuppressThemedFilterChipBorder(
@@ -475,6 +484,7 @@ fun ThemedChip(
                     frostedSurface = frostedChipSurface,
                     useRetroBevelContainer = applyRetroBevel,
                     useNestedFrostedInset = useNestedFrostedInset,
+                    useAquaUnselectedPorcelain = useAquaUnselectedPorcelainFill,
                 ),
                 border = if (
                     shouldSuppressThemedFilterChipBorder(
@@ -543,6 +553,7 @@ fun resolveThemedFilterChipColors(
     frostedSurface: FrostedControlSurfaceSpec? = null,
     useRetroBevelContainer: Boolean = false,
     useNestedFrostedInset: Boolean = false,
+    useAquaUnselectedPorcelain: Boolean = false,
 ): SelectableChipColors {
     val nestedInsetFill = if (useNestedFrostedInset) {
         resolveFrostedInsetContainerColor(colorScheme = colorScheme, isLight = look.isLight)
@@ -555,7 +566,7 @@ fun resolveThemedFilterChipColors(
         stateTokens.chipDisabledContentColor
     }
     val inactiveContainer = when {
-        useRetroBevelContainer || useFrostedGlass || useAeroGloss -> Color.Transparent
+        useRetroBevelContainer || useFrostedGlass || useAeroGloss || useAquaUnselectedPorcelain -> Color.Transparent
         useNestedFrostedInset -> nestedInsetFill
         forceOpaqueContainer -> look.chipInactiveContainer.copy(alpha = 1f)
         else -> look.chipInactiveContainer
@@ -692,6 +703,7 @@ fun resolveThemedAssistChipColors(
     frostedSurface: FrostedControlSurfaceSpec? = null,
     useRetroBevelContainer: Boolean = false,
     useNestedFrostedInset: Boolean = false,
+    useAquaUnselectedPorcelain: Boolean = false,
 ): ChipColors {
     val nestedInsetFill = if (useNestedFrostedInset) {
         resolveFrostedInsetContainerColor(colorScheme = colorScheme, isLight = look.isLight)
@@ -699,7 +711,7 @@ fun resolveThemedAssistChipColors(
         Color.Unspecified
     }
     val inactiveContainer = when {
-        useRetroBevelContainer || useFrostedGlass || useAeroGloss -> Color.Transparent
+        useRetroBevelContainer || useFrostedGlass || useAeroGloss || useAquaUnselectedPorcelain -> Color.Transparent
         useNestedFrostedInset -> nestedInsetFill
         forceOpaqueContainer -> look.chipInactiveContainer.copy(alpha = 1f)
         else -> look.chipInactiveContainer
@@ -1122,7 +1134,7 @@ fun ThemedTabRow(
         colorScheme = cs,
     )
     val effectiveContainerColor = when {
-        useFrostedGlass || useAeroGlossRow -> Color.Transparent
+        useFrostedGlass || useAeroGlossRow || useAquaPorcelainRow -> Color.Transparent
 
         nestedInFrostedHost && containerColor != Color.Transparent -> resolveFrostedInsetContainerColor(
             colorScheme = cs,
@@ -1149,6 +1161,7 @@ fun ThemedTabRow(
         Modifier.macAquaPorcelainSurface(
             cornerRadius = 0.dp,
             containerColor = containerColor,
+            paintContainerFill = true,
         )
     } else {
         Modifier
