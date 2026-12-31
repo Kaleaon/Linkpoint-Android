@@ -501,6 +501,7 @@ data class OutfitsInventorySnapshot(
     val cofId: UUID? = null,
     val myOutfitsId: UUID? = null,
     val activeBaseOutfitId: UUID? = null,
+    val activeBaseOutfitProtected: Boolean = false,
     val activeOutfitTitle: String? = null,
     val cofItems: List<InventoryItem> = emptyList(),
     val savedOutfitFolders: List<InventoryFolder> = emptyList(),

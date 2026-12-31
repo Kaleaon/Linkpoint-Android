@@ -14,6 +14,8 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.OutfitsInventorySnapshot
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.model.SessionActionResult
+import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.wear.WearCameraCaptureState
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
@@ -390,7 +392,7 @@ class WearDataLayerBridgeTest {
             onSetPresenceStatus = { currentPresence = it },
             onTeleportHome = {
                 teleportHomeCount++
-                true
+                SessionActionResult.Executed
             },
             onForceWearSync = { _, snap -> syncedSnapshots += snap },
         )
@@ -410,7 +412,7 @@ class WearDataLayerBridgeTest {
             onSetPresenceStatus = { currentPresence = it },
             onTeleportHome = {
                 teleportHomeCount++
-                true
+                SessionActionResult.Executed
             },
             onForceWearSync = { _, snap -> syncedSnapshots += snap },
         )
@@ -429,7 +431,7 @@ class WearDataLayerBridgeTest {
             onSetPresenceStatus = { currentPresence = it },
             onTeleportHome = {
                 teleportHomeCount++
-                true
+                SessionActionResult.Executed
             },
             onForceWearSync = { _, snap -> syncedSnapshots += snap },
         )
@@ -448,7 +450,7 @@ class WearDataLayerBridgeTest {
             onSetPresenceStatus = { currentPresence = it },
             onTeleportHome = {
                 teleportHomeCount++
-                true
+                SessionActionResult.Executed
             },
             onForceWearSync = { _, snap -> syncedSnapshots += snap },
         )
@@ -472,7 +474,7 @@ class WearDataLayerBridgeTest {
             onSetPresenceStatus = {},
             onTeleportHome = {
                 teleportHomeCount++
-                true
+                SessionActionResult.Executed
             },
             onForceWearSync = { _, snap -> forcedSyncs += snap },
         )
@@ -480,6 +482,69 @@ class WearDataLayerBridgeTest {
         assertEquals(0, teleportHomeCount)
         assertEquals(SessionPresenceSnapshot.OFFLINE, result.publishedSnapshot)
         assertEquals(listOf(SessionPresenceSnapshot.OFFLINE), forcedSyncs)
+    }
+
+    @Test
+    fun `command coordinator preserves live presence when RLVa blocks teleportHome`() {
+        val forcedSyncs = mutableListOf<SessionPresenceSnapshot>()
+        ViewerService.isRunning = true
+        val connected = SessionPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 4,
+            unreadImCount = 2,
+            voiceActive = true,
+            voiceMuted = false,
+            presenceStatus = PresenceStatus.ONLINE,
+        )
+        val _ = SessionPresenceStore.publish(context, connected, forceImmediate = true)
+
+        val result = WearCommandCoordinator.execute(
+            context = context,
+            command = WearCommand.TeleportHome,
+            isServiceRunning = true,
+            hostAvailable = true,
+            isSessionConnected = true,
+            onToggleVoiceMute = {},
+            readMutedAfterToggle = { false },
+            onSetPresenceStatus = {},
+            onTeleportHome = {
+                SessionActionResult.BlockedByRlva(
+                    reason = "Teleporting home is restricted by RLVa",
+                    typedReason = SessionNoticeReason.RlvaTeleportHomeRestricted,
+                )
+            },
+            onForceWearSync = { _, snap -> forcedSyncs += snap },
+        )
+        assertFalse(result.executed)
+        assertEquals(connected, result.publishedSnapshot)
+        assertEquals(listOf(connected), forcedSyncs)
+        assertEquals(connected, SessionPresenceStore.read(context))
+    }
+
+    @Test
+    fun `command coordinator preserves live presence when connected teleportHome is skipped`() {
+        val forcedSyncs = mutableListOf<SessionPresenceSnapshot>()
+        ViewerService.isRunning = true
+        val connected = SessionPresenceSnapshot(connected = true, regionName = "Morris", onlineFriendsCount = 3)
+        val _ = SessionPresenceStore.publish(context, connected, forceImmediate = true)
+
+        val result = WearCommandCoordinator.execute(
+            context = context,
+            command = WearCommand.TeleportHome,
+            isServiceRunning = true,
+            hostAvailable = true,
+            isSessionConnected = true,
+            onToggleVoiceMute = {},
+            readMutedAfterToggle = { false },
+            onSetPresenceStatus = {},
+            onTeleportHome = { SessionActionResult.Skipped("Teleport already in progress") },
+            onForceWearSync = { _, snap -> forcedSyncs += snap },
+        )
+        assertFalse(result.executed)
+        assertEquals(connected, result.publishedSnapshot)
+        assertEquals(listOf(connected), forcedSyncs)
+        assertEquals(connected, SessionPresenceStore.read(context))
     }
 
     @Test
@@ -726,7 +791,7 @@ class WearDataLayerBridgeTest {
             onToggleVoiceMute = {},
             readMutedAfterToggle = { false },
             onSetPresenceStatus = {},
-            onTeleportHome = { false },
+            onTeleportHome = { SessionActionResult.Skipped("unused") },
         )
         assertTrue(result.executed)
         assertEquals(activeSnapshot, result.publishedSnapshot)
@@ -907,7 +972,7 @@ class WearDataLayerBridgeTest {
                 onToggleVoiceMute = {},
                 readMutedAfterToggle = { false },
                 onSetPresenceStatus = {},
-                onTeleportHome = { false },
+                onTeleportHome = { SessionActionResult.Skipped("unused") },
                 onSendImReply = { _, _, _ ->
                     imReplies++
                     true
@@ -955,7 +1020,7 @@ class WearDataLayerBridgeTest {
                 onToggleVoiceMute = {},
                 readMutedAfterToggle = { false },
                 onSetPresenceStatus = {},
-                onTeleportHome = { true },
+                onTeleportHome = { SessionActionResult.Executed },
                 onSendImReply = { _, message, _ ->
                     imReplies++
                     lastImMessage = message
@@ -1306,7 +1371,7 @@ class WearDataLayerBridgeTest {
             onToggleVoiceMute = {},
             readMutedAfterToggle = { false },
             onSetPresenceStatus = {},
-            onTeleportHome = { false },
+            onTeleportHome = { SessionActionResult.Skipped("unused") },
             onRespondToOffer = { id, accept ->
                 handledOffers += id to accept
                 true
@@ -1327,7 +1392,7 @@ class WearDataLayerBridgeTest {
             onToggleVoiceMute = {},
             readMutedAfterToggle = { false },
             onSetPresenceStatus = {},
-            onTeleportHome = { false },
+            onTeleportHome = { SessionActionResult.Skipped("unused") },
             onRespondToOffer = { id, accept ->
                 handledOffers += id to accept
                 true
@@ -1348,7 +1413,7 @@ class WearDataLayerBridgeTest {
             onToggleVoiceMute = {},
             readMutedAfterToggle = { false },
             onSetPresenceStatus = {},
-            onTeleportHome = { false },
+            onTeleportHome = { SessionActionResult.Skipped("unused") },
             onWearSavedOutfit = { id, replace ->
                 handledOutfits += id to replace
                 true

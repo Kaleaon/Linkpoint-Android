@@ -452,7 +452,6 @@ internal fun OrbitalHudShell(
     } else {
         0.dp
     }
-
     val isHorizontalSplit = state.isSplitCockpitOpen &&
         (state.splitMode == SplitCockpitMode.BOOK || state.splitMode == SplitCockpitMode.WIDE_HORIZONTAL)
     val useTopLeadingCanopyClearance = floatOverWorld &&
@@ -871,7 +870,10 @@ internal fun OrbitalHudShell(
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(start = startInset)
-                            .onSizeChanged { canopyHeightPx = it.height }
+                            .onSizeChanged {
+                                canopyHeightPx = it.height
+                                canopyWidthPx = it.width
+                            }
                             .then(
                                 if (bookLeadingPaneWidthDp != null) {
                                     Modifier.safeBookLeadingTopBarPadding(useStartRail = true)

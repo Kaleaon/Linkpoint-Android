@@ -690,6 +690,7 @@
     <string name="inventory_smart_collection_deleted_notice">تم حذف المجموعة الذكية \"%1$s\".</string>
     <string name="inventory_smart_collection_limit_reached">يمكنك حفظ ما يصل إلى %1$d مجموعة ذكية لكل حساب.</string>
     <string name="inventory_smart_collection_manage_action">إعادة تسمية أو حذف الإعداد المسبق</string>
+    <string name="inventory_smart_collection_manage_cd">إدارة المجموعة الذكية %1$s</string>
     <string name="inventory_smart_collection_manage_title">إدارة المجموعة الذكية</string>
     <string name="inventory_smart_collection_name_label">اسم الإعداد المسبق</string>
     <string name="inventory_smart_collection_name_placeholder">مثال: أزياء تمثيل الأدوار</string>
@@ -717,6 +718,14 @@
     <string name="inventory_tags_editor_title">الوسوم والتسمية: %1$s</string>
     <string name="inventory_tags_input_label">وسم جديد</string>
     <string name="inventory_tags_input_placeholder">مثال: رسمي، سايبر، ميش</string>
+    <plurals name="inventory_tags_overflow_cd">
+        <item quantity="zero">%1$d وسم إضافي</item>
+        <item quantity="one">وسم إضافي واحد (%1$d)</item>
+        <item quantity="two">وسمان إضافيان (%1$d)</item>
+        <item quantity="few">%1$d وسوم إضافية</item>
+        <item quantity="many">%1$d وسمًا إضافيًا</item>
+        <item quantity="other">%1$d وسم إضافي</item>
+    </plurals>
     <string name="inventory_tags_overflow_count">&#x2066;+%1$d&#x2069;</string>
     <string name="inventory_tags_remove_cd">إزالة الوسم %1$s</string>
     <string name="inventory_tags_section_color_label">تسمية لونية</string>
@@ -1099,7 +1108,7 @@
     <string name="social_blocked_list_empty">لا يوجد أي شخص أو عنصر محظور.</string>
     <string name="social_blocked_list_filter_empty">لا تطابق أي إدخالات محظورة الفلتر الحالي.</string>
     <string name="social_calendar_error_minutes_required">أدخل المدة بالدقائق.</string>
-    <string name="social_calendar_error_start_format" tools:ignore="TypographyDashes">استخدم التنسيق 2026-11-05 19:30.</string>
+    <string name="social_calendar_error_start_format" tools:ignore="TypographyDashes">استخدم التنسيق &#x2066;2026-11-05 19:30&#x2069;.</string>
     <string name="social_calendar_error_title_required">أدخل عنواناً للحدث.</string>
     <string name="social_calendar_save_event_chooser_title">حفظ الحدث</string>
     <string name="social_chat_accept">قبول</string>
@@ -1916,7 +1925,7 @@
     <string name="social_profile_current_region">المنطقة الحالية: %1$s</string>
     <string name="social_profile_delete_classified_confirm">حذف الإعلان المبوب</string>
     <string name="social_profile_delete_classified_message">هل تريد حذف الإعلان المبوب \"%1$s\" نهائيًا؟ سيؤدي هذا إلى إزالة الإعلان من ملفك الشخصي ومن البحث. رسوم الإعلان الأسبوعية بـ &#x2066;L$&#x2069; غير قابلة للاسترداد.</string>
-    <string name="social_profile_delete_classified_message_with_fee">هل تريد حذف الإعلان المبوب \"%1$s\" (⁦L$%2$d⁩/أسبوعيًا) نهائيًا؟ سيؤدي هذا إلى إزالة الإعلان من ملفك الشخصي ومن البحث. رسوم الإعلان الأسبوعية بـ &#x2066;L$&#x2069; غير قابلة للاسترداد.</string>
+    <string name="social_profile_delete_classified_message_with_fee">هل تريد حذف الإعلان المبوب \"%1$s\" (&#x2066;L$%2$d&#x2069;/أسبوعيًا) نهائيًا؟ سيؤدي هذا إلى إزالة الإعلان من ملفك الشخصي ومن البحث. رسوم الإعلان الأسبوعية بـ &#x2066;L$&#x2069; غير قابلة للاسترداد.</string>
     <string name="social_profile_delete_classified_title">حذف الإعلان المبوب؟</string>
     <string name="social_profile_delete_pick_confirm">حذف المختار</string>
     <string name="social_profile_delete_pick_message">هل تريد حذف المختار \"%1$s\" نهائيًا؟ سيؤدي هذا إلى إزالته من ملفك الشخصي ولا يمكن التراجع عنه.</string>
@@ -2218,7 +2227,7 @@
         <item quantity="many">تم إرسال %1$d رابط SLURL غير متصل</item>
         <item quantity="other">تم إرسال %1$d رابط SLURL غير متصل</item>
     </plurals>
-    <string name="social_rally_progress_summary">وصل %1$d / %2$d</string>
+    <string name="social_rally_progress_summary">وصل &#x2066;%1$d / %2$d&#x2069;</string>
     <string name="social_rally_sheet_message_label">الدعوة: %1$s</string>
     <string name="social_rally_sheet_region_label">المنطقة المضيفة: %1$s</string>
     <string name="social_rally_status_accepted">مقبول</string>
