@@ -82,6 +82,7 @@ import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import app.linkpoint.viewer.xr.XrRuntimeKind
 import kotlin.math.roundToInt
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @Composable
 internal fun GraphicsPowerAndFramePacingSection(
@@ -329,9 +330,9 @@ internal fun GraphicsQualityPresetSection(
         title = viewerStringResource("settings_graphics_preserve_avatar_title", "Keep custom avatar settings"),
         summary = stringResource(
             if (state.preserveAvatarSettings) {
-                ViewerResourceBridge.stringResByName("settings_graphics_preserve_avatar_summary_on", "Preset slider and chips update world quality only, keeping avatar complexity, impostor limit, physics, and GPU skinning.")
+                FeatureSettingsR.string.settings_graphics_preserve_avatar_summary_on
             } else {
-                ViewerResourceBridge.stringResByName("settings_graphics_preserve_avatar_summary_off", "Preset slider and chips apply all world and avatar settings together.")
+                FeatureSettingsR.string.settings_graphics_preserve_avatar_summary_off
             },
         ),
         checked = state.preserveAvatarSettings,
@@ -413,7 +414,7 @@ internal fun GraphicsSavedPresetsSection(
                             modifier = Modifier.testTag("settings_saved_preset_${preset.name.lowercase().replace(' ', '_')}"),
                         )
                         ThemedIconButton(
-                            onClick = { host.deleteSavedGraphicsPreset(preset.name) },
+                            onClick = { state.pendingDeletePresetName = preset.name },
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("settings_delete_preset_${preset.name.lowercase().replace(' ', '_')}"),

@@ -480,15 +480,20 @@ class OrmRepackCache(
         fetchUncompressed: suspend (id: UUID, targetMaxDimension: Int) -> TextureData?,
         onReady: ((OrmRepackKey) -> Unit)? = null,
     ): OrmRepackResult? = delegate.getOrEnqueue(key = key, onReady = onReady) { k ->
-        val occData = fetchUncompressed(k.occlusionTextureId, k.targetMaxDimension) ?: return@getOrEnqueue null
-        val mrData = if (k.mrTextureId != null) {
-            if (k.mrTextureId == k.occlusionTextureId) {
-                occData
-            } else {
-                fetchUncompressed(k.mrTextureId, k.targetMaxDimension) ?: return@getOrEnqueue null
-            }
+        val occData: TextureData
+        val mrData: TextureData?
+        if (k.mrTextureId == null) {
+            occData = fetchUncompressed(k.occlusionTextureId, k.targetMaxDimension) ?: return@getOrEnqueue null
+            mrData = null
         } else {
-            null
+            val (fetchedOcc, fetchedMr) = fetchTexturePairConcurrently(
+                firstId = k.occlusionTextureId,
+                secondId = k.mrTextureId,
+                targetMaxDimension = k.targetMaxDimension,
+                fetchUncompressed = fetchUncompressed,
+            ) ?: return@getOrEnqueue null
+            occData = fetchedOcc
+            mrData = fetchedMr
         }
         packOrmRgba(
             mrData = mrData,

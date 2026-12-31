@@ -2202,6 +2202,12 @@
     <string name="world_phototools_camera_preset_name">Nome da predefinição da câmera</string>
     <string name="world_phototools_camera_roll">Câmera Roll</string>
     <string name="world_phototools_cinematic_look_studio">Look e estúdio cinematográfico</string>
+    <string name="world_phototools_confirm_delete_bookmark_message">Remove permanentemente a predefinição de câmera salva \"%1$s\".</string>
+    <string name="world_phototools_confirm_delete_bookmark_title">Excluir predefinição de câmera?</string>
+    <string name="world_phototools_confirm_delete_look_message">Remove permanentemente o visual salvo \"%1$s\".</string>
+    <string name="world_phototools_confirm_delete_look_title">Excluir visual salvo?</string>
+    <string name="world_phototools_confirm_delete_rail_message">Remove permanentemente o trilho de câmera salvo \"%1$s\".</string>
+    <string name="world_phototools_confirm_delete_rail_title">Excluir trilho de câmera?</string>
     <string name="world_phototools_contrast_label">Contraste</string>
     <string name="world_phototools_delete_look">Excluir estilo</string>
     <string name="world_phototools_delete_preset">Excluir predefinição</string>
@@ -2230,6 +2236,7 @@
     <string name="world_phototools_lightning_activity">Actividade Relâmpago</string>
     <string name="world_phototools_look_name">Nome do estilo</string>
     <string name="world_phototools_midtones">Meios-tons</string>
+    <string name="world_phototools_overwrite_bookmark_undo">Predefinição de câmera \"%1$s\" atualizada</string>
     <string name="world_phototools_overwrite_preset">Sobrescrever predefinição</string>
     <string name="world_phototools_panel_subtitle">Iluminação EEP · Câmera · Capturas 2D e 360°</string>
     <string name="world_phototools_panel_title">Estúdio Phototools</string>
@@ -2256,7 +2263,9 @@
     <string name="world_phototools_quality_thermal_note">SSAO, TAA e SSR ficam pausados enquanto a proteção térmica estiver ativa.</string>
     <string name="world_phototools_reset_cam">Redefinir câmera</string>
     <string name="world_phototools_reset_cam_feedback">Câmera redefinida para o enquadramento padrão (FOV 60°, rolagem 0°).</string>
+    <string name="world_phototools_reset_cam_undo">Câmera redefinida para o enquadramento padrão</string>
     <string name="world_phototools_reset_look">Reinicie o olhar</string>
+    <string name="world_phototools_reset_look_undo">Visual redefinido para o padrão</string>
     <string name="world_phototools_saturation_label">Saturação</string>
     <string name="world_phototools_save_look">Salvar estilo</string>
     <string name="world_phototools_save_preset">Salvar predefinição</string>

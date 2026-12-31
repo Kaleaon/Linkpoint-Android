@@ -1878,6 +1878,12 @@
     <string name="world_phototools_camera_preset_name">相机预设名称</string>
     <string name="world_phototools_camera_roll">相机滚动</string>
     <string name="world_phototools_cinematic_look_studio">电影外观工作室( Studio)</string>
+    <string name="world_phototools_confirm_delete_bookmark_message">永久删除已保存的相机预设\"%1$s\"。</string>
+    <string name="world_phototools_confirm_delete_bookmark_title">删除相机预设？</string>
+    <string name="world_phototools_confirm_delete_look_message">永久删除已保存的外观\"%1$s\"。</string>
+    <string name="world_phototools_confirm_delete_look_title">删除已保存的外观？</string>
+    <string name="world_phototools_confirm_delete_rail_message">永久删除已保存的相机轨道\"%1$s\"。</string>
+    <string name="world_phototools_confirm_delete_rail_title">删除相机轨道？</string>
     <string name="world_phototools_contrast_label">对比度</string>
     <string name="world_phototools_delete_look">删除风格</string>
     <string name="world_phototools_delete_preset">删除预设</string>
@@ -1906,6 +1912,7 @@
     <string name="world_phototools_lightning_activity">闪电活动</string>
     <string name="world_phototools_look_name">风格名称</string>
     <string name="world_phototools_midtones">中间调</string>
+    <string name="world_phototools_overwrite_bookmark_undo">已更新相机预设\"%1$s\"</string>
     <string name="world_phototools_overwrite_preset">覆盖预设</string>
     <string name="world_phototools_panel_subtitle">EEP 光照 · 机位支架 · 2D 与 360° 拍摄</string>
     <string name="world_phototools_panel_title">摄影工具室</string>
@@ -1932,7 +1939,9 @@
     <string name="world_phototools_quality_thermal_note">温控保护生效期间，SSAO、TAA 和 SSR 已暂停。</string>
     <string name="world_phototools_reset_cam">重置凸轮</string>
     <string name="world_phototools_reset_cam_feedback">相机已重置为标准取景（FOV 60°，横滚 0°）。</string>
+    <string name="world_phototools_reset_cam_undo">相机已重置为默认取景</string>
     <string name="world_phototools_reset_look">重置视图</string>
+    <string name="world_phototools_reset_look_undo">外观已重置为默认</string>
     <string name="world_phototools_saturation_label">饱和度</string>
     <string name="world_phototools_save_look">保存风格</string>
     <string name="world_phototools_save_preset">保存预设</string>

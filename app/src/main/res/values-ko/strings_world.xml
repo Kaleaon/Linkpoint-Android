@@ -1878,6 +1878,12 @@
     <string name="world_phototools_camera_preset_name">카메라 프리셋 이름</string>
     <string name="world_phototools_camera_roll">카메라 롤</string>
     <string name="world_phototools_cinematic_look_studio">영화 보기 &amp; 스튜디오</string>
+    <string name="world_phototools_confirm_delete_bookmark_message">저장된 카메라 프리셋 \"%1$s\"을(를) 영구적으로 삭제합니다.</string>
+    <string name="world_phototools_confirm_delete_bookmark_title">카메라 프리셋을 삭제할까요?</string>
+    <string name="world_phototools_confirm_delete_look_message">저장된 룩 \"%1$s\"을(를) 영구적으로 삭제합니다.</string>
+    <string name="world_phototools_confirm_delete_look_title">저장된 룩을 삭제할까요?</string>
+    <string name="world_phototools_confirm_delete_rail_message">저장된 카메라 레일 \"%1$s\"을(를) 영구적으로 삭제합니다.</string>
+    <string name="world_phototools_confirm_delete_rail_title">카메라 레일을 삭제할까요?</string>
     <string name="world_phototools_contrast_label">대비</string>
     <string name="world_phototools_delete_look">룩 삭제</string>
     <string name="world_phototools_delete_preset">프리셋 삭제</string>
@@ -1906,6 +1912,7 @@
     <string name="world_phototools_lightning_activity">Lightning 활동</string>
     <string name="world_phototools_look_name">룩 이름</string>
     <string name="world_phototools_midtones">중간 톤</string>
+    <string name="world_phototools_overwrite_bookmark_undo">카메라 프리셋 \"%1$s\"이(가) 업데이트되었습니다</string>
     <string name="world_phototools_overwrite_preset">프리셋 덮어쓰기</string>
     <string name="world_phototools_panel_subtitle">EEP 조명 · 카메라 리그 · 2D 및 360° 스냅샷</string>
     <string name="world_phototools_panel_title">포토툴 스튜디오</string>
@@ -1932,7 +1939,9 @@
     <string name="world_phototools_quality_thermal_note">발열 보호가 활성화된 동안 SSAO, TAA 및 SSR이 일시 중지됩니다.</string>
     <string name="world_phototools_reset_cam">리셋 캠</string>
     <string name="world_phototools_reset_cam_feedback">카메라가 표준 프레이밍으로 재설정되었습니다(FOV 60°, 롤 0°).</string>
+    <string name="world_phototools_reset_cam_undo">카메라가 기본 프레이밍으로 초기화되었습니다</string>
     <string name="world_phototools_reset_look">재설정 보기</string>
+    <string name="world_phototools_reset_look_undo">룩이 기본값으로 초기화되었습니다</string>
     <string name="world_phototools_saturation_label">채도</string>
     <string name="world_phototools_save_look">룩 저장</string>
     <string name="world_phototools_save_preset">저장 Preset</string>

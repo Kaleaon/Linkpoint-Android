@@ -959,6 +959,7 @@
     <string name="settings_mcp_control_center_approval_timeout_summary">المدة الافتراضية لبقاء مطالبة إجراء الوكيل مفتوحة قبل انتهاء مهلتها بأمان. يمكن أيضًا تمديد المطالبات النشطة بمقدار 45 ثانية حتى 10 مرات.</string>
     <string name="settings_mcp_control_center_approval_timeout_title">مهلة مطالبة الموافقة</string>
     <string name="settings_mcp_control_center_bearer_token_android_keystore">بيرة توكين (معهد أندرويد كيسور)</string>
+    <string name="settings_mcp_control_center_bearer_token_hidden_cd">رمز Bearer مخفي</string>
     <string name="settings_mcp_control_center_bearer_token_rotated_notice">تم تدوير رمز Bearer</string>
     <string name="settings_mcp_control_center_clipboard_label_bearer_token">رمز Bearer</string>
     <string name="settings_mcp_control_center_clipboard_label_client_json">JSON لعميل MCP</string>
@@ -984,6 +985,7 @@
     <string name="settings_mcp_control_center_quick_permission_profiles">موجزات الإذن السريع</string>
     <string name="settings_mcp_control_center_re_arm_mcp_server">إعادة تفعيل خادم MCP</string>
     <string name="settings_mcp_control_center_relay_registration_token">رمز تسجيل المرحّل (مصافحة WSS)</string>
+    <string name="settings_mcp_control_center_relay_token_hidden_cd">رمز تسجيل الترحيل مخفي</string>
     <string name="settings_mcp_control_center_relay_token_rotated_notice">تم تدوير رمز تسجيل الترحيل</string>
     <string name="settings_mcp_control_center_relay_token_separation_note">يُرسل فقط أثناء مصافحة ترحيل wss://. منفصل عن رمز MCP Bearer المحلي الذي يُتحقق منه في كل إطار داخل مغلفات العميل.</string>
     <string name="settings_mcp_control_center_rotate_relay_token">روت نفق توكن</string>
