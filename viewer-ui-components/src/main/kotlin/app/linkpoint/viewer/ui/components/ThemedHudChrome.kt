@@ -1311,6 +1311,60 @@ fun resolveHudSurfaceOverrideCornerRadii(shapeOverride: Shape?): SurfaceCornerRa
 
 private val HUD_CHIP_DUAL_RING_SEPARATOR_WIDTH = 1.5.dp
 
+/**
+ * Shared stateless one-shot HUD action chip omitting `selected` and `checked` state.
+ *
+ * Delegates directly to [ThemedHudChip] with `selected = null`, `checked = null`, and
+ * `role = Role.Button` so TalkBack announces a stateless button without a spurious
+ * "not selected" state while preserving HUD styling, long-click menus, and custom
+ * `stateDescription` notices (WCAG 2.2 SC 4.1.2).
+ */
+@Composable
+fun ThemedHudActionChip(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    active: Boolean = false,
+    accent: Color = MaterialTheme.colorScheme.primary,
+    enabled: Boolean = true,
+    contentDescription: String? = null,
+    stateDescription: String? = null,
+    accessibilityLabel: String? = null,
+    playInteractionSound: Boolean = true,
+    shape: Shape? = null,
+    recessed: Boolean = false,
+    allowHairlineTab: Boolean = true,
+    showLabel: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
+    trailingContent: (@Composable RowScope.() -> Unit)? = null,
+) {
+    ThemedHudChip(
+        label = label,
+        onClick = onClick,
+        modifier = modifier,
+        icon = icon,
+        active = active,
+        accent = accent,
+        role = Role.Button,
+        selected = null,
+        checked = null,
+        enabled = enabled,
+        contentDescription = contentDescription,
+        stateDescription = stateDescription,
+        accessibilityLabel = accessibilityLabel,
+        playInteractionSound = playInteractionSound,
+        shape = shape,
+        recessed = recessed,
+        allowHairlineTab = allowHairlineTab,
+        showLabel = showLabel,
+        onLongClick = onLongClick,
+        onLongClickLabel = onLongClickLabel,
+        trailingContent = trailingContent,
+    )
+}
+
 @Composable
 fun ThemedHudChip(
     label: String,

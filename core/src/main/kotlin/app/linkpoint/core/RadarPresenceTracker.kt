@@ -4,9 +4,6 @@ import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.RadarPresenceEvent
 import app.linkpoint.core.model.RadarPresenceTransition
 import app.linkpoint.core.model.RadarPresenceZone
-import app.linkpoint.core.model.RadarYoungAvatarAlert
-import java.time.LocalDate
-import java.time.ZoneOffset
 import java.util.UUID
 
 /**
@@ -27,11 +24,9 @@ class RadarPresenceTracker {
         var lastDistanceMeters: Double?,
         var inChatRange: Boolean,
         var inDrawDistance: Boolean,
-        var firstSeenAtMs: Long,
-        var isTyping: Boolean = false,
-        var isSitting: Boolean = false,
-        var ageAlertEmitted: Boolean = false,
+        var enteredAtMs: Long,
         var missingPackets: Int = 0,
+        var youngAvatarAlerted: Boolean = false,
     )
 
     private val lock = Any()
@@ -50,33 +45,56 @@ class RadarPresenceTracker {
     }
 
     /**
-     * Returns the timestamp (ms) when [avatarId] was first seen in the current region, or null if not tracked.
+     * Returns the arrival timestamp (epoch ms) recorded when [avatarId] was first seeded or
+     * detected during the current region visit, or `null` if not currently tracked.
      */
-    fun firstSeenAtMs(avatarId: UUID): Long? = synchronized(lock) {
-        tracked[avatarId]?.firstSeenAtMs
+    fun firstSeenMs(avatarId: UUID): Long? = synchronized(lock) {
+        tracked[avatarId]?.enteredAtMs
     }
 
     /**
-     * Evaluates a young-avatar age alert for [avatarId]. Emits at most once per tracked visit
-     * while the avatar remains in the region; re-arms after departure or [reset].
+     * Returns a snapshot of arrival timestamps for all currently tracked avatars.
+     */
+    fun firstSeenSnapshot(): Map<UUID, Long> = synchronized(lock) {
+        if (tracked.isEmpty()) return@synchronized emptyMap()
+        HashMap<UUID, Long>(tracked.size).also { out ->
+            for ((id, state) in tracked) {
+                out[id] = state.enteredAtMs
+            }
+        }
+    }
+
+    /**
+     * Evaluates whether a young-avatar age alert should be emitted for [avatarId] during the
+     * current region visit.
+     *
+     * Fires at most once per tracked resident per region visit (resetting only when the avatar
+     * departs past [DEPARTURE_GRACE_PACKETS] or [reset] runs).
      */
     fun evaluateYoungAvatarAlert(
         avatarId: UUID,
-        displayName: String?,
-        ageDays: Int?,
-        thresholdDays: Int = DEFAULT_YOUNG_AVATAR_THRESHOLD_DAYS,
+        ageDays: Int,
+        maxDays: Int,
+        enabled: Boolean,
         timestampMs: Long,
-    ): RadarYoungAvatarAlert? = synchronized(lock) {
-        if (!isYoungAvatar(ageDays, thresholdDays)) return@synchronized null
+        displayName: String? = null,
+    ): RadarPresenceEvent? = synchronized(lock) {
+        if (!enabled || maxDays < 0 || ageDays < 0 || ageDays > maxDays) return@synchronized null
         val state = tracked[avatarId] ?: return@synchronized null
-        if (state.ageAlertEmitted) return@synchronized null
-        state.ageAlertEmitted = true
-        RadarYoungAvatarAlert(
+        if (state.youngAvatarAlerted) return@synchronized null
+        state.youngAvatarAlerted = true
+        val resolvedName = displayName?.takeIf { it.isNotBlank() } ?: state.displayName
+        if (resolvedName != null) {
+            state.displayName = resolvedName
+        }
+        RadarPresenceEvent(
             avatarId = avatarId,
-            displayName = displayName?.takeIf { it.isNotBlank() } ?: state.displayName,
-            ageDays = ageDays!!,
-            thresholdDays = thresholdDays,
+            displayName = resolvedName,
+            zone = RadarPresenceZone.YOUNG_AVATAR,
+            transition = RadarPresenceTransition.ENTER,
+            distanceMeters = state.lastDistanceMeters,
             timestampMs = timestampMs,
+            ageDays = ageDays,
         )
     }
 
@@ -132,9 +150,7 @@ class RadarPresenceTracker {
                     lastDistanceMeters = dist,
                     inChatRange = dist != null && dist <= SAY_RANGE_METERS,
                     inDrawDistance = effectiveDrawDistance != null && dist != null && dist <= effectiveDrawDistance,
-                    firstSeenAtMs = av.firstSeenAtMs ?: timestampMs,
-                    isTyping = av.isTyping,
-                    isSitting = av.isSitting,
+                    enteredAtMs = timestampMs,
                 )
             }
             seeded = true
@@ -157,9 +173,7 @@ class RadarPresenceTracker {
                     lastDistanceMeters = dist,
                     inChatRange = inChat,
                     inDrawDistance = inDraw,
-                    firstSeenAtMs = av.firstSeenAtMs ?: timestampMs,
-                    isTyping = av.isTyping,
-                    isSitting = av.isSitting,
+                    enteredAtMs = timestampMs,
                 )
                 events += RadarPresenceEvent(
                     avatarId = av.id,
@@ -191,8 +205,6 @@ class RadarPresenceTracker {
                 }
             } else {
                 existing.missingPackets = 0
-                existing.isTyping = av.isTyping
-                existing.isSitting = av.isSitting
                 if (resolvedName != null) {
                     existing.displayName = resolvedName
                 }
@@ -296,66 +308,5 @@ class RadarPresenceTracker {
         const val CHAT_EXIT_HYSTERESIS_METERS = 3.0
         const val DRAW_DISTANCE_EXIT_HYSTERESIS_METERS = 4.0
         const val DEPARTURE_GRACE_PACKETS = 2
-        const val DEFAULT_YOUNG_AVATAR_THRESHOLD_DAYS = 30
-        private const val MILLIS_PER_DAY = 86_400_000L
-
-        /**
-         * Parses a Second Life profile `bornOn` string (`YYYY-MM-DD`, ISO-8601 prefix, or `MM/DD/YYYY`)
-         * into whole days of account age at [nowMs], or null when missing/unparseable.
-         */
-        fun parseBornOnAgeDays(rawBornOn: String?, nowMs: Long): Int? {
-            val trimmed = rawBornOn?.trim().orEmpty()
-            if (trimmed.isEmpty()) return null
-            val token = trimmed.substringBefore('T').substringBefore(' ').trim()
-            val date = parseLocalDate(token) ?: return null
-            val bornEpochMs = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-            val deltaMs = nowMs - bornEpochMs
-            if (deltaMs <= 0L) return 0
-            return (deltaMs / MILLIS_PER_DAY).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        }
-
-        /** True when [ageDays] is known, non-negative, and strictly below [thresholdDays] (with positive threshold). */
-        fun isYoungAvatar(
-            ageDays: Int?,
-            thresholdDays: Int = DEFAULT_YOUNG_AVATAR_THRESHOLD_DAYS,
-        ): Boolean = thresholdDays > 0 && ageDays != null && ageDays in 0 until thresholdDays
-
-        /** Formats elapsed time since [firstSeenAtMs] as compact `45s`, `3m`, or `1h 20m`, or null when unknown. */
-        fun formatSeenDuration(firstSeenAtMs: Long?, nowMs: Long): String? {
-            if (firstSeenAtMs == null) return null
-            val totalSeconds = ((nowMs - firstSeenAtMs) / 1_000L).coerceAtLeast(0L)
-            if (totalSeconds < 60L) return "${totalSeconds}s"
-            val totalMinutes = totalSeconds / 60L
-            if (totalMinutes < 60L) return "${totalMinutes}m"
-            val hours = totalMinutes / 60L
-            val remainingMinutes = totalMinutes % 60L
-            return if (remainingMinutes == 0L) "${hours}h" else "${hours}h ${remainingMinutes}m"
-        }
-
-        private fun parseLocalDate(token: String): LocalDate? {
-            val dashParts = token.split('-')
-            if (dashParts.size == 3 && dashParts[0].length == 4) {
-                val y = dashParts[0].toIntOrNull() ?: return null
-                val m = dashParts[1].toIntOrNull() ?: return null
-                val d = dashParts[2].toIntOrNull() ?: return null
-                return runCatching { LocalDate.of(y, m, d) }.getOrNull()
-            }
-            val slashParts = token.split('/')
-            if (slashParts.size == 3) {
-                if (slashParts[0].length == 4) {
-                    val y = slashParts[0].toIntOrNull() ?: return null
-                    val m = slashParts[1].toIntOrNull() ?: return null
-                    val d = slashParts[2].toIntOrNull() ?: return null
-                    return runCatching { LocalDate.of(y, m, d) }.getOrNull()
-                }
-                if (slashParts[2].length == 4) {
-                    val m = slashParts[0].toIntOrNull() ?: return null
-                    val d = slashParts[1].toIntOrNull() ?: return null
-                    val y = slashParts[2].toIntOrNull() ?: return null
-                    return runCatching { LocalDate.of(y, m, d) }.getOrNull()
-                }
-            }
-            return null
-        }
     }
 }

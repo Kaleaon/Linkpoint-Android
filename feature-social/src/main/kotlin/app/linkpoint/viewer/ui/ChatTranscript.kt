@@ -137,27 +137,41 @@ fun ChatEntry.toTranscriptMessage(
     val isGenericSystemSender = isSystem && (
         fromName.isBlank() ||
             fromName.equals("System", ignoreCase = true) ||
+            fromName.equals(labels.systemSender, ignoreCase = true) ||
             fromName.equals(labels.systemNotice, ignoreCase = true)
         )
+    val reason = systemReason
     val isResidentDerivedSystem = isSystem && (
         !isGenericSystemSender ||
+            (reason != null && reason != reason.redactResidentNames(localizedFallback)) ||
             PrivacyShieldPolicy.isResidentDerivedSystemChat(text)
         )
-    val displaySender = NearbyChatNamePolicy.displaySender(
-        name = fromName,
-        senderId = sanitizedSenderId,
-        selfId = selfId,
-        isObject = isObject,
-        canShowNames = !hideNames || isGenericSystemSender,
-        localizedFallback = localizedFallback,
-    )
+    val displaySender = if (isGenericSystemSender) {
+        labels.systemSender
+    } else {
+        NearbyChatNamePolicy.displaySender(
+            name = fromName,
+            senderId = sanitizedSenderId,
+            selfId = selfId,
+            isObject = isObject,
+            canShowNames = !hideNames,
+            localizedFallback = localizedFallback,
+        )
+    }
     val senderHeader = AccessibleControlsDefaults.formatChatSenderHeader(
         fromName = displaySender,
         outgoing = outgoing,
         labels = labels,
     )
-    val formattedBody = AccessibleControlsDefaults.formatChatBodyText(this, labels)
-    val bodyText = if (isSystem && hideNames) {
+    val formattedBody = AccessibleControlsDefaults.formatChatBodyText(
+        entry = this,
+        labels = labels,
+        hideNames = hideNames,
+        residentFallback = localizedFallback,
+    )
+    val needsLegacySystemRedaction = isSystem && hideNames &&
+        (systemReason == null || systemReason is app.linkpoint.core.model.SystemChatReason.RawServerNotice)
+    val bodyText = if (needsLegacySystemRedaction) {
         PrivacyShieldPolicy.redactSystemChatText(
             rawText = formattedBody,
             hideNames = true,

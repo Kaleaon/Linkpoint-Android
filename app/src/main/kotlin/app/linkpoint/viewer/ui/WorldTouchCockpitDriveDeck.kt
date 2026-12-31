@@ -39,6 +39,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -525,8 +526,7 @@ internal fun TouchCockpitPostureRow(
                 rlvaCanSitGround = driveState.rlvaCanSitGround,
                 rlvaCanUnsit = driveState.rlvaCanUnsit,
             )
-            ThemedChip(
-                selected = false,
+            ThemedActionChip(
                 enabled = driveState.inputEnabled && sitEnabled,
                 onClick = {
                     performHaptic(HapticEffect.CHIP_TAP)

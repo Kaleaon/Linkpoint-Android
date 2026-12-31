@@ -14,6 +14,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import app.linkpoint.core.scene.GopReplayRingBuffer
 import app.linkpoint.core.scene.VideoBudgetTier
+import app.linkpoint.core.scene.VideoCaptureMode
 import app.linkpoint.core.scene.VideoPolicyBlockReason
 import app.linkpoint.core.scene.VideoPolicyStopTrigger
 import app.linkpoint.core.scene.VideoRecordingPolicy
@@ -137,6 +138,10 @@ data class VideoRecordingSnapshot(
     val orientationHintDegrees: Int = 0,
     val encodedWidth: Int = resolution.width,
     val encodedHeight: Int = resolution.height,
+    val captureMode: VideoCaptureMode = VideoCaptureMode.VIDEO,
+    val timelapseIntervalMs: Long = 0L,
+    val timelapseOutputFps: Int = VideoFramePacer.DEFAULT_TARGET_FPS,
+    val timelapseTargetFrames: Int = 0,
 ) {
     val isRecording: Boolean
         get() = state == VideoRecordingState.RECORDING
@@ -146,6 +151,17 @@ data class VideoRecordingSnapshot(
 
     val isBusy: Boolean
         get() = state == VideoRecordingState.STARTING || state == VideoRecordingState.STOPPING
+
+    val isTimelapseMode: Boolean
+        get() = captureMode == VideoCaptureMode.TIMELAPSE || captureMode == VideoCaptureMode.SKY_HYPERLAPSE
+
+    /** Estimated output clip duration in milliseconds (uses synthetic fps in time-lapse modes). */
+    val estimatedOutputDurationMs: Long
+        get() = if (isTimelapseMode) {
+            if (encodedFrames <= 0) 0L else (encodedFrames.toLong() * 1_000L) / timelapseOutputFps.coerceAtLeast(1).toLong()
+        } else {
+            elapsedMs
+        }
 
     val isRotatedEncoding: Boolean
         get() = orientationHintDegrees == 90 || orientationHintDegrees == 270
@@ -171,7 +187,17 @@ class VideoFramePacer(
     }
 
     val frameIntervalNanos: Long = NANOS_PER_SECOND / targetFps.toLong()
-    private val effectiveThresholdNanos: Long = (frameIntervalNanos - jitterToleranceNanos).coerceAtLeast(1L)
+    private val defaultThresholdNanos: Long = (frameIntervalNanos - jitterToleranceNanos).coerceAtLeast(1L)
+
+    @Volatile private var activeCaptureIntervalNanos: Long = frameIntervalNanos
+
+    @Volatile private var activeThresholdNanos: Long = defaultThresholdNanos
+
+    @Volatile var isIntervalMode: Boolean = false
+        private set
+
+    @Volatile var outputFps: Int = targetFps
+        private set
 
     var firstFrameNanos: Long = UNSET_NANOS
         private set
@@ -183,14 +209,46 @@ class VideoFramePacer(
         private set
 
     /**
+     * Configure interval-sampling cadence for time-lapse or sky hyperlapse capture.
+     */
+    fun configureInterval(
+        intervalNanos: Long,
+        outputFps: Int,
+    ) {
+        require(intervalNanos > 0L) { "intervalNanos must be positive ($intervalNanos)" }
+        require(outputFps > 0) { "outputFps must be positive ($outputFps)" }
+        activeCaptureIntervalNanos = intervalNanos
+        activeThresholdNanos = (intervalNanos - jitterToleranceNanos).coerceAtLeast(1L)
+        this.outputFps = outputFps
+        isIntervalMode = true
+    }
+
+    /** Restore real-time pacing at [targetFps]. */
+    fun resetToRealtime() {
+        activeCaptureIntervalNanos = frameIntervalNanos
+        activeThresholdNanos = defaultThresholdNanos
+        outputFps = targetFps
+        isIntervalMode = false
+    }
+
+    /**
      * Returns `true` if a frame arriving at [frameTimeNanos] should be rendered into the
-     * encoder `SwapChain` without exceeding [targetFps].
+     * encoder `SwapChain` without exceeding [targetFps] (or before the configured time-lapse
+     * interval elapses).
      */
     fun shouldEncodeFrame(frameTimeNanos: Long): Boolean {
         if (frameTimeNanos <= 0L) return false
         if (lastEncodedFrameNanos == UNSET_NANOS) return true
         if (frameTimeNanos <= lastEncodedFrameNanos) return false
-        return (frameTimeNanos - lastEncodedFrameNanos) >= effectiveThresholdNanos
+        return (frameTimeNanos - lastEncodedFrameNanos) >= activeThresholdNanos
+    }
+
+    /**
+     * Encoded output clip duration in milliseconds based on [encodedFrameCount] and [outputFps].
+     */
+    fun encodedOutputDurationMs(): Long {
+        if (encodedFrameCount <= 0) return 0L
+        return (encodedFrameCount.toLong() * 1_000L) / outputFps.coerceAtLeast(1).toLong()
     }
 
     /**

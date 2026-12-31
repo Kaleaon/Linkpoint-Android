@@ -15,10 +15,13 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.audio.SoundHistoryEntry
+import app.linkpoint.core.audio.SoundSourceCategory
 import app.linkpoint.core.model.MuteEntry
 import app.linkpoint.core.model.MuteFlags
 import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.scene.AssetBlacklistType
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
@@ -171,8 +174,11 @@ class BlockedListComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("blocked_summary_counts")
             .assertTextContains("Total: 0 · Residents: 0 · Objects: 0 · Sounds: 0")
 
-        // Open dialog in Sound mode, enter UUID + label, and confirm.
+        // Open dialog in Sound mode, expand manual UUID disclosure, enter UUID + label, and confirm.
         val _ = composeRule.onNodeWithTag("blocked_add_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("block_uuid_input").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("block_manual_uuid_toggle").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("block_uuid_input").performTextInput(soundId.toString())
         composeRule.onNodeWithTag("block_name_input").performTextInput("Noisy Siren")
@@ -277,5 +283,78 @@ class BlockedListComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("blocked_sound_card_$soundId").assertIsDisplayed()
         val _ = composeRule.onAllNodesWithTag("blocked_type_badge").assertCountEquals(2)
+    }
+
+    private fun setSoundHistory(host: ViewerHost, entries: List<SoundHistoryEntry>) {
+        val field = host.soundController.javaClass.getDeclaredField("soundHistory")
+        field.isAccessible = true
+        field.set(host.soundController, MutableStateFlow(entries))
+    }
+
+    @Test
+    fun addSoundDialogDisplaysRecentSoundsAndInventoryPickerBeforeManualUuidAndBlocksPickedSound() {
+        val host = createHost("blocked_list_sound_picker_first_test")
+        val sirenId = UUID.fromString("12345678-aaaa-4bbb-8ccc-111111111111")
+        val chimeId = UUID.fromString("22345678-aaaa-4bbb-8ccc-222222222222")
+        setSoundHistory(
+            host,
+            listOf(
+                SoundHistoryEntry(
+                    id = 1L,
+                    soundId = sirenId,
+                    objectId = null,
+                    ownerId = null,
+                    label = "Plaza Airhorn",
+                    sourceCategory = SoundSourceCategory.OBJECT,
+                    worldPosition = Vec3(128f, 128f, 25f),
+                    distanceMeters = 6f,
+                    looping = true,
+                    active = true,
+                    timestampMs = 2_000L,
+                ),
+                SoundHistoryEntry(
+                    id = 2L,
+                    soundId = chimeId,
+                    objectId = null,
+                    ownerId = null,
+                    label = "Wind Chime",
+                    sourceCategory = SoundSourceCategory.OBJECT,
+                    worldPosition = Vec3(130f, 128f, 25f),
+                    distanceMeters = 12f,
+                    looping = false,
+                    active = false,
+                    timestampMs = 1_000L,
+                ),
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_MUTE_LIST, "sounds")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                BlockedListScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("blocked_add_button").performClick()
+        composeRule.waitForIdle()
+
+        // Picker-first controls are visible while manual UUID fields are hidden behind disclosure.
+        val _ = composeRule.onNodeWithTag("block_sound_search_input").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("block_sound_suggestion_$sirenId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("block_sound_suggestion_$chimeId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("block_sound_pick_inventory").assertIsDisplayed()
+        composeRule.onNodeWithTag("block_uuid_input").assertDoesNotExist()
+
+        // Filter recent sounds and pick one without ever opening manual UUID entry.
+        composeRule.onNodeWithTag("block_sound_search_input").performTextInput("Airhorn")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("block_sound_suggestion_$sirenId").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("block_sound_suggestion_$chimeId").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("block_dialog_confirm").performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(sirenId in host.assetBlacklist.value.soundIds)
+        assertTrue(host.assetBlacklist.value.permanentEntries.any { it.id == sirenId && it.name == "Plaza Airhorn" })
     }
 }

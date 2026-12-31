@@ -668,6 +668,7 @@ fun OfflineBuildStudioScreen(
             onShowLinearArray = { runGuardedAction { screenState.showLinearArray = true } },
             onShowColladaExportDialog = { runGuardedAction { screenState.showColladaExportDialog = true } },
             openQueueOutboxDialog = openQueueOutboxDialog,
+            onOpenFloorplanEditor = { runGuardedAction { screenState.showFloorplanEditor = true } },
             onRequestOpenPfs = { hasOverwriteRisk ->
                 runGuardedAction {
                     if (hasOverwriteRisk) {
@@ -802,6 +803,55 @@ private fun OfflineBuildStudioDialogs(
 ) {
     val ctx = LocalContext.current
     val resources = ctx.resources
+
+    if (screenState.showFloorplanEditor) {
+        FloorplanEditorDialog(
+            mode = FloorplanEditorMode.OFFLINE,
+            gridSettings = state.gridSettings,
+            onDismiss = { screenState.showFloorplanEditor = false },
+            onStatus = screenState::setStatus,
+            targetParcelBudget = state.targetParcelBudget,
+            onInsertOfflineProject = { compiledProject ->
+                val result = state.insertPrimforgeProject(
+                    project = compiledProject,
+                    label = "Insert ${compiledProject.manifest.projectName}",
+                )
+                if (result.isSuccess) {
+                    val (center, radius) = state.computeFocusTargetAndRadius(useSelectionOnly = true)
+                    screenState.cameraState = screenState.cameraState.focusOn(center, radius)
+                    screenState.setStatus(
+                        "Inserted ${result.insertedLocalIds.size} floorplan prims into offline scene.",
+                        false,
+                    )
+                    screenState.showFloorplanEditor = false
+                } else {
+                    screenState.setStatus(
+                        result.errorMessage ?: "Failed to insert floorplan.",
+                        true,
+                    )
+                }
+            },
+            onQueueOfflineProject = if (normalizedAccountScope != null && outboxStore != null) {
+                { compiledProject ->
+                    val result = state.insertPrimforgeProject(
+                        project = compiledProject,
+                        label = "Insert ${compiledProject.manifest.projectName}",
+                    )
+                    if (result.isSuccess) {
+                        screenState.showFloorplanEditor = false
+                        screenState.showOutboxQueueDialog = true
+                    } else {
+                        screenState.setStatus(
+                            result.errorMessage ?: "Failed to insert floorplan.",
+                            true,
+                        )
+                    }
+                }
+            } else {
+                null
+            },
+        )
+    }
 
     if (screenState.showOutboxQueueDialog) {
         OfflineStudioOutboxQueueDialog(

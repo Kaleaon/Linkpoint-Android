@@ -62,6 +62,7 @@ import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedHudActionChip
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudIconButton
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
@@ -560,7 +561,7 @@ fun BoxScope.WorldCamFlyActionCluster(
             val sitEnabled = movementActionState.sitEnabled
             val sitRlvaLocked = movementActionState.sitRlvaLocked
             Box {
-                ThemedHudChip(
+                ThemedHudActionChip(
                     label = stringResource(ViewerResourceBridge.stringResByName("world_world_sit", "Sit")),
                     icon = if (showBottomLabels) null else LinkpointIcons.Avatar.Sit,
                     showLabel = showBottomLabels,
@@ -573,7 +574,6 @@ fun BoxScope.WorldCamFlyActionCluster(
                         null
                     },
                     onLongClickLabel = longPressHint,
-                    selected = false,
                     enabled = inputEnabled && sitEnabled,
                     stateDescription = if (sitRlvaLocked) sitLockedState else null,
                     recessed = chatMiniFeedExpanded,
