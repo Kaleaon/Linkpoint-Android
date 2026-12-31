@@ -36,7 +36,6 @@ import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AttachmentPickResolver
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarComplexityReport
-import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.PickHit
