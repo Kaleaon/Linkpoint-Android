@@ -62,6 +62,11 @@ data class QuickReplyToastContext(
     /** When a toast with each coalesce key was last presented. */
     val lastShownAtByCoalesceKey: Map<String, Long> = emptyMap(),
     val visibleToastCount: Int = 0,
+    /**
+     * Effective TTL for presented toasts; defaults to [QuickReplyToastPolicy.TOAST_TTL_MS]
+     * and accepts OS-scaled accessibility durations including [Long.MAX_VALUE].
+     */
+    val toastTtlMs: Long = QuickReplyToastPolicy.TOAST_TTL_MS,
 )
 
 /**
@@ -121,6 +126,19 @@ object QuickReplyToastPolicy {
     /** Coalesce identity: kind plus conversation, never display text. */
     fun coalesceKey(candidate: QuickReplyToastCandidate): String = "${candidate.kind.name}\u0000${normalize(candidate.conversationKey)}"
 
+    /**
+     * Computes the expiry timestamp for a toast presented at [nowMs] with [ttlMs].
+     * Preserves [Long.MAX_VALUE] (indefinite retention) and clamps overflow safely.
+     */
+    fun computeExpiresAtMs(
+        nowMs: Long,
+        ttlMs: Long,
+    ): Long {
+        if (ttlMs == Long.MAX_VALUE) return Long.MAX_VALUE
+        val safeTtl = ttlMs.coerceAtLeast(0L)
+        return if (nowMs > Long.MAX_VALUE - safeTtl) Long.MAX_VALUE else nowMs + safeTtl
+    }
+
     fun decide(
         candidate: QuickReplyToastCandidate,
         context: QuickReplyToastContext,
@@ -154,6 +172,7 @@ object QuickReplyToastPolicy {
         }
 
         val coalesceKey = coalesceKey(candidate)
+        val expiresAtMs = computeExpiresAtMs(context.nowMs, context.toastTtlMs)
         val lastShown = context.lastShownAtByCoalesceKey[coalesceKey]
         if (lastShown != null &&
             context.nowMs - lastShown < COALESCE_WINDOW_MS &&
@@ -162,13 +181,13 @@ object QuickReplyToastPolicy {
             return QuickReplyToastDecision(
                 action = QuickReplyToastAction.COALESCE_INTO_VISIBLE,
                 coalesceKey = coalesceKey,
-                expiresAtMs = context.nowMs + TOAST_TTL_MS,
+                expiresAtMs = expiresAtMs,
             )
         }
         return QuickReplyToastDecision(
             action = QuickReplyToastAction.SHOW,
             coalesceKey = coalesceKey,
-            expiresAtMs = context.nowMs + TOAST_TTL_MS,
+            expiresAtMs = expiresAtMs,
             evictOldestVisible = context.visibleToastCount >= MAX_VISIBLE_TOASTS,
         )
     }

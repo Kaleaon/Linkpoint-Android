@@ -1,9 +1,9 @@
 {
-  "$schema": "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v6.json",
+  "$schema": "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v7.json",
   "source": "https://github.com/Kaleaon/linkpoint-design",
-  "schemaVersion": 6,
+  "schemaVersion": 7,
   "sourceCommit": "a250016dae3a31a716fe24e545733d8beaf63a70",
-  "contentHash": "sha256:f2dd868f7cc671af3bfa4488d6d1739fe8ff5b35217b5657d30615ed3ef54d04",
+  "contentHash": "sha256:2a6115728d7d08802dd7c21ef34e6adf8e188f73b5b7329a5e082417e809c5aa",
   "desktopAdaptation": {
     "windowChrome": {
       "titleBarHeightDp": 26,
@@ -56,6 +56,209 @@
       "titleCapRadiusDp": 10,
       "accentBand": "PRIMARY",
       "showElbowBar": false
+    }
+  },
+  "motionContracts": {
+    "$schema": "https://kaleaon.github.io/linkpoint-design/motion-contracts-schema.v1.json",
+    "schemaVersion": 1,
+    "id": "linkpoint-motion-contracts-v1",
+    "description": "Canonical cross-platform motion timings, cubic-bezier curves, spring physics parameters, and WCAG 2.2 C39/SCR40 reduced-motion transition rules shared by Web, Android, and Apple Linkpoint clients.",
+    "systemReserved": {
+      "screenTransitions": "PLATFORM_RESERVED"
+    },
+    "springBounds": {
+      "dampingRatio": {
+        "min": 0.5,
+        "max": 1
+      },
+      "stiffness": {
+        "min": 50,
+        "max": 10000
+      },
+      "swiftUiResponseSec": {
+        "min": 0,
+        "max": 0.6
+      },
+      "swiftUiDampingFraction": {
+        "min": 0.5,
+        "max": 1
+      }
+    },
+    "profiles": {
+      "STANDARD": {
+        "settleMs": 280,
+        "pressMs": 120,
+        "reflowMs": 200,
+        "toggleSlideMs": 180,
+        "overlayMs": 200,
+        "pressRangeMs": [
+          80,
+          150
+        ],
+        "curves": {
+          "settle": [
+            0.1,
+            0.9,
+            0.2,
+            1
+          ],
+          "press": [
+            0.4,
+            0,
+            0.2,
+            1
+          ],
+          "reflow": [
+            0.4,
+            0,
+            0.2,
+            1
+          ],
+          "toggleSlide": [
+            0.4,
+            0,
+            0.2,
+            1
+          ],
+          "overlay": [
+            0.4,
+            0,
+            0.2,
+            1
+          ]
+        },
+        "spring": {
+          "enabled": false,
+          "dampingRatio": 1,
+          "stiffness": 400,
+          "swiftUiResponseSec": 0.28,
+          "swiftUiDampingFraction": 1
+        }
+      },
+      "EXPRESSIVE": {
+        "settleMs": 340,
+        "pressMs": 100,
+        "reflowMs": 240,
+        "toggleSlideMs": 220,
+        "overlayMs": 240,
+        "pressRangeMs": [
+          80,
+          150
+        ],
+        "curves": {
+          "settle": [
+            0.1,
+            0.9,
+            0.2,
+            1
+          ],
+          "press": [
+            0.4,
+            0,
+            0.2,
+            1
+          ],
+          "reflow": [
+            0.4,
+            0,
+            0.2,
+            1
+          ],
+          "toggleSlide": [
+            0.4,
+            0,
+            0.2,
+            1
+          ],
+          "overlay": [
+            0.4,
+            0,
+            0.2,
+            1
+          ]
+        },
+        "spring": {
+          "enabled": true,
+          "dampingRatio": 0.75,
+          "stiffness": 400,
+          "swiftUiResponseSec": 0.32,
+          "swiftUiDampingFraction": 0.75
+        }
+      },
+      "REDUCED": {
+        "settleMs": 0,
+        "pressMs": 0,
+        "reflowMs": 0,
+        "toggleSlideMs": 0,
+        "overlayMs": 0,
+        "pressRangeMs": [
+          0,
+          0
+        ],
+        "curves": {
+          "settle": [
+            0,
+            0,
+            1,
+            1
+          ],
+          "press": [
+            0,
+            0,
+            1,
+            1
+          ],
+          "reflow": [
+            0,
+            0,
+            1,
+            1
+          ],
+          "toggleSlide": [
+            0,
+            0,
+            1,
+            1
+          ],
+          "overlay": [
+            0,
+            0,
+            1,
+            1
+          ]
+        },
+        "spring": {
+          "enabled": false,
+          "dampingRatio": 1,
+          "stiffness": 1500,
+          "swiftUiResponseSec": 0,
+          "swiftUiDampingFraction": 1
+        }
+      }
+    },
+    "reducedMotionPolicy": {
+      "imperative": {
+        "mode": "INSTANT",
+        "durationMs": 0
+      },
+      "spatial": {
+        "mode": "INSTANT",
+        "durationMs": 0
+      },
+      "infinite": {
+        "mode": "DISABLED",
+        "durationMs": 0
+      },
+      "overlay": {
+        "mode": "CROSSFADE",
+        "durationMs": 150,
+        "curve": [
+          0.4,
+          0,
+          0.2,
+          1
+        ]
+      }
     }
   },
   "layoutAliases": {

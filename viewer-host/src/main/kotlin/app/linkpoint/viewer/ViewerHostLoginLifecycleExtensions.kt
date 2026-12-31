@@ -675,15 +675,17 @@ internal fun ViewerHost.performLogoutImpl(includeCompanions: Boolean) {
     }
     logoutJob = scope.launch {
         try {
-            withContext(Dispatchers.Main) {
-                parcelAudio.releaseMediaSession()
-                ViewerService.syncMediaNotification(
-                    context = app,
-                    mediaSession = null,
-                    metadata = null,
-                    isPlaying = false,
-                    masterMuted = false,
-                )
+            if (!parcelAudio.state.value.isAnyStreamActive) {
+                withContext(Dispatchers.Main) {
+                    parcelAudio.releaseMediaSession()
+                    ViewerService.syncMediaNotification(
+                        context = app,
+                        mediaSession = null,
+                        metadata = null,
+                        isPlaying = false,
+                        masterMuted = false,
+                    )
+                }
             }
             if (includeCompanions) {
                 coroutineScope {

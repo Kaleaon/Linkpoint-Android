@@ -920,6 +920,7 @@
     <string name="offline_grid_oar_preview_title">OAR-Archivvorschau</string>
     <string name="offline_grid_oar_working">OAR-Archiv wird verarbeitet…</string>
     <string name="offline_grid_password">Passwort</string>
+    <string name="offline_grid_pfs_working">PFS-Projekt wird verarbeitet…</string>
     <string name="offline_grid_recovery_attempt_badge">Versuch %1$d/%2$d</string>
     <string name="offline_grid_recovery_attempting">Wiederverbindung wird versucht (%1$d von %2$d)…</string>
     <string name="offline_grid_recovery_cancel_btn">ABBRECHEN</string>
