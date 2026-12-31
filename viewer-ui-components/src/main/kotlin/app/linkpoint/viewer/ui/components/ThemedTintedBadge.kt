@@ -15,7 +15,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -57,16 +56,16 @@ fun ThemedTintedBadge(
     val look = LocalLinkpointLook.current
     val density = LocalLinkpointDensity.current
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
-    val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST
-    val effectivePreferredBorderColor = if (isBrutalist) {
+    val usesWireframeChrome = look.usesWireframeChromePolicy
+    val effectivePreferredBorderColor = if (usesWireframeChrome) {
         preferredBorderColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
             ?: tintColor.takeIf { it != Color.Transparent && it != Color.Unspecified }
-            ?: cs.outlineVariant
+            ?: look.wireframeInactiveBorderColor(cs)
     } else {
         preferredBorderColor
     }
-    val effectiveUseDefaultBorder = if (isBrutalist) true else useDefaultBorder
-    val effectiveShape = if (isBrutalist) look.badgeShape else shape
+    val effectiveUseDefaultBorder = if (usesWireframeChrome) true else useDefaultBorder
+    val effectiveShape = if (usesWireframeChrome) look.badgeShape else shape
     val resolved = cs.resolveTintedSurfaceText(
         look = look,
         tintColor = tintColor,

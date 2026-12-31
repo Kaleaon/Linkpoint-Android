@@ -13,6 +13,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
 
 /**
@@ -41,6 +42,22 @@ internal fun resolveMoreHubTileSubtitleColor(
     if (!isFrosted) {
         return if (navChrome == NavChrome.MAC_AQUA) {
             macAquaPinstripeSecondaryForeground
+        } else if (navChrome == NavChrome.FRUTIGER_AERO) {
+            val glossBase = if (tileSurfaceColor.alpha < 1f) {
+                tileSurfaceColor.compositeOver(sectionBaseColor.copy(alpha = 1f))
+            } else {
+                tileSurfaceColor
+            }
+            val envelope = ColorContrast.aeroGlossCompositeEnvelope(
+                base = glossBase,
+                highlight = specularHighlight,
+                alpha = glossBase.alpha,
+            )
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = preferredSubtitleColor,
+                backgrounds = envelope,
+                minRatio = minTextContrast,
+            )
         } else {
             preferredSubtitleColor
         }
@@ -82,7 +99,27 @@ internal fun resolveMoreProfileSecondaryInk(
     fallback: Color,
 ): Color = when {
     isFrostedProfile -> look.liquidGlassSecondaryForeground
+
     look.previewCardChrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE -> look.macAquaPinstripeSecondaryForeground
+
+    look.previewCardChrome == PreviewCardChrome.FRUTIGER_AERO_GLOSS &&
+        look.surfaceTreatment == SurfaceTreatment.GLOSS -> {
+        val envelope = (
+            ColorContrast.aeroGlossCompositeEnvelope(
+                base = look.cardContrastSurface,
+                highlight = look.specularHighlight,
+            ) + ColorContrast.aeroGlossCompositeEnvelope(
+                base = look.panelSurface,
+                highlight = look.specularHighlight,
+            )
+            ).distinct()
+        ColorContrast.ensureMinContrastAgainstAll(
+            fg = fallback,
+            backgrounds = envelope,
+            minRatio = look.textFloor,
+        )
+    }
+
     else -> fallback
 }
 
