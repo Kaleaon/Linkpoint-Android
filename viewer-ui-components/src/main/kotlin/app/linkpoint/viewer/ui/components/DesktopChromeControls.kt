@@ -1620,7 +1620,7 @@ fun DesktopTaskbarWindowPill(
             val inactiveLockBarColor = ColorContrast.ensureMinContrast(
                 fg = cs.outlineVariant,
                 bg = basePillColor.copy(alpha = 1f),
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = look.chromeFloor,
             )
             Column(
                 modifier = Modifier.padding(

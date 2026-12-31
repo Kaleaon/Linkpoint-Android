@@ -30,7 +30,7 @@ internal fun paletteMaterialDesign(): PaletteDef =
             "onbdg" to 0xFFFFFFFF,
             "info" to 0xFF7D5260,
             "outv" to 0xFFCAC4D0,
-            "ok" to 0xFF6750A4,
+            "ok" to 0xFF196B37,
             "onok" to 0xFFFFFFFF,
             "err" to 0xFFB3261E,
             "onerr" to 0xFFFFFFFF,

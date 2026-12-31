@@ -817,9 +817,13 @@ class OfflineBuildStudioSession(
         viewportHeight: Int,
         cameraState: BuildStudioCameraState,
         fovYDegrees: Float = BuildStudioCameraState.DEFAULT_FOV_DEGREES,
-        groundZ: Float = 0f,
+        groundZ: Float? = null,
     ): Vec3? {
         if (viewportWidth <= 0 || viewportHeight <= 0) return null
+        val resolvedGroundZ = groundZ ?: resolveBuildStudioStageAnchor(
+            scene = scene,
+            cameraTarget = cameraState.targetPosition(),
+        ).floorOrigin.z
         val normX = (xPx / viewportWidth.toFloat()).coerceIn(0f, 1f)
         val normY = (yPx / viewportHeight.toFloat()).coerceIn(0f, 1f)
         val aspect = viewportWidth.toFloat() / viewportHeight.toFloat()
@@ -834,7 +838,7 @@ class OfflineBuildStudioSession(
         )
         val dz = ray.dir.z
         if (kotlin.math.abs(dz) < 1e-5f) return null
-        val t = (groundZ - ray.origin.z) / dz
+        val t = (resolvedGroundZ - ray.origin.z) / dz
         if (!t.isFinite() || t <= 0f || t > MAX_STUDIO_PICK_DISTANCE_METERS) return null
         return ray.pointAt(t)
     }

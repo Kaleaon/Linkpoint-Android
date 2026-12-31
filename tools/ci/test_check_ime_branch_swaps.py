@@ -487,6 +487,79 @@ fun SecondSheet(imeVisible: Boolean) {
         )
         self.assertEqual(findings, [])
 
+    def test_detects_unguarded_foldable_posture_branch_swaps(self) -> None:
+        source = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun PostureSwapSheet(
+    postureKind: DevicePostureKind,
+    isBookPosture: Boolean,
+    foldingFeature: FoldingFeature?,
+) {
+    if (postureKind == DevicePostureKind.TABLETOP) {
+        Column {
+            TopPane()
+            BottomPane()
+        }
+    } else {
+        Row {
+            TopPane()
+            BottomPane()
+        }
+    }
+
+    if (isBookPosture) {
+        BookLayout()
+    } else {
+        FlatLayout()
+    }
+
+    if (foldingFeature != null) {
+        FoldedBody()
+    } else {
+        UnfoldedBody()
+    }
+}
+"""
+        findings = checker.analyze_kotlin_source(
+            source, "app/src/main/kotlin/PostureSwapSheet.kt"
+        )
+        self.assertEqual(len(findings), 3)
+        self.assertEqual(
+            [f.condition for f in findings],
+            [
+                "postureKind == DevicePostureKind.TABLETOP",
+                "isBookPosture",
+                "foldingFeature != null",
+            ],
+        )
+
+    def test_allows_movable_content_of_guarded_foldable_posture_swap(self) -> None:
+        source = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun GuardedPostureSheet(
+    isTabletopPosture: Boolean,
+    body: @Composable () -> Unit,
+) {
+    val latestBody by rememberUpdatedState(body)
+    val movableBody = remember {
+        movableContentOf { latestBody() }
+    }
+    if (isTabletopPosture) {
+        Column { movableBody() }
+    } else {
+        Row { movableBody() }
+    }
+}
+"""
+        findings = checker.analyze_kotlin_source(
+            source, "app/src/main/kotlin/GuardedPostureSheet.kt"
+        )
+        self.assertEqual(findings, [])
+
     def test_live_repository_passes_baseline(self) -> None:
         errors, findings = checker.check_ime_branch_swaps(REPO_ROOT)
         self.assertEqual(errors, [], f"Live repo guardrail failed: {errors}")
