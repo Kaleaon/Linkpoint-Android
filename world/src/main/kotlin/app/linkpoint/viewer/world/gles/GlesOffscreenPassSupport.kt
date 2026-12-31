@@ -268,3 +268,37 @@ internal class GlesPlanarOffscreenTarget(
 
     private fun defaultColorTarget(): GlesColorTargetSpec = if (isEs3) GlesOffscreenFormatPolicy.SPEC_RGBA8 else GlesOffscreenFormatPolicy.SPEC_RGBA_ES2
 }
+
+/**
+ * Execute an offscreen mirrored reflection pass (`GL_CW` winding due to negative-determinant
+ * reflection transforms) while unconditionally restoring `GL_CCW` winding,
+ * `offscreenReflectionPassActive = false`, and framebuffer/viewport/clear-color state even if a
+ * draw call throws.
+ */
+internal inline fun runWithMirroredWindingGuard(
+    setFrontFace: (Int) -> Unit,
+    setOffscreenReflectionPassActive: (Boolean) -> Unit,
+    onCompleted: () -> Unit,
+    onAborted: () -> Unit,
+    onFinallyRestore: () -> Unit = {},
+    block: () -> Unit,
+) {
+    var completed = false
+    setFrontFace(GLES20.GL_CW)
+    try {
+        block()
+        completed = true
+    } finally {
+        setOffscreenReflectionPassActive(false)
+        setFrontFace(GLES20.GL_CCW)
+        try {
+            if (completed) {
+                onCompleted()
+            } else {
+                onAborted()
+            }
+        } finally {
+            onFinallyRestore()
+        }
+    }
+}
