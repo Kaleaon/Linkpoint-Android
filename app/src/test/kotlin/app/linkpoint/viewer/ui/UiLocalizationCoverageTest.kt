@@ -1759,6 +1759,7 @@ class UiLocalizationCoverageTest {
     private val zhTrailingNameArtifactRegex = Regex("""Name\s*$""")
     private val zhBaseSeparatorRegex = Regex("""[·→]""")
     private val zhCorruptedSeparatorRegex = Regex("""\^|\\(?!['"ntr@?u])""")
+    private val hallucinatedDesktopMnemonicRegex = Regex("""[\(（](?:\s+[A-Za-z]\s*|\s*[A-Za-z]\s+)[\)）]""")
 
     private fun compileManifestRegex(pattern: String, ignoreCase: Boolean): Regex = if (ignoreCase) Regex(pattern, RegexOption.IGNORE_CASE) else Regex(pattern)
 
@@ -2227,6 +2228,13 @@ class UiLocalizationCoverageTest {
             zhCorruptedSeparatorRegex.find(localizedText) != null
         ) {
             violations += "$localeDirName/$fileName:$resourceLabel [zh_separator_corruption] (\"$localizedText\")"
+        }
+
+        // 12d. Hallucinated spaced desktop accelerator tokens such as "( A)" or "( E)" absent from base English text
+        if (hallucinatedDesktopMnemonicRegex.find(localizedText) != null &&
+            hallucinatedDesktopMnemonicRegex.find(baseText) == null
+        ) {
+            violations += "$localeDirName/$fileName:$resourceLabel [hallucinated_desktop_mnemonic] (\"$localizedText\")"
         }
 
         // 13. Base-text-conditioned domain glossary and NMT jargon guardrails
@@ -3650,6 +3658,85 @@ class UiLocalizationCoverageTest {
                 violations,
             )
         }
+    }
+
+    @Test
+    fun desktopMnemonicGuardrailRejectsSpacedLatinTokensAndAllowsMaturityAndUnitTags() {
+        val badZh = findSemanticQualityViolations(
+            localeDirName = "values-zh-rCN",
+            fileName = "strings_shell.xml",
+            localizedStrings = mapOf(
+                "all_tab" to "全部( A)",
+                "group_everyone" to "组( E)",
+                "cam_hover_fullwidth" to "相机高频（ H）",
+                "refresh_trailing_space" to "刷新(R )",
+            ),
+            localizedPlurals = mapOf(
+                "items_plural" to mapOf(
+                    "other" to "%1\$d 个项目( A)",
+                ),
+            ),
+            baseStrings = mapOf(
+                "all_tab" to "All",
+                "group_everyone" to "Group & Everyone",
+                "cam_hover_fullwidth" to "Camera & Hover",
+                "refresh_trailing_space" to "Refresh",
+            ),
+            basePlurals = mapOf(
+                "items_plural" to "%1\$d items",
+            ),
+            allowlist = emptyMap(),
+        )
+        assertEquals(
+            setOf(
+                """values-zh-rCN/strings_shell.xml:string:all_tab [hallucinated_desktop_mnemonic] ("全部( A)")""",
+                """values-zh-rCN/strings_shell.xml:string:group_everyone [hallucinated_desktop_mnemonic] ("组( E)")""",
+                """values-zh-rCN/strings_shell.xml:string:cam_hover_fullwidth [hallucinated_desktop_mnemonic] ("相机高频（ H）")""",
+                """values-zh-rCN/strings_shell.xml:string:refresh_trailing_space [hallucinated_desktop_mnemonic] ("刷新(R )")""",
+                """values-zh-rCN/strings_shell.xml:plurals:items_plural[other] [hallucinated_desktop_mnemonic] ("%1${'$'}d 个项目( A)")""",
+            ),
+            badZh.toSet(),
+        )
+
+        val goodZh = findSemanticQualityViolations(
+            localeDirName = "values-zh-rCN",
+            fileName = "strings_settings.xml",
+            localizedStrings = mapOf(
+                "maturity_adult" to "成人 (A)",
+                "maturity_general" to "大众 (G)",
+                "maturity_moderate" to "适度 (M)",
+                "unit_meter" to "单位 (m)",
+                "clean_amp" to "群组与所有人",
+                "base_has_spaced" to "示例 ( A)",
+            ),
+            localizedPlurals = emptyMap(),
+            baseStrings = mapOf(
+                "maturity_adult" to "Adult",
+                "maturity_general" to "General (G)",
+                "maturity_moderate" to "Moderate",
+                "unit_meter" to "Grid units (m)",
+                "clean_amp" to "Group & Everyone",
+                "base_has_spaced" to "Example ( A)",
+            ),
+            basePlurals = emptyMap(),
+            allowlist = emptyMap(),
+        )
+        assertEquals(emptyList<String>(), goodZh)
+
+        val goodJa = findSemanticQualityViolations(
+            localeDirName = "values-ja",
+            fileName = "strings_world.xml",
+            localizedStrings = mapOf(
+                "size_meters" to "サイズ（m）",
+            ),
+            localizedPlurals = emptyMap(),
+            baseStrings = mapOf(
+                "size_meters" to "Size (m)",
+            ),
+            basePlurals = emptyMap(),
+            allowlist = emptyMap(),
+        )
+        assertEquals(emptyList<String>(), goodJa)
     }
 
     @Test
