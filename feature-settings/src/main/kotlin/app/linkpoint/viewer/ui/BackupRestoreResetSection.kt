@@ -39,7 +39,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentReadResult
 import app.linkpoint.viewer.data.SafDocumentReader
-import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.data.SafPendingActionStore
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupDocument
 import app.linkpoint.viewer.data.SettingsBackupError
@@ -107,8 +107,6 @@ fun BackupRestoreResetSection(
     // Export state
     var showExportSheet by remember { mutableStateOf(false) }
     var exportSelectedCategories by remember { mutableStateOf(SettingsCategory.entries.toSet()) }
-    var pendingExportJson by remember { mutableStateOf<String?>(null) }
-    var pendingExportName by remember { mutableStateOf("") }
 
     // Restore preview state
     var pendingRestoreDoc by remember { mutableStateOf<SettingsBackupDocument?>(null) }
@@ -165,36 +163,35 @@ fun BackupRestoreResetSection(
         }
     }
 
-    val createDocLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(SettingsBackupCodec.MIME_TYPE_JSON),
-    ) { uri: Uri? ->
-        val json = pendingExportJson
-        val fileName = pendingExportName
-        pendingExportJson = null
-        pendingExportName = ""
-        if (uri != null && json != null) {
-            scope.launch {
-                val writeOutcome = withContext(Dispatchers.IO) {
-                    SafDocumentWriter.writeText(ctx, uri, json)
-                }
-                writeOutcome.fold(
-                    onSuccess = {
-                        statusIsError = false
-                        statusBanner = ctx.getString(FeatureSettingsR.string.settings_backup_export_success, fileName)
-                    },
-                    onFailure = { err ->
-                        statusIsError = true
-                        statusBanner = ctx.getString(
-                            FeatureSettingsR.string.settings_backup_export_failed,
-                            err.toUserFacingError(
-                                context = ctx,
-                                fallbackResId = ViewerResourceBridge.stringResByName("core_error_generic", "Something went wrong. Please try again."),
-                                logTag = "BackupRestore",
-                            ),
-                        )
-                    },
+    val createDocLauncher = rememberSafPendingCreateDocumentLauncher(
+        mimeType = SettingsBackupCodec.MIME_TYPE_JSON,
+    ) { uri, token, metadata ->
+        val fileName = metadata.orEmpty()
+        val _ = scope.launch {
+            val writeOutcome = withContext(Dispatchers.IO) {
+                SafPendingActionStore.writeStagedPayloadToUri(
+                    context = ctx,
+                    uri = uri,
+                    token = token,
                 )
             }
+            writeOutcome.fold(
+                onSuccess = {
+                    statusIsError = false
+                    statusBanner = ctx.getString(FeatureSettingsR.string.settings_backup_export_success, fileName)
+                },
+                onFailure = { err ->
+                    statusIsError = true
+                    statusBanner = ctx.getString(
+                        FeatureSettingsR.string.settings_backup_export_failed,
+                        err.toUserFacingError(
+                            context = ctx,
+                            fallbackResId = ViewerResourceBridge.stringResByName("core_error_generic", "Something went wrong. Please try again."),
+                            logTag = "BackupRestore",
+                        ),
+                    )
+                },
+            )
         }
     }
 
@@ -422,14 +419,27 @@ fun BackupRestoreResetSection(
                             val selected = exportSelectedCategories
                             showExportSheet = false
                             val suggestedName = SettingsBackupCodec.defaultBackupFileName()
-                            pendingExportName = suggestedName
-                            pendingExportJson = host.exportSettingsBackupJson(selected)
-                            val _ = createDocLauncher.safeLaunch(suggestedName) {
-                                pendingExportJson = null
-                                pendingExportName = ""
-                                statusIsError = true
-                                statusBanner = ctx.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
-                            }
+                            val json = host.exportSettingsBackupJson(selected)
+                            createDocLauncher.launchWithStagedText(
+                                suggestedFileName = suggestedName,
+                                content = json,
+                                metadata = suggestedName,
+                                onStageFailed = { err ->
+                                    statusIsError = true
+                                    statusBanner = ctx.getString(
+                                        FeatureSettingsR.string.settings_backup_export_failed,
+                                        err.toUserFacingError(
+                                            context = ctx,
+                                            fallbackResId = ViewerResourceBridge.stringResByName("core_error_generic", "Something went wrong. Please try again."),
+                                            logTag = "BackupRestore",
+                                        ),
+                                    )
+                                },
+                                onUnavailable = {
+                                    statusIsError = true
+                                    statusBanner = ctx.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
+                                },
+                            )
                         },
                         enabled = exportSelectedCategories.isNotEmpty(),
                         shape = buttonShape,
