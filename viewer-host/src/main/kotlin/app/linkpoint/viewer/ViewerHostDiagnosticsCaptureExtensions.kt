@@ -411,6 +411,7 @@ internal fun ViewerHost.trimMemoryImpl(tier: MemoryTrimTier) {
     chatTranslationController.trimMemory(tier)
     chatIntelligenceController.trimMemory(tier)
     voiceLiveCaptions.trimMemory(tier)
+    voiceEngine.trimMemory(tier)
     bugReporter.trimMemory(tier)
     if (updatesDelegate.isInitialized()) {
         updatesDelegate.value.trimMemory(tier)

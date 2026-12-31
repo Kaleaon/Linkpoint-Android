@@ -33,6 +33,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -116,6 +117,7 @@ internal fun WearableTextureThumbnail(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val textureViewLocked = rememberRlvaTextureViewLocked(host)
     val validId =
         textureId?.takeUnless {
             AvatarTextureSlots.isUnsetTexture(it) || it == Messages.NULL_UUID ||
@@ -123,11 +125,11 @@ internal fun WearableTextureThumbnail(
         }
     val hasTex = validId != null
     val maxDimensionPx = with(LocalDensity.current) { previewSize.roundToPx().coerceAtLeast(1) }
-    var imageBitmap by remember(validId, maxDimensionPx) { mutableStateOf<ImageBitmap?>(null) }
+    var imageBitmap by remember(validId, maxDimensionPx, textureViewLocked) { mutableStateOf<ImageBitmap?>(null) }
 
-    LaunchedEffect(validId, maxDimensionPx) {
+    LaunchedEffect(validId, maxDimensionPx, textureViewLocked) {
         imageBitmap = null
-        if (validId == null) return@LaunchedEffect
+        if (validId == null || textureViewLocked) return@LaunchedEffect
         val decoded = host.textures.awaitTexture(validId, targetMaxDimension = maxDimensionPx) ?: return@LaunchedEffect
         imageBitmap = withContext(Dispatchers.Default) {
             decoded.toUiBitmap(maxDimensionPx)?.asImageBitmap()
@@ -141,12 +143,12 @@ internal fun WearableTextureThumbnail(
             .size(previewSize)
             .clip(shape)
             .background(
-                if (hasTex) cs.surfaceContainerHigh else cs.surfaceContainerLow,
+                if (hasTex && !textureViewLocked) cs.surfaceContainerHigh else cs.surfaceContainerLow,
                 shape,
             )
             .themedBorder(color = cs.outlineVariant, shape = shape),
     ) {
-        val bmp = imageBitmap
+        val bmp = if (textureViewLocked) null else imageBitmap
         if (bmp != null) {
             Image(
                 bitmap = bmp,
@@ -158,9 +160,9 @@ internal fun WearableTextureThumbnail(
             )
         } else {
             Icon(
-                imageVector = LinkpointIcons.Inventory.Texture,
+                imageVector = if (textureViewLocked) LinkpointIcons.System.Locked else LinkpointIcons.Inventory.Texture,
                 contentDescription = contentDescription,
-                tint = if (hasTex) cs.primary else cs.onSurfaceVariant,
+                tint = if (hasTex && !textureViewLocked) cs.primary else cs.onSurfaceVariant,
                 modifier = Modifier
                     .size(22.dp)
                     .let { base -> if (placeholderTestTag != null) base.testTag(placeholderTestTag) else base },
@@ -195,6 +197,7 @@ internal fun AppearanceTexturePickerDialog(
     onDismiss: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val textureViewLocked = rememberRlvaTextureViewLocked(host)
     val slotLabel = wearableTextureSlotLabel(activeTextureSlot)
     ThemedDialog(
         title = stringResource(R.string.settings_outfits_appearance_pick_texture_title, slotLabel),
@@ -245,6 +248,17 @@ internal fun AppearanceTexturePickerDialog(
                 .then(if (!isUnifiedScroll) Modifier.weight(1f, fill = false) else Modifier),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
+            if (textureViewLocked) {
+                ThemedInlineStatusBanner(
+                    message = stringResource(R.string.world_rlva_texture_view_locked_message),
+                    tone = StatusBadgeTone.WARNING,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("appearance_texture_picker_rlva_texture_locked_banner"),
+                )
+            }
             if (inventoryTextures.isEmpty()) {
                 LinkpointStateBlock(
                     kind = StateBlockKind.EMPTY,
