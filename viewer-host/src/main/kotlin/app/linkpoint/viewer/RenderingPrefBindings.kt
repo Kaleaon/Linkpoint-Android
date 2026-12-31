@@ -90,6 +90,8 @@ internal object RenderingPrefBindings {
         RenderingPrefBinding("soft_shadow_pcss_enabled", tierDependent = true, { it.softShadowPcssEnabled }, { it.softShadowPcssEnabled }),
         RenderingPrefBinding("effects_budget_tier", tierDependent = true, { it.effectsBudgetTier }, { it.effectsBudgetTier }),
         // Fixed-default interior lighting & exposure controls
+        RenderingPrefBinding("render_attached_lights", tierDependent = false, { it.renderAttachedLights }, { it.renderAttachedLights }),
+        RenderingPrefBinding("max_local_lights", tierDependent = false, { it.maxLocalLights }, { it.maxLocalLights }),
         RenderingPrefBinding("bounce_light_level", tierDependent = false, { it.bounceLightLevel }, { it.bounceLightLevel }),
         RenderingPrefBinding("adaptive_exposure", tierDependent = false, { it.adaptiveExposure }, { it.adaptiveExposure }),
         // World geometry, draw distance, and frame pacing

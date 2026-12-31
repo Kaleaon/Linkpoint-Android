@@ -97,6 +97,7 @@ internal class BuildStudioFramePacer(
         started: Boolean,
         destroyed: Boolean,
         hasSurface: Boolean,
+        onSkippedFrame: (frameTimeNanos: Long, reason: FilamentSkipFrameReason) -> Unit = { _, _ -> },
         renderFrame: () -> Boolean,
     ): Boolean {
         isFrameScheduled = false
@@ -110,6 +111,7 @@ internal class BuildStudioFramePacer(
                 decision = vsyncDecision,
             )
         ) {
+            onSkippedFrame(frameTimeNanos, FilamentSkipFrameReason.RATE_CAP_OR_DUPLICATE_VSYNC)
             isFrameScheduled = true
             scheduleFrame()
             return false
@@ -132,6 +134,7 @@ internal class BuildStudioFramePacer(
             return true
         }
 
+        onSkippedFrame(frameTimeNanos, FilamentSkipFrameReason.BEGIN_FRAME_BACKOFF)
         isFrameDirty = true
         if (started && !destroyed && !isPaused && !isFrameScheduled) {
             isFrameScheduled = true

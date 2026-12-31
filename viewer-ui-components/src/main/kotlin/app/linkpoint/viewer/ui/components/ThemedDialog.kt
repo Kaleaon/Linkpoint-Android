@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +74,7 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalAeroGlossHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -85,6 +87,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.SyncDialogWindowDimBehind
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
 import app.linkpoint.viewer.ui.LocalKeypadMode
@@ -1102,6 +1105,7 @@ fun ThemedDialog(
     closeTestTag: String? = null,
     closeContentDescription: String? = null,
     headerActions: (@Composable () -> Unit)? = null,
+    enableReaderTypographyToggle: Boolean = false,
     scrollableBody: Boolean = true,
     compactHeightScrollAdaptive: Boolean = true,
     compactMinBodyHeight: Dp = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
@@ -1133,6 +1137,21 @@ fun ThemedDialog(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val resolvedCloseCd = closeContentDescription ?: viewerStringResource("shell_chrome_close_named_cd", "Close %1\$s", title)
+    val inheritedLargeType = LocalLargeTypeEnabled.current
+    var readerLargeText by rememberSaveable(enableReaderTypographyToggle) {
+        mutableStateOf(inheritedLargeType)
+    }
+    val effectiveHeaderActions: (@Composable () -> Unit)? = if (enableReaderTypographyToggle) {
+        {
+            ReaderTypographyToggle(
+                largeText = readerLargeText,
+                onToggle = { readerLargeText = it },
+            )
+            headerActions?.invoke()
+        }
+    } else {
+        headerActions
+    }
     ThemedDialog(
         onDismissRequest = onDismissRequest,
         headerContent = { style, focusRequester, handleDismiss ->
@@ -1148,7 +1167,7 @@ fun ThemedDialog(
                 closeContentDescription = resolvedCloseCd,
                 playCloseSound = !playTransitionSound,
                 showDividerAndBelowSubtitle = true,
-                headerActions = headerActions,
+                headerActions = effectiveHeaderActions,
                 topStripHeightOverride = topAccentBarHeight,
                 topStripTestTag = topAccentBarTestTag,
                 leadingHeaderContent = leadingHeaderContent,
@@ -1181,7 +1200,14 @@ fun ThemedDialog(
         softKeyRight = softKeyRight,
         dismissButton = dismissButton,
         confirmButton = confirmButton,
-        content = content,
+        content = {
+            ReaderTypographyScopedBody(
+                enabled = enableReaderTypographyToggle,
+                largeText = readerLargeText,
+            ) {
+                content()
+            }
+        },
     )
 }
 
@@ -1618,10 +1644,15 @@ fun ThemedDialog(
                                     .fillMaxWidth()
                                     .weight(1f, fill = fillMaxHeight),
                             ) {
-                                val effectiveMinBodyHeight = resolveEffectiveCompactMinBodyHeight(
+                                val baseMinBodyHeight = resolveEffectiveCompactMinBodyHeight(
                                     compactMinBodyHeight = compactMinBodyHeight,
                                     compactBodyHeaderReserve = compactBodyHeaderReserve,
                                 )
+                                val effectiveMinBodyHeight = if (scrollableBody) {
+                                    baseMinBodyHeight
+                                } else {
+                                    baseMinBodyHeight * currentEffectiveFontScale().coerceAtLeast(1f)
+                                }
                                 val minBodyHeightPx = with(LocalDensity.current) { effectiveMinBodyHeight.roundToPx() }
                                 val effectiveFooterHeightPx = if (hasFooter) measuredFooterHeightPx else 0
                                 val hasBoundedHeight = constraints.hasBoundedHeight

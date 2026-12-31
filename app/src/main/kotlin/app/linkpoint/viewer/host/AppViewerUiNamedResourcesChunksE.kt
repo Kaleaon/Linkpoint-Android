@@ -470,12 +470,14 @@ internal fun resolveStringResChunk30(name: String): Int = when (name) {
     "inventory_share_picker_folder_fallback" -> R.string.inventory_share_picker_folder_fallback
     "inventory_share_picker_item_confirm_body" -> R.string.inventory_share_picker_item_confirm_body
     "inventory_share_picker_title" -> R.string.inventory_share_picker_title
+    "inventory_share_quick_access_heading" -> R.string.inventory_share_quick_access_heading
     "inventory_share_subtree_load_failed" -> R.string.inventory_share_subtree_load_failed
     "inventory_share_success" -> R.string.inventory_share_success
     "inventory_share_verifying_subfolders" -> R.string.inventory_share_verifying_subfolders
     "inventory_sheet_edit_script" -> R.string.inventory_sheet_edit_script
     "inventory_sheet_view_script" -> R.string.inventory_sheet_view_script
     "inventory_tab_library" -> R.string.inventory_tab_library
+    "inventory_tab_marketplace" -> R.string.inventory_tab_marketplace
     "inventory_takeoff_failed" -> R.string.inventory_takeoff_failed
     "inventory_undo_action_move" -> R.string.inventory_undo_action_move
     "inventory_undo_action_rename" -> R.string.inventory_undo_action_rename
@@ -485,9 +487,14 @@ internal fun resolveStringResChunk30(name: String): Int = when (name) {
     "inventory_undo_target_missing" -> R.string.inventory_undo_target_missing
     "inventory_ungroup_folder" -> R.string.inventory_ungroup_folder
     "inventory_window_numbered_title" -> R.string.inventory_window_numbered_title
+    "land_watchdog_action_calendar_cd" -> R.string.land_watchdog_action_calendar_cd
+    "land_watchdog_action_delete_cd" -> R.string.land_watchdog_action_delete_cd
+    "land_watchdog_action_edit_cd" -> R.string.land_watchdog_action_edit_cd
+    "land_watchdog_action_teleport_cd" -> R.string.land_watchdog_action_teleport_cd
     "land_watchdog_empty_state" -> R.string.land_watchdog_empty_state
     "land_watchdog_error_expiry_format" -> R.string.land_watchdog_error_expiry_format
     "land_watchdog_field_expiry" -> R.string.land_watchdog_field_expiry
+    "land_watchdog_urgent_badge" -> R.string.land_watchdog_urgent_badge
     "link_manager_retry_failed" -> R.string.link_manager_retry_failed
     "link_manager_scan_remaining_folders" -> R.string.link_manager_scan_remaining_folders
     "link_manager_scope_all_inventory" -> R.string.link_manager_scope_all_inventory
@@ -1605,6 +1612,10 @@ internal fun resolveStringResChunk36(name: String): Int = when (name) {
     "world_screen_banner_unable_to_sit_on" -> R.string.world_screen_banner_unable_to_sit_on
     "world_screen_banner_unable_to_touch" -> R.string.world_screen_banner_unable_to_touch
     "world_script_debug_coords" -> R.string.world_script_debug_coords
+    "world_script_debug_copy_entry_cd" -> R.string.world_script_debug_copy_entry_cd
+    "world_script_debug_copy_entry_unnamed_cd" -> R.string.world_script_debug_copy_entry_unnamed_cd
+    "world_script_debug_copy_outbound_cd" -> R.string.world_script_debug_copy_outbound_cd
+    "world_script_debug_tag_runtime_error" -> R.string.world_script_debug_tag_runtime_error
     "world_shared_media_badge_status" -> R.string.world_shared_media_badge_status
     "world_shared_media_chip_label" -> R.string.world_shared_media_chip_label
     "world_shared_media_error_page_load_failed" -> R.string.world_shared_media_error_page_load_failed

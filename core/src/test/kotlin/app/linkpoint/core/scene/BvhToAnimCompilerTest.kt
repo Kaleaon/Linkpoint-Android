@@ -386,4 +386,237 @@ class BvhToAnimCompilerTest {
         assertEquals(0f, torso.rotations[0].time, 1e-3f)
         assertEquals(0.7071f, torso.rotations[0].rotation.y, 1e-2f)
     }
+
+    @Test
+    fun singleFramePosePreservesLoweredPelvisHeightRelativeToOffset() {
+        val sitPose =
+            """
+            HIERARCHY
+            ROOT hips
+            {
+              OFFSET 0.0 40.0 0.0
+              CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation
+              JOINT spine
+              {
+                OFFSET 0.0 5.0 0.0
+                CHANNELS 3 Zrotation Xrotation Yrotation
+                End Site
+                {
+                  OFFSET 0.0 5.0 0.0
+                }
+              }
+            }
+            MOTION
+            Frames: 1
+            Frame Time: 0.1
+            0.0 24.0 4.0  0.0 0.0 0.0  0.0 0.0 0.0
+            """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val compiled = BvhToAnimCompiler.compileWithMetadata(sitPose)
+        assertEquals(1, compiled.frameCount)
+
+        val decoded = AnimDecoder.decode(AnimDecoder.encode(compiled.anim))
+        assertEquals(listOf("mPelvis"), decoded.joints.map { it.name })
+
+        val pelvis = decoded.joints[0]
+        assertEquals(0, pelvis.rotations.size)
+        assertEquals(1, pelvis.positions.size)
+        assertEquals(0f, pelvis.positions[0].time, 1e-3f)
+        // deltaBvh = (0, -16, +4) in -> SL (x=+4in, y=0, z=-16in)
+        assertEquals(4f * 0.0254f, pelvis.positions[0].position.x, 1e-3f)
+        assertEquals(0f, pelvis.positions[0].position.y, 1e-3f)
+        assertEquals(-16f * 0.0254f, pelvis.positions[0].position.z, 1e-3f)
+    }
+
+    @Test
+    fun singleFrameZeroOffsetRelativeBvhPreservesRootPosition() {
+        val zeroOffsetPose =
+            """
+            HIERARCHY
+            ROOT mPelvis
+            {
+              OFFSET 0.0 0.0 0.0
+              CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation
+            }
+            MOTION
+            Frames: 1
+            Frame Time: 0.1
+            2.0 -10.0 5.0  0.0 0.0 0.0
+            """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val decoded = AnimDecoder.decode(BvhToAnimCompiler.compile(zeroOffsetPose))
+        assertEquals(listOf("mPelvis"), decoded.joints.map { it.name })
+        val pelvis = decoded.joints[0]
+        assertEquals(0, pelvis.rotations.size)
+        assertEquals(1, pelvis.positions.size)
+        assertEquals(5f * 0.0254f, pelvis.positions[0].position.x, 1e-3f)
+        assertEquals(2f * 0.0254f, pelvis.positions[0].position.y, 1e-3f)
+        assertEquals(-10f * 0.0254f, pelvis.positions[0].position.z, 1e-3f)
+    }
+
+    @Test
+    fun singleFramePosePreservesNonRootBentoJointTranslations() {
+        val bentoPose =
+            """
+            HIERARCHY
+            ROOT hips
+            {
+              OFFSET 0.0 40.0 0.0
+              CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation
+              JOINT mFaceLipUpperCenter
+              {
+                OFFSET 0.0 2.0 3.0
+                CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation
+                End Site
+                {
+                  OFFSET 0.0 0.5 0.0
+                }
+              }
+              JOINT mFaceCheekLeft
+              {
+                OFFSET 1.5 1.0 2.0
+                CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation
+                End Site
+                {
+                  OFFSET 0.0 0.5 0.0
+                }
+              }
+            }
+            MOTION
+            Frames: 1
+            Frame Time: 0.1
+            0.0 40.0 0.0  0.0 0.0 0.0  1.0 2.5 3.0  0.0 0.0 0.0  1.5 1.0 2.0  0.0 0.0 0.0
+            """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val decoded = AnimDecoder.decode(BvhToAnimCompiler.compile(bentoPose))
+        assertEquals(listOf("mFaceLipUpperCenter"), decoded.joints.map { it.name })
+
+        val lip = decoded.joints[0]
+        assertEquals(0, lip.rotations.size)
+        assertEquals(1, lip.positions.size)
+        // deltaBvh = (1.0, 0.5, 0.0) in -> SL (x=0, y=1.0in, z=0.5in)
+        assertEquals(0f, lip.positions[0].position.x, 1e-3f)
+        assertEquals(1.0f * 0.0254f, lip.positions[0].position.y, 1e-3f)
+        assertEquals(0.5f * 0.0254f, lip.positions[0].position.z, 1e-3f)
+    }
+
+    @Test
+    fun singleFramePoseMasksJointOffsetToDeclaredPositionChannels() {
+        val partialChannelsPose =
+            """
+            HIERARCHY
+            ROOT hips
+            {
+              OFFSET 0.0 40.0 0.0
+              CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation
+              JOINT mFaceJaw
+              {
+                OFFSET 1.0 4.0 2.0
+                CHANNELS 4 Yposition Zrotation Xrotation Yrotation
+                End Site
+                {
+                  OFFSET 0.0 -1.0 0.0
+                }
+              }
+              JOINT mFaceTongueBase
+              {
+                OFFSET 3.0 5.0 6.0
+                CHANNELS 4 Yposition Zrotation Xrotation Yrotation
+                End Site
+                {
+                  OFFSET 0.0 0.0 1.0
+                }
+              }
+            }
+            MOTION
+            Frames: 1
+            Frame Time: 0.1
+            0.0 40.0 0.0  0.0 0.0 0.0  3.0  0.0 0.0 0.0  5.0  0.0 0.0 0.0
+            """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val decoded = AnimDecoder.decode(BvhToAnimCompiler.compile(partialChannelsPose))
+        // mFaceTongueBase matches OFFSET.y (5.0) on its only declared axis -> pruned.
+        // mFaceJaw moves -1.0in on Yposition; undeclared X/Z axes stay 0 (not -1.0 / -2.0).
+        assertEquals(listOf("mFaceJaw"), decoded.joints.map { it.name })
+
+        val jaw = decoded.joints[0]
+        assertEquals(0, jaw.rotations.size)
+        assertEquals(1, jaw.positions.size)
+        assertEquals(0f, jaw.positions[0].position.x, 1e-3f)
+        assertEquals(0f, jaw.positions[0].position.y, 1e-3f)
+        assertEquals(-1.0f * 0.0254f, jaw.positions[0].position.z, 1e-3f)
+    }
+
+    @Test
+    fun singleFrameHandlesMissingOffsetMalformedOffsetAndClampsExtremePosition() {
+        val noOffsetPose =
+            """
+            HIERARCHY
+            ROOT mPelvis
+            {
+              CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation
+            }
+            MOTION
+            Frames: 1
+            Frame Time: 0.1
+            0.0 10.0 0.0  0.0 0.0 0.0
+            """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val noOffsetDecoded = AnimDecoder.decode(BvhToAnimCompiler.compile(noOffsetPose))
+        assertEquals(listOf("mPelvis"), noOffsetDecoded.joints.map { it.name })
+        assertEquals(10f * 0.0254f, noOffsetDecoded.joints[0].positions[0].position.z, 1e-3f)
+
+        val extremeOffsetPose =
+            """
+            HIERARCHY
+            ROOT mPelvis
+            {
+              OFFSET 0.0 0.0 0.0
+              CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation
+            }
+            MOTION
+            Frames: 1
+            Frame Time: 0.1
+            0.0 500.0 0.0  0.0 0.0 0.0
+            """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val extremeDecoded = AnimDecoder.decode(BvhToAnimCompiler.compile(extremeOffsetPose))
+        assertEquals(KeyframeAnim.MAX_ANIM_POS_EXTENT, extremeDecoded.joints[0].positions[0].position.z, 1e-3f)
+
+        val malformedOffset =
+            """
+            HIERARCHY
+            ROOT mPelvis
+            {
+              OFFSET 0.0 40.0
+              CHANNELS 3 Zrotation Xrotation Yrotation
+            }
+            MOTION
+            Frames: 1
+            Frame Time: 0.1
+            0.0 0.0 0.0
+            """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            BvhToAnimCompiler.compile(malformedOffset)
+        }
+
+        val nonFiniteOffset =
+            """
+            HIERARCHY
+            ROOT mPelvis
+            {
+              OFFSET 0.0 NaN 0.0
+              CHANNELS 3 Zrotation Xrotation Yrotation
+            }
+            MOTION
+            Frames: 1
+            Frame Time: 0.1
+            0.0 0.0 0.0
+            """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            BvhToAnimCompiler.compile(nonFiniteOffset)
+        }
+    }
 }

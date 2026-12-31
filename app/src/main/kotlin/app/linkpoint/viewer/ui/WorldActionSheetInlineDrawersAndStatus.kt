@@ -65,6 +65,7 @@ internal fun WorldActionSheetInlineDrawersAndStatus(
                 uiState.statusMsg = msg
             },
             deviceTierDefaults = host.prefs.deviceTierDefaults,
+            legacyMaterialFetcher = host.legacyMaterials,
         )
     }
 

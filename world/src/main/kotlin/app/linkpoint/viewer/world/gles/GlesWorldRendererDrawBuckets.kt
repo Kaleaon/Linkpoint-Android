@@ -22,7 +22,6 @@ internal fun GlesWorldRenderer.activateBucketProgram(
     isEs3: Boolean,
     uboReady: Boolean,
     shadowActive: Boolean,
-    shadowTexel: Float,
     directToneMap: Boolean,
     toneMapFlag: Float,
     fogCol: FloatArray,
@@ -60,10 +59,15 @@ internal fun GlesWorldRenderer.activateBucketProgram(
         bindGlesLitEs3MapsShadowAndProjectors(
             program = prog,
             shadowActive = shadowActive,
-            shadowMapTexId = env.shadowMapTexId,
+            shadowMapTexId = env.resolveBoundShadowMapTexId(),
             whiteTextureId = tex.whiteTextureId,
             lightViewProjMatrix = env.lightViewProjMatrix,
-            shadowTexel = shadowTexel,
+            lightViewProjFarMatrix = env.lightViewProjFarMatrix,
+            shadowAtlasWidth = env.shadowMapAtlasWidth,
+            shadowTileSize = env.shadowMapSize,
+            shadowCascadeCount = env.shadowMapCascadeCount,
+            shadowNearTexelWorld = env.shadowNearTexelWorld,
+            shadowFarTexelWorld = env.shadowFarTexelWorld,
             projectors = activeProjectors,
             projectorUniformBuffers = projectorUniformBuffers,
             activateTextureUnit = { unit ->
@@ -806,7 +810,6 @@ internal fun GlesWorldRenderer.drawBucketSingleItem(
     isEs3: Boolean,
     uboReady: Boolean,
     shadowActive: Boolean,
-    shadowTexel: Float,
     cameraPos: FloatArray,
     viewProj: FloatArray,
     counters: GlesFrameCounters?,
@@ -834,7 +837,6 @@ internal fun GlesWorldRenderer.drawBucketSingleItem(
             isEs3 = isEs3,
             uboReady = uboReady,
             shadowActive = shadowActive,
-            shadowTexel = shadowTexel,
             directToneMap = directToneMap,
             toneMapFlag = toneMapFlag,
             fogCol = fogCol,
@@ -990,7 +992,6 @@ internal fun GlesWorldRenderer.drawBucket(
     val uboReady = isEs3 && uniformBuffers.isReady
     val instanceUboReady = uboReady && uniformBuffers.isInstanceReady
     val shadowActive = isEs3 && env.shadowActiveThisFrame && env.shadowMapTexId != 0
-    val shadowTexel = if (env.shadowMapSize > 0) 1f / env.shadowMapSize.toFloat() else 0.001f
 
     val allowExtendedPbr = isEs3 && lib.shaderProfile == GlesShaderProfile.STANDARD
     if (!isTransparentPass && batches.isNotEmpty()) {
@@ -1023,7 +1024,6 @@ internal fun GlesWorldRenderer.drawBucket(
                         isEs3 = isEs3,
                         uboReady = uboReady,
                         shadowActive = shadowActive,
-                        shadowTexel = shadowTexel,
                         directToneMap = directToneMap,
                         toneMapFlag = toneMapFlag,
                         fogCol = fogCol,
@@ -1074,7 +1074,6 @@ internal fun GlesWorldRenderer.drawBucket(
                         isEs3 = isEs3,
                         uboReady = uboReady,
                         shadowActive = shadowActive,
-                        shadowTexel = shadowTexel,
                         cameraPos = cameraPos,
                         viewProj = viewProj,
                         counters = counters,
@@ -1100,7 +1099,6 @@ internal fun GlesWorldRenderer.drawBucket(
                     isEs3 = isEs3,
                     uboReady = uboReady,
                     shadowActive = shadowActive,
-                    shadowTexel = shadowTexel,
                     cameraPos = cameraPos,
                     viewProj = viewProj,
                     counters = counters,

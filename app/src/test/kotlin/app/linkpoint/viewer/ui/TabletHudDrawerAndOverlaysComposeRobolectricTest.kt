@@ -194,7 +194,7 @@ class TabletHudDrawerAndOverlaysComposeRobolectricTest {
                     wornHuds = emptyList(),
                     visibleHudIds = emptyList(),
                     detachedSessionHuds = emptyList(),
-                    hudGlobalScale = 1f,
+                    hudScalePercent = 100,
                     performHaptic = {},
                     onDetachedSessionHudsChanged = {},
                     onSyncHudState = {},

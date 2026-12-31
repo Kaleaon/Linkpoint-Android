@@ -623,6 +623,7 @@ class SharedViewportPickCoordinator(
         yPx: Float,
         widthPx: Int,
         heightPx: Int,
+        ignoreClickActionIgnore: Boolean = false,
     ): PickHit? {
         if (widthPx <= 0 || heightPx <= 0) return null
         val stereoEyes = resolveStereoEyes(widthPx)
@@ -656,6 +657,7 @@ class SharedViewportPickCoordinator(
             derenderedIds = blacklist.objectAndAvatarIds,
             selfAvatarId = selfAvatarIdProvider(),
             mouselookSelfVisibility = resolveMouselookSelfVisibilitySnapshot(),
+            ignoreClickActionIgnore = ignoreClickActionIgnore,
         )?.let { normalizeWorldPickHit(it.copy(screenX = xPx, screenY = yPx)) }
     }
 

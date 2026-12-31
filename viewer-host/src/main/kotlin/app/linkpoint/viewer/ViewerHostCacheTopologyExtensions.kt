@@ -9,6 +9,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.tools.AoProfile
 import app.linkpoint.core.tools.AoRuntimeState
 import app.linkpoint.core.tools.ContactSetState
+import app.linkpoint.viewer.data.SafPendingActionStore
 import app.linkpoint.viewer.data.savePasswordEnabled
 import app.linkpoint.viewer.data.tosAccepted
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
@@ -55,6 +56,7 @@ internal fun ViewerHost.clearAccountScopedState() {
     assetBlacklistStore.clearAll()
     mediaDomainFilterStore.clearAll()
     lindenLedger.reset()
+    merchantReplyTemplates.reset()
     performanceDeckController.reset()
     landWatchdog.reset()
     parcelAudio.clearAccountScope()
@@ -76,7 +78,8 @@ internal suspend fun ViewerHost.switchActiveGridCacheLocked(
 ) {
     val _ = advanceCacheTopologyEpoch()
     val targetKey = GridCacheKey.fromGrid(grid)
-    val effectiveClearUntilRelog = clearUntilRelogGroupSnoozes || targetKey != caches.activeGridKey()
+    val outgoingKey = caches.activeGridKey()
+    val effectiveClearUntilRelog = clearUntilRelogGroupSnoozes || targetKey != outgoingKey
     prefs.activeGridCacheKey = targetKey
     if (updateLindenSession) {
         session.setActiveGrid(grid)
@@ -104,10 +107,9 @@ internal suspend fun ViewerHost.switchActiveGridCacheLocked(
         }
         return
     }
-    val outgoingKey = caches.activeGridKey()
     cancelPendingAppSearchSyncsForGrid(outgoingKey)
     cancelPendingLookbookWritesForGrid(outgoingKey)
-    cancelPendingInventorySnapshotWritesForGrid(outgoingKey)
+    cancelPendingInventorySnapshotWritesForGrid(outgoingKey, includeClosingSnapshots = false)
     cancelPendingGroupNoticeDigestWritesForGrid(outgoingKey)
     outboundChatQueue.clear()
     clearSessionNotifications()
@@ -323,6 +325,7 @@ internal fun ViewerHost.clearCacheBucketImpl(bucket: CacheBucket) {
                     cacheBucketLabel(bucket),
                 )
             }
+            val _ = advanceCacheTopologyEpoch()
             val needsStreamReset = bucket == CacheBucket.STREAMING
             withStreamingCacheResetLocked(resetStreamingCache = needsStreamReset) {
                 try {
@@ -366,8 +369,7 @@ internal fun ViewerHost.clearCacheBucketImpl(bucket: CacheBucket) {
                         CacheBucket.GLTF_ASSETS -> {
                             materials.clear()
                             legacyMaterials.clear()
-                            sharedRenderPool.splitSpecularPackCache.clear()
-                            sharedRenderPool.splitTransmissionThicknessPackCache.clear()
+                            sharedRenderPool.clearPbrMaterialPackCaches()
                             activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = false)
                             _assetCacheClearGeneration.update { it + 1L }
                         }
@@ -523,6 +525,9 @@ internal suspend fun ViewerHost.clearAllGridCachesLocked() {
             val _ = OfflineColladaExportHelper.cleanupStaleFiles(
                 cacheDir = app.cacheDir,
                 keepFilePath = activeColladaStagedExportPath,
+            )
+            val _ = SafPendingActionStore.cleanupStaleFiles(
+                cacheDir = app.cacheDir,
             )
             recentTeleportLocations.value = emptyList()
             lastSyncedMaturityRating.value = ""

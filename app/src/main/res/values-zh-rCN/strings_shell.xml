@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="blacklist_filter_all">全部( A)</string>
+    <string name="blacklist_filter_all">全部</string>
     <string name="blacklist_filter_permanent">常设</string>
     <string name="blacklist_play_sound">播放声音</string>
     <string name="blacklist_restore">恢复</string>
@@ -142,26 +142,26 @@
     <string name="more_area_search_label">区域搜索</string>
     <string name="more_area_search_subtitle">在整个区域查找对象</string>
     <string name="more_asset_blacklist_label">资产黑名单</string>
-    <string name="more_asset_blacklist_subtitle">检查并恢复已开发对象( A)</string>
+    <string name="more_asset_blacklist_subtitle">检查并恢复已隐藏渲染的对象和虚拟化身</string>
     <string name="more_asset_upload_label">上传本地资产</string>
     <string name="more_asset_upload_subtitle">导入纹理、 声音和动画</string>
     <string name="more_avatar_render_settings_label">化身渲染设置</string>
     <string name="more_avatar_render_settings_subtitle">按居民设置始终渲染与 JellyDoll 例外</string>
-    <string name="more_blocked_label">被屏蔽并变音( M)</string>
-    <string name="more_blocked_subtitle">管理已变音的居民对象( O)</string>
+    <string name="more_blocked_label">已屏蔽与已静音</string>
+    <string name="more_blocked_subtitle">管理已静音的居民与对象</string>
     <string name="more_calendar_label">日历事件(.ics)</string>
-    <string name="more_calendar_subtitle">创建导出世界邀请( E)</string>
-    <string name="more_controls_label">控制键绑定( K)</string>
-    <string name="more_controls_subtitle">移动垫、相机快捷键( T)</string>
+    <string name="more_calendar_subtitle">创建并导出世界内邀请</string>
+    <string name="more_controls_label">控制与按键绑定</string>
+    <string name="more_controls_subtitle">移动面板、相机与快捷键</string>
     <string name="more_destinations_label">目的地</string>
     <string name="more_destinations_subtitle">精选网格目的地指南</string>
     <string name="more_developer_settings_label">开发者设置</string>
-    <string name="more_diagnostics_label">诊断错误报告( B)</string>
+    <string name="more_diagnostics_label">诊断与错误报告</string>
     <string name="more_diagnostics_subtitle">连接健康、日志和报告</string>
     <string name="more_experiences_label">体验</string>
     <string name="more_experiences_subtitle">管理已允许和已屏蔽的体验</string>
     <string name="more_gestures_label">手势</string>
-    <string name="more_gestures_subtitle">触发动画、 声音和文本( T)</string>
+    <string name="more_gestures_subtitle">触发动画、声音与文本</string>
     <string name="more_grid_console_label">网格控制台</string>
     <string name="more_grid_console_subtitle">活的遥测和模拟事件日志</string>
     <string name="more_grid_search_label">网格搜索</string>
@@ -172,7 +172,7 @@
     <string name="more_help_grid_status_label">帮助与网格状态</string>
     <string name="more_help_grid_status_subtitle">实时网格状态、支持链接与系统信息</string>
     <string name="more_inventory_label">物品栏</string>
-    <string name="more_inventory_subtitle">文件夹、可穿戴物品( R)</string>
+    <string name="more_inventory_subtitle">文件夹、穿戴物品与道具</string>
     <string name="more_mcp_agent_label">MCP 代理服务器</string>
     <string name="more_mcp_agent_subtitle">本地 AI 桥接, 权限和杀关</string>
     <string name="more_my_land_label">我的土地</string>
@@ -181,8 +181,8 @@
     <string name="more_offline_grid_subtitle">本地单区域沙盒主机</string>
     <string name="more_outfits_label">外观, 穿戴和外形</string>
     <string name="more_outfits_short">装扮</string>
-    <string name="more_outfits_subtitle">外观、附件形状( F)</string>
-    <string name="more_parcel_label">地块管理员( P)</string>
+    <string name="more_outfits_subtitle">装扮、附件与体型</string>
+    <string name="more_parcel_label">土地与地块管理</string>
     <string name="more_parcel_subtitle">Parcel 信息、媒体和访问工具</string>
     <string name="more_performance_deck_label">演出控制台</string>
     <string name="more_performance_deck_subtitle">DJ 播报、打赏罐、主持快捷语与场地音频流</string>
@@ -191,7 +191,7 @@
     <string name="more_section_social_and_grid">社交与网格</string>
     <string name="more_section_system_and_account">系统与账号</string>
     <string name="more_section_world_and_assets">世界与资产</string>
-    <string name="more_settings_label">设置外观( E)</string>
+    <string name="more_settings_label">设置与外观</string>
     <string name="more_settings_subtitle">主题、布局包和图形</string>
     <string name="more_sound_label">声音、声音和媒体</string>
     <string name="more_sound_subtitle">混音、地块音频流与 WebRTC</string>
@@ -314,7 +314,10 @@
     <string name="offline_grid_iar_limit_total_size">归档超出解压后总大小上限 (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">归档包含不安全或格式错误的路径。</string>
     <string name="offline_grid_iar_open_failed">无法打开所选 .iar 归档。</string>
+    <string name="offline_grid_iar_select_all_btn">全选</string>
     <string name="offline_grid_iar_select_folders">选择要导入的文件夹</string>
+    <string name="offline_grid_iar_select_none_btn">全不选</string>
+    <string name="offline_grid_iar_selected_count">已选：%1$s / %2$s</string>
     <string name="offline_grid_iar_server_required">导入 .iar 归档前请先启动本地网格服务器。</string>
     <string name="offline_grid_iar_summary">版本 %1$s · 文件夹：%2$s · 物品：%3$s · 资源：%4$s</string>
     <string name="offline_grid_iar_working">正在读取 .iar 归档…</string>
@@ -442,7 +445,7 @@
     <string name="parcel_audio_bar_badge_error">错误</string>
     <string name="parcel_audio_bar_badge_live">直播中</string>
     <string name="parcel_audio_no_stream">未配置地块音乐流</string>
-    <string name="parcel_audio_play">播放( L)</string>
+    <string name="parcel_audio_play">播放</string>
     <string name="parcel_audio_status_stopped">已停止</string>
     <string name="parcel_audio_status_streaming_live">正在直播</string>
     <string name="parcel_audio_stop">停下来</string>
@@ -569,7 +572,7 @@
     <string name="report_abuse_details_label">细节</string>
     <string name="report_abuse_details_placeholder">描述所发生的情况,包括任何相关背景</string>
     <string name="report_abuse_error_submit_failed">提交滥用举报失败。</string>
-    <string name="report_abuse_location_label">区域坐标( C)</string>
+    <string name="report_abuse_location_label">区域与坐标</string>
     <string name="report_abuse_object_label">对象</string>
     <string name="report_abuse_offender_label">施虐者/ 拥有者</string>
     <string name="report_abuse_screenshot_fallback_hint">这个区域不发布SendUser ReportWithScreenshot的广告;报告将不经截图通过UDP用户Report发送.</string>
@@ -580,7 +583,7 @@
     <string name="report_abuse_subtitle">以网格节制方式提交世界范围内的虐待报告</string>
     <string name="report_abuse_summary_label">摘要(需要)</string>
     <string name="report_abuse_summary_placeholder">侵权行为的简要概述</string>
-    <string name="report_abuse_target_section">已报告目标位置( L)</string>
+    <string name="report_abuse_target_section">被举报目标与位置</string>
     <string name="report_abuse_title">举报虐待</string>
     <string name="service_action_mute_audio">静音世界音频</string>
     <string name="service_action_unmute_audio">取消静音世界音频</string>
@@ -1034,7 +1037,7 @@
     <string name="shell_root_teleport_save_recent">保存到最近</string>
     <string name="shell_root_teleport_saved_recent">已保存</string>
     <string name="shell_root_theme_and_layout">主题和布局</string>
-    <string name="shell_root_tp_back">TP 退后( T)</string>
+    <string name="shell_root_tp_back">传送返回</string>
     <string name="shell_root_tp_forward">TP 前进</string>
     <string name="shell_root_uid">用户编号: %1$s</string>
     <string name="shell_saf_open_destination_failed">无法打开目标文件</string>
@@ -1062,6 +1065,8 @@
     <string name="shell_state_off">关</string>
     <string name="shell_state_on">开</string>
     <string name="shell_subview_cache">缓存</string>
+    <string name="shell_subview_destinations_categories">分类</string>
+    <string name="shell_subview_destinations_featured">精选</string>
     <string name="shell_subview_world_camera_short">镜头</string>
     <string name="shell_subview_world_graphics_short">画质</string>
     <plurals name="shell_tab_unread_count">

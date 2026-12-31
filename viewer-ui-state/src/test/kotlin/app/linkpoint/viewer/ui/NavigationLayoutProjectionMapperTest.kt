@@ -19,12 +19,11 @@ class NavigationLayoutProjectionMapperTest {
             NavDestination.MAP,
             NavDestination.WORLD,
             NavDestination.INVENTORY,
-            NavDestination.GROUPS,
         )
 
         assertEquals(NavigationLayoutProjection.DEFAULT, projection)
         assertEquals(NavDestination.COMPACT_ITEMS, projection.compactItems)
-        assertEquals(6, projection.wideItems.size)
+        assertEquals(5, projection.wideItems.size)
         assertEquals(NavDestination.PRIMARY_ITEMS, projection.wideItems)
         assertEquals(NavDestination.MORE, projection.wideItems.last())
         assertEquals(expectedDefaultPivot, projection.pivotItems)
@@ -49,14 +48,14 @@ class NavigationLayoutProjectionMapperTest {
             .toProjection()
         assertEquals(baseline.pivotItems, swappedParcelTransactions.pivotItems)
 
-        val fiveSlots = NavigationLayoutSettings.DEFAULT
-            .withCompactPrimarySlots(5)
+        val sixSlots = NavigationLayoutSettings.DEFAULT
+            .withCompactPrimarySlots(6)
             .toProjection()
-        assertEquals(5, fiveSlots.pivotItems.size)
-        assertEquals(baseline.pivotItems.take(5), fiveSlots.pivotItems)
-        assertTrue(NavDestination.WORLD in fiveSlots.pivotItems)
-        assertFalse(NavDestination.MORE in fiveSlots.pivotItems)
-        assertTrue(NavDestination.MORE in fiveSlots.overflowItems)
+        assertEquals(6, sixSlots.pivotItems.size)
+        assertEquals(baseline.pivotItems + NavDestination.GROUPS, sixSlots.pivotItems)
+        assertTrue(NavDestination.WORLD in sixSlots.pivotItems)
+        assertFalse(NavDestination.MORE in sixSlots.pivotItems)
+        assertTrue(NavDestination.MORE in sixSlots.overflowItems)
 
         val fourSlots = NavigationLayoutSettings.DEFAULT
             .withCompactPrimarySlots(4)
@@ -77,7 +76,6 @@ class NavigationLayoutProjectionMapperTest {
                 NavDestination.FRIENDS,
                 NavDestination.GROUPS,
                 NavDestination.WORLD,
-                NavDestination.MAP,
                 NavDestination.MORE,
             ),
             NavigationLayoutPreset.BUILDER to listOf(
@@ -85,7 +83,6 @@ class NavigationLayoutProjectionMapperTest {
                 NavDestination.INVENTORY,
                 NavDestination.OBJECTS,
                 NavDestination.PARCEL,
-                NavDestination.CHAT,
                 NavDestination.MORE,
             ),
             NavigationLayoutPreset.EXPLORER to listOf(
@@ -93,7 +90,6 @@ class NavigationLayoutProjectionMapperTest {
                 NavDestination.MAP,
                 NavDestination.CHAT,
                 NavDestination.INVENTORY,
-                NavDestination.FRIENDS,
                 NavDestination.MORE,
             ),
         )
@@ -105,7 +101,7 @@ class NavigationLayoutProjectionMapperTest {
                 .mapNotNull(NavDestination::fromRouteName)
                 .filter { it in NavDestination.ALL_ITEMS }
 
-            assertEquals(6, projection.wideItems.size)
+            assertEquals(5, projection.wideItems.size)
             assertEquals(expectedWideByPreset.getValue(preset), projection.wideItems)
             assertTrue(NavDestination.WORLD in projection.compactItems)
             assertTrue(NavDestination.MORE in projection.compactItems)
@@ -126,7 +122,6 @@ class NavigationLayoutProjectionMapperTest {
                 NavDestination.MAP,
                 NavDestination.CHAT,
                 NavDestination.INVENTORY,
-                NavDestination.FRIENDS,
                 NavDestination.MORE,
             ),
             explorerProjection.compactItems,
@@ -135,21 +130,21 @@ class NavigationLayoutProjectionMapperTest {
     }
 
     @Test
-    fun customEditsAndCompactSlotChangesKeepSixSlotWideRailConsistent() {
+    fun customEditsAndCompactSlotChangesKeepFiveSlotWideRailConsistent() {
         // Hiding an off-rail secondary destination leaves DEFAULT wideItems unchanged.
         val hiddenOutfits = NavigationLayoutSettings.DEFAULT
             .withHidden(NavigationLayoutSettings.KEY_OUTFITS, true)
             .toProjection()
-        assertEquals(6, hiddenOutfits.wideItems.size)
+        assertEquals(5, hiddenOutfits.wideItems.size)
         assertEquals(NavDestination.PRIMARY_ITEMS, hiddenOutfits.wideItems)
         assertFalse(NavDestination.OUTFITS in hiddenOutfits.overflowItems)
 
-        // Changing compactPrimarySlots from 6 to 5 or 4 never alters wideItems.
-        val fiveSlotCompact = NavigationLayoutSettings.DEFAULT
-            .withCompactPrimarySlots(5)
+        // Changing compactPrimarySlots from 5 to 6 or 4 never alters wideItems.
+        val sixSlotCompact = NavigationLayoutSettings.DEFAULT
+            .withCompactPrimarySlots(6)
             .toProjection()
-        assertEquals(5, fiveSlotCompact.compactItems.size)
-        assertEquals(NavDestination.PRIMARY_ITEMS, fiveSlotCompact.wideItems)
+        assertEquals(6, sixSlotCompact.compactItems.size)
+        assertEquals(NavDestination.PRIMARY_ITEMS, sixSlotCompact.wideItems)
 
         val fourSlotCompact = NavigationLayoutSettings.DEFAULT
             .withCompactPrimarySlots(4)
@@ -157,7 +152,7 @@ class NavigationLayoutProjectionMapperTest {
         assertEquals(4, fourSlotCompact.compactItems.size)
         assertEquals(NavDestination.PRIMARY_ITEMS, fourSlotCompact.wideItems)
 
-        // Swapping Chat and Friends reorders inside the 6-item wide rail without adding secondaries.
+        // Swapping Chat and Friends reorders inside the 5-item wide rail without adding secondaries.
         val swappedChatFriends = NavigationLayoutSettings.DEFAULT
             .swap(NavigationLayoutSettings.KEY_CHAT, NavigationLayoutSettings.KEY_FRIENDS)
             .toProjection()
@@ -167,26 +162,24 @@ class NavigationLayoutProjectionMapperTest {
                 NavDestination.CHAT,
                 NavDestination.MAP,
                 NavDestination.WORLD,
-                NavDestination.INVENTORY,
                 NavDestination.MORE,
             ),
             swappedChatFriends.wideItems,
         )
 
-        // Hiding an on-rail tab promotes the next visible destination into the 6th slot.
-        val hiddenInventory = NavigationLayoutSettings.DEFAULT
-            .withHidden(NavigationLayoutSettings.KEY_INVENTORY, true)
+        // Hiding an on-rail tab promotes the next visible destination into the 5th slot.
+        val hiddenMap = NavigationLayoutSettings.DEFAULT
+            .withHidden(NavigationLayoutSettings.KEY_MAP, true)
             .toProjection()
         assertEquals(
             listOf(
                 NavDestination.CHAT,
                 NavDestination.FRIENDS,
-                NavDestination.MAP,
                 NavDestination.WORLD,
-                NavDestination.GROUPS,
+                NavDestination.INVENTORY,
                 NavDestination.MORE,
             ),
-            hiddenInventory.wideItems,
+            hiddenMap.wideItems,
         )
     }
 
@@ -420,7 +413,8 @@ class NavigationLayoutProjectionMapperTest {
         assertFalse(NavDestination.MAP in builderCompactVisible)
 
         val explorerCompactVisible = resolveVisibleNavDestinations(explorerProjection, RenderedNavChromeMode.COMPACT_BAR)
-        assertTrue(NavDestination.FRIENDS in explorerCompactVisible)
+        assertFalse(NavDestination.FRIENDS in explorerCompactVisible)
+        assertTrue(NavDestination.INVENTORY in explorerCompactVisible)
         assertFalse(NavDestination.GROUPS in explorerCompactVisible)
         assertTrue(NavDestination.MAP in explorerCompactVisible)
 
@@ -449,7 +443,6 @@ class NavigationLayoutProjectionMapperTest {
                 NavDestination.GROUPS,
                 NavDestination.WORLD,
                 NavDestination.MAP,
-                NavDestination.OUTFITS,
             ),
             social.pivotItems,
         )
@@ -487,7 +480,6 @@ class NavigationLayoutProjectionMapperTest {
                 NavDestination.CHAT,
                 NavDestination.INVENTORY,
                 NavDestination.FRIENDS,
-                NavDestination.GROUPS,
             ),
             explorer.pivotItems,
         )
@@ -585,6 +577,7 @@ class NavigationLayoutProjectionMapperTest {
             assertEquals(dest, defaultProjection.wideSelectionFor(dest))
         }
         // Overflowed off-rail destinations project onto MORE.
+        assertEquals(NavDestination.MORE, defaultProjection.wideSelectionFor(NavDestination.INVENTORY))
         assertEquals(NavDestination.MORE, defaultProjection.wideSelectionFor(NavDestination.GROUPS))
         assertEquals(NavDestination.MORE, defaultProjection.wideSelectionFor(NavDestination.OUTFITS))
         assertEquals(NavDestination.MORE, defaultProjection.wideSelectionFor(NavDestination.OBJECTS))

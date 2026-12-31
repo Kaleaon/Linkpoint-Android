@@ -27,15 +27,24 @@ internal class PrimaryFireControlState {
     /**
      * Updates primary fire state from a manual input dispatch.
      *
-     * @return `true` if the held state transitioned (press or release), `false` otherwise.
+     * When primary fire is already held and [mouselook] changes, atomically switches the active
+     * down bit mode, queues the previous mode's release pulse, and clears the new mode's up bit.
+     *
+     * @return `true` if the held state or active mouselook mode transitioned, `false` otherwise.
      */
     fun update(pressed: Boolean, mouselook: Boolean): Boolean {
         while (true) {
             val cur = state.get()
             val next = if (pressed) {
                 if (cur.held) {
-                    if (cur.pendingUpFlags == 0L) return false
-                    cur.copy(pendingUpFlags = 0L)
+                    if (cur.mouselook != mouselook) {
+                        transitionHeldMode(cur, mouselook)
+                    } else {
+                        val activeUpFlag = if (mouselook) AgentControl.ML_LBUTTON_UP else AgentControl.LBUTTON_UP
+                        val cleanedPendingUp = cur.pendingUpFlags and activeUpFlag.inv()
+                        if (cleanedPendingUp == cur.pendingUpFlags) return false
+                        cur.copy(pendingUpFlags = cleanedPendingUp)
+                    }
                 } else {
                     Snapshot(held = true, mouselook = mouselook, pendingUpFlags = 0L)
                 }
@@ -46,9 +55,40 @@ internal class PrimaryFireControlState {
                 return false
             }
             if (state.compareAndSet(cur, next)) {
-                return next.held != cur.held
+                return next.held != cur.held || next.mouselook != cur.mouselook
             }
         }
+    }
+
+    /**
+     * Synchronizes mouselook mode for an already-held primary fire press.
+     *
+     * When primary fire is held and [mouselook] differs from the active mode, atomically switches
+     * the down mode, queues the previous mode's release pulse, and clears the new mode's up bit.
+     *
+     * @return `true` if a held primary fire transitioned modes, `false` when idle or unchanged.
+     */
+    fun syncMouselook(mouselook: Boolean): Boolean {
+        while (true) {
+            val cur = state.get()
+            if (!cur.held || cur.mouselook == mouselook) {
+                return false
+            }
+            val next = transitionHeldMode(cur, mouselook)
+            if (state.compareAndSet(cur, next)) {
+                return true
+            }
+        }
+    }
+
+    private fun transitionHeldMode(cur: Snapshot, mouselook: Boolean): Snapshot {
+        val oldUpFlag = if (cur.mouselook) AgentControl.ML_LBUTTON_UP else AgentControl.LBUTTON_UP
+        val newUpFlag = if (mouselook) AgentControl.ML_LBUTTON_UP else AgentControl.LBUTTON_UP
+        return Snapshot(
+            held = true,
+            mouselook = mouselook,
+            pendingUpFlags = (cur.pendingUpFlags and newUpFlag.inv()) or oldUpFlag,
+        )
     }
 
     /**

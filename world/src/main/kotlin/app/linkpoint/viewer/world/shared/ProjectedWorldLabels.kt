@@ -25,6 +25,8 @@ import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WaterPrim
+import app.linkpoint.core.voice.VoiceParticipant
+import app.linkpoint.core.voice.VoiceSessionState
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
@@ -64,6 +66,47 @@ object WorldLabelProjector {
     private const val FINALIZED_VOICE_BUBBLE_BASE_ALPHA: Float = 0.86f
     const val POSITION_CHANGE_THRESHOLD_PX: Float = 0.75f
     private const val ALPHA_CHANGE_THRESHOLD: Float = 0.02f
+    private const val VOICE_BAND_MEDIUM_THRESHOLD: Float = 0.35f
+    private const val VOICE_BAND_LOUD_THRESHOLD: Float = 0.65f
+    private const val VOICE_BAND_PEAK_THRESHOLD: Float = 0.88f
+
+    /**
+     * Quantizes a normalized voice audio level into discrete visual bands (`0..4`) so minor
+     * mixer jitter within a band does not trigger unnecessary Compose recomposition.
+     *
+     * - `0`: muted or not speaking (no sound-wave arcs)
+     * - `1`: quiet speaking (1 arc, `ok` token)
+     * - `2`: normal speaking (2 arcs, `ok` token)
+     * - `3`: loud speaking (3 arcs, `warn` token)
+     * - `4`: peak/clipping speaking (3 arcs, `error` token)
+     */
+    fun voiceLevelBand(
+        level: Float,
+        speaking: Boolean,
+        muted: Boolean,
+    ): Int {
+        if (muted || !speaking) return 0
+        val clamped = if (level.isFinite()) level.coerceIn(0f, 1f) else 0f
+        return when {
+            clamped >= VOICE_BAND_PEAK_THRESHOLD -> 4
+            clamped >= VOICE_BAND_LOUD_THRESHOLD -> 3
+            clamped >= VOICE_BAND_MEDIUM_THRESHOLD -> 2
+            else -> 1
+        }
+    }
+
+    /** Returns the representative normalized level (`0f..1f`) for the discrete voice band. */
+    fun quantizeVoiceLevel(
+        level: Float,
+        speaking: Boolean,
+        muted: Boolean,
+    ): Float = when (voiceLevelBand(level = level, speaking = speaking, muted = muted)) {
+        0 -> 0f
+        1 -> 0.25f
+        2 -> 0.50f
+        3 -> 0.75f
+        else -> 1f
+    }
 
     /** Screen-space projection result for a single 3D world point. */
     data class ScreenPoint(
@@ -165,6 +208,11 @@ object WorldLabelProjector {
         renderMetadataRangeMeters: Float = RenderDebugFilter.DEFAULT_RENDER_METADATA_RANGE_METERS,
         maxAvatarDistanceMeters: Float? = null,
         isolatedLocalId: Long? = null,
+        voiceParticipants: Map<UUID, VoiceParticipant> = if (session.voice.state.value == VoiceSessionState.CONNECTED) {
+            session.voice.participants.value
+        } else {
+            emptyMap()
+        },
     ): List<ProjectedWorldLabel> = projectLabels(
         scene = session.scene,
         selfAvatarId = session.selfId,
@@ -226,6 +274,7 @@ object WorldLabelProjector {
         renderMetadataRangeMeters = renderMetadataRangeMeters,
         maxAvatarDistanceMeters = maxAvatarDistanceMeters,
         isolatedLocalId = isolatedLocalId,
+        voiceParticipants = voiceParticipants,
     )
 
     /**
@@ -286,6 +335,7 @@ object WorldLabelProjector {
         maxAvatarDistanceMeters: Float? = null,
         isolatedLocalId: Long? = null,
         avatarVisibilityFilter: AvatarVisibilityFilter? = null,
+        voiceParticipants: Map<UUID, VoiceParticipant> = emptyMap(),
     ): List<ProjectedWorldLabel> {
         val effectiveNameplateMode = if (!showAvatarNameplates) AvatarNameplateMode.OFF else avatarNameplateConfig.mode
         val includeNameplates = (effectiveNameplateMode.isEnabled && allowAvatarNames) || showComplexityXRay
@@ -434,6 +484,23 @@ object WorldLabelProjector {
                             val isTyping = showIdentity &&
                                 avatar.fullId != null &&
                                 avatar.fullId in localTypingPeerIds
+                            val voiceParticipant = if (showIdentity) {
+                                avatar.fullId?.let { voiceParticipants[it] }
+                            } else {
+                                null
+                            }
+                            val voiceEnabled = voiceParticipant != null
+                            val voiceMuted = voiceParticipant?.muted == true
+                            val voiceSpeaking = voiceParticipant?.speaking == true && !voiceMuted
+                            val voiceLevel = if (voiceParticipant != null) {
+                                quantizeVoiceLevel(
+                                    level = voiceParticipant.level,
+                                    speaking = voiceSpeaking,
+                                    muted = voiceMuted,
+                                )
+                            } else {
+                                0f
+                            }
                             val labelAlpha = if (complexityReport != null) 1f else briefAlpha
                             candidates += ProjectedWorldLabel(
                                 localId = avatar.localId,
@@ -453,6 +520,10 @@ object WorldLabelProjector {
                                 groupTitle = resolvedGroupTitle,
                                 nameplateAccentKind = resolvedAccent.kind,
                                 nameplateAccentColorArgb = resolvedAccent.colorArgb,
+                                voiceEnabled = voiceEnabled,
+                                voiceSpeaking = voiceSpeaking,
+                                voiceLevel = voiceLevel,
+                                voiceMuted = voiceMuted,
                             )
                         }
                     }
@@ -1023,7 +1094,12 @@ object WorldLabelProjector {
                 a.budgetMetricLabel != b.budgetMetricLabel ||
                 a.groupTitle != b.groupTitle ||
                 a.nameplateAccentKind != b.nameplateAccentKind ||
-                a.nameplateAccentColorArgb != b.nameplateAccentColorArgb
+                a.nameplateAccentColorArgb != b.nameplateAccentColorArgb ||
+                a.voiceEnabled != b.voiceEnabled ||
+                a.voiceSpeaking != b.voiceSpeaking ||
+                a.voiceMuted != b.voiceMuted ||
+                voiceLevelBand(a.voiceLevel, a.voiceSpeaking, a.voiceMuted) !=
+                voiceLevelBand(b.voiceLevel, b.voiceSpeaking, b.voiceMuted)
             ) {
                 return true
             }

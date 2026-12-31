@@ -147,7 +147,7 @@ internal fun InventoryQuickRecentsStrip(
                 .padding(horizontal = 4.dp)
                 .testTag("inventory_quick_recents_toggle"),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             Text(
                 text = stringResource(R.string.social_info_recent_items),
@@ -155,6 +155,7 @@ internal fun InventoryQuickRecentsStrip(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
             Icon(
                 imageVector = if (collapsed) LinkpointIcons.Nav.ExpandMore else LinkpointIcons.Nav.ExpandLess,

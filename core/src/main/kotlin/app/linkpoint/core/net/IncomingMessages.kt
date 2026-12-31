@@ -209,6 +209,14 @@ sealed class Incoming {
         val listInProfile: Boolean = true,
     ) : Incoming()
 
+    /** UserInfoReply (Low 400): server-stored account privacy preferences and registered email. */
+    data class UserInfoReply(
+        val agentId: UUID,
+        val imViaEmail: Boolean,
+        val directoryVisibility: String,
+        val email: String,
+    ) : Incoming()
+
     /** AvatarAppearance (Low 158): baked texture entry, visual shape parameters, hover offset, and attachments for an avatar. */
     data class AvatarAppearance(
         val avatarId: UUID,

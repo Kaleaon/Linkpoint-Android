@@ -86,6 +86,7 @@
         <item quantity="other">Saved %1$d frames to Pictures/Linkpoint</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">Saved contact sheet: %1$s</string>
+    <string name="contact_sheet_status_trimmed_memory">Closed Contact Sheet Studio to free memory.</string>
     <string name="contact_sheet_status_upload_unavailable">Connect to a grid with upload capability to upload to SL Photo Album.</string>
     <string name="contact_sheet_status_uploaded_sl">Uploaded contact sheet to SL Photo Album.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
@@ -439,6 +440,37 @@
     <string name="hud_toolbar_button_style_label">Button Style</string>
     <string name="hud_toolbar_style_icons_and_labels">Icons &amp; Labels</string>
     <string name="hud_toolbar_style_icons_only">Icons Only</string>
+    <string name="im_merchant_context_collapse_cd">Collapse buyer purchase history</string>
+    <string name="im_merchant_context_expand_cd">Expand buyer purchase history</string>
+    <string name="im_merchant_purchase_fallback_description">Payment received</string>
+    <string name="im_merchant_purchases_show_all">Show all (%1$d)</string>
+    <string name="im_merchant_purchases_show_less">Show fewer</string>
+    <plurals name="im_merchant_purchases_summary">
+        <item quantity="one">%1$d purchase · Latest %2$s</item>
+        <item quantity="other">%1$d purchases · Latest %2$s</item>
+    </plurals>
+    <string name="im_merchant_redeliver_action">Redeliver</string>
+    <string name="im_merchant_redeliver_cd">Redeliver %1$s</string>
+    <string name="im_merchant_template_amount_fallback" translatable="false">L$ 0</string>
+    <string name="im_merchant_template_body_hint">Reply message</string>
+    <string name="im_merchant_template_delete_cd">Delete template %1$s</string>
+    <string name="im_merchant_template_edit_cd">Edit template %1$s</string>
+    <string name="im_merchant_template_insert_cd">Insert template %1$s</string>
+    <string name="im_merchant_template_item_fallback">your item</string>
+    <string name="im_merchant_template_label_hint">Template name</string>
+    <string name="im_merchant_template_move_down_cd">Move template %1$s down</string>
+    <string name="im_merchant_template_move_up_cd">Move template %1$s up</string>
+    <string name="im_merchant_template_placeholders_hint">Tap a placeholder to insert: {buyer}, {item}, {amount}</string>
+    <string name="im_merchant_templates_add_action">Add template</string>
+    <string name="im_merchant_templates_close_cd">Close reply templates</string>
+    <string name="im_merchant_templates_edit_heading">Edit reply template</string>
+    <string name="im_merchant_templates_empty_hint">No saved reply templates yet.</string>
+    <string name="im_merchant_templates_heading">Reply templates</string>
+    <string name="im_merchant_templates_manage_action">Manage</string>
+    <string name="im_merchant_templates_manager_title">Merchant reply templates</string>
+    <string name="im_merchant_templates_new_heading">New reply template</string>
+    <string name="im_merchant_templates_toggle_cd">Toggle merchant reply templates</string>
+    <string name="im_merchant_templates_update_action">Save changes</string>
     <plurals name="inbound_share_batch_skipped_oversized">
         <item quantity="one">Skipped %1$d image larger than %2$d MB.</item>
         <item quantity="other">Skipped %1$d images larger than %2$d MB.</item>
@@ -752,6 +784,7 @@
     <string name="inventory_share_picker_item_confirm_body">Send \"%1$s\" to %2$s?</string>
     <string name="inventory_share_picker_open_cd">Share inventory with %1$s</string>
     <string name="inventory_share_picker_title">Share with %1$s</string>
+    <string name="inventory_share_quick_access_heading">Quick access</string>
     <string name="inventory_share_search_placeholder">Filter friends or nearby…</string>
     <string name="inventory_share_subtree_load_failed">Could not load all subfolder contents. Try again before sharing.</string>
     <string name="inventory_share_success">Offered \"%1$s\" to %2$s.</string>
@@ -922,6 +955,7 @@
     <string name="offline_grid_oar_preview_title">OAR Archive Preview</string>
     <string name="offline_grid_oar_working">Processing OAR archive…</string>
     <string name="offline_grid_password">Password</string>
+    <string name="offline_grid_pfs_working">Processing PFS project…</string>
     <string name="offline_grid_recovery_attempt_badge">Attempt %1$d/%2$d</string>
     <string name="offline_grid_recovery_attempting">Attempting reconnection (%1$d of %2$d)…</string>
     <string name="offline_grid_recovery_cancel_btn">Cancel</string>
@@ -1078,6 +1112,7 @@
     <string name="phototools_turnaround_action_cancel">Cancel Sheet</string>
     <string name="phototools_turnaround_action_capture">Capture Sheet</string>
     <string name="phototools_turnaround_backdrop_title">Studio Backdrop</string>
+    <string name="phototools_turnaround_constrained_cap">Constrained device — limited to 4-Angle Lookbook at reduced tile resolution.</string>
     <string name="phototools_turnaround_preset_4">4-Angle Lookbook (2x2)</string>
     <string name="phototools_turnaround_preset_6">6-Angle Vendor (3x2)</string>
     <string name="phototools_turnaround_preset_8">8-Angle 360° (4x2)</string>
@@ -1310,6 +1345,7 @@
     <string name="snapshot_preview_close_cd">Close Snapshot Preview</string>
     <string name="snapshot_preview_confirm_upload_fee">Confirm Upload (L$%1$d)</string>
     <string name="snapshot_preview_confirm_upload_free">Confirm Upload (Free)</string>
+    <string name="snapshot_preview_copy_style_card_action">Copy style card</string>
     <string name="snapshot_preview_cutout_label">Transparent cutout</string>
     <string name="snapshot_preview_cutout_summary">Key out chroma-green backdrop and suppress edge green spill</string>
     <string name="snapshot_preview_cutout_tolerance_label">Key sensitivity</string>
@@ -1331,6 +1367,7 @@
     <string name="snapshot_preview_fee_paid">Paid: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">Fee: Quote on upload</string>
     <string name="snapshot_preview_fee_quoted">Fee: L$%1$d</string>
+    <string name="snapshot_preview_flickr_add_creator_tags_action">Add creator tags</string>
     <string name="snapshot_preview_flickr_api_key_label">Flickr API Key</string>
     <string name="snapshot_preview_flickr_api_keys_action">API Keys</string>
     <string name="snapshot_preview_flickr_api_secret_label">Flickr API Secret</string>
@@ -1343,12 +1380,17 @@
     <string name="snapshot_preview_flickr_connected_banner">Connected Flickr account %1$s.</string>
     <string name="snapshot_preview_flickr_connecting">Connecting to Flickr…</string>
     <string name="snapshot_preview_flickr_copy_link_action">Copy photo link</string>
+    <string name="snapshot_preview_flickr_creator_tags_added">Creator tags added to Flickr tags.</string>
     <string name="snapshot_preview_flickr_credentials_missing">Enter a Flickr API key and secret to connect.</string>
     <string name="snapshot_preview_flickr_description_placeholder">Add a caption or story…</string>
     <string name="snapshot_preview_flickr_disconnect_action">Disconnect</string>
     <string name="snapshot_preview_flickr_disconnected_banner">Disconnected Flickr account.</string>
     <string name="snapshot_preview_flickr_failed">Could not post to Flickr: %1$s</string>
+    <string name="snapshot_preview_flickr_include_creator_tags_label">Include creator tags</string>
+    <string name="snapshot_preview_flickr_include_creator_tags_summary">Add credited creator names to Flickr photo tags on upload</string>
     <string name="snapshot_preview_flickr_include_location_summary">Adds maps.secondlife.com SLURL and region tags</string>
+    <string name="snapshot_preview_flickr_include_outfit_credits_summary">Append selected outfit credits to the Flickr description and XMP metadata</string>
+    <string name="snapshot_preview_flickr_insert_style_card_action">Insert style card</string>
     <string name="snapshot_preview_flickr_link_clip_label">Flickr photo link</string>
     <string name="snapshot_preview_flickr_link_copied">Copied Flickr photo link.</string>
     <string name="snapshot_preview_flickr_post_action">Post to Flickr</string>
@@ -1358,6 +1400,7 @@
     <string name="snapshot_preview_flickr_safety_moderate">Moderate</string>
     <string name="snapshot_preview_flickr_safety_restricted">Restricted</string>
     <string name="snapshot_preview_flickr_safety_safe">Safe</string>
+    <string name="snapshot_preview_flickr_style_card_inserted">Style card added to Flickr description.</string>
     <string name="snapshot_preview_flickr_tags_label">Tags</string>
     <string name="snapshot_preview_flickr_tags_placeholder">secondlife, virtualphotography, sunset</string>
     <string name="snapshot_preview_flickr_title_label">Title</string>
@@ -1373,6 +1416,8 @@
     <string name="snapshot_preview_image_cd">Frozen 3D viewport snapshot preview</string>
     <string name="snapshot_preview_include_location_label">Include location &amp; SLURL</string>
     <string name="snapshot_preview_include_location_summary">Embed region, parcel, and SLURL in photo metadata and share caption</string>
+    <string name="snapshot_preview_include_outfit_credits_label">Include outfit credits</string>
+    <string name="snapshot_preview_include_outfit_credits_summary">Add worn wearables and non-HUD attachments to shares, XMP metadata, and journal</string>
     <string name="snapshot_preview_include_photographer_label">Include photographer name</string>
     <string name="snapshot_preview_include_photographer_summary">Add your avatar name to photo metadata and postcard badge</string>
     <string name="snapshot_preview_loop_badge">Loop</string>
@@ -1380,6 +1425,12 @@
     <string name="snapshot_preview_motion_photo_label">Motion Photo</string>
     <string name="snapshot_preview_motion_photo_summary">Attach trailing replay clip for Google Photos and Gallery</string>
     <string name="snapshot_preview_name_label">Snapshot Name</string>
+    <string name="snapshot_preview_outfit_credits_empty">No worn wearables or attachments detected for this snapshot.</string>
+    <string name="snapshot_preview_outfit_credits_hide_huds">Hide HUDs (%1$d)</string>
+    <string name="snapshot_preview_outfit_credits_selected_count">%1$d of %2$d items selected</string>
+    <string name="snapshot_preview_outfit_credits_show_huds">Show HUDs (%1$d)</string>
+    <string name="snapshot_preview_outfit_credits_slot_creator">%1$s · %2$s</string>
+    <string name="snapshot_preview_outfit_credits_unknown_creator">Unknown creator</string>
     <string name="snapshot_preview_postcard_failed">Could not send postcard: %1$s</string>
     <string name="snapshot_preview_postcard_label">Postcard badge</string>
     <string name="snapshot_preview_postcard_message_label">Message</string>
@@ -1421,6 +1472,8 @@
     <string name="snapshot_preview_sticker_webp_format">Sticker WebP</string>
     <string name="snapshot_preview_sticker_webp_label">Sticker WebP (512×512)</string>
     <string name="snapshot_preview_sticker_webp_summary">Export a transparent 512×512 WebP sticker for chat apps</string>
+    <string name="snapshot_preview_style_card_clip_label">Outfit style card</string>
+    <string name="snapshot_preview_style_card_copied">Style card copied to clipboard.</string>
     <string name="snapshot_preview_title">Snapshot Preview</string>
     <string name="snapshot_preview_unavailable_disconnected">Sign in to a region to upload snapshots.</string>
     <string name="snapshot_preview_unavailable_region">Grid asset upload unavailable in this region.</string>
