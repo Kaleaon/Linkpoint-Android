@@ -278,7 +278,7 @@ class VoiceTelecomCoordinatorTest {
 
         assertEquals(1, bridge.requests.size)
         assertEquals(CallAttributesCompat.DIRECTION_INCOMING, bridge.requests.single().direction)
-        assertEquals("Voice call", bridge.requests.single().displayName)
+        assertEquals("Voice Call", bridge.requests.single().displayName)
         val externalAddress = bridge.requests.single().addressUri
         assertFalse(externalAddress.contains(incoming.callId))
         assertFalse(externalAddress.contains(incoming.sessionId.toString()))

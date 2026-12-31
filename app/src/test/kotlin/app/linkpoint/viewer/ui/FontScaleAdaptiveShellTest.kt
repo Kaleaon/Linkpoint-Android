@@ -29,7 +29,7 @@ class FontScaleAdaptiveShellTest {
         return File(".")
     }
 
-    private fun uiFile(relativePath: String): String = File(repoRoot(), "app/src/main/kotlin/app/linkpoint/viewer/ui/$relativePath").readText()
+    private fun uiFile(relativePath: String): String = KotlinPackageSourceLookup.readAppSource("app/linkpoint/viewer/ui/$relativePath", repoRoot())
 
     private fun uiPackageSource(): String = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
 

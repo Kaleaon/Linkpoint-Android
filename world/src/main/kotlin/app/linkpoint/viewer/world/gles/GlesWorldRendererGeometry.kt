@@ -1269,7 +1269,7 @@ internal inline fun GlesWorldRenderer.rebuildAffectedObjects(
                 sourceScene = session.scene
             } else {
                 d = neighborDrawn[key]
-                sourceScene = session.worldRegions.get(key.regionHandle)?.scene
+                sourceScene = session.worldRegions.get(key.regionHandle)?.sceneOrNull
             }
             val o = sourceScene?.get(key.localId)
             if (d == null || o == null || d.hiddenByOcclusion) {

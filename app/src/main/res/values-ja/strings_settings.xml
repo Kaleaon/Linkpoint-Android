@@ -1986,6 +1986,7 @@
     <string name="settings_land_experiences_add_dialog_subtitle">エクスペリエンス名で検索するか、UUIDを入力してください。</string>
     <string name="settings_land_experiences_add_dialog_subtitle_uuid_only">このリストに追加するエクスペリエンスのUUIDを入力してください。</string>
     <string name="settings_land_experiences_add_dialog_title">エクスペリエンスを追加</string>
+    <string name="settings_land_experiences_add_failed">このエクスペリエンスを追加できませんでした。もう一度お試しください。</string>
     <string name="settings_land_experiences_add_item_action">追加</string>
     <string name="settings_land_experiences_already_in_list">このエクスペリエンスはすでに選択中のリストに含まれています。</string>
     <string name="settings_land_experiences_chip_allowed">許可 (%1$d)</string>
@@ -2006,7 +2007,11 @@
     <string name="settings_land_experiences_read_only_notice">読み取り専用表示です。エクスペリエンスを変更できるのは土地所有者または権限のある管理者のみです。</string>
     <string name="settings_land_experiences_remove">削除</string>
     <string name="settings_land_experiences_remove_cd">エクスペリエンス %1$s を削除</string>
+    <string name="settings_land_experiences_remove_confirm_body">このリストから「%1$s」を削除しますか？このエクスペリエンスのスクリプトはこのリスト項目を使用しなくなります。</string>
+    <string name="settings_land_experiences_remove_confirm_title">エクスペリエンスを削除しますか？</string>
+    <string name="settings_land_experiences_remove_failed">このエクスペリエンスを削除できませんでした。もう一度お試しください。</string>
     <string name="settings_land_experiences_search_empty">「%1$s」に一致するエクスペリエンスは見つかりませんでした。</string>
+    <string name="settings_land_experiences_search_failed">エクスペリエンスを検索できませんでした。もう一度お試しください。</string>
     <string name="settings_land_experiences_search_label">エクスペリエンス名またはUUID</string>
     <string name="settings_land_experiences_search_label_uuid_only">エクスペリエンスUUID</string>
     <string name="settings_land_experiences_searching">エクスペリエンスを検索中…</string>
@@ -2235,7 +2240,7 @@
     <string name="settings_mcp_confirm_rotate_token_message">現在のBearerトークンを即座に無効化します。接続されたMCPクライアントは、新しいトークンを再接続する必要があります。</string>
     <string name="settings_mcp_confirm_rotate_token_title">MCPベアラートークンを回転しますか?</string>
     <string name="settings_mcp_connection_block_http_header">Linkpoint MCP接続 - このブロック全体をエージェントに貼り付けてください</string>
-    <string name="settings_mcp_connection_block_http_how_to_connect_line">接続方法: 上記の Authorization ヘッダーを付けてエンドポイントへ JSON-RPC 2.0 をPOSTします。最初に MCP initialize リクエスト（プロトコル 2025-03-26）を送り、次に tools/list を送ります。</string>
+    <string name="settings_mcp_connection_block_http_how_to_connect_line" tools:ignore="TypographyDashes">接続方法: 上記の Authorization ヘッダーを付けてエンドポイントへ JSON-RPC 2.0 をPOSTします。最初に MCP initialize リクエスト（プロトコル 2025-03-26）を送り、次に tools/list を送ります。</string>
     <string name="settings_mcp_connection_block_http_rules_line">ルール: LinkpointでMCPが有効な間のみ動作します。この端末でのツール権限や承認プロンプトが適用される場合があり、緊急停止スイッチですべて停止します。トークンはパスワードと同様に扱い、共有やログ出力をしないでください。</string>
     <string name="settings_mcp_connection_block_http_token_lifecycle_line">Bearer トークンはMCPをオンにするたびに新しく生成され、MCPをオフにするとこのブロックは無効になります。</string>
     <string name="settings_mcp_connection_block_problem_local_only_endpoint">このエンドポイントはこの端末または自宅Wi-Fi内からのみ接続可能で、インターネットからは接続できません - インターネットWSSリレー範囲（PC不要で端末から発信）または公開httpsトンネルを選択してください</string>
@@ -2719,6 +2724,7 @@
     <string name="settings_parcel_admin_brush_radius">ブラシ半径</string>
     <string name="settings_parcel_admin_brush_size">ブラシのサイズ: %1$s</string>
     <string name="settings_parcel_admin_brush_small">小</string>
+    <string name="settings_parcel_admin_clear_highlight">ハイライトを解除</string>
     <string name="settings_parcel_admin_confirm_return_group_message">グループ所有またはグループセットのオブジェクトを、所有者の在庫に戻します。 これは、元に戻すことはできません。</string>
     <string name="settings_parcel_admin_confirm_return_group_title">グループオブジェクトを返すか?</string>
     <string name="settings_parcel_admin_confirm_return_others_message">他の住民が保有する全てのオブジェクトを所有者の在庫に戻します。これは元に戻すことはできません。</string>
@@ -2736,6 +2742,11 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">有効な住人UUIDを入力してください（例: 00000000-0000-0000-0000-000000000000）。</string>
     <string name="settings_parcel_admin_error_select_resident">先に住人を検索して選択してください。</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">高度なUUIDエントリを隠す</string>
+    <string name="settings_parcel_admin_hide_owner_cd">%1$s の3Dハイライトを解除</string>
+    <string name="settings_parcel_admin_highlight_group_label">グループ</string>
+    <string name="settings_parcel_admin_highlight_others_label">その他</string>
+    <string name="settings_parcel_admin_highlight_selected">選択中をハイライト (%1$d)</string>
+    <string name="settings_parcel_admin_highlight_selected_label">%1$d人の所有者</string>
     <string name="settings_parcel_admin_keep_editing">編集を続ける</string>
     <string name="settings_parcel_admin_keep_local_edits">ローカル編集を保持</string>
     <string name="settings_parcel_admin_land_and_parcel">土地と区画</string>
@@ -2816,6 +2827,10 @@
     <string name="settings_parcel_admin_see_avatars_title">他の区画のアバターがこの区画のアバターを見たりチャットしたりできる</string>
     <string name="settings_parcel_admin_see_avatars_unsupported">このリージョンは区画のアバタープライバシーに対応していません。</string>
     <string name="settings_parcel_admin_selected_resident">選択: %1$s</string>
+    <string name="settings_parcel_admin_show_group">グループを表示</string>
+    <string name="settings_parcel_admin_show_others">その他を表示</string>
+    <string name="settings_parcel_admin_show_owner">表示</string>
+    <string name="settings_parcel_admin_show_owner_cd">%1$s のオブジェクトを3Dでハイライト</string>
     <string name="settings_parcel_admin_sound_local_summary">ジェスチャーやオブジェクトの音をパーセル境界内に限定します</string>
     <string name="settings_parcel_admin_sound_local_title">サウンドをこのパーセルに制限</string>
     <string name="settings_parcel_admin_subtitle">リージョン: %1$s · %2$d m² · プリム %3$s/%4$s</string>

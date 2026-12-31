@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -8,10 +9,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.inventory.NotecardEmbedBlockedReason
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
@@ -27,10 +30,21 @@ import kotlinx.coroutines.Dispatchers
 import java.util.Locale
 import java.util.UUID
 
+/** Maps each pure-Kotlin [NotecardEmbedBlockedReason] exhaustively to a localized string resource. */
+@StringRes
+internal fun NotecardEmbedBlockedReason.messageResId(): Int = when (this) {
+    NotecardEmbedBlockedReason.LINK_ITEM -> R.string.notecard_attach_blocked_link_item
+    NotecardEmbedBlockedReason.LIBRARY_ITEM -> R.string.notecard_attach_blocked_library_item
+    NotecardEmbedBlockedReason.TRASH_ITEM -> R.string.notecard_attach_blocked_trash_item
+    NotecardEmbedBlockedReason.MISSING_COPY_AND_TRANSFER -> R.string.notecard_attach_copy_transfer_required
+    NotecardEmbedBlockedReason.NO_COPY -> R.string.notecard_attach_blocked_no_copy
+    NotecardEmbedBlockedReason.NO_TRANSFER -> R.string.notecard_attach_blocked_no_transfer
+}
+
 /** Eligibility evaluation for attaching an inventory item to a notecard. */
 internal data class NotecardAttachCandidateEvaluation(
     val canAttach: Boolean,
-    val blockedReason: String?,
+    val blockedReason: NotecardEmbedBlockedReason?,
 )
 
 /**
@@ -80,7 +94,7 @@ internal object NotecardAttachmentPickerLogic {
         state: InventoryState,
         item: InventoryItem,
     ): NotecardAttachCandidateEvaluation {
-        val blockedReason = NotecardParser.embedEligibilityError(state, item)
+        val blockedReason = NotecardParser.embedEligibilityReason(state, item)
         return NotecardAttachCandidateEvaluation(
             canAttach = blockedReason == null,
             blockedReason = blockedReason,
@@ -157,6 +171,7 @@ internal fun NotecardAttachmentPickerSheetContent(
     onRlvaDisable: () -> Unit = {},
     showHeader: Boolean = true,
 ) {
+    val context = LocalContext.current
     var inlineFeedback by remember { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
     val title = stringResource(R.string.notecard_attach_picker_title)
     val closeCd = stringResource(R.string.notecard_close_cd)
@@ -184,7 +199,7 @@ internal fun NotecardAttachmentPickerSheetContent(
             val eval = NotecardAttachmentPickerLogic.evaluateItem(inv, item)
             InventoryPickerItemPresentation(
                 isEligible = eval.canAttach,
-                blockedReason = eval.blockedReason,
+                blockedReason = eval.blockedReason?.let { context.getString(it.messageResId()) },
             )
         },
         onItemClick = { item ->
@@ -195,7 +210,7 @@ internal fun NotecardAttachmentPickerSheetContent(
                 onDismiss()
             } else {
                 inlineFeedback = AsyncActionFeedback.Error(
-                    eval.blockedReason ?: copyTransferRequiredMsg,
+                    eval.blockedReason?.let { context.getString(it.messageResId()) } ?: copyTransferRequiredMsg,
                 )
             }
         },

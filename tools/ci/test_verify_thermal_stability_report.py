@@ -2519,6 +2519,105 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             loaded = verifier.load_baseline(committed_path)
             self.assertIsNotNone(loaded)
 
+    def test_texture_dimensions_validation_for_stability_and_live_soak_reports(self) -> None:
+        # 1. Thermal stability report: optional when absent, valid when present.
+        legacy_report = _valid_report("filament")
+        legacy_report.pop("textureSizePx", None)
+        legacy_report.pop("textureDimensionsPx", None)
+        _, legacy_errors = verifier.validate_report_payload(legacy_report, "legacy.json")
+        self.assertEqual(legacy_errors, [])
+
+        constrained_report = _valid_report("filament")
+        constrained_report["textureSizePx"] = 128
+        constrained_report["textureDimensionsPx"] = [128]
+        _, constrained_errors = verifier.validate_report_payload(constrained_report, "constrained.json")
+        self.assertEqual(constrained_errors, [])
+
+        canonical_report = _valid_report("filament")
+        canonical_report["textureSizePx"] = 256
+        canonical_report["textureDimensionsPx"] = [256, 512]
+        _, canonical_errors = verifier.validate_report_payload(canonical_report, "canonical.json")
+        self.assertEqual(canonical_errors, [])
+
+        # 2. Thermal stability report: invalid list or missing textureSizePx membership fails.
+        for bad_dims in ([], [0], [-128], [True], "256"):
+            bad_report = _valid_report("filament")
+            bad_report["textureSizePx"] = 256
+            bad_report["textureDimensionsPx"] = bad_dims
+            _, bad_errors = verifier.validate_report_payload(bad_report, "bad_dims.json")
+            self.assertTrue(any("textureDimensionsPx" in e for e in bad_errors), bad_errors)
+
+        mismatch_report = _valid_report("filament")
+        mismatch_report["textureSizePx"] = 128
+        mismatch_report["textureDimensionsPx"] = [256, 512]
+        _, mismatch_errors = verifier.validate_report_payload(mismatch_report, "mismatch.json")
+        self.assertTrue(any("must contain textureSizePx 128" in e for e in mismatch_errors), mismatch_errors)
+
+        # 3. Hardware soak requires canonical tier dimensions when textureDimensionsPx is present.
+        hw_report = _valid_report("filament-vulkan")
+        hw_report.update({
+            "executionProfile": "physical_device",
+            "soakClassification": "hardware_soak",
+            "usedSoftwareGlFallback": False,
+            "thermalOverrideActive": True,
+            "viewportWidthPx": 1080,
+            "viewportHeightPx": 2400,
+            "enforceStrictHardwarePacingGate": True,
+            "isSoftwareEmulator": False,
+            "phaseSampleCount": 24,
+            "phaseSampleIntervalMs": 500,
+            "phaseSamplingWindowMs": 11500,
+            "textureSizePx": 256,
+            "textureDimensionsPx": [256, 512],
+        })
+        _, hw_ok_errors = verifier.validate_report_payload(
+            hw_report, "hw_ok.json", require_hardware_soak=True
+        )
+        self.assertEqual(hw_ok_errors, [])
+
+        hw_capped = json.loads(json.dumps(hw_report))
+        hw_capped["textureSizePx"] = 128
+        hw_capped["textureDimensionsPx"] = [128]
+        _, hw_capped_errors = verifier.validate_report_payload(
+            hw_capped, "hw_capped.json", require_hardware_soak=True
+        )
+        self.assertTrue(
+            any("expected textureDimensionsPx=[256, 512]" in e for e in hw_capped_errors),
+            hw_capped_errors,
+        )
+
+        # 4. Live soak workload.textureDimensionsPx validation.
+        live_ok = self._valid_live_soak_report("filament-vulkan")
+        live_ok["soakClassification"] = "hardware_soak"
+        live_ok["usedSoftwareGlFallback"] = False
+        live_ok["workload"]["textureSizePx"] = 256
+        live_ok["workload"]["textureDimensionsPx"] = [256, 512]
+        _, live_ok_errors = verifier.validate_live_soak_report_payload(
+            live_ok, "live_ok.json", require_hardware_soak=True
+        )
+        self.assertEqual(live_ok_errors, [])
+
+        live_mismatch = json.loads(json.dumps(live_ok))
+        live_mismatch["workload"]["textureSizePx"] = 128
+        _, live_mismatch_errors = verifier.validate_live_soak_report_payload(
+            live_mismatch, "live_mismatch.json"
+        )
+        self.assertTrue(
+            any("must contain textureSizePx 128" in e for e in live_mismatch_errors),
+            live_mismatch_errors,
+        )
+
+        live_hw_capped = json.loads(json.dumps(live_ok))
+        live_hw_capped["workload"]["textureSizePx"] = 128
+        live_hw_capped["workload"]["textureDimensionsPx"] = [128]
+        _, live_hw_capped_errors = verifier.validate_live_soak_report_payload(
+            live_hw_capped, "live_hw_capped.json", require_hardware_soak=True
+        )
+        self.assertTrue(
+            any("expected textureDimensionsPx=[256, 512]" in e for e in live_hw_capped_errors),
+            live_hw_capped_errors,
+        )
+
     def test_region_crossing_thermal_report_discovered_and_validated(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             crossing_report = _valid_report("filament")
@@ -2686,7 +2785,6 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             by_key = {s["baselineKey"]: s for s in reg_summaries}
             self.assertTrue(by_key["filament"]["passed"])
             self.assertFalse(by_key["filament::region-crossing"]["passed"])
-
 
 if __name__ == "__main__":
     unittest.main()

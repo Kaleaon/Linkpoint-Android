@@ -2229,6 +2229,41 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(res_prune.returncode, 0)
         self.assertIn("prune-actions-caches.yml: must set a non-empty concurrency.group with cancel-in-progress: false", res_prune.stderr)
 
+        fixture_guardrails_run_id = self._create_repo_fixture(writable_dirs=(".github",))
+        ci_guardrails_path = fixture_guardrails_run_id / ".github/workflows/ci.yml"
+        ci_guardrails_content = ci_guardrails_path.read_text(encoding="utf-8")
+        target_guardrails_group = "group: ci-main-static-guardrails-${{ github.ref }}"
+        self.assertIn(target_guardrails_group, ci_guardrails_content)
+        ci_guardrails_path.write_text(
+            ci_guardrails_content.replace(
+                target_guardrails_group,
+                "group: ci-main-static-guardrails-${{ github.run_id }}",
+                1,
+            ),
+            encoding="utf-8",
+        )
+        res_guardrails_run_id = self._run_guardrails(fixture_guardrails_run_id)
+        self.assertNotEqual(res_guardrails_run_id.returncode, 0)
+        self.assertIn(
+            "ci.yml (job main-static-guardrails): concurrency.group must be ref-scoped (github.ref, not github.run_id)",
+            res_guardrails_run_id.stderr,
+        )
+
+        fixture_prune_unfiltered = self._create_repo_fixture(writable_dirs=(".github",))
+        prune_unfiltered_path = fixture_prune_unfiltered / ".github/workflows/prune-actions-caches.yml"
+        target_prune_if = "if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled')"
+        self.assertIn(target_prune_if, prune_content)
+        prune_unfiltered_path.write_text(
+            prune_content.replace(target_prune_if, "if: github.ref == 'refs/heads/main'", 1),
+            encoding="utf-8",
+        )
+        res_prune_unfiltered = self._run_guardrails(fixture_prune_unfiltered)
+        self.assertNotEqual(res_prune_unfiltered.returncode, 0)
+        self.assertIn(
+            "prune-actions-caches.yml (job prune-superseded-caches): if must skip cancelled workflow_run completions on main",
+            res_prune_unfiltered.stderr,
+        )
+
         fixture_late = self._create_repo_fixture(writable_dirs=(".github",))
         reusable_path = fixture_late / ".github/workflows/reusable-verify.yml"
         reusable_content = reusable_path.read_text(encoding="utf-8")
@@ -7353,41 +7388,32 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("app-lint-release", result.stderr)
 
     def test_fails_when_gmd_workflow_omits_no_configuration_cache(self) -> None:
-        for wf_name, anchor, flag_needle in (
-            (
-                "pss-soak-baseline-refresh.yml",
-                ":app:pixel6Api34AtdDebugAndroidTest",
-                "              --no-configuration-cache \\\n",
-            ),
-            (
-                "thermal-stability-baseline-refresh.yml",
-                ":app:pixel6Api34AtdDebugAndroidTest",
-                "              --no-configuration-cache \\\n",
-            ),
-            ("macrobenchmark-baseline-refresh.yml", "            --no-configuration-cache \\\n", None),
-            ("baseline-profile-refresh.yml", "            --no-configuration-cache \\\n", None),
-            (
-                "reusable-verify.yml",
-                ":app:pixel6Api34AtdDebugAndroidTest",
-                "            --no-configuration-cache \\\n",
-            ),
-            (
-                "reusable-verify.yml",
-                ":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest",
-                "            --no-configuration-cache \\\n",
-            ),
+        no_config_cache_line_re = re.compile(r"(?m)^[ \t]*--no-configuration-cache\b[^\n]*\n?")
+        for wf_name, anchor in (
+            ("pss-soak-baseline-refresh.yml", ":app:pixel6Api34AtdDebugAndroidTest"),
+            ("thermal-stability-baseline-refresh.yml", ":app:pixel6Api34AtdDebugAndroidTest"),
+            ("macrobenchmark-baseline-refresh.yml", ":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest"),
+            ("baseline-profile-refresh.yml", ":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest"),
+            ("reusable-verify.yml", ":app:pixel6Api34AtdDebugAndroidTest"),
+            ("reusable-verify.yml", ":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest"),
         ):
-            with self.subTest(workflow=wf_name, anchor=anchor.strip()):
+            with self.subTest(workflow=wf_name, anchor=anchor):
                 fixture = self._create_repo_fixture(writable_dirs=(".github",))
                 target = fixture / ".github/workflows" / wf_name
                 original = target.read_text(encoding="utf-8")
-                if flag_needle is not None:
-                    anchor_idx = original.index(anchor)
-                    flag_idx = original.index(flag_needle, anchor_idx)
-                    mutated = original[:flag_idx] + original[flag_idx + len(flag_needle):]
-                else:
-                    self.assertIn(anchor, original)
-                    mutated = original.replace(anchor, "", 1)
+                anchor_idx = original.find(anchor)
+                self.assertNotEqual(
+                    anchor_idx,
+                    -1,
+                    msg=f"Expected anchor {anchor!r} in {wf_name}",
+                )
+                match = no_config_cache_line_re.search(original, anchor_idx)
+                self.assertIsNotNone(
+                    match,
+                    msg=f"Expected --no-configuration-cache line after {anchor!r} in {wf_name}",
+                )
+                assert match is not None
+                mutated = original[:match.start()] + original[match.end():]
                 target.write_text(mutated, encoding="utf-8")
 
                 result = self._run_guardrails(fixture)

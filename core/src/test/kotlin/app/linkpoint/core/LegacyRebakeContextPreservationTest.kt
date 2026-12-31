@@ -1776,8 +1776,11 @@ class LegacyRebakeContextPreservationTest {
                     sim.appearancePackets.isNotEmpty()
                 }
                 deferredJob!!.join()
-                assertArrayEquals(customParams, sim.appearancePackets.last().visualParams)
-                assertEquals(customTexId, TextureEntry.parse(sim.appearancePackets.last().textureEntry)!!.default.textureId)
+                // First packet after populate is the deferred send (packets were
+                // asserted empty before populate); the rebake upload may append a
+                // second AgentSetAppearance with baked texture ids, so last() races.
+                assertArrayEquals(customParams, sim.appearancePackets.first().visualParams)
+                assertEquals(customTexId, TextureEntry.parse(sim.appearancePackets.first().textureEntry)!!.default.textureId)
             } finally {
                 session.logout()
                 scope.cancel()
