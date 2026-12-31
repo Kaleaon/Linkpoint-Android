@@ -35,7 +35,6 @@ import app.linkpoint.viewer.world.shared.SharedWornHudTracker
 import app.linkpoint.viewer.world.shared.TextureCacheBackend
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -517,7 +516,7 @@ class SharedWorldHelpersTest {
         val worker = BackgroundFramePrepWorker("test-shared-preload")
         val preloader = PredictiveTexturePreloader(minIntervalMs = 0L)
         val pool = SharedRenderResourcePool()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher())
         val http = object : Http {
             override suspend fun get(
                 url: String,
@@ -669,7 +668,7 @@ class SharedWorldHelpersTest {
         val worker = BackgroundFramePrepWorker("test-shared-preload-hints")
         val preloader = PredictiveTexturePreloader(minIntervalMs = 0L)
         val pool = SharedRenderResourcePool()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher())
         val http = object : Http {
             override suspend fun get(
                 url: String,
@@ -777,7 +776,7 @@ class SharedWorldHelpersTest {
         val worker = BackgroundFramePrepWorker("test-shared-preload-policy")
         val preloader = PredictiveTexturePreloader(minIntervalMs = 0L)
         val pool = SharedRenderResourcePool()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher())
         val http = object : Http {
             override suspend fun get(
                 url: String,
