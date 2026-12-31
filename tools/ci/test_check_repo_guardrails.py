@@ -937,22 +937,24 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             ("core-and-mockgrid", "    name: Core & MockGrid JVM Tests\n", "    needs: [detect-changes]\n"),
             ("android-spotless", "    name: Android Spotless\n", "    needs: [detect-changes]\n"),
             ("app-compile-debug", "    name: Android App Debug Compile Warm-Up\n", "    needs: [detect-changes]\n"),
-            ("app-checks", "    name: Android App Checks & Library Unit Tests\n", "    needs: [detect-changes, app-compile-debug]\n"),
+            ("app-checks", "    name: Android App Checks & Native Host Tests\n", "    needs: [detect-changes, app-compile-debug]\n"),
+            ("lib-unit-tests", "    name: Android Library Unit Tests (Shard ${{ matrix.shard_index }}/3)\n", "    needs: [detect-changes, app-compile-debug]\n"),
+            ("app-benchmark-dex-check", "    name: Android App Benchmark DEX Check\n", "    needs: [detect-changes, app-compile-debug]\n"),
             ("app-unit-tests", "    name: Android App Unit Tests (Shard ${{ matrix.shard_index }}/4)\n", "    needs: [detect-changes, app-compile-debug]\n"),
             ("app-roborazzi", "    name: Android App Roborazzi Snapshots\n", "    needs: [detect-changes, app-compile-debug]\n"),
             ("app-lint-debug", "    name: Android App Debug Lint\n", "    needs: [detect-changes, app-compile-debug]\n"),
             ("lib-lint-debug", "    name: Android Library Debug Lint\n", "    needs: [detect-changes, app-compile-debug]\n"),
-            ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-build]\n"),
-            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
-            ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
-            ("app-macrobenchmark", "    name: Android App Macrobenchmarks\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
+            ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-build]\n"),
+            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
+            ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
+            ("app-macrobenchmark", "    name: Android App Macrobenchmarks\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
             ("wear-test-and-lint", "    name: Wear OS Unit Tests & Lint\n", "    needs: [detect-changes]\n"),
-            ("import-build-compile", "    name: Slim Import-Build Compile Check\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
-            ("benchmarks", "    name: JVM Benchmarks\n", "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
+            ("import-build-compile", "    name: Slim Import-Build Compile Check\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
+            ("benchmarks", "    name: JVM Benchmarks\n", "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
             (
                 "verify-gate",
                 "    name: Verify Gate\n",
-                "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n",
+                "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n",
             ),
         )
         for job_id, name_line, needs_line in downstream_jobs:
@@ -975,7 +977,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         content = workflow_path.read_text(encoding="utf-8")
         target = (
             "  app-checks:\n"
-            "    name: Android App Checks & Library Unit Tests\n"
+            "    name: Android App Checks & Native Host Tests\n"
             "    needs: [detect-changes, app-compile-debug]\n"
         )
         self.assertIn(target, content)
@@ -983,7 +985,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             content.replace(
                 target,
                 "  app-checks:\n"
-                "    name: Android App Checks & Library Unit Tests\n"
+                "    name: Android App Checks & Native Host Tests\n"
                 "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n",
                 1,
             ),
@@ -998,7 +1000,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         heavy_target = (
             "  app-build:\n"
             "    name: Android App Debug & Release APKs\n"
-            "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"
+            "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"
         )
         self.assertIn(heavy_target, content_heavy)
         workflow_heavy.write_text(
@@ -1006,7 +1008,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 heavy_target,
                 "  app-build:\n"
                 "    name: Android App Debug & Release APKs\n"
-                "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n",
+                "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n",
                 1,
             ),
             encoding="utf-8",
