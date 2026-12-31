@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.scene.TurnaroundCapture
 import app.linkpoint.core.scene.TurnaroundPreset
+import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.setCinematicLookSplitWipeEnabled
@@ -29,7 +30,30 @@ internal fun WorldScreenState.clearContactSheetStudio() {
     contactSheetTiles = emptyList()
     retakingTurnaroundTileIndex = null
     contactSheetCanDismiss = true
+    contactSheetTrimPending = false
     ContactSheetComposer.recycleTiles(oldTiles)
+}
+
+internal fun WorldScreenState.handleContactSheetMemoryTrim(tier: MemoryTrimTier) {
+    val hadStudioState = showContactSheetStudio ||
+        contactSheetTiles.isNotEmpty() ||
+        capturingTurnaround ||
+        turnaroundCaptureJob != null
+    if (!hadStudioState) {
+        contactSheetTrimPending = false
+        return
+    }
+    applyContactSheetMemoryTrim(
+        tier = tier,
+        canDismiss = contactSheetCanDismiss && retakingTurnaroundTileIndex == null,
+        clearStudio = {
+            clearContactSheetStudio()
+            captureStatus = ctx.getString(R.string.contact_sheet_status_trimmed_memory)
+        },
+        markTrimPending = {
+            contactSheetTrimPending = true
+        },
+    )
 }
 
 internal fun WorldScreenState.cancelTurnaroundCapture() {
@@ -80,12 +104,13 @@ internal fun WorldScreenState.triggerTurnaroundCapture() {
     if (host.cinematicLookComparison.value.splitWipeEnabled) {
         host.setCinematicLookSplitWipeEnabled(false)
     }
+    val currentDeviceTier = host.deviceTierState.value
     val effectivePreset = TurnaroundCapture.resolveEffectivePreset(
         requested = selectedTurnaroundPreset,
+        deviceTier = currentDeviceTier,
         batterySaverEnabled = effectiveBatterySaver,
         thermalProtectionActive = thermalProtectionActive,
     )
-    val currentDeviceTier = host.deviceTierState.value
     val tileMaxLongEdgePx = TurnaroundCapture.resolveTileMaxLongEdgePx(
         deviceTier = currentDeviceTier,
         batterySaverEnabled = effectiveBatterySaver,
@@ -158,6 +183,7 @@ internal fun WorldScreenState.triggerTurnaroundCapture() {
                     contactSheetPreset = effectivePreset
                     contactSheetStudioBackdrop = savedBackdrop
                     contactSheetMetadata = metadata
+                    contactSheetTrimPending = false
                     showContactSheetStudio = true
                     activeTool = ActiveWorldTool.NONE
                     ContactSheetComposer.recycleTiles(oldTiles)

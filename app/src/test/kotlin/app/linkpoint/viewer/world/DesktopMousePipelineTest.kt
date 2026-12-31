@@ -2038,6 +2038,134 @@ class DesktopMousePipelineTest {
     }
 
     @Test
+    fun modifiedEscapeChordsDuringCapturedMouselookPreserveCaptureAndShiftEscapeReleasesControls() = runTest {
+        val input = WorldInputController(InputConfig.DEFAULT).apply { worldActive = true }
+        val rig = CameraRig().apply {
+            distance = 9.5f
+            fovDegrees = 45f
+            rollDegrees = 12f
+            pitch = 0.25f
+            yaw = 1.2f
+            selectMode(CameraMode.MOUSELOOK)
+        }
+        val tracker = PointerCaptureStateTracker()
+        val emittedActions = ArrayList<WorldAction>()
+
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            input.actions.collect { action ->
+                emittedActions += action
+            }
+        }
+
+        fun shouldCaptureNow(): Boolean = PointerCapturePolicy.shouldCapture(
+            isMouselook = rig.mode == CameraMode.MOUSELOOK,
+            worldActive = input.worldActive,
+            windowHasFocus = input.windowHasFocus.value,
+            overlayOpen = input.overlayOpen,
+            textInputFocused = input.textInputFocused,
+        )
+
+        input.onPointerCaptureChangedListener = { hasCapture ->
+            val action = tracker.onPointerCaptureChanged(
+                hasCapture = hasCapture,
+                shouldCapture = shouldCaptureNow(),
+                isMouselookForced = rig.isMouselookForced(),
+            )
+            if (action == PointerCaptureLossAction.EXIT_MOUSELOOK) {
+                rig.selectMode(CameraMode.ORBIT)
+            }
+        }
+
+        val baseCallback = Proxy.newProxyInstance(
+            Window.Callback::class.java.classLoader,
+            arrayOf(Window.Callback::class.java),
+        ) { _, method, _ ->
+            when (method.returnType) {
+                java.lang.Boolean.TYPE -> false
+                java.lang.Integer.TYPE -> 0
+                else -> null
+            }
+        } as Window.Callback
+
+        val wrapped = wrapKeyInterceptingWindowCallback(
+            baseCallback = baseCallback,
+            onPointerCaptureChanged = { hasCapture -> input.setPointerCaptured(hasCapture) },
+            onKeyEvent = { false },
+        )
+
+        var releaseCalls = 0
+        fun dispatchWindowKey(
+            action: Int,
+            keyCode: Int,
+            shift: Boolean = false,
+            ctrl: Boolean = false,
+            alt: Boolean = false,
+        ): Boolean {
+            if (
+                tryConsumeEscapePointerCaptureRelease(
+                    action = action,
+                    keyCode = keyCode,
+                    pointerCaptured = input.pointerCaptured.value,
+                    hasModifiers = shift || ctrl || alt,
+                    releasePointerCapture = {
+                        releaseCalls++
+                        wrapped.onPointerCaptureChanged(false)
+                    },
+                )
+            ) {
+                return true
+            }
+            return input.dispatchKeyDirect(
+                keyCode = keyCode,
+                down = action == KeyEvent.ACTION_DOWN,
+                shift = shift,
+                ctrl = ctrl,
+                alt = alt,
+            )
+        }
+
+        tracker.onPolicyUpdated(shouldCaptureNow())
+        wrapped.onPointerCaptureChanged(true)
+        assertTrue(input.pointerCaptured.value)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+
+        // Shift+Esc while pointer-captured keeps capture active, stays in Mouselook, and emits RELEASE_CONTROLS.
+        assertTrue(dispatchWindowKey(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE, shift = true))
+        assertEquals(0, releaseCalls)
+        assertTrue(input.pointerCaptured.value)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals(listOf(WorldAction.RELEASE_CONTROLS), emittedActions)
+        val _ = dispatchWindowKey(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE, shift = true)
+
+        // Ctrl+Esc and Alt+Esc are not consumed as pointer capture release and do not reset camera.
+        assertFalse(dispatchWindowKey(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE, ctrl = true))
+        assertFalse(dispatchWindowKey(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE, alt = true))
+        // Any other modifier (such as Meta+Esc) is also rejected by the capture-release guard.
+        assertFalse(
+            tryConsumeEscapePointerCaptureRelease(
+                action = KeyEvent.ACTION_DOWN,
+                keyCode = KeyEvent.KEYCODE_ESCAPE,
+                pointerCaptured = input.pointerCaptured.value,
+                hasModifiers = true,
+                releasePointerCapture = { releaseCalls++ },
+            ),
+        )
+        assertEquals(0, releaseCalls)
+        assertTrue(input.pointerCaptured.value)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals(listOf(WorldAction.RELEASE_CONTROLS), emittedActions)
+
+        // Bare Escape still releases pointer capture without emitting RESET_CAMERA.
+        assertTrue(dispatchWindowKey(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE))
+        assertEquals(1, releaseCalls)
+        assertFalse(input.pointerCaptured.value)
+        assertEquals(CameraMode.ORBIT, rig.mode)
+        assertEquals(listOf(WorldAction.RELEASE_CONTROLS), emittedActions)
+
+        collectJob.cancel()
+    }
+
+    @Test
     fun escapeDuringCapturedRlvaForcedMouselookReleasesCaptureWithoutResettingCameraAndKeepsMouselook() = runTest {
         val rig = CameraRig().apply {
             applyDistanceLimits(minMeters = 0f, maxMeters = 0f)

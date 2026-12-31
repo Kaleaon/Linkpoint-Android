@@ -1636,6 +1636,7 @@
     <string name="world_hud_rlva_hidden_notice">Restrição RLVa ativa: HUDs vestidos estão ocultos (@showhud=n).</string>
     <string name="world_hud_rlva_touch_locked_notice">Restrição RLVa ativa: a interação com HUDs está bloqueada (@touchhud=n).</string>
     <string name="world_hud_show_all">Mostrar tudo</string>
+    <string name="world_hud_slt_clock_cd">Horário do Second Life %1$s, horário local %2$s. Toque para alternar o modo do relógio.</string>
     <plurals name="world_hud_stats_particles">
         <item quantity="one">%1$d partícula</item>
         <item quantity="many">%1$d partículas</item>
@@ -1917,6 +1918,7 @@
     <string name="world_map_pan_west_cd">Mover para oeste</string>
     <string name="world_map_photo_memory_captured_at">Capturada em %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">Copiar SLURL</string>
+    <string name="world_map_photo_memory_copy_style_card">Copiar ficha de estilo</string>
     <plurals name="world_map_photo_memory_count">
         <item quantity="one">%1$d foto</item>
         <item quantity="many">%1$d fotos</item>
@@ -1925,6 +1927,7 @@
     <string name="world_map_photo_memory_file_missing">A foto original foi removida da galeria do dispositivo. Exibindo prévia em cache.</string>
     <string name="world_map_photo_memory_item_label">Foto %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">Abrir memória fotográfica</string>
+    <string name="world_map_photo_memory_outfit_credits_title">Créditos do traje</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="one">%1$s, %2$d memória fotográfica</item>
         <item quantity="many">%1$s, %2$d memórias fotográficas</item>
@@ -2239,6 +2242,12 @@
     <string name="world_phototools_camera_preset_name">Nome da predefinição da câmera</string>
     <string name="world_phototools_camera_roll">Câmera Roll</string>
     <string name="world_phototools_cinematic_look_studio">Look e estúdio cinematográfico</string>
+    <string name="world_phototools_confirm_delete_bookmark_message">Remove permanentemente a predefinição de câmera salva \"%1$s\".</string>
+    <string name="world_phototools_confirm_delete_bookmark_title">Excluir predefinição de câmera?</string>
+    <string name="world_phototools_confirm_delete_look_message">Remove permanentemente o visual salvo \"%1$s\".</string>
+    <string name="world_phototools_confirm_delete_look_title">Excluir visual salvo?</string>
+    <string name="world_phototools_confirm_delete_rail_message">Remove permanentemente o trilho de câmera salvo \"%1$s\".</string>
+    <string name="world_phototools_confirm_delete_rail_title">Excluir trilho de câmera?</string>
     <string name="world_phototools_contrast_label">Contraste</string>
     <string name="world_phototools_delete_look">Excluir estilo</string>
     <string name="world_phototools_delete_preset">Excluir predefinição</string>
@@ -2267,6 +2276,7 @@
     <string name="world_phototools_lightning_activity">Actividade Relâmpago</string>
     <string name="world_phototools_look_name">Nome do estilo</string>
     <string name="world_phototools_midtones">Meios-tons</string>
+    <string name="world_phototools_overwrite_bookmark_undo">Predefinição de câmera \"%1$s\" atualizada</string>
     <string name="world_phototools_overwrite_preset">Sobrescrever predefinição</string>
     <string name="world_phototools_panel_subtitle">Iluminação EEP · Câmera · Capturas 2D e 360°</string>
     <string name="world_phototools_panel_title">Estúdio Phototools</string>
@@ -2293,12 +2303,15 @@
     <string name="world_phototools_quality_thermal_note">SSAO, TAA e SSR ficam pausados enquanto a proteção térmica estiver ativa.</string>
     <string name="world_phototools_reset_cam">Redefinir câmera</string>
     <string name="world_phototools_reset_cam_feedback">Câmera redefinida para o enquadramento padrão (FOV 60°, rolagem 0°).</string>
+    <string name="world_phototools_reset_cam_undo">Câmera redefinida para o enquadramento padrão</string>
     <string name="world_phototools_reset_look">Reinicie o olhar</string>
+    <string name="world_phototools_reset_look_undo">Visual redefinido para o padrão</string>
     <string name="world_phototools_saturation_label">Saturação</string>
     <string name="world_phototools_save_look">Salvar estilo</string>
     <string name="world_phototools_save_preset">Salvar predefinição</string>
     <string name="world_phototools_saved_camera_presets">Predefinições da câmera salvas</string>
     <string name="world_phototools_saved_looks">Estilos salvos</string>
+    <string name="world_phototools_scene_lights_title">Luzes da cena</string>
     <string name="world_phototools_section_camera_lens">Lente e rig da câmera</string>
     <string name="world_phototools_section_capture_export">Capturar e exportar</string>
     <string name="world_phototools_section_eep_sky">Céu e iluminação EEP</string>
@@ -2486,14 +2499,41 @@
     <string name="world_poser_export_failed">Não foi possível exportar o arquivo .anim: %1$s</string>
     <string name="world_poser_export_io_error">Erro de E/S</string>
     <string name="world_poser_export_open_failed">Não foi possível abrir o documento de destino para gravação.</string>
+    <string name="world_poser_export_pose_action">Exportar pose</string>
+    <string name="world_poser_export_pose_dialog_body">Escolha um formato para salvar as rotações e os deslocamentos de posição atuais.</string>
+    <string name="world_poser_export_pose_dialog_title">Exportar pose editável</string>
+    <string name="world_poser_export_pose_failed">Não foi possível exportar o arquivo de pose: %1$s</string>
+    <plurals name="world_poser_export_pose_success">
+        <item quantity="one">Arquivo de pose exportado (%1$d osso).</item>
+        <item quantity="many">Arquivo de pose exportado (%1$d ossos).</item>
+        <item quantity="other">Arquivo de pose exportado (%1$d ossos).</item>
+    </plurals>
     <plurals name="world_poser_export_success">
         <item quantity="one">Arquivo .anim v1.0 validado exportado (%1$d articulação).</item>
         <item quantity="many">Arquivo .anim v1.0 validado exportado (%1$d articulações).</item>
         <item quantity="other">Arquivo .anim v1.0 validado exportado (%1$d articulações).</item>
     </plurals>
+    <string name="world_poser_flip_joint_chip">Inverter osso</string>
+    <string name="world_poser_flip_pose_chip">Inverter pose</string>
     <string name="world_poser_group_preset_apply_summary">Aplica papéis localmente a você e aos avatares próximos</string>
+    <string name="world_poser_import_pose_action">Importar pose</string>
+    <string name="world_poser_import_pose_failed">Não foi possível importar a pose: %1$s</string>
+    <plurals name="world_poser_import_pose_success">
+        <item quantity="one">%1$d osso importado (toque em Desfazer para reverter).</item>
+        <item quantity="many">%1$d ossos importados (toque em Desfazer para reverter).</item>
+        <item quantity="other">%1$d ossos importados (toque em Desfazer para reverter).</item>
+    </plurals>
+    <plurals name="world_poser_import_pose_success_skipped">
+        <item quantity="one">%1$d osso importado (%2$d não suportados ignorados).</item>
+        <item quantity="many">%1$d ossos importados (%2$d não suportados ignorados).</item>
+        <item quantity="other">%1$d ossos importados (%2$d não suportados ignorados).</item>
+    </plurals>
+    <string name="world_poser_import_pose_too_large">O arquivo de pose excede o limite de 2 MiB.</string>
     <string name="world_poser_invalid_pose">Pose inválida</string>
     <string name="world_poser_joint_pitch">%1$s Inclinação</string>
+    <string name="world_poser_joint_pos_x">%1$s X (Frente)</string>
+    <string name="world_poser_joint_pos_y">%1$s Y (Esquerda)</string>
+    <string name="world_poser_joint_pos_z">%1$s Z (Cima)</string>
     <string name="world_poser_joint_roll">%1$s Rotação</string>
     <string name="world_poser_joint_yaw">%1$s Guinada</string>
     <string name="world_poser_mirror_lr_summary">Aplica guinada/rolagem simétricas aos membros pareados.</string>
@@ -2581,6 +2621,8 @@
     <string name="world_poser_spatial_offset_y">Deslocamento Y</string>
     <string name="world_poser_spatial_offset_yaw">Rotação</string>
     <string name="world_poser_spatial_offset_z">Altura Z</string>
+    <string name="world_poser_symmetrize_lr_chip">E → D</string>
+    <string name="world_poser_symmetrize_rl_chip">D → E</string>
     <string name="world_poser_target_jellydoll_badge">%1$s (Simplificado)</string>
     <string name="world_poser_target_jellydoll_notice">Este avatar está simplificado (JellyDoll). O alinhamento espacial local continua funcionando; aumente a complexidade ou renderize sempre para ver as poses das articulações.</string>
     <string name="world_poser_target_self">Eu (Próprio)</string>
@@ -2608,6 +2650,8 @@
         <item quantity="many">%1$d quadros-chave · %2$s s</item>
         <item quantity="other">%1$d quadros-chave · %2$s s</item>
     </plurals>
+    <string name="world_poser_transform_position">Posição</string>
+    <string name="world_poser_transform_rotation">Rotação</string>
     <string name="world_posture_controls_cd">Controles de postura</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · escala %5$s×%6$s×%7$s</string>
     <string name="world_quick_buy_not_for_sale">%1$s não está à venda</string>
@@ -2734,6 +2778,7 @@
     <string name="world_screen_parcel_media_no_media_on">Nenhuma mídia disponível em %1$s</string>
     <string name="world_screen_parcel_media_none_available">Nenhuma mídia da parcela disponível</string>
     <string name="world_screen_parcel_media_opening">Abrindo mídia da parcela</string>
+    <string name="world_screen_parcel_media_paused">Mídia do terreno pausada</string>
     <string name="world_screen_parcel_media_playing">Reproduzindo mídia da parcela</string>
     <string name="world_screen_parcel_media_stopped">Mídia da parcela parada</string>
     <string name="world_screen_parcel_media_unable_open">Não foi possível abrir a mídia da parcela</string>
@@ -2845,12 +2890,15 @@
     <string name="world_sound_media_kind_audio">Áudio</string>
     <string name="world_sound_media_kind_video_or_web">Vídeo ou página web</string>
     <string name="world_sound_media_meta_loops">%1$s · em loop</string>
+    <string name="world_sound_mute_in_world">Silenciar vídeo</string>
     <string name="world_sound_mute_world_audio">Silenciar áudio do mundo</string>
     <string name="world_sound_open_externally">Abra externamente.</string>
     <string name="world_sound_parcel_media_none_subtitle">Nenhum na parcela</string>
     <string name="world_sound_parcel_media_panel_title">Mídia da parcela (Áudio e vídeo)</string>
     <string name="world_sound_parcel_media_volume_label">Volume da mídia da parcela</string>
     <string name="world_sound_parcel_video_stream_title">Stream de vídeo da parcela</string>
+    <string name="world_sound_pause_in_world">Pausar no mundo</string>
+    <string name="world_sound_play_in_world">Reproduzir no mundo</string>
     <string name="world_sound_play_media">Reproduzir mídia</string>
     <string name="world_sound_radar_blip_cd">%1$s, a %2$s de distância. Toque para controles rápidos de volume e silenciamento.</string>
     <string name="world_sound_radar_open_mixer">Abrir mixer</string>
@@ -2884,6 +2932,7 @@
     <string name="world_sound_texture_only_no_url">(somente textura, sem URL)</string>
     <string name="world_sound_this_parcel_has_no_media">Esta parcela não tem transmissão de mídia.</string>
     <string name="world_sound_underwater_rolloff_factor">Atenuação subaquática</string>
+    <string name="world_sound_unmute_in_world">Reativar som do vídeo</string>
     <string name="world_sound_unmute_world_audio">Reativar áudio do mundo</string>
     <string name="world_sound_uuid_clip_label">UUID do som</string>
     <string name="world_sound_video_playback_error">Erro de reprodução de vídeo: %1$s</string>

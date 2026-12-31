@@ -55,5 +55,9 @@ internal fun ViewerSession.applyMediaCommand(c: Incoming.ParcelMediaCommand) {
             else -> cur // texture/url/agent/align/type/size/desc arrive as a ParcelMediaUpdate
         }
     }
+    val activeMediaId = _parcelMedia.value?.mediaId
+    if ((c.command == 0L || c.command == 8L) && activeMediaId != null) {
+        requestParcelVideoEvictionImpl(activeMediaId)
+    }
     if (c.command == 8L) _parcelMedia.value = null
 }

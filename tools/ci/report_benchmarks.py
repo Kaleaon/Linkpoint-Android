@@ -54,6 +54,7 @@ DEFAULT_MIN_DELTA_ABS = 0.05
 DEFAULT_MIN_DELTA_REL_CAP = 0.15
 MAX_UNCAPPED_NOISE_FLOOR_REL_CAP = 1.0
 DEFAULT_MIN_SAMPLES = 15
+MIN_ENTRY_MIN_SAMPLES = 5
 DEFAULT_MAX_P95_TO_MEDIAN_RATIO = 4.0
 DEFAULT_MIN_DELTA_ABS_BY_UNIT: dict[str, float] = {
     "ms": 0.05,
@@ -2110,10 +2111,14 @@ def validate_baseline_document(
         effective_min_samples = default_min_samples
         if "minSamples" in entry:
             entry_min_samples = entry["minSamples"]
-            if not isinstance(entry_min_samples, int) or isinstance(entry_min_samples, bool) or entry_min_samples < 1:
+            if (
+                not isinstance(entry_min_samples, int)
+                or isinstance(entry_min_samples, bool)
+                or entry_min_samples < MIN_ENTRY_MIN_SAMPLES
+            ):
                 raise ValueError(
                     f"Baseline entry {key!r} has invalid minSamples {entry_min_samples!r} "
-                    "(expected positive integer)"
+                    f"(expected integer >= {MIN_ENTRY_MIN_SAMPLES})"
                 )
             effective_min_samples = entry_min_samples
         if effective_min_samples is not None and sample_count < effective_min_samples:
@@ -2305,6 +2310,166 @@ def validate_baseline_workflow_alignment(
         job_label=job_label,
     )
 
+    if is_opensim_baseline:
+        _validate_opensim_workload_workflow_parity(
+            workflow_path,
+            baseline_source=baseline_source,
+        )
+
+
+def _strip_yaml_comment_lines(text: str) -> str:
+    return "\n".join(
+        line for line in text.splitlines() if not line.lstrip().startswith("#")
+    )
+
+
+def _extract_workflow_dispatch_choice_options(workflow_text: str, input_name: str) -> list[str]:
+    """Extract YAML list items under workflow_dispatch.inputs.<input_name>.options."""
+    options: list[str] = []
+    in_workflow_dispatch = False
+    in_inputs = False
+    in_target_input = False
+    in_options = False
+    options_indent = -1
+
+    for raw_line in workflow_text.splitlines():
+        line = raw_line.rstrip("\r\n")
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+
+        if indent == 0:
+            in_workflow_dispatch = False
+            in_inputs = False
+            in_target_input = False
+            in_options = False
+            continue
+
+        if indent == 2:
+            in_workflow_dispatch = stripped == "workflow_dispatch:"
+            in_inputs = False
+            in_target_input = False
+            in_options = False
+        elif in_workflow_dispatch and indent == 4:
+            in_inputs = stripped == "inputs:"
+            in_target_input = False
+            in_options = False
+        elif in_inputs and indent == 6 and stripped.endswith(":"):
+            in_target_input = stripped[:-1].strip() == input_name
+            in_options = False
+        elif in_target_input and indent == 8:
+            in_options = stripped == "options:"
+            options_indent = indent
+        elif in_options:
+            if indent <= options_indent:
+                in_options = False
+            elif stripped.startswith("-"):
+                item = stripped[1:].strip()
+                if len(item) >= 2 and item[0] == item[-1] and item[0] in ("'", '"'):
+                    item = item[1:-1]
+                if item:
+                    options.append(item)
+
+    return options
+
+
+def _validate_opensim_workload_workflow_parity(
+    workflow_path: str,
+    *,
+    baseline_source: str = "<baseline>",
+    manifest_path: str | os.PathLike[str] | None = None,
+) -> None:
+    """Verify OpenSim workload workflows cover all canonical tiers and fail closed."""
+    resolved_workflow = os.path.abspath(workflow_path)
+    workflows_dir = os.path.dirname(resolved_workflow)
+
+    if manifest_path is None:
+        candidate_manifest = os.path.join(
+            os.path.dirname(os.path.dirname(workflows_dir)),
+            "tools",
+            "ci",
+            "canonical_workloads.json",
+        )
+        effective_manifest: str | os.PathLike[str] | None = (
+            candidate_manifest if os.path.isfile(candidate_manifest) else None
+        )
+    else:
+        effective_manifest = manifest_path
+
+    manifest = load_canonical_workloads(effective_manifest)
+    canonical_tiers = [str(tier["id"]).strip() for tier in manifest["tiers"]]
+
+    with open(resolved_workflow, encoding="utf-8") as fh:
+        refresh_text = fh.read()
+    refresh_active = _strip_yaml_comment_lines(refresh_text)
+
+    if re.search(r"--allow-missing-metrics\b", refresh_active):
+        raise ValueError(
+            f"OpenSim refresh workflow {workflow_path!r} (checked against {baseline_source!r}) "
+            f"must not pass --allow-missing-metrics; incomplete candidates must fail closed."
+        )
+
+    uses_dynamic_matrix = (
+        "tools/ci/canonical_workload_matrix.py" in refresh_active
+        and "fromJson(" in refresh_active
+    )
+    if not uses_dynamic_matrix:
+        missing_refresh_tiers = [
+            tier_id for tier_id in canonical_tiers
+            if not re.search(rf"(?<![A-Za-z0-9_-]){re.escape(tier_id)}(?![A-Za-z0-9_-])", refresh_active)
+        ]
+        if missing_refresh_tiers:
+            raise ValueError(
+                f"OpenSim refresh workflow {workflow_path!r} is missing canonical workload tier(s): "
+                f"{', '.join(missing_refresh_tiers)} (from {CANONICAL_WORKLOADS_REL_PATH})."
+            )
+
+    has_fail_closed_candidate_check = (
+        "tools/ci/promote_device_baselines.py" in refresh_active
+        and bool(re.search(r"--scope\s+['\"]?opensim-workload['\"]?\b", refresh_active))
+        and "--opensim-workload-candidate" in refresh_active
+        and "--dry-run" in refresh_active
+    )
+    if not has_fail_closed_candidate_check:
+        raise ValueError(
+            f"OpenSim refresh workflow {workflow_path!r} must verify the generated candidate fail-closed "
+            f"via 'tools/ci/promote_device_baselines.py --scope opensim-workload --opensim-workload-candidate ... --dry-run'."
+        )
+
+    reusable_path = os.path.join(workflows_dir, "reusable-opensim-live.yml")
+    if os.path.isfile(reusable_path):
+        with open(reusable_path, encoding="utf-8") as fh:
+            reusable_active = _strip_yaml_comment_lines(fh.read())
+        reusable_dynamic = (
+            "tools/ci/canonical_workload_matrix.py" in reusable_active
+            and "fromJson(" in reusable_active
+            and "opensim-live-gate.outputs.workload_profiles" in reusable_active
+        )
+        if not reusable_dynamic:
+            missing_reusable_tiers = [
+                tier_id for tier_id in canonical_tiers
+                if not re.search(rf"(?<![A-Za-z0-9_-]){re.escape(tier_id)}(?![A-Za-z0-9_-])", reusable_active)
+            ]
+            if missing_reusable_tiers:
+                raise ValueError(
+                    f"OpenSim live workflow {reusable_path!r} is missing canonical workload tier(s): "
+                    f"{', '.join(missing_reusable_tiers)} (from {CANONICAL_WORKLOADS_REL_PATH})."
+                )
+
+    live_path = os.path.join(workflows_dir, "opensim-live.yml")
+    if os.path.isfile(live_path):
+        with open(live_path, encoding="utf-8") as fh:
+            live_text = fh.read()
+        dispatch_options = _extract_workflow_dispatch_choice_options(live_text, "workload_profile")
+        missing_dispatch_tiers = [tier_id for tier_id in canonical_tiers if tier_id not in dispatch_options]
+        if missing_dispatch_tiers:
+            raise ValueError(
+                f"OpenSim live workflow {live_path!r} workflow_dispatch.inputs.workload_profile.options "
+                f"is missing canonical workload tier(s): {', '.join(missing_dispatch_tiers)} "
+                f"(from {CANONICAL_WORKLOADS_REL_PATH})."
+            )
+
 
 def load_baseline(
     baseline_path: str | None,
@@ -2449,6 +2614,25 @@ def compare_against_baseline(
     unbaselined_renderer_trace_keys: list[str] = []
     flagged_renderer_trace_cases: set[tuple[str, str]] = set()
 
+    pending_uncalibrated_suites: set[str] = set()
+    if isinstance(baseline, dict):
+        contract = baseline.get("workloadContract")
+        if isinstance(contract, dict):
+            calibrated_tiers = (
+                set(contract["tierFingerprints"].keys())
+                if isinstance(contract.get("tierFingerprints"), dict)
+                else set()
+            )
+            pending = contract.get("pendingCalibration")
+            if isinstance(pending, dict):
+                target_tiers = pending.get("targetTierFingerprints")
+                if isinstance(target_tiers, dict):
+                    pending_uncalibrated_suites = {
+                        str(tier_id).strip()
+                        for tier_id in target_tiers.keys()
+                        if str(tier_id).strip() and str(tier_id).strip() not in calibrated_tiers
+                    }
+
     if isinstance(baseline, dict) and isinstance(baseline.get("commit"), dict) and isinstance(baseline.get("benchmarks"), dict):
         recorded_digest_raw = baseline["commit"].get("benchmarksSha256")
         if recorded_digest_raw is not None:
@@ -2555,16 +2739,31 @@ def compare_against_baseline(
                     ),
                 })
             elif fail_on_new:
-                new_status = STATUS_FAIL
-                failures.append({
-                    "key": key,
-                    "kind": "unbaselined",
-                    "message": (
-                        f"Unbaselined benchmark metric {key} "
-                        f"(median={rec['median']:.4f} {rec['unit']}, p95={rec['p95']:.4f} {rec['unit']}) "
-                        f"is missing from the baseline file; add a calibrated baseline entry before merging."
-                    ),
-                })
+                rec_suite = str(rec.get("suite") or "").strip()
+                if rec_suite in pending_uncalibrated_suites:
+                    new_status = _merge_status(new_status, STATUS_WARN)
+                    warnings.append({
+                        "key": key,
+                        "kind": "unbaselined_pending_calibration",
+                        "message": (
+                            f"Unbaselined benchmark metric {key} "
+                            f"(median={rec['median']:.4f} {rec['unit']}, p95={rec['p95']:.4f} {rec['unit']}) "
+                            f"belongs to canonical workload suite {rec_suite!r} listed in "
+                            f"workloadContract.pendingCalibration.targetTierFingerprints; "
+                            f"warning until a calibrated 6-tier baseline is promoted."
+                        ),
+                    })
+                else:
+                    new_status = STATUS_FAIL
+                    failures.append({
+                        "key": key,
+                        "kind": "unbaselined",
+                        "message": (
+                            f"Unbaselined benchmark metric {key} "
+                            f"(median={rec['median']:.4f} {rec['unit']}, p95={rec['p95']:.4f} {rec['unit']}) "
+                            f"is missing from the baseline file; add a calibrated baseline entry before merging."
+                        ),
+                    })
             elif baseline is not None and is_renderer_trace:
                 unbaselined_renderer_trace_keys.append(key)
             if rec["sampleCount"] < default_min_samples:
@@ -3499,7 +3698,6 @@ def build_baseline_document(
                 "hardThresholdPct",
                 "p95SoftThresholdPct",
                 "p95HardThresholdPct",
-                "minSamples",
                 "maxP95ToMedianRatio",
                 "allowBimodalSpread",
                 "tier",
@@ -3507,6 +3705,19 @@ def build_baseline_document(
             ):
                 if override_key in prev:
                     entry[override_key] = prev[override_key]
+            if "minSamples" in prev:
+                raw_prev_min_samples = prev["minSamples"]
+                default_min_samples_val = int(defaults["minSamples"])
+                if (
+                    isinstance(raw_prev_min_samples, int)
+                    and not isinstance(raw_prev_min_samples, bool)
+                    and raw_prev_min_samples >= MIN_ENTRY_MIN_SAMPLES
+                    and (
+                        raw_prev_min_samples > default_min_samples_val
+                        or int(rec["sampleCount"]) < default_min_samples_val
+                    )
+                ):
+                    entry["minSamples"] = raw_prev_min_samples
             if "minDeltaAbs" in prev:
                 allow_uncapped = bool(prev.get("allowUncappedNoiseFloor", False))
                 prev_floor = float(prev["minDeltaAbs"])

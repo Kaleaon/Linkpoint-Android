@@ -151,20 +151,17 @@ fun PbrColorCard(
             modifier = Modifier.fillMaxWidth().padding(density.cardPadding),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 36.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (enabled) contentCs.onSurface else contentCs.onSurfaceVariant,
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                ) {
+            AdaptiveCompactEntityHeader(
+                modifier = Modifier.defaultMinSize(minHeight = 36.dp),
+                trailingSpacing = density.listSpacing,
+                title = {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (enabled) contentCs.onSurface else contentCs.onSurfaceVariant,
+                    )
+                },
+                trailing = {
                     val swatchShape = LocalLinkpointLook.current.swatchShape
                     ThemedSurface(
                         role = ThemedSurfaceRole.TILE,
@@ -178,8 +175,8 @@ fun PbrColorCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = contentCs.onSurfaceVariant,
                     )
-                }
-            }
+                },
+            )
             if (colorSampler != null) {
                 PbrColorEyedropperActionRow(
                     enabled = enabled,

@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AssetUploadResult
@@ -62,6 +63,7 @@ import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.sim.LocalGridAccountInfo
 import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.sim.LocalScenePrim
+import app.linkpoint.core.sim.StudioProjectRecoveryResult
 import app.linkpoint.core.sim.StudioProjectRecoveryStatus
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.viewer.LocalGridRuntime
@@ -115,6 +117,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.ceil
@@ -1376,6 +1379,12 @@ internal fun OfflineGridCacheSizingCard(
 internal fun OfflineGridPfsProjectPanel(
     onScenePrimsUpdated: (List<LocalScenePrim>) -> Unit,
     modifier: Modifier = Modifier,
+    onInspectProjectRecovery: suspend (File, DeviceTierDefaults) -> StudioProjectRecoveryStatus = { filesDir, tierDefaults ->
+        LocalGridRuntime.inspectProjectRecovery(filesDir, tierDefaults)
+    },
+    onRecoverProject: suspend (File, DeviceTierDefaults) -> StudioProjectRecoveryResult = { filesDir, tierDefaults ->
+        LocalGridRuntime.recoverProject(filesDir, tierDefaults)
+    },
 ) {
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
@@ -1383,6 +1392,7 @@ internal fun OfflineGridPfsProjectPanel(
     val density = LocalLinkpointLook.current.densityTokens
     var pfsWorking by remember { mutableStateOf(false) }
     var pfsNotice by remember { mutableStateOf<String?>(null) }
+    var pfsNoticeIsError by remember { mutableStateOf(false) }
     var recoveryStatus by remember {
         mutableStateOf(
             StudioProjectRecoveryStatus(
@@ -1397,7 +1407,8 @@ internal fun OfflineGridPfsProjectPanel(
     val tierDefaults = remember(ctx) { LocalGridRuntime.resolveDeviceTierDefaults(ctx) }
     LaunchedEffect(ctx.filesDir, tierDefaults.tier) {
         recoveryStatus = withContext(Dispatchers.IO) {
-            runCatching { LocalGridRuntime.inspectProjectRecovery(ctx.filesDir, tierDefaults) }
+            runCatching { onInspectProjectRecovery(ctx.filesDir, tierDefaults) }
+                .onFailure { if (it is CancellationException) throw it }
                 .getOrDefault(recoveryStatus)
         }
     }
@@ -1408,40 +1419,46 @@ internal fun OfflineGridPfsProjectPanel(
         if (uri == null) return@rememberLauncherForActivityResult
         pfsWorking = true
         pfsNotice = null
+        pfsNoticeIsError = false
         scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                try {
-                    val fileName = resolveDocumentDisplayName(ctx, uri)
-                    val imported = ctx.contentResolver.openInputStream(uri)?.use { input ->
-                        LocalGridRuntime.importPfs(input, limits = tierDefaults.pfsReadLimits)
-                    } ?: error(ctx.getString(R.string.shell_dest_oar_import_open_failed))
-                    Result.success(fileName to imported)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Result.failure(e)
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    try {
+                        val fileName = resolveDocumentDisplayName(ctx, uri)
+                        val imported = ctx.contentResolver.openInputStream(uri)?.use { input ->
+                            LocalGridRuntime.importPfs(input, limits = tierDefaults.pfsReadLimits)
+                        } ?: error(ctx.getString(R.string.shell_dest_oar_import_open_failed))
+                        Result.success(fileName to imported)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Result.failure(e)
+                    }
                 }
+                result.fold(
+                    onSuccess = { (fileName, imported) ->
+                        val updated = LocalGridRuntime.sceneObjects().ifEmpty { imported.project.prims }
+                        onScenePrimsUpdated(updated)
+                        val label = fileName ?: imported.project.manifest.projectName
+                        pfsNotice = ctx.getString(
+                            R.string.shell_dest_pfs_opened,
+                            label,
+                            imported.project.prims.size,
+                            imported.project.assets.size,
+                        )
+                        pfsNoticeIsError = false
+                    },
+                    onFailure = { err ->
+                        pfsNotice = ctx.getString(
+                            R.string.shell_dest_pfs_failed,
+                            err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error),
+                        )
+                        pfsNoticeIsError = true
+                    },
+                )
+            } finally {
+                pfsWorking = false
             }
-            pfsWorking = false
-            result.fold(
-                onSuccess = { (fileName, imported) ->
-                    val updated = LocalGridRuntime.sceneObjects().ifEmpty { imported.project.prims }
-                    onScenePrimsUpdated(updated)
-                    val label = fileName ?: imported.project.manifest.projectName
-                    pfsNotice = ctx.getString(
-                        R.string.shell_dest_pfs_opened,
-                        label,
-                        imported.project.prims.size,
-                        imported.project.assets.size,
-                    )
-                },
-                onFailure = { err ->
-                    pfsNotice = ctx.getString(
-                        R.string.shell_dest_pfs_failed,
-                        err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error),
-                    )
-                },
-            )
         }
     }
 
@@ -1451,32 +1468,38 @@ internal fun OfflineGridPfsProjectPanel(
         if (uri == null) return@rememberLauncherForActivityResult
         pfsWorking = true
         pfsNotice = null
+        pfsNoticeIsError = false
         scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                SafDocumentWriter.writeStream(
-                    context = ctx,
-                    uri = uri,
-                    openErrorMessage = ctx.getString(R.string.shell_dest_oar_open_failed),
-                ) { output ->
-                    LocalGridRuntime.exportPfs(output)
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    SafDocumentWriter.writeStream(
+                        context = ctx,
+                        uri = uri,
+                        openErrorMessage = ctx.getString(R.string.shell_dest_oar_open_failed),
+                    ) { output ->
+                        LocalGridRuntime.exportPfs(output)
+                    }
                 }
+                result.fold(
+                    onSuccess = { exported ->
+                        pfsNotice = ctx.getString(
+                            R.string.shell_dest_pfs_saved,
+                            exported.primCount,
+                            AssetCacheManager.formatBytes(exported.bytesWritten),
+                        )
+                        pfsNoticeIsError = false
+                    },
+                    onFailure = { err ->
+                        pfsNotice = ctx.getString(
+                            R.string.shell_dest_pfs_failed,
+                            err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error),
+                        )
+                        pfsNoticeIsError = true
+                    },
+                )
+            } finally {
+                pfsWorking = false
             }
-            pfsWorking = false
-            result.fold(
-                onSuccess = { exported ->
-                    pfsNotice = ctx.getString(
-                        R.string.shell_dest_pfs_saved,
-                        exported.primCount,
-                        AssetCacheManager.formatBytes(exported.bytesWritten),
-                    )
-                },
-                onFailure = { err ->
-                    pfsNotice = ctx.getString(
-                        R.string.shell_dest_pfs_failed,
-                        err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error),
-                    )
-                },
-            )
         }
     }
 
@@ -1503,39 +1526,47 @@ internal fun OfflineGridPfsProjectPanel(
                 onClick = {
                     pfsWorking = true
                     pfsNotice = null
+                    pfsNoticeIsError = false
                     scope.launch {
-                        val result = withContext(Dispatchers.IO) {
-                            try {
-                                Result.success(LocalGridRuntime.recoverProject(ctx.filesDir, tierDefaults))
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                Result.failure(e)
+                        try {
+                            val result = withContext(Dispatchers.IO) {
+                                try {
+                                    Result.success(onRecoverProject(ctx.filesDir, tierDefaults))
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    Result.failure(e)
+                                }
                             }
+                            result.fold(
+                                onSuccess = { recovered ->
+                                    val prims = recovered.project?.prims.orEmpty()
+                                    if (prims.isNotEmpty()) {
+                                        onScenePrimsUpdated(prims)
+                                    }
+                                    recoveryStatus = withContext(Dispatchers.IO) {
+                                        runCatching { onInspectProjectRecovery(ctx.filesDir, tierDefaults) }
+                                            .onFailure { if (it is CancellationException) throw it }
+                                            .getOrDefault(recoveryStatus)
+                                    }
+                                    pfsNotice = ctx.getString(
+                                        R.string.shell_dest_pfs_recovered,
+                                        prims.size,
+                                        recovered.replayedJournalEntries.size,
+                                    )
+                                    pfsNoticeIsError = false
+                                },
+                                onFailure = { err ->
+                                    pfsNotice = ctx.getString(
+                                        R.string.shell_dest_pfs_failed,
+                                        err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error),
+                                    )
+                                    pfsNoticeIsError = true
+                                },
+                            )
+                        } finally {
+                            pfsWorking = false
                         }
-                        pfsWorking = false
-                        result.fold(
-                            onSuccess = { recovered ->
-                                val prims = recovered.project?.prims.orEmpty()
-                                if (prims.isNotEmpty()) {
-                                    onScenePrimsUpdated(prims)
-                                }
-                                recoveryStatus = withContext(Dispatchers.IO) {
-                                    LocalGridRuntime.inspectProjectRecovery(ctx.filesDir, tierDefaults)
-                                }
-                                pfsNotice = ctx.getString(
-                                    R.string.shell_dest_pfs_recovered,
-                                    prims.size,
-                                    recovered.replayedJournalEntries.size,
-                                )
-                            },
-                            onFailure = { err ->
-                                pfsNotice = ctx.getString(
-                                    R.string.shell_dest_pfs_failed,
-                                    err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error),
-                                )
-                            },
-                        )
                     }
                 },
                 modifier = Modifier
@@ -1549,6 +1580,14 @@ internal fun OfflineGridPfsProjectPanel(
                 Text(stringResource(R.string.offline_grid_pfs_recover_btn))
             }
         }
+        if (pfsWorking) {
+            SkeletonDetail(
+                contentDescription = stringResource(R.string.offline_grid_pfs_working),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("offline_grid_pfs_loading"),
+            )
+        }
         AdaptiveActionButtonGroup(
             modifier = Modifier.fillMaxWidth(),
             horizontalSpacing = density.listSpacing,
@@ -1558,6 +1597,7 @@ internal fun OfflineGridPfsProjectPanel(
                 onClick = {
                     val _ = openPfsLauncher.safeLaunch(arrayOf("application/zip", "application/octet-stream", "*/*")) {
                         pfsNotice = ctx.getString(R.string.picker_file_unavailable)
+                        pfsNoticeIsError = true
                     }
                 },
                 modifier = itemModifier
@@ -1573,6 +1613,7 @@ internal fun OfflineGridPfsProjectPanel(
                 onClick = {
                     val _ = savePfsLauncher.safeLaunch("linkpoint-studio-project.pfs") {
                         pfsNotice = ctx.getString(R.string.picker_file_unavailable)
+                        pfsNoticeIsError = true
                     }
                 },
                 modifier = itemModifier
@@ -1588,9 +1629,10 @@ internal fun OfflineGridPfsProjectPanel(
         pfsNotice?.let { msg ->
             ThemedInlineStatusBanner(
                 message = msg,
-                tone = StatusBadgeTone.PRIMARY,
+                tone = if (pfsNoticeIsError) StatusBadgeTone.ERROR else StatusBadgeTone.PRIMARY,
+                icon = if (pfsNoticeIsError) LinkpointIcons.Status.Warning else null,
                 textStyle = MaterialTheme.typography.labelSmall,
-                liveRegionMode = LiveRegionMode.Polite,
+                liveRegionMode = if (pfsNoticeIsError) LiveRegionMode.Assertive else LiveRegionMode.Polite,
                 modifier = Modifier.testTag("offline_grid_pfs_notice"),
             )
         }

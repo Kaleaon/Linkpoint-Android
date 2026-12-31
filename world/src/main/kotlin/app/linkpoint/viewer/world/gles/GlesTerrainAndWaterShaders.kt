@@ -11,6 +11,7 @@ import app.linkpoint.viewer.world.gles.GlesShaderCatalog.indentBlock
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog.linearToSrgbSnippet
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog.pointLightAttenuationSnippet
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog.sampleShadowPcfSnippet
+import app.linkpoint.viewer.world.gles.GlesShaderCatalog.shadowUniformDeclsSnippet
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog.srgbToLinearSnippet
 
 internal object GlesTerrainAndWaterShaders {
@@ -143,9 +144,7 @@ internal object GlesTerrainAndWaterShaders {
             uniform float uUseTriplanar;
             uniform vec2 uTriplanarFadeParams;
             ${frameUniformsBlock("            ")}
-            uniform highp mat4 uLightViewProj;
-            uniform highp sampler2D uShadowMap;
-            uniform highp vec4 uShadowParams;
+            ${shadowUniformDeclsSnippet("            ")}
             uniform float uLinearOutput;
             ${spotProjectorDeclsSnippet("            ")}
             ${GlesSkyIblShaderSnippets.iblUniformsDeclsSnippet("            ")}
@@ -672,7 +671,7 @@ internal object GlesTerrainAndWaterShaders {
                 vec3 lDir = normalize(uLightDir);
                 vec3 viewDir = toCam / max(camDist, 0.001);
                 float ndl = max(dot(n, lDir), 0.0);
-                float shadow = sampleShadowPcf(vWorldPos, ndl);
+                float shadow = sampleShadowPcf(vWorldPos, worldGeoNormal, ndl);
                 float hemi = 0.5 + 0.5 * n.z;
                 float roughness = clamp(mrAo.x, 0.04, 1.0);
                 float metallic = clamp(mrAo.y, 0.0, 1.0);
@@ -937,9 +936,7 @@ internal object GlesTerrainAndWaterShaders {
                     uniform mat4 uViewMatrix;
                     uniform highp mat4 uPlanarReflectionMatrix;
                     uniform vec4 uPlanarReflectionParams;
-                    uniform highp mat4 uLightViewProj;
-                    uniform highp sampler2D uShadowMap;
-                    uniform highp vec4 uShadowParams;
+                    ${shadowUniformDeclsSnippet("                    ")}
                     """,
                     "                ",
                 )
@@ -1060,7 +1057,7 @@ internal object GlesTerrainAndWaterShaders {
                     vec3 sunLin = (uLinearOutput > 0.5) ? max(uSunColor, vec3(0.0)) : srgbToLinear(uSunColor);
                     vec3 reflDir = reflect(-viewDir, n);
                     float skyElev = clamp(reflDir.z, 0.0, 1.0);
-                    float sunShadow = sampleShadowPcf(vWorldPos, max(lDir.z, 0.0));
+                    float sunShadow = sampleShadowPcf(vWorldPos, vec3(0.0, 0.0, 1.0), max(lDir.z, 0.0));
                     float sunHalo = pow(max(dot(reflDir, lDir), 0.0), 24.0) * 0.35 * sunShadow;
                     vec3 analyticSky = mix(skyLin, zenithLin, pow(skyElev, 0.55)) + sunLin * sunHalo;
 

@@ -644,39 +644,39 @@ fun ControlsSettingsScreen(host: ViewerHost) {
 
             if (showBindings) {
                 item(key = "controls_reset_bar") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            stringResource(FeatureSettingsR.string.settings_controls_settings_tap_any_key_or_controller),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                        )
-                        ThemedButton(
-                            onClick = {
-                                val previousConfig = config
-                                host.updateInputConfig(InputConfig.DEFAULT)
-                                val msg = ctx.getString(FeatureSettingsR.string.settings_controls_reset_defaults_undo)
-                                val undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo"))
-                                scope.launch {
-                                    showUndoSnackbar(snack, msg, undoLabel) {
-                                        host.updateInputConfig(previousConfig)
+                    AdaptiveCompactEntityHeader(
+                        title = {
+                            Text(
+                                stringResource(FeatureSettingsR.string.settings_controls_settings_tap_any_key_or_controller),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        },
+                        trailing = {
+                            ThemedButton(
+                                onClick = {
+                                    val previousConfig = config
+                                    host.updateInputConfig(InputConfig.DEFAULT)
+                                    val msg = ctx.getString(FeatureSettingsR.string.settings_controls_reset_defaults_undo)
+                                    val undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo"))
+                                    scope.launch {
+                                        showUndoSnackbar(snack, msg, undoLabel) {
+                                            host.updateInputConfig(previousConfig)
+                                        }
                                     }
-                                }
-                            },
-                            modifier =
-                            Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("controls_reset_defaults_button"),
-                            variant = ThemedButtonVariant.OUTLINED,
-                        ) {
-                            Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                            Text(stringResource(FeatureSettingsR.string.settings_controls_settings_reset_sl_defaults))
-                        }
-                    }
+                                },
+                                modifier =
+                                Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("controls_reset_defaults_button"),
+                                variant = ThemedButtonVariant.OUTLINED,
+                            ) {
+                                Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                                Text(stringResource(FeatureSettingsR.string.settings_controls_settings_reset_sl_defaults))
+                            }
+                        },
+                    )
                 }
 
                 for (cat in ActionCategory.entries) {

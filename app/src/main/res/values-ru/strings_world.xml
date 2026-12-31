@@ -1769,6 +1769,7 @@
     <string name="world_hud_rlva_hidden_notice">Ограничение RLVa активно: надетые HUD скрыты (@showhud=n).</string>
     <string name="world_hud_rlva_touch_locked_notice">Ограничение RLVa активно: взаимодействие с HUD заблокировано (@touchhud=n).</string>
     <string name="world_hud_show_all">Показать все</string>
+    <string name="world_hud_slt_clock_cd">Время Second Life %1$s, местное время %2$s. Нажмите, чтобы переключить режим часов.</string>
     <plurals name="world_hud_stats_particles">
         <item quantity="one">%1$d частица</item>
         <item quantity="few">%1$d частицы</item>
@@ -2059,6 +2060,7 @@
     <string name="world_map_pan_west_cd">Сдвинуть на запад</string>
     <string name="world_map_photo_memory_captured_at">Снято: %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">Копировать SLURL</string>
+    <string name="world_map_photo_memory_copy_style_card">Копировать список образа</string>
     <plurals name="world_map_photo_memory_count">
         <item quantity="one">%1$d фото</item>
         <item quantity="few">%1$d фото</item>
@@ -2068,6 +2070,7 @@
     <string name="world_map_photo_memory_file_missing">Исходное фото удалено из галереи устройства. Показано кэшированное превью.</string>
     <string name="world_map_photo_memory_item_label">Фото %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">Открыть фотовоспоминание</string>
+    <string name="world_map_photo_memory_outfit_credits_title">Авторы образа</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="one">%1$s, %2$d фотовоспоминание</item>
         <item quantity="few">%1$s, %2$d фотовоспоминания</item>
@@ -2401,6 +2404,12 @@
     <string name="world_phototools_camera_preset_name">Название пресета камеры</string>
     <string name="world_phototools_camera_roll">Крен камеры</string>
     <string name="world_phototools_cinematic_look_studio">Кинообраз и студия</string>
+    <string name="world_phototools_confirm_delete_bookmark_message">Безвозвратно удаляет сохранённый пресет камеры «%1$s».</string>
+    <string name="world_phototools_confirm_delete_bookmark_title">Удалить пресет камеры?</string>
+    <string name="world_phototools_confirm_delete_look_message">Безвозвратно удаляет сохранённый стиль «%1$s».</string>
+    <string name="world_phototools_confirm_delete_look_title">Удалить сохранённый стиль?</string>
+    <string name="world_phototools_confirm_delete_rail_message">Безвозвратно удаляет сохранённую траекторию камеры «%1$s».</string>
+    <string name="world_phototools_confirm_delete_rail_title">Удалить траекторию камеры?</string>
     <string name="world_phototools_contrast_label">Контрастность</string>
     <string name="world_phototools_delete_look">Удалить образ</string>
     <string name="world_phototools_delete_preset">Удалить пресет</string>
@@ -2429,6 +2438,7 @@
     <string name="world_phototools_lightning_activity">Активность молний</string>
     <string name="world_phototools_look_name">Название образа</string>
     <string name="world_phototools_midtones">Средние тона</string>
+    <string name="world_phototools_overwrite_bookmark_undo">Пресет камеры «%1$s» обновлён</string>
     <string name="world_phototools_overwrite_preset">Перезаписать пресет</string>
     <string name="world_phototools_panel_subtitle">Освещение EEP · Камера · Снимки 2D и 360°</string>
     <string name="world_phototools_panel_title">Фотостудия</string>
@@ -2455,12 +2465,15 @@
     <string name="world_phototools_quality_thermal_note">SSAO, TAA и SSR приостановлены при активной тепловой защите.</string>
     <string name="world_phototools_reset_cam">Сбросить камеру</string>
     <string name="world_phototools_reset_cam_feedback">Камера сброшена к стандартному кадрированию (FOV 60°, крен 0°).</string>
+    <string name="world_phototools_reset_cam_undo">Камера сброшена к стандартному кадрированию</string>
     <string name="world_phototools_reset_look">Сбросить образ</string>
+    <string name="world_phototools_reset_look_undo">Стиль сброшен к значениям по умолчанию</string>
     <string name="world_phototools_saturation_label">Насыщенность</string>
     <string name="world_phototools_save_look">Сохранить образ</string>
     <string name="world_phototools_save_preset">Сохранить пресет</string>
     <string name="world_phototools_saved_camera_presets">Сохранённые пресеты камеры</string>
     <string name="world_phototools_saved_looks">Сохранённые образы</string>
+    <string name="world_phototools_scene_lights_title">Свет сцены</string>
     <string name="world_phototools_section_camera_lens">Объектив и риг камеры</string>
     <string name="world_phototools_section_capture_export">Съёмка и экспорт</string>
     <string name="world_phototools_section_eep_sky">Небо и освещение EEP</string>
@@ -2654,15 +2667,45 @@
     <string name="world_poser_export_failed">Не удалось экспортировать файл .anim: %1$s</string>
     <string name="world_poser_export_io_error">Ошибка ввода-вывода</string>
     <string name="world_poser_export_open_failed">Не удалось открыть целевой документ для записи.</string>
+    <string name="world_poser_export_pose_action">Экспорт позы</string>
+    <string name="world_poser_export_pose_dialog_body">Выберите формат для сохранения текущих поворотов и смещений костей.</string>
+    <string name="world_poser_export_pose_dialog_title">Экспорт редактируемой позы</string>
+    <string name="world_poser_export_pose_failed">Не удалось экспортировать файл позы: %1$s</string>
+    <plurals name="world_poser_export_pose_success">
+        <item quantity="one">Файл позы экспортирован (%1$d кость).</item>
+        <item quantity="few">Файл позы экспортирован (%1$d кости).</item>
+        <item quantity="many">Файл позы экспортирован (%1$d костей).</item>
+        <item quantity="other">Файл позы экспортирован (%1$d костей).</item>
+    </plurals>
     <plurals name="world_poser_export_success">
         <item quantity="one">Экспортирован проверенный файл .anim v1.0 (%1$d сустав).</item>
         <item quantity="few">Экспортирован проверенный файл .anim v1.0 (%1$d сустава).</item>
         <item quantity="many">Экспортирован проверенный файл .anim v1.0 (%1$d суставов).</item>
         <item quantity="other">Экспортирован проверенный файл .anim v1.0 (%1$d суставов).</item>
     </plurals>
+    <string name="world_poser_flip_joint_chip">Отразить кость</string>
+    <string name="world_poser_flip_pose_chip">Отразить позу</string>
     <string name="world_poser_group_preset_apply_summary">Локально применяет роли к вам и ближайшим аватарам</string>
+    <string name="world_poser_import_pose_action">Импорт позы</string>
+    <string name="world_poser_import_pose_failed">Не удалось импортировать позу: %1$s</string>
+    <plurals name="world_poser_import_pose_success">
+        <item quantity="one">Импортирована %1$d кость (нажмите Отменить для возврата).</item>
+        <item quantity="few">Импортированы %1$d кости (нажмите Отменить для возврата).</item>
+        <item quantity="many">Импортировано %1$d костей (нажмите Отменить для возврата).</item>
+        <item quantity="other">Импортировано %1$d костей (нажмите Отменить для возврата).</item>
+    </plurals>
+    <plurals name="world_poser_import_pose_success_skipped">
+        <item quantity="one">Импортирована %1$d кость (пропущено неподдерживаемых: %2$d).</item>
+        <item quantity="few">Импортированы %1$d кости (пропущено неподдерживаемых: %2$d).</item>
+        <item quantity="many">Импортировано %1$d костей (пропущено неподдерживаемых: %2$d).</item>
+        <item quantity="other">Импортировано %1$d костей (пропущено неподдерживаемых: %2$d).</item>
+    </plurals>
+    <string name="world_poser_import_pose_too_large">Файл позы превышает лимит 2 MiB.</string>
     <string name="world_poser_invalid_pose">Недопустимая поза</string>
     <string name="world_poser_joint_pitch">%1$s Тангаж</string>
+    <string name="world_poser_joint_pos_x">%1$s X (Вперёд)</string>
+    <string name="world_poser_joint_pos_y">%1$s Y (Влево)</string>
+    <string name="world_poser_joint_pos_z">%1$s Z (Вверх)</string>
     <string name="world_poser_joint_roll">%1$s Крен</string>
     <string name="world_poser_joint_yaw">%1$s Рыскание</string>
     <string name="world_poser_mirror_lr_summary">Применяет симметричный поворот и крен к парным конечностям.</string>
@@ -2753,6 +2796,8 @@
     <string name="world_poser_spatial_offset_y">Смещение Y</string>
     <string name="world_poser_spatial_offset_yaw">Поворот</string>
     <string name="world_poser_spatial_offset_z">Высота Z</string>
+    <string name="world_poser_symmetrize_lr_chip">Л → П</string>
+    <string name="world_poser_symmetrize_rl_chip">П → Л</string>
     <string name="world_poser_target_jellydoll_badge">%1$s (Упрощён)</string>
     <string name="world_poser_target_jellydoll_notice">Этот аватар сейчас упрощён (JellyDoll). Локальное смещение работает, но для просмотра поз суставов увеличьте лимит сложности или включите постоянную отрисовку.</string>
     <string name="world_poser_target_self">Я (свой)</string>
@@ -2781,6 +2826,8 @@
         <item quantity="many">%1$d ключевых кадров · %2$s с</item>
         <item quantity="other">%1$d ключевого кадра · %2$s с</item>
     </plurals>
+    <string name="world_poser_transform_position">Позиция</string>
+    <string name="world_poser_transform_rotation">Поворот</string>
     <string name="world_posture_controls_cd">Управление позой</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · масштаб %5$s×%6$s×%7$s</string>
     <string name="world_quick_buy_not_for_sale">%1$s не продаётся</string>
@@ -2907,6 +2954,7 @@
     <string name="world_screen_parcel_media_no_media_on">Нет доступных медиа на %1$s</string>
     <string name="world_screen_parcel_media_none_available">Медиа участка недоступно</string>
     <string name="world_screen_parcel_media_opening">Открытие медиа участка</string>
+    <string name="world_screen_parcel_media_paused">Медиа участка на паузе</string>
     <string name="world_screen_parcel_media_playing">Воспроизведение медиа участка</string>
     <string name="world_screen_parcel_media_stopped">Медиа участка остановлено</string>
     <string name="world_screen_parcel_media_unable_open">Не удалось открыть медиа участка</string>
@@ -3020,12 +3068,15 @@
     <string name="world_sound_media_kind_audio">Аудио</string>
     <string name="world_sound_media_kind_video_or_web">Видео или веб-страница</string>
     <string name="world_sound_media_meta_loops">%1$s · повтор</string>
+    <string name="world_sound_mute_in_world">Выключить звук видео</string>
     <string name="world_sound_mute_world_audio">Отключить звук мира</string>
     <string name="world_sound_open_externally">Открыть во внешнем плеере</string>
     <string name="world_sound_parcel_media_none_subtitle">Нет на участке</string>
     <string name="world_sound_parcel_media_panel_title">Медиа участка (аудио и видео)</string>
     <string name="world_sound_parcel_media_volume_label">Громкость медиа участка</string>
     <string name="world_sound_parcel_video_stream_title">Видеопоток участка</string>
+    <string name="world_sound_pause_in_world">Пауза в мире</string>
+    <string name="world_sound_play_in_world">Воспроизвести в мире</string>
     <string name="world_sound_play_media">Воспроизвести медиа</string>
     <string name="world_sound_radar_blip_cd">%1$s, на расстоянии %2$s. Нажмите для быстрого управления громкостью и заглушением.</string>
     <string name="world_sound_radar_open_mixer">Открыть микшер</string>
@@ -3059,6 +3110,7 @@
     <string name="world_sound_texture_only_no_url">(только текстура, без URL)</string>
     <string name="world_sound_this_parcel_has_no_media">На этом участке нет медиапотока.</string>
     <string name="world_sound_underwater_rolloff_factor">Подводное затухание</string>
+    <string name="world_sound_unmute_in_world">Включить звук видео</string>
     <string name="world_sound_unmute_world_audio">Включить звук мира</string>
     <string name="world_sound_uuid_clip_label">UUID звука</string>
     <string name="world_sound_video_playback_error">Ошибка воспроизведения видео: %1$s</string>

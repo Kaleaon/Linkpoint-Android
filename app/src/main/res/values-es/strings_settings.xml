@@ -648,7 +648,13 @@
     <string name="settings_graphics_god_rays_summary_constrained">Desactivado en dispositivos limitados mientras los efectos posteriores opcionales están restringidos</string>
     <string name="settings_graphics_god_rays_summary_thermal">En pausa mientras la protección térmica está activa para reducir el calor de la GPU</string>
     <string name="settings_graphics_governor_priority_title">Prioridad de carga</string>
+    <string name="settings_graphics_local_attached_lights_synced">Sincronizado con Preferencias rápidas y Phototools</string>
+    <string name="settings_graphics_local_attached_lights_title">Luces locales y adjuntas</string>
     <string name="settings_graphics_max_attachments_per_avatar_label">Máx. adjuntos por avatar</string>
+    <string name="settings_graphics_max_local_lights_auto">Automático</string>
+    <string name="settings_graphics_max_local_lights_label">Máx. de luces locales</string>
+    <string name="settings_graphics_max_local_lights_off">Desactivado (0)</string>
+    <string name="settings_graphics_max_local_lights_summary">Limita las luces cercanas del mundo. Ponlo en Desactivado (0) para desactivar las luces del mundo manteniendo activa la luz de estudio de Phototools.</string>
     <string name="settings_graphics_max_non_impostor_avatars_label">Máx. avatares sin impostor</string>
     <string name="settings_graphics_max_non_impostor_avatars_unlimited">Ilimitado</string>
     <plurals name="settings_graphics_panel_subtitle">
@@ -669,6 +675,8 @@
     <string name="settings_graphics_preset_high">Alto</string>
     <string name="settings_graphics_preset_low">Bajo</string>
     <string name="settings_graphics_preset_mid">Medio</string>
+    <string name="settings_graphics_render_attached_lights_summary">Renderiza luces llevadas por avatares, como luces faciales y lámparas de mano. Las luces del HUD siempre se excluyen.</string>
+    <string name="settings_graphics_render_attached_lights_title">Luces adjuntas (luces faciales)</string>
     <string name="settings_graphics_sky_aurora_summary_battery_saver">En pausa mientras el ahorro de batería está activo para cuidar la batería</string>
     <string name="settings_graphics_sky_aurora_summary_constrained">Desactivado en dispositivos limitados mientras los efectos posteriores opcionales están restringidos</string>
     <string name="settings_graphics_sky_aurora_summary_thermal">En pausa mientras la protección térmica está activa para reducir el calor de la GPU</string>
@@ -838,6 +846,7 @@
     <string name="settings_mcp_control_center_approval_timeout_summary">Tiempo predeterminado que una solicitud de acción del agente permanece abierta antes de expirar de forma segura. Las solicitudes activas también pueden extenderse 45 s hasta 10 veces.</string>
     <string name="settings_mcp_control_center_approval_timeout_title">Tiempo de espera de aprobación</string>
     <string name="settings_mcp_control_center_bearer_token_android_keystore">Token del portador (Android Keystore)</string>
+    <string name="settings_mcp_control_center_bearer_token_hidden_cd">Token Bearer oculto</string>
     <string name="settings_mcp_control_center_bearer_token_rotated_notice">Token Bearer rotado</string>
     <string name="settings_mcp_control_center_clipboard_label_bearer_token">Token Bearer</string>
     <string name="settings_mcp_control_center_clipboard_label_client_json">JSON de cliente MCP</string>
@@ -863,6 +872,7 @@
     <string name="settings_mcp_control_center_quick_permission_profiles">Perfiles de Permisión Rápida</string>
     <string name="settings_mcp_control_center_re_arm_mcp_server">Reactivar servidor MCP</string>
     <string name="settings_mcp_control_center_relay_registration_token">Token de registro de relés (WSS Handshake)</string>
+    <string name="settings_mcp_control_center_relay_token_hidden_cd">Token de registro de retransmisión oculto</string>
     <string name="settings_mcp_control_center_relay_token_rotated_notice">Token de registro de retransmisión rotado</string>
     <string name="settings_mcp_control_center_relay_token_separation_note">Se envía solo durante el protocolo de enlace de retransmisión wss://. Independiente de tu token Bearer MCP local, que se verifica en cada trama dentro de los sobres del cliente.</string>
     <string name="settings_mcp_control_center_rotate_relay_token">Token de relé giratorio</string>
@@ -1118,6 +1128,7 @@
     <string name="settings_parcel_admin_hide_owner_cd">Quitar resaltado 3D de %1$s</string>
     <string name="settings_parcel_admin_highlight_group_label">Grupo</string>
     <string name="settings_parcel_admin_highlight_others_label">Otros</string>
+    <string name="settings_parcel_admin_highlight_owner_label">Propietario</string>
     <string name="settings_parcel_admin_highlight_selected">Resaltar seleccionados (%1$d)</string>
     <plurals name="settings_parcel_admin_highlight_selected_label">
         <item quantity="one">%1$d propietarios</item>

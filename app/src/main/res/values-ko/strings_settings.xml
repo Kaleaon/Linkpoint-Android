@@ -582,7 +582,13 @@
     <string name="settings_graphics_god_rays_summary_constrained">제한 기기에서 선택 후처리 효과가 제한되어 비활성화됨</string>
     <string name="settings_graphics_god_rays_summary_thermal">GPU 발열을 줄이기 위해 발열 보호가 활성화된 동안 일시 중지됨</string>
     <string name="settings_graphics_governor_priority_title">부하 우선순위</string>
+    <string name="settings_graphics_local_attached_lights_synced">빠른 설정 및 포토툴과 동기화됨</string>
+    <string name="settings_graphics_local_attached_lights_title">로컬 및 부착 조명</string>
     <string name="settings_graphics_max_attachments_per_avatar_label">아바타당 최대 부착물 수</string>
+    <string name="settings_graphics_max_local_lights_auto">자동</string>
+    <string name="settings_graphics_max_local_lights_label">최대 로컬 조명</string>
+    <string name="settings_graphics_max_local_lights_off">끄기 (0)</string>
+    <string name="settings_graphics_max_local_lights_summary">주변 월드 조명을 제한합니다. 끄기 (0)로 설정하면 포토툴 스튜디오 조명은 유지하면서 월드 조명을 끕니다.</string>
     <string name="settings_graphics_max_non_impostor_avatars_label">최대 전체 디테일 아바타 수</string>
     <string name="settings_graphics_max_non_impostor_avatars_unlimited">무제한</string>
     <plurals name="settings_graphics_panel_subtitle">
@@ -599,6 +605,8 @@
     <string name="settings_graphics_preset_high">높음</string>
     <string name="settings_graphics_preset_low">낮음</string>
     <string name="settings_graphics_preset_mid">보통</string>
+    <string name="settings_graphics_render_attached_lights_summary">페이스 라이트나 휴대용 램프 등 아바타에 착용된 조명을 렌더링합니다. HUD 조명은 항상 제외됩니다.</string>
+    <string name="settings_graphics_render_attached_lights_title">부착 조명 (페이스 라이트)</string>
     <string name="settings_graphics_sky_aurora_summary_battery_saver">배터리 수명 보호를 위해 배터리 절약 모드 중 일시 중지됨</string>
     <string name="settings_graphics_sky_aurora_summary_constrained">제한 기기에서 선택 후처리 효과가 제한되어 비활성화됨</string>
     <string name="settings_graphics_sky_aurora_summary_thermal">GPU 발열을 줄이기 위해 발열 보호가 활성화된 동안 일시 중지됨</string>
@@ -754,6 +762,7 @@
     <string name="settings_mcp_control_center_approval_timeout_summary">에이전트 작업 프롬프트가 안전하게 시간 초과되기 전까지 열려 있는 기본 시간입니다. 활성 프롬프트는 최대 10회까지 45초씩 연장할 수 있습니다.</string>
     <string name="settings_mcp_control_center_approval_timeout_title">승인 프롬프트 제한 시간</string>
     <string name="settings_mcp_control_center_bearer_token_android_keystore">Bearer Token (안드로이드 키스토어)</string>
+    <string name="settings_mcp_control_center_bearer_token_hidden_cd">Bearer 토큰 숨겨짐</string>
     <string name="settings_mcp_control_center_bearer_token_rotated_notice">Bearer 토큰이 교체되었습니다</string>
     <string name="settings_mcp_control_center_clipboard_label_bearer_token">Bearer 토큰</string>
     <string name="settings_mcp_control_center_clipboard_label_client_json">MCP 클라이언트 JSON</string>
@@ -779,6 +788,7 @@
     <string name="settings_mcp_control_center_quick_permission_profiles">빠른 권한 프로필</string>
     <string name="settings_mcp_control_center_re_arm_mcp_server">MCP 서버 재활성화</string>
     <string name="settings_mcp_control_center_relay_registration_token">릴레이 등록 토큰 (WSS Handshake)</string>
+    <string name="settings_mcp_control_center_relay_token_hidden_cd">릴레이 등록 토큰 숨겨짐</string>
     <string name="settings_mcp_control_center_relay_token_rotated_notice">릴레이 등록 토큰이 교체되었습니다</string>
     <string name="settings_mcp_control_center_relay_token_separation_note">wss:// 릴레이 핸디케이크 중에만 전송합니다. 클라이언트 봉투 내부에서 검증 된 per-frame 인 로컬 MCP Bearer 토큰과 분리하십시오.</string>
     <string name="settings_mcp_control_center_rotate_relay_token">회전 릴레이 토큰</string>
@@ -1008,6 +1018,7 @@
     <string name="settings_parcel_admin_hide_owner_cd">%1$s의 3D 강조 표시 해제</string>
     <string name="settings_parcel_admin_highlight_group_label">그룹</string>
     <string name="settings_parcel_admin_highlight_others_label">기타</string>
+    <string name="settings_parcel_admin_highlight_owner_label">소유자</string>
     <string name="settings_parcel_admin_highlight_selected">선택 항목 강조 (%1$d)</string>
     <plurals name="settings_parcel_admin_highlight_selected_label">
         <item quantity="other">소유자 %1$d명</item>

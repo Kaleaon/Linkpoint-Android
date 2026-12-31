@@ -23,6 +23,7 @@ import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.BeaconCategory
@@ -223,6 +224,7 @@ interface ViewerHostSettingsDiagnosticsDomain {
         trustOwnerPermanently: Boolean = false,
     )
     fun denyLovensePrompt(objectId: UUID)
+    fun addLovenseTrustedOwner(ownerId: UUID): Boolean
     fun revokeLovenseOwner(ownerId: UUID)
     fun setAvatarPhysicsDetail(detail: Float)
     fun setAvatarOverride(
@@ -357,7 +359,13 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
             doNotDisturb = session.doNotDisturb,
             notifyAppUpdates = host.notifyAppUpdates,
             freeSpaceProvider = runtime::queryFreeDiskBytesFor,
-            reclaimSpace = { bytesToFree -> caches.reclaimBytes(bytesToFree).bytesFreed },
+            reclaimSpace = { bytesToFree ->
+                val startEpoch = runtime.cacheTopologyEpoch.get()
+                caches.reclaimBytes(
+                    bytesToFree = bytesToFree,
+                    shouldAbort = { runtime.cacheTopologyEpoch.get() != startEpoch },
+                ).bytesFreed
+            },
             minFreeDiskBytesProvider = {
                 prefs.cacheMinFreeDiskMb.toLong().coerceAtLeast(0L) * AssetCacheManager.BYTES_PER_MIB
             },
@@ -1057,6 +1065,19 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
 
     override fun denyLovensePrompt(objectId: UUID) = with(host) {
         session.lovense.denyPrompt(objectId)
+    }
+
+    override fun addLovenseTrustedOwner(ownerId: UUID): Boolean {
+        with(host) {
+            if (ownerId == Messages.NULL_UUID) return false
+            val updated = lovenseConfig.value.copy(
+                trustedOwners = lovenseConfig.value.trustedOwners + ownerId,
+            ).normalized()
+            prefs.saveLovenseTrustedOwners(updated.trustedOwners)
+            lovenseConfig.value = updated
+            session.configureLovense(updated)
+            return true
+        }
     }
 
     override fun revokeLovenseOwner(ownerId: UUID) {

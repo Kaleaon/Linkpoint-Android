@@ -134,6 +134,8 @@ fun SnapshotPreviewSheet(
     val caps by host.session.capabilities.collectAsStateWithLifecycle()
     val hasProfileFeedCreds by host.session.hasProfileFeedSupport.collectAsStateWithLifecycle()
     val inventory by host.session.inventory.collectAsStateWithLifecycle()
+    val avatarNames by host.session.avatarNames.collectAsStateWithLifecycle()
+    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
     val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
     val batterySaverEnabled by host.batterySaverEnabled.collectAsStateWithLifecycle()
     val powerTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
@@ -209,6 +211,7 @@ fun SnapshotPreviewSheet(
     var showPostcardBadge by remember { mutableStateOf(false) }
     var includeLocationMetadata by remember { mutableStateOf(true) }
     var includePhotographerAttribution by remember { mutableStateOf(false) }
+    var includeOutfitCredits by remember { mutableStateOf(false) }
     var includeMotionPhoto by remember(rawBitmap, motionExportAvailable) { mutableStateOf(motionExportAvailable) }
     var exportAnimatedWebp by remember(rawBitmap, motionExportAvailable) { mutableStateOf(false) }
     val chromaKeyAvailable = studioBackdropMode == StudioBackdropMode.CHROMA_GREEN && !is360Panorama
@@ -242,12 +245,27 @@ fun SnapshotPreviewSheet(
     val captureAnchor = remember(rawBitmap) {
         captureSnapshotAnchor(host.session)
     }
+    var outfitCredits by remember(captureAnchor) {
+        mutableStateOf(captureAnchor.outfitCredits)
+    }
+    LaunchedEffect(avatarNames, knownNames, captureAnchor) {
+        val refreshed = refreshCachedCreatorNames(
+            credits = outfitCredits,
+            avatarNames = avatarNames,
+            knownNames = knownNames,
+        )
+        if (refreshed !== outfitCredits) {
+            outfitCredits = refreshed
+        }
+    }
     val snapshotMetadata = remember(
         captureAnchor,
         host.session.selfName,
         snapshotDescription,
         includeLocationMetadata,
         includePhotographerAttribution,
+        includeOutfitCredits,
+        outfitCredits,
     ) {
         SnapshotMetadata(
             regionName = captureAnchor.regionName,
@@ -261,6 +279,8 @@ fun SnapshotPreviewSheet(
             description = snapshotDescription,
             includeLocation = includeLocationMetadata,
             includePhotographer = includePhotographerAttribution,
+            includeOutfitCredits = includeOutfitCredits,
+            outfitCredits = outfitCredits,
             capturedAt = captureAnchor.capturedAt,
         )
     }
@@ -688,6 +708,7 @@ fun SnapshotPreviewSheet(
                     showPostcardBadge = showPostcardBadge, is360Panorama = is360Panorama,
                     deviceTier = deviceTier, snapshotMetadata = snapshotMetadata,
                     includeLocation = includeLocationMetadata, onIncludeLocationChange = { includeLocationMetadata = it },
+                    includeOutfitCredits = includeOutfitCredits, onIncludeOutfitCreditsChange = { includeOutfitCredits = it },
                     posting = postingToFlickr, onPostingChange = { postingToFlickr = it },
                     onActiveJobChange = { activeUploadJob = it },
                     enabled = hasValidBitmap && !retaking && !isBusySubmitting && !savingToDevice && !sharingSnapshot,
@@ -788,6 +809,26 @@ fun SnapshotPreviewSheet(
                         isUploadingOrQuoting = isBusySubmitting,
                         savingToDevice = savingToDevice,
                         sharingSnapshot = sharingSnapshot,
+                    )
+
+                    SnapshotPreviewOutfitCreditsSection(
+                        includeOutfitCredits = includeOutfitCredits,
+                        onIncludeOutfitCreditsChange = { includeOutfitCredits = it },
+                        outfitCredits = outfitCredits,
+                        onToggleCreditIncluded = { idx, checked ->
+                            if (idx in outfitCredits.indices) {
+                                outfitCredits = outfitCredits.toMutableList().apply {
+                                    this[idx] = this[idx].copy(included = checked)
+                                }
+                            }
+                        },
+                        enabled = !retaking && !savingToDevice && !sharingSnapshot,
+                        onCopyStyleCardFeedback = { msg ->
+                            inlineStatus = msg
+                            inlineStatusIsError = false
+                            onStatusMessage(msg)
+                        },
+                        performHaptic = performHaptic,
                     )
 
                     if (motionExportAvailable) {
