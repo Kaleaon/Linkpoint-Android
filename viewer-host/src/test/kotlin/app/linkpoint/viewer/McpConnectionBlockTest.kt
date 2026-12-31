@@ -123,4 +123,91 @@ class McpConnectionBlockTest {
         assertFalse(McpConnectionBlock.isPlaceholderEndpoint("http://127.0.0.1:8765/mcp"))
         assertFalse(McpConnectionBlock.isPlaceholderEndpoint("wss://relay.example.org/relay/room"))
     }
+
+    @Test
+    fun connectionBlocksNeverContainPersonalPhoneWording() {
+        val relayBlock = McpConnectionBlock.build(
+            transport = McpConnectionBlock.TRANSPORT_RELAY,
+            endpointUrl = "wss://relay.example.org/relay/room?role=client",
+            bearerToken = "bearer-1234567890",
+            serverRunning = true,
+        )
+        val httpBlock = McpConnectionBlock.build(
+            transport = McpConnectionBlock.TRANSPORT_HTTP,
+            endpointUrl = "https://tunnel.example.org/mcp",
+            bearerToken = "bearer-1234567890",
+            serverRunning = true,
+        )
+        assertFalse(relayBlock.contains("Joe", ignoreCase = true))
+        assertFalse(httpBlock.contains("Joe", ignoreCase = true))
+        assertTrue(relayBlock.contains("on this device"))
+    }
+
+    @Test
+    fun readinessProblemsReturnsTypedCodesIncludingExtraProblems() {
+        val problems = McpConnectionBlock.readinessProblems(
+            endpointUrl = "http://127.0.0.1:8765/mcp",
+            bearerToken = "",
+            serverRunning = false,
+            extraProblems = setOf(McpConnectionReadinessProblem.RELAY_SCOPE_NOT_SELECTED),
+        )
+        assertTrue(McpConnectionReadinessProblem.MISSING_BEARER_TOKEN in problems)
+        assertTrue(McpConnectionReadinessProblem.SERVER_NOT_STARTED in problems)
+        assertTrue(McpConnectionReadinessProblem.LOCAL_ONLY_ENDPOINT in problems)
+        assertTrue(McpConnectionReadinessProblem.RELAY_SCOPE_NOT_SELECTED in problems)
+        assertFalse(McpConnectionReadinessProblem.PLACEHOLDER_ENDPOINT in problems)
+    }
+
+    @Test
+    fun localizedStringsKeepProtocolTokensIntact() {
+        val customStrings = McpConnectionBlockStrings(
+            relayHeader = "MCP-Verbindung — Linkpoint",
+            relayProtocolLine = "Protokoll: MCP JSON-RPC 2.0 über WebSocket mit ?role=client und Authorization: Bearer <Token>.",
+            relayFooterLine = "Sende zuerst initialize, dann tools/list.",
+            httpHeader = "Linkpoint-MCP-Verbindung",
+            httpHowToConnectLine = "Verbinden: POST JSON-RPC 2.0, initialize (2025-03-26), tools/list.",
+            httpTokenLifecycleLine = "Token erneuert sich bei jedem Start.",
+            httpRulesLine = "Regeln gelten auf diesem Gerät.",
+            statusReadyLine = "Status: BEREIT",
+            statusNotReadyPrefix = "Status: NOCH NICHT BEREIT - ",
+            problemPlaceholderEndpoint = "Platzhalter-Endpunkt",
+            problemMissingBearerToken = "Bearer-Token fehlt",
+            problemServerNotStarted = "Server nicht gestartet",
+            problemLocalOnlyEndpoint = "Nur lokal erreichbar",
+            problemRelayScopeNotSelected = "Relay-Bereich nicht gewählt",
+        )
+
+        val relayBlock = McpConnectionBlock.build(
+            transport = McpConnectionBlock.TRANSPORT_RELAY,
+            endpointUrl = "wss://relay.example.org/relay/room?role=client",
+            bearerToken = "tok-xyz",
+            serverRunning = false,
+            extraProblems = setOf(McpConnectionReadinessProblem.RELAY_SCOPE_NOT_SELECTED),
+            strings = customStrings,
+        )
+        assertTrue(relayBlock.contains("MCP-Verbindung — Linkpoint"))
+        assertTrue(relayBlock.contains("Relay: wss://relay.example.org/relay/room"))
+        assertTrue(relayBlock.contains("Token: tok-xyz"))
+        assertTrue(relayBlock.contains("Status: NOCH NICHT BEREIT - Server nicht gestartet; Relay-Bereich nicht gewählt"))
+        assertTrue(relayBlock.contains("?role=client"))
+        assertTrue(relayBlock.contains("Authorization: Bearer <Token>"))
+        assertTrue(relayBlock.contains("initialize"))
+        assertTrue(relayBlock.contains("tools/list"))
+
+        val httpBlock = McpConnectionBlock.build(
+            transport = McpConnectionBlock.TRANSPORT_HTTP,
+            endpointUrl = "https://tunnel.example.org/mcp",
+            bearerToken = "tok-xyz",
+            tlsFingerprintSha256 = "11:22:33",
+            serverRunning = true,
+            strings = customStrings,
+        )
+        assertTrue(httpBlock.contains("Linkpoint-MCP-Verbindung"))
+        assertTrue(httpBlock.contains("Status: BEREIT"))
+        assertTrue(httpBlock.contains("Transport: Streamable HTTP MCP"))
+        assertTrue(httpBlock.contains("Endpoint: https://tunnel.example.org/mcp"))
+        assertTrue(httpBlock.contains("Authorization: Bearer tok-xyz"))
+        assertTrue(httpBlock.contains("TLS certificate SHA-256: 11:22:33"))
+        assertTrue(httpBlock.contains("2025-03-26"))
+    }
 }

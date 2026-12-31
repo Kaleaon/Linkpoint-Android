@@ -15,6 +15,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -26,6 +27,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.layout.LayoutInfo
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -40,6 +42,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -584,6 +587,103 @@ class SharedControlsAndSurfaceTreatmentComposeRobolectricTest {
             plainLeft,
             accentedLeft,
         )
+    }
+
+    @Test
+    fun softCardPacksIndentAccentedCardsByFourDpInLtrAndRtlWithoutShiftingUnaccentedCards() {
+        val softPacks = listOf(
+            LayoutPacks.POLISHED,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+            LayoutPacks.MAC_AQUA,
+        )
+        val palette = Palettes.byKey("ink")
+
+        composeRule.setContent {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                for (pack in softPacks) {
+                    val scheme = buildLinkpointColorScheme(palette, pack)
+                    LinkpointTheme(
+                        palette = palette,
+                        layout = pack,
+                    ) {
+                        ThemedCard(
+                            modifier = Modifier.testTag("soft_${pack.key}_plain_ltr"),
+                        ) {
+                            Text(
+                                text = "Plain ${pack.key}",
+                                modifier = Modifier.testTag("soft_${pack.key}_plain_ltr_text"),
+                            )
+                        }
+                        ThemedCard(
+                            accentBarColor = Color.Transparent,
+                            modifier = Modifier.testTag("soft_${pack.key}_transparent_ltr"),
+                        ) {
+                            Text(
+                                text = "Transparent ${pack.key}",
+                                modifier = Modifier.testTag("soft_${pack.key}_transparent_ltr_text"),
+                            )
+                        }
+                        ThemedCard(
+                            accentBarColor = scheme.error,
+                            modifier = Modifier.testTag("soft_${pack.key}_accented_ltr"),
+                        ) {
+                            Text(
+                                text = "Accented ${pack.key}",
+                                modifier = Modifier.testTag("soft_${pack.key}_accented_ltr_text"),
+                            )
+                        }
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                            ThemedCard(
+                                modifier = Modifier.testTag("soft_${pack.key}_plain_rtl"),
+                            ) {
+                                Text(
+                                    text = "Plain RTL ${pack.key}",
+                                    modifier = Modifier.testTag("soft_${pack.key}_plain_rtl_text"),
+                                )
+                            }
+                            ThemedCard(
+                                accentBarColor = scheme.error,
+                                modifier = Modifier.testTag("soft_${pack.key}_accented_rtl"),
+                            ) {
+                                Text(
+                                    text = "Accented RTL ${pack.key}",
+                                    modifier = Modifier.testTag("soft_${pack.key}_accented_rtl_text"),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        for (pack in softPacks) {
+            val plainLeftLtr = composeRule.onNodeWithTag("soft_${pack.key}_plain_ltr_text").getUnclippedBoundsInRoot().left
+            val transparentLeftLtr = composeRule.onNodeWithTag("soft_${pack.key}_transparent_ltr_text").getUnclippedBoundsInRoot().left
+            val accentedLeftLtr = composeRule.onNodeWithTag("soft_${pack.key}_accented_ltr_text").getUnclippedBoundsInRoot().left
+
+            assertEquals(
+                "${pack.key} unaccented soft card must align with Transparent accentBarColor in LTR",
+                transparentLeftLtr,
+                plainLeftLtr,
+            )
+            assertEquals(
+                "${pack.key} accented soft card must indent content by 4.dp in LTR",
+                4.dp.value,
+                (accentedLeftLtr - plainLeftLtr).value,
+                0.5f,
+            )
+
+            val plainRightRtl = composeRule.onNodeWithTag("soft_${pack.key}_plain_rtl_text").getUnclippedBoundsInRoot().right
+            val accentedRightRtl = composeRule.onNodeWithTag("soft_${pack.key}_accented_rtl_text").getUnclippedBoundsInRoot().right
+            assertEquals(
+                "${pack.key} accented soft card must indent content by 4.dp from visual start (right) in RTL",
+                4.dp.value,
+                (plainRightRtl - accentedRightRtl).value,
+                0.5f,
+            )
+        }
     }
 
     @Test
