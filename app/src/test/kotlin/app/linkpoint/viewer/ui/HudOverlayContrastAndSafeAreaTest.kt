@@ -2982,4 +2982,77 @@ class HudOverlayContrastAndSafeAreaTest {
             failures.isEmpty(),
         )
     }
+
+    @Test
+    fun cyberpunkHudLoupeCrosshairStyleMeetsContrastAndStrokeFloorsAcrossAll256PaletteModes() {
+        assertEquals(64, Palettes.ALL.size)
+        val modes = listOf(
+            Triple("STANDARD", LayoutPacks.CYBERPUNK, false),
+            Triple("OLED_VOID", LayoutPacks.CYBERPUNK.copy(useVoidBackground = true), false),
+            Triple("HIGH_CONTRAST", LayoutPacks.CYBERPUNK, true),
+            Triple("OLED_VOID_HIGH_CONTRAST", LayoutPacks.CYBERPUNK.copy(useVoidBackground = true), true),
+        )
+        val failures = mutableListOf<String>()
+
+        for ((modeName, layout, highContrast) in modes) {
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, layout, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, layout, cs, highContrast = highContrast)
+                val look = LookResolver.resolve(layout, cs, extra, highContrast = highContrast)
+                val style = resolveHudLoupeCrosshairStyle(
+                    look = look,
+                    colorScheme = cs,
+                    extra = extra,
+                )
+                val tag = "${palette.key}/$modeName"
+
+                if (style.strokeColor.alpha != 1f) {
+                    failures += "$tag: crosshair foreground must be opaque, got alpha=${style.strokeColor.alpha}"
+                }
+                val haloColor = style.haloColor
+                if (haloColor == null) {
+                    failures += "$tag: Cyberpunk loupe crosshair must resolve a contrast halo"
+                } else {
+                    if (haloColor.alpha != 1f) {
+                        failures += "$tag: crosshair halo must be opaque, got alpha=${haloColor.alpha}"
+                    }
+                    val ratio = ColorContrast.contrastRatio(style.strokeColor, haloColor)
+                    if (ratio < look.chromeFloor) {
+                        failures += "$tag: stroke-to-halo contrast ${"%.2f".format(ratio)}:1 < ${look.chromeFloor}:1"
+                    }
+                }
+                if (style.haloPad <= 0.dp) {
+                    failures += "$tag: Cyberpunk loupe crosshair haloPad must be > 0.dp, got ${style.haloPad}"
+                }
+                val expectedStrokeWidth = if (highContrast) 2.dp else 1.dp
+                if (highContrast && style.strokeWidth < 2.dp) {
+                    failures += "$tag: High Contrast crosshair strokeWidth ${style.strokeWidth} < 2.dp"
+                }
+                if (style.strokeWidth != expectedStrokeWidth) {
+                    failures += "$tag: expected strokeWidth $expectedStrokeWidth, got ${style.strokeWidth}"
+                }
+            }
+        }
+
+        // Verify non-Cyberpunk loupe theme keeps its unbacked 0.78f alpha 1.dp crosshair unchanged.
+        val defaultPalette = Palettes.ALL.first()
+        val defaultCs = buildLinkpointColorScheme(defaultPalette, LayoutPacks.DEFAULT, highContrast = false)
+        val defaultExtra = buildLinkpointExtraColors(defaultPalette, LayoutPacks.DEFAULT, defaultCs, highContrast = false)
+        val defaultLook = LookResolver.resolve(LayoutPacks.DEFAULT, defaultCs, defaultExtra, highContrast = false)
+        val defaultStyle = resolveHudLoupeCrosshairStyle(
+            look = defaultLook,
+            colorScheme = defaultCs,
+            extra = defaultExtra,
+        )
+        assertEquals(defaultCs.primary.copy(alpha = 0.78f), defaultStyle.strokeColor)
+        assertEquals(null, defaultStyle.haloColor)
+        assertEquals(1.dp, defaultStyle.strokeWidth)
+        assertEquals(0.dp, defaultStyle.haloPad)
+
+        assertTrue(
+            "Cyberpunk HUD loupe crosshair contrast/stroke failures (${failures.size}):\n" +
+                failures.take(25).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
 }
