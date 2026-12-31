@@ -7266,6 +7266,81 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             clean_geom_hits = [v for v in clean_violations if "hardcoded LCARS geometry dp literal" in v]
             self.assertEqual(clean_geom_hits, [], msg=f"Unexpected violations on clean LCARS sources: {clean_geom_hits}")
 
+    def test_direct_control_state_tokens_resolve_in_composable_invariant(self) -> None:
+        from ui_semantic_token_invariants import (
+            find_direct_control_state_tokens_resolve_in_composable_violations,
+        )
+
+        display_path = "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/Sample.kt"
+        bad_source = "\n".join(
+            [
+                "package app.linkpoint.viewer.ui.components",
+                "",
+                "@Composable",
+                "fun BadBodyControl() {",
+                "    val tokens = ThemedControlStateTokens.resolve(look, cs)",
+                "}",
+                "",
+                "@Composable",
+                "fun BadDefaultParamHelper(",
+                "    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, cs),",
+                ") {",
+                "    use(stateTokens)",
+                "}",
+                "",
+                "@Composable",
+                "fun BadExpressionBodyHelper(): Color =",
+                "    ThemedControlStateTokens.resolve(look, cs).errorTextColor",
+                "",
+            ]
+        )
+        violations = find_direct_control_state_tokens_resolve_in_composable_violations(
+            bad_source,
+            display_path,
+        )
+        self.assertEqual(len(violations), 3)
+        self.assertTrue(any("BadBodyControl()" in v and "body" in v for v in violations))
+        self.assertTrue(any("BadDefaultParamHelper()" in v and "default parameter" in v for v in violations))
+        self.assertTrue(any("BadExpressionBodyHelper()" in v and "body" in v for v in violations))
+
+        good_source = "\n".join(
+            [
+                "package app.linkpoint.viewer.ui.components",
+                "",
+                "@Composable",
+                "fun rememberThemedControlStateTokens(",
+                "    look: ResolvedLook = LocalLinkpointLook.current,",
+                "    colorScheme: ColorScheme = MaterialTheme.colorScheme,",
+                "): ThemedControlStateTokens {",
+                "    return remember(look, colorScheme) {",
+                "        ThemedControlStateTokens.resolve(look = look, colorScheme = colorScheme)",
+                "    }",
+                "}",
+                "",
+                "@Composable",
+                "fun GoodControl(",
+                "    stateTokens: ThemedControlStateTokens = rememberThemedControlStateTokens(),",
+                ") {",
+                "    val localTokens = rememberThemedControlStateTokens(look = look, colorScheme = cs)",
+                "    use(stateTokens, localTokens)",
+                "}",
+                "",
+                "fun pureNonComposableResolver(",
+                "    look: ResolvedLook,",
+                "    colorScheme: ColorScheme,",
+                "    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),",
+                "): Color = ThemedControlStateTokens.resolve(look, colorScheme).disabledTextColor",
+                "",
+            ]
+        )
+        self.assertEqual(
+            find_direct_control_state_tokens_resolve_in_composable_violations(
+                good_source,
+                display_path,
+            ),
+            [],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -292,6 +292,7 @@ class InventoryUndoCoordinator(
             when (outcome) {
                 is InventoryUndoOutcome.Applied -> {
                     _state.update { current ->
+                        if (current.scopeGeneration != initial.scopeGeneration) return@update current
                         val nextUndo = if (current.undoStack.lastOrNull() == command) {
                             current.undoStack.dropLast(1)
                         } else {
@@ -306,6 +307,7 @@ class InventoryUndoCoordinator(
 
                 is InventoryUndoOutcome.StaleTarget -> {
                     _state.update { current ->
+                        if (current.scopeGeneration != initial.scopeGeneration) return@update current
                         val nextUndo = if (current.undoStack.lastOrNull() == command) {
                             current.undoStack.dropLast(1)
                         } else {
@@ -328,6 +330,7 @@ class InventoryUndoCoordinator(
                 return InventoryUndoOutcome.Failed(command = command, isRedo = false, cause = e)
             }
             _state.update { current ->
+                if (current.scopeGeneration != initial.scopeGeneration) return@update current
                 val nextUndo = if (current.undoStack.lastOrNull() == command) {
                     current.undoStack.dropLast(1)
                 } else {
@@ -363,13 +366,15 @@ class InventoryUndoCoordinator(
     }
 
     suspend fun redo(executor: InventoryUndoExecutor): InventoryUndoOutcome {
-        val command = _state.value.redoStack.lastOrNull() ?: return InventoryUndoOutcome.NothingToApply
+        val initial = _state.value
+        val command = initial.redoStack.lastOrNull() ?: return InventoryUndoOutcome.NothingToApply
         val inv = executor.currentInventory()
         return try {
             val outcome = executeForward(command, inv, executor)
             when (outcome) {
                 is InventoryUndoOutcome.Applied -> {
                     _state.update { current ->
+                        if (current.scopeGeneration != initial.scopeGeneration) return@update current
                         val nextRedo = if (current.redoStack.lastOrNull() == command) {
                             current.redoStack.dropLast(1)
                         } else {
@@ -384,6 +389,7 @@ class InventoryUndoCoordinator(
 
                 is InventoryUndoOutcome.StaleTarget -> {
                     _state.update { current ->
+                        if (current.scopeGeneration != initial.scopeGeneration) return@update current
                         val nextRedo = if (current.redoStack.lastOrNull() == command) {
                             current.redoStack.dropLast(1)
                         } else {
@@ -402,6 +408,7 @@ class InventoryUndoCoordinator(
             throw e
         } catch (e: IllegalArgumentException) {
             _state.update { current ->
+                if (current.scopeGeneration != initial.scopeGeneration) return@update current
                 val nextRedo = if (current.redoStack.lastOrNull() == command) {
                     current.redoStack.dropLast(1)
                 } else {
