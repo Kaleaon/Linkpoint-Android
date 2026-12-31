@@ -1630,6 +1630,7 @@
     <string name="inventory_hygiene_badge_keep">保留</string>
     <string name="inventory_hygiene_badge_no_copy_protected">不可复制 · 受保护</string>
     <string name="inventory_hygiene_badge_worn_protected">已穿戴 · 受保护</string>
+    <string name="inventory_hygiene_batch_limit_notice">当前显示前 %1$d / %2$d 项 — 清理此批次后将显示其余结果。</string>
     <string name="inventory_hygiene_bloat_counts">%1$s · %2$s</string>
     <string name="inventory_hygiene_bloat_empty">暂无可排行的非空个人文件夹。</string>
     <string name="inventory_hygiene_bloat_rank">#%1$d</string>
