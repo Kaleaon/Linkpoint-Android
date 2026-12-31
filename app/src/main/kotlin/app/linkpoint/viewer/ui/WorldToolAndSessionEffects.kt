@@ -613,7 +613,9 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
             touchFirePressed = false
         }
     }
-    LaunchedEffect(currentRegion?.regionId, currentRegion?.handle) {
+    val currentRegionId = currentRegion?.regionId
+    val currentRegionHandle = currentRegion?.handle
+    LaunchedEffect(currentRegionId, currentRegionHandle) {
         val previous = lastRegionIdentity
         val currentIdentity = regionIdentity
         if (currentIdentity != null) {
