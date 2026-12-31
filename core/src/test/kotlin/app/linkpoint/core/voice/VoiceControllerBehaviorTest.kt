@@ -8,6 +8,7 @@ import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.net.HttpResponse
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -1131,7 +1132,7 @@ class VoiceControllerBehaviorTest {
             val p1 = UUID(201, 1)
             val p2 = UUID(202, 2)
             val speakerCountEmissions = CopyOnWriteArrayList<Int>()
-            val collector = sc.launch(start = CoroutineStart.UNDISPATCHED) {
+            val collector = sc.launch(Dispatchers.Unconfined) {
                 controller.activeSpeakerCount.collect { speakerCountEmissions += it }
             }
             try {
