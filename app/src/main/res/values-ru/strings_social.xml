@@ -926,6 +926,7 @@
     <string name="social_profile_delete_pick_title">Удалить избранное?</string>
     <string name="social_profile_err_fl_photo_uuid">Введите корректный UUID фото реальной жизни или оставьте пустым.</string>
     <string name="social_profile_err_sl_portrait_uuid">Введите корректный UUID портрета SL или оставьте пустым.</string>
+    <string name="social_profile_error_offer_calling_card">Не удалось предложить визитку</string>
     <string name="social_profile_error_save_notes">Не удалось сохранить заметки.</string>
     <string name="social_profile_error_save_profile">Не удалось сохранить профиль.</string>
     <string name="social_profile_error_send_friend_request">Не удалось отправить запрос в друзья.</string>
@@ -978,6 +979,7 @@
     <string name="social_profile_no_description">(Нет описания)</string>
     <string name="social_profile_notes_private_hint">Личные заметки в сети (видны только вам)</string>
     <string name="social_profile_notes_unsaved">Несохранённые изменения · видны только вам</string>
+    <string name="social_profile_offer_calling_card">Предложить визитку</string>
     <string name="social_profile_pick_detail_failed">Не удалось загрузить сведения о %1$s.</string>
     <string name="social_profile_pick_loading_details">Загрузка сведений об избранном…</string>
     <string name="social_profile_pick_tap_to_inspect">Нажмите, чтобы просмотреть место</string>
@@ -1002,6 +1004,7 @@
         <item quantity="other">%1$d общей группы</item>
     </plurals>
     <string name="social_profile_status_blocked_resident">%1$s заблокирован(а).</string>
+    <string name="social_profile_status_calling_card_offered">Визитка предложена пользователю %1$s</string>
     <string name="social_profile_status_deleted_classified">Объявление удалено.</string>
     <string name="social_profile_status_deleted_pick">Избранное место удалено.</string>
     <string name="social_profile_status_saved">Профиль сохранён в гриде.</string>

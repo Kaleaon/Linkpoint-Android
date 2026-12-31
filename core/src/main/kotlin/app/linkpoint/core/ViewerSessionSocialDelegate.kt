@@ -117,6 +117,7 @@ internal class ViewerSessionSocialDelegate(
     override fun ensureServerDmThreadLoaded(residentId: UUID) = with(session) { ensureServerDmThreadLoadedImpl(residentId) }
     override fun requestOlderServerDmPage(residentId: UUID) = with(session) { requestOlderServerDmPageImpl(residentId) }
     override fun sendFriendRequest(toId: UUID, message: String) = with(session) { sendFriendRequestImpl(toId, message) }
+    override fun offerCallingCard(toId: UUID) = with(session) { offerCallingCardImpl(toId) }
     override fun removeFriend(friendId: UUID) = with(session) { removeFriendImpl(friendId) }
     override fun grantFriendRights(friendId: UUID, rightsMask: Int) = with(session) { grantFriendRightsImpl(friendId, rightsMask) }
     override fun findFriendOnMap(friendId: UUID) = with(session) { findFriendOnMapImpl(friendId) }

@@ -616,6 +616,16 @@ internal fun ViewerSession.recordOfferNotification(offer: PendingOffer) {
             offerSubtype = NotificationOfferSubtype.FRIEND,
         )
 
+        is PendingOffer.CallingCard -> OfferNotifParts(
+            title = "Calling Card Offer",
+            subtitle = offer.fromName.ifBlank { "—" },
+            body = offer.text.ifBlank { "${offer.fromName} is offering you their calling card." },
+            senderId = offer.fromId.toString(),
+            senderName = offer.fromName,
+            isObject = false,
+            offerSubtype = NotificationOfferSubtype.CALLING_CARD,
+        )
+
         is PendingOffer.InventoryOffer -> OfferNotifParts(
             title = if (offer.isTaskOffer) "Object Inventory Offer" else "Inventory Offer",
             subtitle = offer.fromName.ifBlank { "—" },

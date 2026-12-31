@@ -182,6 +182,14 @@
     <string name="inventory_action_sheet_close_cd">关闭 %1$s</string>
     <string name="inventory_action_tags_and_label">标签与颜色标记</string>
     <string name="inventory_action_tags_and_label_subtitle">添加本地标签或颜色标记</string>
+    <string name="inventory_calling_card_conference_chat">会议聊天</string>
+    <string name="inventory_calling_card_conference_chat_desc">与此文件夹中的名片发起会议聊天</string>
+    <string name="inventory_calling_card_offer_teleport">邀请传送</string>
+    <string name="inventory_calling_card_request_teleport">请求传送</string>
+    <string name="inventory_calling_card_send_im">发送私聊</string>
+    <string name="inventory_calling_card_status_offline">离线</string>
+    <string name="inventory_calling_card_status_online">在线</string>
+    <string name="inventory_calling_card_view_profile">查看资料</string>
     <string name="inventory_copy_to_suitcase">复制到我的行李箱</string>
     <string name="inventory_empty_marketplace">未找到 Marketplace 商品列表。</string>
     <string name="inventory_favorite_wearable_add">添加到常用穿戴</string>

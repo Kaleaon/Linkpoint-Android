@@ -1378,6 +1378,24 @@ private fun RadarAvatarCard(
                                                 },
                                                 modifier = Modifier.testTag("radar_action_friend"),
                                             )
+                                            val callingCardLabel = stringResource(R.string.social_profile_offer_calling_card)
+                                            ThemedChip(
+                                                label = callingCardLabel,
+                                                icon = LinkpointIcons.Avatar.ContactCard,
+                                                enabled = isConnected,
+                                                accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                                    callingCardLabel,
+                                                    residentDisplayName,
+                                                    stringResource(R.string.social_people_resident_fallback),
+                                                ),
+                                                onClick = {
+                                                    val _ = runConnectedSessionAction(host.session) {
+                                                        host.session.offerCallingCard(a.id)
+                                                    }
+                                                    dismissAvatarSheet()
+                                                },
+                                                modifier = Modifier.testTag("radar_action_calling_card"),
+                                            )
                                             val payRadarLabel = stringResource(R.string.social_people_pay_l)
                                             ThemedChip(
                                                 label = payRadarLabel,

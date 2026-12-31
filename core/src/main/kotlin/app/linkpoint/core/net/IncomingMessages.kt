@@ -723,6 +723,26 @@ sealed class Incoming {
         val entries: List<LandStatEntry>,
     ) : Incoming()
     data class TerminateFriendship(val agentId: UUID, val exFriendId: UUID) : Incoming()
+
+    /** OfferCallingCard (Low 301): incoming calling card offer from another resident. */
+    data class OfferCallingCard(
+        val sourceId: UUID,
+        val destId: UUID,
+        val transactionId: UUID,
+    ) : Incoming()
+
+    /** AcceptCallingCard (Low 302): recipient accepted an outgoing calling card offer. */
+    data class AcceptCallingCard(
+        val agentId: UUID,
+        val transactionId: UUID,
+        val folderIds: List<UUID>,
+    ) : Incoming()
+
+    /** DeclineCallingCard (Low 303): recipient declined an outgoing calling card offer. */
+    data class DeclineCallingCard(
+        val agentId: UUID,
+        val transactionId: UUID,
+    ) : Incoming()
     data class ChangeUserRights(val agentId: UUID, val rights: List<Pair<UUID, Int>>) : Incoming()
 
     /** UpdateCreateInventoryItem (Low 267): live simulator inventory item creation or update. */

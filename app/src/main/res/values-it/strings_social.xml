@@ -884,6 +884,7 @@
     <string name="social_profile_delete_pick_title">Eliminare preferito?</string>
     <string name="social_profile_err_fl_photo_uuid">Inserisci un UUID foto vita reale valido o lascia vuoto.</string>
     <string name="social_profile_err_sl_portrait_uuid">Inserisci un UUID ritratto SL valido o lascia vuoto.</string>
+    <string name="social_profile_error_offer_calling_card">Impossibile offrire il biglietto da visita</string>
     <string name="social_profile_error_save_notes">Impossibile salvare le note.</string>
     <string name="social_profile_error_save_profile">Impossibile salvare il profilo.</string>
     <string name="social_profile_error_send_friend_request">Impossibile inviare la richiesta di amicizia.</string>
@@ -935,6 +936,7 @@
     <string name="social_profile_no_description">(Nessuna descrizione)</string>
     <string name="social_profile_notes_private_hint">Note private salvate sulla griglia (visibili solo a te)</string>
     <string name="social_profile_notes_unsaved">Modifiche non salvate · visibili solo a te</string>
+    <string name="social_profile_offer_calling_card">Offri biglietto da visita</string>
     <string name="social_profile_pick_detail_failed">Impossibile caricare i dettagli di %1$s.</string>
     <string name="social_profile_pick_loading_details">Caricamento dettagli luogo…</string>
     <string name="social_profile_pick_tap_to_inspect">Tocca per ispezionare la posizione</string>
@@ -958,6 +960,7 @@
         <item quantity="other">%1$d gruppi in comune</item>
     </plurals>
     <string name="social_profile_status_blocked_resident">%1$s bloccato.</string>
+    <string name="social_profile_status_calling_card_offered">Biglietto da visita offerto a %1$s</string>
     <string name="social_profile_status_deleted_classified">Annuncio eliminato.</string>
     <string name="social_profile_status_deleted_pick">Preferito eliminato.</string>
     <string name="social_profile_status_saved">Profilo salvato sulla griglia.</string>

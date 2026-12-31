@@ -697,6 +697,14 @@ internal fun ViewerSession.sendFriendRequestImpl(toId: UUID, message: String = "
     system("Friend request sent")
 }
 
+internal fun ViewerSession.offerCallingCardImpl(toId: UUID, transactionId: UUID = UUID.randomUUID()) {
+    requireConnected()
+    require(toId != agentId) { "You cannot offer a calling card to yourself" }
+    require(toId != Messages.NULL_UUID) { "Invalid calling card recipient" }
+    circuit!!.send(Messages.offerCallingCard(agentId, sessionId, toId, transactionId))
+    system("Calling card offered")
+}
+
 /** Offer [toId] a teleport to where we are. */
 internal fun ViewerSession.offerTeleportImpl(toId: UUID, message: String = "Join me") {
     val _ = offerTeleportResultImpl(toId, message)

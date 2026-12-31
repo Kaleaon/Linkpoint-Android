@@ -566,6 +566,11 @@ fun resolveOfferAcceptActionSpec(offer: PendingOffer): OfferAcceptActionSpec = w
         icon = LinkpointIcons.Avatar.AddFriend,
     )
 
+    is PendingOffer.CallingCard -> OfferAcceptActionSpec(
+        labelRes = ViewerResourceBridge.stringResByName("system_dialog_offer_accept", "Accept"),
+        icon = LinkpointIcons.Avatar.ContactCard,
+    )
+
     is PendingOffer.GroupInvitation -> OfferAcceptActionSpec(
         labelRes = ViewerResourceBridge.stringResByName("shell_notification_center_join_group", "Join Group"),
         icon = LinkpointIcons.Avatar.NearbyGroup,
@@ -583,6 +588,9 @@ fun offerNotificationIcon(
 ): ImageVector = when {
     liveOffer is PendingOffer.Friend || (liveOffer == null && offerSubtype == NotificationOfferSubtype.FRIEND) ->
         LinkpointIcons.Avatar.AddFriend
+
+    liveOffer is PendingOffer.CallingCard || (liveOffer == null && offerSubtype == NotificationOfferSubtype.CALLING_CARD) ->
+        LinkpointIcons.Avatar.ContactCard
 
     liveOffer is PendingOffer.InventoryOffer || (liveOffer == null && offerSubtype == NotificationOfferSubtype.INVENTORY) ->
         LinkpointIcons.Inventory.Object

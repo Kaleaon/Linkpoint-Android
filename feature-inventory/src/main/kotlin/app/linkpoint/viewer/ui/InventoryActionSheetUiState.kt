@@ -216,6 +216,8 @@ internal fun rememberInventoryActionSheetUiState(
         is InventoryTarget.Item -> when (inv.effectiveAssetType(target.item)) {
             InventoryActionLogic.ASSET_TEXTURE -> LinkpointIcons.Inventory.Texture
 
+            InventoryActionLogic.ASSET_CALLING_CARD -> LinkpointIcons.Avatar.Badge
+
             InventoryActionLogic.ASSET_LANDMARK -> LinkpointIcons.World.LocationPlace
 
             InventoryActionLogic.ASSET_NOTECARD -> LinkpointIcons.Inventory.Notecard

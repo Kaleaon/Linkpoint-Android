@@ -463,6 +463,15 @@ internal fun handleInventoryPrimaryItemTap(
         InventoryPrimaryTapDecision.OPEN_ANIMATION_PREVIEW,
         -> uiState.previewingMedia = item
 
+        InventoryPrimaryTapDecision.OPEN_CALLING_CARD_PROFILE -> {
+            val creatorId = InventoryActionLogic.callingCardRecipientId(inv, item)
+            if (creatorId != null) {
+                host.openProfile(creatorId, resolved.name.ifBlank { item.name })
+            } else {
+                uiState.activeSheetTarget = InventoryTarget.Item(item)
+            }
+        }
+
         InventoryPrimaryTapDecision.OPEN_ACTION_SHEET -> uiState.activeSheetTarget = InventoryTarget.Item(item)
     }
 }
