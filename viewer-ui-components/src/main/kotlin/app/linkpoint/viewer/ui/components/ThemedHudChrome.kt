@@ -444,6 +444,7 @@ fun Modifier.themedChromeSurfaceDecoration(
                 cornerRadius = cornerRadius,
                 bottomCornerRadius = bottomCornerRadius,
             ),
+            highContrast = highContrast,
         )
 
         SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS -> {

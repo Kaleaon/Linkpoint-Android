@@ -78,7 +78,7 @@ fun stargateTacticalColors(
     colorScheme: ColorScheme,
     accentColor: Color = colorScheme.primary,
     surfaceBackground: Color = colorScheme.surfaceContainerLow,
-    highContrast: Boolean = false,
+    highContrast: Boolean,
 ): StargateTacticalColors {
     val contrastBackgrounds = when {
         surfaceBackground == Color.Transparent -> listOf(colorScheme.surface.copy(alpha = 1f))
@@ -158,7 +158,7 @@ fun resolveStargateTacticalFrameColors(
     containerColor: Color,
     colorScheme: ColorScheme,
     topSurfaceColor: Color? = null,
-    highContrast: Boolean = false,
+    highContrast: Boolean,
 ): StargateTacticalFrameColors {
     val bottomColors = stargateTacticalColors(
         colorScheme = colorScheme,
@@ -703,7 +703,7 @@ fun Modifier.stargateTacticalFrameForSurface(
     showChevronNotches: Boolean = true,
     topSurfaceColor: Color? = null,
     cornerRadii: SurfaceCornerRadii? = null,
-    highContrast: Boolean = false,
+    highContrast: Boolean,
 ): Modifier {
     val frameColors = resolveStargateTacticalFrameColors(
         accentColor = accentColor,
@@ -780,6 +780,7 @@ fun resolveChromeSurfaceFramingSpec(
             colorScheme = colorScheme,
             accentColor = accentColor,
             surfaceBackground = containerColor,
+            highContrast = highContrast,
         )
     } else {
         null
@@ -863,6 +864,7 @@ fun Modifier.chromeSurfaceFrame(
         } else {
             null
         },
+        highContrast = highContrast,
     )
 
     SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS -> if (includeCyberpunkCornerTicks) {
@@ -1026,12 +1028,14 @@ fun StargateChevronTelemetryAccent(
     chevronCount: Int = 7,
     accentColor: Color = MaterialTheme.colorScheme.primary,
     surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    highContrast: Boolean = LocalHighContrastEnabled.current || LocalLinkpointLook.current.highContrast,
 ) {
     val cs = MaterialTheme.colorScheme
     val tactical = stargateTacticalColors(
         colorScheme = cs,
         accentColor = accentColor,
         surfaceBackground = surfaceBackground,
+        highContrast = highContrast,
     )
     val chevronPath = remember { Path() }
     val segmentCache = remember { StargateChevronSegmentCache() }
@@ -1960,77 +1964,4 @@ private fun DrawScope.drawArtDecoSteppedFrame(
     drawCorner(w, 0f, -1f, 1f, topBrush)
     drawCorner(0f, h, 1f, -1f, bodyBrush)
     drawCorner(w, h, -1f, -1f, bodyBrush)
-}
-
-/**
- * Stepped geometric Art Deco double-hairline rule divider tinted by the active palette's
- * metallic gold tokens (degrading to solid accent gold in reduced-motion or high-contrast mode).
- */
-@Composable
-fun ArtDecoRuleHeaderDivider(
-    modifier: Modifier = Modifier,
-    metallic: MetallicEffect? = LocalLinkpoint.current.metallic,
-    fallbackAccent: Color = MaterialTheme.colorScheme.primary,
-    showSteppedTicks: Boolean = true,
-    isFocused: Boolean = true,
-    surfaceBackground: Color = LocalThemedSurfaceBackdropColor.current ?: MaterialTheme.colorScheme.surface,
-) {
-    val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
-    val highContrast = rememberHighContrastEnabled()
-    val style = remember(metallic, fallbackAccent, reducedMotion, highContrast, isFocused, surfaceBackground) {
-        resolveArtDecoMetallicStyle(
-            metallic = metallic,
-            fallbackAccent = fallbackAccent,
-            reducedMotion = reducedMotion,
-            highContrast = highContrast,
-            isFocused = isFocused,
-            surfaceBackground = surfaceBackground,
-        )
-    }
-    Canvas(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(if (showSteppedTicks) 6.dp else 4.dp),
-    ) {
-        val w = size.width
-        val h = size.height
-        if (w <= 2f || h <= 2f) return@Canvas
-        val primaryStroke = 1.5.dp.toPx().coerceAtLeast(1f)
-        val secondaryStroke = 1.dp.toPx().coerceAtLeast(1f)
-        val brush = style.horizontalBrush(w)
-        val topY = primaryStroke / 2f
-        val bottomY = (h - secondaryStroke / 2f).coerceAtLeast(topY + primaryStroke)
-
-        // Primary upper metallic hairline
-        drawLine(
-            brush = brush,
-            start = Offset(0f, topY),
-            end = Offset(w, topY),
-            strokeWidth = primaryStroke,
-        )
-
-        // Inset lower stepped hairline using calibrated subtleColor at full alpha
-        val stepInset = if (showSteppedTicks) 8.dp.toPx().coerceAtMost(w * 0.15f) else 0f
-        drawLine(
-            color = style.subtleColor,
-            start = Offset(stepInset, bottomY),
-            end = Offset((w - stepInset).coerceAtLeast(stepInset), bottomY),
-            strokeWidth = secondaryStroke,
-        )
-
-        if (showSteppedTicks && stepInset >= 3f) {
-            drawLine(
-                brush = brush,
-                start = Offset(stepInset, topY),
-                end = Offset(stepInset, bottomY),
-                strokeWidth = secondaryStroke,
-            )
-            drawLine(
-                brush = brush,
-                start = Offset(w - stepInset, topY),
-                end = Offset(w - stepInset, bottomY),
-                strokeWidth = secondaryStroke,
-            )
-        }
-    }
 }

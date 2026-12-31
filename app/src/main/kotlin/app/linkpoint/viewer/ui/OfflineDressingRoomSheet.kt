@@ -692,6 +692,19 @@ private fun DressingRoomViewport(
                                 if (event.type != KeyEventType.KeyDown) {
                                     false
                                 } else {
+                                    when (classifyKeypadZoomKey(event.key, event.type)) {
+                                        KeypadZoomAction.ZOOM_IN -> {
+                                            onCameraTransform { it.zoom(DRESSING_ROOM_ZOOM_IN_FACTOR) }
+                                            return@linkpointDpadCapture true
+                                        }
+
+                                        KeypadZoomAction.ZOOM_OUT -> {
+                                            onCameraTransform { it.zoom(DRESSING_ROOM_ZOOM_OUT_FACTOR) }
+                                            return@linkpointDpadCapture true
+                                        }
+
+                                        null -> Unit
+                                    }
                                     when (event.key) {
                                         Key.DirectionLeft -> {
                                             onCameraTransform { it.orbit(-DRESSING_ROOM_ORBIT_STEP_PX, 0f) }
@@ -710,16 +723,6 @@ private fun DressingRoomViewport(
 
                                         Key.DirectionDown -> {
                                             onCameraTransform { it.orbit(0f, DRESSING_ROOM_ORBIT_STEP_PX) }
-                                            true
-                                        }
-
-                                        Key.Plus, Key.Equals -> {
-                                            onCameraTransform { it.zoom(DRESSING_ROOM_ZOOM_IN_FACTOR) }
-                                            true
-                                        }
-
-                                        Key.Minus -> {
-                                            onCameraTransform { it.zoom(DRESSING_ROOM_ZOOM_OUT_FACTOR) }
                                             true
                                         }
 
