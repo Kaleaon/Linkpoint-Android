@@ -5,8 +5,8 @@ plugins {
     id("linkpoint.android-library-robolectric")
     alias(libs.plugins.android.library)
     // AGP 9 has built-in Kotlin support; do NOT apply org.jetbrains.kotlin.android.
-    // linkpoint.android-compose-library already applies org.jetbrains.kotlin.plugin.compose.
-    // Intentionally omits kotlin.serialization so Compose host UI components compile without
+    // linkpoint.android-compose-library applies org.jetbrains.kotlin.plugin.compose.
+    // Intentionally omits kotlin.serialization so host-bound Compose UI compiles without
     // serialization IR overhead.
 }
 
@@ -35,12 +35,10 @@ dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
-    implementation(libs.compose.icons.extended)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.annotation)
     implementation(libs.androidx.core)
     implementation(libs.androidx.lifecycle.runtime.compose)
-    implementation(libs.androidx.window)
     implementation(libs.kotlinx.coroutines.android)
     if (hasViewerHostUiTestSources) {
         if (hasCoreTestFixtures) {

@@ -17,7 +17,6 @@ if str(CI_DIR) not in sys.path:
 
 from check_module_abi_guardrails import (  # noqa: E402
     FORBIDDEN_APP_MAIN_DEPS,
-    FORBIDDEN_FEATURE_MAIN_DEPS,
     FORBIDDEN_VIEWER_UI_COMPONENTS_PROJECT_DEPS,
     FORBIDDEN_WORLD_API_DEPS,
     check_module_abi_guardrails,
@@ -155,7 +154,7 @@ class CheckModuleAbiGuardrailsTest(unittest.TestCase):
             )
             self.assertEqual(check_module_abi_guardrails(root), [])
 
-    def test_allows_compliant_compose_library_modules(self) -> None:
+    def test_allows_compliant_compose_and_feature_modules(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _write_file(
@@ -185,6 +184,29 @@ class CheckModuleAbiGuardrailsTest(unittest.TestCase):
             )
             _write_file(
                 root,
+                "feature-build-studio/build.gradle.kts",
+                "\n".join(
+                    [
+                        "plugins {",
+                        '    id("linkpoint.android-compose-library")',
+                        "    alias(libs.plugins.android.library)",
+                        "}",
+                        "dependencies {",
+                        '    // api(project(":viewer-ui-components"))',
+                        '    implementation(project(":viewer-contracts"))',
+                        '    implementation(project(":viewer-theme"))',
+                        '    implementation(project(":viewer-ui-state"))',
+                        '    implementation(project(":viewer-ui-components"))',
+                        '    implementation(project(":viewer-host-ui"))',
+                        "    implementation(libs.compose.material3)",
+                        "    testImplementation(libs.androidx.window)",
+                        "}",
+                    ]
+                )
+                + "\n",
+            )
+            _write_file(
+                root,
                 "feature-settings/build.gradle.kts",
                 "\n".join(
                     [
@@ -194,12 +216,9 @@ class CheckModuleAbiGuardrailsTest(unittest.TestCase):
                         "}",
                         "dependencies {",
                         '    implementation(project(":viewer-contracts"))',
-                        '    implementation(project(":viewer-theme"))',
-                        '    implementation(project(":viewer-ui-state"))',
                         '    implementation(project(":viewer-ui-components"))',
-                        '    // api(project(":viewer-contracts"))',
-                        "    // implementation(libs.androidx.biometric)",
-                        "    testImplementation(libs.androidx.window)",
+                        '    implementation(project(":viewer-host-ui"))',
+                        "    implementation(libs.compose.material3)",
                         "    androidTestImplementation(libs.compose.icons.extended)",
                         "}",
                     ]
@@ -213,9 +232,11 @@ class CheckModuleAbiGuardrailsTest(unittest.TestCase):
                     [
                         "plugins {",
                         '    id("linkpoint.android-compose-library")',
+                        "    alias(libs.plugins.android.library)",
                         "    alias(libs.plugins.kotlin.serialization)",
                         "}",
                         "dependencies {",
+                        '    implementation(project(":viewer-ui-components"))',
                         "    implementation(libs.kotlinx.serialization.json)",
                         "}",
                     ]
@@ -224,21 +245,12 @@ class CheckModuleAbiGuardrailsTest(unittest.TestCase):
             )
             _write_file(
                 root,
-                "feature-serialized/src/main/kotlin/ExampleModel.kt",
-                "\n".join(
-                    [
-                        "import kotlinx.serialization.Serializable",
-                        "@Serializable",
-                        "data class ExampleModel(val id: String)",
-                    ]
-                )
-                + "\n",
+                "feature-serialized/src/main/kotlin/Example.kt",
+                "import kotlinx.serialization.Serializable\n@Serializable data class Example(val id: String)\n",
             )
             self.assertEqual(check_module_abi_guardrails(root), [])
 
-    def test_rejects_redundant_kotlin_compose_and_unused_serialization_in_compose_modules(
-        self,
-    ) -> None:
+    def test_rejects_redundant_compose_and_unused_serialization_in_compose_modules(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _write_file(
@@ -248,6 +260,7 @@ class CheckModuleAbiGuardrailsTest(unittest.TestCase):
                     [
                         "plugins {",
                         '    id("linkpoint.android-compose-library")',
+                        "    alias(libs.plugins.android.library)",
                         "    alias(libs.plugins.kotlin.compose)",
                         "    alias(libs.plugins.kotlin.serialization)",
                         "}",
@@ -261,42 +274,74 @@ class CheckModuleAbiGuardrailsTest(unittest.TestCase):
             )
             _write_file(
                 root,
-                "viewer-ui-components/src/main/kotlin/Dummy.kt",
-                "// @Serializable in comment does not count\nval note = \"kotlinx.serialization\"\n",
+                "viewer-ui-components/src/main/kotlin/OnlyComment.kt",
+                "// @Serializable and kotlinx.serialization in a comment must not count as usage\nval note = \"kotlinx.serialization\"\nclass OnlyComment\n",
             )
             violations = check_module_abi_guardrails(root)
+            self.assertEqual(len(violations), 4, msg="\n".join(violations))
             joined = "\n".join(violations)
-            self.assertEqual(len(violations), 4, msg=joined)
-            self.assertIn("redundant 'alias(libs.plugins.kotlin.compose)'", joined)
-            self.assertIn("unused 'alias(libs.plugins.kotlin.serialization)'", joined)
-            self.assertIn("unused 'implementation(libs.kotlinx.serialization.json)'", joined)
-            self.assertIn("forbidden 'api(libs.compose.icons.extended)'", joined)
+            self.assertIn("alias(libs.plugins.kotlin.compose)", joined)
+            self.assertIn("alias(libs.plugins.kotlin.serialization)", joined)
+            self.assertIn("implementation(libs.kotlinx.serialization.json)", joined)
+            self.assertIn("api(libs.compose.icons.extended)", joined)
 
-    def test_rejects_feature_module_viewer_api_leaks_and_pruned_dependencies(self) -> None:
+    def test_rejects_feature_viewer_api_leaks_and_pruned_dependencies(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            lines = [
-                "plugins {",
-                '    id("linkpoint.android-compose-library")',
-                '    id("org.jetbrains.kotlin.plugin.compose")',
-                "}",
-                "dependencies {",
-                '    api(project(":viewer-contracts"))',
-                '    api(project(path = ":viewer-ui-components"))',
-            ]
-            for dep in FORBIDDEN_FEATURE_MAIN_DEPS:
-                lines.append(f"    implementation({dep})")
-            lines.append("}")
-            _write_file(root, "feature-build-studio/build.gradle.kts", "\n".join(lines) + "\n")
-
+            _write_file(
+                root,
+                "feature-build-studio/build.gradle.kts",
+                "\n".join(
+                    [
+                        "plugins {",
+                        '    id("linkpoint.android-compose-library")',
+                        '    id("org.jetbrains.kotlin.plugin.compose")',
+                        '    id("org.jetbrains.kotlin.plugin.serialization")',
+                        "}",
+                        "dependencies {",
+                        '    api(project(":viewer-contracts"))',
+                        '    api(project(":viewer-theme"))',
+                        '    api(project(":viewer-ui-state"))',
+                        '    api(project(":viewer-ui-components"))',
+                        "    implementation(libs.compose.icons.extended)",
+                        "    implementation(libs.androidx.window)",
+                        "}",
+                    ]
+                )
+                + "\n",
+            )
+            _write_file(
+                root,
+                "feature-settings/build.gradle.kts",
+                "\n".join(
+                    [
+                        "plugins {",
+                        '    id("linkpoint.android-compose-library")',
+                        "}",
+                        "dependencies {",
+                        '    api(project(path = ":viewer-ui-components"))',
+                        "    implementation(libs.compose.icons.extended)",
+                        "    implementation(libs.androidx.biometric)",
+                        "    implementation(libs.androidx.fragment)",
+                        "    implementation(libs.androidx.window)",
+                        "}",
+                    ]
+                )
+                + "\n",
+            )
             violations = check_module_abi_guardrails(root)
+            self.assertEqual(len(violations), 13, msg="\n".join(violations))
             joined = "\n".join(violations)
-            self.assertEqual(len(violations), 3 + len(FORBIDDEN_FEATURE_MAIN_DEPS), msg=joined)
-            self.assertIn('redundant \'id("org.jetbrains.kotlin.plugin.compose")\'', joined)
-            self.assertIn('forbidden \'api(project(":viewer-contracts"))\'', joined)
-            self.assertIn('forbidden \'api(project(":viewer-ui-components"))\'', joined)
-            for dep in FORBIDDEN_FEATURE_MAIN_DEPS:
-                self.assertIn(f"implementation({dep})", joined)
+            self.assertIn('id("org.jetbrains.kotlin.plugin.compose")', joined)
+            self.assertIn('id("org.jetbrains.kotlin.plugin.serialization")', joined)
+            self.assertIn('api(project(":viewer-contracts"))', joined)
+            self.assertIn('api(project(":viewer-theme"))', joined)
+            self.assertIn('api(project(":viewer-ui-state"))', joined)
+            self.assertIn('api(project(":viewer-ui-components"))', joined)
+            self.assertIn("implementation(libs.compose.icons.extended)", joined)
+            self.assertIn("implementation(libs.androidx.window)", joined)
+            self.assertIn("implementation(libs.androidx.biometric)", joined)
+            self.assertIn("implementation(libs.androidx.fragment)", joined)
 
     def test_cli_main_and_live_repository_pass(self) -> None:
         stdout_buf = io.StringIO()

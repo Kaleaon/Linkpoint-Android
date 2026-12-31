@@ -4,8 +4,8 @@ plugins {
     id("linkpoint.android-compose-library")
     alias(libs.plugins.android.library)
     // AGP 9 has built-in Kotlin support; do NOT apply org.jetbrains.kotlin.android.
-    // linkpoint.android-compose-library already applies org.jetbrains.kotlin.plugin.compose.
-    // Intentionally omits kotlin.serialization so Compose feature screens compile without
+    // linkpoint.android-compose-library applies org.jetbrains.kotlin.plugin.compose.
+    // Intentionally omits kotlin.serialization so Settings UI compiles without
     // serialization IR overhead.
 }
 

@@ -5,7 +5,7 @@ plugins {
     id("linkpoint.android-library-robolectric")
     alias(libs.plugins.android.library)
     // AGP 9 has built-in Kotlin support; do NOT apply org.jetbrains.kotlin.android.
-    // linkpoint.android-compose-library already applies org.jetbrains.kotlin.plugin.compose.
+    // linkpoint.android-compose-library applies org.jetbrains.kotlin.plugin.compose.
     // Intentionally omits kotlin.serialization so Compose UI components compile without
     // serialization IR overhead.
 }
