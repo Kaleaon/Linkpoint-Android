@@ -369,6 +369,8 @@
         <item quantity="other">+%1$d en attente</item>
     </plurals>
     <string name="mcp_bridge_action_kill_switch">Arrêt d\'urgence</string>
+    <string name="mcp_bridge_error_background_start">Impossible de démarrer le pont MCP en arrière-plan ; ouvrez Linkpoint et réessayez.</string>
+    <string name="mcp_bridge_error_foreground_service_failed">Impossible de démarrer le service au premier plan du pont MCP.</string>
     <string name="mcp_bridge_error_no_wifi_ipv4">Aucune adresse IPv4 Wi-Fi trouvée. Connectez-vous au Wi-Fi ou utilisez le mode Appareil uniquement / Relais WSS.</string>
     <string name="mcp_bridge_error_session_not_initialized">La session du client n\'est pas encore initialisée.</string>
     <string name="mcp_bridge_error_start_failed">Impossible de démarrer le serveur MCP</string>
@@ -1840,7 +1842,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_linkpoint_95_grid_sign_in">Linkpoint 95 — Ouverture d\'une connexion par grille</string>
     <string name="shell_login_linkpoint_aqua_sign_in">Linkpoint Aqua — Ouverture de session</string>
     <string name="shell_login_linkpoint_is_an_open_source">Linkpoint est un visionneur tiers open-source. Il n\'est pas fabriqué par Linden Lab, affilié à celui-ci ou soutenu par celui-ci. Second Life est une marque de commerce de Linden Lab.</string>
-    <string name="shell_login_linkpoint_os_sign_in">[ RENCONTRE LIENS // S\'INSCRIRE ]</string>
+    <string name="shell_login_linkpoint_os_sign_in">[ LINKPOINT OS // CONNEXION ]</string>
     <string name="shell_login_liquid_glass_grid_access">Verre liquide · Accès au réseau</string>
     <string name="shell_login_local_sim_failed">Échec du simulateur local : %1$s</string>
     <string name="shell_login_local_sim_running_lan">Simulateur local : Actif (Wi-Fi/LAN)</string>
