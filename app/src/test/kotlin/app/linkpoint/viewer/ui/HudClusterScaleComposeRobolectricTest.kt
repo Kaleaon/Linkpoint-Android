@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.mcp.McpKillSwitchSource
 import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.CameraMode
@@ -1773,7 +1774,7 @@ class HudClusterScaleComposeRobolectricTest {
             }
             host.setHighlightTransparent(true)
             host.setComplexityXRayEnabled(true)
-            host.triggerMcpKillSwitch(source = "test")
+            host.triggerMcpKillSwitch(source = McpKillSwitchSource.USER)
             host.hudOverlayLayoutSettings.value = originalLayout.copy(topEssentialsScale = scales.first())
 
             composeRule.setContent {
