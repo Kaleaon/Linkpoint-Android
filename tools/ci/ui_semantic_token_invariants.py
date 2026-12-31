@@ -959,7 +959,7 @@ _NON_ZERO_LITERAL_ELEVATION_RE = re.compile(
 
 _RAW_COLOR_BLACK_RE = re.compile(r"\bColor\.Black\b")
 _LCARS_CONTEXT_HEADER_RE = re.compile(
-    r"\b(?:LcarsSplitFrameShell|LcarsElbowHeader|LcarsPillCap|LcarsPanelSpine|LcarsCodeBadge|LcarsSweepBar|LcarsDualCapsuleHandle|LcarsDecorativeText|LcarsFloaterElbowRail|LcarsCheckboxColors|resolveLcarsCheckboxColors|LcarsSwitchColors|LcarsRadioColors|LcarsSliderColors|showLcarsSweep|lcarsSweepColors|resolveLcarsDesktopSweepColors|lcarsLeadingCapWidth|FloaterElbowBadgeLayout|LCARS_SPLIT_FRAME|LCARS_PILL_CAP|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|LCARS_CAP|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\b"
+    r"\b(?:LcarsSplitFrameShell|LcarsElbowHeader|LcarsPillCap|LcarsPanelSpine|LcarsCodeBadge|LcarsSweepBar|LcarsDualCapsuleHandle|LcarsDecorativeText|LcarsFloaterElbowRail|LcarsCheckboxColors|resolveLcarsCheckboxColors|LcarsSwitchColors|LcarsRadioColors|LcarsSliderColors|showLcarsSweep|lcarsSweepColors|resolveLcarsDesktopSweepColors|lcarsLeadingCapWidth|FloaterElbowBadgeLayout|LCARS_SPLIT_FRAME|LCARS_PILL_CAP|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|LCARS_CAP|SEGMENTED_PILLS|SkinSegmentedPillsLinearProgressIndicator|SkinSegmentedPillsCircularProgressIndicator|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\b"
     r"|\b(?:chrome\.(?:elbowBadge|showElbowBar)|(?:hudChrome|menuBarChrome|taskbarChrome)\.showElbowBar)\b"
     r"|\b(?:look|resolved|resolvedLook|LocalLinkpointLook\.current)\.lcars\b"
 )
@@ -977,7 +977,7 @@ _INLINE_LCARS_ELBOW_CANVAS_RE = re.compile(r"\b(?:elbowPath|Path\s*\(\s*\))\b|\b
 _HARDCODED_LCARS_GEOMETRY_DP_RE = re.compile(
     r"\b(?:spineWidth|barHeight|outerRadius|innerRadius|elbowOverhang|accentBlockWidth|endCapWidth)\s*=\s*[^,\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|\bcoerceAtLeast\s*\(\s*(?:if\s*\([^)]*\)\s*)?(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
-    r"|\b(?:LCARS_ELBOW|LCARS_PILL_CAP|LCARS_PILL|LCARS_CAP|LCARS_DUAL_CAPSULE|LCARS_SPLIT_FRAME|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\s*->\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+    r"|\b(?:LCARS_ELBOW|LCARS_PILL_CAP|LCARS_PILL|LCARS_CAP|LCARS_DUAL_CAPSULE|LCARS_SPLIT_FRAME|SEGMENTED_PILLS|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\s*->\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|\bPaddingValues\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|\bBorderStroke\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|\bborderStroke\s*\([^)\n]*?\bwidth\s*=\s*[^,\n)]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"

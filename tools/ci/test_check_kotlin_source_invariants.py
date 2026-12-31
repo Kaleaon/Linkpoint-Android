@@ -6216,6 +6216,118 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             [],
         )
 
+    def test_lcars_segmented_pills_progress_and_slider_branches_are_scanned_and_enforced(self) -> None:
+        from ui_semantic_token_invariants import (
+            UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH,
+            _HARDCODED_LCARS_GEOMETRY_DP_RE,
+            _LCARS_CONTEXT_HEADER_RE,
+            check_ui_semantic_token_invariants,
+            collect_lcars_branch_lines,
+            default_ui_token_exemption_manifest,
+            load_ui_token_exemption_manifest,
+        )
+
+        # 1. Regex directly matches SEGMENTED_PILLS and both LCARS progress renderers.
+        for snippet in (
+            "SliderTrackStyle.SEGMENTED_PILLS -> {",
+            "SkinProgressStyle.SEGMENTED_PILLS -> SkinSegmentedPillsLinearProgressIndicator(",
+            "internal fun SkinSegmentedPillsLinearProgressIndicator(",
+            "internal fun SkinSegmentedPillsCircularProgressIndicator(",
+        ):
+            with self.subTest(header_snippet=snippet):
+                self.assertIsNotNone(
+                    _LCARS_CONTEXT_HEADER_RE.search(snippet),
+                    msg=f"_LCARS_CONTEXT_HEADER_RE failed to match: {snippet}",
+                )
+
+        self.assertIsNotNone(
+            _HARDCODED_LCARS_GEOMETRY_DP_RE.search("SkinProgressStyle.SEGMENTED_PILLS -> 4.dp"),
+            msg="_HARDCODED_LCARS_GEOMETRY_DP_RE must flag hardcoded .dp on SEGMENTED_PILLS branch arrow",
+        )
+
+        # 2. Repo files SkinProgressFamilyRenderers.kt and SkinSliderControl.kt are actively scanned.
+        repo_root = Path(__file__).resolve().parents[2]
+        manifest, manifest_errors = load_ui_token_exemption_manifest(
+            repo_root / UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH
+        )
+        self.assertEqual(manifest_errors, [])
+
+        def _read_manifest_ui_file(rel_ui: str) -> str:
+            for ui_root in manifest.ui_kotlin_source_roots:
+                candidate = repo_root / ui_root / rel_ui
+                if candidate.is_file():
+                    return candidate.read_text(encoding="utf-8")
+            self.fail(f"Missing UI file in manifest ui_kotlin_source_roots: {rel_ui}")
+
+        progress_src = _read_manifest_ui_file("components/SkinProgressFamilyRenderers.kt")
+        progress_lines = {
+            line_no for line_no, _, _ in collect_lcars_branch_lines(progress_src, _LCARS_CONTEXT_HEADER_RE)
+        }
+        for anchor in (
+            "internal fun SkinSegmentedPillsLinearProgressIndicator(",
+            "resolveSegmentedPillTrackGeometry(",
+            "internal fun SkinSegmentedPillsCircularProgressIndicator(",
+            "progressCircularMinStrokeWidth",
+        ):
+            matched = {
+                idx for idx, line in enumerate(progress_src.splitlines(), start=1) if anchor in line
+            }
+            self.assertTrue(matched, msg=f"Expected anchor {anchor!r} in SkinProgressFamilyRenderers.kt")
+            self.assertTrue(
+                progress_lines.issuperset(matched),
+                msg=f"Expected LCARS branch scan to cover {anchor!r} lines {sorted(matched)}, got {sorted(progress_lines)}",
+            )
+
+        slider_src = _read_manifest_ui_file("components/SkinSliderControl.kt")
+        slider_lines = {
+            line_no for line_no, _, _ in collect_lcars_branch_lines(slider_src, _LCARS_CONTEXT_HEADER_RE)
+        }
+        slider_matched = {
+            idx
+            for idx, line in enumerate(slider_src.splitlines(), start=1)
+            if "SliderTrackStyle.SEGMENTED_PILLS -> {" in line
+        }
+        self.assertTrue(slider_matched)
+        self.assertTrue(slider_lines.issuperset(slider_matched))
+
+        # 3. Hardcoded .dp literals inside segmented-pill progress renderers and branches fail invariants.
+        bad_src = "\n".join(
+            [
+                "package app.linkpoint.viewer.ui.components",
+                "@Composable",
+                "internal fun SkinSegmentedPillsLinearProgressIndicator() {",
+                "    val borderWidth = look.controlBorderWidth.coerceAtLeast(1.5.dp)",
+                "}",
+                "@Composable",
+                "internal fun SkinSegmentedPillsCircularProgressIndicator() {",
+                "    val stroke = BorderStroke(2.dp, cs.primary)",
+                "}",
+                "fun gapFor(style: SkinProgressStyle) = when (style) {",
+                "    SkinProgressStyle.SEGMENTED_PILLS -> 4.dp",
+                "    else -> 0.dp",
+                "}",
+            ]
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_root = Path(tmpdir)
+            synthetic = {
+                "components/SampleProgress.kt": bad_src + "\n",
+            }
+            violations = check_ui_semantic_token_invariants(
+                tmp_root,
+                synthetic,
+                default_ui_token_exemption_manifest(),
+                strict_manifest_checks=False,
+            )
+            geom_violations = [
+                v for v in violations if "hardcoded LCARS geometry dp literal outside LcarsPrimitives.kt" in v
+            ]
+            self.assertEqual(
+                len(geom_violations),
+                3,
+                msg=f"Expected 3 hardcoded LCARS geometry dp violations, got: {geom_violations}",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
