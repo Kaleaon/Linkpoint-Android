@@ -5,12 +5,14 @@ import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.StudioLight
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.ThermalHeadroomTier
+import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
@@ -420,7 +422,8 @@ internal fun GlesWorldRenderer.stepParticles(dt: Float) {
     stats = stats.copy(particles = result.totalSprites)
 }
 
-internal const val GLES_SCENE_SYNC_INTERVAL_NANOS: Long = 200_000_000L
+internal const val GLES_SCENE_SYNC_INTERVAL_NANOS: Long =
+    FilamentRenderPolicy.PERIODIC_SCENE_SYNC_INTERVAL_MS * 1_000_000L
 
 internal fun shouldRunGlesSceneSync(
     forceSync: Boolean,
@@ -431,12 +434,32 @@ internal fun shouldRunGlesSceneSync(
     lastJellyDollStateVersion: Long,
     nowNanos: Long,
     lastSyncNanos: Long,
-    syncIntervalNanos: Long = GLES_SCENE_SYNC_INTERVAL_NANOS,
-): Boolean = forceSync ||
-    cubemapNeedsSync ||
-    structuralVersion != lastStructuralVersion ||
-    jellyDollStateVersion != lastJellyDollStateVersion ||
-    nowNanos - lastSyncNanos > syncIntervalNanos
+    meshDecodeVersion: Long = 0L,
+    lastMeshDecodeVersion: Long = 0L,
+    materialVersion: Long = 0L,
+    lastMaterialVersion: Long = 0L,
+    legacyMaterialVersion: Long = 0L,
+    lastLegacyMaterialVersion: Long = 0L,
+    anyPendingStreams: Boolean = false,
+    gpuOverloaded: Boolean = false,
+    batterySaver: Boolean = false,
+): Boolean {
+    val syncIntervalNs = WorldRenderOptimization.syncIntervalNanos(anyPendingStreams)
+    val versionForced =
+        jellyDollStateVersion != lastJellyDollStateVersion ||
+            meshDecodeVersion != lastMeshDecodeVersion ||
+            materialVersion != lastMaterialVersion ||
+            legacyMaterialVersion != lastLegacyMaterialVersion
+    val streamingDue = anyPendingStreams && nowNanos - lastSyncNanos > syncIntervalNs
+    return FilamentRenderPolicy.shouldRunSceneSync(
+        nowMs = nowNanos / 1_000_000L,
+        lastSyncMs = lastSyncNanos / 1_000_000L,
+        sceneVersionChanged = structuralVersion != lastStructuralVersion,
+        forceSync = forceSync || cubemapNeedsSync || versionForced || streamingDue,
+        gpuOverloaded = gpuOverloaded,
+        batterySaver = batterySaver,
+    )
+}
 
 internal fun shouldRetainMouselookHeadForReflections(
     isMouselook: Boolean,

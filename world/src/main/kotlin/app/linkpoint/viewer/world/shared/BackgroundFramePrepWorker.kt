@@ -846,8 +846,8 @@ class BackgroundFramePrepWorker(
         }
     }
 
-    /** Consume and clear the latest prepared result if it matches current scene & camera cell. */
-    fun consumeIfFresh(
+    /** Return the latest prepared result if it matches current scene & camera cell without clearing it. */
+    fun peekIfFresh(
         sceneVersion: Long,
         camPos: Vec3,
         drawDistanceMeters: Float,
@@ -915,8 +915,73 @@ class BackgroundFramePrepWorker(
         ) {
             return null
         }
-        latest = null
         return snap.culling
+    }
+
+    /** Consume and clear the latest prepared result if it matches current scene & camera cell. */
+    fun consumeIfFresh(
+        sceneVersion: Long,
+        camPos: Vec3,
+        drawDistanceMeters: Float,
+        isMouselook: Boolean,
+        filter: RenderDebugFilter,
+        selfLocalId: Long?,
+        blacklistVersion: Long = 0L,
+        camForward: Vec3 = DEFAULT_CAM_FORWARD,
+        minScreenSizePx: Float = 0f,
+        viewportHeightPx: Int = 0,
+        fovYDegrees: Float = SharedSceneCuller.DEFAULT_FOV_Y_DEGREES,
+        exemptLocalIds: Set<Long> = emptySet(),
+        meshDecodeVersion: Long = 0L,
+        jellyDollStateVersion: Long = 0L,
+        cullWorldAnimeshByScreenSize: Boolean = false,
+        maxDrawnObjects: Int = 0,
+        minWorldGeometryShare: Float = 0f,
+        reflectionEnabled: Boolean = false,
+        waterHeight: Float = Float.NaN,
+        localProbeLocalId: Long? = null,
+        planarMirrorLocalId: Long? = null,
+        friendIdsVersion: Long = 0L,
+        maxAvatarDistanceMeters: Float? = null,
+        maxAttachmentsPerAvatar: Int = app.linkpoint.core.scene.RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
+        alwaysShowFriends: Boolean = false,
+        retainMouselookSelfForReflections: Boolean = false,
+        avatarOverridesVersion: Long = 0L,
+        occlusionEnabled: Boolean = false,
+    ): SceneCullingResult? {
+        val culling =
+            peekIfFresh(
+                sceneVersion = sceneVersion,
+                camPos = camPos,
+                drawDistanceMeters = drawDistanceMeters,
+                isMouselook = isMouselook,
+                filter = filter,
+                selfLocalId = selfLocalId,
+                blacklistVersion = blacklistVersion,
+                camForward = camForward,
+                minScreenSizePx = minScreenSizePx,
+                viewportHeightPx = viewportHeightPx,
+                fovYDegrees = fovYDegrees,
+                exemptLocalIds = exemptLocalIds,
+                meshDecodeVersion = meshDecodeVersion,
+                jellyDollStateVersion = jellyDollStateVersion,
+                cullWorldAnimeshByScreenSize = cullWorldAnimeshByScreenSize,
+                maxDrawnObjects = maxDrawnObjects,
+                minWorldGeometryShare = minWorldGeometryShare,
+                reflectionEnabled = reflectionEnabled,
+                waterHeight = waterHeight,
+                localProbeLocalId = localProbeLocalId,
+                planarMirrorLocalId = planarMirrorLocalId,
+                friendIdsVersion = friendIdsVersion,
+                maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+                maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
+                alwaysShowFriends = alwaysShowFriends,
+                retainMouselookSelfForReflections = retainMouselookSelfForReflections,
+                avatarOverridesVersion = avatarOverridesVersion,
+                occlusionEnabled = occlusionEnabled,
+            ) ?: return null
+        latest = null
+        return culling
     }
 
     /**

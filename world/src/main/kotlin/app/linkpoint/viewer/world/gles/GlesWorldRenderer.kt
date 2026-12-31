@@ -814,6 +814,9 @@ class GlesWorldRenderer(
     internal val categoryBeaconCollector = CategoryBeaconCollector()
     internal var lastStructuralVersion = -1L
     internal var lastJellyDollStateVersion = -1L
+    internal var lastSyncedMeshDecodeVersion = -1L
+    internal var lastSyncedMaterialCompletionVersion = -1L
+    internal var lastSyncedLegacyMaterialCompletionVersion = -1L
     internal var lastSyncedMouselook: Boolean = false
     internal var rlvaMaxAvatarDistanceMeters: Float? = null
     internal var rlvaCameraTextureOverride: app.linkpoint.core.tools.RlvaCameraTextureOverride? = null
