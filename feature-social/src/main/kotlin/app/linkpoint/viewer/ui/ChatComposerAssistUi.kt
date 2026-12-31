@@ -15,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,6 +53,7 @@ import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.GestureSoundboardState
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -76,6 +78,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.math.roundToInt
 import app.linkpoint.feature.social.R as FeatureSocialR
@@ -131,8 +135,14 @@ fun rememberChatComposerAssistController(
     val gesturesEnabled by host.gesturesEnabled.collectAsStateWithLifecycle()
     val soundboardRevision by host.gestureSoundboardStore.revision.collectAsStateWithLifecycle()
     val accountScope = host.activeAccountKey()
-    val soundboardState = remember(accountScope, soundboardRevision) {
-        host.gestureSoundboardStore.load(accountScope)
+    val soundboardState by produceState(
+        initialValue = GestureSoundboardState(),
+        key1 = accountScope,
+        key2 = soundboardRevision,
+    ) {
+        value = withContext(GestureSoundboardIo.dispatcher) {
+            host.gestureSoundboardStore.load(accountScope)
+        }
     }
     val historyLines = allHistory[threadKey].orEmpty()
 
@@ -382,11 +392,14 @@ fun rememberChatComposerAssistController(
                 )
                 recallIndex = null
                 savedDraft = null
-                val _ = host.gestureSoundboardStore.recordUsage(
-                    accountScope = accountScope,
-                    gestureId = suggestion.gesture.itemId,
-                    usedAtMs = System.currentTimeMillis(),
-                )
+                val usedAtMs = System.currentTimeMillis()
+                host.scope.launch(GestureSoundboardIo.dispatcher) {
+                    val _ = host.gestureSoundboardStore.recordUsage(
+                        accountScope = accountScope,
+                        gestureId = suggestion.gesture.itemId,
+                        usedAtMs = usedAtMs,
+                    )
+                }
                 autoReplace.replaceFieldValue(
                     TextFieldValue(
                         text = replacement.text,
@@ -400,11 +413,14 @@ fun rememberChatComposerAssistController(
 
     val onPlayGestureTrigger: (GestureTriggerSuggestion) -> Unit = { suggestion ->
         val _ = runCatching { host.session.playGesture(suggestion.gesture) }
-        val _ = host.gestureSoundboardStore.recordUsage(
-            accountScope = accountScope,
-            gestureId = suggestion.gesture.itemId,
-            usedAtMs = System.currentTimeMillis(),
-        )
+        val usedAtMs = System.currentTimeMillis()
+        host.scope.launch(GestureSoundboardIo.dispatcher) {
+            val _ = host.gestureSoundboardStore.recordUsage(
+                accountScope = accountScope,
+                gestureId = suggestion.gesture.itemId,
+                usedAtMs = usedAtMs,
+            )
+        }
         if (fieldValue.composition == null) {
             val query = ChatGestureTriggerMatcher.extractTriggerQuery(
                 text = fieldValue.text,
