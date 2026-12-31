@@ -5,11 +5,6 @@ import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.AvatarAppearanceResolver
-import app.linkpoint.core.scene.AvatarAppearanceState
-import app.linkpoint.core.scene.AvatarBodyMesh
-import app.linkpoint.core.scene.AvatarComplexity
-import app.linkpoint.core.scene.AvatarTextureSlots
-import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.LegacyAlphaMode
@@ -25,25 +20,29 @@ import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.effectiveBaseColorTexture
 import app.linkpoint.core.scene.effectiveSlotTexture
-import app.linkpoint.viewer.world.AvatarSilhouetteBindingLogic
 import app.linkpoint.viewer.world.WorldRenderOptimization
-import app.linkpoint.viewer.world.isClassicAvatarSkinFace
 import app.linkpoint.viewer.world.isNonPbrBomSkinFace
 import app.linkpoint.viewer.world.resolveEffectiveLegacyBumpiness
-import app.linkpoint.viewer.world.resolveRlvaClassicAvatarTextureId
 import app.linkpoint.viewer.world.resolveRlvaEffectiveMediaId
 import app.linkpoint.viewer.world.resolveRlvaEffectiveTextureId
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
-import app.linkpoint.viewer.world.shared.AvatarLoadPhase
+import app.linkpoint.viewer.world.shared.ClearcoatChannelMask
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.RegionObjectKey
 import app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy
-import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
 import app.linkpoint.viewer.world.shared.SharedPredictivePreloadCoordinator
+import app.linkpoint.viewer.world.shared.SheenChannelMask
+import app.linkpoint.viewer.world.shared.SplitClearcoatKey
+import app.linkpoint.viewer.world.shared.SplitSheenKey
 import app.linkpoint.viewer.world.shared.SplitSpecularKey
+import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessKey
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
 import app.linkpoint.viewer.world.shared.defaultTextureUsage
+import app.linkpoint.viewer.world.shared.hasDisallowedTextureId
+import app.linkpoint.viewer.world.shared.hasUnsupportedTransforms
+import app.linkpoint.viewer.world.shared.resolveProgressiveClearcoat
+import app.linkpoint.viewer.world.shared.resolveProgressiveSheen
 import app.linkpoint.viewer.world.shared.resolveProgressiveSpecular
 import app.linkpoint.viewer.world.shared.resolveProgressiveTransmissionThickness
 import app.linkpoint.viewer.world.shouldSuppressRlvaSecondaryMaps
@@ -51,296 +50,6 @@ import java.util.UUID
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
-
-internal fun GlesWorldRenderer.appendAvatarDrawItems(
-    tex: GlesTextureCache,
-    localId: Long,
-    d: GlesDrawnObject,
-    o: SimObject,
-    fogEye: Vec3,
-    isJelly: Boolean,
-    avatarAppState: AvatarAppearanceState?,
-    distSq: Float,
-    radMeters: Float,
-    targetDim: Int,
-    prioTier: Int,
-    governorTier: app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier,
-    outItems: MutableList<GlesDrawItem<GlesMeshBuffer>>,
-    regionHandle: Long = 0L,
-): Boolean {
-    var anyPending = false
-    val objectKey = RegionObjectKey(regionHandle, localId)
-    val isRootRegion = regionHandle == 0L
-    val faceCount = d.faces.size
-    val faceTextures = arrayOfNulls<GlesTexture>(faceCount)
-    val faceTexIds = arrayOfNulls<UUID>(faceCount)
-    val faceHidden = BooleanArray(faceCount)
-    val faceReflectionOnly = BooleanArray(faceCount)
-    val retainMouselookHeadForReflections = reflectionCulling.hasAnyActivePass
-    var anyPendingBodyTex = false
-
-    val selfBomOverride: ((Int) -> UUID?)? = if (isRootRegion && d.isSelfAvatar) session.localTextures::resolveBomOverride else null
-    for (i in d.faces.indices) {
-        val buf = d.faces[i]
-        val bakedSlot =
-            AvatarBodyMesh.FACE_TO_BAKED_SLOT.getOrElse(
-                buf.faceIndex,
-            ) { AvatarTextureSlots.UPPER_BAKED }
-        val mouselookHeadHidden = isRootRegion && renderDebugFilter.shouldHideClassicAvatarSlotInMouselook(
-            isSelfAvatar = d.isSelfAvatar,
-            bakedSlot = bakedSlot,
-            isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
-        )
-        val keepHeadForReflections = mouselookHeadHidden && retainMouselookHeadForReflections
-        val bomHidden =
-            !isJelly && ((isRootRegion && avatarTracker.isClassicSlotHidden(localId, bakedSlot)) || (mouselookHeadHidden && !keepHeadForReflections))
-        faceReflectionOnly[i] = !isJelly && keepHeadForReflections && !bomHidden
-        val rawBakedId = AvatarAppearanceResolver.bakedTextureFor(bakedSlot, avatarAppState, o.textures, selfBomOverride)
-        val resolved = AvatarAppearanceResolver.resolveTexture(rawBakedId, avatarAppState, o.textures, selfBomOverride)
-        val effectiveTexId = resolveRlvaClassicAvatarTextureId(
-            resolvedTextureId = resolved.textureId,
-            isJelly = isJelly,
-            isHiddenByBomOrMouselook = bomHidden,
-            isInvisible = resolved.isInvisible,
-            override = rlvaCameraTextureOverride,
-        )
-        d.appliedIsBom[i] = resolved.isBom
-        touchIfUnbound(tex, d.appliedTextureIds[i], effectiveTexId)
-        d.appliedTextureIds[i] = effectiveTexId
-        touchIfUnbound(tex, d.appliedNormalIds[i], null)
-        touchIfUnbound(tex, d.appliedMrIds[i], null)
-        touchIfUnbound(tex, d.appliedEmissiveIds[i], null)
-        d.appliedNormalIds[i] = null
-        d.appliedMrIds[i] = null
-        d.appliedEmissiveIds[i] = null
-        val highPrioTex = auroraSettings.progressiveAvatarStreaming
-        val glesTex =
-            effectiveTexId?.let { texId ->
-                val res = tex.get(
-                    id = texId,
-                    highPriority = highPrioTex,
-                    targetMaxDimension = targetDim,
-                    colorSpace = TextureColorSpace.SRGB,
-                )
-                if (res == null || res.isPreviewMip) {
-                    tex.enqueuePriority(
-                        id = texId,
-                        priorityTier = prioTier,
-                        distanceSq = distSq,
-                        targetMaxDimension = targetDim,
-                        highPriority = highPrioTex,
-                        colorSpace = TextureColorSpace.SRGB,
-                    )
-                    pendingTextureIndex.record(texId, objectKey)
-                    anyPending = true
-                }
-                res
-            }
-        val hidden = !isJelly && (bomHidden || resolved.isInvisible || glesTex?.isFullyTransparent == true)
-        d.appliedHidden[i] = hidden
-        d.appliedFaceAlpha[i] = if (hidden) 0f else 1f
-        faceTextures[i] = glesTex
-        faceTexIds[i] = effectiveTexId
-        faceHidden[i] = hidden
-        if (!hidden && !isJelly && effectiveTexId != null && glesTex == null) {
-            anyPendingBodyTex = true
-        }
-    }
-
-    val revealSnap = if (isRootRegion) {
-        avatarRevealCoordinator.updateAvatar(
-            avatarLocalId = localId,
-            nowMs = SharedAvatarRevealCoordinator.monotonicTimeMs(),
-            worldPosZ = d.worldCenterPos.z,
-            avatarScaleZ = o.scale.z,
-            hasPendingBodyTextures = anyPendingBodyTex,
-            hasPendingRiggedAttachments = localId in pendingRiggedAttachmentOwners,
-            isJellyDolled = isJelly,
-            mode = auroraSettings.avatarLoadingSilhouetteMode,
-            batterySaverEnabled = effectiveBatterySaver,
-            governorTier = governorTier,
-        )
-    } else {
-        SharedAvatarRevealCoordinator.READY_SNAPSHOT
-    }
-
-    val dynamicSortCenter = if (d.hasLocalPosedCenter) d.localPosedCenter else null
-
-    if (revealSnap.phase == AvatarLoadPhase.LOADING) {
-        d.hasTransparentFace = true
-        for (i in d.faces.indices) {
-            if (faceHidden[i]) continue
-            val buf = d.faces[i]
-            val faceBones = d.faceBoneScratch?.getOrNull(i) ?: d.boneScratch
-            val faceBoneCount = d.faceBoneCounts?.getOrNull(i) ?: d.boneCount
-            val canDrawRigged = d.isGpuSkinned && buf.isRigged && faceBones != null && faceBoneCount > 0
-            val localSortCenterX = if (dynamicSortCenter == null) buf.boundsCenter.x else 0f
-            val localSortCenterY = if (dynamicSortCenter == null) buf.boundsCenter.y else 0f
-            val localSortCenterZ = if (dynamicSortCenter == null) buf.boundsCenter.z else 0f
-            val itemDistSq =
-                computeGlesDrawItemDistSq(
-                    modelMatrix = d.tx,
-                    camX = fogEye.x,
-                    camY = fogEye.y,
-                    camZ = fogEye.z,
-                    localSortCenterX = localSortCenterX,
-                    localSortCenterY = localSortCenterY,
-                    localSortCenterZ = localSortCenterZ,
-                    dynamicLocalSortCenter = dynamicSortCenter,
-                )
-            d.appliedShaderPath[i] = GlesShaderProgramId.AVATAR_SILHOUETTE.programName
-            outItems +=
-                GlesDrawItem(
-                    localId = localId,
-                    mesh = buf,
-                    modelMatrix = d.tx,
-                    textureGlId = tex.whiteTextureId,
-                    colorR = AvatarSilhouetteBindingLogic.DEFAULT_SILHOUETTE_R,
-                    colorG = AvatarSilhouetteBindingLogic.DEFAULT_SILHOUETTE_G,
-                    colorB = AvatarSilhouetteBindingLogic.DEFAULT_SILHOUETTE_B,
-                    colorA = AvatarSilhouetteBindingLogic.DEFAULT_SILHOUETTE_A,
-                    isTransparent = true,
-                    isRigged = canDrawRigged,
-                    boneMatrices = if (canDrawRigged) faceBones else null,
-                    boneCount = if (canDrawRigged) faceBoneCount else 0,
-                    distSq = itemDistSq,
-                    skeletonGroupKey = if (canDrawRigged) localId else 0L,
-                    worldBoundingRadius = radMeters,
-                    isSilhouette = true,
-                    silhouetteRevealHeight = SharedAvatarRevealCoordinator.NO_CLIP_REVEAL_Z,
-                    silhouetteLightweight = revealSnap.useLightweightFallback,
-                    silhouettePulsePhase = revealSnap.pulsePhase,
-                    silhouetteNormalOffset = 0f,
-                    diffuseTextureId = faceTexIds[i],
-                    localSortCenterX = localSortCenterX,
-                    localSortCenterY = localSortCenterY,
-                    localSortCenterZ = localSortCenterZ,
-                    dynamicLocalSortCenter = dynamicSortCenter,
-                    castShadows = isRootRegion,
-                    reflectionOnly = faceReflectionOnly[i],
-                    regionHandle = regionHandle,
-                )
-        }
-        return true
-    }
-
-    if (revealSnap.phase == AvatarLoadPhase.REVEALING) {
-        anyPending = true
-        d.hasTransparentFace = true
-    }
-
-    for (i in d.faces.indices) {
-        if (faceHidden[i]) continue
-        val buf = d.faces[i]
-        val glesTex = faceTextures[i]
-        val useAlphaMask = !isJelly && glesTex != null && glesTex.hasAlpha && !glesTex.isFullyTransparent
-        val alphaCutoff = if (useAlphaMask) 0.5f else 0f
-        val (r, g, b) =
-            when {
-                isJelly -> {
-                    val rgba = AvatarComplexity.jellyDollColor(o.fullId ?: UUID(0, localId))
-                    Triple(rgba[0], rgba[1], rgba[2])
-                }
-
-                glesTex != null -> Triple(1f, 1f, 1f)
-
-                else -> Triple(0.84f, 0.70f, 0.60f)
-            }
-        val faceBones = d.faceBoneScratch?.getOrNull(i) ?: d.boneScratch
-        val faceBoneCount = d.faceBoneCounts?.getOrNull(i) ?: d.boneCount
-        val canDrawRigged = d.isGpuSkinned && buf.isRigged && faceBones != null && faceBoneCount > 0
-        val shadowRadius =
-            if (canDrawRigged) radMeters else radMeters + GLES_RIGGED_SHADOW_RADIUS_PADDING_METERS
-        val localSortCenterX = if (dynamicSortCenter == null) buf.boundsCenter.x else 0f
-        val localSortCenterY = if (dynamicSortCenter == null) buf.boundsCenter.y else 0f
-        val localSortCenterZ = if (dynamicSortCenter == null) buf.boundsCenter.z else 0f
-        val itemDistSq =
-            computeGlesDrawItemDistSq(
-                modelMatrix = d.tx,
-                camX = fogEye.x,
-                camY = fogEye.y,
-                camZ = fogEye.z,
-                localSortCenterX = localSortCenterX,
-                localSortCenterY = localSortCenterY,
-                localSortCenterZ = localSortCenterZ,
-                dynamicLocalSortCenter = dynamicSortCenter,
-            )
-        d.appliedShaderPath[i] = if (canDrawRigged) "gles_rigged_mesh" else "gles_prim_lit"
-        outItems +=
-            GlesDrawItem(
-                localId = localId,
-                mesh = buf,
-                modelMatrix = d.tx,
-                textureGlId = glesTex?.glId ?: tex.whiteTextureId,
-                colorR = r,
-                colorG = g,
-                colorB = b,
-                colorA = 1f,
-                repeatU = 1f,
-                repeatV = 1f,
-                offsetU = 0f,
-                offsetV = 0f,
-                cosRot = 1f,
-                sinRot = 0f,
-                alphaCutoff = alphaCutoff,
-                glow = 0f,
-                fullbright = false,
-                isTransparent = false,
-                isRigged = canDrawRigged,
-                boneMatrices = if (canDrawRigged) faceBones else null,
-                boneCount = if (canDrawRigged) faceBoneCount else 0,
-                distSq = itemDistSq,
-                skeletonGroupKey = if (canDrawRigged) localId else 0L,
-                avatarSkinSubsurface = !isJelly && isClassicAvatarSkinFace(buf.faceIndex),
-                textureFlipY = glesTex?.isTopDown == true,
-                textureIsSrgb = glesTex?.isSrgb == true,
-                worldBoundingRadius = shadowRadius,
-                diffuseTextureId = faceTexIds[i],
-                diffuseAlphaPolicy = if (!isJelly) GlesDiffuseAlphaPolicy.AVATAR_MASK_ON_ALPHA else GlesDiffuseAlphaPolicy.FIXED,
-                usesAvatarPlaceholderTint = !isJelly && glesTex == null,
-                localSortCenterX = localSortCenterX,
-                localSortCenterY = localSortCenterY,
-                localSortCenterZ = localSortCenterZ,
-                dynamicLocalSortCenter = dynamicSortCenter,
-                castShadows = isRootRegion,
-                reflectionOnly = faceReflectionOnly[i],
-                regionHandle = regionHandle,
-            )
-        if (revealSnap.phase == AvatarLoadPhase.REVEALING) {
-            outItems +=
-                GlesDrawItem(
-                    localId = localId,
-                    mesh = buf,
-                    modelMatrix = d.tx,
-                    textureGlId = tex.whiteTextureId,
-                    colorR = AvatarSilhouetteBindingLogic.DEFAULT_SILHOUETTE_R,
-                    colorG = AvatarSilhouetteBindingLogic.DEFAULT_SILHOUETTE_G,
-                    colorB = AvatarSilhouetteBindingLogic.DEFAULT_SILHOUETTE_B,
-                    colorA = AvatarSilhouetteBindingLogic.DEFAULT_SILHOUETTE_A,
-                    isTransparent = true,
-                    isRigged = canDrawRigged,
-                    boneMatrices = if (canDrawRigged) faceBones else null,
-                    boneCount = if (canDrawRigged) faceBoneCount else 0,
-                    distSq = itemDistSq,
-                    skeletonGroupKey = if (canDrawRigged) localId else 0L,
-                    worldBoundingRadius = radMeters,
-                    isSilhouette = true,
-                    silhouetteRevealHeight = revealSnap.revealWorldZ,
-                    silhouetteLightweight = false,
-                    silhouettePulsePhase = revealSnap.pulsePhase,
-                    silhouetteNormalOffset = SharedAvatarRevealCoordinator.REVEAL_NORMAL_OFFSET_M,
-                    localSortCenterX = localSortCenterX,
-                    localSortCenterY = localSortCenterY,
-                    localSortCenterZ = localSortCenterZ,
-                    dynamicLocalSortCenter = dynamicSortCenter,
-                    castShadows = isRootRegion,
-                    reflectionOnly = faceReflectionOnly[i],
-                    regionHandle = regionHandle,
-                )
-        }
-    }
-    return anyPending
-}
 
 internal fun GlesWorldRenderer.buildDrawItems(tex: GlesTextureCache): Boolean {
     scratchDrawItems.clear()
@@ -625,6 +334,12 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             touchIfUnbound(tex, d.appliedSpecularColorIds[i], null)
             touchIfUnbound(tex, d.appliedTransmissionIds[i], null)
             touchIfUnbound(tex, d.appliedThicknessIds[i], null)
+            touchIfUnbound(tex, d.appliedClearcoatIds[i], null)
+            touchIfUnbound(tex, d.appliedClearcoatRoughnessIds[i], null)
+            touchIfUnbound(tex, d.appliedClearcoatNormalIds[i], null)
+            touchIfUnbound(tex, d.appliedSheenColorIds[i], null)
+            touchIfUnbound(tex, d.appliedSheenRoughnessIds[i], null)
+            touchIfUnbound(tex, d.appliedAnisotropyIds[i], null)
             d.appliedNormalIds[i] = null
             d.appliedMrIds[i] = null
             d.appliedEmissiveIds[i] = null
@@ -633,6 +348,12 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             d.appliedSpecularColorIds[i] = null
             d.appliedTransmissionIds[i] = null
             d.appliedThicknessIds[i] = null
+            d.appliedClearcoatIds[i] = null
+            d.appliedClearcoatRoughnessIds[i] = null
+            d.appliedClearcoatNormalIds[i] = null
+            d.appliedSheenColorIds[i] = null
+            d.appliedSheenRoughnessIds[i] = null
+            d.appliedAnisotropyIds[i] = null
             continue
         }
         if (hidden && highlightTransparent) {
@@ -646,6 +367,12 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             touchIfUnbound(tex, d.appliedSpecularColorIds[i], null)
             touchIfUnbound(tex, d.appliedTransmissionIds[i], null)
             touchIfUnbound(tex, d.appliedThicknessIds[i], null)
+            touchIfUnbound(tex, d.appliedClearcoatIds[i], null)
+            touchIfUnbound(tex, d.appliedClearcoatRoughnessIds[i], null)
+            touchIfUnbound(tex, d.appliedClearcoatNormalIds[i], null)
+            touchIfUnbound(tex, d.appliedSheenColorIds[i], null)
+            touchIfUnbound(tex, d.appliedSheenRoughnessIds[i], null)
+            touchIfUnbound(tex, d.appliedAnisotropyIds[i], null)
             d.appliedNormalIds[i] = null
             d.appliedMrIds[i] = null
             d.appliedEmissiveIds[i] = null
@@ -654,6 +381,12 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             d.appliedSpecularColorIds[i] = null
             d.appliedTransmissionIds[i] = null
             d.appliedThicknessIds[i] = null
+            d.appliedClearcoatIds[i] = null
+            d.appliedClearcoatRoughnessIds[i] = null
+            d.appliedClearcoatNormalIds[i] = null
+            d.appliedSheenColorIds[i] = null
+            d.appliedSheenRoughnessIds[i] = null
+            d.appliedAnisotropyIds[i] = null
             val faceBones = d.faceBoneScratch?.getOrNull(i) ?: d.boneScratch
             val faceBoneCount = d.faceBoneCounts?.getOrNull(i) ?: d.boneCount
             val canDrawRigged = d.isGpuSkinned && buf.isRigged && faceBones != null && faceBoneCount > 0
@@ -723,6 +456,12 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
         var specularColorTex: GlesTexture? = null
         var transmissionTex: GlesTexture? = null
         var thicknessTex: GlesTexture? = null
+        var clearcoatTex: GlesTexture? = null
+        var clearcoatRoughnessTex: GlesTexture? = null
+        var clearcoatNormalTex: GlesTexture? = null
+        var sheenColorTex: GlesTexture? = null
+        var sheenRoughnessTex: GlesTexture? = null
+        var anisotropyTex: GlesTexture? = null
         var normalId: UUID? = null
         var mrId: UUID? = null
         var emissiveId: UUID? = null
@@ -731,9 +470,21 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
         var specularColorId: UUID? = null
         var transmissionId: UUID? = null
         var thicknessId: UUID? = null
+        var clearcoatId: UUID? = null
+        var clearcoatRoughnessId: UUID? = null
+        var clearcoatNormalId: UUID? = null
+        var sheenColorId: UUID? = null
+        var sheenRoughnessId: UUID? = null
+        var anisotropyId: UUID? = null
         var specularMode = SpecularChannelMode.NONE
         var splitSpecKey: SplitSpecularKey? = null
         var splitSpecEntry: GlesSplitSpecularCache.Entry? = null
+        var splitTransThickKey: SplitTransmissionThicknessKey? = null
+        var splitTransThickEntry: GlesSplitTransmissionThicknessCache.Entry? = null
+        var splitClearcoatKey: SplitClearcoatKey? = null
+        var splitClearcoatEntry: GlesSplitClearcoatCache.Entry? = null
+        var splitSheenKey: SplitSheenKey? = null
+        var splitSheenEntry: GlesSplitSheenCache.Entry? = null
         val hadSecondaryBound =
             d.appliedNormalIds[i] != null ||
                 d.appliedMrIds[i] != null ||
@@ -742,7 +493,13 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                 d.appliedSpecularIds[i] != null ||
                 d.appliedSpecularColorIds[i] != null ||
                 d.appliedTransmissionIds[i] != null ||
-                d.appliedThicknessIds[i] != null
+                d.appliedThicknessIds[i] != null ||
+                d.appliedClearcoatIds[i] != null ||
+                d.appliedClearcoatRoughnessIds[i] != null ||
+                d.appliedClearcoatNormalIds[i] != null ||
+                d.appliedSheenColorIds[i] != null ||
+                d.appliedSheenRoughnessIds[i] != null ||
+                d.appliedAnisotropyIds[i] != null
         val secondaryPolicy =
             SharedAvatarQualityPolicy.resolveSecondaryMaterialMaps(
                 tierPolicy = tierPolicy,
@@ -753,7 +510,14 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                 distanceMeters = distMeters,
                 currentlyBound = hadSecondaryBound,
             )
+        val allowClearcoatSheen =
+            isGlesClearcoatSheenAllowed(deviceTier = deviceTier) &&
+                (!isAvatarAttachment || avatarQuality.avatarPbrExtendedPassesAllowed)
         val es3Pipeline = useEs3Pipeline
+        val allowExtendedPbrMaps =
+            es3Pipeline &&
+                shaders?.shaderProfile == GlesShaderProfile.STANDARD &&
+                allowClearcoatSheen
         if (es3Pipeline && !isJelly && secondaryPolicy.allowSecondaryMaps && !rlvaSuppressesSecondary) {
             normalId =
                 resolveGlesNormalTextureId(
@@ -852,6 +616,24 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                             avatarObjectTextures = ownerAv?.textures,
                             localBomOverride = ownerBomOverride,
                         )
+                    if (allowExtendedPbrMaps) {
+                        val extTextures = resolveGlesExtendedPbrTextures(
+                            isEs3 = es3Pipeline,
+                            isJelly = isJelly,
+                            pbr = pbr,
+                            allowClearcoatSheen = allowExtendedPbrMaps,
+                            hasOwnerAvatar = ownerAv != null,
+                            ownerAppearance = ownerAppState,
+                            ownerAvatarTextures = ownerAv?.textures,
+                            localBomOverride = ownerBomOverride,
+                        )
+                        clearcoatId = extTextures.clearcoatTextureId
+                        clearcoatRoughnessId = extTextures.clearcoatRoughnessTextureId
+                        clearcoatNormalId = extTextures.clearcoatNormalTextureId
+                        sheenColorId = extTextures.sheenColorTextureId
+                        sheenRoughnessId = extTextures.sheenRoughnessTextureId
+                        anisotropyId = extTextures.anisotropyTextureId
+                    }
                 }
             }
             touchIfUnbound(tex, d.appliedNormalIds[i], normalId)
@@ -862,6 +644,12 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             touchIfUnbound(tex, d.appliedSpecularColorIds[i], specularColorId)
             touchIfUnbound(tex, d.appliedTransmissionIds[i], transmissionId)
             touchIfUnbound(tex, d.appliedThicknessIds[i], thicknessId)
+            touchIfUnbound(tex, d.appliedClearcoatIds[i], clearcoatId)
+            touchIfUnbound(tex, d.appliedClearcoatRoughnessIds[i], clearcoatRoughnessId)
+            touchIfUnbound(tex, d.appliedClearcoatNormalIds[i], clearcoatNormalId)
+            touchIfUnbound(tex, d.appliedSheenColorIds[i], sheenColorId)
+            touchIfUnbound(tex, d.appliedSheenRoughnessIds[i], sheenRoughnessId)
+            touchIfUnbound(tex, d.appliedAnisotropyIds[i], anisotropyId)
             d.appliedNormalIds[i] = normalId
             d.appliedMrIds[i] = mrId
             d.appliedEmissiveIds[i] = emissiveId
@@ -870,6 +658,12 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             d.appliedSpecularColorIds[i] = specularColorId
             d.appliedTransmissionIds[i] = transmissionId
             d.appliedThicknessIds[i] = thicknessId
+            d.appliedClearcoatIds[i] = clearcoatId
+            d.appliedClearcoatRoughnessIds[i] = clearcoatRoughnessId
+            d.appliedClearcoatNormalIds[i] = clearcoatNormalId
+            d.appliedSheenColorIds[i] = sheenColorId
+            d.appliedSheenRoughnessIds[i] = sheenRoughnessId
+            d.appliedAnisotropyIds[i] = anisotropyId
             val secTargetDim = secondaryPolicy.targetMaxDimension
             normalTex =
                 loadSlotTexture(
@@ -954,6 +748,127 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                     )
                 }
             }
+            if (pbr != null && transmissionId != null && thicknessId != null && transmissionId != thicknessId) {
+                val key = SplitTransmissionThicknessKey(
+                    transmissionTextureId = transmissionId,
+                    transmissionTransform = pbr.transmissionTextureTransform,
+                    thicknessTextureId = thicknessId,
+                    thicknessTransform = pbr.thicknessTextureTransform,
+                    targetMaxDimension = secTargetDim,
+                )
+                if (!key.hasDisallowedTextureId() && !key.hasUnsupportedTransforms()) {
+                    splitTransThickKey = key
+                    val packedCpu = splitTransmissionThicknessPackCache.getOrEnqueue(
+                        key = key,
+                        fetchUncompressed = { id, dim -> textureFetcher.awaitTexture(id, dim) },
+                    )
+                    if (packedCpu != null) {
+                        splitTransThickEntry = splitTransmissionThicknessGpuCache.getOrUpload(
+                            key = key,
+                            packed = packedCpu,
+                        )
+                    }
+                }
+            }
+            clearcoatTex = loadSlotTexture(
+                clearcoatId,
+                allowCompactRgb565 = false,
+                slotTargetDim = secTargetDim,
+                colorSpace = TextureColorSpace.LINEAR,
+            )
+            clearcoatRoughnessTex =
+                if (clearcoatRoughnessId != null && clearcoatRoughnessId == clearcoatId) {
+                    clearcoatTex
+                } else {
+                    loadSlotTexture(
+                        clearcoatRoughnessId,
+                        allowCompactRgb565 = false,
+                        slotTargetDim = secTargetDim,
+                        colorSpace = TextureColorSpace.LINEAR,
+                    )
+                }
+            clearcoatNormalTex = loadSlotTexture(
+                clearcoatNormalId,
+                allowCompactRgb565 = false,
+                slotTargetDim = secTargetDim,
+                usage = TextureUsage.TANGENT_NORMAL,
+            )
+            sheenColorTex = loadSlotTexture(
+                sheenColorId,
+                allowCompactRgb565 = false,
+                slotTargetDim = secTargetDim,
+                colorSpace = TextureColorSpace.SRGB,
+            )
+            sheenRoughnessTex =
+                if (sheenRoughnessId != null && sheenRoughnessId == sheenColorId) {
+                    sheenColorTex
+                } else {
+                    loadSlotTexture(
+                        sheenRoughnessId,
+                        allowCompactRgb565 = false,
+                        slotTargetDim = secTargetDim,
+                        colorSpace = TextureColorSpace.SRGB,
+                    )
+                }
+            anisotropyTex = loadSlotTexture(
+                anisotropyId,
+                allowCompactRgb565 = false,
+                slotTargetDim = secTargetDim,
+                colorSpace = TextureColorSpace.LINEAR,
+            )
+            val clearcoatTransform = pbr?.transforms?.get(TextureSlot.CLEARCOAT) ?: TextureTransform()
+            val clearcoatRoughnessTransform = pbr?.transforms?.get(TextureSlot.CLEARCOAT_ROUGHNESS) ?: TextureTransform()
+            if (pbr != null &&
+                clearcoatId != null &&
+                clearcoatRoughnessId != null &&
+                (clearcoatId != clearcoatRoughnessId || clearcoatTransform != clearcoatRoughnessTransform)
+            ) {
+                val ccKey = SplitClearcoatKey(
+                    clearcoatTextureId = clearcoatId,
+                    clearcoatTransform = clearcoatTransform,
+                    clearcoatRoughnessTextureId = clearcoatRoughnessId,
+                    clearcoatRoughnessTransform = clearcoatRoughnessTransform,
+                    targetMaxDimension = secTargetDim,
+                )
+                splitClearcoatKey = ccKey
+                val packedCc = splitClearcoatPackCache.getOrEnqueue(
+                    key = ccKey,
+                    fetchUncompressed = { id, dim -> textureFetcher.awaitTexture(id, dim) },
+                )
+                if (packedCc != null) {
+                    splitClearcoatEntry = splitClearcoatGpuCache.getOrUpload(
+                        key = ccKey,
+                        packed = packedCc,
+                    )
+                }
+            }
+            val sheenColorTransform = pbr?.transforms?.get(TextureSlot.SHEEN_COLOR) ?: TextureTransform()
+            val sheenRoughnessTransform = pbr?.transforms?.get(TextureSlot.SHEEN_ROUGHNESS) ?: TextureTransform()
+            if (pbr != null &&
+                sheenColorId != null &&
+                sheenRoughnessId != null &&
+                (sheenColorId != sheenRoughnessId || sheenColorTransform != sheenRoughnessTransform)
+            ) {
+                val shKey = SplitSheenKey(
+                    sheenColorTextureId = sheenColorId,
+                    sheenColorTransform = sheenColorTransform,
+                    sheenRoughnessTextureId = sheenRoughnessId,
+                    sheenRoughnessTransform = sheenRoughnessTransform,
+                    targetMaxDimension = secTargetDim,
+                )
+                splitSheenKey = shKey
+                val packedSh = splitSheenPackCache.getOrEnqueue(
+                    key = shKey,
+                    fetchUncompressed = { id, dim -> textureFetcher.awaitTexture(id, dim) },
+                )
+                if (packedSh != null) {
+                    splitSheenEntry = splitSheenGpuCache.getOrUpload(
+                        key = shKey,
+                        packed = packedSh,
+                        useSrgbInternalFormat = es3Pipeline,
+                    )
+                }
+            }
         } else {
             touchIfUnbound(tex, d.appliedNormalIds[i], null)
             touchIfUnbound(tex, d.appliedMrIds[i], null)
@@ -963,6 +878,12 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             touchIfUnbound(tex, d.appliedSpecularColorIds[i], null)
             touchIfUnbound(tex, d.appliedTransmissionIds[i], null)
             touchIfUnbound(tex, d.appliedThicknessIds[i], null)
+            touchIfUnbound(tex, d.appliedClearcoatIds[i], null)
+            touchIfUnbound(tex, d.appliedClearcoatRoughnessIds[i], null)
+            touchIfUnbound(tex, d.appliedClearcoatNormalIds[i], null)
+            touchIfUnbound(tex, d.appliedSheenColorIds[i], null)
+            touchIfUnbound(tex, d.appliedSheenRoughnessIds[i], null)
+            touchIfUnbound(tex, d.appliedAnisotropyIds[i], null)
             d.appliedNormalIds[i] = null
             d.appliedMrIds[i] = null
             d.appliedEmissiveIds[i] = null
@@ -971,6 +892,12 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             d.appliedSpecularColorIds[i] = null
             d.appliedTransmissionIds[i] = null
             d.appliedThicknessIds[i] = null
+            d.appliedClearcoatIds[i] = null
+            d.appliedClearcoatRoughnessIds[i] = null
+            d.appliedClearcoatNormalIds[i] = null
+            d.appliedSheenColorIds[i] = null
+            d.appliedSheenRoughnessIds[i] = null
+            d.appliedAnisotropyIds[i] = null
             normalTex = null
             mrTex = null
             emissiveTex = null
@@ -979,6 +906,12 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             specularColorTex = null
             transmissionTex = null
             thicknessTex = null
+            clearcoatTex = null
+            clearcoatRoughnessTex = null
+            clearcoatNormalTex = null
+            sheenColorTex = null
+            sheenRoughnessTex = null
+            anisotropyTex = null
         }
         if (textureDestroyEpoch != destroyEpochBeforeFace) {
             val hadDiffuse = glesTex != null
@@ -990,6 +923,12 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             val hadSpecularColor = specularColorTex != null
             val hadTransmission = transmissionTex != null
             val hadThickness = thicknessTex != null
+            val hadClearcoat = clearcoatTex != null
+            val hadClearcoatRoughness = clearcoatRoughnessTex != null
+            val hadClearcoatNormal = clearcoatNormalTex != null
+            val hadSheenColor = sheenColorTex != null
+            val hadSheenRoughness = sheenRoughnessTex != null
+            val hadAnisotropy = anisotropyTex != null
             glesTex = if (isInvisibleTex) null else effectiveTexId?.let { tex.peekResident(it, colorSpace = TextureColorSpace.SRGB) }
             normalTex = normalId?.let {
                 tex.peekResident(
@@ -1020,6 +959,35 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                     thicknessId == transmissionId -> transmissionTex
                     else -> tex.peekResident(thicknessId, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false)
                 }
+            clearcoatTex = clearcoatId?.let {
+                tex.peekResident(it, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+            }
+            clearcoatRoughnessTex =
+                when {
+                    clearcoatRoughnessId == null -> null
+                    clearcoatRoughnessId == clearcoatId -> clearcoatTex
+                    else -> tex.peekResident(clearcoatRoughnessId, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+                }
+            clearcoatNormalTex = clearcoatNormalId?.let {
+                tex.peekResident(
+                    it,
+                    colorSpace = TextureColorSpace.LINEAR,
+                    usage = TextureUsage.TANGENT_NORMAL,
+                    allowCompactRgb565 = false,
+                )
+            }
+            sheenColorTex = sheenColorId?.let {
+                tex.peekResident(it, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = false)
+            }
+            sheenRoughnessTex =
+                when {
+                    sheenRoughnessId == null -> null
+                    sheenRoughnessId == sheenColorId -> sheenColorTex
+                    else -> tex.peekResident(sheenRoughnessId, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = false)
+                }
+            anisotropyTex = anisotropyId?.let {
+                tex.peekResident(it, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+            }
             if ((hadDiffuse && glesTex == null) ||
                 (hadNormal && normalTex == null) ||
                 (hadMr && mrTex == null) ||
@@ -1028,7 +996,13 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                 (hadSpecular && specularTex == null) ||
                 (hadSpecularColor && specularColorTex == null) ||
                 (hadTransmission && transmissionTex == null) ||
-                (hadThickness && thicknessTex == null)
+                (hadThickness && thicknessTex == null) ||
+                (hadClearcoat && clearcoatTex == null) ||
+                (hadClearcoatRoughness && clearcoatRoughnessTex == null) ||
+                (hadClearcoatNormal && clearcoatNormalTex == null) ||
+                (hadSheenColor && sheenColorTex == null) ||
+                (hadSheenRoughness && sheenRoughnessTex == null) ||
+                (hadAnisotropy && anisotropyTex == null)
             ) {
                 anyPendingTextures = true
                 retainedDrawCache.invalidate()
@@ -1129,6 +1103,12 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             val hadSpecularColor = specularColorTex != null
             val hadTransmission = transmissionTex != null
             val hadThickness = thicknessTex != null
+            val hadClearcoat = clearcoatTex != null
+            val hadClearcoatRoughness = clearcoatRoughnessTex != null
+            val hadClearcoatNormal = clearcoatNormalTex != null
+            val hadSheenColor = sheenColorTex != null
+            val hadSheenRoughness = sheenRoughnessTex != null
+            val hadAnisotropy = anisotropyTex != null
             specularTex = specularId?.let {
                 tex.peekResident(it, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = false)
             }
@@ -1147,6 +1127,35 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                     thicknessId == transmissionId -> transmissionTex
                     else -> tex.peekResident(thicknessId, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false)
                 }
+            clearcoatTex = clearcoatId?.let {
+                tex.peekResident(it, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+            }
+            clearcoatRoughnessTex =
+                when {
+                    clearcoatRoughnessId == null -> null
+                    clearcoatRoughnessId == clearcoatId -> clearcoatTex
+                    else -> tex.peekResident(clearcoatRoughnessId, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+                }
+            clearcoatNormalTex = clearcoatNormalId?.let {
+                tex.peekResident(
+                    it,
+                    colorSpace = TextureColorSpace.LINEAR,
+                    usage = TextureUsage.TANGENT_NORMAL,
+                    allowCompactRgb565 = false,
+                )
+            }
+            sheenColorTex = sheenColorId?.let {
+                tex.peekResident(it, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = false)
+            }
+            sheenRoughnessTex =
+                when {
+                    sheenRoughnessId == null -> null
+                    sheenRoughnessId == sheenColorId -> sheenColorTex
+                    else -> tex.peekResident(sheenRoughnessId, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = false)
+                }
+            anisotropyTex = anisotropyId?.let {
+                tex.peekResident(it, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+            }
             if ((hadDiffuse && glesTex == null) ||
                 (hadNormal && normalTex == null) ||
                 (hadMr && mrTex == null) ||
@@ -1155,7 +1164,13 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                 (hadSpecular && specularTex == null) ||
                 (hadSpecularColor && specularColorTex == null) ||
                 (hadTransmission && transmissionTex == null) ||
-                (hadThickness && thicknessTex == null)
+                (hadThickness && thicknessTex == null) ||
+                (hadClearcoat && clearcoatTex == null) ||
+                (hadClearcoatRoughness && clearcoatRoughnessTex == null) ||
+                (hadClearcoatNormal && clearcoatNormalTex == null) ||
+                (hadSheenColor && sheenColorTex == null) ||
+                (hadSheenRoughness && sheenRoughnessTex == null) ||
+                (hadAnisotropy && anisotropyTex == null)
             ) {
                 anyPendingTextures = true
                 retainedDrawCache.invalidate()
@@ -1171,23 +1186,44 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             packedTexture = liveSplitSpecEntry?.let { GlesSpecularBinding(it.glId, it.isTopDown, it.isSrgb) },
             packedTransform = liveSplitSpecEntry?.outputTransform,
         )
+        val liveSplitTransThickEntry =
+            splitTransThickKey?.let { splitTransmissionThicknessGpuCache.peek(it) } ?: splitTransThickEntry
         val effectiveTransSel = resolveProgressiveTransmissionThickness(
             transmissionTextureId = transmissionId,
             transmissionTransform = pbr?.transmissionTextureTransform ?: TextureTransform(),
             thicknessTextureId = thicknessId,
             thicknessTransform = pbr?.thicknessTextureTransform ?: TextureTransform(),
-            transmissionTexture = transmissionTex,
-            thicknessTexture = thicknessTex,
-            packedTexture = null,
-            packedTransform = null,
+            transmissionTexture = transmissionTex?.let { GlesTransmissionThicknessBinding(it.glId, it.isTopDown) },
+            thicknessTexture = thicknessTex?.let { GlesTransmissionThicknessBinding(it.glId, it.isTopDown) },
+            packedTexture = liveSplitTransThickEntry?.let { GlesTransmissionThicknessBinding(it.glId, it.isTopDown) },
+            packedTransform = liveSplitTransThickEntry?.outputTransform,
+        )
+        val liveSplitClearcoatEntry = splitClearcoatKey?.let { splitClearcoatGpuCache.peek(it) } ?: splitClearcoatEntry
+        val effectiveClearcoatSel = resolveProgressiveClearcoat(
+            clearcoatTextureId = clearcoatId,
+            clearcoatTransform = pbr?.transforms?.get(TextureSlot.CLEARCOAT) ?: TextureTransform(),
+            clearcoatRoughnessTextureId = clearcoatRoughnessId,
+            clearcoatRoughnessTransform = pbr?.transforms?.get(TextureSlot.CLEARCOAT_ROUGHNESS) ?: TextureTransform(),
+            clearcoatTexture = clearcoatTex?.let { GlesSpecularBinding(it.glId, it.isTopDown, it.isSrgb) },
+            clearcoatRoughnessTexture = clearcoatRoughnessTex?.let { GlesSpecularBinding(it.glId, it.isTopDown, it.isSrgb) },
+            packedTexture = liveSplitClearcoatEntry?.let { GlesSpecularBinding(it.glId, it.isTopDown, false) },
+            packedTransform = liveSplitClearcoatEntry?.outputTransform,
+        )
+        val liveSplitSheenEntry = splitSheenKey?.let { splitSheenGpuCache.peek(it) } ?: splitSheenEntry
+        val effectiveSheenSel = resolveProgressiveSheen(
+            sheenColorTextureId = sheenColorId,
+            sheenColorTransform = pbr?.transforms?.get(TextureSlot.SHEEN_COLOR) ?: TextureTransform(),
+            sheenRoughnessTextureId = sheenRoughnessId,
+            sheenRoughnessTransform = pbr?.transforms?.get(TextureSlot.SHEEN_ROUGHNESS) ?: TextureTransform(),
+            sheenColorTexture = sheenColorTex?.let { GlesSpecularBinding(it.glId, it.isTopDown, it.isSrgb) },
+            sheenRoughnessTexture = sheenRoughnessTex?.let { GlesSpecularBinding(it.glId, it.isTopDown, it.isSrgb) },
+            packedTexture = liveSplitSheenEntry?.let { GlesSpecularBinding(it.glId, it.isTopDown, it.isSrgb) },
+            packedTransform = liveSplitSheenEntry?.outputTransform,
         )
         val effectiveNormalGlId = normalTex?.glId ?: fallbackBumpEntry?.glId ?: 0
         val effectiveHasNormalMap = normalTex != null || fallbackBumpEntry != null
         val effectiveNormalFlipY = normalTex?.isTopDown ?: fallbackBumpEntry?.isTopDown ?: false
 
-        val allowClearcoatSheen =
-            isGlesClearcoatSheenAllowed(deviceTier = deviceTier) &&
-                (!isAvatarAttachment || avatarQuality.avatarPbrExtendedPassesAllowed)
         val resolvedFaceMat =
             resolveGlesFaceMaterial(
                 pbr = pbr,
@@ -1272,9 +1308,16 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
 
                 else -> resolvedFaceMat.specularKhr
             }
-        val pendingTransmissionThicknessTextureId = transmissionId ?: thicknessId
+        val pendingTransmissionThicknessTextureId =
+            if (effectiveTransSel.usingPackedRg) {
+                null
+            } else {
+                transmissionId ?: thicknessId
+            }
         val pendingTransmissionThicknessChannelMask =
             when {
+                pendingTransmissionThicknessTextureId == null -> effectiveTransSel.channelMask
+
                 transmissionId != null && thicknessId != null && transmissionId == thicknessId ->
                     TransmissionThicknessChannelMask.TRANSMISSION_AND_THICKNESS
 
@@ -1283,6 +1326,58 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                 thicknessId != null -> TransmissionThicknessChannelMask.THICKNESS
 
                 else -> TransmissionThicknessChannelMask.NONE
+            }
+        val pendingClearcoatTextureId =
+            if (effectiveClearcoatSel.usingPackedRg) {
+                null
+            } else {
+                clearcoatId ?: clearcoatRoughnessId
+            }
+        val pendingClearcoatChannelMask =
+            when {
+                pendingClearcoatTextureId == null -> effectiveClearcoatSel.channelMask
+
+                clearcoatId != null && clearcoatRoughnessId != null && clearcoatId == clearcoatRoughnessId ->
+                    ClearcoatChannelMask.CLEARCOAT_AND_ROUGHNESS
+
+                clearcoatId != null -> ClearcoatChannelMask.CLEARCOAT
+
+                clearcoatRoughnessId != null -> ClearcoatChannelMask.ROUGHNESS
+
+                else -> ClearcoatChannelMask.NONE
+            }
+        val pendingClearcoatKhr =
+            when {
+                effectiveClearcoatSel.texture != null -> effectiveClearcoatSel.transform
+                pendingClearcoatTextureId == clearcoatId && clearcoatId != null -> resolvedFaceMat.clearcoatKhr
+                pendingClearcoatTextureId == clearcoatRoughnessId && clearcoatRoughnessId != null -> resolvedFaceMat.clearcoatRoughnessKhr
+                else -> resolvedFaceMat.clearcoatKhr
+            }
+        val pendingSheenTextureId =
+            if (effectiveSheenSel.usingPackedRgba) {
+                null
+            } else {
+                sheenColorId ?: sheenRoughnessId
+            }
+        val pendingSheenChannelMask =
+            when {
+                pendingSheenTextureId == null -> effectiveSheenSel.channelMask
+
+                sheenColorId != null && sheenRoughnessId != null && sheenColorId == sheenRoughnessId ->
+                    SheenChannelMask.COLOR_AND_ROUGHNESS
+
+                sheenColorId != null -> SheenChannelMask.COLOR
+
+                sheenRoughnessId != null -> SheenChannelMask.ROUGHNESS
+
+                else -> SheenChannelMask.NONE
+            }
+        val pendingSheenKhr =
+            when {
+                effectiveSheenSel.texture != null -> effectiveSheenSel.transform
+                pendingSheenTextureId == sheenColorId && sheenColorId != null -> resolvedFaceMat.sheenColorKhr
+                pendingSheenTextureId == sheenRoughnessId && sheenRoughnessId != null -> resolvedFaceMat.sheenRoughnessKhr
+                else -> resolvedFaceMat.sheenColorKhr
             }
         val pbrDiffuseTransmissionSubsurface =
             !isJelly &&
@@ -1387,10 +1482,16 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                     specularColorB = resolvedFaceMat.specularColorB,
                     clearcoatFactor = resolvedFaceMat.clearcoatFactor,
                     clearcoatRoughnessFactor = resolvedFaceMat.clearcoatRoughnessFactor,
+                    clearcoatNormalScale = resolvedFaceMat.clearcoatNormalScale,
                     sheenColorR = resolvedFaceMat.sheenColorR,
                     sheenColorG = resolvedFaceMat.sheenColorG,
                     sheenColorB = resolvedFaceMat.sheenColorB,
                     sheenRoughnessFactor = resolvedFaceMat.sheenRoughnessFactor,
+                    anisotropyStrength = resolvedFaceMat.anisotropyStrength,
+                    anisotropyRotation = resolvedFaceMat.anisotropyRotation,
+                    iridescenceFactor = resolvedFaceMat.iridescenceFactor,
+                    iridescenceIor = resolvedFaceMat.iridescenceIor,
+                    iridescenceThickness = resolvedFaceMat.iridescenceThickness,
                     transmissionFactor = resolvedFaceMat.transmissionFactor,
                     thicknessFactor = resolvedFaceMat.thicknessFactor,
                     absorptionR = resolvedFaceMat.absorptionR,
@@ -1419,12 +1520,20 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                     occlusionTexGlId = occlusionTex?.glId ?: 0,
                     specularTexGlId = effectiveSpecSel.texture?.glId ?: 0,
                     transmissionThicknessTexGlId = effectiveTransSel.texture?.glId ?: 0,
+                    clearcoatTexGlId = effectiveClearcoatSel.texture?.glId ?: 0,
+                    clearcoatNormalTexGlId = clearcoatNormalTex?.glId ?: 0,
+                    sheenTexGlId = effectiveSheenSel.texture?.glId ?: 0,
+                    anisotropyTexGlId = anisotropyTex?.glId ?: 0,
                     hasNormalMap = effectiveHasNormalMap,
                     hasMrMap = mrTex != null,
                     hasEmissiveMap = emissiveTex != null,
                     hasOcclusionMap = occlusionTex != null,
                     hasSpecularMap = effectiveSpecSel.texture != null,
                     hasTransmissionThicknessMap = effectiveTransSel.texture != null,
+                    hasClearcoatMap = effectiveClearcoatSel.texture != null,
+                    hasClearcoatNormalMap = clearcoatNormalTex != null,
+                    hasSheenMap = effectiveSheenSel.texture != null,
+                    hasAnisotropyMap = anisotropyTex != null,
                     textureFlipY = glesTex?.isTopDown == true,
                     normalTexFlipY = effectiveNormalFlipY,
                     mrTexFlipY = mrTex?.isTopDown == true,
@@ -1432,13 +1541,22 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                     occlusionTexFlipY = occlusionTex?.isTopDown == true,
                     specularTexFlipY = effectiveSpecSel.texture?.isTopDown == true,
                     transmissionThicknessTexFlipY = effectiveTransSel.texture?.isTopDown == true,
+                    clearcoatTexFlipY = effectiveClearcoatSel.texture?.isTopDown == true,
+                    clearcoatNormalTexFlipY = clearcoatNormalTex?.isTopDown == true,
+                    sheenTexFlipY = effectiveSheenSel.texture?.isTopDown == true,
+                    anisotropyTexFlipY = anisotropyTex?.isTopDown == true,
                     textureIsSrgb = glesTex?.isSrgb == true,
                     emissiveTexIsSrgb = emissiveTex?.isSrgb == true,
                     specularTexIsSrgb = effectiveSpecSel.texture?.isSrgb == true,
+                    sheenTexIsSrgb = effectiveSheenSel.texture?.isSrgb == true,
                     specularChannelMask = effectiveSpecSel.channelMask,
                     pendingSpecularChannelMask = pendingSpecularChannelMask,
                     transmissionThicknessChannelMask = effectiveTransSel.channelMask,
                     pendingTransmissionThicknessChannelMask = pendingTransmissionThicknessChannelMask,
+                    clearcoatChannelMask = effectiveClearcoatSel.channelMask,
+                    pendingClearcoatChannelMask = pendingClearcoatChannelMask,
+                    sheenChannelMask = effectiveSheenSel.channelMask,
+                    pendingSheenChannelMask = pendingSheenChannelMask,
                     baseKhr = resolvedFaceMat.baseKhr,
                     normalKhr = resolvedFaceMat.normalKhr,
                     mrKhr = resolvedFaceMat.mrKhr,
@@ -1447,6 +1565,10 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                     specularKhr = pendingSpecularKhr,
                     transmissionKhr = if (effectiveTransSel.texture != null) effectiveTransSel.transmissionTransform else resolvedFaceMat.transmissionKhr,
                     thicknessKhr = if (effectiveTransSel.texture != null) effectiveTransSel.thicknessTransform else resolvedFaceMat.thicknessKhr,
+                    clearcoatKhr = pendingClearcoatKhr,
+                    clearcoatNormalKhr = resolvedFaceMat.clearcoatNormalKhr,
+                    sheenKhr = pendingSheenKhr,
+                    anisotropyKhr = resolvedFaceMat.anisotropyKhr,
                     legacySpecularMode = resolvedFaceMat.legacySpecularMode,
                     legacyNormalUv = resolvedFaceMat.legacyNormalUv,
                     emissiveMask = resolvedFaceMat.emissiveMask,
@@ -1467,6 +1589,10 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                     occlusionTextureId = occlusionId,
                     specularTextureId = pendingSpecularTextureId,
                     transmissionThicknessTextureId = pendingTransmissionThicknessTextureId,
+                    clearcoatTextureId = pendingClearcoatTextureId,
+                    clearcoatNormalTextureId = clearcoatNormalId,
+                    sheenTextureId = pendingSheenTextureId,
+                    anisotropyTextureId = anisotropyId,
                     diffuseAlphaPolicy = diffuseAlphaPolicy,
                     isMirror = isRootRegion && o.reflectionProbe?.isMirror == true,
                     localSortCenterX = localSortCenterX,
@@ -1492,7 +1618,9 @@ internal fun GlesWorldRenderer.resolveResidentTextureBinding(
         when (slot) {
             GlesTextureSlot.DIFFUSE -> tex.peekResident(id, colorSpace = TextureColorSpace.SRGB)
 
-            GlesTextureSlot.NORMAL -> tex.peekResident(
+            GlesTextureSlot.NORMAL,
+            GlesTextureSlot.CLEARCOAT_NORMAL,
+            -> tex.peekResident(
                 id,
                 colorSpace = TextureColorSpace.LINEAR,
                 usage = TextureUsage.TANGENT_NORMAL,
@@ -1502,6 +1630,8 @@ internal fun GlesWorldRenderer.resolveResidentTextureBinding(
             GlesTextureSlot.METALLIC_ROUGHNESS,
             GlesTextureSlot.OCCLUSION,
             GlesTextureSlot.TRANSMISSION_THICKNESS,
+            GlesTextureSlot.CLEARCOAT,
+            GlesTextureSlot.ANISOTROPY,
             -> tex.peekResident(
                 id,
                 colorSpace = TextureColorSpace.LINEAR,
@@ -1510,7 +1640,9 @@ internal fun GlesWorldRenderer.resolveResidentTextureBinding(
 
             GlesTextureSlot.EMISSIVE -> tex.peekResident(id, colorSpace = TextureColorSpace.SRGB)
 
-            GlesTextureSlot.SPECULAR -> tex.peekResident(
+            GlesTextureSlot.SPECULAR,
+            GlesTextureSlot.SHEEN,
+            -> tex.peekResident(
                 id,
                 colorSpace = TextureColorSpace.SRGB,
                 allowCompactRgb565 = false,

@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -49,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isFinite
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AudioSettings
@@ -66,6 +68,7 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -74,13 +77,16 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.cyberpunkChamferShape
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
-import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
+import app.linkpoint.viewer.ui.SHELL_LARGE_FONT_SCALE_THRESHOLD
+import app.linkpoint.viewer.ui.rememberCompactNavBarAvailableWidthDp
 import app.linkpoint.viewer.ui.resolveHighContrastShellRuleWidth
 import app.linkpoint.viewer.ui.resolveShellChromeElevation
 import java.net.URI
 import kotlin.math.roundToInt
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 private const val PARCEL_AUDIO_BAR_FROSTED_ALPHA = 0.86f
 private const val PARCEL_AUDIO_BAR_FROSTED_REFRACTION = 0.65f
@@ -138,11 +144,162 @@ enum class ParcelAudioPrimaryAction {
 }
 
 /**
+ * Responsive layout policy for [ParcelAudioBar] derived from actual container width rather than
+ * full window width.
+ */
+data class ParcelAudioBarLayoutPolicy(
+    val compact: Boolean,
+    val showInlineBadge: Boolean,
+)
+
+private data class ParcelAudioBarRowMetrics(
+    val barCornerRadius: Dp,
+    val minTouchTarget: Dp,
+    val minRowHeight: Dp,
+    val verticalPadding: Dp,
+    val horizontalPadding: Dp,
+    val itemSpacing: Dp,
+)
+
+private fun resolveParcelAudioBarRowMetrics(
+    look: ResolvedLook,
+    layout: LayoutPack,
+    packGeometry: LpPackGeometry,
+    floatingOverlay: Boolean,
+): ParcelAudioBarRowMetrics {
+    val densityTokens = look.densityTokens
+    val barCornerRadius = resolveParcelAudioBarCornerRadius(
+        floatingOverlay = floatingOverlay,
+        layout = layout,
+    )
+    val minTouchTarget = densityTokens.minTouchTarget
+    val minRowHeight = packGeometry.toolbarHeightDp.dp.coerceAtLeast(minTouchTarget)
+    val verticalPadding = (densityTokens.rowVerticalPadding * 0.5f).coerceIn(3.dp, 8.dp)
+    val horizontalPadding = resolveParcelAudioBarHorizontalPadding(
+        baseHorizontalPadding = (densityTokens.controlHorizontalPadding * 0.5f).coerceIn(6.dp, 12.dp),
+        floatingOverlay = floatingOverlay,
+        barCornerRadius = barCornerRadius,
+        minRowHeight = minRowHeight,
+        verticalPadding = verticalPadding,
+    )
+    val itemSpacing = (densityTokens.listSpacing * 0.75f).coerceIn(4.dp, 10.dp)
+    return ParcelAudioBarRowMetrics(
+        barCornerRadius = barCornerRadius,
+        minTouchTarget = minTouchTarget,
+        minRowHeight = minRowHeight,
+        verticalPadding = verticalPadding,
+        horizontalPadding = horizontalPadding,
+        itemSpacing = itemSpacing,
+    )
+}
+
+@Composable
+private fun resolveParcelAudioBadgeLabel(badge: ParcelAudioBadge): String = stringResource(
+    when (badge) {
+        ParcelAudioBadge.LIVE -> ViewerResourceBridge.stringResByName("parcel_audio_bar_badge_live", "LIVE")
+        ParcelAudioBadge.BUFFERING -> ViewerResourceBridge.stringResByName("parcel_audio_bar_badge_buffering", "BUFFERING")
+        ParcelAudioBadge.PAUSED -> UiComponentsR.string.parcel_audio_bar_badge_paused
+        ParcelAudioBadge.STOPPED -> UiComponentsR.string.parcel_audio_bar_badge_stopped
+        ParcelAudioBadge.ERROR -> ViewerResourceBridge.stringResByName("parcel_audio_bar_badge_error", "ERROR")
+    },
+)
+
+/**
  * Pure, JVM-testable state-derivation helpers for [ParcelAudioBar].
  */
 object ParcelAudioBarLogic {
     /** Minimum viewport height at which the persistent bar stays visible while the soft keyboard is open. */
     val IME_VISIBLE_MIN_HEIGHT: Dp = 720.dp
+
+    /** Minimum remaining stream title width required to keep all non-compact controls in the collapsed row. */
+    val NON_COMPACT_MIN_TITLE_WIDTH: Dp = 96.dp
+
+    /** Minimum remaining stream title width required to keep [ThemedStatusBadge] inline in compact mode. */
+    val COMPACT_INLINE_BADGE_MIN_TITLE_WIDTH: Dp = 72.dp
+
+    private val LEADING_ICON_WIDTH: Dp = 18.dp
+    private val SLEEP_TIMER_ACTIVE_ICON_WIDTH: Dp = 15.dp
+    private val CONTROL_BORDER_ALLOWANCE: Dp = 2.dp
+    private const val BADGE_CHAR_WIDTH_DP = 7.2f
+    private const val SLEEP_TIMER_CHAR_WIDTH_DP = 6.8f
+
+    /**
+     * Resolves compact mode and inline status badge visibility from the measured bar container
+     * width, effective font scale, row padding/spacing, touch target size, badge label, and sleep
+     * timer state.
+     *
+     * - Enables compact mode when [effectiveFontScale] exceeds [SHELL_LARGE_FONT_SCALE_THRESHOLD]
+     *   (`1.3f`) or when non-compact siblings leave less than [NON_COMPACT_MIN_TITLE_WIDTH]
+     *   (`96.dp`) for the stream title.
+     * - Defers the inline [ThemedStatusBadge] to the expanded control row when compact mode leaves
+     *   less than [COMPACT_INLINE_BADGE_MIN_TITLE_WIDTH] (`72.dp`) for the stream title.
+     * - Honors [compactOverride] when callers supply a non-null value.
+     */
+    fun resolveLayoutPolicy(
+        containerWidthDp: Dp,
+        effectiveFontScale: Float,
+        horizontalPadding: Dp,
+        itemSpacing: Dp,
+        minTouchTarget: Dp,
+        badgeLabel: String,
+        sleepTimerState: SleepTimerState,
+        hasBeatHaptics: Boolean = true,
+        hasSleepTimer: Boolean = true,
+        badgeHorizontalPadding: Dp = 8.dp,
+        sleepTimerHorizontalPadding: Dp = 10.dp,
+        sleepTimerIconGap: Dp = 4.dp,
+        compactOverride: Boolean? = null,
+    ): ParcelAudioBarLayoutPolicy {
+        val scale = effectiveFontScale.coerceAtLeast(1f)
+        val badgeWidth = badgeHorizontalPadding * 2 +
+            CONTROL_BORDER_ALLOWANCE +
+            (BADGE_CHAR_WIDTH_DP * badgeLabel.length * scale).dp
+        val sleepTimerWidth = when {
+            !hasSleepTimer -> 0.dp
+
+            !sleepTimerState.isActive -> minTouchTarget
+
+            else -> maxOf(
+                minTouchTarget,
+                sleepTimerHorizontalPadding * 2 +
+                    CONTROL_BORDER_ALLOWANCE +
+                    SLEEP_TIMER_ACTIVE_ICON_WIDTH +
+                    sleepTimerIconGap +
+                    (SLEEP_TIMER_CHAR_WIDTH_DP * sleepTimerState.formattedRemaining.length * scale).dp,
+            )
+        }
+        val finiteWidth = containerWidthDp.isFinite
+        val nonCompactButtonCount = 3 + if (hasBeatHaptics) 1 else 0
+        val nonCompactItemCount = 3 + nonCompactButtonCount + if (hasSleepTimer) 1 else 0
+        val nonCompactNonTitleWidth = horizontalPadding * 2 +
+            LEADING_ICON_WIDTH +
+            badgeWidth +
+            sleepTimerWidth +
+            minTouchTarget * nonCompactButtonCount +
+            itemSpacing * (nonCompactItemCount - 1)
+        val autoCompact = scale > SHELL_LARGE_FONT_SCALE_THRESHOLD ||
+            (finiteWidth && containerWidthDp - nonCompactNonTitleWidth < NON_COMPACT_MIN_TITLE_WIDTH)
+        val compact = compactOverride ?: autoCompact
+        if (!compact) {
+            return ParcelAudioBarLayoutPolicy(compact = false, showInlineBadge = true)
+        }
+        val compactItemCount = 4 + if (hasSleepTimer) 1 else 0
+        val compactWithBadgeNonTitleWidth = horizontalPadding * 2 +
+            badgeWidth +
+            sleepTimerWidth +
+            minTouchTarget * 2 +
+            itemSpacing * (compactItemCount - 1)
+        val showInlineBadge = !finiteWidth ||
+            containerWidthDp - compactWithBadgeNonTitleWidth >= COMPACT_INLINE_BADGE_MIN_TITLE_WIDTH
+        return ParcelAudioBarLayoutPolicy(
+            compact = true,
+            showInlineBadge = showInlineBadge,
+        )
+    }
+
+    private fun resolveConfiguredMusicUrl(audioState: ParcelAudioState): String? = audioState.activeMusicUrl?.trim()?.takeIf { it.isNotEmpty() }
+        ?: audioState.customMusicUrl.trim().takeIf { it.isNotEmpty() }
+        ?: audioState.musicUrl?.trim()?.takeIf { it.isNotEmpty() }
 
     /**
      * True when a parcel/custom music stream is configured, active, held, or in an error state
@@ -150,17 +307,15 @@ object ParcelAudioBarLogic {
      * "No parcel music stream configured" row duplicating the shell sound controls, so it stays
      * hidden until there is something to control or recover.
      */
-    fun hasConfiguredStream(audioState: ParcelAudioState): Boolean = !audioState.activeMusicUrl.isNullOrBlank() ||
-        !audioState.musicUrl.isNullOrBlank() ||
-        audioState.customMusicUrl.isNotBlank() ||
+    fun hasConfiguredStream(audioState: ParcelAudioState): Boolean = resolveConfiguredMusicUrl(audioState) != null ||
         audioState.music == StreamStatus.ERROR ||
+        audioState.mediaStatus == StreamStatus.ERROR ||
         audioState.meteredPaused ||
         audioState.isAnyStreamActive
 
     /**
      * True when parcel music or audio media is actively playing, preparing/buffering, in an error
-     * state, or held by the metered data saver gate. Configured-but-stopped streams stay in the
-     * unified Sound sheet instead of mounting a persistent bar below the header.
+     * state, or held by the metered data saver gate.
      */
     fun hasActiveOrErrorStream(audioState: ParcelAudioState): Boolean = audioState.isAnyStreamActive ||
         audioState.music == StreamStatus.ERROR ||
@@ -168,21 +323,22 @@ object ParcelAudioBarLogic {
         audioState.meteredPaused
 
     /**
-     * Shows the persistent parcel audio bar only when a stream is actively playing, loading,
-     * errored, or metered-paused (see [hasActiveOrErrorStream]), and hides it when the soft
+     * Shows the persistent parcel audio bar whenever a parcel/custom music stream is configured,
+     * active, errored, or metered-paused (see [hasConfiguredStream]), and hides it when the soft
      * keyboard is visible on constrained viewport heights so chat composers remain visible.
      */
     fun shouldShowParcelAudioBar(
         imeVisible: Boolean,
         availableHeightDp: Dp,
         audioState: ParcelAudioState,
-    ): Boolean = hasActiveOrErrorStream(audioState) &&
+    ): Boolean = hasConfiguredStream(audioState) &&
         (!imeVisible || availableHeightDp >= IME_VISIBLE_MIN_HEIGHT)
 
     /**
      * Derives the displayed stream title from [ParcelAudioState.nowPlayingBanner],
-     * `musicMeta.station`, or the host name of `activeMusicUrl`, falling back to [fallbackLabel]
-     * when no stream URL is configured.
+     * `musicMeta.station`, or the host name of the configured stream URL (`activeMusicUrl`,
+     * `customMusicUrl`, or `musicUrl`), falling back to [fallbackLabel] when no stream URL is
+     * configured.
      */
     fun resolveStreamTitle(
         audioState: ParcelAudioState,
@@ -190,10 +346,10 @@ object ParcelAudioBarLogic {
     ): String {
         audioState.nowPlayingBanner?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
         audioState.musicMeta.station?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
-        val activeUrl = audioState.activeMusicUrl?.trim()?.takeIf { it.isNotEmpty() }
+        val configuredUrl = resolveConfiguredMusicUrl(audioState)
             ?: return fallbackLabel
-        val host = runCatching { URI(activeUrl).host?.trim()?.takeIf { it.isNotEmpty() } }.getOrNull()
-        return host ?: activeUrl
+        val host = runCatching { URI(configuredUrl).host?.trim()?.takeIf { it.isNotEmpty() } }.getOrNull()
+        return host ?: configuredUrl
     }
 
     /** Resolves the semantic status badge for the current parcel music state. */
@@ -203,7 +359,7 @@ object ParcelAudioBarLogic {
     ): ParcelAudioBadge {
         if (audioState.music == StreamStatus.ERROR) return ParcelAudioBadge.ERROR
         if (audioState.meteredPaused) return ParcelAudioBadge.PAUSED
-        val hasUrl = !audioState.activeMusicUrl.isNullOrBlank()
+        val hasUrl = resolveConfiguredMusicUrl(audioState) != null
         if (!audioSettings.effectiveMusicOn) {
             return if (hasUrl) ParcelAudioBadge.PAUSED else ParcelAudioBadge.STOPPED
         }
@@ -247,7 +403,7 @@ object ParcelAudioBarLogic {
     /** True when the primary transport button has an actionable stream or recovery state. */
     fun isPrimaryActionEnabled(audioState: ParcelAudioState): Boolean = audioState.meteredPaused ||
         audioState.music == StreamStatus.ERROR ||
-        !audioState.activeMusicUrl.isNullOrBlank()
+        resolveConfiguredMusicUrl(audioState) != null
 
     /** Formats a 0..1 volume float as a 0..100 integer percentage. */
     fun volumePercent(musicVolume: Float): Int = (musicVolume.coerceIn(0f, 1f) * 100f).roundToInt()
@@ -365,44 +521,77 @@ fun ParcelAudioBar(
     val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
     val beatHapticsEnabled by host.musicBeatHapticsEnabled.collectAsStateWithLifecycle()
     val sleepTimerState by host.sleepTimer.state.collectAsStateWithLifecycle()
-    val compact = compactOverride ?: rememberShouldScrollCompactNavBar()
+    val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
+    val packGeometry = LpLayoutModel.geometryFor(layout.key)
+    val rowMetrics = resolveParcelAudioBarRowMetrics(
+        look = look,
+        layout = layout,
+        packGeometry = packGeometry,
+        floatingOverlay = floatingOverlay,
+    )
+    val effectiveFontScale = currentEffectiveFontScale()
+    val fallbackWidthDp = rememberCompactNavBarAvailableWidthDp()
+    val badge = ParcelAudioBarLogic.resolveStatusBadge(audioState, audioSettings)
+    val badgeLabel = resolveParcelAudioBadgeLabel(badge)
     var sleepTimerSheetOpen by rememberSaveable { mutableStateOf(false) }
 
-    ParcelAudioBarContent(
-        audioState = audioState,
-        audioSettings = audioSettings,
-        compact = compact,
-        onPrimaryAction = {
-            when (ParcelAudioBarLogic.resolvePrimaryAction(audioState, audioSettings)) {
-                ParcelAudioPrimaryAction.ALLOW_METERED -> host.parcelAudio.allowPlaybackOnMeteredNetwork()
+    BoxWithConstraints(modifier = modifier) {
+        val availableWidthDp = if (maxWidth.isFinite) maxWidth else fallbackWidthDp
+        val layoutPolicy = ParcelAudioBarLogic.resolveLayoutPolicy(
+            containerWidthDp = availableWidthDp,
+            effectiveFontScale = effectiveFontScale,
+            horizontalPadding = rowMetrics.horizontalPadding,
+            itemSpacing = rowMetrics.itemSpacing,
+            minTouchTarget = rowMetrics.minTouchTarget,
+            badgeLabel = badgeLabel,
+            sleepTimerState = sleepTimerState,
+            hasBeatHaptics = true,
+            hasSleepTimer = true,
+            badgeHorizontalPadding = look.densityTokens.textButtonHorizontalPadding,
+            sleepTimerHorizontalPadding = look.densityTokens.listSpacing,
+            sleepTimerIconGap = look.densityTokens.microSpacing,
+            compactOverride = compactOverride,
+        )
 
-                ParcelAudioPrimaryAction.RETRY -> host.parcelAudio.reconnectMusic()
+        ParcelAudioBarContent(
+            audioState = audioState,
+            audioSettings = audioSettings,
+            compact = layoutPolicy.compact,
+            onPrimaryAction = {
+                when (ParcelAudioBarLogic.resolvePrimaryAction(audioState, audioSettings)) {
+                    ParcelAudioPrimaryAction.ALLOW_METERED -> host.parcelAudio.allowPlaybackOnMeteredNetwork()
 
-                ParcelAudioPrimaryAction.PAUSE -> host.parcelAudio.togglePlayPause()
+                    ParcelAudioPrimaryAction.RETRY -> host.parcelAudio.reconnectMusic()
 
-                ParcelAudioPrimaryAction.PLAY -> {
-                    if (!audioSettings.musicOn) {
-                        host.setAudio { it.copy(musicOn = true) }
+                    ParcelAudioPrimaryAction.PAUSE -> host.parcelAudio.togglePlayPause()
+
+                    ParcelAudioPrimaryAction.PLAY -> {
+                        if (!audioSettings.musicOn) {
+                            host.setAudio { it.copy(musicOn = true) }
+                        }
+                        host.parcelAudio.togglePlayPause()
                     }
-                    host.parcelAudio.togglePlayPause()
                 }
-            }
-        },
-        onToggleMusicMute = {
-            host.setAudio { it.copy(musicOn = !it.musicOn) }
-        },
-        onVolumeChange = { nextVolume ->
-            host.setAudio { it.copy(musicVolume = nextVolume.coerceIn(0f, 1f)) }
-        },
-        beatHapticsEnabled = beatHapticsEnabled,
-        onToggleBeatHaptics = {
-            host.haptics.setMusicBeatHapticsEnabled(!beatHapticsEnabled)
-        },
-        sleepTimerState = sleepTimerState,
-        onOpenSleepTimer = { sleepTimerSheetOpen = true },
-        floatingOverlay = floatingOverlay,
-        modifier = modifier,
-    )
+            },
+            onToggleMusicMute = {
+                host.setAudio { it.copy(musicOn = !it.musicOn) }
+            },
+            onVolumeChange = { nextVolume ->
+                host.setAudio { it.copy(musicVolume = nextVolume.coerceIn(0f, 1f)) }
+            },
+            packGeometry = packGeometry,
+            beatHapticsEnabled = beatHapticsEnabled,
+            onToggleBeatHaptics = {
+                host.haptics.setMusicBeatHapticsEnabled(!beatHapticsEnabled)
+            },
+            sleepTimerState = sleepTimerState,
+            onOpenSleepTimer = { sleepTimerSheetOpen = true },
+            floatingOverlay = floatingOverlay,
+            showInlineBadge = layoutPolicy.showInlineBadge,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 
     if (sleepTimerSheetOpen) {
         BedtimeWindDownSheet(
@@ -444,6 +633,7 @@ fun ParcelAudioBarContent(
     sleepTimerState: SleepTimerState = SleepTimerState(),
     onOpenSleepTimer: (() -> Unit)? = null,
     floatingOverlay: Boolean = false,
+    showInlineBadge: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -454,7 +644,6 @@ fun ParcelAudioBarContent(
     val hapticsEnabled = LocalHapticsEnabled.current
     val performHaptic = rememberHapticPerformer()
     val performUiAudio = rememberUiAudioPerformer()
-    val densityTokens = look.densityTokens
     val ruleWidth = resolveHighContrastShellRuleWidth(layout.borderWidth, look.controlBorderWidth)
     val barElevation = resolveShellChromeElevation(
         shadowPolicy = look.shadowPolicy,
@@ -468,21 +657,18 @@ fun ParcelAudioBarContent(
         surfaceTreatment = look.surfaceTreatment,
         glassEnabled = glassEnabled,
     )
-    val barCornerRadius = resolveParcelAudioBarCornerRadius(
-        floatingOverlay = floatingOverlay,
+    val rowMetrics = resolveParcelAudioBarRowMetrics(
+        look = look,
         layout = layout,
-    )
-    val minTouchTarget = densityTokens.minTouchTarget
-    val minRowHeight = packGeometry.toolbarHeightDp.dp.coerceAtLeast(minTouchTarget)
-    val verticalPadding = (densityTokens.rowVerticalPadding * 0.5f).coerceIn(3.dp, 8.dp)
-    val horizontalPadding = resolveParcelAudioBarHorizontalPadding(
-        baseHorizontalPadding = (densityTokens.controlHorizontalPadding * 0.5f).coerceIn(6.dp, 12.dp),
+        packGeometry = packGeometry,
         floatingOverlay = floatingOverlay,
-        barCornerRadius = barCornerRadius,
-        minRowHeight = minRowHeight,
-        verticalPadding = verticalPadding,
     )
-    val itemSpacing = (densityTokens.listSpacing * 0.75f).coerceIn(4.dp, 10.dp)
+    val barCornerRadius = rowMetrics.barCornerRadius
+    val minTouchTarget = rowMetrics.minTouchTarget
+    val minRowHeight = rowMetrics.minRowHeight
+    val verticalPadding = rowMetrics.verticalPadding
+    val horizontalPadding = rowMetrics.horizontalPadding
+    val itemSpacing = rowMetrics.itemSpacing
 
     var expanded by rememberSaveable(compact) { mutableStateOf(initialExpanded) }
 
@@ -492,15 +678,7 @@ fun ParcelAudioBarContent(
     }
     val badge = ParcelAudioBarLogic.resolveStatusBadge(audioState, audioSettings)
     val badgeTone = ParcelAudioBarLogic.resolveBadgeTone(badge, audioState.meteredPaused)
-    val badgeLabel = stringResource(
-        when (badge) {
-            ParcelAudioBadge.LIVE -> ViewerResourceBridge.stringResByName("parcel_audio_bar_badge_live", "LIVE")
-            ParcelAudioBadge.BUFFERING -> ViewerResourceBridge.stringResByName("parcel_audio_bar_badge_buffering", "BUFFERING")
-            ParcelAudioBadge.PAUSED -> ViewerResourceBridge.stringResByName("parcel_audio_bar_badge_paused", "PAUSED")
-            ParcelAudioBadge.STOPPED -> ViewerResourceBridge.stringResByName("parcel_audio_bar_badge_stopped", "STOPPED")
-            ParcelAudioBadge.ERROR -> ViewerResourceBridge.stringResByName("parcel_audio_bar_badge_error", "ERROR")
-        },
-    )
+    val badgeLabel = resolveParcelAudioBadgeLabel(badge)
 
     val primaryAction = ParcelAudioBarLogic.resolvePrimaryAction(audioState, audioSettings)
     val primaryEnabled = ParcelAudioBarLogic.isPrimaryActionEnabled(audioState)
@@ -515,39 +693,39 @@ fun ParcelAudioBarContent(
     }
     val primaryContentDescription = stringResource(
         when (primaryAction) {
-            ParcelAudioPrimaryAction.PLAY -> ViewerResourceBridge.stringResByName("parcel_audio_bar_play_cd", "Play parcel music")
-            ParcelAudioPrimaryAction.PAUSE -> ViewerResourceBridge.stringResByName("parcel_audio_bar_pause_cd", "Pause parcel music")
-            ParcelAudioPrimaryAction.RETRY -> ViewerResourceBridge.stringResByName("parcel_audio_bar_retry_cd", "Retry parcel music stream")
-            ParcelAudioPrimaryAction.ALLOW_METERED -> ViewerResourceBridge.stringResByName("parcel_audio_bar_allow_metered_cd", "Allow parcel audio on metered network")
+            ParcelAudioPrimaryAction.PLAY -> UiComponentsR.string.parcel_audio_bar_play_cd
+            ParcelAudioPrimaryAction.PAUSE -> UiComponentsR.string.parcel_audio_bar_pause_cd
+            ParcelAudioPrimaryAction.RETRY -> UiComponentsR.string.parcel_audio_bar_retry_cd
+            ParcelAudioPrimaryAction.ALLOW_METERED -> UiComponentsR.string.parcel_audio_bar_allow_metered_cd
         },
     )
 
     val musicMuted = !audioSettings.musicOn
-    val muteContentDescription = viewerStringResource("parcel_audio_bar_mute_cd", "Mute parcel music")
+    val muteContentDescription = stringResource(UiComponentsR.string.parcel_audio_bar_mute_cd)
     val muteStateDescription = stringResource(
-        if (musicMuted) ViewerResourceBridge.stringResByName("parcel_audio_bar_muted_state", "Muted") else ViewerResourceBridge.stringResByName("parcel_audio_bar_unmuted_state", "Unmuted"),
+        if (musicMuted) UiComponentsR.string.parcel_audio_bar_muted_state else UiComponentsR.string.parcel_audio_bar_unmuted_state,
     )
 
-    val beatHapticsContentDescription = viewerStringResource("parcel_audio_bar_beat_haptics_cd", "Toggle beat-reactive music haptics")
+    val beatHapticsContentDescription = stringResource(UiComponentsR.string.parcel_audio_bar_beat_haptics_cd)
     val beatHapticsStateDescription = stringResource(
         if (beatHapticsEnabled) {
-            ViewerResourceBridge.stringResByName("parcel_audio_bar_beat_haptics_on_state", "Beat haptics on")
+            UiComponentsR.string.parcel_audio_bar_beat_haptics_on_state
         } else {
-            ViewerResourceBridge.stringResByName("parcel_audio_bar_beat_haptics_off_state", "Beat haptics off")
+            UiComponentsR.string.parcel_audio_bar_beat_haptics_off_state
         },
     )
 
     val expandContentDescription = stringResource(
-        if (expanded) ViewerResourceBridge.stringResByName("parcel_audio_bar_collapse_cd", "Collapse parcel music controls") else ViewerResourceBridge.stringResByName("parcel_audio_bar_expand_cd", "Expand parcel music controls"),
+        if (expanded) UiComponentsR.string.parcel_audio_bar_collapse_cd else UiComponentsR.string.parcel_audio_bar_expand_cd,
     )
     val expandStateDescription = stringResource(
-        if (expanded) ViewerResourceBridge.stringResByName("parcel_audio_bar_expanded_state", "Expanded") else ViewerResourceBridge.stringResByName("parcel_audio_bar_collapsed_state", "Collapsed"),
+        if (expanded) UiComponentsR.string.parcel_audio_bar_expanded_state else UiComponentsR.string.parcel_audio_bar_collapsed_state,
     )
 
     val alertText: String? = when {
         audioState.music == StreamStatus.ERROR ->
             audioState.musicMessage?.takeIf { it.isNotBlank() }
-                ?: viewerStringResource("parcel_audio_bar_error_fallback", "Stream error. Tap Retry to reconnect.")
+                ?: stringResource(UiComponentsR.string.parcel_audio_bar_error_fallback)
 
         audioState.meteredPaused ->
             viewerStringResource("sound_metered_audio_paused_notice", "Parcel audio is paused by Cellular Data Saver to protect your mobile data plan.")
@@ -740,11 +918,13 @@ fun ParcelAudioBarContent(
                             .weight(1f)
                             .testTag("parcel_audio_bar_title"),
                     )
-                    ThemedStatusBadge(
-                        label = badgeLabel,
-                        tone = badgeTone,
-                        modifier = Modifier.testTag("parcel_audio_bar_badge"),
-                    )
+                    if (showInlineBadge) {
+                        ThemedStatusBadge(
+                            label = badgeLabel,
+                            tone = badgeTone,
+                            modifier = Modifier.testTag("parcel_audio_bar_badge"),
+                        )
+                    }
                     if (onOpenSleepTimer != null) {
                         SleepTimerChip(
                             sleepTimerState = sleepTimerState,
@@ -833,6 +1013,13 @@ fun ParcelAudioBarContent(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(itemSpacing),
                     ) {
+                        if (!showInlineBadge) {
+                            ThemedStatusBadge(
+                                label = badgeLabel,
+                                tone = badgeTone,
+                                modifier = Modifier.testTag("parcel_audio_bar_badge"),
+                            )
+                        }
                         if (compact) {
                             if (onToggleBeatHaptics != null) {
                                 ParcelAudioBeatHapticsToggleButton(
@@ -1049,6 +1236,7 @@ private fun ParcelAudioMuteToggleButton(
         outlineVariant = cs.outlineVariant,
         tonalFloating = false,
         brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
+        highContrast = LocalHighContrastEnabled.current || look.highContrast,
     )
     ParcelAudioToggleButton(
         checked = muted,

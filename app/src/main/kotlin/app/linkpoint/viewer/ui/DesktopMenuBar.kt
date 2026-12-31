@@ -90,6 +90,7 @@ import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveDesktopBarForegroundColors
+import app.linkpoint.viewer.ui.components.resolveSharpBevelFrameInset
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
@@ -110,6 +111,11 @@ internal fun DesktopMenuBar(
     val density = look.densityTokens
     val glassEnabled = LocalGlassEffectsEnabled.current
     val isSharpBevel = LookResolver.isSharpBevel(state.layout)
+    val sharpBevelInset = resolveSharpBevelFrameInset(
+        look = state.look,
+        layout = state.layout,
+        isSharpBevel = isSharpBevel,
+    )
     val menuBarChrome = LookResolver.resolveDesktopMenuBarChrome(
         desktopAdaptation = state.look.desktopAdaptation,
         isSharpBevel = isSharpBevel,
@@ -130,6 +136,7 @@ internal fun DesktopMenuBar(
     val isArtDeco = state.layout.navChrome == NavChrome.LEFT_RAIL
     val isCyberpunk = state.layout.navChrome == NavChrome.CYBERPUNK
     val isStargateCommand = state.layout.navChrome == NavChrome.STARGATE_COMMAND
+    val isPressEditorial = state.layout.navChrome == NavChrome.BOTTOM_EDITORIAL
     val isSwissGrid = isSwissGridLayout(state.layout)
     val showFullBleedSwissDivider = isSwissGrid && !useFrostedCapsuleChrome && !showFullBleedFrostedDivider
     val isOrbitalHud = state.layout.navChrome == NavChrome.ORBITAL_HUD
@@ -140,7 +147,10 @@ internal fun DesktopMenuBar(
         showLcarsSweep = showLcarsSweep,
         isSharpBevel = isSharpBevel,
         isGlossTreatment = isGlossTreatment,
+        isAquaPorcelain = isAquaPorcelain,
         useFrostedGlass = useFrostedGlass,
+        isPressEditorial = isPressEditorial,
+        isMenuBar = true,
     )
     val lcarsSweepColors = if (showLcarsSweep) {
         resolveLcarsDesktopSweepColors(
@@ -153,7 +163,11 @@ internal fun DesktopMenuBar(
         null
     }
     val stargateColors = if (isStargateCommand) {
-        stargateTacticalColors(cs, surfaceBackground = barContainerColor)
+        stargateTacticalColors(
+            colorScheme = cs,
+            surfaceBackground = barContainerColor,
+            highContrast = state.look.highContrast,
+        )
     } else {
         null
     }
@@ -204,7 +218,7 @@ internal fun DesktopMenuBar(
         orbitalAccentBorderColor != null ->
             state.look.borderStroke(orbitalAccentBorderColor, width = chromeRuleWidth)
 
-        isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isCyberpunk || isStargateCommand || showFullBleedSwissDivider ->
+        isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isCyberpunk || isStargateCommand || showFullBleedSwissDivider || isPressEditorial ->
             null
 
         else ->
@@ -221,7 +235,7 @@ internal fun DesktopMenuBar(
     val frostedMargin = state.layout.spacingUnit
     val menuBarSurfaceModifier = Modifier
         .fillMaxWidth()
-        .heightIn(min = menuBarChrome.height)
+        .heightIn(min = menuBarChrome.height + sharpBevelInset * 2)
         .then(
             when {
                 useFrostedGlass ->
@@ -261,22 +275,27 @@ internal fun DesktopMenuBar(
                         .fillMaxWidth()
                         .then(if (useFrostedCapsuleChrome) Modifier else Modifier.safeTopBarPadding()),
                 ) {
-                    val menuBarWidth = maxWidth
-                    val menuBarHorizontalPadding = LookResolver.resolveDesktopCapsuleBarHorizontalPadding(
-                        layout = state.layout,
-                        basePadding = if (useFrostedCapsuleChrome) {
-                            LocalLinkpointDensity.current.listSpacing
-                        } else {
-                            LocalLinkpointDensity.current.compactSpacing
-                        },
-                        barHeight = maxOf(menuBarChrome.height, triggerMinHeight),
-                        verticalPadding = 0.dp,
+                    val menuBarVerticalPadding = sharpBevelInset
+                    val baseMenuBarHorizontalPadding = if (useFrostedCapsuleChrome) {
+                        LocalLinkpointDensity.current.listSpacing
+                    } else {
+                        LocalLinkpointDensity.current.compactSpacing
+                    }
+                    val menuBarHorizontalPadding = maxOf(
+                        sharpBevelInset,
+                        LookResolver.resolveDesktopCapsuleBarHorizontalPadding(
+                            layout = state.layout,
+                            basePadding = baseMenuBarHorizontalPadding,
+                            barHeight = maxOf(menuBarChrome.height, triggerMinHeight) + menuBarVerticalPadding * 2,
+                            verticalPadding = menuBarVerticalPadding,
+                        ),
                     )
+                    val menuBarWidth = (maxWidth - sharpBevelInset * 2).coerceAtLeast(0.dp)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = menuBarChrome.height)
-                            .padding(horizontal = menuBarHorizontalPadding, vertical = 0.dp),
+                            .heightIn(min = menuBarChrome.height + menuBarVerticalPadding * 2)
+                            .padding(horizontal = menuBarHorizontalPadding, vertical = menuBarVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
@@ -331,6 +350,8 @@ internal fun DesktopMenuBar(
                     isCyberpunk = isCyberpunk,
                     showFullBleedFrostedDivider = showFullBleedFrostedDivider,
                     showFullBleedSwissDivider = showFullBleedSwissDivider,
+                    isPressEditorial = isPressEditorial,
+                    useDoubleEditorialRule = true,
                     chromeRuleWidth = chromeRuleWidth,
                     barContainerColor = barContainerColor,
                 )
@@ -523,6 +544,7 @@ internal fun DesktopMenuButtonsRow(
                         canUndo = desktopChrome.canUndoBuild,
                         canRedo = desktopChrome.canRedoBuild,
                         isConnected = desktopChrome.isConnected,
+                        isRtl = isRtl,
                     )
                     if (result.consumed) {
                         val prevFocused = navState.focusedMenuIndex
@@ -713,6 +735,7 @@ internal fun DesktopMenuButtonsRow(
                                     canUndo = desktopChrome.canUndoBuild,
                                     canRedo = desktopChrome.canRedoBuild,
                                     isConnected = desktopChrome.isConnected,
+                                    isRtl = isRtl,
                                 )
                                 if (result.consumed) {
                                     navState = result.state

@@ -302,12 +302,21 @@ def _check_emulator_region_crossing_workflow(
         errors.append(f"{rel}: missing required job {job_id!r}")
         return
     runs = _job_run_scripts(job)
+    uses_shared_runner = "tools/ci/run_gmd_slices.py" in runs
     for slice_name, method_name in required_slices:
         if method_name not in runs:
             errors.append(
                 f"{rel} (job {job_id}): missing region-crossing slice for {method_name!r}"
             )
-        if not re.search(rf"for\s+slice\s+in\b[^\n]*\b{re.escape(slice_name)}\b", runs):
+        if uses_shared_runner:
+            if not re.search(
+                rf"--slice\s+['\"]?{re.escape(slice_name)}=[^\s'\"]*{re.escape(method_name)}",
+                runs,
+            ):
+                errors.append(
+                    f"{rel} (job {job_id}): shared runner invocation must pass --slice {slice_name}=...{method_name}"
+                )
+        elif not re.search(rf"for\s+slice\s+in\b[^\n]*\b{re.escape(slice_name)}\b", runs):
             errors.append(
                 f"{rel} (job {job_id}): rehydration loop 'for slice in ...' must include {slice_name!r}"
             )

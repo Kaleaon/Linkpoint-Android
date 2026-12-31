@@ -93,6 +93,7 @@ import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.labelRes
 import kotlinx.coroutines.launch
 import kotlin.io.encoding.Base64
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 const val GITHUB_ISSUES_REPO_SLUG = "Kaleaon/Linkpoint-Android"
 
@@ -131,13 +132,13 @@ fun CrashDetectedDialog(
     }
 
     ThemedDialog(
-        title = viewerStringResource("shell_bug_report_previous_crash_title", "Previous Crash Detected"),
+        title = stringResource(FeatureSettingsR.string.shell_bug_report_previous_crash_title),
         subtitle = "${stringResource(report.severity.labelRes())} · ${formatReportTime(report.timestampMs, locale = activeLocale)}",
         accentColor = cs.error,
         onDismissRequest = { host.bugReporter.dismissCrashPrompt(report.id) },
         scrollableBody = true,
         maxWidth = 520.dp,
-        paneTitleText = viewerStringResource("shell_bug_report_previous_crash_pane_title", "Previous crash detected"),
+        paneTitleText = stringResource(FeatureSettingsR.string.shell_bug_report_previous_crash_pane_title),
         modifier = Modifier.testTag("crash_detected_dialog"),
     ) {
         val contentCs = MaterialTheme.colorScheme
@@ -147,14 +148,14 @@ fun CrashDetectedDialog(
             color = contentCs.onSurface,
         )
         Text(
-            text = viewerStringResource("shell_bug_report_linkpoint_crashed_during_your_previous", "Linkpoint crashed during your previous session. Passwords, auth tokens, session IDs, capability URLs, and public IPs were redacted automatically."),
+            text = stringResource(FeatureSettingsR.string.shell_bug_report_linkpoint_crashed_during_your_previous),
             style = MaterialTheme.typography.bodySmall,
             color = contentCs.onSurfaceVariant,
         )
         ThemedTextField(
             value = notes,
             onValueChange = { notes = it.take(1000) },
-            label = { Text(viewerStringResource("shell_bug_report_what_were_you_doing_optional", "What were you doing? (optional)")) },
+            label = { Text(stringResource(FeatureSettingsR.string.shell_bug_report_what_were_you_doing_optional)) },
             maxLines = 3,
             modifier = Modifier
                 .fillMaxWidth()
@@ -170,7 +171,7 @@ fun CrashDetectedDialog(
         ) {
             Text(
                 stringResource(
-                    if (showTrace) ViewerResourceBridge.stringResByName("shell_bug_report_hide_stack_trace", "Hide Sanitized Stack Trace") else ViewerResourceBridge.stringResByName("shell_bug_report_inspect_stack_trace", "Inspect Sanitized Stack Trace"),
+                    if (showTrace) FeatureSettingsR.string.shell_bug_report_hide_stack_trace else FeatureSettingsR.string.shell_bug_report_inspect_stack_trace,
                 ),
             )
         }
@@ -199,7 +200,7 @@ fun CrashDetectedDialog(
                 if (crashHasSnap) add("Snapshot (${report.snapshotWidthPx}x${report.snapshotHeightPx})")
             }.joinToString(" · ")
             Text(
-                text = viewerStringResource("shell_bug_report_included_diagnostics", "Included diagnostics: %1\$s", crashAttachments),
+                text = stringResource(FeatureSettingsR.string.shell_bug_report_included_diagnostics, crashAttachments),
                 style = MaterialTheme.typography.labelSmall,
                 color = contentCs.primary,
                 modifier = Modifier.testTag("crash_dialog_attachments_info"),
@@ -207,7 +208,7 @@ fun CrashDetectedDialog(
         }
         if (githubPreview.isTruncated) {
             ThemedInlineStatusBanner(
-                message = viewerStringResource("shell_bug_report_long_stack_trace_will_be", "Long stack trace will be trimmed to fit GitHub URL limits; the full sanitized report will also be copied to your clipboard automatically."),
+                message = stringResource(FeatureSettingsR.string.shell_bug_report_long_stack_trace_will_be),
                 tone = StatusBadgeTone.WARNING,
                 textStyle = MaterialTheme.typography.labelSmall,
                 liveRegionMode = LiveRegionMode.Polite,
@@ -230,12 +231,12 @@ fun CrashDetectedDialog(
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .semantics { contentDescription = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_send_github_cd", "Send bug report to GitHub")) }
+                .semantics { contentDescription = ctx.getString(FeatureSettingsR.string.shell_bug_report_send_github_cd) }
                 .testTag("crash_dialog_send_github"),
         ) {
             Icon(LinkpointIcons.System.BugReport, contentDescription = null)
             Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-            Text(viewerStringResource("shell_bug_report_send_bug_report", "Send bug report"), fontWeight = FontWeight.SemiBold)
+            Text(stringResource(FeatureSettingsR.string.shell_bug_report_send_bug_report), fontWeight = FontWeight.SemiBold)
         }
         if (AutoBugReporter.isValidEndpoint(endpoint)) {
             ThemedButton(
@@ -258,7 +259,7 @@ fun CrashDetectedDialog(
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_send_crash_endpoint_cd", "Send crash report to reporting endpoint")) }
+                    .semantics { contentDescription = ctx.getString(FeatureSettingsR.string.shell_bug_report_send_crash_endpoint_cd) }
                     .testTag("crash_dialog_upload"),
             ) {
                 Icon(LinkpointIcons.System.CloudUpload, contentDescription = null)
@@ -285,7 +286,7 @@ fun CrashDetectedDialog(
                     }
 
                     is BugReportSaveResult.Failed -> {
-                        saveNotice = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_save_failed", "Save failed: %1\$s"), res.reason)
+                        saveNotice = ctx.getString(FeatureSettingsR.string.shell_bug_report_save_failed, res.reason)
                     }
                 }
             },
@@ -293,13 +294,13 @@ fun CrashDetectedDialog(
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .semantics { contentDescription = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_save_crash_downloads_cd", "Save crash report to Downloads folder")) }
+                .semantics { contentDescription = ctx.getString(FeatureSettingsR.string.shell_bug_report_save_crash_downloads_cd) }
                 .testTag("crash_dialog_save_downloads"),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
             Icon(LinkpointIcons.Action.Download, contentDescription = null)
             Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-            Text(viewerStringResource("shell_bug_report_save_to_downloads", "Save to Downloads"))
+            Text(stringResource(FeatureSettingsR.string.shell_bug_report_save_to_downloads))
         }
         saveNotice?.let { msg ->
             ThemedInlineStatusBanner(
@@ -325,8 +326,8 @@ fun CrashDetectedDialog(
             variant = ThemedButtonVariant.OUTLINED,
         ) {
             Icon(LinkpointIcons.Action.Share, contentDescription = null)
-            Spacer(Modifier.width(6.dp))
-            Text(viewerStringResource("shell_bug_report_share", "Share"))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+            Text(stringResource(FeatureSettingsR.string.shell_bug_report_share))
         }
         ThemedFlowActionRow(
             modifier = Modifier.fillMaxWidth(),
@@ -346,18 +347,18 @@ fun CrashDetectedDialog(
                     .testTag("crash_dialog_copy"),
                 variant = ThemedButtonVariant.TEXT,
             ) {
-                Text(viewerStringResource("shell_bug_report_copy_markdown", "Copy Markdown"))
+                Text(stringResource(FeatureSettingsR.string.shell_bug_report_copy_markdown))
             }
             ThemedButton(
                 onClick = { host.bugReporter.dismissCrashPrompt(report.id) },
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_dismiss_crash_prompt_cd", "Dismiss crash report prompt")) }
+                    .semantics { contentDescription = ctx.getString(FeatureSettingsR.string.shell_bug_report_dismiss_crash_prompt_cd) }
                     .testTag("crash_dialog_dismiss"),
                 variant = ThemedButtonVariant.TEXT,
             ) {
-                Text(viewerStringResource("shell_bug_report_not_now", "Not now"))
+                Text(stringResource(FeatureSettingsR.string.shell_bug_report_not_now))
             }
         }
     }
@@ -395,7 +396,7 @@ fun PostCrashLoginBanner(
     var saveNotice by remember(crashReport.id) { mutableStateOf<String?>(null) }
 
     ThemedToolPanel(
-        title = viewerStringResource("shell_bug_report_crash_banner_title", "Crash Detected — Send Bug Report"),
+        title = stringResource(FeatureSettingsR.string.shell_bug_report_crash_banner_title),
         subtitle = "${stringResource(crashReport.severity.labelRes())} · ${formatReportTime(crashReport.timestampMs, locale = activeLocale)}",
         accentColor = cs.error,
         onClose = { host.bugReporter.dismissCrashPrompt(crashReport.id) },
@@ -409,12 +410,12 @@ fun PostCrashLoginBanner(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .linkpointAssertiveAlert(
-                    announcement = viewerStringResource("shell_bug_report_crash_announcement", "Crash detected from previous session: %1\$s", crashReport.title),
+                    announcement = stringResource(FeatureSettingsR.string.shell_bug_report_crash_announcement, crashReport.title),
                 )
                 .testTag("login_post_crash_alert"),
         )
         Text(
-            text = viewerStringResource("shell_bug_report_a_sanitized_crash_report_is", "A sanitized crash report is ready. Send it to the reporting endpoint, GitHub Issues, Downloads, or inspect details."),
+            text = stringResource(FeatureSettingsR.string.shell_bug_report_a_sanitized_crash_report_is),
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
         )
@@ -432,29 +433,29 @@ fun PostCrashLoginBanner(
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_send_github_cd", "Send bug report to GitHub")) }
+                    .semantics { contentDescription = ctx.getString(FeatureSettingsR.string.shell_bug_report_send_github_cd) }
                     .testTag("login_banner_send_bug_report_button"),
             ) {
                 Icon(LinkpointIcons.System.BugReport, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text(viewerStringResource("shell_bug_report_send_bug_report", "Send bug report"))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                Text(stringResource(FeatureSettingsR.string.shell_bug_report_send_bug_report))
             }
             ThemedButton(
                 onClick = {
                     when (val res = host.bugReporter.saveReportToDownloads(ctx, crashReport, markAsReviewed = false)) {
                         is BugReportSaveResult.Saved -> saveNotice = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_saved_to", "Saved to %1\$s"), res.locationLabel)
-                        is BugReportSaveResult.Failed -> saveNotice = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_save_failed", "Save failed: %1\$s"), res.reason)
+                        is BugReportSaveResult.Failed -> saveNotice = ctx.getString(FeatureSettingsR.string.shell_bug_report_save_failed, res.reason)
                     }
                 },
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_save_crash_downloads_cd", "Save crash report to Downloads folder")) }
+                    .semantics { contentDescription = ctx.getString(FeatureSettingsR.string.shell_bug_report_save_crash_downloads_cd) }
                     .testTag("login_banner_save_downloads_button"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(LinkpointIcons.Action.Download, contentDescription = null)
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(viewerStringResource("shell_bug_report_save", "Save"))
             }
             ThemedButton(
@@ -485,7 +486,7 @@ fun PostCrashLoginBanner(
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_send_crash_endpoint_cd", "Send crash report to reporting endpoint")) }
+                    .semantics { contentDescription = ctx.getString(FeatureSettingsR.string.shell_bug_report_send_crash_endpoint_cd) }
                     .testTag("login_banner_send_endpoint_button"),
             ) {
                 Icon(LinkpointIcons.System.CloudUpload, contentDescription = null)
@@ -594,12 +595,12 @@ fun DiagnosticsAndBugReportsContent(
                     pickedSnapshot = loaded
                     includeSnapshotAttachment = true
                     statusNotice = ctx.getString(
-                        ViewerResourceBridge.stringResByName("shell_bug_report_snapshot_attached_dims", "Attached snapshot (%1\$dx%2\$d) to bug report."),
+                        FeatureSettingsR.string.shell_bug_report_snapshot_attached_dims,
                         loaded.width,
                         loaded.height,
                     )
                 } else {
-                    statusNotice = ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_could_not_load_image", "Could not load selected image."))
+                    statusNotice = ctx.getString(FeatureSettingsR.string.shell_bug_report_could_not_load_image)
                 }
             }
         }
@@ -699,7 +700,7 @@ fun DiagnosticsAndBugReportsContent(
 
 fun bugReportDownloadsNotice(ctx: Context, result: BugReportSaveResult): String = when (result) {
     is BugReportSaveResult.Saved -> ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_saved_to", "Saved to %1\$s"), result.locationLabel)
-    is BugReportSaveResult.Failed -> ctx.getString(ViewerResourceBridge.stringResByName("shell_bug_report_downloads_export_failed", "Downloads export failed: %1\$s"), result.reason)
+    is BugReportSaveResult.Failed -> ctx.getString(FeatureSettingsR.string.shell_bug_report_downloads_export_failed, result.reason)
 }
 
 @Composable
@@ -711,18 +712,18 @@ fun MobileFilamatStatusPanel(
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     ThemedToolPanel(
-        title = viewerStringResource("shell_bug_report_mobile_shaders_title", "Mobile Filament Shaders (.filamat)"),
+        title = stringResource(FeatureSettingsR.string.shell_bug_report_mobile_shaders_title),
         subtitle = viewerStringResource("shell_bug_report_mobile_shaders_subtitle", "filamat-android %1\$s · Cache %2\$d KB", MobileMaterialCompiler.FILAMENT_VERSION, cacheBytes / 1024),
         accentColor = cs.secondary,
     ) {
         Text(
-            viewerStringResource("shell_bug_report_custom_mat_shaders_compile_natively", "Custom .mat shaders compile natively on-device into mobile OpenGL ES .filamat binaries and persist in cache."),
+            stringResource(FeatureSettingsR.string.shell_bug_report_custom_mat_shaders_compile_natively),
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
         )
         if (materialRecords.isEmpty()) {
             Text(
-                viewerStringResource("shell_bug_report_enter_the_3d_world_tab", "Enter the 3D World tab to initialize Filament and populate live material metrics."),
+                stringResource(FeatureSettingsR.string.shell_bug_report_enter_the_3d_world_tab),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
             )
@@ -731,9 +732,9 @@ fun MobileFilamatStatusPanel(
                 for (rec in materialRecords) {
                     val hasError = rec.error != null
                     val shaderState = if (hasError) {
-                        viewerStringResource("shell_bug_report_shader_error_detail", "Error: %1\$s", rec.error ?: "")
+                        stringResource(FeatureSettingsR.string.shell_bug_report_shader_error_detail, rec.error ?: "")
                     } else {
-                        viewerStringResource("shell_bug_report_compiled_ok_state", "Compiled OK")
+                        stringResource(FeatureSettingsR.string.shell_bug_report_compiled_ok_state)
                     }
                     Row(
                         modifier = Modifier
@@ -753,7 +754,7 @@ fun MobileFilamatStatusPanel(
                             icon = if (hasError) LinkpointIcons.Status.ErrorOutline else LinkpointIcons.Status.CheckCircle,
                             tone = if (hasError) StatusBadgeTone.ERROR else StatusBadgeTone.POSITIVE,
                             stateDescriptionText = stringResource(
-                                if (hasError) ViewerResourceBridge.stringResByName("shell_bug_report_shader_error_state", "Shader error") else ViewerResourceBridge.stringResByName("shell_bug_report_compiled_ok_state", "Compiled OK"),
+                                if (hasError) FeatureSettingsR.string.shell_bug_report_shader_error_state else FeatureSettingsR.string.shell_bug_report_compiled_ok_state,
                             ),
                         )
                         Text(
@@ -782,8 +783,8 @@ fun MobileFilamatStatusPanel(
             variant = ThemedButtonVariant.OUTLINED,
         ) {
             Icon(LinkpointIcons.Action.Refresh, contentDescription = null)
-            Spacer(Modifier.width(6.dp))
-            Text(viewerStringResource("shell_bug_report_clear_mobile_filamat_shader_cache", "Clear Mobile .filamat Shader Cache"))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+            Text(stringResource(FeatureSettingsR.string.shell_bug_report_clear_mobile_filamat_shader_cache))
         }
     }
 }
@@ -855,7 +856,7 @@ fun BugReportCard(
                 if (hasSnapshot) add("Snapshot (${report.snapshotWidthPx}x${report.snapshotHeightPx})")
             }.joinToString(" · ")
             Text(
-                text = viewerStringResource("shell_bug_report_includes", "Includes: %1\$s", badgeLine),
+                text = stringResource(FeatureSettingsR.string.shell_bug_report_includes, badgeLine),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.primary,
                 modifier = Modifier.testTag("bug_card_attachments_${report.fingerprint}"),
@@ -863,7 +864,7 @@ fun BugReportCard(
         }
         if (!report.lastUploadError.isNullOrBlank()) {
             ThemedInlineStatusBanner(
-                message = viewerStringResource("shell_bug_report_last_upload_error", "Last upload error: %1\$s", report.lastUploadError.orEmpty()),
+                message = stringResource(FeatureSettingsR.string.shell_bug_report_last_upload_error, report.lastUploadError.orEmpty()),
                 tone = StatusBadgeTone.ERROR,
                 textStyle = MaterialTheme.typography.labelSmall,
                 liveRegionMode = LiveRegionMode.Polite,
@@ -871,8 +872,8 @@ fun BugReportCard(
         }
         if (expanded) {
             Text(
-                text = viewerStringResource(
-                    "shell_bug_report_device_summary", "Device: %1\$s · Android %2\$s · %3\$s\nRegion: %4\$s · Theme: %5\$s/%6\$s · Materials: %7\$d",
+                text = stringResource(
+                    FeatureSettingsR.string.shell_bug_report_device_summary,
                     report.deviceModel,
                     report.androidVersion,
                     report.abi,
@@ -885,7 +886,7 @@ fun BugReportCard(
                 color = cs.onSurfaceVariant,
             )
             if (report.userNotes.isNotBlank()) {
-                Text(viewerStringResource("shell_bug_report_notes", "Notes: %1\$s", report.userNotes), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(FeatureSettingsR.string.shell_bug_report_notes, report.userNotes), style = MaterialTheme.typography.bodySmall)
             }
             if (hasSnapshot) {
                 val cardPreviewMaxPx = with(LocalDensity.current) { 200.dp.roundToPx().coerceAtLeast(1) }
@@ -938,7 +939,7 @@ fun BugReportCard(
                         if (previewBmp != null) {
                             Image(
                                 bitmap = previewBmp,
-                                contentDescription = viewerStringResource("shell_bug_report_snapshot_attached_cd", "Snapshot attached to %1\$s", report.title),
+                                contentDescription = stringResource(FeatureSettingsR.string.shell_bug_report_snapshot_attached_cd, report.title),
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -947,7 +948,7 @@ fun BugReportCard(
                                         minCapFloor = 120.dp,
                                         fallbackMaxHeight = 200.dp,
                                     )
-                                    .padding(6.dp)
+                                    .padding(LocalLinkpointDensity.current.compactSpacing)
                                     .clip(LocalLinkpointLook.current.tileShape),
                             )
                         } else {
@@ -955,7 +956,7 @@ fun BugReportCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 120.dp)
-                                    .padding(6.dp)
+                                    .padding(LocalLinkpointDensity.current.compactSpacing)
                                     .clip(LocalLinkpointLook.current.tileShape),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -986,7 +987,7 @@ fun BugReportCard(
                         modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
                     )
                 }
-                val stackTraceDetailTitle = viewerStringResource("shell_bug_report_detail_stack_trace", "Stack Trace")
+                val stackTraceDetailTitle = stringResource(FeatureSettingsR.string.shell_bug_report_detail_stack_trace)
                 ThemedButton(
                     onClick = { inspectedDetail = stackTraceDetailTitle to report.stackTrace },
                     modifier = Modifier
@@ -999,7 +1000,7 @@ fun BugReportCard(
             }
             if (hasScene) {
                 Text(
-                    text = viewerStringResource("shell_bug_report_full_3d_scene_report_scene", "Full 3D Scene Report (%1\$s scene objs · %2\$s drawn):", report.sceneObjectCount, report.sceneDrawnCount),
+                    text = stringResource(FeatureSettingsR.string.shell_bug_report_full_3d_scene_report_scene, report.sceneObjectCount, report.sceneDrawnCount),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.primary,
                 )
@@ -1021,7 +1022,7 @@ fun BugReportCard(
                         modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
                     )
                 }
-                val sceneReportDetailTitle = viewerStringResource("shell_bug_report_detail_3d_scene_report", "3D Scene Report")
+                val sceneReportDetailTitle = stringResource(FeatureSettingsR.string.shell_bug_report_detail_3d_scene_report)
                 ThemedButton(
                     onClick = { inspectedDetail = sceneReportDetailTitle to report.sceneReportMarkdown },
                     modifier = Modifier
@@ -1033,7 +1034,7 @@ fun BugReportCard(
                 }
             }
             if (report.breadcrumbs.isNotEmpty()) {
-                val breadcrumbsHeader = viewerStringResource("shell_bug_report_recent_breadcrumbs", "Recent Breadcrumbs:")
+                val breadcrumbsHeader = stringResource(FeatureSettingsR.string.shell_bug_report_recent_breadcrumbs)
                 Text(
                     text = breadcrumbsHeader + "\n" + report.breadcrumbs.takeLast(8).joinToString("\n") {
                         "• [${it.category}] ${it.message}"
@@ -1043,7 +1044,7 @@ fun BugReportCard(
                 )
             }
         }
-        val sendNamedGitHubCd = viewerStringResource("shell_bug_report_send_named_github_cd", "Send bug report %1\$s to GitHub", report.title)
+        val sendNamedGitHubCd = stringResource(FeatureSettingsR.string.shell_bug_report_send_named_github_cd, report.title)
         ThemedButton(
             onClick = onSendGitHub,
             modifier = Modifier
@@ -1055,10 +1056,10 @@ fun BugReportCard(
         ) {
             Icon(LinkpointIcons.System.BugReport, contentDescription = null)
             Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-            Text(viewerStringResource("shell_bug_report_send_bug_report", "Send bug report"))
+            Text(stringResource(FeatureSettingsR.string.shell_bug_report_send_bug_report))
         }
         if (canUpload) {
-            val sendNamedEndpointCd = viewerStringResource("shell_bug_report_send_named_endpoint_cd", "Send bug report %1\$s to reporting endpoint", report.title)
+            val sendNamedEndpointCd = stringResource(FeatureSettingsR.string.shell_bug_report_send_named_endpoint_cd, report.title)
             ThemedButton(
                 enabled = !uploadingReports,
                 onClick = onUpload,
@@ -1089,7 +1090,7 @@ fun BugReportCard(
         ) {
             ThemedEntityActionButton(
                 actionLabel = stringResource(
-                    if (expanded) ViewerResourceBridge.stringResByName("shell_bug_report_hide_details", "Hide Details") else ViewerResourceBridge.stringResByName("shell_bug_report_details", "Details"),
+                    if (expanded) FeatureSettingsR.string.shell_bug_report_hide_details else ViewerResourceBridge.stringResByName("shell_bug_report_details", "Details"),
                 ),
                 entityName = report.title,
                 onClick = onToggleExpand,
@@ -1097,26 +1098,26 @@ fun BugReportCard(
             )
             ThemedEntityIconButton(
                 icon = LinkpointIcons.Action.Download,
-                actionLabel = viewerStringResource("shell_bug_report_save_report_downloads_cd", "Save report to Downloads"),
+                actionLabel = stringResource(FeatureSettingsR.string.shell_bug_report_save_report_downloads_cd),
                 entityName = report.title,
                 onClick = onSaveToDownloads,
                 modifier = Modifier.testTag("bug_card_save_downloads_${report.fingerprint}"),
             )
             ThemedEntityIconButton(
                 icon = LinkpointIcons.Action.Copy,
-                actionLabel = viewerStringResource("shell_bug_report_copy_report_cd", "Copy report"),
+                actionLabel = stringResource(FeatureSettingsR.string.shell_bug_report_copy_report_cd),
                 entityName = report.title,
                 onClick = onCopy,
             )
             ThemedEntityIconButton(
                 icon = LinkpointIcons.Action.Share,
-                actionLabel = viewerStringResource("shell_bug_report_share_report_cd", "Share report"),
+                actionLabel = stringResource(FeatureSettingsR.string.shell_bug_report_share_report_cd),
                 entityName = report.title,
                 onClick = onShare,
             )
             ThemedEntityIconButton(
                 icon = LinkpointIcons.Action.Trash,
-                actionLabel = viewerStringResource("shell_bug_report_delete_report_cd", "Delete report"),
+                actionLabel = stringResource(FeatureSettingsR.string.shell_bug_report_delete_report_cd),
                 entityName = report.title,
                 onClick = onDelete,
                 tint = cs.error,
@@ -1153,13 +1154,13 @@ fun isPacketLossHealthy(
 
 @Composable
 fun localizedTelemetryAgeLabel(ageMs: Long?): String {
-    if (ageMs == null) return viewerStringResource("diagnostics_telemetry_age_unknown", "age unknown")
+    if (ageMs == null) return stringResource(FeatureSettingsR.string.diagnostics_telemetry_age_unknown)
     val sec = ageMs / 1_000L
     return when {
-        sec < 60L -> viewerStringResource("diagnostics_telemetry_age_seconds", "%1\$ds ago", sec)
-        sec < 3_600L -> viewerStringResource("diagnostics_telemetry_age_minutes", "%1\$dm ago", sec / 60L)
-        sec < 86_400L -> viewerStringResource("diagnostics_telemetry_age_hours", "%1\$dh ago", sec / 3_600L)
-        else -> viewerStringResource("diagnostics_telemetry_age_days", "%1\$dd ago", sec / 86_400L)
+        sec < 60L -> stringResource(FeatureSettingsR.string.diagnostics_telemetry_age_seconds, sec)
+        sec < 3_600L -> stringResource(FeatureSettingsR.string.diagnostics_telemetry_age_minutes, sec / 60L)
+        sec < 86_400L -> stringResource(FeatureSettingsR.string.diagnostics_telemetry_age_hours, sec / 3_600L)
+        else -> stringResource(FeatureSettingsR.string.diagnostics_telemetry_age_days, sec / 86_400L)
     }
 }
 
@@ -1193,38 +1194,35 @@ fun LiveSimulatorTelemetryPanel(
     val lossHealthy = isPacketLossHealthy(isLive, liveLoss)
     val mutedAccent = cs.onSurfaceVariant
     val regionLabel = regionName?.takeIf { it.isNotBlank() }
-        ?: viewerStringResource("diagnostics_telemetry_region_unknown", "Unknown region")
+        ?: stringResource(FeatureSettingsR.string.diagnostics_telemetry_region_unknown)
     val ageMs = simTelemetry.ageMs(nowMs)
     val ageLabel = localizedTelemetryAgeLabel(ageMs)
     val freshnessSubtitle = when (freshness) {
-        SimStatsFreshness.LIVE -> viewerStringResource(
-            "diagnostics_telemetry_subtitle_live",
-            "Live · Updated %1\$s · %2\$s",
+        SimStatsFreshness.LIVE -> stringResource(
+            FeatureSettingsR.string.diagnostics_telemetry_subtitle_live,
             ageLabel,
             regionLabel,
         )
 
         SimStatsFreshness.STALE -> if (ageMs != null && simTelemetry.updatedAtMs > 0L) {
-            viewerStringResource(
-                "diagnostics_telemetry_subtitle_stale",
-                "Stale (last known) · Updated %1\$s · %2\$s",
+            stringResource(
+                FeatureSettingsR.string.diagnostics_telemetry_subtitle_stale,
                 LocaleFormatters.formatLocalizedTime(simTelemetry.updatedAtMs, locale = activeLocale),
                 regionLabel,
             )
         } else {
-            viewerStringResource(
-                "diagnostics_telemetry_subtitle_stale_unknown_age",
-                "Stale (last known) · %1\$s · %2\$s",
+            stringResource(
+                FeatureSettingsR.string.diagnostics_telemetry_subtitle_stale_unknown_age,
                 ageLabel,
                 regionLabel,
             )
         }
 
-        SimStatsFreshness.NO_SAMPLE -> viewerStringResource("diagnostics_telemetry_subtitle_no_sample", "Waiting for simulator telemetry")
+        SimStatsFreshness.NO_SAMPLE -> stringResource(FeatureSettingsR.string.diagnostics_telemetry_subtitle_no_sample)
     }
 
     ThemedToolPanel(
-        title = viewerStringResource("diagnostics_live_telemetry_title", "Live Simulator Telemetry"),
+        title = stringResource(FeatureSettingsR.string.diagnostics_live_telemetry_title),
         subtitle = freshnessSubtitle,
         accentColor = cs.primary,
         modifier = modifier.testTag("diagnostics_live_telemetry_panel"),
@@ -1232,10 +1230,9 @@ fun LiveSimulatorTelemetryPanel(
         if (freshness == SimStatsFreshness.STALE) {
             LinkpointStateBlock(
                 kind = StateBlockKind.STALE,
-                title = viewerStringResource("diagnostics_telemetry_stale_title", "Telemetry paused"),
-                message = viewerStringResource(
-                    "diagnostics_telemetry_stale_message",
-                    "Showing last known readings from %1\$s (%2\$s). Threshold colors pause until live updates resume.",
+                title = stringResource(FeatureSettingsR.string.diagnostics_telemetry_stale_title),
+                message = stringResource(
+                    FeatureSettingsR.string.diagnostics_telemetry_stale_message,
                     regionLabel,
                     ageLabel,
                 ),
@@ -1265,7 +1262,7 @@ fun LiveSimulatorTelemetryPanel(
                     fpsHealthy -> extra.ok
                     else -> extra.warn
                 },
-                targetCaption = viewerStringResource("diagnostics_sim_fps_target", "Target: %1\$s FPS", fpsTargetValue),
+                targetCaption = stringResource(FeatureSettingsR.string.diagnostics_sim_fps_target, fpsTargetValue),
                 meterValue = simFps,
                 meterMin = 0f,
                 meterMax = 45f,
@@ -1274,9 +1271,8 @@ fun LiveSimulatorTelemetryPanel(
                 meterWarnThreshold = 35f,
                 meterCriticalThreshold = 20f,
                 meterNominalColor = extra.ok,
-                meterContentDescription = viewerStringResource(
-                    "diagnostics_sim_fps_meter_cd",
-                    "Simulator FPS: %1\$s of %2\$s",
+                meterContentDescription = stringResource(
+                    FeatureSettingsR.string.diagnostics_sim_fps_meter_cd,
                     fpsText,
                     fpsTargetValue,
                 ),
@@ -1284,7 +1280,7 @@ fun LiveSimulatorTelemetryPanel(
                 modifier = Modifier.weight(1f).testTag("diagnostics_metric_fps"),
             )
             TelemetryMetricTile(
-                label = viewerStringResource("diagnostics_time_dilation_label", "Time Dilation"),
+                label = stringResource(FeatureSettingsR.string.diagnostics_time_dilation_label),
                 value = dilationText,
                 accent = when {
                     !isLive || timeDilation == null -> mutedAccent
@@ -1292,7 +1288,7 @@ fun LiveSimulatorTelemetryPanel(
                     dilationHealthy -> extra.ok
                     else -> extra.warn
                 },
-                targetCaption = viewerStringResource("diagnostics_time_dilation_target", "Target: %1\$s", dilationTargetValue),
+                targetCaption = stringResource(FeatureSettingsR.string.diagnostics_time_dilation_target, dilationTargetValue),
                 meterValue = timeDilation,
                 meterMin = 0f,
                 meterMax = 1f,
@@ -1301,9 +1297,8 @@ fun LiveSimulatorTelemetryPanel(
                 meterWarnThreshold = 0.85f,
                 meterCriticalThreshold = 0.50f,
                 meterNominalColor = extra.ok,
-                meterContentDescription = viewerStringResource(
-                    "diagnostics_time_dilation_meter_cd",
-                    "Time dilation: %1\$s, target %2\$s",
+                meterContentDescription = stringResource(
+                    FeatureSettingsR.string.diagnostics_time_dilation_meter_cd,
                     dilationText,
                     dilationTargetValue,
                 ),
@@ -1324,7 +1319,7 @@ fun LiveSimulatorTelemetryPanel(
                     pingHealthy -> cs.primary
                     else -> extra.warn
                 },
-                targetCaption = viewerStringResource("diagnostics_ping_rtt_target", "Target: ≤ %1\$s ms", pingTargetValue),
+                targetCaption = stringResource(FeatureSettingsR.string.diagnostics_ping_rtt_target, pingTargetValue),
                 meterValue = liveRtt?.toFloat(),
                 meterMin = 0f,
                 meterMax = 500f,
@@ -1333,9 +1328,8 @@ fun LiveSimulatorTelemetryPanel(
                 meterWarnThreshold = 250f,
                 meterCriticalThreshold = 400f,
                 meterNominalColor = cs.primary,
-                meterContentDescription = viewerStringResource(
-                    "diagnostics_ping_rtt_meter_cd",
-                    "Ping RTT: %1\$s, target %2\$s ms or less",
+                meterContentDescription = stringResource(
+                    FeatureSettingsR.string.diagnostics_ping_rtt_meter_cd,
                     pingText,
                     pingTargetValue,
                 ),
@@ -1343,14 +1337,14 @@ fun LiveSimulatorTelemetryPanel(
                 modifier = Modifier.weight(1f).testTag("diagnostics_metric_ping"),
             )
             TelemetryMetricTile(
-                label = viewerStringResource("diagnostics_packet_loss_label", "Packet Loss"),
+                label = stringResource(FeatureSettingsR.string.diagnostics_packet_loss_label),
                 value = lossText,
                 accent = when {
                     !isLive || liveLoss == null -> mutedAccent
                     lossHealthy -> extra.ok
                     else -> cs.error
                 },
-                targetCaption = viewerStringResource("diagnostics_packet_loss_target", "Target: ≤ %1\$s%%", lossTargetValue),
+                targetCaption = stringResource(FeatureSettingsR.string.diagnostics_packet_loss_target, lossTargetValue),
                 meterValue = lossPercent,
                 meterMin = 0f,
                 meterMax = 10f,
@@ -1359,9 +1353,8 @@ fun LiveSimulatorTelemetryPanel(
                 meterWarnThreshold = 2f,
                 meterCriticalThreshold = 5f,
                 meterNominalColor = extra.ok,
-                meterContentDescription = viewerStringResource(
-                    "diagnostics_packet_loss_meter_cd",
-                    "Packet loss: %1\$s, target %2\$s%% or less",
+                meterContentDescription = stringResource(
+                    FeatureSettingsR.string.diagnostics_packet_loss_meter_cd,
                     lossText,
                     lossTargetValue,
                 ),
@@ -1388,7 +1381,7 @@ fun LiveSimulatorTelemetryPanel(
                 contentDescription = null,
             )
             Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-            Text(viewerStringResource("diagnostics_copy_telemetry", "Copy Telemetry Snapshot"))
+            Text(stringResource(FeatureSettingsR.string.diagnostics_copy_telemetry))
         }
     }
 }

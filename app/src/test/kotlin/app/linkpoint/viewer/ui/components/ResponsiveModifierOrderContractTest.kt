@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChamferMode
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.ui.DevicePostureKind
@@ -467,6 +468,7 @@ class ResponsiveModifierOrderContractTest {
             assertEquals(460.dp, standard.maxWidth)
             assertEquals(680.dp, standard.maxHeight)
             assertTrue(standard.applyReadingMeasure)
+            assertFalse(standard.twoColumn)
         }
 
         // CREATIVE_STUDIO: phone (< 600.dp) -> 460.dp, portrait tablet (600..1023.dp) -> 720.dp,
@@ -479,6 +481,7 @@ class ResponsiveModifierOrderContractTest {
         assertEquals(460.dp, phoneStudio.maxWidth)
         assertEquals(680.dp, phoneStudio.maxHeight)
         assertFalse(phoneStudio.applyReadingMeasure)
+        assertFalse(phoneStudio.twoColumn)
 
         val tabletEdgeBelow = resolveAdaptiveDialogSpec(
             windowWidthDp = 599.dp,
@@ -486,6 +489,7 @@ class ResponsiveModifierOrderContractTest {
             windowHeightDp = 800.dp,
         )
         assertEquals(460.dp, tabletEdgeBelow.maxWidth)
+        assertFalse(tabletEdgeBelow.twoColumn)
 
         val tabletMinStudio = resolveAdaptiveDialogSpec(
             windowWidthDp = 600.dp,
@@ -494,6 +498,7 @@ class ResponsiveModifierOrderContractTest {
         )
         assertEquals(720.dp, tabletMinStudio.maxWidth)
         assertFalse(tabletMinStudio.applyReadingMeasure)
+        assertTrue(tabletMinStudio.twoColumn)
 
         val portraitTabletStudio = resolveAdaptiveDialogSpec(
             windowWidthDp = 840.dp,
@@ -503,6 +508,7 @@ class ResponsiveModifierOrderContractTest {
         assertEquals(720.dp, portraitTabletStudio.maxWidth)
         assertEquals(680.dp, portraitTabletStudio.maxHeight)
         assertFalse(portraitTabletStudio.applyReadingMeasure)
+        assertTrue(portraitTabletStudio.twoColumn)
 
         val desktopEdgeBelow = resolveAdaptiveDialogSpec(
             windowWidthDp = 1023.dp,
@@ -510,6 +516,7 @@ class ResponsiveModifierOrderContractTest {
             windowHeightDp = 800.dp,
         )
         assertEquals(720.dp, desktopEdgeBelow.maxWidth)
+        assertTrue(desktopEdgeBelow.twoColumn)
 
         val desktopMinStudio = resolveAdaptiveDialogSpec(
             windowWidthDp = 1024.dp,
@@ -518,6 +525,7 @@ class ResponsiveModifierOrderContractTest {
         )
         assertEquals(860.dp, desktopMinStudio.maxWidth)
         assertFalse(desktopMinStudio.applyReadingMeasure)
+        assertTrue(desktopMinStudio.twoColumn)
 
         val landscapeTabletStudio = resolveAdaptiveDialogSpec(
             windowWidthDp = 1280.dp,
@@ -527,8 +535,9 @@ class ResponsiveModifierOrderContractTest {
         assertEquals(860.dp, landscapeTabletStudio.maxWidth)
         assertEquals(680.dp, landscapeTabletStudio.maxHeight)
         assertFalse(landscapeTabletStudio.applyReadingMeasure)
+        assertTrue(landscapeTabletStudio.twoColumn)
 
-        // Compact height (< 480.dp) keeps narrow 460.dp studio dialog width.
+        // Compact height (< 480.dp) keeps narrow 460.dp studio dialog width and disables two-column mode.
         val compactHeightStudio = resolveAdaptiveDialogSpec(
             windowWidthDp = 840.dp,
             archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
@@ -536,8 +545,10 @@ class ResponsiveModifierOrderContractTest {
         )
         assertEquals(460.dp, compactHeightStudio.maxWidth)
         assertFalse(compactHeightStudio.applyReadingMeasure)
+        assertFalse(compactHeightStudio.twoColumn)
 
-        // Separating foldable safePaneWidthDp clamps both STANDARD and CREATIVE_STUDIO widths.
+        // Separating foldable safePaneWidthDp clamps both STANDARD and CREATIVE_STUDIO widths and
+        // disables twoColumn when the safe pane is narrower than 600.dp.
         val foldableStandard = resolveAdaptiveDialogSpec(
             windowWidthDp = 840.dp,
             archetype = AdaptiveDialogArchetype.STANDARD,
@@ -546,6 +557,7 @@ class ResponsiveModifierOrderContractTest {
         )
         assertEquals(352.dp, foldableStandard.maxWidth)
         assertTrue(foldableStandard.applyReadingMeasure)
+        assertFalse(foldableStandard.twoColumn)
 
         val foldableStudioBook = resolveAdaptiveDialogSpec(
             windowWidthDp = 1280.dp,
@@ -555,6 +567,25 @@ class ResponsiveModifierOrderContractTest {
         )
         assertEquals(504.dp, foldableStudioBook.maxWidth)
         assertFalse(foldableStudioBook.applyReadingMeasure)
+        assertFalse(foldableStudioBook.twoColumn)
+
+        val foldableStudioEdgeBelow = resolveAdaptiveDialogSpec(
+            windowWidthDp = 1280.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 800.dp,
+            safePaneWidthDp = 599.dp,
+        )
+        assertEquals(599.dp, foldableStudioEdgeBelow.maxWidth)
+        assertFalse(foldableStudioEdgeBelow.twoColumn)
+
+        val foldableStudioEdgeAt = resolveAdaptiveDialogSpec(
+            windowWidthDp = 1280.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 800.dp,
+            safePaneWidthDp = 600.dp,
+        )
+        assertEquals(600.dp, foldableStudioEdgeAt.maxWidth)
+        assertTrue(foldableStudioEdgeAt.twoColumn)
 
         val foldableStudioWidePane = resolveAdaptiveDialogSpec(
             windowWidthDp = 840.dp,
@@ -563,6 +594,7 @@ class ResponsiveModifierOrderContractTest {
             safePaneWidthDp = 840.dp,
         )
         assertEquals(720.dp, foldableStudioWidePane.maxWidth)
+        assertTrue(foldableStudioWidePane.twoColumn)
     }
 
     @Test
@@ -949,12 +981,29 @@ class ResponsiveModifierOrderContractTest {
                     "${pack.key} TRAILING_SIDE_SHEET bottomStart must be >= 0.dp",
                     cornerShape.bottomStart.toPx(probeSize, density) >= 0f,
                 )
-                if (pack.look.card == CardStyle.CAP || pack.look.card == CardStyle.CHAMFER) {
-                    assertTrue(
-                        "${pack.key} TRAILING_SIDE_SHEET leading corners must be > 0.dp",
-                        cornerShape.topStart.toPx(probeSize, density) > 0f &&
-                            cornerShape.bottomStart.toPx(probeSize, density) > 0f,
-                    )
+                when {
+                    pack.chamferMode == ChamferMode.ASYMMETRIC_TWO_CORNER -> {
+                        assertEquals(
+                            "${pack.key} TRAILING_SIDE_SHEET topStart must be 0.dp",
+                            0f,
+                            cornerShape.topStart.toPx(probeSize, density),
+                            0.01f,
+                        )
+                        assertEquals(
+                            "${pack.key} TRAILING_SIDE_SHEET bottomStart must be 8.dp",
+                            8f,
+                            cornerShape.bottomStart.toPx(probeSize, density),
+                            0.01f,
+                        )
+                    }
+
+                    pack.look.card == CardStyle.CAP || pack.look.card == CardStyle.CHAMFER -> {
+                        assertTrue(
+                            "${pack.key} TRAILING_SIDE_SHEET leading corners must be > 0.dp",
+                            cornerShape.topStart.toPx(probeSize, density) > 0f &&
+                                cornerShape.bottomStart.toPx(probeSize, density) > 0f,
+                        )
+                    }
                 }
             }
         }
@@ -1019,12 +1068,14 @@ class ResponsiveModifierOrderContractTest {
         assertEquals(PersistentSidePaneMode.MAP, PersistentSidePaneMode.RADAR.next())
         assertEquals(PersistentSidePaneMode.BOTH, PersistentSidePaneMode.MAP.next())
 
-        // Ctrl+K guards
+        // Ctrl+Shift+K guards
         assertTrue(
             shouldCyclePersistentPaneOnKeyEvent(
                 key = Key.K,
                 type = KeyEventType.KeyDown,
                 isCtrlPressed = true,
+                isShiftPressed = true,
+                isAltPressed = false,
                 textInputFocused = false,
                 hasOpenModal = false,
                 isPersistentRadarMapVisible = true,
@@ -1035,6 +1086,44 @@ class ResponsiveModifierOrderContractTest {
                 key = Key.K,
                 type = KeyEventType.KeyDown,
                 isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                textInputFocused = false,
+                hasOpenModal = false,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+        assertFalse(
+            shouldCyclePersistentPaneOnKeyEvent(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = true,
+                textInputFocused = false,
+                hasOpenModal = false,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+        assertFalse(
+            shouldCyclePersistentPaneOnKeyEvent(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = true,
+                isAltPressed = true,
+                textInputFocused = false,
+                hasOpenModal = false,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+        assertFalse(
+            shouldCyclePersistentPaneOnKeyEvent(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = true,
+                isAltPressed = false,
                 textInputFocused = true,
                 hasOpenModal = false,
                 isPersistentRadarMapVisible = true,
@@ -1045,6 +1134,8 @@ class ResponsiveModifierOrderContractTest {
                 key = Key.K,
                 type = KeyEventType.KeyDown,
                 isCtrlPressed = true,
+                isShiftPressed = true,
+                isAltPressed = false,
                 textInputFocused = false,
                 hasOpenModal = true,
                 isPersistentRadarMapVisible = true,
@@ -1055,13 +1146,27 @@ class ResponsiveModifierOrderContractTest {
                 key = Key.K,
                 type = KeyEventType.KeyDown,
                 isCtrlPressed = false,
+                isShiftPressed = true,
+                isAltPressed = false,
                 textInputFocused = false,
                 hasOpenModal = false,
                 isPersistentRadarMapVisible = true,
             ),
         )
+        assertFalse(
+            shouldCyclePersistentPaneOnKeyEvent(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = true,
+                isAltPressed = false,
+                textInputFocused = false,
+                hasOpenModal = false,
+                isPersistentRadarMapVisible = false,
+            ),
+        )
 
-        // All 12 non-world destinations expose the switchable secondary pane for Ctrl+K when visible
+        // All 12 non-world destinations expose the switchable secondary pane for Ctrl+Shift+K when visible
         val nonWorldDestinations = NavDestination.entries.filter { it != NavDestination.WORLD }
         assertEquals(12, nonWorldDestinations.size)
         val wide1024Class = app.linkpoint.viewer.ui.classifyLinkpointWindowClass(
@@ -1091,19 +1196,21 @@ class ResponsiveModifierOrderContractTest {
                 containerWidthDp = 864f,
                 sidePaneVisible = true,
             )
-            assertTrue("Expected $dest to enable Ctrl+K in 1024x768 tablet with 864dp post-rail width", visibleInWide)
+            assertTrue("Expected $dest to enable Ctrl+Shift+K in 1024x768 tablet with 864dp post-rail width", visibleInWide)
             assertTrue(
                 shouldCyclePersistentPaneOnKeyEvent(
                     key = Key.K,
                     type = KeyEventType.KeyDown,
                     isCtrlPressed = true,
+                    isShiftPressed = true,
+                    isAltPressed = false,
                     textInputFocused = false,
                     hasOpenModal = false,
                     isPersistentRadarMapVisible = visibleInWide,
                 ),
             )
             assertFalse(
-                "Expected $dest to disable Ctrl+K on 920x600 landscape tablet with 760dp post-rail width",
+                "Expected $dest to disable Ctrl+Shift+K on 920x600 landscape tablet with 760dp post-rail width",
                 isSwitchableSecondaryPaneVisible(
                     destination = dest,
                     windowClass = landscape920Class,
@@ -1112,7 +1219,7 @@ class ResponsiveModifierOrderContractTest {
                 ),
             )
             assertTrue(
-                "Expected $dest to enable Ctrl+K in tabletop split",
+                "Expected $dest to enable Ctrl+Shift+K in tabletop split",
                 isSwitchableSecondaryPaneVisible(
                     destination = dest,
                     windowClass = tabletop600Class,
@@ -1121,7 +1228,7 @@ class ResponsiveModifierOrderContractTest {
                 ),
             )
             assertFalse(
-                "Expected $dest to disable Ctrl+K when side pane is collapsed",
+                "Expected $dest to disable Ctrl+Shift+K when side pane is collapsed",
                 isSwitchableSecondaryPaneVisible(
                     destination = dest,
                     windowClass = wide1024Class,

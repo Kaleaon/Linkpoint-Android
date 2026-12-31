@@ -31,6 +31,7 @@ import app.linkpoint.core.scene.CameraRailEasing
 import app.linkpoint.core.scene.CameraRailPlaybackState
 import app.linkpoint.core.scene.CameraRailPreset
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.FlycamState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.CameraBookmarkCodec
@@ -85,6 +86,9 @@ internal fun PhototoolsCameraTabContent(
 ) {
     val bookmarks by host.cameraBookmarks.collectAsStateWithLifecycle()
     val savedRails by host.cameraRails.collectAsStateWithLifecycle()
+    val flycamSpeedMetersPerSec by host.flycamSpeedMetersPerSec.collectAsStateWithLifecycle()
+    val flycamFeathering by host.flycamFeathering.collectAsStateWithLifecycle()
+    val flycamAutoLeveling by host.flycamAutoLeveling.collectAsStateWithLifecycle()
     val railPlaybackState by remember(cameraRig) {
         cameraRig?.railPlaybackFlow
     }?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(CameraRailPlaybackState()) }
@@ -108,6 +112,47 @@ internal fun PhototoolsCameraTabContent(
                     modifier = Modifier.testTag("phototools_cam_${m.name.lowercase()}"),
                 )
             }
+        }
+
+        if (camMode == CameraMode.FLYCAM) {
+            ThemedLabeledSlider(
+                label = stringResource(R.string.world_phototools_flycam_speed),
+                value = flycamSpeedMetersPerSec,
+                onValueChange = { speed ->
+                    host.setFlycamSpeedMetersPerSec(speed)
+                    cameraRig.flycamSpeedMetersPerSec = speed
+                    onCameraChanged()
+                },
+                valueRange = FlycamState.MIN_SPEED_METERS_PER_SEC..FlycamState.MAX_SPEED_METERS_PER_SEC,
+                unit = SliderValueUnit.METERS,
+                valueFormatter = { v ->
+                    String.format(java.util.Locale.getDefault(), "%.1f m/s", v)
+                },
+                sliderModifier = Modifier.testTag("phototools_flycam_speed_slider"),
+            )
+            ThemedLabeledSlider(
+                label = stringResource(R.string.world_phototools_flycam_feathering),
+                value = flycamFeathering,
+                onValueChange = { feather ->
+                    host.setFlycamFeathering(feather)
+                    cameraRig.flycamFeathering = feather
+                    onCameraChanged()
+                },
+                valueRange = FlycamState.MIN_FEATHERING..FlycamState.MAX_FEATHERING,
+                unit = SliderValueUnit.PERCENT,
+                sliderModifier = Modifier.testTag("phototools_flycam_feathering_slider"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_phototools_flycam_auto_level_title),
+                summary = stringResource(R.string.world_phototools_flycam_auto_level_summary),
+                checked = flycamAutoLeveling,
+                onCheckedChange = { enabled ->
+                    host.setFlycamAutoLeveling(enabled)
+                    cameraRig.flycamAutoLeveling = enabled
+                    onCameraChanged()
+                },
+                modifier = Modifier.testTag("phototools_flycam_auto_level_switch"),
+            )
         }
 
         ThemedLabeledSlider(

@@ -31,19 +31,24 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import androidx.window.layout.FoldingFeature
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
@@ -55,6 +60,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class MetroShellCompactChromeRobolectricTest {
@@ -134,12 +140,16 @@ class MetroShellCompactChromeRobolectricTest {
         onOpenAppearance: () -> Unit = {},
         onLogout: () -> Unit = {},
         subscreenHeader: ShellSubscreenHeader? = null,
+        viewportWidthDp: Dp? = null,
+        splitMode: SplitCockpitMode = SplitCockpitMode.NONE,
     ): ShellChromeState = ShellChromeState(
         title = "Welcome Island",
         subtitle = "Welcome Island · 128,128",
         balance = balance,
         isWide = isWide,
         isUltraCompactWidth = isUltraCompactWidth,
+        viewportWidthDp = viewportWidthDp,
+        splitMode = splitMode,
         snack = SnackbarHostState(),
         host = testHost(),
         onOpenBalance = onOpenBalance,
@@ -572,6 +582,10 @@ class MetroShellCompactChromeRobolectricTest {
         }
 
         val _ = composeRule.onNodeWithTag("shell_metro_rail").assertExists()
+        // Wide Metro rail header folds global actions into the rail overflow menu;
+        // the balance entry keeps its topbar_balance_pill menu-item tag there.
+        val _ = composeRule.onNodeWithTag("shell_rail_header_actions_button").assertExists().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertExists()
         composeRule.onNodeWithTag("shell_metro_appbar").assertDoesNotExist()
     }
@@ -617,7 +631,7 @@ class MetroShellCompactChromeRobolectricTest {
         )
         val headerActionTags = listOf(
             "topbar_sound_button",
-            "topbar_more_actions_button",
+            "topbar_notifications_button",
             "topbar_account_hub_button",
         )
 
@@ -651,12 +665,15 @@ class MetroShellCompactChromeRobolectricTest {
                 )
             }
 
-            // Header balance pill and visible header action buttons remain present with >= 48.dp touch targets,
-            // while the bottom app bar omits the duplicate balance string
-            val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertExists()
+            // Consolidated Account Hub slot and visible header action buttons remain present
+            // with >= 48.dp touch targets, while the bottom app bar omits the duplicate
+            // balance string (balance now lives inside the Account Hub sheet).
+            val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertExists()
+            composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
+            composeRule.onNodeWithTag("topbar_more_actions_button").assertDoesNotExist()
             val statusText = metroAppBarStatusText()
             assertFalse(
-                "${destination.testTagKey}: expected bottom app bar status to omit balance when topbar_balance_pill is visible, got '$statusText'",
+                "${destination.testTagKey}: expected bottom app bar status to omit balance when Account Hub header is visible, got '$statusText'",
                 statusText.contains("L$1,250"),
             )
             var checkedHeaderActions = 0
@@ -894,6 +911,385 @@ class MetroShellCompactChromeRobolectricTest {
                     gutterBounds.top >= appBarBounds.top - 0.5.dp && gutterBounds.bottom <= appBarBounds.bottom + 0.5.dp,
                 )
             }
+        }
+    }
+
+    @Test
+    fun resolveMetroCompactAppBarWidthBudget_allocatesAndFoldsDeterministicallyAcrossWidthsDensitiesAndPills() {
+        val metroPack = LayoutPacks.byKey("metro")
+        val compactTokens = LookResolver.densityTokensFor(metroPack)
+        val standardTokens = LookResolver.densityTokensFor(metroPack.copy(densityProfile = DensityProfile.STANDARD))
+        val comfortableTokens = LookResolver.densityTokensFor(metroPack.copy(densityProfile = DensityProfile.COMFORTABLE))
+
+        // Baseline 360dp COMPACT with 0 safety pills keeps all inline actions unchanged.
+        val baseline = resolveMetroCompactAppBarWidthBudget(
+            availableWidthDp = 360.dp,
+            startPadding = compactTokens.sectionSpacing,
+            endPadding = compactTokens.microSpacing,
+            itemSpacing = compactTokens.listSpacing,
+            hasHost = true,
+            pocketModeEnabled = false,
+            privacyShieldActive = false,
+        )
+        assertTrue(baseline.slotVisibility.showSoundButton)
+        assertTrue(baseline.slotVisibility.showNotificationsButton)
+        assertTrue(baseline.slotVisibility.showAccountHubButton)
+        assertFalse(baseline.foldedSound)
+        assertFalse(baseline.foldedNotifications)
+        assertFalse(baseline.foldedAccountHub)
+        assertFalse(baseline.preferBalanceOnlyStatus)
+        assertTrue(baseline.remainingStatusWidthDp >= METRO_COMPACT_APPBAR_MIN_STATUS_WIDTH)
+
+        // 360dp with both safety pills folds Sound in COMPACT and folds Sound + Notifications in STANDARD/COMFORTABLE.
+        val compactTwoPills = resolveMetroCompactAppBarWidthBudget(
+            availableWidthDp = 360.dp,
+            startPadding = compactTokens.sectionSpacing,
+            endPadding = compactTokens.microSpacing,
+            itemSpacing = compactTokens.listSpacing,
+            hasHost = true,
+            pocketModeEnabled = true,
+            privacyShieldActive = true,
+        )
+        assertTrue(compactTwoPills.slotVisibility.showPocketModePill)
+        assertTrue(compactTwoPills.slotVisibility.showPrivacyShieldPill)
+        assertTrue(compactTwoPills.slotVisibility.showAccountHubButton)
+        assertTrue(compactTwoPills.slotVisibility.showNotificationsButton)
+        assertFalse(compactTwoPills.slotVisibility.showSoundButton)
+        assertTrue(compactTwoPills.foldedSound)
+        assertTrue(compactTwoPills.remainingStatusWidthDp >= METRO_COMPACT_APPBAR_MIN_STATUS_WIDTH)
+
+        for (tokens in listOf(standardTokens, comfortableTokens)) {
+            val twoPills = resolveMetroCompactAppBarWidthBudget(
+                availableWidthDp = 360.dp,
+                startPadding = tokens.sectionSpacing,
+                endPadding = tokens.microSpacing,
+                itemSpacing = tokens.listSpacing,
+                hasHost = true,
+                pocketModeEnabled = true,
+                privacyShieldActive = true,
+            )
+            assertTrue(twoPills.slotVisibility.showPocketModePill)
+            assertTrue(twoPills.slotVisibility.showPrivacyShieldPill)
+            assertTrue(twoPills.slotVisibility.showAccountHubButton)
+            assertFalse(twoPills.slotVisibility.showNotificationsButton)
+            assertFalse(twoPills.slotVisibility.showSoundButton)
+            assertTrue(twoPills.foldedNotifications)
+            assertTrue(twoPills.foldedSound)
+            assertTrue(twoPills.remainingStatusWidthDp >= METRO_COMPACT_APPBAR_MIN_STATUS_WIDTH)
+        }
+
+        // Narrow 240dp book pane with both safety pills prioritizes balance-only status and folds excess slots.
+        val book240TwoPills = resolveMetroCompactAppBarWidthBudget(
+            availableWidthDp = 240.dp,
+            startPadding = compactTokens.sectionSpacing,
+            endPadding = compactTokens.microSpacing,
+            itemSpacing = compactTokens.listSpacing,
+            hasHost = true,
+            pocketModeEnabled = true,
+            privacyShieldActive = true,
+        )
+        assertTrue(book240TwoPills.slotVisibility.showPocketModePill)
+        assertFalse(book240TwoPills.slotVisibility.showPrivacyShieldPill)
+        assertTrue(book240TwoPills.foldedPrivacyShield)
+        assertTrue(book240TwoPills.foldedAccountHub)
+        assertTrue(book240TwoPills.foldedNotifications)
+        assertTrue(book240TwoPills.foldedSound)
+        assertTrue(book240TwoPills.preferBalanceOnlyStatus)
+        assertTrue(book240TwoPills.remainingStatusWidthDp >= METRO_COMPACT_APPBAR_MIN_STATUS_WIDTH)
+
+        assertEquals(
+            "L$1,250",
+            formatMetroCompactAppBarStatusText(
+                destinationLabel = "world",
+                balance = "L$1,250",
+                compactWorldMode = true,
+                balanceFoldedIntoHeaderOverflow = false,
+                preferBalanceOnly = true,
+            ),
+        )
+    }
+
+    @Test
+    fun compactPhoneWorldView_preservesStatusWidthAndMoreBoundsAcrossDensitiesAndSafetyPills() {
+        val host = testHost()
+        host.networkMonitor.setOnlineStatus(true)
+        val baseMetroPack = LayoutPacks.byKey("metro")
+        var activeDensityProfile by mutableStateOf(DensityProfile.COMPACT)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = baseMetroPack.copy(densityProfile = activeDensityProfile),
+                ) {
+                    Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.TOP_PIVOT,
+                            state = makeState(
+                                isWide = false,
+                                selected = NavDestination.WORLD,
+                            ),
+                        ) {
+                            Text("World viewport")
+                        }
+                    }
+                }
+            }
+
+            val pillStates = listOf(
+                false to false,
+                true to false,
+                true to true,
+            )
+            for (profile in listOf(DensityProfile.COMPACT, DensityProfile.STANDARD, DensityProfile.COMFORTABLE)) {
+                composeRule.runOnUiThread { activeDensityProfile = profile }
+                for ((pocketOn, privacyOn) in pillStates) {
+                    composeRule.runOnUiThread {
+                        host.setPocketModeEnabled(pocketOn)
+                        host.setPrivacyShieldManualEnabled(privacyOn)
+                    }
+                    composeRule.waitForIdle()
+
+                    val label = "${profile.name} (pocket=$pocketOn, privacy=$privacyOn)"
+                    val topPivotBounds = composeRule.onNodeWithTag("shell_metro_pivot").getUnclippedBoundsInRoot()
+                    val appBarBounds = composeRule.onNodeWithTag("shell_metro_appbar").getUnclippedBoundsInRoot()
+                    val statusBounds = composeRule.onNodeWithTag("metro_appbar_status_text").getUnclippedBoundsInRoot()
+                    val moreBounds = composeRule.onNodeWithTag("metro_appbar_more_button").getUnclippedBoundsInRoot()
+
+                    assertTrue(
+                        "$label: total chrome height ${topPivotBounds.height + appBarBounds.height} must stay <= 96.5.dp",
+                        topPivotBounds.height + appBarBounds.height <= 96.5.dp,
+                    )
+                    assertTrue(
+                        "$label: status width ${statusBounds.width} must stay >= $METRO_COMPACT_APPBAR_MIN_STATUS_WIDTH",
+                        statusBounds.width >= METRO_COMPACT_APPBAR_MIN_STATUS_WIDTH - 0.5.dp,
+                    )
+                    val statusText = metroAppBarStatusText()
+                    assertTrue(
+                        "$label: status text must display L$1,250, got '$statusText'",
+                        statusText.contains("L$1,250"),
+                    )
+                    val _ = composeRule.onNodeWithTag("metro_appbar_more_button").assertIsDisplayed()
+                    assertTrue("$label: more width ${moreBounds.width} >= 48.dp", moreBounds.width >= 47.5.dp)
+                    assertTrue("$label: more height ${moreBounds.height} >= 48.dp", moreBounds.height >= 47.5.dp)
+                    assertTrue(
+                        "$label: more right ${moreBounds.right} must stay inside 360.dp bounds",
+                        moreBounds.right <= 360.5.dp,
+                    )
+                    assertTrue(
+                        "$label: status right ${statusBounds.right} must not overlap more left ${moreBounds.left}",
+                        statusBounds.right <= moreBounds.left + 0.5.dp,
+                    )
+                }
+            }
+        } finally {
+            host.setPocketModeEnabled(false)
+            host.setPrivacyShieldManualEnabled(false)
+        }
+    }
+
+    @Test
+    fun compactPhoneWorldView_foldedActionsRouteToSheetsDrawerAndRollUpUnreadNotificationBadge() {
+        val host = testHost()
+        val comfortableMetroPack = LayoutPacks.byKey("metro").copy(densityProfile = DensityProfile.COMFORTABLE)
+        host.closeNotificationDrawer()
+        host.setPocketModeEnabled(true)
+        host.setPrivacyShieldManualEnabled(true)
+        val _ = host.session.recordMissedVoiceCall(
+            IncomingVoiceCall(
+                callId = "metro-fold-call-1",
+                sessionId = UUID.randomUUID(),
+                callerId = UUID.randomUUID(),
+                callerName = "Ada Lovelace",
+            ),
+        )
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = comfortableMetroPack,
+                ) {
+                    Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.TOP_PIVOT,
+                            state = makeState(
+                                isWide = false,
+                                selected = NavDestination.WORLD,
+                            ),
+                        ) {
+                            Text("World viewport")
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // In COMFORTABLE density with both safety pills, Sound and Notifications fold into metro_appbar_more_button.
+            composeRule.onNodeWithTag("topbar_sound_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("topbar_notifications_button").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertIsDisplayed()
+
+            // Folded unread notification count rolls up into metro_appbar_more_button badge and stateDescription.
+            val _ = composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true).assertExists()
+            val moreStateDesc = composeRule.onNodeWithTag("metro_appbar_more_button")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.StateDescription)
+                .orEmpty()
+            assertTrue(
+                "Expected metro_appbar_more_button stateDescription to include unread count, got '$moreStateDesc'",
+                moreStateDesc.contains("1"),
+            )
+
+            // Tapping folded Notifications opens the Notification Center drawer.
+            val _ = composeRule.onNodeWithTag("metro_appbar_more_button").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("metro_appbar_action_notifications_badge", useUnmergedTree = true).assertExists()
+            val _ = composeRule.onNodeWithTag("metro_appbar_action_notifications").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            assertTrue("Folded Notifications action must open notification drawer", host.notificationDrawerOpen.value)
+            host.closeNotificationDrawer()
+
+            // Tapping folded Sound opens the shared UnifiedSoundSheetDialog.
+            val _ = composeRule.onNodeWithTag("metro_appbar_more_button").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("metro_appbar_action_sound").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("topbar_sound_sheet").assertIsDisplayed()
+        } finally {
+            host.closeNotificationDrawer()
+            host.setPocketModeEnabled(false)
+            host.setPrivacyShieldManualEnabled(false)
+            host.session.markAllNotificationsRead()
+            host.session.clearReadNotifications()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun foldableBookPostureWorldView_clampsLeadingPaneAndFoldsActionsWithoutClippingMoreButton() {
+        val host = testHost()
+        val metroPack = LayoutPacks.byKey("metro")
+        var activePaneWidthDp by mutableStateOf(240.dp)
+        var logoutClicks = 0
+
+        try {
+            composeRule.setContent {
+                val density = LocalDensity.current.density
+                val hingeLeftPx = (activePaneWidthDp.value * density).toInt()
+                val hingeRightPx = ((activePaneWidthDp.value + 16f) * density).toInt()
+                val bookPosture = WindowPostureState(
+                    kind = DevicePostureKind.BOOK,
+                    isSeparating = true,
+                    occlusionType = FoldingFeature.OcclusionType.FULL,
+                    foldState = FoldingFeature.State.HALF_OPENED,
+                    hingeBoundsPx = HingeBoundsPx(
+                        left = hingeLeftPx,
+                        top = 0,
+                        right = hingeRightPx,
+                        bottom = (800f * density).toInt(),
+                    ),
+                )
+                CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                    LinkpointTheme(
+                        palette = Palettes.ALL.first(),
+                        layout = metroPack,
+                    ) {
+                        Box(Modifier.size(width = 600.dp, height = 800.dp)) {
+                            LinkpointNavChromeShell(
+                                navChrome = NavChrome.TOP_PIVOT,
+                                state = makeState(
+                                    isWide = false,
+                                    selected = NavDestination.WORLD,
+                                    viewportWidthDp = 600.dp,
+                                    splitMode = SplitCockpitMode.BOOK,
+                                    onLogout = { logoutClicks++ },
+                                ),
+                            ) {
+                                Text("Book posture world viewport")
+                            }
+                        }
+                    }
+                }
+            }
+
+            val paneWidths = listOf(240.dp, 280.dp, 310.dp)
+            val pillStates = listOf(false to false, true to false, true to true)
+            for (paneWidth in paneWidths) {
+                composeRule.runOnUiThread { activePaneWidthDp = paneWidth }
+                for ((pocketOn, privacyOn) in pillStates) {
+                    composeRule.runOnUiThread {
+                        host.setPocketModeEnabled(pocketOn)
+                        host.setPrivacyShieldManualEnabled(privacyOn)
+                    }
+                    composeRule.waitForIdle()
+
+                    val label = "Book pane $paneWidth (pocket=$pocketOn, privacy=$privacyOn)"
+                    val appBarBounds = composeRule.onNodeWithTag("shell_metro_appbar").getUnclippedBoundsInRoot()
+                    val statusBounds = composeRule.onNodeWithTag("metro_appbar_status_text").getUnclippedBoundsInRoot()
+                    val moreBounds = composeRule.onNodeWithTag("metro_appbar_more_button").getUnclippedBoundsInRoot()
+
+                    assertTrue(
+                        "$label: app bar width ${appBarBounds.width} must clamp to pane $paneWidth",
+                        appBarBounds.width <= paneWidth + 0.5.dp,
+                    )
+                    val _ = composeRule.onNodeWithTag("metro_appbar_more_button").assertIsDisplayed()
+                    assertTrue("$label: more width ${moreBounds.width} >= 48.dp", moreBounds.width >= 47.5.dp)
+                    assertTrue("$label: more height ${moreBounds.height} >= 48.dp", moreBounds.height >= 47.5.dp)
+                    assertTrue(
+                        "$label: more right ${moreBounds.right} must stay inside appBar right ${appBarBounds.right}",
+                        moreBounds.right <= appBarBounds.right + 0.5.dp,
+                    )
+                    assertTrue(
+                        "$label: status width ${statusBounds.width} must stay >= $METRO_COMPACT_APPBAR_MIN_STATUS_WIDTH",
+                        statusBounds.width >= METRO_COMPACT_APPBAR_MIN_STATUS_WIDTH - 0.5.dp,
+                    )
+                    assertEquals(
+                        "$label: narrow book pane should prioritize L$ balance text",
+                        "L$1,250",
+                        metroAppBarStatusText(),
+                    )
+                }
+            }
+
+            // At 240dp with both safety pills active, Privacy Shield and Account Hub fold into metro_appbar_more_button
+            // and retain their existing callbacks (including ConfirmDestructiveDialog for logout).
+            composeRule.runOnUiThread {
+                activePaneWidthDp = 240.dp
+                host.setPocketModeEnabled(true)
+                host.setPrivacyShieldManualEnabled(true)
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("topbar_privacy_shield_pill").assertDoesNotExist()
+            composeRule.onNodeWithTag("topbar_account_hub_button").assertDoesNotExist()
+
+            val _ = composeRule.onNodeWithTag("metro_appbar_more_button").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("metro_appbar_action_privacy_shield").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            assertFalse(
+                "Tapping folded Privacy Shield action must disable manual Privacy Shield",
+                host.privacyShieldState.value.isActive,
+            )
+
+            // Re-enable Privacy Shield so Account Hub stays folded at 240dp, then verify Account Hub + logout confirmation.
+            composeRule.runOnUiThread { host.setPrivacyShieldManualEnabled(true) }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("metro_appbar_more_button").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("metro_appbar_action_account_hub").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("account_hub_sheet").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("topbar_logout_button").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            assertEquals("Logout must require ConfirmDestructiveDialog confirmation", 0, logoutClicks)
+            val _ = composeRule.onNodeWithTag("topbar_logout_confirm").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            assertEquals(1, logoutClicks)
+        } finally {
+            host.setPocketModeEnabled(false)
+            host.setPrivacyShieldManualEnabled(false)
         }
     }
 }

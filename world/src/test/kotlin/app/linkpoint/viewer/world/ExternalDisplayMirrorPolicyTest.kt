@@ -475,4 +475,239 @@ class ExternalDisplayMirrorPolicyTest {
         assertEquals(7.5f, snap.swapPhaseMs, 0.01f)
         assertEquals(9_000_000L, scratch[0])
     }
+
+    @Test
+    fun `active ARCore external mirror adapts custom projection and UVs and restores primary state`() {
+        val primaryProjection = DoubleArray(16) { index -> (index + 1).toDouble() }
+        primaryProjection[0] = 2.4
+        primaryProjection[5] = 1.35
+        val displayAspect = 1080.0 / 1920.0
+        val extWidth = 1920
+        val extHeight = 1080
+        val extAspect = extWidth.toDouble() / extHeight.toDouble()
+        val expectedAdapted = ArCoreCoordinateBridge.adaptProjectionForAspect(
+            arProjection = primaryProjection,
+            displayAspect = displayAspect,
+            targetAspect = extAspect,
+        )
+
+        val events = mutableListOf<String>()
+        val appliedCustomProjections = mutableListOf<DoubleArray>()
+        var verticalProjectionCalls = 0
+        var appliedUvPair: Pair<Double, Double>? = null
+        var restoredHudViewport: Pair<Int, Int>? = null
+
+        val swapNs = executeSecondaryExternalMirrorWithProjection(
+            extWidth = extWidth,
+            extHeight = extHeight,
+            displayWidth = 1080,
+            displayHeight = 1920,
+            displayAspect = displayAspect,
+            fovDegrees = 60.0,
+            near = 0.1,
+            far = 512.0,
+            arCoreSessionActive = true,
+            customProjectionMatrix = primaryProjection,
+            setExternalViewport = { w, h -> events += "extViewport:$w:$h" },
+            setVerticalProjection = { _, _, _, _ -> verticalProjectionCalls++ },
+            setCustomProjection = { matrix, near, far ->
+                assertEquals(0.1, near, 1e-9)
+                assertEquals(512.0, far, 1e-9)
+                appliedCustomProjections += matrix.copyOf()
+                events += "customProj:${appliedCustomProjections.size}"
+            },
+            applyExternalAspectUvs = { disp, target ->
+                appliedUvPair = disp to target
+                events += "applyUvs"
+                true
+            },
+            restoreDisplayAspectUvs = { events += "restoreUvs" },
+            restoreHudViewport = { w, h ->
+                restoredHudViewport = w to h
+                events += "restoreHud:$w:$h"
+            },
+            executeMirrorPass = {
+                events += "renderMirror"
+                4_200_000L
+            },
+        )
+
+        assertEquals(4_200_000L, swapNs)
+        assertEquals(0, verticalProjectionCalls)
+        assertEquals(2, appliedCustomProjections.size)
+        for (i in 0 until 16) {
+            assertEquals("Adapted matrix mismatch at [$i]", expectedAdapted[i], appliedCustomProjections[0][i], 1e-9)
+            assertEquals("Restored matrix mismatch at [$i]", primaryProjection[i], appliedCustomProjections[1][i], 1e-9)
+        }
+        val uvPair = requireNotNull(appliedUvPair)
+        assertEquals(displayAspect, uvPair.first, 1e-9)
+        assertEquals(extAspect, uvPair.second, 1e-9)
+        assertEquals(1080 to 1920, restoredHudViewport)
+        assertEquals(
+            listOf(
+                "extViewport:1920:1080",
+                "customProj:1",
+                "applyUvs",
+                "renderMirror",
+                "customProj:2",
+                "restoreHud:1080:1920",
+                "restoreUvs",
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun `active ARCore external mirror restores primary projection and display UVs on exception`() {
+        val primaryProjection = DoubleArray(16) { index -> (index + 1).toDouble() }
+        primaryProjection[0] = 2.0
+        val displayAspect = 9.0 / 16.0
+        val appliedCustomProjections = mutableListOf<DoubleArray>()
+        var restoreUvsCalls = 0
+        var restoredHudViewport: Pair<Int, Int>? = null
+
+        var thrown: IllegalStateException? = null
+        try {
+            val _ = executeSecondaryExternalMirrorWithProjection(
+                extWidth = 1920,
+                extHeight = 1080,
+                displayWidth = 1080,
+                displayHeight = 1920,
+                displayAspect = displayAspect,
+                fovDegrees = 60.0,
+                near = 0.1,
+                far = 512.0,
+                arCoreSessionActive = true,
+                customProjectionMatrix = primaryProjection,
+                setExternalViewport = { _, _ -> },
+                setVerticalProjection = { _, _, _, _ -> error("Standard projection must not be used during active ARCore") },
+                setCustomProjection = { matrix, _, _ -> appliedCustomProjections += matrix.copyOf() },
+                applyExternalAspectUvs = { _, _ -> true },
+                restoreDisplayAspectUvs = { restoreUvsCalls++ },
+                restoreHudViewport = { w, h -> restoredHudViewport = w to h },
+                executeMirrorPass = { throw IllegalStateException("External swapchain lost") },
+            )
+        } catch (e: IllegalStateException) {
+            thrown = e
+        }
+
+        assertEquals("External swapchain lost", thrown?.message)
+        assertEquals(2, appliedCustomProjections.size)
+        for (i in 0 until 16) {
+            assertEquals(primaryProjection[i], appliedCustomProjections[1][i], 1e-9)
+        }
+        assertEquals(1, restoreUvsCalls)
+        assertEquals(1080 to 1920, restoredHudViewport)
+    }
+
+    @Test
+    fun `active ARCore mirror skips redundant UV restore when external aspect matches display aspect`() {
+        val primaryProjection = DoubleArray(16) { index -> (index + 1).toDouble() }
+        val matchingAspect = 16.0 / 9.0
+        val appliedCustomProjections = mutableListOf<DoubleArray>()
+        var applyUvsCalls = 0
+        var restoreUvsCalls = 0
+
+        val _ = executeSecondaryExternalMirrorWithProjection(
+            extWidth = 1920,
+            extHeight = 1080,
+            displayWidth = 1920,
+            displayHeight = 1080,
+            displayAspect = matchingAspect,
+            fovDegrees = 60.0,
+            near = 0.1,
+            far = 512.0,
+            arCoreSessionActive = true,
+            customProjectionMatrix = primaryProjection,
+            setExternalViewport = { _, _ -> },
+            setVerticalProjection = { _, _, _, _ -> error("Standard projection must not be used") },
+            setCustomProjection = { matrix, _, _ -> appliedCustomProjections += matrix.copyOf() },
+            applyExternalAspectUvs = { _, _ ->
+                applyUvsCalls++
+                false
+            },
+            restoreDisplayAspectUvs = { restoreUvsCalls++ },
+            restoreHudViewport = { _, _ -> },
+            executeMirrorPass = { 1_000_000L },
+        )
+
+        assertEquals(1, applyUvsCalls)
+        assertEquals(0, restoreUvsCalls)
+        assertEquals(2, appliedCustomProjections.size)
+        for (i in 0 until 16) {
+            assertEquals(primaryProjection[i], appliedCustomProjections[1][i], 1e-9)
+        }
+    }
+
+    @Test
+    fun `external mirror falls back to standard perspective when ARCore custom projection is absent or inactive`() {
+        val verticalAspects = mutableListOf<Double>()
+        var customProjectionCalls = 0
+        var applyUvsCalls = 0
+        var restoreUvsCalls = 0
+
+        // Active ARCore before first frame populates arCoreCustomProjection.
+        val _ = executeSecondaryExternalMirrorWithProjection(
+            extWidth = 1920,
+            extHeight = 1080,
+            displayWidth = 1080,
+            displayHeight = 1920,
+            displayAspect = 1080.0 / 1920.0,
+            fovDegrees = 60.0,
+            near = 0.1,
+            far = 512.0,
+            arCoreSessionActive = true,
+            customProjectionMatrix = null,
+            setExternalViewport = { _, _ -> },
+            setVerticalProjection = { _, aspect, _, _ -> verticalAspects += aspect },
+            setCustomProjection = { _, _, _ -> customProjectionCalls++ },
+            applyExternalAspectUvs = { _, _ ->
+                applyUvsCalls++
+                true
+            },
+            restoreDisplayAspectUvs = { restoreUvsCalls++ },
+            restoreHudViewport = { _, _ -> },
+            executeMirrorPass = { 2_000_000L },
+        )
+
+        assertEquals(2, verticalAspects.size)
+        assertEquals(1920.0 / 1080.0, verticalAspects[0], 1e-9)
+        assertEquals(1080.0 / 1920.0, verticalAspects[1], 1e-9)
+        assertEquals(0, customProjectionCalls)
+        assertEquals(0, applyUvsCalls)
+        assertEquals(0, restoreUvsCalls)
+
+        // Inactive ARCore with stale custom projection matrix must still use standard perspective.
+        verticalAspects.clear()
+        val staleProjection = DoubleArray(16) { 1.0 }
+        val _ = executeSecondaryExternalMirrorWithProjection(
+            extWidth = 1920,
+            extHeight = 1080,
+            displayWidth = 1080,
+            displayHeight = 1920,
+            displayAspect = 1080.0 / 1920.0,
+            fovDegrees = 60.0,
+            near = 0.1,
+            far = 512.0,
+            arCoreSessionActive = false,
+            customProjectionMatrix = staleProjection,
+            setExternalViewport = { _, _ -> },
+            setVerticalProjection = { _, aspect, _, _ -> verticalAspects += aspect },
+            setCustomProjection = { _, _, _ -> customProjectionCalls++ },
+            applyExternalAspectUvs = { _, _ ->
+                applyUvsCalls++
+                true
+            },
+            restoreDisplayAspectUvs = { restoreUvsCalls++ },
+            restoreHudViewport = { _, _ -> },
+            executeMirrorPass = { 2_000_000L },
+        )
+
+        assertEquals(2, verticalAspects.size)
+        assertEquals(1920.0 / 1080.0, verticalAspects[0], 1e-9)
+        assertEquals(1080.0 / 1920.0, verticalAspects[1], 1e-9)
+        assertEquals(0, customProjectionCalls)
+        assertEquals(0, applyUvsCalls)
+        assertEquals(0, restoreUvsCalls)
+    }
 }

@@ -14,13 +14,13 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -35,6 +35,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,13 +45,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.layout.findRootCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -59,7 +56,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.login.Grid
@@ -81,12 +77,14 @@ import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.security.GateDecision
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -160,6 +158,53 @@ internal fun shouldFoldBalanceIntoOverflow(
     reservedLeadingWidthDp = reservedLeadingWidthDp,
 )
 
+/**
+ * Per-slot inline visibility configuration for [HeaderActionIcons]. Slots hidden inline remain
+ * backed by the shared modal sheets/dialogs hosted by [HeaderActionIcons] so callers (such as
+ * Metro compact World mode) can fold excess trailing actions into an overflow menu by width budget.
+ */
+@Immutable
+internal data class HeaderActionSlotVisibility(
+    val showPocketModePill: Boolean = true,
+    val showPrivacyShieldPill: Boolean = true,
+    val showSoundButton: Boolean = true,
+    val showNotificationsButton: Boolean = true,
+    val showAccountHubButton: Boolean = true,
+)
+
+/**
+ * Controller allowing overflow menu items (for example, folded Metro compact app bar actions)
+ * to open the shared Account Hub sheet and Unified Sound sheet hosted by [HeaderActionIcons].
+ */
+@Stable
+internal class HeaderActionIconsController {
+    var showAccountHub by mutableStateOf(false)
+    var showSoundSheet by mutableStateOf(false)
+
+    fun openAccountHub() {
+        showAccountHub = true
+    }
+
+    fun openSoundSheet() {
+        showSoundSheet = true
+    }
+}
+
+@Composable
+internal fun rememberHeaderActionIconsController(): HeaderActionIconsController = remember {
+    HeaderActionIconsController()
+}
+
+@Composable
+internal fun rememberHeaderPresenceStatusLabel(host: ViewerHost?): String {
+    val presenceStatus = if (host != null) {
+        host.session.presenceConfig.collectAsStateWithLifecycle().value.status
+    } else {
+        PresenceStatus.ONLINE
+    }
+    return presenceStatus.localizedLabel()
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HeaderActionIcons(
@@ -178,6 +223,8 @@ internal fun HeaderActionIcons(
     compactDesktop: Boolean = false,
     reservedLeadingWidthDp: Dp = 0.dp,
     soundButtonVerticalInset: Dp = 0.dp,
+    slotVisibility: HeaderActionSlotVisibility = HeaderActionSlotVisibility(),
+    controller: HeaderActionIconsController? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val coroutineScope = rememberCoroutineScope()
@@ -231,11 +278,27 @@ internal fun HeaderActionIcons(
             PresenceStatus.BUSY -> cs.error
         }
     val presenceStatusLabel = presenceStatus.localizedLabel()
-    var showAccountHub by rememberSaveable { mutableStateOf(false) }
+    var localShowAccountHub by rememberSaveable { mutableStateOf(false) }
     var showAltSwitcher by rememberSaveable { mutableStateOf(false) }
     var showPresenceDialog by rememberSaveable { mutableStateOf(false) }
     var showLogoutConfirm by rememberSaveable { mutableStateOf(false) }
-    var showSoundSheet by rememberSaveable { mutableStateOf(false) }
+    var localShowSoundSheet by rememberSaveable { mutableStateOf(false) }
+    val showAccountHub = controller?.showAccountHub ?: localShowAccountHub
+    val setShowAccountHub: (Boolean) -> Unit = { open ->
+        if (controller != null) {
+            controller.showAccountHub = open
+        } else {
+            localShowAccountHub = open
+        }
+    }
+    val showSoundSheet = controller?.showSoundSheet ?: localShowSoundSheet
+    val setShowSoundSheet: (Boolean) -> Unit = { open ->
+        if (controller != null) {
+            controller.showSoundSheet = open
+        } else {
+            localShowSoundSheet = open
+        }
+    }
     val companionAlts =
         if (host != null) {
             host.companionAlts.collectAsStateWithLifecycle().value
@@ -255,7 +318,7 @@ internal fun HeaderActionIcons(
         // Active safety status pills (only rendered while explicitly enabled)
         if (host != null) {
             val pocketModeEnabled by host.pocketModeEnabled.collectAsStateWithLifecycle()
-            if (pocketModeEnabled) {
+            if (pocketModeEnabled && slotVisibility.showPocketModePill) {
                 PocketModeHeaderPill(
                     compact = compactStatusPills,
                     onClick = {
@@ -265,7 +328,7 @@ internal fun HeaderActionIcons(
                 )
             }
             val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
-            if (privacyShield.isActive) {
+            if (privacyShield.isActive && slotVisibility.showPrivacyShieldPill) {
                 val recordingLockedMessage = stringResource(R.string.privacy_shield_topbar_recording_locked_snackbar)
                 PrivacyShieldHeaderPill(
                     privacyShield = privacyShield,
@@ -301,7 +364,7 @@ internal fun HeaderActionIcons(
         }
 
         // Slot 1: Unified Sound header button across all viewport widths and NavChrome shells
-        if (host != null) {
+        if (host != null && slotVisibility.showSoundButton) {
             val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
             val parcelAudioState by host.parcelAudio.state.collectAsStateWithLifecycle()
             val voice = host.session.voice
@@ -347,12 +410,11 @@ internal fun HeaderActionIcons(
                 HeaderSoundState.IDLE -> stringResource(R.string.social_voice_pill_idle)
             }
             val soundCd = stringResource(R.string.shell_login_sound)
-            val soundContainerColor = when (soundIndicator.state) {
-                HeaderSoundState.ERROR -> cs.errorContainer
-                HeaderSoundState.MASTER_MUTED -> cs.errorContainer
-                HeaderSoundState.VOICE_LIVE, HeaderSoundState.MUSIC_ACTIVE -> cs.primaryContainer
-                HeaderSoundState.IDLE -> cs.surface
-            }
+            val soundContainerColor = resolveHeaderSoundContainerColor(
+                state = soundIndicator.state,
+                look = look,
+                colorScheme = cs,
+            )
             val soundBorderColor = when (soundIndicator.state) {
                 HeaderSoundState.ERROR, HeaderSoundState.MASTER_MUTED -> cs.error
                 HeaderSoundState.VOICE_LIVE, HeaderSoundState.MUSIC_ACTIVE -> cs.primary
@@ -389,7 +451,7 @@ internal fun HeaderActionIcons(
                             indication = LocalIndication.current,
                             role = Role.Button,
                             sound = null,
-                            onClick = { showSoundSheet = true },
+                            onClick = { setShowSoundSheet(true) },
                         ).semantics(mergeDescendants = true) {
                             contentDescription = soundCd
                             stateDescription = soundStateLabel
@@ -436,7 +498,7 @@ internal fun HeaderActionIcons(
         }
 
         // Slot 2: Notification Center Bell with unread badge across all shells and widths
-        if (host != null) {
+        if (host != null && slotVisibility.showNotificationsButton) {
             NotificationBellButton(
                 host = host,
                 onClick = host::openNotificationDrawer,
@@ -446,34 +508,37 @@ internal fun HeaderActionIcons(
         }
 
         // Slot 3: Unified Account & Overflow Hub (Balance, Appearance, Profile, Presence, TP History, Alts, Settings, Log Out)
-        ThemedIconButton(
-            onClick = { showAccountHub = true },
-            colors = retroActionColors,
-            minSize = actionMinSize,
-            playInteractionSound = false,
-            modifier =
-            Modifier
-                .testTag("topbar_account_hub_button")
-                .minimumInteractiveComponentSize(),
-        ) {
-            Box(contentAlignment = Alignment.BottomEnd) {
-                Icon(
-                    imageVector = LinkpointIcons.Avatar.AccountCircle,
-                    contentDescription = stringResource(R.string.shell_root_account_menu, presenceStatusLabel),
-                )
-                val presenceDotShape = LocalLinkpointLook.current.badgeShape
-                Box(
-                    modifier =
-                    Modifier
-                        .size(9.dp)
-                        .clip(presenceDotShape)
-                        .background(presenceDotColor)
-                        .themedBorder(
-                            color = cs.surface,
-                            width = LocalLinkpointLook.current.emphasisBorderWidth(1.5.dp),
-                            shape = presenceDotShape,
-                        ),
-                )
+        if (slotVisibility.showAccountHubButton) {
+            ThemedIconButton(
+                onClick = { setShowAccountHub(true) },
+                colors = retroActionColors,
+                minSize = actionMinSize,
+                playInteractionSound = false,
+                modifier =
+                Modifier
+                    .testTag("topbar_account_hub_button")
+                    .minimumInteractiveComponentSize(),
+            ) {
+                Box(contentAlignment = Alignment.BottomEnd) {
+                    Icon(
+                        imageVector = LinkpointIcons.Avatar.AccountCircle,
+                        contentDescription = stringResource(R.string.shell_root_account_menu, presenceStatusLabel),
+                    )
+                    val presenceDotShape = LocalLinkpointLook.current.badgeShape
+                    Box(
+                        modifier =
+                        Modifier
+                            .size(9.dp)
+                            .clip(presenceDotShape)
+                            .background(presenceDotColor)
+                            .themedBorder(
+                                color = cs.surface,
+                                width = LocalLinkpointLook.current.emphasisBorderWidth(1.5.dp),
+                                shape = presenceDotShape,
+                                allowOnTonal = true,
+                            ),
+                    )
+                }
             }
         }
     }
@@ -489,7 +554,7 @@ internal fun HeaderActionIcons(
                 "—"
             }
         ThemedBottomSheet(
-            onDismissRequest = { showAccountHub = false },
+            onDismissRequest = { setShowAccountHub(false) },
             title = residentName,
             subtitle = "$gridLabel · $presenceStatusLabel · $balance",
             leadingHeaderContent = {
@@ -511,6 +576,7 @@ internal fun HeaderActionIcons(
                                 color = cs.surfaceContainerLow,
                                 width = LocalLinkpointLook.current.emphasisBorderWidth(1.5.dp),
                                 shape = sheetDotShape,
+                                allowOnTonal = true,
                             ),
                     )
                 }
@@ -518,7 +584,7 @@ internal fun HeaderActionIcons(
             headerActions = {
                 ThemedButton(
                     onClick = {
-                        showAccountHub = false
+                        setShowAccountHub(false)
                         onOpenMyProfile()
                     },
                     modifier =
@@ -570,7 +636,7 @@ internal fun HeaderActionIcons(
                                     onClickLabel = stringResource(R.string.shell_root_refresh_balance),
                                     playInteractionSound = false,
                                     onClick = {
-                                        showAccountHub = false
+                                        setShowAccountHub(false)
                                         onOpenBalance()
                                     },
                                 )
@@ -595,7 +661,7 @@ internal fun HeaderActionIcons(
                                     role = Role.Button,
                                     playInteractionSound = false,
                                     onClick = {
-                                        showAccountHub = false
+                                        setShowAccountHub(false)
                                         onOpenAppearance()
                                     },
                                 )
@@ -613,7 +679,7 @@ internal fun HeaderActionIcons(
                         trailing = {
                             ThemedButton(
                                 onClick = {
-                                    showAccountHub = false
+                                    setShowAccountHub(false)
                                     showPresenceDialog = true
                                 },
                                 modifier = Modifier.testTag("account_hub_autoreply_button"),
@@ -666,7 +732,7 @@ internal fun HeaderActionIcons(
                         ) {
                             ThemedButton(
                                 onClick = {
-                                    showAccountHub = false
+                                    setShowAccountHub(false)
                                     val _ = runConnectedSessionAction(
                                         session = host.session,
                                         disconnectedMessage = disconnectedMsg,
@@ -692,7 +758,7 @@ internal fun HeaderActionIcons(
                             }
                             ThemedButton(
                                 onClick = {
-                                    showAccountHub = false
+                                    setShowAccountHub(false)
                                     val _ = runConnectedSessionAction(
                                         session = host.session,
                                         disconnectedMessage = disconnectedMsg,
@@ -751,7 +817,7 @@ internal fun HeaderActionIcons(
                                 modifier = Modifier.testTag("topbar_alt_switcher_button"),
                                 role = Role.Button,
                                 onClick = {
-                                    showAccountHub = false
+                                    setShowAccountHub(false)
                                     showAltSwitcher = true
                                 },
                             )
@@ -774,7 +840,7 @@ internal fun HeaderActionIcons(
                                     modifier = Modifier.testTag("account_hub_alt_monitor_button"),
                                     role = Role.Button,
                                     onClick = {
-                                        showAccountHub = false
+                                        setShowAccountHub(false)
                                         host.openAltMonitorSheet()
                                     },
                                 )
@@ -786,7 +852,7 @@ internal fun HeaderActionIcons(
                 if (effectiveOnOpenSettings != null) {
                     AccountHubSettingsRecoveryCard(
                         onClick = {
-                            showAccountHub = false
+                            setShowAccountHub(false)
                             effectiveOnOpenSettings()
                         },
                     )
@@ -797,7 +863,7 @@ internal fun HeaderActionIcons(
                 // Separated safe Log Out footer (never accidentally tapped next to Theme)
                 ThemedButton(
                     onClick = {
-                        showAccountHub = false
+                        setShowAccountHub(false)
                         showLogoutConfirm = true
                     },
                     border = LocalLinkpointLook.current.borderStroke(contentCs.error),
@@ -853,7 +919,7 @@ internal fun HeaderActionIcons(
                 when (decision) {
                     GateDecision.AllowDirectly,
                     is GateDecision.FallbackUnavailable,
-                    -> host.promoteCompanionToPrimary(profile)
+                    -> host.promoteCompanionToPrimary(profile, biometricVerified = true)
 
                     GateDecision.RequirePrompt -> {
                         BiometricGate.authenticate(
@@ -867,7 +933,7 @@ internal fun HeaderActionIcons(
                             when (authResult) {
                                 BiometricAuthResult.Succeeded,
                                 is BiometricAuthResult.NotAvailable,
-                                -> host.promoteCompanionToPrimary(profile)
+                                -> host.promoteCompanionToPrimary(profile, biometricVerified = true)
 
                                 BiometricAuthResult.Cancelled,
                                 is BiometricAuthResult.Failed,
@@ -923,8 +989,24 @@ internal fun HeaderActionIcons(
     if (host != null && showSoundSheet) {
         UnifiedSoundSheetDialog(
             host = host,
-            onDismiss = { showSoundSheet = false },
+            onDismiss = { setShowSoundSheet(false) },
         )
+    }
+}
+
+internal fun resolveHeaderSoundContainerColor(
+    state: HeaderSoundState,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+): Color = when (state) {
+    HeaderSoundState.ERROR, HeaderSoundState.MASTER_MUTED -> colorScheme.errorContainer
+
+    HeaderSoundState.VOICE_LIVE, HeaderSoundState.MUSIC_ACTIVE -> colorScheme.primaryContainer
+
+    HeaderSoundState.IDLE -> if (look.look.card == CardStyle.TONAL && !look.highContrast) {
+        colorScheme.surfaceContainerHigh
+    } else {
+        colorScheme.surface
     }
 }
 
@@ -937,6 +1019,8 @@ internal fun HeaderActionIcons(
     compactDesktop: Boolean = false,
     reservedLeadingWidthDp: Dp = 0.dp,
     soundButtonVerticalInset: Dp = 0.dp,
+    slotVisibility: HeaderActionSlotVisibility = HeaderActionSlotVisibility(),
+    controller: HeaderActionIconsController? = null,
 ) {
     HeaderActionIcons(
         balance = state.balance,
@@ -954,6 +1038,8 @@ internal fun HeaderActionIcons(
         compactDesktop = compactDesktop,
         reservedLeadingWidthDp = reservedLeadingWidthDp,
         soundButtonVerticalInset = soundButtonVerticalInset,
+        slotVisibility = slotVisibility,
+        controller = controller,
     )
 }
 
@@ -1109,29 +1195,6 @@ internal fun rememberResolvedSubViewState(
 }
 
 /**
- * Tracks the distance in [Dp] from the logical leading edge of the root window (physical left in
- * LTR, physical right in RTL) to this container's logical leading edge, reporting updates via
- * [onOffsetChanged].
- */
-@Composable
-internal fun Modifier.trackLeadingWindowOffset(
-    onOffsetChanged: (Dp) -> Unit,
-): Modifier {
-    val density = LocalDensity.current
-    val layoutDirection = LocalLayoutDirection.current
-    return this.onGloballyPositioned { coords ->
-        val originX = coords.positionInRoot().x
-        val leadingOffsetPx = if (layoutDirection == LayoutDirection.Rtl) {
-            val rootWidthPx = coords.findRootCoordinates().size.width.toFloat()
-            (rootWidthPx - (originX + coords.size.width)).coerceAtLeast(0f)
-        } else {
-            originX.coerceAtLeast(0f)
-        }
-        onOffsetChanged(with(density) { leadingOffsetPx.toDp() })
-    }
-}
-
-/**
  * Resolves the maximum width in [Dp] for shell-hosted [SubViewBarHost] chrome in BOOK posture
  * using [rememberBookLeadingPaneWidthDp] and [resolveBookLeadingPaneCanopyMaxWidth], subtracting
  * any active start rail (or leading safe-area offset) so interactive tabs never cross the vertical
@@ -1169,8 +1232,22 @@ internal fun resolveSubViewBarWidthPolicy(
     isParcelTerraformBoundsActive: Boolean = false,
     hasSearchDestinationsUrl: Boolean = false,
     isOutfitsGridMode: Boolean = true,
+    isRadarTwoPaneActive: Boolean = false,
+    isFriendsTwoPaneActive: Boolean = false,
 ): PanelContentWidthPolicy = when (screenKey.uppercase(Locale.ROOT)) {
     ScreenSubViewRegistry.SCREEN_MAP -> PanelContentWidthPolicy.FULL_WORKSPACE
+
+    ScreenSubViewRegistry.SCREEN_RADAR -> if (isRadarTwoPaneActive) {
+        PanelContentWidthPolicy.FULL_WORKSPACE
+    } else {
+        PanelContentWidthPolicy.READING
+    }
+
+    ScreenSubViewRegistry.SCREEN_PEOPLE -> if (isFriendsTwoPaneActive) {
+        PanelContentWidthPolicy.FULL_WORKSPACE
+    } else {
+        PanelContentWidthPolicy.READING
+    }
 
     ScreenSubViewRegistry.SCREEN_PARCEL -> if (
         activeSubView == "terraform" &&
@@ -1287,6 +1364,18 @@ internal fun SubViewBarHost(
     } else {
         true
     }
+    val isRadarScreen = screenKey.equals(ScreenSubViewRegistry.SCREEN_RADAR, ignoreCase = true)
+    val isRadarTwoPaneActive = if (isRadarScreen) {
+        host.subViews.radarTwoPaneActive.collectAsStateWithLifecycle().value
+    } else {
+        false
+    }
+    val isPeopleScreen = screenKey.equals(ScreenSubViewRegistry.SCREEN_PEOPLE, ignoreCase = true)
+    val isFriendsTwoPaneActive = if (isPeopleScreen) {
+        host.subViews.friendsTwoPaneActive.collectAsStateWithLifecycle().value
+    } else {
+        false
+    }
     val widthPolicy = resolveSubViewBarWidthPolicy(
         screenKey = screenKey,
         activeSubView = resolved.selectedId,
@@ -1295,6 +1384,8 @@ internal fun SubViewBarHost(
         isParcelTerraformBoundsActive = isParcelTerraformBoundsActive,
         hasSearchDestinationsUrl = hasSearchDestinationsUrl,
         isOutfitsGridMode = isOutfitsGridMode,
+        isRadarTwoPaneActive = isRadarTwoPaneActive,
+        isFriendsTwoPaneActive = isFriendsTwoPaneActive,
     )
     val readingMeasureMaxWidthDp = resolvePanelReadingMeasure(
         lookMeasure = LocalLinkpointLook.current.measure,

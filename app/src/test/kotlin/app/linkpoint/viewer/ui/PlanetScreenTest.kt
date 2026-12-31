@@ -12,6 +12,7 @@ import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -36,6 +37,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.liveIoTestScope
+import app.linkpoint.core.mcp.McpKillSwitchSource
 import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.worlds.LocalWorldSession
 import app.linkpoint.core.worlds.PlanetParams
@@ -688,7 +690,7 @@ class PlanetScreenTest {
             assertNull("Leaving planet must clear worldSession", app.host.worldSession.value)
             val _ = composeRule.onNodeWithTag("mcp_extend_button").assertIsDisplayed()
         } finally {
-            app.host.triggerMcpKillSwitch("Test Cleanup")
+            app.host.triggerMcpKillSwitch(McpKillSwitchSource.USER)
             approvalScope.cancel()
         }
     }
@@ -745,7 +747,7 @@ class PlanetScreenTest {
             displayName = "Explorer",
         )
         val inputController = PlanetInputController()
-        var retryNonce by mutableStateOf(0)
+        var retryNonce by mutableIntStateOf(0)
 
         try {
             composeRule.setContent {

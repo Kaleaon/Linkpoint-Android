@@ -42,6 +42,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -61,6 +62,7 @@ import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import kotlin.math.roundToInt
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 private const val LOUPE_NUDGE_STEP = 0.03f
 private const val LOUPE_ZOOM_FACTOR = 4f
@@ -122,27 +124,14 @@ fun ViewportColorLoupeDialog(
         updateSampleAt(offset.x / w, offset.y / h)
     }
 
-    val surfaceDesc = viewerStringResource("world_build_studio_viewport_loupe_surface_desc", "Frozen 3D viewport color sampling canvas")
+    val surfaceDesc = stringResource(BuildStudioR.string.world_build_studio_viewport_loupe_surface_desc)
     val hexLabel = sampledColor.toHexString()
-    val rgbLabel = viewerStringResource(
-        "world_build_studio_rgb_channels",
-        "R %1\$d G %2\$d B %3\$d",
-        sampledColor.red8,
-        sampledColor.green8,
-        sampledColor.blue8,
-    )
-    val stateDesc = viewerStringResource(
-        "world_build_studio_eyedropper_live_readout_desc",
-        "Sampled color %1\$s, red %2\$d, green %3\$d, blue %4\$d",
-        hexLabel,
-        sampledColor.red8,
-        sampledColor.green8,
-        sampledColor.blue8,
-    )
+    val rgbLabel = stringResource(BuildStudioR.string.world_build_studio_rgb_channels, sampledColor.red8, sampledColor.green8, sampledColor.blue8)
+    val stateDesc = stringResource(BuildStudioR.string.world_build_studio_eyedropper_live_readout_desc, hexLabel, sampledColor.red8, sampledColor.green8, sampledColor.blue8)
 
     ThemedDialog(
-        title = viewerStringResource("world_build_studio_viewport_loupe_title", "Viewport Color Eyedropper"),
-        subtitle = viewerStringResource("world_build_studio_viewport_loupe_hint", "Drag across the frozen viewport frame to sample a color, then release to apply."),
+        title = stringResource(BuildStudioR.string.world_build_studio_viewport_loupe_title),
+        subtitle = stringResource(BuildStudioR.string.world_build_studio_viewport_loupe_hint),
         onDismissRequest = onDismiss,
         maxWidth = 640.dp,
         maxHeight = 760.dp,
@@ -174,7 +163,7 @@ fun ViewportColorLoupeDialog(
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                Text(viewerStringResource("world_build_studio_eyedropper_apply_color", "Apply Color"))
+                Text(stringResource(BuildStudioR.string.world_build_studio_eyedropper_apply_color))
             }
         },
     ) {

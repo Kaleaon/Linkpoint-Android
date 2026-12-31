@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -51,9 +52,9 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.themedInteractiveState
-import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 @Composable
 fun BuildStudioPbrColorCards(
@@ -71,7 +72,7 @@ fun BuildStudioPbrColorCards(
     onCommitEmissive: (FloatArray) -> Unit,
 ) {
     PbrColorCard(
-        title = viewerStringResource("world_build_studio_pbr_base_color", "Base Color"),
+        title = stringResource(BuildStudioR.string.world_build_studio_pbr_base_color),
         r = baseR,
         g = baseG,
         b = baseB,
@@ -89,7 +90,7 @@ fun BuildStudioPbrColorCards(
         },
     )
     PbrColorCard(
-        title = viewerStringResource("world_build_studio_pbr_emissive_color", "Emissive Color"),
+        title = stringResource(BuildStudioR.string.world_build_studio_pbr_emissive_color),
         r = emissiveR,
         g = emissiveG,
         b = emissiveB,
@@ -170,13 +171,7 @@ fun PbrColorCard(
                         modifier = Modifier.size(26.dp),
                     ) {}
                     Text(
-                        text = viewerStringResource(
-                            "world_build_studio_rgb_channels",
-                            "R %1\$d G %2\$d B %3\$d",
-                            BuildStudioTextureLogic.channelTo255(r),
-                            BuildStudioTextureLogic.channelTo255(g),
-                            BuildStudioTextureLogic.channelTo255(b),
-                        ),
+                        text = stringResource(BuildStudioR.string.world_build_studio_rgb_channels, BuildStudioTextureLogic.channelTo255(r), BuildStudioTextureLogic.channelTo255(g), BuildStudioTextureLogic.channelTo255(b)),
                         style = MaterialTheme.typography.labelSmall,
                         color = contentCs.onSurfaceVariant,
                     )
@@ -192,7 +187,7 @@ fun PbrColorCard(
                 )
             }
             ThemedLabeledSlider(
-                label = viewerStringResource("world_build_studio_pbr_red", "Red"),
+                label = stringResource(BuildStudioR.string.world_build_studio_pbr_red),
                 value = r.coerceIn(0f, 1f),
                 onValueChange = onRChange,
                 valueRange = 0f..1f,
@@ -202,7 +197,7 @@ fun PbrColorCard(
                 modifier = Modifier.testTag("${testTagPrefix}_r"),
             )
             ThemedLabeledSlider(
-                label = viewerStringResource("world_build_studio_pbr_green", "Green"),
+                label = stringResource(BuildStudioR.string.world_build_studio_pbr_green),
                 value = g.coerceIn(0f, 1f),
                 onValueChange = onGChange,
                 valueRange = 0f..1f,
@@ -212,7 +207,7 @@ fun PbrColorCard(
                 modifier = Modifier.testTag("${testTagPrefix}_g"),
             )
             ThemedLabeledSlider(
-                label = viewerStringResource("world_build_studio_pbr_blue", "Blue"),
+                label = stringResource(BuildStudioR.string.world_build_studio_pbr_blue),
                 value = b.coerceIn(0f, 1f),
                 onValueChange = onBChange,
                 valueRange = 0f..1f,
@@ -235,8 +230,8 @@ private fun PbrColorEyedropperActionRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
-    val viewportDesc = viewerStringResource("world_build_studio_viewport_eyedropper_cd", "Sample color from 3D viewport")
-    val cameraDesc = viewerStringResource("world_build_studio_camera_eyedropper_cd", "Sample color from phone camera")
+    val viewportDesc = stringResource(BuildStudioR.string.world_build_studio_viewport_eyedropper_cd)
+    val cameraDesc = stringResource(BuildStudioR.string.world_build_studio_camera_eyedropper_cd)
 
     Column(
         modifier = Modifier
@@ -247,7 +242,7 @@ private fun PbrColorEyedropperActionRow(
         AdaptiveCardActionBar(
             actions = listOf(
                 AdaptiveCardButtonAction(
-                    label = viewerStringResource("world_build_studio_viewport_eyedropper_label", "Viewport"),
+                    label = stringResource(BuildStudioR.string.world_build_studio_viewport_eyedropper_label),
                     onClick = { colorSampler.onRequestViewportSample(colorTarget, onApplySrgb) },
                     enabled = enabled,
                     variant = ThemedButtonVariant.OUTLINED,
@@ -256,7 +251,7 @@ private fun PbrColorEyedropperActionRow(
                     testTag = "${testTagPrefix}_viewport_eyedropper",
                 ),
                 AdaptiveCardButtonAction(
-                    label = viewerStringResource("world_build_studio_camera_eyedropper_label", "Camera"),
+                    label = stringResource(BuildStudioR.string.world_build_studio_camera_eyedropper_label),
                     onClick = { colorSampler.onRequestCameraSample(colorTarget, onApplySrgb) },
                     enabled = enabled,
                     variant = ThemedButtonVariant.OUTLINED,
@@ -281,11 +276,7 @@ private fun PbrColorEyedropperActionRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 colorSampler.recentSwatches.forEachIndexed { index, swatch ->
-                    val swatchDesc = viewerStringResource(
-                        "world_build_studio_eyedropper_swatch_cd",
-                        "Apply color swatch %1\$s",
-                        swatch.toHexString(),
-                    )
+                    val swatchDesc = stringResource(BuildStudioR.string.world_build_studio_eyedropper_swatch_cd, swatch.toHexString())
                     val swatchInteractionSource = remember { MutableInteractionSource() }
                     Box(
                         contentAlignment = Alignment.Center,
@@ -349,7 +340,7 @@ fun rememberBuildStudioColorSamplerState(
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val recentSwatches by BuildStudioRecentSwatchSession.swatches.collectAsStateWithLifecycle()
-    val viewportUnavailableMsg = viewerStringResource("world_build_studio_viewport_eyedropper_unavailable", "Viewport snapshot is currently unavailable.")
+    val viewportUnavailableMsg = stringResource(BuildStudioR.string.world_build_studio_viewport_eyedropper_unavailable)
     val hasCameraHardware = remember(ctx) { hasCameraHardware(ctx) }
 
     var cameraPermissionGranted by remember(ctx) { mutableStateOf(hasCameraPermission(ctx)) }

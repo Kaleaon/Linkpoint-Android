@@ -119,12 +119,14 @@ class CommuteBriefingControllerTest {
 
     private fun createFullEnvironment(
         digests: Map<String, ChatDigestUiState>,
+        digestStatesProvider: () -> Map<String, ChatDigestUiState> = { digests },
         privacyShieldActive: () -> Boolean = { false },
         hideLocationActive: () -> Boolean = { false },
         masterMuted: () -> Boolean = { false },
         tts: FakeTtsEngine = FakeTtsEngine(),
         focusBridge: FakeFocusBridge = FakeFocusBridge(),
         policyGate: SystemAudioPolicyGate? = null,
+        sessionEpochProvider: () -> Long = { 0L },
     ): BriefingEnv {
         val focusCoordinator = AppAudioFocusCoordinator(focusBridge)
         val spokenReadout = SpokenReadoutCoordinator(
@@ -143,10 +145,11 @@ class CommuteBriefingControllerTest {
             isHeadsetConnected = { false },
         )
         val controller = CommuteBriefingController(
-            digestStatesProvider = { digests },
+            digestStatesProvider = digestStatesProvider,
             spokenReadout = spokenReadout,
             isPrivacyShieldActive = privacyShieldActive,
             isHideLocationActive = hideLocationActive,
+            sessionEpochProvider = sessionEpochProvider,
         )
         return BriefingEnv(
             controller = controller,
@@ -473,5 +476,112 @@ class CommuteBriefingControllerTest {
         assertFalse(supersededEnv.controller.state.value.isPlaying)
         assertTrue(supersededEnv.controller.state.value.isPaused)
         assertTrue(supersededEnv.tts.spoken.isEmpty())
+    }
+
+    @Test
+    fun sessionEpochIncrementInvalidatesPausedQueueOnStartOrResume() {
+        val gridAImKey = ChatIntelligenceController.imThreadKey("77777777-7777-7777-7777-777777777777")
+        val gridAGroupKey = ChatIntelligenceController.groupThreadKey("88888888-8888-8888-8888-888888888888")
+        val gridBLocalKey = ChatIntelligenceController.localThreadKey()
+        var currentDigests: Map<String, ChatDigestUiState> = linkedMapOf(
+            gridAImKey to digestState(
+                gridAImKey,
+                ChatDigestBullet.SpeakerTurn(senderName = "GridAFriend", snippet = "Private Grid A secret"),
+            ),
+            gridAGroupKey to digestState(
+                gridAGroupKey,
+                ChatDigestBullet.Mention(senderName = "GridAMod", snippet = "Grid A group update"),
+            ),
+        )
+        var sessionEpoch = 0L
+        val env = createFullEnvironment(
+            digests = emptyMap(),
+            digestStatesProvider = { currentDigests },
+            sessionEpochProvider = { sessionEpoch },
+        )
+
+        // Start and pause Grid A briefing so cached entries exist while paused.
+        assertTrue(env.controller.startOrResume())
+        assertEquals(1, env.tts.spoken.size)
+        assertEquals("GridAFriend: Private Grid A secret", env.tts.spoken[0].text)
+        env.controller.pause()
+        assertTrue(env.controller.state.value.isActive)
+        assertTrue(env.controller.state.value.isPaused)
+        assertEquals(2, env.controller.state.value.totalItems)
+
+        // Simulate synchronous grid switch / session reset before any collector invokes stop().
+        currentDigests = linkedMapOf(
+            gridBLocalKey to digestState(
+                gridBLocalKey,
+                ChatDigestBullet.SpeakerTurn(senderName = "GridBHost", snippet = "Welcome to Grid B"),
+            ),
+        )
+        sessionEpoch += 1L
+
+        // startOrResume() must discard stale Grid A entries and rebuild from Grid B digests.
+        assertTrue(env.controller.startOrResume())
+        assertEquals(2, env.tts.spoken.size)
+        assertEquals("GridBHost: Welcome to Grid B", env.tts.spoken[1].text)
+        assertEquals(0, env.controller.state.value.currentIndex)
+        assertEquals(1, env.controller.state.value.totalItems)
+
+        // Pause again, advance epoch, and clear digests -> speaks empty-briefing announcement.
+        env.controller.pause()
+        currentDigests = emptyMap()
+        sessionEpoch += 1L
+
+        assertTrue(env.controller.startOrResume())
+        assertEquals(3, env.tts.spoken.size)
+        assertEquals(CommuteBriefingStrings().noUpdatesAnnouncement, env.tts.spoken[2].text)
+        assertFalse(env.tts.spoken[2].text.contains("GridA"))
+        assertFalse(env.tts.spoken[2].text.contains("GridB"))
+    }
+
+    @Test
+    fun sessionEpochIncrementStopsAdvancementOnEntryCompletedAndClearsQueueOnInterrupt() {
+        val groupKey = ChatIntelligenceController.groupThreadKey("99999999-9999-9999-9999-999999999999")
+        val localKey = ChatIntelligenceController.localThreadKey()
+        val digests = linkedMapOf<String, ChatDigestUiState>(
+            groupKey to digestState(
+                groupKey,
+                ChatDigestBullet.SpeakerTurn(senderName = "Alpha", snippet = "First grid segment"),
+            ),
+            localKey to digestState(
+                localKey,
+                ChatDigestBullet.SpeakerTurn(senderName = "Beta", snippet = "Second grid segment"),
+            ),
+        )
+        var sessionEpoch = 0L
+        val env = createFullEnvironment(
+            digests = digests,
+            sessionEpochProvider = { sessionEpoch },
+        )
+
+        // 1. Epoch advances while segment 1 is speaking -> onEntryCompleted() must stop and clear queue.
+        assertTrue(env.controller.startOrResume())
+        assertEquals(1, env.tts.spoken.size)
+        assertEquals(2, env.controller.state.value.totalItems)
+
+        sessionEpoch += 1L
+        env.tts.completeLatest()
+
+        assertEquals(1, env.tts.spoken.size)
+        assertFalse(env.controller.state.value.isActive)
+        assertFalse(env.controller.state.value.isPlaying)
+        assertFalse(env.controller.state.value.isPaused)
+        assertEquals(0, env.controller.state.value.totalItems)
+        assertNull(env.controller.state.value.activeSubtitle)
+
+        // 2. Epoch advances while speaking and utterance is interrupted -> stops instead of pausing stale entries.
+        assertTrue(env.controller.startOrResume())
+        assertTrue(env.controller.state.value.isPlaying)
+        sessionEpoch += 1L
+        env.spokenReadout.skipCurrent()
+
+        assertFalse(env.controller.state.value.isActive)
+        assertFalse(env.controller.state.value.isPlaying)
+        assertFalse(env.controller.state.value.isPaused)
+        assertEquals(0, env.controller.state.value.totalItems)
+        assertNull(env.controller.state.value.activeSubtitle)
     }
 }

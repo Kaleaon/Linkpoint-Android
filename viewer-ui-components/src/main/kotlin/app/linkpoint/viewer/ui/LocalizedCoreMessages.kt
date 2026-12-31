@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import app.linkpoint.core.login.LoginFailureReason
 import app.linkpoint.core.model.CofSyncFailureKind
 import app.linkpoint.core.model.CurrentOutfitItemAction
@@ -19,8 +20,8 @@ import app.linkpoint.core.net.RecoveryErrorCode
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.viewerStringResource
 import java.util.Locale
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 fun LocalizedMessageSpec.toUiText(): UiText = when (this) {
     is LocalizedStringSpec -> UiText.StringResource(
@@ -39,110 +40,110 @@ private fun LoginFailureReason.toSpec(locale: Locale = Locale.getDefault()): Loc
     is LoginFailureReason.MfaChallenge -> {
         val detail = gridDetail?.trim()?.takeIf { it.isNotEmpty() }
         if (detail != null) {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_login_mfa_challenge_detail", "Multi-factor authentication required: %1\$s"), listOf(detail))
+            LocalizedStringSpec(UiComponentsR.string.core_login_mfa_challenge_detail, listOf(detail))
         } else {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_login_mfa_challenge", "Enter the 6-digit code from your authenticator app."))
+            LocalizedStringSpec(UiComponentsR.string.core_login_mfa_challenge)
         }
     }
 
     LoginFailureReason.BadCredentials ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_login_bad_credentials", "Incorrect username or password"))
+        LocalizedStringSpec(UiComponentsR.string.core_login_bad_credentials)
 
     LoginFailureReason.AlreadyLoggedIn ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_login_already_logged_in", "Account is still logging out from another session. Wait a moment and try again."))
+        LocalizedStringSpec(UiComponentsR.string.core_login_already_logged_in)
 
     LoginFailureReason.TermsOfServiceRequired ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_login_tos_required", "You must accept the grid's Terms of Service before logging in"))
+        LocalizedStringSpec(UiComponentsR.string.core_login_tos_required)
 
     is LoginFailureReason.TermsOfServiceNotAccepted ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_login_tos_not_accepted", "Accept the Terms of Service for %1\$s before logging in"), listOf(gridLabel))
+        LocalizedStringSpec(UiComponentsR.string.core_login_tos_not_accepted, listOf(gridLabel))
 
     LoginFailureReason.UpdateRequired ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_login_update_required", "This grid requires a newer viewer version"))
+        LocalizedStringSpec(UiComponentsR.string.core_login_update_required)
 
     is LoginFailureReason.CriticalMessage -> {
         val msg = gridMessage?.trim()?.takeIf { it.isNotEmpty() }
         if (msg != null) {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_login_critical_message_detail", "Grid notice: %1\$s"), listOf(msg))
+            LocalizedStringSpec(UiComponentsR.string.core_login_critical_message_detail, listOf(msg))
         } else {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_login_critical_message", "The grid posted a critical notice that requires attention before logging in."))
+            LocalizedStringSpec(UiComponentsR.string.core_login_critical_message)
         }
     }
 
     LoginFailureReason.AccountDisabled ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_login_account_disabled", "Account is suspended or disabled"))
+        LocalizedStringSpec(UiComponentsR.string.core_login_account_disabled)
 
     is LoginFailureReason.MfaFailed -> {
         val detail = gridDetail?.trim()?.takeIf { it.isNotEmpty() }
         if (detail != null) {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_login_mfa_failed_detail", "Verification code failed: %1\$s"), listOf(detail))
+            LocalizedStringSpec(UiComponentsR.string.core_login_mfa_failed_detail, listOf(detail))
         } else {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_login_mfa_failed", "Verification code was not accepted. Check your authenticator app and try again."))
+            LocalizedStringSpec(UiComponentsR.string.core_login_mfa_failed)
         }
     }
 
     is LoginFailureReason.XmlRpcFault ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_login_xmlrpc_fault", "Login server XML-RPC fault: %1\$s"), listOf(detail))
+        LocalizedStringSpec(UiComponentsR.string.core_login_xmlrpc_fault, listOf(detail))
 
     LoginFailureReason.TooManyRedirects ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_login_too_many_redirects", "Login server redirected too many times"))
+        LocalizedStringSpec(UiComponentsR.string.core_login_too_many_redirects)
 
     is LoginFailureReason.GridRefused -> {
         val msg = gridMessage?.trim()?.takeIf { it.isNotEmpty() }
         if (msg != null) {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_login_grid_refused_detail", "Grid refused login: %1\$s"), listOf(msg))
+            LocalizedStringSpec(UiComponentsR.string.core_login_grid_refused_detail, listOf(msg))
         } else {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_login_failed_generic", "Login failed"))
+            LocalizedStringSpec(UiComponentsR.string.core_login_failed_generic)
         }
     }
 
     LoginFailureReason.MissingAvatarName ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_login_missing_avatar_name", "Enter your avatar name"))
+        LocalizedStringSpec(UiComponentsR.string.core_login_missing_avatar_name)
 
     LoginFailureReason.InvalidAvatarNameCharacters ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_login_invalid_avatar_name", "Avatar name contains unsupported characters"))
+        LocalizedStringSpec(UiComponentsR.string.core_login_invalid_avatar_name)
 
     LoginFailureReason.InvalidStartLocation ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_login_invalid_start_location", "Enter a valid start region name or SLURL"))
+        LocalizedStringSpec(UiComponentsR.string.core_login_invalid_start_location)
 
     LoginFailureReason.MissingPassword ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_login_missing_password", "Enter your password"))
+        LocalizedStringSpec(UiComponentsR.string.core_login_missing_password)
 
     LoginFailureReason.InvalidInput ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_login_invalid_input", "Please check your login details and try again"))
+        LocalizedStringSpec(UiComponentsR.string.core_login_invalid_input)
 
     LoginFailureReason.RedirectInvalidInitialUrl ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_login_redirect_invalid_initial_url", "The grid login URL is invalid"))
+        LocalizedStringSpec(UiComponentsR.string.core_login_redirect_invalid_initial_url)
 
     LoginFailureReason.RedirectInvalidTarget ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_login_redirect_invalid_target", "Login server returned an invalid redirect address"))
+        LocalizedStringSpec(UiComponentsR.string.core_login_redirect_invalid_target)
 
     LoginFailureReason.RedirectHttpsDowngrade ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_login_redirect_https_downgrade", "Blocked insecure HTTPS-to-HTTP login redirect"))
+        LocalizedStringSpec(UiComponentsR.string.core_login_redirect_https_downgrade)
 
     is LoginFailureReason.RedirectCrossDomain ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_login_redirect_cross_domain", "Blocked login redirect to an untrusted host (%1\$s)"), listOf(targetHost))
+        LocalizedStringSpec(UiComponentsR.string.core_login_redirect_cross_domain, listOf(targetHost))
 
     is LoginFailureReason.RedirectDisallowedTarget ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_login_redirect_disallowed_target", "Blocked login redirect to a restricted network address (%1\$s)"), listOf(targetHost))
+        LocalizedStringSpec(UiComponentsR.string.core_login_redirect_disallowed_target, listOf(targetHost))
 
     is LoginFailureReason.ResponseTooLarge ->
         LocalizedStringSpec(
-            ViewerResourceBridge.stringResByName("core_login_response_too_large", "Login server response exceeded the %1\$s safety limit"),
+            UiComponentsR.string.core_login_response_too_large,
             listOf(LocaleFormatters.formatByteSize(maxBytes, locale = locale)),
         )
 
     is LoginFailureReason.HttpStatus ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_login_http_status", "Login server returned HTTP %1\$d"), listOf(statusCode))
+        LocalizedStringSpec(UiComponentsR.string.core_login_http_status, listOf(statusCode))
 
     is LoginFailureReason.Timeout ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_login_timeout", "Login timed out (limit: %1\$d s). Check your connection and try again."), listOf(timeoutSeconds))
+        LocalizedStringSpec(UiComponentsR.string.core_login_timeout, listOf(timeoutSeconds))
 
     is LoginFailureReason.ConnectionError ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_login_connection_error", "Could not connect to login server: %1\$s"), listOf(detail))
+        LocalizedStringSpec(UiComponentsR.string.core_login_connection_error, listOf(detail))
 
     is LoginFailureReason.LocalGridFailed ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_login_local_grid_failed", "Local grid server could not start: %1\$s"), listOf(detail))
+        LocalizedStringSpec(UiComponentsR.string.core_login_local_grid_failed, listOf(detail))
 }
 
 fun LoginFailureReason.formatLocalized(context: Context): String = toSpec().resolve(context)
@@ -152,10 +153,10 @@ fun LoginFailureReason.formatLocalized(): String = toSpec().resolveComposable()
 
 private fun RecoveryErrorCode.toSpec(): LocalizedStringSpec = when (this) {
     is RecoveryErrorCode.RetriesExhausted ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_recovery_retries_exhausted", "Operation failed after reaching the retry limit (%1\$d)"), listOf(maxRetries))
+        LocalizedStringSpec(UiComponentsR.string.core_recovery_retries_exhausted, listOf(maxRetries))
 
     is RecoveryErrorCode.Custom ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_recovery_custom_error", "Recovery error (%1\$s) after reaching the retry limit (%2\$d)"), listOf(code, maxRetries))
+        LocalizedStringSpec(UiComponentsR.string.core_recovery_custom_error, listOf(code, maxRetries))
 }
 
 fun RecoveryErrorCode.formatLocalized(context: Context): String = toSpec().resolve(context)
@@ -165,41 +166,41 @@ fun RecoveryErrorCode.formatLocalized(): String = toSpec().resolveComposable()
 
 private fun DisconnectReason.toBaseSpec(): LocalizedStringSpec = when (this) {
     DisconnectReason.SimulatorUnresponsive ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_disconnect_simulator_unresponsive", "Lost connection to simulator (no response)"))
+        LocalizedStringSpec(UiComponentsR.string.core_disconnect_simulator_unresponsive)
 
     DisconnectReason.EventQueueExpired ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_disconnect_event_queue_expired", "Region event queue expired (HTTP 404/410)"))
+        LocalizedStringSpec(UiComponentsR.string.core_disconnect_event_queue_expired)
 
     DisconnectReason.CapabilitiesExpired ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_disconnect_capabilities_expired", "Region session expired — capabilities endpoint returned HTTP 404/410"))
+        LocalizedStringSpec(UiComponentsR.string.core_disconnect_capabilities_expired)
 
     is DisconnectReason.CapabilitiesUnreachable -> {
         val clean = detail?.trim()?.takeIf { it.isNotEmpty() }
         if (clean != null) {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_disconnect_capabilities_unreachable_detail", "Region capabilities are unreachable (%1\$s)"), listOf(clean))
+            LocalizedStringSpec(UiComponentsR.string.core_disconnect_capabilities_unreachable_detail, listOf(clean))
         } else {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_disconnect_capabilities_unreachable", "Region capabilities are unreachable"))
+            LocalizedStringSpec(UiComponentsR.string.core_disconnect_capabilities_unreachable)
         }
     }
 
     DisconnectReason.EventQueueUnresponsive ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_disconnect_event_queue_unresponsive", "Region event queue stopped responding"))
+        LocalizedStringSpec(UiComponentsR.string.core_disconnect_event_queue_unresponsive)
 
     is DisconnectReason.KickedByGrid -> {
         val clean = gridMessage.trim()
         if (clean.isEmpty() || clean.equals("You were disconnected by the simulator", ignoreCase = true)) {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_disconnect_kicked_generic", "You were disconnected by the simulator"))
+            LocalizedStringSpec(UiComponentsR.string.core_disconnect_kicked_generic)
         } else {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_disconnect_kicked_detail", "Disconnected by simulator: %1\$s"), listOf(clean))
+            LocalizedStringSpec(UiComponentsR.string.core_disconnect_kicked_detail, listOf(clean))
         }
     }
 
     is DisconnectReason.Other -> {
         val clean = detail.trim()
         if (clean.isEmpty()) {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_disconnect_simulator_unresponsive", "Lost connection to simulator (no response)"))
+            LocalizedStringSpec(UiComponentsR.string.core_disconnect_simulator_unresponsive)
         } else {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_disconnect_other_detail", "%1\$s"), listOf(clean))
+            LocalizedStringSpec(UiComponentsR.string.core_disconnect_other_detail, listOf(clean))
         }
     }
 }
@@ -211,9 +212,9 @@ fun DisconnectReason.formatLocalized(
     val base = toBaseSpec().resolve(context).trimEnd('.')
     val cleanRegion = regionName?.trim()?.takeIf { it.isNotBlank() }
     return if (cleanRegion != null && !base.contains(cleanRegion, ignoreCase = true)) {
-        context.getString(ViewerResourceBridge.stringResByName("core_disconnect_in_region", "%1\$s in %2\$s."), base, cleanRegion)
+        context.getString(UiComponentsR.string.core_disconnect_in_region, base, cleanRegion)
     } else {
-        context.getString(ViewerResourceBridge.stringResByName("core_disconnect_sentence", "%1\$s."), base)
+        context.getString(UiComponentsR.string.core_disconnect_sentence, base)
     }
 }
 
@@ -222,68 +223,68 @@ fun DisconnectReason.formatLocalized(regionName: String? = null): String {
     val base = toBaseSpec().resolveComposable().trimEnd('.')
     val cleanRegion = regionName?.trim()?.takeIf { it.isNotBlank() }
     return if (cleanRegion != null && !base.contains(cleanRegion, ignoreCase = true)) {
-        viewerStringResource("core_disconnect_in_region", "%1\$s in %2\$s.", base, cleanRegion)
+        stringResource(UiComponentsR.string.core_disconnect_in_region, base, cleanRegion)
     } else {
-        viewerStringResource("core_disconnect_sentence", "%1\$s.", base)
+        stringResource(UiComponentsR.string.core_disconnect_sentence, base)
     }
 }
 
 fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): LocalizedMessageSpec = when (this) {
     SessionNoticeReason.NotConnected ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_not_connected", "Not connected to a simulator."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_not_connected)
 
     SessionNoticeReason.RlvaEnvironmentRestricted ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_environment_restricted", "RLVa restriction active: environment settings cannot be changed"))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_environment_restricted)
 
     SessionNoticeReason.RlvaPublicChatRestricted ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_public_chat_restricted", "RLVa restriction active: public chat is blocked"))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_public_chat_restricted)
 
     SessionNoticeReason.RlvaImRestricted ->
         LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_im_restricted", "RLVa restriction active: instant messages are blocked"))
 
     SessionNoticeReason.RlvaGestureRestricted ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_gesture_restricted", "Playing gestures is blocked by RLVa restrictions."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_gesture_restricted)
 
     SessionNoticeReason.RlvaTeleportLocationRestricted ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_teleport_location_restricted", "RLVa restriction active: teleporting to locations is blocked"))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_teleport_location_restricted)
 
     SessionNoticeReason.RlvaTeleportHomeRestricted ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_teleport_home_restricted", "RLVa restriction active: teleporting home is blocked"))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_teleport_home_restricted)
 
     SessionNoticeReason.RlvaTeleportLandmarkRestricted ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_teleport_landmark_restricted", "Teleporting to landmarks is blocked by RLVa restrictions."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_teleport_landmark_restricted)
 
     SessionNoticeReason.RlvaTeleportSeatedRestricted ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_teleport_seated_restricted", "RLVa restriction active: cannot teleport while seated"))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_teleport_seated_restricted)
 
     SessionNoticeReason.RlvaTeleportLureRestricted ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_teleport_lure_restricted", "RLVa restriction active: teleport lures are blocked"))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_teleport_lure_restricted)
 
     SessionNoticeReason.RlvaTeleportRequestRestricted ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_teleport_request_restricted", "RLVa restriction active: teleport requests are blocked"))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_teleport_request_restricted)
 
     SessionNoticeReason.RlvaFlyingRestricted ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_flying_restricted", "RLVa restriction active: flying is disabled"))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_flying_restricted)
 
     SessionNoticeReason.RlvaSittingRestricted ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_sitting_restricted", "Sitting is blocked by RLVa restrictions."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_sitting_restricted)
 
     SessionNoticeReason.RlvaGroundSittingRestricted ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_ground_sitting_restricted", "Sitting on the ground is blocked by RLVa restrictions."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_ground_sitting_restricted)
 
     SessionNoticeReason.RlvaStandingUpRestricted ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_standing_up_restricted", "Standing up is blocked by RLVa restrictions."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_standing_up_restricted)
 
     SessionNoticeReason.RlvaAlwaysRunRestricted ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_always_run_restricted", "Always Run is blocked by RLVa restrictions."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_always_run_restricted)
 
     SessionNoticeReason.RlvaOutfitRestricted ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_outfit_restricted", "Changing outfits is blocked by RLVa restrictions."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_outfit_restricted)
 
     SessionNoticeReason.RlvaShapeRestricted ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_shape_restricted", "Editing your shape is blocked by RLVa restrictions."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_shape_restricted)
 
-    is SessionNoticeReason.RlvaTouchDistanceExceeded -> LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_touch_distance_exceeded", "RLVa restriction active: object is beyond the %1\$s touch range"), listOf(LocaleFormatters.formatMeters(maxMeters, locale = locale)))
+    is SessionNoticeReason.RlvaTouchDistanceExceeded -> LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_touch_distance_exceeded, listOf(LocaleFormatters.formatMeters(maxMeters, locale = locale)))
 
     SessionNoticeReason.RlvaTouchRestricted -> LocalizedStringSpec(ViewerResourceBridge.stringRes(ViewerHostStringKey.CORE_NOTICE_RLVA_TOUCH_RESTRICTED))
 
@@ -293,7 +294,7 @@ fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): LocalizedM
 
     is SessionNoticeReason.RlvaSitDistanceExceeded ->
         LocalizedStringSpec(
-            ViewerResourceBridge.stringResByName("core_notice_rlva_sit_distance_exceeded", "Too far to sit (RLVa limit: %1\$s)."),
+            UiComponentsR.string.core_notice_rlva_sit_distance_exceeded,
             listOf(LocaleFormatters.formatMeters(maxMeters, locale = locale)),
         )
 
@@ -305,58 +306,58 @@ fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): LocalizedM
 
     is SessionNoticeReason.RlvaReorderWearableRestricted ->
         LocalizedStringSpec(
-            ViewerResourceBridge.stringResByName("core_notice_rlva_reorder_wearable_restricted", "Reordering %1\$s layers is blocked by RLVa restrictions."),
+            UiComponentsR.string.core_notice_rlva_reorder_wearable_restricted,
             listOf(LocalizedStringSpec(wearableType.labelRes())),
         )
 
     is SessionNoticeReason.RlvaAllClothingRestricted ->
-        LocalizedPluralSpec(ViewerResourceBridge.pluralResByName("core_notice_rlva_all_clothing_restricted", "All %1\$d clothing item is locked by RLVa restrictions.", "All %1\$d clothing items are locked by RLVa restrictions."), lockedCount, listOf(lockedCount))
+        LocalizedPluralSpec(UiComponentsR.plurals.core_notice_rlva_all_clothing_restricted, lockedCount, listOf(lockedCount))
 
     is SessionNoticeReason.RlvaAllOutfitItemsRestricted ->
         LocalizedPluralSpec(
-            ViewerResourceBridge.pluralResByName("core_notice_rlva_all_outfit_items_restricted", "All %2\$d item in %1\$s is locked by RLVa restrictions.", "All %2\$d items in %1\$s are locked by RLVa restrictions."),
+            UiComponentsR.plurals.core_notice_rlva_all_outfit_items_restricted,
             lockedCount,
             listOf(folderName, lockedCount),
         )
 
     is SessionNoticeReason.RlvaAllAttachmentsRestricted ->
-        LocalizedPluralSpec(ViewerResourceBridge.pluralResByName("core_notice_rlva_all_attachments_restricted", "All %1\$d attachment is locked by RLVa restrictions.", "All %1\$d attachments are locked by RLVa restrictions."), lockedCount, listOf(lockedCount))
+        LocalizedPluralSpec(UiComponentsR.plurals.core_notice_rlva_all_attachments_restricted, lockedCount, listOf(lockedCount))
 
     SessionNoticeReason.RlvaAttachDefaultPointRestricted ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_attach_default_point_restricted", "Attaching to the default point is blocked by RLVa restrictions."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_attach_default_point_restricted)
 
     SessionNoticeReason.RlvaAttachObjectsRestricted ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_attach_objects_restricted", "Attaching objects is blocked by RLVa restrictions."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_attach_objects_restricted)
 
     is SessionNoticeReason.RlvaAttachPointRestricted ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_attach_point_restricted", "Attaching to %1\$s is blocked by RLVa restrictions."), listOf(pointLabel))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_attach_point_restricted, listOf(pointLabel))
 
     SessionNoticeReason.RlvaReplaceAttachmentsRestricted ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_replace_attachments_restricted", "Replacing attachments is blocked by RLVa restrictions."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_replace_attachments_restricted)
 
     is SessionNoticeReason.RlvaReplaceAttachmentOnPointRestricted ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_replace_point_restricted", "Replacing attachments on %1\$s is blocked by RLVa restrictions."), listOf(pointLabel))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_replace_point_restricted, listOf(pointLabel))
 
     is SessionNoticeReason.RlvaReplaceLockedAttachmentOnPointRestricted ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_replace_locked_point_restricted", "Cannot replace locked attachment on %1\$s due to RLVa restrictions."), listOf(pointLabel))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_replace_locked_point_restricted, listOf(pointLabel))
 
     SessionNoticeReason.RlvaReplaceDefaultPointRestricted ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_replace_default_point_restricted", "Replacing the attachment at the default point is blocked by RLVa restrictions."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_replace_default_point_restricted)
 
     SessionNoticeReason.RlvaDetachRestricted ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_detach_restricted", "Detaching objects is blocked by RLVa restrictions."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_detach_restricted)
 
     SessionNoticeReason.RlvaDetachLockedAttachmentRestricted ->
         LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_detach_locked_restricted", "This attachment is locked by RLVa restrictions and cannot be detached."))
 
     is SessionNoticeReason.RlvaDetachPointRestricted ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_detach_point_restricted", "Detaching from %1\$s is blocked by RLVa restrictions."), listOf(pointLabel))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_detach_point_restricted, listOf(pointLabel))
 
     is SessionNoticeReason.RlvaAttachSharedFolderRestricted ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_attach_shared_folder_restricted", "Attaching shared folder %1\$s is blocked by RLVa restrictions."), listOf(folderPath))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_attach_shared_folder_restricted, listOf(folderPath))
 
     is SessionNoticeReason.RlvaDetachSharedFolderRestricted ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_detach_shared_folder_restricted", "Detaching shared folder %1\$s is blocked by RLVa restrictions."), listOf(folderPath))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_detach_shared_folder_restricted, listOf(folderPath))
 
     SessionNoticeReason.RlvaRezRestricted ->
         LocalizedStringSpec(ViewerResourceBridge.stringRes(ViewerHostStringKey.CORE_NOTICE_RLVA_REZ_RESTRICTED))
@@ -383,141 +384,141 @@ fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): LocalizedM
         LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_setgroup_restricted", "Changing your active group or title is blocked by RLVa restrictions."))
 
     SessionNoticeReason.TemporaryAttachmentCannotBeDropped ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_temp_attachment_cannot_drop", "Temporary attachments cannot be dropped onto land."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_temp_attachment_cannot_drop)
 
     is SessionNoticeReason.AttachmentLimitReached ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_attachment_limit_reached", "Attachment limit reached (%1\$d / %2\$d). Detach an item before adding another."), listOf(currentCount, maxCount))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_attachment_limit_reached, listOf(currentCount, maxCount))
 
     SessionNoticeReason.TeleportTimedOut ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_teleport_timed_out", "Teleport timed out"))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_teleport_timed_out)
 
     is SessionNoticeReason.TeleportFailed -> {
         val clean = detail?.trim()?.takeIf { it.isNotEmpty() }
         if (clean != null) {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_teleport_failed_detail", "Teleport failed: %1\$s"), listOf(clean))
+            LocalizedStringSpec(UiComponentsR.string.core_notice_teleport_failed_detail, listOf(clean))
         } else {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_teleport_failed", "Teleport failed"))
+            LocalizedStringSpec(UiComponentsR.string.core_notice_teleport_failed)
         }
     }
 
     SessionNoticeReason.CircuitRequestUnanswered ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_circuit_unanswered", "Simulator did not answer circuit request"))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_circuit_unanswered)
 
     SessionNoticeReason.EventQueueGone ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_event_queue_gone", "Region event queue is no longer available"))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_event_queue_gone)
 
     is SessionNoticeReason.EventQueueError ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_event_queue_error", "Event queue error: %1\$s"), listOf(detail))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_event_queue_error, listOf(detail))
 
     SessionNoticeReason.CapabilitiesExpiredRestoring ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_capabilities_expired_restoring", "Session capabilities expired. Restoring connection…"))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_capabilities_expired_restoring)
 
     is SessionNoticeReason.CapabilitiesUnreachable -> {
         val clean = detail?.trim()?.takeIf { it.isNotEmpty() }
         if (clean != null) {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_disconnect_capabilities_unreachable_detail", "Region capabilities are unreachable (%1\$s)"), listOf(clean))
+            LocalizedStringSpec(UiComponentsR.string.core_disconnect_capabilities_unreachable_detail, listOf(clean))
         } else {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_disconnect_capabilities_unreachable", "Region capabilities are unreachable"))
+            LocalizedStringSpec(UiComponentsR.string.core_disconnect_capabilities_unreachable)
         }
     }
 
     is SessionNoticeReason.RegionCrossingFailed -> {
         val clean = detail?.trim()?.takeIf { it.isNotEmpty() }
         if (clean != null) {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_region_crossing_failed_detail", "Region crossing failed: %1\$s"), listOf(clean))
+            LocalizedStringSpec(UiComponentsR.string.core_notice_region_crossing_failed_detail, listOf(clean))
         } else {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_region_crossing_failed", "Region crossing failed"))
+            LocalizedStringSpec(UiComponentsR.string.core_notice_region_crossing_failed)
         }
     }
 
     is SessionNoticeReason.RegionRestartCancelled -> {
         val cleanRegion = regionName?.trim()?.takeIf { it.isNotEmpty() }
         if (cleanRegion != null) {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_region_restart_cancelled_region", "Region restart for %1\$s was cancelled."), listOf(cleanRegion))
+            LocalizedStringSpec(UiComponentsR.string.core_notice_region_restart_cancelled_region, listOf(cleanRegion))
         } else {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_region_restart_cancelled", "Region restart was cancelled."))
+            LocalizedStringSpec(UiComponentsR.string.core_notice_region_restart_cancelled)
         }
     }
 
     SessionNoticeReason.StandUpBeforeFlying ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_stand_up_before_flying", "Stand up before flying"))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_stand_up_before_flying)
 
     SessionNoticeReason.StandUpBeforeMoving ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_stand_up_before_moving", "Stand up before moving"))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_stand_up_before_moving)
 
     SessionNoticeReason.UnableToSitOnObject ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_unable_to_sit", "Unable to sit on this object."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_unable_to_sit)
 
     SessionNoticeReason.ResidentNotInRegion ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_resident_not_in_region", "That resident is not in this region"))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_resident_not_in_region)
 
     SessionNoticeReason.ResidentNotNearbyToFollow ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_resident_not_nearby", "Resident is not nearby to follow"))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_resident_not_nearby)
 
     SessionNoticeReason.ParcelDetailsUnavailableForTeleport ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_parcel_details_unavailable", "Parcel details are unavailable for teleport"))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_parcel_details_unavailable)
 
     is SessionNoticeReason.DestinationCoordinatesUnavailable ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_destination_coords_unavailable", "Could not resolve coordinates for %1\$s"), listOf(destinationName))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_destination_coords_unavailable, listOf(destinationName))
 
     SessionNoticeReason.GroupEjectFailed ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_group_eject_failed", "Could not eject member from group"))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_group_eject_failed)
 
     SessionNoticeReason.GroupJoinFailed ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_group_join_failed", "Could not join group"))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_group_join_failed)
 
     SessionNoticeReason.GroupLeaveFailed ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_group_leave_failed", "Could not leave group"))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_group_leave_failed)
 
     is SessionNoticeReason.GroupBanRequestHttpFailed ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_group_ban_http_failed", "Group ban request failed (HTTP %1\$d)."), listOf(statusCode))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_group_ban_http_failed, listOf(statusCode))
 
     is SessionNoticeReason.GroupBanRequestFailed -> {
         val clean = detail?.trim()?.takeIf { it.isNotEmpty() }
         if (clean != null) {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_group_ban_failed_detail", "Could not update the group ban list: %1\$s"), listOf(clean))
+            LocalizedStringSpec(UiComponentsR.string.core_notice_group_ban_failed_detail, listOf(clean))
         } else {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_group_ban_failed", "Could not update the group ban list."))
+            LocalizedStringSpec(UiComponentsR.string.core_notice_group_ban_failed)
         }
     }
 
     is SessionNoticeReason.GroupServerMessage ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_generic_detail", "%1\$s"), listOf(message))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_generic_detail, listOf(message))
 
     SessionNoticeReason.GroupLandContributionNegative ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_group_land_contribution_negative", "Land contribution cannot be negative."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_group_land_contribution_negative)
 
     is SessionNoticeReason.PaymentFailed -> {
         val clean = serverDetail?.trim()?.takeIf { it.isNotEmpty() }
         if (clean != null) {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_payment_failed_detail", "Payment failed: %1\$s"), listOf(clean))
+            LocalizedStringSpec(UiComponentsR.string.core_notice_payment_failed_detail, listOf(clean))
         } else {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_payment_failed", "Payment failed."))
+            LocalizedStringSpec(UiComponentsR.string.core_notice_payment_failed)
         }
     }
 
     is SessionNoticeReason.InsufficientLindenBalance ->
-        LocalizedPluralSpec(ViewerResourceBridge.pluralResByName("core_notice_insufficient_balance", "Insufficient balance: L\$%1\$d required, L\$%2\$d available.", "Insufficient balance: L\$%1\$d required, L\$%2\$d available."), requiredAmount, listOf(requiredAmount, currentBalance))
+        LocalizedPluralSpec(UiComponentsR.plurals.core_notice_insufficient_balance, requiredAmount, listOf(requiredAmount, currentBalance))
 
     is SessionNoticeReason.CannotTargetAvatar -> LocalizedStringSpec(
         when (action) {
-            WorldObjectAction.DELETE -> ViewerResourceBridge.stringResByName("core_notice_cannot_target_avatar_delete", "Cannot delete an avatar.")
-            WorldObjectAction.TAKE -> ViewerResourceBridge.stringResByName("core_notice_cannot_target_avatar_take", "Cannot take an avatar.")
-            WorldObjectAction.TAKE_COPY -> ViewerResourceBridge.stringResByName("core_notice_cannot_target_avatar_take_copy", "Cannot take a copy of an avatar.")
-            WorldObjectAction.RETURN -> ViewerResourceBridge.stringResByName("core_notice_cannot_target_avatar_return", "Cannot return an avatar.")
-            WorldObjectAction.TRASH -> ViewerResourceBridge.stringResByName("core_notice_cannot_target_avatar_trash", "Cannot move an avatar to Trash.")
-            WorldObjectAction.ATTACH -> ViewerResourceBridge.stringResByName("core_notice_cannot_target_avatar_attach", "Cannot attach an avatar.")
+            WorldObjectAction.DELETE -> UiComponentsR.string.core_notice_cannot_target_avatar_delete
+            WorldObjectAction.TAKE -> UiComponentsR.string.core_notice_cannot_target_avatar_take
+            WorldObjectAction.TAKE_COPY -> UiComponentsR.string.core_notice_cannot_target_avatar_take_copy
+            WorldObjectAction.RETURN -> UiComponentsR.string.core_notice_cannot_target_avatar_return
+            WorldObjectAction.TRASH -> UiComponentsR.string.core_notice_cannot_target_avatar_trash
+            WorldObjectAction.ATTACH -> UiComponentsR.string.core_notice_cannot_target_avatar_attach
         },
     )
 
     is SessionNoticeReason.CannotTargetWornAttachment -> LocalizedStringSpec(
         when (action) {
-            WorldObjectAction.DELETE -> ViewerResourceBridge.stringResByName("core_notice_cannot_target_attachment_delete", "Cannot delete a worn attachment. Detach it first.")
-            WorldObjectAction.TAKE -> ViewerResourceBridge.stringResByName("core_notice_cannot_target_attachment_take", "Cannot take a worn attachment. Detach it instead.")
-            WorldObjectAction.TAKE_COPY -> ViewerResourceBridge.stringResByName("core_notice_cannot_target_attachment_take_copy", "Cannot take a copy of a worn attachment.")
-            WorldObjectAction.RETURN -> ViewerResourceBridge.stringResByName("core_notice_cannot_target_attachment_return", "Cannot return a worn attachment.")
-            WorldObjectAction.TRASH -> ViewerResourceBridge.stringResByName("core_notice_cannot_target_attachment_trash", "Cannot move a worn attachment to Trash. Detach it first.")
-            WorldObjectAction.ATTACH -> ViewerResourceBridge.stringResByName("core_notice_cannot_target_attachment_attach", "Cannot attach an object that is already worn as an attachment.")
+            WorldObjectAction.DELETE -> UiComponentsR.string.core_notice_cannot_target_attachment_delete
+            WorldObjectAction.TAKE -> UiComponentsR.string.core_notice_cannot_target_attachment_take
+            WorldObjectAction.TAKE_COPY -> UiComponentsR.string.core_notice_cannot_target_attachment_take_copy
+            WorldObjectAction.RETURN -> UiComponentsR.string.core_notice_cannot_target_attachment_return
+            WorldObjectAction.TRASH -> UiComponentsR.string.core_notice_cannot_target_attachment_trash
+            WorldObjectAction.ATTACH -> UiComponentsR.string.core_notice_cannot_target_attachment_attach
         },
     )
 
@@ -525,84 +526,94 @@ fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): LocalizedM
         LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_no_modify_object", "You do not have permission to modify this object."))
 
     SessionNoticeReason.NoModifyPermissionForScript ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_no_modify_script", "You do not have permission to modify this script."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_no_modify_script)
 
     is SessionNoticeReason.LibraryFolderReadOnly -> {
         val clean = folderName?.trim()?.takeIf { it.isNotEmpty() }
         if (clean != null) {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_library_folder_read_only_named", "Library folder %1\$s is read-only."), listOf(clean))
+            LocalizedStringSpec(UiComponentsR.string.core_notice_library_folder_read_only_named, listOf(clean))
         } else {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_library_folder_read_only", "Library folders are read-only."))
+            LocalizedStringSpec(UiComponentsR.string.core_notice_library_folder_read_only)
         }
     }
 
     is SessionNoticeReason.LibraryFolderCannotEmpty ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_library_folder_cannot_empty", "Cannot empty Library folder %1\$s."), listOf(folderName))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_library_folder_cannot_empty, listOf(folderName))
 
     is SessionNoticeReason.SystemFolderProtected ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_system_folder_protected", "System folder %1\$s cannot be modified."), listOf(folderName))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_system_folder_protected, listOf(folderName))
 
     is SessionNoticeReason.SystemFolderCannotEmpty ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_system_folder_cannot_empty", "Cannot empty system folder %1\$s."), listOf(folderName))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_system_folder_cannot_empty, listOf(folderName))
 
     is SessionNoticeReason.UserFolderProtected ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_user_folder_protected", "Protected folder %1\$s cannot be modified. Unprotect it first."), listOf(folderName))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_user_folder_protected, listOf(folderName))
 
     is SessionNoticeReason.FolderInsideProtectedAncestor ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_folder_inside_protected_ancestor", "Folder %1\$s is inside protected folder %2\$s and cannot be modified."), listOf(folderName, protectedAncestorName))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_folder_inside_protected_ancestor, listOf(folderName, protectedAncestorName))
 
     is SessionNoticeReason.ItemInsideProtectedFolder ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_item_inside_protected_folder", "Item %1\$s is inside protected folder %2\$s and cannot be moved or deleted."), listOf(itemName, protectedFolderName))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_item_inside_protected_folder, listOf(itemName, protectedFolderName))
 
     is SessionNoticeReason.AncestorContainsProtectedFolder ->
         LocalizedStringSpec(
-            ViewerResourceBridge.stringResByName("core_notice_ancestor_contains_protected_folder", "Folder %1\$s contains protected folder %2\$s and cannot be modified."),
+            UiComponentsR.string.core_notice_ancestor_contains_protected_folder,
             listOf(folderName, protectedChildName),
         )
 
     is SessionNoticeReason.WornItemCannotTrash -> {
         val name = itemName?.takeIf { it.isNotBlank() }
         if (name != null) {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_worn_item_cannot_trash", "%1\$s is currently worn and cannot be moved to Trash. Take off or detach it first."), listOf(name))
+            LocalizedStringSpec(UiComponentsR.string.core_notice_worn_item_cannot_trash, listOf(name))
         } else {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_worn_item_cannot_trash_generic", "Worn items cannot be moved to Trash. Take off or detach the worn item first."))
+            LocalizedStringSpec(UiComponentsR.string.core_notice_worn_item_cannot_trash_generic)
         }
     }
 
     is SessionNoticeReason.WornItemCannotDelete -> {
         val name = itemName?.takeIf { it.isNotBlank() }
         if (name != null) {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_worn_item_cannot_delete", "%1\$s is currently worn and cannot be deleted. Take off or detach it first."), listOf(name))
+            LocalizedStringSpec(UiComponentsR.string.core_notice_worn_item_cannot_delete, listOf(name))
         } else {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_worn_item_cannot_delete_generic", "Worn items cannot be deleted. Take off or detach the worn item first."))
+            LocalizedStringSpec(UiComponentsR.string.core_notice_worn_item_cannot_delete_generic)
         }
     }
 
     is SessionNoticeReason.WornItemCannotShare -> {
         val name = itemName?.takeIf { it.isNotBlank() }
         if (name != null) {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_worn_item_cannot_share", "%1\$s is currently worn and cannot be shared without copy permission. Take off or detach it first."), listOf(name))
+            LocalizedStringSpec(UiComponentsR.string.core_notice_worn_item_cannot_share, listOf(name))
         } else {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_worn_item_cannot_share_generic", "Worn no-copy items cannot be shared. Take off or detach the worn item first."))
+            LocalizedStringSpec(UiComponentsR.string.core_notice_worn_item_cannot_share_generic)
         }
     }
 
     is SessionNoticeReason.WornItemCannotAddToObject -> {
         val name = itemName?.takeIf { it.isNotBlank() }
         if (name != null) {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_worn_item_cannot_add_object", "%1\$s is currently worn and cannot be added to an object without copy permission. Take off or detach it first."), listOf(name))
+            LocalizedStringSpec(UiComponentsR.string.core_notice_worn_item_cannot_add_object, listOf(name))
         } else {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_worn_item_cannot_add_object_generic", "Worn no-copy items cannot be added to an object. Take off or detach the worn item first."))
+            LocalizedStringSpec(UiComponentsR.string.core_notice_worn_item_cannot_add_object_generic)
+        }
+    }
+
+    is SessionNoticeReason.WornItemCannotRez -> {
+        val name = itemName?.takeIf { it.isNotBlank() }
+        if (name != null) {
+            LocalizedStringSpec(UiComponentsR.string.core_notice_worn_item_cannot_rez, listOf(name))
+        } else {
+            LocalizedStringSpec(UiComponentsR.string.core_notice_worn_item_cannot_rez_generic)
         }
     }
 
     is SessionNoticeReason.AncestorContainsWornItem -> {
         val resId = when (action) {
-            WornItemBlockedAction.TRASH -> ViewerResourceBridge.stringResByName("core_notice_ancestor_contains_worn_item", "Folder %1\$s contains worn item %2\$s and cannot be moved to Trash. Take off or detach it first.")
-            WornItemBlockedAction.DELETE -> ViewerResourceBridge.stringResByName("core_notice_ancestor_contains_worn_item_delete", "Folder %1\$s contains worn item %2\$s and cannot be deleted. Take off or detach it first.")
-            WornItemBlockedAction.EMPTY -> ViewerResourceBridge.stringResByName("core_notice_ancestor_contains_worn_item_empty", "Folder %1\$s contains worn item %2\$s and cannot be emptied. Take off or detach it first.")
-            WornItemBlockedAction.SHARE -> ViewerResourceBridge.stringResByName("core_notice_ancestor_contains_worn_item_share", "Folder %1\$s contains worn no-copy item %2\$s and cannot be shared. Take off or detach it first.")
-            WornItemBlockedAction.ADD_TO_OBJECT -> ViewerResourceBridge.stringResByName("core_notice_ancestor_contains_worn_item_add_object", "Folder %1\$s contains worn no-copy item %2\$s and cannot be added to an object. Take off or detach it first.")
+            WornItemBlockedAction.TRASH -> UiComponentsR.string.core_notice_ancestor_contains_worn_item
+            WornItemBlockedAction.DELETE -> UiComponentsR.string.core_notice_ancestor_contains_worn_item_delete
+            WornItemBlockedAction.EMPTY -> UiComponentsR.string.core_notice_ancestor_contains_worn_item_empty
+            WornItemBlockedAction.SHARE -> UiComponentsR.string.core_notice_ancestor_contains_worn_item_share
+            WornItemBlockedAction.ADD_TO_OBJECT -> UiComponentsR.string.core_notice_ancestor_contains_worn_item_add_object
+            WornItemBlockedAction.REZ -> UiComponentsR.string.core_notice_ancestor_contains_worn_item_rez
         }
         LocalizedStringSpec(
             resId,
@@ -611,21 +622,21 @@ fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): LocalizedM
     }
 
     is SessionNoticeReason.UserFolderCannotEmpty ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_user_folder_cannot_empty", "Protected folder %1\$s cannot be emptied. Unprotect it first."), listOf(folderName))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_user_folder_cannot_empty, listOf(folderName))
 
     SessionNoticeReason.CurrentOutfitFoldersProtected ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_cof_folders_protected", "Current Outfit folders are managed automatically and cannot be modified."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_cof_folders_protected)
 
     is SessionNoticeReason.CannotCreateInLibrary -> LocalizedStringSpec(
         when (kind) {
-            InventoryCreationKind.FOLDER -> ViewerResourceBridge.stringResByName("core_notice_cannot_create_in_library_folder", "Cannot create folders in Library.")
-            InventoryCreationKind.NOTECARD -> ViewerResourceBridge.stringResByName("core_notice_cannot_create_in_library_notecard", "Cannot create notecards in Library.")
-            InventoryCreationKind.SCRIPT -> ViewerResourceBridge.stringResByName("core_notice_cannot_create_in_library_script", "Cannot create scripts in Library.")
-            InventoryCreationKind.WEARABLE -> ViewerResourceBridge.stringResByName("core_notice_cannot_create_in_library_wearable", "Cannot create wearables in Library.")
-            InventoryCreationKind.GESTURE -> ViewerResourceBridge.stringResByName("core_notice_cannot_create_in_library_gesture", "Cannot create gestures in Library.")
-            InventoryCreationKind.MATERIAL -> ViewerResourceBridge.stringResByName("core_notice_cannot_create_in_library_material", "Cannot create materials in Library.")
-            InventoryCreationKind.UPLOAD -> ViewerResourceBridge.stringResByName("core_notice_cannot_create_in_library_upload", "Cannot upload items into Library.")
-            InventoryCreationKind.LANDMARK -> ViewerResourceBridge.stringResByName("core_notice_cannot_create_in_library_landmark", "Cannot save landmarks in Library.")
+            InventoryCreationKind.FOLDER -> UiComponentsR.string.core_notice_cannot_create_in_library_folder
+            InventoryCreationKind.NOTECARD -> UiComponentsR.string.core_notice_cannot_create_in_library_notecard
+            InventoryCreationKind.SCRIPT -> UiComponentsR.string.core_notice_cannot_create_in_library_script
+            InventoryCreationKind.WEARABLE -> UiComponentsR.string.core_notice_cannot_create_in_library_wearable
+            InventoryCreationKind.GESTURE -> UiComponentsR.string.core_notice_cannot_create_in_library_gesture
+            InventoryCreationKind.MATERIAL -> UiComponentsR.string.core_notice_cannot_create_in_library_material
+            InventoryCreationKind.UPLOAD -> UiComponentsR.string.core_notice_cannot_create_in_library_upload
+            InventoryCreationKind.LANDMARK -> UiComponentsR.string.core_notice_cannot_create_in_library_landmark
         },
     )
 
@@ -634,133 +645,133 @@ fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): LocalizedM
 
     is SessionNoticeReason.CannotCreateInTrash -> LocalizedStringSpec(
         when (kind) {
-            InventoryCreationKind.SCRIPT -> ViewerResourceBridge.stringResByName("core_notice_cannot_create_in_trash_script", "Cannot create scripts inside Trash.")
-            InventoryCreationKind.WEARABLE -> ViewerResourceBridge.stringResByName("core_notice_cannot_create_in_trash_wearable", "Cannot create wearables inside Trash.")
-            else -> ViewerResourceBridge.stringResByName("core_notice_cannot_create_in_trash_generic", "Cannot create items inside Trash.")
+            InventoryCreationKind.SCRIPT -> UiComponentsR.string.core_notice_cannot_create_in_trash_script
+            InventoryCreationKind.WEARABLE -> UiComponentsR.string.core_notice_cannot_create_in_trash_wearable
+            else -> UiComponentsR.string.core_notice_cannot_create_in_trash_generic
         },
     )
 
     is SessionNoticeReason.LibraryItemReadOnly -> LocalizedStringSpec(
         when (action) {
-            LibraryItemAction.MODIFY -> ViewerResourceBridge.stringResByName("core_notice_library_item_modify", "Cannot modify items in Library.")
-            LibraryItemAction.RENAME -> ViewerResourceBridge.stringResByName("core_notice_library_item_rename", "Cannot rename items in Library.")
-            LibraryItemAction.SHARE -> ViewerResourceBridge.stringResByName("core_notice_library_item_share", "Cannot share items directly from Library.")
-            LibraryItemAction.MOVE -> ViewerResourceBridge.stringResByName("core_notice_library_item_move", "Cannot move items out of Library.")
-            LibraryItemAction.MOVE_TO_TRASH -> ViewerResourceBridge.stringResByName("core_notice_library_item_move_trash", "Cannot move Library items to Trash.")
-            LibraryItemAction.DELETE -> ViewerResourceBridge.stringResByName("core_notice_library_item_delete", "Cannot delete items from Library.")
-            LibraryItemAction.ADD_TO_OBJECT -> ViewerResourceBridge.stringResByName("core_notice_library_item_add_object", "Cannot add Library items directly to an object. Copy to your inventory first.")
-            LibraryItemAction.CREATE_LINK -> ViewerResourceBridge.stringResByName("core_notice_library_item_create_link", "Cannot create links to Library items.")
+            LibraryItemAction.MODIFY -> UiComponentsR.string.core_notice_library_item_modify
+            LibraryItemAction.RENAME -> UiComponentsR.string.core_notice_library_item_rename
+            LibraryItemAction.SHARE -> UiComponentsR.string.core_notice_library_item_share
+            LibraryItemAction.MOVE -> UiComponentsR.string.core_notice_library_item_move
+            LibraryItemAction.MOVE_TO_TRASH -> UiComponentsR.string.core_notice_library_item_move_trash
+            LibraryItemAction.DELETE -> UiComponentsR.string.core_notice_library_item_delete
+            LibraryItemAction.ADD_TO_OBJECT -> UiComponentsR.string.core_notice_library_item_add_object
+            LibraryItemAction.CREATE_LINK -> UiComponentsR.string.core_notice_library_item_create_link
         },
     )
 
     is SessionNoticeReason.CurrentOutfitItemProtected -> LocalizedStringSpec(
         when (action) {
-            CurrentOutfitItemAction.RENAME -> ViewerResourceBridge.stringResByName("core_notice_cof_item_rename", "Cannot rename items in Current Outfit.")
-            CurrentOutfitItemAction.MOVE -> ViewerResourceBridge.stringResByName("core_notice_cof_item_move", "Cannot move items out of Current Outfit.")
-            CurrentOutfitItemAction.MOVE_TO_TRASH -> ViewerResourceBridge.stringResByName("core_notice_cof_item_move_trash", "Cannot move items from Current Outfit to Trash.")
-            CurrentOutfitItemAction.COPY -> ViewerResourceBridge.stringResByName("core_notice_cof_item_copy", "Cannot copy items from Current Outfit.")
-            CurrentOutfitItemAction.CREATE_LINK -> ViewerResourceBridge.stringResByName("core_notice_cof_item_create_link", "Cannot create links from items in Current Outfit.")
-            CurrentOutfitItemAction.DELETE -> ViewerResourceBridge.stringResByName("core_notice_cof_item_delete", "Cannot delete items directly from Current Outfit.")
-            CurrentOutfitItemAction.ADD_TO_OBJECT -> ViewerResourceBridge.stringResByName("core_notice_cof_item_add_object", "Cannot add items directly from Current Outfit to an object.")
+            CurrentOutfitItemAction.RENAME -> UiComponentsR.string.core_notice_cof_item_rename
+            CurrentOutfitItemAction.MOVE -> UiComponentsR.string.core_notice_cof_item_move
+            CurrentOutfitItemAction.MOVE_TO_TRASH -> UiComponentsR.string.core_notice_cof_item_move_trash
+            CurrentOutfitItemAction.COPY -> UiComponentsR.string.core_notice_cof_item_copy
+            CurrentOutfitItemAction.CREATE_LINK -> UiComponentsR.string.core_notice_cof_item_create_link
+            CurrentOutfitItemAction.DELETE -> UiComponentsR.string.core_notice_cof_item_delete
+            CurrentOutfitItemAction.ADD_TO_OBJECT -> UiComponentsR.string.core_notice_cof_item_add_object
         },
     )
 
     is SessionNoticeReason.EditableInventoryItemError -> LocalizedStringSpec(
         when (issue) {
-            EditableInventoryItemIssue.LINK_TARGET_NOT_LOADED -> ViewerResourceBridge.stringResByName("core_notice_editable_link_not_loaded", "The original item for this link has not loaded yet.")
-            EditableInventoryItemIssue.LIBRARY_READ_ONLY -> ViewerResourceBridge.stringResByName("core_notice_editable_library_read_only", "Library items are read-only and cannot be edited.")
-            EditableInventoryItemIssue.IN_TRASH -> ViewerResourceBridge.stringResByName("core_notice_editable_in_trash", "Cannot edit an item while it is in Trash.")
-            EditableInventoryItemIssue.NO_MODIFY -> ViewerResourceBridge.stringResByName("core_notice_editable_no_modify", "You do not have permission to modify this item.")
+            EditableInventoryItemIssue.LINK_TARGET_NOT_LOADED -> UiComponentsR.string.core_notice_editable_link_not_loaded
+            EditableInventoryItemIssue.LIBRARY_READ_ONLY -> UiComponentsR.string.core_notice_editable_library_read_only
+            EditableInventoryItemIssue.IN_TRASH -> UiComponentsR.string.core_notice_editable_in_trash
+            EditableInventoryItemIssue.NO_MODIFY -> UiComponentsR.string.core_notice_editable_no_modify
         },
     )
 
     SessionNoticeReason.DestinationFolderNotFound ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_destination_folder_not_found", "Destination folder was not found."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_destination_folder_not_found)
 
     SessionNoticeReason.CannotPlaceInLibrary ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_cannot_place_in_library", "Cannot move or copy items into Library."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_cannot_place_in_library)
 
     SessionNoticeReason.CannotPlaceInCurrentOutfit ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_cannot_place_in_cof", "Cannot move or copy items into Current Outfit."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_cannot_place_in_cof)
 
     SessionNoticeReason.UseMoveToTrashForTrash ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_use_move_to_trash", "Use Move to Trash to place items in Trash."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_use_move_to_trash)
 
     is SessionNoticeReason.CannotMoveFolderIntoSelf -> {
         val clean = folderName?.trim()?.takeIf { it.isNotEmpty() }
         if (clean != null) {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_cannot_move_folder_into_self_named", "Cannot move %1\$s into itself or one of its subfolders."), listOf(clean))
+            LocalizedStringSpec(UiComponentsR.string.core_notice_cannot_move_folder_into_self_named, listOf(clean))
         } else {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_cannot_move_folder_into_self", "Cannot move a folder into itself or one of its subfolders."))
+            LocalizedStringSpec(UiComponentsR.string.core_notice_cannot_move_folder_into_self)
         }
     }
 
     is SessionNoticeReason.ItemInTrashBeforeAction -> LocalizedStringSpec(
         when (action) {
-            TrashBlockedAction.COPY -> ViewerResourceBridge.stringResByName("core_notice_item_in_trash_copy", "Cannot copy %1\$s while it is in Trash.")
-            TrashBlockedAction.CREATE_LINK -> ViewerResourceBridge.stringResByName("core_notice_item_in_trash_link", "Cannot create a link to %1\$s while it is in Trash.")
-            TrashBlockedAction.WEAR -> ViewerResourceBridge.stringResByName("core_notice_item_in_trash_wear", "Cannot wear %1\$s while it is in Trash.")
+            TrashBlockedAction.COPY -> UiComponentsR.string.core_notice_item_in_trash_copy
+            TrashBlockedAction.CREATE_LINK -> UiComponentsR.string.core_notice_item_in_trash_link
+            TrashBlockedAction.WEAR -> UiComponentsR.string.core_notice_item_in_trash_wear
             TrashBlockedAction.ATTACH -> ViewerResourceBridge.stringResByName("core_notice_item_in_trash_attach", "Cannot attach %1\$s while it is in Trash.")
-            TrashBlockedAction.REZ -> ViewerResourceBridge.stringResByName("core_notice_item_in_trash_rez", "Cannot rez %1\$s while it is in Trash.")
-            TrashBlockedAction.ACTIVATE_GESTURE -> ViewerResourceBridge.stringResByName("core_notice_item_in_trash_activate_gesture", "Cannot activate gesture %1\$s while it is in Trash.")
-            TrashBlockedAction.PLAY_GESTURE -> ViewerResourceBridge.stringResByName("core_notice_item_in_trash_play_gesture", "Cannot play gesture %1\$s while it is in Trash.")
+            TrashBlockedAction.REZ -> UiComponentsR.string.core_notice_item_in_trash_rez
+            TrashBlockedAction.ACTIVATE_GESTURE -> UiComponentsR.string.core_notice_item_in_trash_activate_gesture
+            TrashBlockedAction.PLAY_GESTURE -> UiComponentsR.string.core_notice_item_in_trash_play_gesture
         },
         listOf(itemName),
     )
 
     is SessionNoticeReason.CannotCopyInventoryLink ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_cannot_copy_link", "Cannot copy link %1\$s. Copy the original item instead."), listOf(itemName))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_cannot_copy_link, listOf(itemName))
 
     is SessionNoticeReason.NoCopyPermission ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_no_copy_permission", "Cannot copy %1\$s because it is no-copy."), listOf(itemName))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_no_copy_permission, listOf(itemName))
 
     is SessionNoticeReason.NoTransferPermissionForObjectDrop ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_no_transfer_object_drop", "Cannot add %1\$s to an object you do not own because it is no-transfer."), listOf(itemName))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_no_transfer_object_drop, listOf(itemName))
 
     is SessionNoticeReason.InventoryMutationFailed -> LocalizedStringSpec(
         when (operation) {
-            InventoryMutationOp.PIN_FAVORITE -> ViewerResourceBridge.stringResByName("core_notice_inv_pin_favorite_failed", "Could not pin favorite landmark.")
-            InventoryMutationOp.UNPIN_FAVORITE -> ViewerResourceBridge.stringResByName("core_notice_inv_unpin_favorite_failed", "Could not unpin favorite landmark.")
+            InventoryMutationOp.PIN_FAVORITE -> UiComponentsR.string.core_notice_inv_pin_favorite_failed
+            InventoryMutationOp.UNPIN_FAVORITE -> UiComponentsR.string.core_notice_inv_unpin_favorite_failed
             InventoryMutationOp.CREATE_FOLDER -> ViewerResourceBridge.stringResByName("core_notice_inv_create_folder_failed", "Could not create inventory folder.")
-            InventoryMutationOp.RENAME_FOLDER -> ViewerResourceBridge.stringResByName("core_notice_inv_rename_folder_failed", "Could not rename inventory folder.")
+            InventoryMutationOp.RENAME_FOLDER -> UiComponentsR.string.core_notice_inv_rename_folder_failed
             InventoryMutationOp.MOVE_FOLDER -> ViewerResourceBridge.stringResByName("core_notice_inv_move_folder_failed", "Could not move inventory folder.")
-            InventoryMutationOp.DELETE_FOLDER -> ViewerResourceBridge.stringResByName("core_notice_inv_delete_folder_failed", "Could not delete inventory folder.")
-            InventoryMutationOp.RENAME_ITEM -> ViewerResourceBridge.stringResByName("core_notice_inv_rename_item_failed", "Could not rename inventory item.")
-            InventoryMutationOp.MOVE_ITEM -> ViewerResourceBridge.stringResByName("core_notice_inv_move_item_failed", "Could not move inventory item.")
-            InventoryMutationOp.COPY_ITEM -> ViewerResourceBridge.stringResByName("core_notice_inv_copy_item_failed", "Could not copy inventory item.")
-            InventoryMutationOp.DELETE_ITEM -> ViewerResourceBridge.stringResByName("core_notice_inv_delete_item_failed", "Could not delete inventory item.")
-            InventoryMutationOp.EMPTY_FOLDER -> ViewerResourceBridge.stringResByName("core_notice_inv_empty_folder_failed", "Could not empty folder.")
-            InventoryMutationOp.REMOVE_OUTFIT_ITEM -> ViewerResourceBridge.stringResByName("core_notice_inv_remove_outfit_item_failed", "Could not remove item from outfit.")
-            InventoryMutationOp.UPDATE_ITEM_PERMISSIONS -> ViewerResourceBridge.stringResByName("core_notice_inv_update_item_permissions_failed", "Could not apply default sharing permissions to the new inventory item.")
+            InventoryMutationOp.DELETE_FOLDER -> UiComponentsR.string.core_notice_inv_delete_folder_failed
+            InventoryMutationOp.RENAME_ITEM -> UiComponentsR.string.core_notice_inv_rename_item_failed
+            InventoryMutationOp.MOVE_ITEM -> UiComponentsR.string.core_notice_inv_move_item_failed
+            InventoryMutationOp.COPY_ITEM -> UiComponentsR.string.core_notice_inv_copy_item_failed
+            InventoryMutationOp.DELETE_ITEM -> UiComponentsR.string.core_notice_inv_delete_item_failed
+            InventoryMutationOp.EMPTY_FOLDER -> UiComponentsR.string.core_notice_inv_empty_folder_failed
+            InventoryMutationOp.REMOVE_OUTFIT_ITEM -> UiComponentsR.string.core_notice_inv_remove_outfit_item_failed
+            InventoryMutationOp.UPDATE_ITEM_PERMISSIONS -> UiComponentsR.string.core_notice_inv_update_item_permissions_failed
         },
     )
 
     SessionNoticeReason.PersonalInventoryNotReady ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_personal_inventory_not_ready", "Personal inventory is not ready yet."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_personal_inventory_not_ready)
 
     SessionNoticeReason.InventoryRootUnavailable ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_inventory_root_unavailable", "Inventory root folder is not available yet."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_inventory_root_unavailable)
 
     is SessionNoticeReason.CopyToMyInventoryFailed ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_copy_to_my_inventory_failed", "Could not copy %1\$s to your inventory."), listOf(itemName))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_copy_to_my_inventory_failed, listOf(itemName))
 
     is SessionNoticeReason.CopySkippedItems ->
-        LocalizedPluralSpec(ViewerResourceBridge.pluralResByName("core_notice_copy_skipped_items", "Skipped %1\$d item in %2\$s because it could not be copied.", "Skipped %1\$d items in %2\$s because they could not be copied."), count, listOf(count, sourceName))
+        LocalizedPluralSpec(UiComponentsR.plurals.core_notice_copy_skipped_items, count, listOf(count, sourceName))
 
     is SessionNoticeReason.CreatePersonalFolderFailed ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_create_personal_folder_failed", "Could not create folder %1\$s in your inventory."), listOf(folderName))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_create_personal_folder_failed, listOf(folderName))
 
     is SessionNoticeReason.ItemCannotBeRezzed ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_item_cannot_be_rezzed", "%1\$s cannot be rezzed in-world."), listOf(itemName))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_item_cannot_be_rezzed, listOf(itemName))
 
     is SessionNoticeReason.RezLinkOpenOriginalFolderFirst ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rez_link_open_original", "Open the original folder for %1\$s before rezzing it."), listOf(itemName))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rez_link_open_original, listOf(itemName))
 
     is SessionNoticeReason.ItemAlreadyBeingRezzed ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_item_already_rezzing", "%1\$s is already being rezzed."), listOf(itemName))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_item_already_rezzing, listOf(itemName))
 
     is SessionNoticeReason.RestoreToWorldNoCopyBlocked ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("world_inventory_restore_no_copy_blocked", "Restoring no-copy item \"%1\$s\" to its last position is blocked on Second Life to prevent permanent item loss. Use Rez in World instead."), listOf(itemName))
+        LocalizedStringSpec(UiComponentsR.string.world_inventory_restore_no_copy_blocked, listOf(itemName))
 
     SessionNoticeReason.OutfitOperationInProgress ->
         LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_outfit_op_in_progress", "Another outfit change is already in progress."))
@@ -772,13 +783,13 @@ fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): LocalizedM
         LocalizedPluralSpec(ViewerResourceBridge.pluralResByName("core_notice_library_outfit_items_skipped", "Skipped %1\$d Library item that cannot be linked in an outfit.", "Skipped %1\$d Library items that cannot be linked in an outfit."), count, listOf(count))
 
     is SessionNoticeReason.LinkedItemLoadFailed ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_linked_item_load_failed", "Could not load linked item %1\$s."), listOf(itemName))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_linked_item_load_failed, listOf(itemName))
 
     SessionNoticeReason.WearablesSyncingFromServer ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_wearables_syncing", "Wearables are still syncing from the server. Try again in a moment."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_wearables_syncing)
 
     is SessionNoticeReason.MaxWornWearablesExceeded ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_max_worn_wearables", "Maximum worn wearables limit (%1\$d) reached."), listOf(maxWearables))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_max_worn_wearables, listOf(maxWearables))
 
     is SessionNoticeReason.CannotRemoveRequiredBodyPart -> {
         val type = wearableType
@@ -788,81 +799,81 @@ fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): LocalizedM
                 listOf(LocalizedStringSpec(type.labelRes())),
             )
         } else {
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_cannot_remove_required_body_part", "Cannot remove a required body part."))
+            LocalizedStringSpec(UiComponentsR.string.core_notice_cannot_remove_required_body_part)
         }
     }
 
     is SessionNoticeReason.CurrentOutfitFolderActionDisallowed -> LocalizedStringSpec(
         when (action) {
-            OutfitFolderAction.WEAR -> ViewerResourceBridge.stringResByName("core_notice_cof_folder_cannot_wear", "Cannot wear the Current Outfit folder directly.")
-            OutfitFolderAction.REMOVE -> ViewerResourceBridge.stringResByName("core_notice_cof_folder_cannot_remove", "Cannot remove the Current Outfit folder.")
-            OutfitFolderAction.UPDATE -> ViewerResourceBridge.stringResByName("core_notice_cof_folder_cannot_update", "Cannot update the Current Outfit folder directly.")
+            OutfitFolderAction.WEAR -> UiComponentsR.string.core_notice_cof_folder_cannot_wear
+            OutfitFolderAction.REMOVE -> UiComponentsR.string.core_notice_cof_folder_cannot_remove
+            OutfitFolderAction.UPDATE -> UiComponentsR.string.core_notice_cof_folder_cannot_update
         },
     )
 
     is SessionNoticeReason.FolderInTrashBeforeOutfitAction -> LocalizedStringSpec(
         when (action) {
-            OutfitFolderAction.WEAR -> ViewerResourceBridge.stringResByName("core_notice_trash_folder_cannot_wear", "Cannot wear an outfit while it is in Trash.")
-            OutfitFolderAction.REMOVE -> ViewerResourceBridge.stringResByName("core_notice_trash_folder_cannot_remove", "Cannot remove outfits while they are in Trash.")
-            OutfitFolderAction.UPDATE -> ViewerResourceBridge.stringResByName("core_notice_trash_folder_cannot_update", "Cannot update an outfit while it is in Trash.")
+            OutfitFolderAction.WEAR -> UiComponentsR.string.core_notice_trash_folder_cannot_wear
+            OutfitFolderAction.REMOVE -> UiComponentsR.string.core_notice_trash_folder_cannot_remove
+            OutfitFolderAction.UPDATE -> UiComponentsR.string.core_notice_trash_folder_cannot_update
         },
     )
 
     is SessionNoticeReason.OutfitFolderLoadFailed ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_outfit_folder_load_failed", "Could not load outfit folder."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_outfit_folder_load_failed)
 
     SessionNoticeReason.CofLoadFailedBeforeSave ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_cof_load_before_save_failed", "Could not load Current Outfit before saving."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_cof_load_before_save_failed)
 
     SessionNoticeReason.CofLoadFailedBeforeUpdate ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_cof_load_before_update_failed", "Could not load Current Outfit before updating."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_cof_load_before_update_failed)
 
     is SessionNoticeReason.CreateOutfitFolderFailed ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_create_outfit_folder_failed", "Could not create outfit folder %1\$s."), listOf(outfitName))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_create_outfit_folder_failed, listOf(outfitName))
 
     is SessionNoticeReason.SaveOutfitAllLinksFailed ->
         LocalizedPluralSpec(ViewerResourceBridge.pluralResByName("core_notice_save_outfit_all_links_failed", "Could not save outfit %1\$s: all %2\$d link failed.", "Could not save outfit %1\$s: all %2\$d links failed."), linkCount, listOf(outfitName, linkCount))
 
     is SessionNoticeReason.SaveOutfitPartiallySaved ->
-        LocalizedPluralSpec(ViewerResourceBridge.pluralResByName("core_notice_save_outfit_partial", "Saved %1\$s partially (%2\$d saved, %3\$d failed).", "Saved %1\$s partially (%2\$d saved, %3\$d failed)."), savedCount, listOf(outfitName, savedCount, failedCount))
+        LocalizedPluralSpec(UiComponentsR.plurals.core_notice_save_outfit_partial, savedCount, listOf(outfitName, savedCount, failedCount))
 
     is SessionNoticeReason.UpdateOutfitPartiallyUpdated ->
-        LocalizedPluralSpec(ViewerResourceBridge.pluralResByName("core_notice_update_outfit_partial", "Outfit updated partially (%1\$d saved, %2\$d failed).", "Outfit updated partially (%1\$d saved, %2\$d failed)."), savedCount, listOf(savedCount, failedCount))
+        LocalizedPluralSpec(UiComponentsR.plurals.core_notice_update_outfit_partial, savedCount, listOf(savedCount, failedCount))
 
     is SessionNoticeReason.UpdateOutfitLinksFailed ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_update_outfit_links_failed", "Could not update outfit links."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_update_outfit_links_failed)
 
     is SessionNoticeReason.UpdateOutfitLayerOrderFailed ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_update_outfit_layer_order_failed", "Could not save outfit layer order."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_update_outfit_layer_order_failed)
 
     is SessionNoticeReason.RemoveStaleOutfitLinksFailed ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_remove_stale_outfit_links_failed", "Could not remove old outfit links."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_remove_stale_outfit_links_failed)
 
     SessionNoticeReason.SomeStaleOutfitLinksNotRemoved ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_some_stale_outfit_links_failed", "Some old outfit links could not be removed."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_some_stale_outfit_links_failed)
 
     is SessionNoticeReason.OutfitUpdatedRefreshFailed ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_outfit_updated_refresh_failed", "Outfit %1\$s was updated, but its folder could not be refreshed."), listOf(folderName))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_outfit_updated_refresh_failed, listOf(folderName))
 
     is SessionNoticeReason.SaveShapeFailed -> LocalizedStringSpec(
-        if (isNewShape) ViewerResourceBridge.stringResByName("core_notice_save_new_shape_failed", "Could not save new shape.") else ViewerResourceBridge.stringResByName("core_notice_save_shape_failed", "Could not save shape."),
+        if (isNewShape) UiComponentsR.string.core_notice_save_new_shape_failed else UiComponentsR.string.core_notice_save_shape_failed,
     )
 
     is SessionNoticeReason.CofSyncFailed -> LocalizedStringSpec(
         when (kind) {
-            CofSyncFailureKind.SAVE_LINK -> ViewerResourceBridge.stringResByName("core_notice_cof_sync_save_link_failed", "Could not save outfit link to Current Outfit.")
-            CofSyncFailureKind.REFRESH_AFTER_CREATE -> ViewerResourceBridge.stringResByName("core_notice_cof_sync_refresh_failed", "Could not refresh Current Outfit after updating.")
-            CofSyncFailureKind.SAVE_LAYER_ORDER -> ViewerResourceBridge.stringResByName("core_notice_cof_sync_layer_order_failed", "Could not save wearable layer order to Current Outfit.")
-            CofSyncFailureKind.LOAD_BEFORE_UPDATE -> ViewerResourceBridge.stringResByName("core_notice_cof_sync_load_failed", "Could not load Current Outfit before syncing.")
-            CofSyncFailureKind.DELETE_LINK -> ViewerResourceBridge.stringResByName("core_notice_cof_sync_delete_link_failed", "Could not remove outfit link from Current Outfit.")
+            CofSyncFailureKind.SAVE_LINK -> UiComponentsR.string.core_notice_cof_sync_save_link_failed
+            CofSyncFailureKind.REFRESH_AFTER_CREATE -> UiComponentsR.string.core_notice_cof_sync_refresh_failed
+            CofSyncFailureKind.SAVE_LAYER_ORDER -> UiComponentsR.string.core_notice_cof_sync_layer_order_failed
+            CofSyncFailureKind.LOAD_BEFORE_UPDATE -> UiComponentsR.string.core_notice_cof_sync_load_failed
+            CofSyncFailureKind.DELETE_LINK -> UiComponentsR.string.core_notice_cof_sync_delete_link_failed
         },
     )
 
     SessionNoticeReason.GesturesDisabled ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_gestures_disabled", "Gestures are currently disabled. Enable them in Gestures to play."))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_gestures_disabled)
 
     is SessionNoticeReason.Generic ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_generic_detail", "%1\$s"), listOf(detail))
+        LocalizedStringSpec(UiComponentsR.string.core_notice_generic_detail, listOf(detail))
 }
 
 fun SessionNoticeReason.formatLocalized(context: Context): String = toSpec().resolve(context)

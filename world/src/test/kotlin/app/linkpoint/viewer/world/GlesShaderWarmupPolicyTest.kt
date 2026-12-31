@@ -192,7 +192,7 @@ class GlesShaderWarmupPolicyTest {
             assertFalse("$excluded must not compile on CONSTRAINED with shadowDetail 0", excluded in compiled)
             assertNull(lib.peek(excluded))
         }
-        assertEquals(12, GlesShaderLibrary.DEFERRED_PROGRAMS.size)
+        assertEquals(14, GlesShaderLibrary.DEFERRED_PROGRAMS.size)
     }
 
     @Test

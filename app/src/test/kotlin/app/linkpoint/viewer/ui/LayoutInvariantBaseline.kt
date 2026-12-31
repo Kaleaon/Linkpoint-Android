@@ -16,23 +16,26 @@ data class LayoutInvariantBaselineEvaluation(
     val isClean: Boolean
         get() = newViolations.isEmpty() && staleBaselineKeys.isEmpty()
 
-    fun formatFailureReport(): String = buildString {
-        appendLine("Layout invariant baseline ratchet failed for config '$configName':")
-        if (newViolations.isNotEmpty()) {
-            appendLine("  New unbaselined violations (${newViolations.size}):")
-            for (violation in newViolations) {
-                appendLine("    - ${violation.formatMessage()}")
-                appendLine("      baselineKey: ${violation.baselineKey}")
+    fun formatFailureReport(): String {
+        if (isClean) return ""
+        return buildString {
+            appendLine("Layout invariant baseline ratchet failed for config '$configName':")
+            if (newViolations.isNotEmpty()) {
+                appendLine("  New unbaselined violations (${newViolations.size}):")
+                for (violation in newViolations) {
+                    appendLine("    - ${violation.formatMessage()}")
+                    appendLine("      baselineKey: ${violation.baselineKey}")
+                }
             }
-        }
-        if (staleBaselineKeys.isNotEmpty()) {
-            appendLine(
-                "  Stale baseline entries that no longer reproduce (${staleBaselineKeys.size}) — " +
-                    "remove these from app/src/test/resources/${LayoutInvariantBaseline.RESOURCE_DIR_PATH}/<screen_id>.txt " +
-                    "(and delete the shard file if it becomes empty):",
-            )
-            for (key in staleBaselineKeys) {
-                appendLine("    - $key")
+            if (staleBaselineKeys.isNotEmpty()) {
+                appendLine(
+                    "  Stale baseline entries that no longer reproduce (${staleBaselineKeys.size}) — " +
+                        "remove these from app/src/test/resources/${LayoutInvariantBaseline.RESOURCE_DIR_PATH}/<screen_id>.txt " +
+                        "(and delete the shard file if it becomes empty):",
+                )
+                for (key in staleBaselineKeys) {
+                    appendLine("    - $key")
+                }
             }
         }
     }

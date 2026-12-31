@@ -125,7 +125,7 @@ class QuickRoutineRunnerTest {
     fun `blocks execution immediately when Emergency Kill Switch is already engaged`() = runTest {
         val policy = McpPolicyController()
         val bridge = RecordingBridge()
-        policy.triggerKillSwitch("Test") { bridge.onKillSwitchTriggered() }
+        policy.triggerKillSwitch(McpKillSwitchSource.USER) { bridge.onKillSwitchTriggered() }
         val runner = QuickRoutineRunner(policy = policy, bridge = bridge)
 
         val result = runner.run(BuiltInRoutines.BATTERY_SAVER)
@@ -148,7 +148,7 @@ class QuickRoutineRunnerTest {
         lateinit var bridge: RecordingBridge
         bridge = RecordingBridge { toolName, _ ->
             if (toolName == "set_camera_preset") {
-                policy.triggerKillSwitch("HUD") { bridge.onKillSwitchTriggered() }
+                policy.triggerKillSwitch(McpKillSwitchSource.WORLD_HUD) { bridge.onKillSwitchTriggered() }
             }
             McpExecutionResult(text = "ok")
         }
@@ -348,5 +348,35 @@ class QuickRoutineRunnerTest {
         assertEquals("trigger_hud_macro", bridge.calls.first().first)
         assertEquals("macro-ao-sit", bridge.calls.first().second["macroId"]?.toString()?.trim('"'))
         assertEquals("AO Sit", bridge.calls.first().second["macroName"]?.toString()?.trim('"'))
+    }
+
+    @Test
+    fun `rejects routine containing manage_session without invoking bridge`() = runTest {
+        assertFalse(QuickRoutineRunner.isToolAllowedInRoutine("manage_session"))
+        assertTrue(McpCatalog.TOOLS_BY_NAME.getValue("manage_session").requireConfirmationFloor)
+
+        val routine = QuickRoutine(
+            id = "forbidden_manage_session",
+            name = "Saved Login Routine",
+            summary = "Attempts to invoke manage_session login_saved",
+            icon = QuickRoutineIcon.AUTO_AWESOME,
+            steps = listOf(
+                QuickRoutineStep(
+                    label = "Login with saved account",
+                    toolName = "manage_session",
+                    arguments = buildJsonObject {
+                        put("action", "login_saved")
+                    },
+                ),
+            ),
+            isBuiltIn = false,
+        )
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val runner = QuickRoutineRunner(policy = policy, bridge = bridge)
+
+        val result = runner.run(routine)
+        assertTrue("Expected Failed status for manage_session routine, got $result", result is QuickRoutineStatus.Failed)
+        assertTrue("Bridge must never execute manage_session from a Quick Routine", bridge.calls.isEmpty())
     }
 }

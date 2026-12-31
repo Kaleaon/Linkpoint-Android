@@ -75,6 +75,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1024dp-h768dp-land")
@@ -379,19 +380,43 @@ class ShellDestinationBadgesRobolectricTest {
         val _ = composeRule.onNodeWithTag("more_item_nav_friends_badge", useUnmergedTree = true).assertExists()
         val _ = composeRule.onNodeWithTag("more_item_nav_friends_badge", useUnmergedTree = true).assertTextEquals("5")
 
-        // Metro layout
+        // Metro layout: visual badge uses clearAndSetSemantics while tile exposes localized stateDescription.
         composeRule.runOnUiThread { useMetro = true }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("more_item_nav_chat_badge", useUnmergedTree = true).assertExists()
-        val _ = composeRule.onNodeWithTag("more_item_nav_chat_badge", useUnmergedTree = true).assertTextEquals("7")
+        assertEquals(
+            app.resources.getQuantityString(UiComponentsR.plurals.shell_badge_unread_cd, 7, 7),
+            composeRule.onNodeWithTag("more_item_nav_chat")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.StateDescription),
+        )
         val _ = composeRule.onNodeWithTag("more_item_nav_friends_badge", useUnmergedTree = true).assertExists()
-        val _ = composeRule.onNodeWithTag("more_item_nav_friends_badge", useUnmergedTree = true).assertTextEquals("5")
+        assertEquals(
+            app.resources.getQuantityString(UiComponentsR.plurals.shell_badge_unread_cd, 5, 5),
+            composeRule.onNodeWithTag("more_item_nav_friends")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.StateDescription),
+        )
 
-        // Zero badges omit recovery tile badge nodes.
+        // Zero badges omit recovery tile badge nodes and stateDescription.
         composeRule.runOnUiThread { badges = emptyMap() }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("more_item_nav_chat_badge", useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithTag("more_item_nav_friends_badge", useUnmergedTree = true).assertDoesNotExist()
+        assertNull(
+            composeRule.onNodeWithTag("more_item_nav_chat")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.StateDescription),
+        )
+        assertNull(
+            composeRule.onNodeWithTag("more_item_nav_friends")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.StateDescription),
+        )
     }
 
     @Test

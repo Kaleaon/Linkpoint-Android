@@ -68,6 +68,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @Composable
 fun AddCustomGridDialog(
@@ -120,26 +121,27 @@ fun AddCustomGridDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val isEditMode = editingGrid != null
-    var uriText by rememberSaveable(editingGrid?.key, initialUri) {
+    val editingGridKey = editingGrid?.key
+    var uriText by rememberSaveable(editingGridKey, initialUri) {
         mutableStateOf(editingGrid?.loginUrl ?: initialUri)
     }
-    var nicknameText by rememberSaveable(editingGrid?.key, initialLabel) {
+    var nicknameText by rememberSaveable(editingGridKey, initialLabel) {
         mutableStateOf(editingGrid?.label ?: initialLabel)
     }
     var probing by remember { mutableStateOf(false) }
     var probeJob by remember { mutableStateOf<Job?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
-    var refreshStatusMessage by remember(editingGrid?.key) { mutableStateOf<String?>(null) }
-    var allowCleartextCaps by rememberSaveable(editingGrid?.key) {
+    var refreshStatusMessage by remember(editingGridKey) { mutableStateOf<String?>(null) }
+    var allowCleartextCaps by rememberSaveable(editingGridKey) {
         mutableStateOf(editingGrid?.allowCleartextCaps ?: false)
     }
-    var allowInsecureTls by rememberSaveable(editingGrid?.key) {
+    var allowInsecureTls by rememberSaveable(editingGridKey) {
         mutableStateOf(editingGrid?.allowInsecureTls ?: false)
     }
-    var tlsFingerprintSha256 by rememberSaveable(editingGrid?.key, initialTlsFingerprintSha256) {
+    var tlsFingerprintSha256 by rememberSaveable(editingGridKey, initialTlsFingerprintSha256) {
         mutableStateOf(editingGrid?.tlsFingerprintSha256 ?: initialTlsFingerprintSha256)
     }
-    var resolvedGrid by remember(editingGrid?.key) { mutableStateOf(editingGrid) }
+    var resolvedGrid by remember(editingGridKey) { mutableStateOf(editingGrid) }
     var pendingLocalRegionConfirm by remember { mutableStateOf<PairingPayload.LocalRegion?>(null) }
     var discoveredGrids by remember { mutableStateOf<List<DiscoveredLanGrid>>(emptyList()) }
     var scanningNearby by remember { mutableStateOf(false) }
@@ -245,7 +247,7 @@ fun AddCustomGridDialog(
                 onClick = {
                     val validationError = validateCurrentUri()
                     if (validationError != null) {
-                        errorMessage = validationError.message ?: context.getString(ViewerResourceBridge.stringResByName("shell_login_invalid_uri_error", "Enter a valid http:// or https:// login URI"))
+                        errorMessage = validationError.message ?: context.getString(FeatureSettingsR.string.shell_login_invalid_uri_error)
                         return@ThemedButton
                     }
                     probeJob?.cancel()
@@ -289,9 +291,9 @@ fun AddCustomGridDialog(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: IllegalArgumentException) {
-                            errorMessage = e.message ?: context.getString(ViewerResourceBridge.stringResByName("shell_login_invalid_uri_error", "Enter a valid http:// or https:// login URI"))
+                            errorMessage = e.message ?: context.getString(FeatureSettingsR.string.shell_login_invalid_uri_error)
                         } catch (e: Exception) {
-                            errorMessage = e.message ?: context.getString(ViewerResourceBridge.stringResByName("shell_login_add_grid_failed_error", "Could not add custom grid"))
+                            errorMessage = e.message ?: context.getString(FeatureSettingsR.string.shell_login_add_grid_failed_error)
                         } finally {
                             if (probeJob === coroutineContext[Job]) {
                                 probeJob = null
@@ -306,7 +308,7 @@ fun AddCustomGridDialog(
             ) {
                 Text(
                     stringResource(
-                        if (isEditMode) ViewerResourceBridge.stringResByName("custom_grid_save_changes", "Save Changes") else ViewerResourceBridge.stringResByName("shell_login_add_grid", "Add Grid"),
+                        if (isEditMode) FeatureSettingsR.string.custom_grid_save_changes else FeatureSettingsR.string.shell_login_add_grid,
                     ),
                 )
             }
@@ -325,7 +327,7 @@ fun AddCustomGridDialog(
         val contentCs = MaterialTheme.colorScheme
         Text(
             stringResource(
-                if (isEditMode) ViewerResourceBridge.stringResByName("custom_grid_edit_subtitle", "Update connection details or refresh /get_grid_info without losing saved accounts.") else ViewerResourceBridge.stringResByName("shell_login_enter_an_opensim_login_uri", "Enter an OpenSim login URI. Linkpoint checks /get_grid_info automatically and falls back to the login URI if unavailable."),
+                if (isEditMode) FeatureSettingsR.string.custom_grid_edit_subtitle else FeatureSettingsR.string.shell_login_enter_an_opensim_login_uri,
             ),
             style = MaterialTheme.typography.bodySmall,
             color = contentCs.onSurfaceVariant,
@@ -354,7 +356,7 @@ fun AddCustomGridDialog(
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
-                            text = viewerStringResource("custom_grid_nearby_heading", "Nearby Grids"),
+                            text = stringResource(FeatureSettingsR.string.custom_grid_nearby_heading),
                             style = MaterialTheme.typography.labelLarge,
                             color = contentCs.onSurface,
                             modifier = Modifier.weight(1f),
@@ -370,12 +372,7 @@ fun AddCustomGridDialog(
                         )
                     } else {
                         discoveredGrids.forEachIndexed { index, grid ->
-                            val itemCd = viewerStringResource(
-                                "custom_grid_nearby_item_cd",
-                                "Select nearby grid %1\$s at %2\$s",
-                                grid.displayName,
-                                grid.loginUrl,
-                            )
+                            val itemCd = stringResource(FeatureSettingsR.string.custom_grid_nearby_item_cd, grid.displayName, grid.loginUrl)
                             ThemedClickableSurface(
                                 onClick = {
                                     uriText = grid.loginUrl
@@ -446,8 +443,8 @@ fun AddCustomGridDialog(
                 errorMessage = null
                 refreshStatusMessage = null
             },
-            label = { Text(viewerStringResource("shell_login_login_uri", "Login URI")) },
-            placeholder = { Text(viewerStringResource("shell_login_http_grid_example_org_8002", "https://grid.example.org:8002/")) },
+            label = { Text(stringResource(FeatureSettingsR.string.shell_login_login_uri)) },
+            placeholder = { Text(stringResource(FeatureSettingsR.string.shell_login_http_grid_example_org_8002)) },
             singleLine = true,
             enabled = !probing,
             isError = errorMessage != null,
@@ -474,7 +471,7 @@ fun AddCustomGridDialog(
             ThemedTextField(
                 value = nicknameText,
                 onValueChange = { nicknameText = it },
-                label = { Text(viewerStringResource("shell_login_grid_label_optional", "Grid label (optional)")) },
+                label = { Text(stringResource(FeatureSettingsR.string.shell_login_grid_label_optional)) },
                 singleLine = true,
                 enabled = !probing,
                 modifier = Modifier.fillMaxWidth().testTag("custom_grid_label_input"),
@@ -500,7 +497,7 @@ fun AddCustomGridDialog(
             ThemedTextField(
                 value = nicknameText,
                 onValueChange = { nicknameText = it },
-                label = { Text(viewerStringResource("shell_login_grid_label_optional", "Grid label (optional)")) },
+                label = { Text(stringResource(FeatureSettingsR.string.shell_login_grid_label_optional)) },
                 singleLine = true,
                 enabled = !probing,
                 modifier = Modifier.fillMaxWidth().testTag("custom_grid_label_input"),
@@ -515,7 +512,7 @@ fun AddCustomGridDialog(
                         if (validationError != null) {
                             errorMessage = validationError.toUserFacingError(
                                 context = context,
-                                fallbackMessage = context.getString(ViewerResourceBridge.stringResByName("shell_login_invalid_uri_error", "Enter a valid http:// or https:// login URI")),
+                                fallbackMessage = context.getString(FeatureSettingsR.string.shell_login_invalid_uri_error),
                             )
                             return@ThemedButton
                         }
@@ -537,13 +534,13 @@ fun AddCustomGridDialog(
                                 if (nicknameText.isBlank()) {
                                     nicknameText = refreshed.label
                                 }
-                                refreshStatusMessage = context.getString(ViewerResourceBridge.stringResByName("custom_grid_refresh_success", "Grid info refreshed."))
+                                refreshStatusMessage = context.getString(FeatureSettingsR.string.custom_grid_refresh_success)
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
                                 errorMessage = e.toUserFacingError(
                                     context = context,
-                                    fallbackMessage = context.getString(ViewerResourceBridge.stringResByName("custom_grid_refresh_failed_error", "Could not reach /get_grid_info for this grid.")),
+                                    fallbackMessage = context.getString(FeatureSettingsR.string.custom_grid_refresh_failed_error),
                                 )
                             } finally {
                                 if (probeJob === coroutineContext[Job]) {
@@ -568,7 +565,7 @@ fun AddCustomGridDialog(
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.width(densityTokens.listSpacing))
-                    Text(viewerStringResource("custom_grid_refresh_info", "Refresh Grid Info"))
+                    Text(stringResource(FeatureSettingsR.string.custom_grid_refresh_info))
                 }
             }
             val summaryGrid = resolvedGrid ?: editingGrid
@@ -582,12 +579,12 @@ fun AddCustomGridDialog(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = viewerStringResource("custom_grid_resolved_info_title", "Resolved Grid Info"),
+                        text = stringResource(FeatureSettingsR.string.custom_grid_resolved_info_title),
                         style = MaterialTheme.typography.labelLarge,
                         color = contentCs.onSurface,
                     )
                     ResolvedGridInfoUrlRow(
-                        label = viewerStringResource("custom_grid_info_splash_label", "Splash:"),
+                        label = stringResource(FeatureSettingsR.string.custom_grid_info_splash_label),
                         url = summaryGrid.splashUrl,
                         valueTestTag = "custom_grid_info_splash",
                     )
@@ -597,17 +594,17 @@ fun AddCustomGridDialog(
                         valueTestTag = "custom_grid_info_destinations",
                     )
                     ResolvedGridInfoUrlRow(
-                        label = viewerStringResource("custom_grid_info_register_label", "Register:"),
+                        label = stringResource(FeatureSettingsR.string.custom_grid_info_register_label),
                         url = summaryGrid.registerUrl,
                         valueTestTag = "custom_grid_info_register",
                     )
                     ResolvedGridInfoUrlRow(
-                        label = viewerStringResource("custom_grid_info_password_label", "Password:"),
+                        label = stringResource(FeatureSettingsR.string.custom_grid_info_password_label),
                         url = summaryGrid.passwordUrl,
                         valueTestTag = "custom_grid_info_password",
                     )
                     ResolvedGridInfoUrlRow(
-                        label = viewerStringResource("custom_grid_info_help_label", "Help:"),
+                        label = stringResource(FeatureSettingsR.string.custom_grid_info_help_label),
                         url = summaryGrid.helpUrl,
                         valueTestTag = "custom_grid_info_help",
                     )
@@ -642,7 +639,7 @@ fun AddCustomGridDialog(
             }
         }
         if (probing) {
-            val checkingLabel = viewerStringResource("shell_login_checking_grid_info", "Checking grid info…")
+            val checkingLabel = stringResource(FeatureSettingsR.string.shell_login_checking_grid_info)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),

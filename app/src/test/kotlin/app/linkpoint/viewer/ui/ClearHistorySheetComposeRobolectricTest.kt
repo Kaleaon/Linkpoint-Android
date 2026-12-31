@@ -24,7 +24,6 @@ import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.viewer.ClearHistoryCategory
 import app.linkpoint.viewer.ClearHistoryCountsSnapshot
 import app.linkpoint.viewer.ClearHistoryResult
-import app.linkpoint.viewer.ClearHistoryScope
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.savePassword

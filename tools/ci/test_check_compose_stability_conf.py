@@ -27,6 +27,9 @@ from check_compose_stability_conf import (  # noqa: E402
     main,
     mask_kotlin_strings_and_comments,
 )
+from kotlin_lexing_helpers import (  # noqa: E402
+    strip_kotlin_comments_preserving_strings,
+)
 
 
 def _write_file(root: Path, rel_path: str, content: str) -> Path:
@@ -665,9 +668,8 @@ class CheckComposeStabilityConfTest(unittest.TestCase):
             kotlin_src_rel = Path(module_dir_name) / "src/main/kotlin"
             if not build_file.is_file() or not (REPO_ROOT / kotlin_src_rel).is_dir():
                 continue
-            build_masked = mask_kotlin_strings_and_comments(
-                build_file.read_text(encoding="utf-8")
-            )
+            build_text = build_file.read_text(encoding="utf-8")
+            build_masked = mask_kotlin_strings_and_comments(build_text)
             is_library = bool(
                 re.search(
                     r"\b(?:libs\.plugins\.(?:android\.library|kotlin\.jvm)"
@@ -680,6 +682,13 @@ class CheckComposeStabilityConfTest(unittest.TestCase):
                     r"\b(?:libs\.plugins\.kotlin\.compose|org\.jetbrains\.kotlin\.plugin\.compose)\b"
                     r"|\bcompose\s*=\s*true\b",
                     build_masked,
+                )
+                # linkpoint.android-compose-library applies the Compose
+                # compiler plugin itself; its id is a string literal, so
+                # match it on comment-stripped, string-preserving text.
+                or re.search(
+                    r'(?<![A-Za-z0-9_])id\s*\(\s*"linkpoint\.android-compose-library"\s*\)',
+                    strip_kotlin_comments_preserving_strings(build_text),
                 )
             )
             if is_library and not uses_compose:
@@ -832,14 +841,20 @@ class CheckComposeStabilityConfTest(unittest.TestCase):
             kotlin_src_rel = Path(module_dir_name) / "src/main/kotlin"
             if not build_file.is_file() or not (REPO_ROOT / kotlin_src_rel).is_dir():
                 continue
-            build_masked = mask_kotlin_strings_and_comments(
-                build_file.read_text(encoding="utf-8")
-            )
+            build_text = build_file.read_text(encoding="utf-8")
+            build_masked = mask_kotlin_strings_and_comments(build_text)
             uses_compose = bool(
                 re.search(
                     r"\b(?:libs\.plugins\.kotlin\.compose|org\.jetbrains\.kotlin\.plugin\.compose)\b"
                     r"|\bcompose\s*=\s*true\b",
                     build_masked,
+                )
+                # linkpoint.android-compose-library applies the Compose
+                # compiler plugin itself; its id is a string literal, so
+                # match it on comment-stripped, string-preserving text.
+                or re.search(
+                    r'(?<![A-Za-z0-9_])id\s*\(\s*"linkpoint\.android-compose-library"\s*\)',
+                    strip_kotlin_comments_preserving_strings(build_text),
                 )
             )
             if uses_compose:

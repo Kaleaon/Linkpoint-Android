@@ -6,6 +6,7 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaMutationOrigin
 import java.util.UUID
@@ -692,15 +693,17 @@ internal class AttachmentRlvaGate(
     }
 
     /**
-     * Evaluate whether wearing a wearable in [slot] (with [incomingItemIds] and optional
-     * [replacedItemIds]) is permitted for [origin] by `@addoutfit`, `@remoutfit`, and `#RLV`
-     * folder locks.
+     * Evaluate whether wearing a wearable in [slot] (with [incomingItemIds], optional
+     * [incomingFolderId] for brand-new items not yet created in inventory, and optional
+     * [replacedItemIds]) is permitted for [origin] by `@addoutfit`, `@remoutfit`, `#RLV`
+     * folder locks, and (for [RlvaMutationOrigin.USER] only) `@unsharedwear` / `@unsharedunwear`.
      */
     fun canWearWearable(
         slot: WearableType,
         incomingItemIds: Collection<UUID>,
         replacedItemIds: Collection<UUID> = emptySet(),
         origin: RlvaMutationOrigin = RlvaMutationOrigin.USER,
+        incomingFolderId: UUID? = null,
     ): Decision {
         if (!rlva.enabled) return Decision.Allowed
         val enforceManualGlobalLocks = origin == RlvaMutationOrigin.USER
@@ -723,11 +726,16 @@ internal class AttachmentRlvaGate(
                 typedReason = SessionNoticeReason.RlvaOutfitRestricted,
             )
         }
-        val attachDecision = canAttachSharedFolderItem(incomingItemIds, origin = origin)
-        if (!attachDecision.isAllowed) return attachDecision
-        if (enforceManualGlobalLocks) {
-            val unsharedAttachDecision = canAttachUnsharedItem(incomingItemIds, isWearable = true)
-            if (!unsharedAttachDecision.isAllowed) return unsharedAttachDecision
+        if (incomingItemIds.isEmpty() && incomingFolderId != null) {
+            val folderAttachDecision = canAttachIncomingFolder(incomingFolderId, origin = origin)
+            if (!folderAttachDecision.isAllowed) return folderAttachDecision
+        } else {
+            val attachDecision = canAttachSharedFolderItem(incomingItemIds, origin = origin)
+            if (!attachDecision.isAllowed) return attachDecision
+            if (enforceManualGlobalLocks) {
+                val unsharedAttachDecision = canAttachUnsharedItem(incomingItemIds, isWearable = true)
+                if (!unsharedAttachDecision.isAllowed) return unsharedAttachDecision
+            }
         }
         if (replacedItemIds.isNotEmpty()) {
             val detachDecision = canDetachSharedFolderItem(replacedItemIds, origin = origin)
@@ -736,6 +744,33 @@ internal class AttachmentRlvaGate(
                 val unsharedDetachDecision = canDetachUnsharedItem(replacedItemIds, slot = slot)
                 if (!unsharedDetachDecision.isAllowed) return unsharedDetachDecision
             }
+        }
+        return Decision.Allowed
+    }
+
+    private fun canAttachIncomingFolder(
+        folderId: UUID,
+        origin: RlvaMutationOrigin,
+    ): Decision {
+        if (!rlva.enabled) return Decision.Allowed
+        val paths = inventoryProvider().rlvSharedFolderIndex.pathsForFolderId(folderId)
+        if (paths.isNotEmpty()) {
+            for (path in paths) {
+                if (!rlva.canAttachSharedFolder(path, origin = origin)) {
+                    val displayPath = if (path.isEmpty()) RlvaEngine.SHARED_ROOT_NAME else "${RlvaEngine.SHARED_ROOT_NAME}/$path"
+                    return Decision.Blocked(
+                        reason = "Attaching from $displayPath is restricted by RLVa",
+                        typedReason = SessionNoticeReason.RlvaAttachSharedFolderRestricted(path),
+                    )
+                }
+            }
+            return Decision.Allowed
+        }
+        if (origin == RlvaMutationOrigin.USER && !rlva.canAttachUnshared()) {
+            return Decision.Blocked(
+                reason = "Wearing items outside #RLV is restricted by RLVa",
+                typedReason = SessionNoticeReason.RlvaOutfitRestricted,
+            )
         }
         return Decision.Allowed
     }
@@ -1066,32 +1101,39 @@ internal class AttachmentRlvaGate(
         return out
     }
 
-    /** Release all RLVa restrictions owned by any identity alias of a detached item. */
-    fun releaseDetachedItem(
+    /** Collect all object identity aliases for a detached inventory item and optional scene object. */
+    fun collectDetachedItemReleaseIds(
         itemId: UUID,
         targetId: UUID,
         sceneObj: SimObject? = null,
         rootObj: SimObject? = null,
-    ) {
+    ): Set<UUID> {
         val ids = LinkedHashSet<UUID>()
         ids.addAll(collectObjectIdsForItem(itemId, targetId, includeNameFallback = true))
         if (sceneObj != null || rootObj != null) {
             ids.addAll(collectObjectIdsForSceneObject(sceneObj, rootObj))
         }
-        for (id in ids) {
-            rlva.releaseObject(id)
-        }
+        return ids
     }
 
-    /** Release all RLVa restrictions owned by any identity alias of a detached scene object. */
+    /** Release all RLVa restrictions owned by any identity alias of a detached item and return any `@notify` effects. */
+    fun releaseDetachedItem(
+        itemId: UUID,
+        targetId: UUID,
+        sceneObj: SimObject? = null,
+        rootObj: SimObject? = null,
+    ): List<RlvaEffect> {
+        val ids = collectDetachedItemReleaseIds(itemId, targetId, sceneObj, rootObj)
+        return rlva.releaseObjectsWithEffects(ids)
+    }
+
+    /** Release all RLVa restrictions owned by any identity alias of a detached scene object and return any `@notify` effects. */
     fun releaseDetachedSceneObject(
         obj: SimObject?,
         root: SimObject?,
-    ) {
+    ): List<RlvaEffect> {
         val ids = collectObjectIdsForSceneObject(obj, root)
-        for (id in ids) {
-            rlva.releaseObject(id)
-        }
+        return rlva.releaseObjectsWithEffects(ids)
     }
 
     private fun hasUnresolvableReplaceLock(

@@ -134,6 +134,69 @@ internal fun WorldRenderer.releaseSplitWipeForNonMonoPass() {
 }
 
 /**
+ * Pure-JVM helper for the secondary external-display mirror pass so ARCore projection adaptation,
+ * aspect-matched camera quad UV updates, and `finally`-block primary state restoration are
+ * directly unit-testable without native Filament bindings.
+ */
+internal inline fun executeSecondaryExternalMirrorWithProjection(
+    extWidth: Int,
+    extHeight: Int,
+    displayWidth: Int,
+    displayHeight: Int,
+    displayAspect: Double,
+    fovDegrees: Double,
+    near: Double,
+    far: Double,
+    arCoreSessionActive: Boolean,
+    customProjectionMatrix: DoubleArray?,
+    setExternalViewport: (width: Int, height: Int) -> Unit,
+    setVerticalProjection: (fovDegrees: Double, aspect: Double, near: Double, far: Double) -> Unit,
+    setCustomProjection: (matrix: DoubleArray, near: Double, far: Double) -> Unit,
+    applyExternalAspectUvs: (displayAspect: Double, targetAspect: Double) -> Boolean,
+    restoreDisplayAspectUvs: () -> Unit,
+    restoreHudViewport: (width: Int, height: Int) -> Unit,
+    executeMirrorPass: () -> Long,
+): Long {
+    if (extWidth <= 0 || extHeight <= 0) return 0L
+    val extAspect = extWidth.toDouble() / extHeight.coerceAtLeast(1)
+    val activeCustomProjection = if (arCoreSessionActive) {
+        customProjectionMatrix?.takeIf { it.size >= 16 }
+    } else {
+        null
+    }
+    var externalUvsApplied = false
+    return try {
+        setExternalViewport(extWidth, extHeight)
+        if (activeCustomProjection != null) {
+            val adaptedProjection = ArCoreCoordinateBridge.adaptProjectionForAspect(
+                arProjection = activeCustomProjection,
+                displayAspect = displayAspect,
+                targetAspect = extAspect,
+            )
+            setCustomProjection(adaptedProjection, near, far)
+            externalUvsApplied = applyExternalAspectUvs(displayAspect, extAspect)
+        } else {
+            setVerticalProjection(fovDegrees, extAspect, near, far)
+        }
+        executeMirrorPass()
+    } finally {
+        if (displayWidth > 0 && displayHeight > 0) {
+            if (activeCustomProjection != null) {
+                setCustomProjection(activeCustomProjection, near, far)
+            } else {
+                setVerticalProjection(fovDegrees, displayAspect, near, far)
+            }
+            restoreHudViewport(displayWidth, displayHeight)
+        } else if (activeCustomProjection != null) {
+            setCustomProjection(activeCustomProjection, near, far)
+        }
+        if (externalUvsApplied) {
+            restoreDisplayAspectUvs()
+        }
+    }
+}
+
+/**
  * Secondary render pass to [extSc] when mirroring alongside the primary window, rendering through
  * a dedicated [SecondaryViewRole.EXTERNAL_MIRROR] [View] so the primary [View] viewport and
  * temporal history remain untouched.
@@ -145,52 +208,65 @@ internal fun WorldRenderer.renderSecondaryExternalFrameWithDedicatedView(
     val extW = externalViewportWidth
     val extH = externalViewportHeight
     if (extW <= 0 || extH <= 0) return 0L
-    val extAspect = extW.toDouble() / extH.coerceAtLeast(1)
     val externalView = secondaryViews.acquire(SecondaryViewRole.EXTERNAL_MIRROR)
-    return try {
-        externalView.setViewportIfChanged(0, 0, extW, extH)
-        camera.setProjection(
-            fovDegrees.toDouble(),
-            extAspect,
-            WorldRenderer.CAMERA_NEAR.toDouble(),
-            WorldRenderer.CAMERA_FAR.toDouble(),
-            Camera.Fov.VERTICAL,
-        )
-        executeSecondaryExternalMirrorPass(
-            mirrorPacer = externalDisplayMirrorPacer,
-            beginFrame = { renderer.beginFrame(extSc, frameTimeNanos) },
-            renderPass = {
-                renderSecondaryExternalFramePasses(
-                    arCoreSessionActive = arCoreSessionActive,
-                    renderArCoreBackground = {
-                        arCoreSceneLayer?.renderCameraBackground(renderer, extW, extH)
-                    },
-                    renderMainView = {
-                        renderer.render(externalView)
-                    },
-                    shouldRenderHuds = showWornHudsOnExternalDisplay && !pictureInPictureMode && canShowHuds(),
-                    renderHuds = {
-                        hudRenderer.setViewport(extW, extH)
-                        hudRenderer.render(renderer)
-                    },
-                )
-            },
-            endFrame = {
-                WorldFrameTrace.swapAndSubmit {
-                    renderer.endFrame()
-                }
-            },
-        )
-    } finally {
-        if (viewportWidth > 0 && viewportHeight > 0) {
-            camera.setProjection(
-                fovDegrees.toDouble(),
-                aspect,
-                WorldRenderer.CAMERA_NEAR.toDouble(),
-                WorldRenderer.CAMERA_FAR.toDouble(),
-                Camera.Fov.VERTICAL,
+    return executeSecondaryExternalMirrorWithProjection(
+        extWidth = extW,
+        extHeight = extH,
+        displayWidth = viewportWidth,
+        displayHeight = viewportHeight,
+        displayAspect = aspect,
+        fovDegrees = fovDegrees.toDouble(),
+        near = WorldRenderer.CAMERA_NEAR.toDouble(),
+        far = WorldRenderer.CAMERA_FAR.toDouble(),
+        arCoreSessionActive = arCoreSessionActive,
+        customProjectionMatrix = arCoreCustomProjection,
+        setExternalViewport = { width, height ->
+            externalView.setViewportIfChanged(0, 0, width, height)
+        },
+        setVerticalProjection = { fov, projAspect, near, far ->
+            camera.setProjection(fov, projAspect, near, far, Camera.Fov.VERTICAL)
+        },
+        setCustomProjection = { matrix, near, far ->
+            camera.setCustomProjection(matrix, near, far)
+        },
+        applyExternalAspectUvs = { dispAspect, targetAspect ->
+            arCoreSceneLayer?.applyVideoRecordingAspectUvs(
+                displayAspect = dispAspect,
+                videoAspect = targetAspect,
+            ) ?: false
+        },
+        restoreDisplayAspectUvs = {
+            arCoreSceneLayer?.restoreDisplayAspectUvs()
+        },
+        restoreHudViewport = { width, height ->
+            hudRenderer.setViewport(width, height)
+        },
+        executeMirrorPass = {
+            executeSecondaryExternalMirrorPass(
+                mirrorPacer = externalDisplayMirrorPacer,
+                beginFrame = { renderer.beginFrame(extSc, frameTimeNanos) },
+                renderPass = {
+                    renderSecondaryExternalFramePasses(
+                        arCoreSessionActive = arCoreSessionActive,
+                        renderArCoreBackground = {
+                            arCoreSceneLayer?.renderCameraBackground(renderer, extW, extH)
+                        },
+                        renderMainView = {
+                            renderer.render(externalView)
+                        },
+                        shouldRenderHuds = showWornHudsOnExternalDisplay && !pictureInPictureMode && canShowHuds(),
+                        renderHuds = {
+                            hudRenderer.setViewport(extW, extH)
+                            hudRenderer.render(renderer)
+                        },
+                    )
+                },
+                endFrame = {
+                    WorldFrameTrace.swapAndSubmit {
+                        renderer.endFrame()
+                    }
+                },
             )
-            hudRenderer.setViewport(viewportWidth, viewportHeight)
-        }
-    }
+        },
+    )
 }

@@ -36,11 +36,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
@@ -172,7 +173,7 @@ fun LinkpointStateBlock(
         else -> null
     }
     val isError = kind == StateBlockKind.ERROR
-    val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST
+    val usesWireframeChrome = look.usesWireframeChromePolicy
     val feedbackChrome = resolveFeedbackCardChrome(
         look = look,
         colorScheme = cs,
@@ -181,7 +182,7 @@ fun LinkpointStateBlock(
         containerColor = containerColor,
         baseTitleStyle = MaterialTheme.typography.titleSmall,
     )
-    val borderStroke: BorderStroke? = if (isError || isBrutalist) {
+    val borderStroke: BorderStroke? = if (isError || usesWireframeChrome) {
         feedbackChrome.border
     } else {
         null
@@ -284,13 +285,22 @@ fun LinkpointStateBlock(
                 }
 
                 if (!title.isNullOrBlank()) {
+                    val formattedTitle = feedbackChrome.formatTitle(title)
                     Text(
-                        text = feedbackChrome.formatTitle(title),
+                        text = formattedTitle,
                         style = feedbackChrome.headerTitleStyle,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = feedbackChrome.headerTitleStyle.fontWeight ?: FontWeight.SemiBold,
                         color = cs.onSurface,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (formattedTitle != title) {
+                                    Modifier.semantics { contentDescription = title }
+                                } else {
+                                    Modifier
+                                },
+                            ),
                     )
                 }
 
@@ -334,7 +344,11 @@ fun LinkpointStateBlock(
                             .fillMaxWidth()
                             .clip(look.tileShape)
                             .background(cs.surfaceContainerLowest)
-                            .themedBorder(color = cs.outlineVariant, shape = look.tileShape),
+                            .themedBorder(
+                                color = look.wireframeInactiveBorderColor(cs),
+                                shape = look.tileShape,
+                                containerColor = cs.surfaceContainerLowest,
+                            ),
                     ) {
                         Text(
                             text = diagnosticLog,
@@ -404,7 +418,7 @@ fun LinkpointStateBlock(
                 containerColor = containerColor,
                 contentColor = if (kind == StateBlockKind.ERROR) cs.onSurface else null,
                 border = borderStroke,
-                useDefaultBorder = !isError && !isBrutalist,
+                useDefaultBorder = !isError && !usesWireframeChrome,
                 accentBarColor = accentBarColor,
                 contentPadding = compactCardPadding,
                 modifier = frameModifier,

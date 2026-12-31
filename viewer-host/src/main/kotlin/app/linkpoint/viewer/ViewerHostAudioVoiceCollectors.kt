@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.core.voice.VoiceSessionState
+import app.linkpoint.viewer.audio.ParcelMediaNotificationState
 import app.linkpoint.viewer.audio.SleepTimerState
 import app.linkpoint.viewer.voice.HardwarePttBinding
 import app.linkpoint.viewer.voice.VoiceCallNotifications
@@ -255,22 +256,32 @@ internal fun ViewerHost.wireAudioAndVoiceCollectors() {
         val sleepTimerNotificationTextFlow = sleepTimer.state
             .map(::formatSleepTimerNotificationText)
             .distinctUntilChanged()
+        val backgroundMutedFlow = parcelAudio.state
+            .map { it.backgroundMuted }
+            .distinctUntilChanged()
         kotlinx.coroutines.flow.combine(
             parcelAudio.mediaNotificationState,
             audioSettings,
             parcelAudioLocaleRefresh,
             sleepTimerNotificationTextFlow,
-        ) { mediaState, audio, _, sleepTimerRemainingText ->
-            Triple(mediaState, audio.masterMuted, sleepTimerRemainingText)
-        }.collect { (mediaState, masterMuted, sleepTimerRemainingText) ->
+            backgroundMutedFlow,
+        ) { mediaState, audio, _, sleepTimerRemainingText, backgroundMuted ->
+            MediaNotificationSyncSnapshot(
+                mediaState = mediaState,
+                masterMuted = audio.masterMuted,
+                backgroundMuted = backgroundMuted,
+                sleepTimerRemainingText = sleepTimerRemainingText,
+            )
+        }.collect { snap ->
             withContext(Dispatchers.Main) {
                 ViewerService.syncMediaNotification(
                     context = app,
-                    mediaSession = if (mediaState.active) mediaState.mediaSession else null,
-                    metadata = mediaState.metadata,
-                    isPlaying = mediaState.isPlaying,
-                    masterMuted = masterMuted,
-                    sleepTimerRemainingText = sleepTimerRemainingText,
+                    mediaSession = if (snap.mediaState.active) snap.mediaState.mediaSession else null,
+                    metadata = snap.mediaState.metadata,
+                    isPlaying = snap.mediaState.isPlaying,
+                    masterMuted = snap.masterMuted,
+                    backgroundMuted = snap.backgroundMuted,
+                    sleepTimerRemainingText = snap.sleepTimerRemainingText,
                 )
             }
         }
@@ -475,6 +486,13 @@ internal data class VoiceServiceSyncSnapshot(
     val mediaContinuityActive: Boolean,
     val nowPlayingBanner: String?,
     val masterMuted: Boolean,
+)
+
+private data class MediaNotificationSyncSnapshot(
+    val mediaState: ParcelMediaNotificationState,
+    val masterMuted: Boolean,
+    val backgroundMuted: Boolean,
+    val sleepTimerRemainingText: String?,
 )
 
 internal fun formatSleepTimerNotificationText(state: SleepTimerState): String? {

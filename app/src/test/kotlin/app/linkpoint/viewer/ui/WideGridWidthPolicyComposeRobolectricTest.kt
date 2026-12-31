@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -147,9 +148,10 @@ class WideGridWidthPolicyComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1280dp-h800dp-land")
-    fun performanceDeckCuePadReachesFourColumnsOn1280dpTabletUnderPressAndComfortableDensity() {
+    fun performanceDeckCuePadReachesFourColumnsWithinReadingCapAndAlignsUnderPress() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
+        var activeLayout by mutableStateOf(LayoutPacks.DEFAULT.copy(densityProfile = DensityProfile.COMFORTABLE))
         val windowInfo = object : WindowInfo {
             override val containerSize: IntSize = IntSize(1280, 800)
             override val isWindowFocused: Boolean = true
@@ -162,7 +164,7 @@ class WideGridWidthPolicyComposeRobolectricTest {
             ) {
                 LinkpointTheme(
                     palette = Palettes.ALL.first(),
-                    layout = LayoutPacks.PRESS.copy(densityProfile = DensityProfile.COMFORTABLE),
+                    layout = activeLayout,
                 ) {
                     Box(modifier = Modifier.size(1280.dp, 800.dp)) {
                         PerformanceDeckScreen(host = host)
@@ -176,6 +178,14 @@ class WideGridWidthPolicyComposeRobolectricTest {
         val _ = list.performScrollToNode(hasTestTag("performance_deck_cue_pad_panel"))
         composeRule.waitForIdle()
 
+        val defaultCuePanelBounds = composeRule.onNodeWithTag("performance_deck_cue_pad_panel")
+            .getUnclippedBoundsInRoot()
+        val defaultCuePanelWidth = defaultCuePanelBounds.right - defaultCuePanelBounds.left
+        assertTrue(
+            "Expected PerformanceDeck cue pad panel within 760dp reading cap on Default, got $defaultCuePanelWidth",
+            defaultCuePanelWidth <= 764.dp,
+        )
+
         val cues = host.performanceDeckState.value.config.cueMacros
         assertTrue("Expected at least 4 default cues", cues.size >= 4)
         val firstFourBounds = cues.take(4).map { cue ->
@@ -185,8 +195,38 @@ class WideGridWidthPolicyComposeRobolectricTest {
                 .getUnclippedBoundsInRoot()
         }
         assertSharedTopRowInOrder(
-            label = "PerformanceDeck HostCuePadGrid (1280dp Press+COMFORTABLE)",
+            label = "PerformanceDeck HostCuePadGrid (1280dp Default+COMFORTABLE)",
             bounds = firstFourBounds,
+        )
+
+        // Switch to Press layout pack: cue pad must align to Press's 520dp reading measure with
+        // the rest of PerformanceDeckScreen instead of jutting out as a WIDE_GRID panel.
+        composeRule.runOnIdle {
+            activeLayout = LayoutPacks.PRESS.copy(densityProfile = DensityProfile.COMFORTABLE)
+        }
+        composeRule.waitForIdle()
+
+        val _ = list.performScrollToNode(hasTestTag("performance_deck_cue_pad_panel"))
+        composeRule.waitForIdle()
+        val pressCuePanelBounds = composeRule.onNodeWithTag("performance_deck_cue_pad_panel")
+            .getUnclippedBoundsInRoot()
+        val pressCuePanelWidth = pressCuePanelBounds.right - pressCuePanelBounds.left
+        assertTrue(
+            "Expected PerformanceDeck cue pad panel within 520dp reading cap on Press, got $pressCuePanelWidth",
+            pressCuePanelWidth <= 524.dp,
+        )
+
+        val _ = list.performScrollToNode(hasTestTag("performance_deck_set_header_panel"))
+        composeRule.waitForIdle()
+        val pressHeaderBounds = composeRule.onNodeWithTag("performance_deck_set_header_panel")
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Press cue pad left (${pressCuePanelBounds.left}) to match header left (${pressHeaderBounds.left})",
+            abs(pressCuePanelBounds.left.value - pressHeaderBounds.left.value) <= 2f,
+        )
+        assertTrue(
+            "Expected Press cue pad right (${pressCuePanelBounds.right}) to match header right (${pressHeaderBounds.right})",
+            abs(pressCuePanelBounds.right.value - pressHeaderBounds.right.value) <= 2f,
         )
     }
 
@@ -349,7 +389,7 @@ class WideGridWidthPolicyComposeRobolectricTest {
             config = LindenSpendGuardrailConfig(dailyCapLinden = 2_000),
         )
         var containerWidth by mutableStateOf(960.dp)
-        var fontScale by mutableStateOf(1.0f)
+        var fontScale by mutableFloatStateOf(1.0f)
 
         composeRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = fontScale)) {

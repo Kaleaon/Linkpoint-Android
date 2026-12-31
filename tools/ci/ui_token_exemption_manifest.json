@@ -6,12 +6,24 @@
     "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui",
     "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui",
     "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui",
+    "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui",
+    "feature-social/src/main/kotlin/app/linkpoint/viewer/ui",
+    "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui",
     "media-audio/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-data/src/main/kotlin/app/linkpoint/viewer/ui"
+  ],
+  "non_ui_root_composable_allowlist": [
+    "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureBuildStudioHostBridge.kt",
+    "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureSettingsHostBridge.kt",
+    "app/src/main/kotlin/app/linkpoint/viewer/widgets/PresenceGlanceWidget.kt",
+    "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/PresenceLocalizationCompose.kt",
+    "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/theme/SubtleContainerTint.kt",
+    "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/theme/Theme.kt",
+    "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/theme/ThemeCatalogLocalization.kt"
   ],
   "inline_exemption_markers": {
     "hardcoded_color": "guardrail-allow-hardcoded-color",
@@ -64,6 +76,9 @@
     "DesktopTaskbar.kt",
     "components/DesktopChromeControls.kt",
     "components/ParcelAudioBar.kt",
+    "components/SkinCheckboxControl.kt",
+    "components/SkinSliderControl.kt",
+    "components/ThemedSelectionControls.kt",
     "components/ThemedToolChrome.kt"
   ],
   "raw_black_white_exempt_files": [
@@ -120,6 +135,9 @@
   "canonical_theme_registry_files": [
     "GeneratedCanonicalLayoutPacks.kt",
     "GeneratedCanonicalPalettes.kt",
+    "LayoutPackDesktopAdaptations.kt",
+    "LayoutPackModels.kt",
+    "LayoutPackTypographyAndShapes.kt",
     "LayoutPacks.kt",
     "Palettes.kt"
   ],
@@ -226,10 +244,9 @@
     "ChatEmojiPickerSheet.kt",
     "ChatIntelligenceUi.kt",
     "ChatTranslationComponents.kt",
-    "DesktopOverflowStrip.kt",
     "EventReminderDialog.kt",
     "ExperiencesScreen.kt",
-    "FloaterWindowFrame.kt",
+    "FloaterWindowCaptionChrome.kt",
     "FriendLocationUi.kt",
     "GroupsActiveTitleBanner.kt",
     "InboundShareDestinationSheet.kt",
@@ -277,7 +294,6 @@
     "WorldAoDrawer.kt",
     "WorldCameraPassthroughOverlay.kt",
     "WorldChatBar.kt",
-    "WorldInlineSubViewOverlay.kt",
     "WorldLagMeterOverlay.kt",
     "WorldMapPhotoMemorySheet.kt",
     "WorldMapSimInfoCard.kt",

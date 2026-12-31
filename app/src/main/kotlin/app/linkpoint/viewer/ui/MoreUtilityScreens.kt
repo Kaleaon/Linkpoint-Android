@@ -32,10 +32,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.tools.PresenceStatus
@@ -43,6 +47,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.localizedLabel
+import app.linkpoint.viewer.theme.ChamferSurfaceRole
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -53,6 +58,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.resolveChamferCutSize
 import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -63,6 +69,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrame
+import app.linkpoint.viewer.ui.components.drawBottomHairlineRule
 import app.linkpoint.viewer.ui.components.drawTopHairlineRule
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
@@ -221,6 +228,7 @@ internal fun MoreProfileCard(
                     colorScheme = cs,
                     accentColor = cs.primary,
                     surfaceBackground = hubChrome.profileSurfaceColor,
+                    highContrast = look.highContrast,
                 )
                 Modifier.stargateTacticalFrame(
                     borderColor = tactical.border,
@@ -234,6 +242,11 @@ internal fun MoreProfileCard(
                     Modifier.drawTopHairlineRule(
                         width = hubChrome.topRuleWidth,
                         color = hubChrome.topRuleColor,
+                    )
+                } else if (hubChrome.profileAndTileBorder == null && hubChrome.bottomRuleWidth > 0.dp) {
+                    Modifier.drawBottomHairlineRule(
+                        width = hubChrome.bottomRuleWidth,
+                        color = hubChrome.bottomRuleColor,
                     )
                 } else {
                     Modifier
@@ -250,7 +263,7 @@ internal fun MoreProfileCard(
                 Modifier.cyberpunkTacticalFrame(
                     borderColor = tactical.border,
                     tickColor = tactical.tick,
-                    cutSize = layout.cornerMedium.coerceAtLeast(6.dp),
+                    cutSize = resolveMoreProfileCardChamferSize(layout),
                 )
             }
 
@@ -260,8 +273,18 @@ internal fun MoreProfileCard(
             PreviewCardChrome.LCARS_CAP,
             PreviewCardChrome.CRT_TERMINAL,
             PreviewCardChrome.METRO_FLAT,
-            PreviewCardChrome.STANDARD,
             -> Modifier
+
+            PreviewCardChrome.STANDARD -> {
+                if (hubChrome.profileAndTileBorder == null && hubChrome.bottomRuleWidth > 0.dp) {
+                    Modifier.drawBottomHairlineRule(
+                        width = hubChrome.bottomRuleWidth,
+                        color = hubChrome.bottomRuleColor,
+                    )
+                } else {
+                    Modifier
+                }
+            }
         }
     val profileElevation =
         when (look.previewCardChrome) {
@@ -384,7 +407,17 @@ internal fun MoreProfileCard(
                                 },
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .then(
+                                        if (navChrome == NavChrome.PIP_BOY) {
+                                            Modifier.clearAndSetSemantics {
+                                                text = AnnotatedString(accountLabel)
+                                            }
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
                             )
                             Box(
                                 modifier =
@@ -425,3 +458,7 @@ internal fun MoreProfileCard(
         }
     }
 }
+
+internal fun resolveMoreProfileCardChamferSize(
+    layout: LayoutPack,
+): Dp = resolveChamferCutSize(layout, ChamferSurfaceRole.CARD)

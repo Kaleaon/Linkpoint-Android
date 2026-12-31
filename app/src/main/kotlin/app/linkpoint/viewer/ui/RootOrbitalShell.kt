@@ -452,7 +452,6 @@ internal fun OrbitalHudShell(
     } else {
         0.dp
     }
-
     val isHorizontalSplit = state.isSplitCockpitOpen &&
         (state.splitMode == SplitCockpitMode.BOOK || state.splitMode == SplitCockpitMode.WIDE_HORIZONTAL)
     val useTopLeadingCanopyClearance = floatOverWorld &&
@@ -510,6 +509,8 @@ internal fun OrbitalHudShell(
                 .safeStartRailPadding()
                 .padding(start = panelGap, top = panelGap, bottom = panelGap),
         ) {
+            val effectiveFontScale = currentEffectiveFontScale()
+            val railLabelLineHeight = currentRailLabelLineHeight()
             DecoratedScrollableShellRail(
                 color = cs.surfaceContainerHigh,
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
@@ -529,8 +530,13 @@ internal fun OrbitalHudShell(
                 itemCount = state.navLayout.wideItems.size,
                 baseItemHeight = 68.dp,
                 baseHeaderHeight = railBudget.baseHeaderHeight,
+                primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                    fontScale = effectiveFontScale,
+                    labelLineHeight = railLabelLineHeight,
+                ),
                 minHeaderHeight = railBudget.minHeaderHeight,
                 extraFixedHeight = railBudget.extraFixedHeight,
+                labelLineHeight = railLabelLineHeight,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 val isCompressed = fitMetrics.compressionPass > 0
@@ -871,7 +877,10 @@ internal fun OrbitalHudShell(
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(start = startInset)
-                            .onSizeChanged { canopyHeightPx = it.height }
+                            .onSizeChanged {
+                                canopyHeightPx = it.height
+                                canopyWidthPx = it.width
+                            }
                             .then(
                                 if (bookLeadingPaneWidthDp != null) {
                                     Modifier.safeBookLeadingTopBarPadding(useStartRail = true)

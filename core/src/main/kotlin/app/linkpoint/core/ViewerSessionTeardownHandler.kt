@@ -299,6 +299,7 @@ internal fun ViewerSession.resetSharedSessionState(uploadCancelReason: String? =
     _parcelAllowedList.value = emptyList()
     _parcelBannedList.value = emptyList()
     _parcelObjectOwners.value = emptyList()
+    clearParcelObjectHighlightImpl()
     requestedObjectProps.clear()
     synchronized(sitStateLock) {
         resetNavigationAndSitState(clearFlight = true, clearSeatedState = true)

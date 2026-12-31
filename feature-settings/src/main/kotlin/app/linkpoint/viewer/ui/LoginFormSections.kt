@@ -73,6 +73,7 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @Composable
 fun ColumnScope.LoginGridSelectorField(
@@ -129,10 +130,7 @@ fun ColumnScope.LoginGridSelectorField(
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Action.Refresh,
-                        contentDescription = viewerStringResource(
-                            "shell_login_refresh_grid_health_cd",
-                            "Refresh grid health",
-                        ),
+                        contentDescription = stringResource(FeatureSettingsR.string.shell_login_refresh_grid_health_cd),
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
@@ -156,11 +154,7 @@ fun ColumnScope.LoginGridSelectorField(
                     enabled = !working,
                     onClick = { onSelectGrid(g.key) },
                     stateDescription = if (latencyMs != null) {
-                        val latencyText = viewerStringResource(
-                            "shell_help_grid_health_latency_ms",
-                            "%1\$d ms",
-                            latencyMs,
-                        )
+                        val latencyText = stringResource(FeatureSettingsR.string.shell_help_grid_health_latency_ms, latencyMs)
                         "$healthLabel, $latencyText"
                     } else {
                         healthLabel
@@ -174,11 +168,7 @@ fun ColumnScope.LoginGridSelectorField(
                     trailingContent = if (latencyMs != null) {
                         {
                             Text(
-                                text = viewerStringResource(
-                                    "shell_help_grid_health_latency_ms",
-                                    "%1\$d ms",
-                                    latencyMs,
-                                ),
+                                text = stringResource(FeatureSettingsR.string.shell_help_grid_health_latency_ms, latencyMs),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = cs.onSurfaceVariant,
                                 modifier = Modifier.testTag("login_grid_health_latency_${g.key}"),
@@ -206,11 +196,7 @@ fun ColumnScope.LoginGridSelectorField(
                         enabled = !working,
                         onClick = { onSelectGrid(g.key) },
                         stateDescription = if (latencyMs != null) {
-                            val latencyText = viewerStringResource(
-                                "shell_help_grid_health_latency_ms",
-                                "%1\$d ms",
-                                latencyMs,
-                            )
+                            val latencyText = stringResource(FeatureSettingsR.string.shell_help_grid_health_latency_ms, latencyMs)
                             "$healthLabel, $latencyText"
                         } else {
                             healthLabel
@@ -224,11 +210,7 @@ fun ColumnScope.LoginGridSelectorField(
                         trailingContent = if (latencyMs != null) {
                             {
                                 Text(
-                                    text = viewerStringResource(
-                                        "shell_help_grid_health_latency_ms",
-                                        "%1\$d ms",
-                                        latencyMs,
-                                    ),
+                                    text = stringResource(FeatureSettingsR.string.shell_help_grid_health_latency_ms, latencyMs),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onSurfaceVariant,
                                     modifier = Modifier.testTag("login_grid_health_latency_${g.key}"),
@@ -248,7 +230,7 @@ fun ColumnScope.LoginGridSelectorField(
                     ) {
                         Icon(
                             LinkpointIcons.Action.Edit,
-                            contentDescription = viewerStringResource("shell_login_edit_grid_cd", "Edit %1\$s", g.label),
+                            contentDescription = stringResource(FeatureSettingsR.string.shell_login_edit_grid_cd, g.label),
                             tint = cs.onSurfaceVariant,
                             modifier = Modifier.size(18.dp),
                         )
@@ -260,7 +242,7 @@ fun ColumnScope.LoginGridSelectorField(
                     ) {
                         Icon(
                             LinkpointIcons.Action.Trash,
-                            contentDescription = viewerStringResource("shell_login_delete_grid_cd", "Delete %1\$s", g.label),
+                            contentDescription = stringResource(FeatureSettingsR.string.shell_login_delete_grid_cd, g.label),
                             tint = cs.onSurfaceVariant,
                             modifier = Modifier.size(18.dp),
                         )
@@ -333,7 +315,7 @@ fun ColumnScope.LoginCredentialsFieldsSection(
     ThemedTextField(
         value = name,
         onValueChange = onNameChange,
-        label = { Text(viewerStringResource("shell_login_avatar_name", "Avatar name")) },
+        label = { Text(stringResource(FeatureSettingsR.string.shell_login_avatar_name)) },
         singleLine = true,
         keyboardOptions = LoginCredentialInputDefaults.usernameKeyboardOptions,
         keyboardActions = KeyboardActions(
@@ -359,7 +341,7 @@ fun ColumnScope.LoginCredentialsFieldsSection(
         label = {
             Text(
                 stringResource(
-                    if (passwordOptional) ViewerResourceBridge.stringResByName("shell_login_password_optional", "Password (optional)") else ViewerResourceBridge.stringResByName("shell_login_password", "Password"),
+                    if (passwordOptional) FeatureSettingsR.string.shell_login_password_optional else ViewerResourceBridge.stringResByName("shell_login_password", "Password"),
                 ),
             )
         },
@@ -382,9 +364,9 @@ fun ColumnScope.LoginCredentialsFieldsSection(
                     imageVector = if (passwordVisible) LinkpointIcons.Action.VisibilityOff else LinkpointIcons.Action.VisibilityOn,
                     contentDescription = stringResource(
                         if (passwordVisible) {
-                            ViewerResourceBridge.stringResByName("shell_login_hide_password_cd", "Hide password")
+                            FeatureSettingsR.string.shell_login_hide_password_cd
                         } else {
-                            ViewerResourceBridge.stringResByName("shell_login_show_password_cd", "Show password")
+                            FeatureSettingsR.string.shell_login_show_password_cd
                         },
                     ),
                 )
@@ -418,7 +400,7 @@ fun ColumnScope.LoginCredentialsFieldsSection(
             modifier = Modifier.size(18.dp),
         )
         Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-        Text(viewerStringResource("shell_login_use_saved_login", "Use saved login"))
+        Text(stringResource(FeatureSettingsR.string.shell_login_use_saved_login))
     }
     val savedPasswordLocked =
         hasSavedPasswordForAccount &&
@@ -445,7 +427,7 @@ fun ColumnScope.LoginCredentialsFieldsSection(
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-            Text(viewerStringResource("shell_login_unlock_saved_password", "Unlock Saved Password"))
+            Text(stringResource(FeatureSettingsR.string.shell_login_unlock_saved_password))
         }
     }
     biometricUnlockError?.let { errText ->
@@ -489,7 +471,7 @@ fun ColumnScope.LoginCredentialsFieldsSection(
     }
     if (showMfaField) {
         val mfaError = if (needsMfa?.rejectedCode == true && LoginClient.sanitizeMfaToken(mfa).isEmpty()) {
-            viewerStringResource("shell_login_mfa_wait_next_code", "Wait for the next 6-digit code in your authenticator app and try again.")
+            stringResource(FeatureSettingsR.string.shell_login_mfa_wait_next_code)
         } else {
             null
         }
@@ -500,17 +482,17 @@ fun ColumnScope.LoginCredentialsFieldsSection(
                 Text(
                     stringResource(
                         if (needsMfa != null) {
-                            ViewerResourceBridge.stringResByName("shell_login_mfa_required_label", "Authenticator code (required)")
+                            FeatureSettingsR.string.shell_login_mfa_required_label
                         } else {
-                            ViewerResourceBridge.stringResByName("shell_login_mfa_optional_label", "Authenticator code (optional)")
+                            FeatureSettingsR.string.shell_login_mfa_optional_label
                         },
                     ),
                 )
             },
-            placeholder = { Text(viewerStringResource("shell_login_6_digit_code_from_authenticator", "6-digit code from authenticator app")) },
+            placeholder = { Text(stringResource(FeatureSettingsR.string.shell_login_6_digit_code_from_authenticator)) },
             supportingText = {
                 Text(
-                    mfaError ?: viewerStringResource("shell_login_mfa_leave_blank_hint", "Leave blank if 2FA is not enabled on this account."),
+                    mfaError ?: stringResource(FeatureSettingsR.string.shell_login_mfa_leave_blank_hint),
                 )
             },
             singleLine = true,
@@ -586,7 +568,7 @@ fun ColumnScope.LoginStartLocationSection(
             value = startLabel,
             onValueChange = {},
             readOnly = true,
-            label = { Text(viewerStringResource("shell_login_start_at", "Start at")) },
+            label = { Text(stringResource(FeatureSettingsR.string.shell_login_start_at)) },
             leadingIcon = {
                 Icon(
                     imageVector = startLeadingIcon,
@@ -672,7 +654,7 @@ fun ColumnScope.LoginStartLocationSection(
             if (favoriteOptions.isNotEmpty()) {
                 ThemedHorizontalDivider()
                 Text(
-                    text = viewerStringResource("shell_login_start_favorites", "Favorites").uppercase(),
+                    text = stringResource(FeatureSettingsR.string.shell_login_start_favorites).uppercase(),
                     style = MaterialTheme.typography.labelSmall,
                     color = contentCs.onSurfaceVariant,
                     modifier = Modifier
@@ -734,7 +716,7 @@ fun ColumnScope.LoginStartLocationSection(
             if (recentOptions.isNotEmpty()) {
                 ThemedHorizontalDivider()
                 Text(
-                    text = viewerStringResource("shell_login_start_recent_locations", "Recent locations").uppercase(),
+                    text = stringResource(FeatureSettingsR.string.shell_login_start_recent_locations).uppercase(),
                     style = MaterialTheme.typography.labelSmall,
                     color = contentCs.onSurfaceVariant,
                     modifier = Modifier
@@ -826,7 +808,7 @@ fun ColumnScope.LoginStartLocationSection(
                     val dest = payload.destination ?: SlurlParser.parseUrl(payload.rawUrl)
                     onApplyScannedSlurl(dest, payload.rawUrl)
                     if (dest != null) {
-                        qrScanNotice = qrContext.getString(ViewerResourceBridge.stringResByName("shell_login_qr_destination_set", "Destination set: %1\$s"), dest.toDisplayLabel())
+                        qrScanNotice = qrContext.getString(FeatureSettingsR.string.shell_login_qr_destination_set, dest.toDisplayLabel())
                     }
                 }
 
@@ -835,19 +817,19 @@ fun ColumnScope.LoginStartLocationSection(
                 }
 
                 is PairingPayload.McpClient -> {
-                    qrScanNotice = qrContext.getString(ViewerResourceBridge.stringResByName("shell_login_qr_mcp_hint", "MCP QR codes are scanned by your external AI client."))
+                    qrScanNotice = qrContext.getString(FeatureSettingsR.string.shell_login_qr_mcp_hint)
                 }
 
                 is PairingPayload.RoutineTrigger -> {
-                    qrScanNotice = qrContext.getString(ViewerResourceBridge.stringResByName("shell_login_qr_routine_hint", "Sign in first to run routine trigger tags."))
+                    qrScanNotice = qrContext.getString(FeatureSettingsR.string.shell_login_qr_routine_hint)
                 }
 
                 is PairingPayload.HopTour -> {
                     val result = host.hopItineraryController.importTourWithResult(payload.tour)
                     val noticeRes = if (result.stagedForNextLogin) {
-                        ViewerResourceBridge.stringResByName("hop_itinerary_queued_for_login_status", "Tour %1\$s queued for next login (stops: %2\$d)")
+                        FeatureSettingsR.string.hop_itinerary_queued_for_login_status
                     } else {
-                        ViewerResourceBridge.stringResByName("hop_itinerary_imported_status", "Imported tour %1\$s (stops: %2\$d)")
+                        FeatureSettingsR.string.hop_itinerary_imported_status
                     }
                     qrScanNotice = qrContext.getString(
                         noticeRes,
@@ -858,18 +840,18 @@ fun ColumnScope.LoginStartLocationSection(
 
                 is PairingPayload.ResidentPass -> {
                     host.pendingDisconnectedPassPayload.value = payload
-                    qrScanNotice = qrContext.getString(ViewerResourceBridge.stringResByName("shell_login_qr_pass_signin_hint", "Sign in to open the scanned resident pass."))
+                    qrScanNotice = qrContext.getString(FeatureSettingsR.string.shell_login_qr_pass_signin_hint)
                 }
 
                 is PairingPayload.GroupInvite -> {
                     host.pendingDisconnectedPassPayload.value = payload
-                    qrScanNotice = qrContext.getString(ViewerResourceBridge.stringResByName("shell_login_qr_group_signin_hint", "Sign in to open the scanned group invite."))
+                    qrScanNotice = qrContext.getString(FeatureSettingsR.string.shell_login_qr_group_signin_hint)
                 }
 
                 is PairingPayload.PaymentRequest -> {
                     host.pendingDisconnectedPassPayload.value = payload
                     qrScanNotice = qrContext.getString(
-                        ViewerResourceBridge.stringResByName("shell_login_qr_pay_signin_hint", "Sign in to review the scanned L\$ %1\$d payment request."),
+                        FeatureSettingsR.string.shell_login_qr_pay_signin_hint,
                         payload.amountLinden,
                     )
                 }
@@ -884,16 +866,16 @@ fun ColumnScope.LoginStartLocationSection(
     LaunchedEffect(pendingDisconnectedPass) {
         when (val pending = pendingDisconnectedPass) {
             is PairingPayload.ResidentPass -> {
-                qrScanNotice = qrContext.getString(ViewerResourceBridge.stringResByName("shell_login_qr_pass_signin_hint", "Sign in to open the scanned resident pass."))
+                qrScanNotice = qrContext.getString(FeatureSettingsR.string.shell_login_qr_pass_signin_hint)
             }
 
             is PairingPayload.GroupInvite -> {
-                qrScanNotice = qrContext.getString(ViewerResourceBridge.stringResByName("shell_login_qr_group_signin_hint", "Sign in to open the scanned group invite."))
+                qrScanNotice = qrContext.getString(FeatureSettingsR.string.shell_login_qr_group_signin_hint)
             }
 
             is PairingPayload.PaymentRequest -> {
                 qrScanNotice = qrContext.getString(
-                    ViewerResourceBridge.stringResByName("shell_login_qr_pay_signin_hint", "Sign in to review the scanned L\$ %1\$d payment request."),
+                    FeatureSettingsR.string.shell_login_qr_pay_signin_hint,
                     pending.amountLinden,
                 )
             }
@@ -960,15 +942,15 @@ fun ColumnScope.LoginStartLocationSection(
     }
     if (customStartMode) {
         val customStartError = if (customStartInput.isNotBlank() && selectedDest == null) {
-            viewerStringResource("shell_login_enter_a_valid_region_name", "Enter a valid region name, Region/x/y/z, or SLurl")
+            stringResource(FeatureSettingsR.string.shell_login_enter_a_valid_region_name)
         } else {
             null
         }
         ThemedTextField(
             value = customStartInput,
             onValueChange = onCustomStartInputChange,
-            label = { Text(viewerStringResource("shell_login_region_region_x_y_z", "Region, Region/x/y/z, or SLurl")) },
-            placeholder = { Text(viewerStringResource("shell_login_ahern_128_128_30_or", "Ahern/128/128/30 or secondlife://…")) },
+            label = { Text(stringResource(FeatureSettingsR.string.shell_login_region_region_x_y_z)) },
+            placeholder = { Text(stringResource(FeatureSettingsR.string.shell_login_ahern_128_128_30_or)) },
             singleLine = true,
             enabled = !working,
             isError = customStartError != null,
@@ -1008,7 +990,7 @@ fun ColumnScope.LoginRememberAndTosSection(
     val uriHandler = LocalUriHandler.current
     Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
         ThemedCheckboxRow(
-            title = viewerStringResource("shell_login_remember_name", "Remember my name on this device"),
+            title = stringResource(FeatureSettingsR.string.shell_login_remember_name),
             checked = rememberMe,
             onCheckedChange = onRememberMeChange,
             enabled = !working,
@@ -1019,7 +1001,7 @@ fun ColumnScope.LoginRememberAndTosSection(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ThemedCheckboxRow(
-                title = viewerStringResource("shell_login_save_password_encrypted", "Save password (encrypted)"),
+                title = stringResource(FeatureSettingsR.string.shell_login_save_password_encrypted),
                 checked = savePassword,
                 onCheckedChange = onSavePasswordChange,
                 enabled = !working,
@@ -1036,7 +1018,7 @@ fun ColumnScope.LoginRememberAndTosSection(
                         .testTag("login_clear_saved_password_button"),
                     variant = ThemedButtonVariant.TEXT,
                 ) {
-                    Text(viewerStringResource("shell_login_clear_saved", "Clear saved"))
+                    Text(stringResource(FeatureSettingsR.string.shell_login_clear_saved))
                 }
             }
         }
@@ -1055,17 +1037,17 @@ fun ColumnScope.LoginRememberAndTosSection(
                         .testTag("login_tos_link"),
                     variant = ThemedButtonVariant.TEXT,
                 ) {
-                    Text(viewerStringResource("shell_login_read_the_terms_of_service", "Read the %1\$s Terms of Service", grid.label))
+                    Text(stringResource(FeatureSettingsR.string.shell_login_read_the_terms_of_service, grid.label))
                 }
             } else {
                 Text(
-                    viewerStringResource("shell_login_before_logging_in_read_the", "Before logging in, read the Terms of Service published by %1\$s on its website.", grid.label),
+                    stringResource(FeatureSettingsR.string.shell_login_before_logging_in_read_the, grid.label),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                 )
             }
             ThemedCheckboxRow(
-                title = viewerStringResource("shell_login_agree_tos_checkbox", "I agree to the Terms of Service of the grid I'm logging into"),
+                title = stringResource(FeatureSettingsR.string.shell_login_agree_tos_checkbox),
                 checked = tosAccepted,
                 onCheckedChange = onTosAcceptedChange,
                 enabled = !working,
@@ -1075,22 +1057,22 @@ fun ColumnScope.LoginRememberAndTosSection(
     } else {
         val (localStatusText, localStatusIsError) = when (val st = localGridStatus) {
             LocalGridStatus.Stopped ->
-                viewerStringResource("shell_login_local_sim_stopped", "Local simulator: Stopped — starts automatically when you tap Log in.") to false
+                stringResource(FeatureSettingsR.string.shell_login_local_sim_stopped) to false
 
             LocalGridStatus.Starting ->
-                viewerStringResource("shell_login_local_sim_starting", "Local simulator: Starting…") to false
+                stringResource(FeatureSettingsR.string.shell_login_local_sim_starting) to false
 
             is LocalGridStatus.Hosting ->
                 stringResource(
                     if (st.shareable) {
-                        ViewerResourceBridge.stringResByName("shell_login_local_sim_running_lan", "Local simulator: Running (Wi-Fi/LAN)")
+                        FeatureSettingsR.string.shell_login_local_sim_running_lan
                     } else {
-                        ViewerResourceBridge.stringResByName("shell_login_local_sim_running_local", "Local simulator: Running (this device only)")
+                        FeatureSettingsR.string.shell_login_local_sim_running_local
                     },
                 ) to false
 
             is LocalGridStatus.Failed ->
-                viewerStringResource("shell_login_local_sim_failed", "Local simulator failed: %1\$s", st.message) to true
+                stringResource(FeatureSettingsR.string.shell_login_local_sim_failed, st.message) to true
         }
         Row(
             modifier = Modifier
@@ -1193,7 +1175,7 @@ fun ColumnScope.LoginSubmitAndFooterSection(
             modifier = Modifier.size(18.dp),
         )
         Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-        val rawSaveProfileLabel = viewerStringResource("shell_login_save_profile", "Save Profile")
+        val rawSaveProfileLabel = stringResource(FeatureSettingsR.string.shell_login_save_profile)
         Text(if (layout.uppercaseHeaders) rawSaveProfileLabel.uppercase() else rawSaveProfileLabel)
     }
     saveProfileFeedbackMessage?.let { feedbackMessage ->
@@ -1244,7 +1226,7 @@ fun ColumnScope.LoginSubmitAndFooterSection(
                     layout = LinkpointLoadingLayout.Inline,
                     size = 18.dp,
                     label = if (layout.uppercaseHeaders) connectingLabel.uppercase() else connectingLabel,
-                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inline loading indicator inside button content
+                    contentPadding = PaddingValues(),
                     labelColor = LocalContentColor.current,
                 )
             }
@@ -1269,7 +1251,7 @@ fun ColumnScope.LoginSubmitAndFooterSection(
                 .testTag("login_submit_button"),
         ) {
             val rawSubmitLabel = stringResource(
-                if (needsMfa != null) ViewerResourceBridge.stringResByName("shell_login_verify_and_log_in", "Verify & Log in") else ViewerResourceBridge.stringResByName("shell_login_log_in", "Log in"),
+                if (needsMfa != null) FeatureSettingsR.string.shell_login_verify_and_log_in else FeatureSettingsR.string.shell_login_log_in,
             )
             Text(if (layout.uppercaseHeaders) rawSubmitLabel.uppercase() else rawSubmitLabel)
         }
@@ -1321,7 +1303,7 @@ fun ColumnScope.LoginSubmitAndFooterSection(
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-            Text(viewerStringResource("shell_login_browse_offline", "Browse Offline"))
+            Text(stringResource(FeatureSettingsR.string.shell_login_browse_offline))
         }
     }
     ThemedButton(
@@ -1339,7 +1321,7 @@ fun ColumnScope.LoginSubmitAndFooterSection(
             modifier = Modifier.size(18.dp),
         )
         Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-        Text(viewerStringResource("shell_login_offline_build_studio", "Offline Build Studio"))
+        Text(stringResource(FeatureSettingsR.string.shell_login_offline_build_studio))
     }
     if (registerUrl != null || helpUrl != null) {
         AdaptiveActionButtonGroup(
@@ -1356,7 +1338,7 @@ fun ColumnScope.LoginSubmitAndFooterSection(
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Text(
-                        text = viewerStringResource("shell_login_create_account", "Create account"),
+                        text = stringResource(FeatureSettingsR.string.shell_login_create_account),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1372,7 +1354,7 @@ fun ColumnScope.LoginSubmitAndFooterSection(
                     variant = ThemedButtonVariant.TEXT,
                 ) {
                     Text(
-                        text = viewerStringResource("shell_login_need_help_logging_in", "Need help logging in?"),
+                        text = stringResource(FeatureSettingsR.string.shell_login_need_help_logging_in),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1389,7 +1371,7 @@ fun ColumnScope.LoginSubmitAndFooterSection(
         val biometricLabel = stringResource(biometricReadiness.labelRes)
         val homeLabel = viewerStringResource("shell_login_home", "Home")
         val lastLocationLabel = viewerStringResource("shell_login_last_location", "Last location")
-        val lastSessionTemplate = viewerStringResource("shell_login_idle_status_last_session", "Last: %1\$s · %2\$s · %3\$s · %4\$s")
+        val lastSessionTemplate = stringResource(FeatureSettingsR.string.shell_login_idle_status_last_session)
         val latestSession = remember(savedAccounts, allCustomGrids, hostRecentTeleports, homeLabel, lastLocationLabel) {
             LoginIdleFooterLogic.resolveLatestSession(
                 savedAccounts = savedAccounts,
@@ -1433,16 +1415,16 @@ fun ColumnScope.LoginSubmitAndFooterSection(
     Text(
         stringResource(
             if (savePassword) {
-                ViewerResourceBridge.stringResByName("shell_login_password_saved_disclosure", "Saved passwords and MFA hashes are encrypted at rest in Android Keystore and sent only to your selected grid.")
+                FeatureSettingsR.string.shell_login_password_saved_disclosure
             } else {
-                ViewerResourceBridge.stringResByName("shell_login_password_not_saved_disclosure", "Passwords are sent only to the grid's login service and are not saved on this device.")
+                FeatureSettingsR.string.shell_login_password_not_saved_disclosure
             },
         ),
         style = MaterialTheme.typography.labelSmall,
         color = cs.onSurfaceVariant,
     )
     Text(
-        viewerStringResource("shell_login_linkpoint_is_an_open_source", "Linkpoint is an open-source third-party viewer. It is not made by, affiliated with, or endorsed by Linden Lab. Second Life is a trademark of Linden Lab."),
+        stringResource(FeatureSettingsR.string.shell_login_linkpoint_is_an_open_source),
         style = MaterialTheme.typography.labelSmall,
         color = cs.onSurfaceVariant,
         modifier = Modifier.testTag("login_linden_disclosure"),

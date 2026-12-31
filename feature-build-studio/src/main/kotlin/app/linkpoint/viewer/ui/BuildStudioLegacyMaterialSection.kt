@@ -31,7 +31,6 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LegacyAlphaMode
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -57,6 +56,7 @@ import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 import kotlin.math.roundToInt
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 /**
  * 3-segment channel selector (`Diffuse`, `Bumpiness`, `Shininess`) for the Legacy Blinn-Phong
@@ -111,7 +111,7 @@ fun BuildStudioLegacyMaterialCapabilityBanner(
     modifier: Modifier = Modifier,
 ) {
     ThemedInlineStatusBanner(
-        message = viewerStringResource("world_build_studio_legacy_material_cap_unavailable", "This region does not advertise RenderMaterials. Diffuse texture edits remain available, while Blinn-Phong normal, specular, and alpha mode writes are disabled."),
+        message = stringResource(BuildStudioR.string.world_build_studio_legacy_material_cap_unavailable),
         tone = StatusBadgeTone.WARNING,
         icon = null,
         textStyle = MaterialTheme.typography.labelMedium,
@@ -132,7 +132,7 @@ fun BuildStudioLegacyDiffuseAlphaSection(
     onAlphaMaskCutoffChange: (Int) -> Unit,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
-    ThemedSectionTitle(viewerStringResource("world_build_studio_alpha_mode", "Alpha Mode"))
+    ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_alpha_mode))
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -151,7 +151,7 @@ fun BuildStudioLegacyDiffuseAlphaSection(
     }
     if (alphaMode == LegacyAlphaMode.MASK) {
         ThemedLabeledSlider(
-            label = viewerStringResource("world_build_studio_alpha_mask_cutoff", "Mask Cutoff"),
+            label = stringResource(BuildStudioR.string.world_build_studio_alpha_mask_cutoff),
             value = alphaMaskCutoff.coerceIn(0, 255).toFloat(),
             onValueChange = { onAlphaMaskCutoffChange(it.roundToInt().coerceIn(0, 255)) },
             valueRange = 0f..255f,
@@ -221,9 +221,9 @@ fun BuildStudioLegacyMapCard(
                     Text(
                         text = resolvedName
                             ?: if (uuidStr.isBlank()) {
-                                viewerStringResource("world_build_studio_no_asset_selected", "None selected")
+                                stringResource(BuildStudioR.string.world_build_studio_no_asset_selected)
                             } else {
-                                viewerStringResource("world_build_studio_custom_uuid", "Custom UUID")
+                                stringResource(BuildStudioR.string.world_build_studio_custom_uuid)
                             },
                         style = MaterialTheme.typography.bodySmall,
                         color = contentCs.onSurfaceVariant,
@@ -244,9 +244,9 @@ fun BuildStudioLegacyMapCard(
                         Text(
                             stringResource(
                                 if (showManualUuid) {
-                                    ViewerResourceBridge.stringResByName("world_build_studio_hide_uuid", "Hide UUID")
+                                    BuildStudioR.string.world_build_studio_hide_uuid
                                 } else {
-                                    ViewerResourceBridge.stringResByName("world_build_studio_manual_uuid", "Manual UUID")
+                                    BuildStudioR.string.world_build_studio_manual_uuid
                                 },
                             ),
                         )
@@ -266,7 +266,7 @@ fun BuildStudioLegacyMapCard(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("${tagPrefix}_map_browse"),
                     ) {
-                        Text(viewerStringResource("world_build_studio_browse", "Browse"))
+                        Text(stringResource(BuildStudioR.string.world_build_studio_browse))
                     }
                 }
                 ThemedButton(
@@ -277,7 +277,7 @@ fun BuildStudioLegacyMapCard(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("${tagPrefix}_map_clear"),
                 ) {
-                    Text(viewerStringResource("world_build_studio_legacy_map_clear", "Clear"))
+                    Text(stringResource(BuildStudioR.string.world_build_studio_legacy_map_clear))
                 }
             }
 
@@ -286,7 +286,7 @@ fun BuildStudioLegacyMapCard(
                     value = uuidStr,
                     onValueChange = onManualUuidChange,
                     enabled = enabled,
-                    label = { Text(viewerStringResource("world_build_studio_texture_uuid", "Texture UUID")) },
+                    label = { Text(stringResource(BuildStudioR.string.world_build_studio_texture_uuid)) },
                     isError = uuidError != null,
                     errorMessage = uuidError,
                     singleLine = true,
@@ -313,9 +313,9 @@ fun BuildStudioRepeatsPerMeterRow(
     enabled: Boolean,
     helperText: String?,
     onApply: () -> Unit,
+    modifier: Modifier = Modifier,
     worldInput: WorldInputController? = null,
     focusKey: String? = null,
-    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
@@ -480,7 +480,7 @@ fun BuildStudioLegacyUvCard(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("${tagPrefix}_sync_uv"),
                     ) {
-                        Text(viewerStringResource("world_build_studio_sync_with_diffuse_uv", "Sync with Diffuse UV"))
+                        Text(stringResource(BuildStudioR.string.world_build_studio_sync_with_diffuse_uv))
                     }
                 },
             )
@@ -513,11 +513,11 @@ fun BuildStudioLegacyUvCard(
                         value = repU,
                         onValueChange = onRepUChange,
                         enabled = enabled,
-                        label = { Text(viewerStringResource("world_build_studio_repeat_u", "Repeat U")) },
+                        label = { Text(stringResource(BuildStudioR.string.world_build_studio_repeat_u)) },
                         isError = repUError != null,
                         errorMessage = repUError,
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier
                             .weight(1f)
                             .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
@@ -528,17 +528,34 @@ fun BuildStudioLegacyUvCard(
                         value = repV,
                         onValueChange = onRepVChange,
                         enabled = enabled,
-                        label = { Text(viewerStringResource("world_build_studio_repeat_v", "Repeat V")) },
+                        label = { Text(stringResource(BuildStudioR.string.world_build_studio_repeat_v)) },
                         isError = repVError != null,
                         errorMessage = repVError,
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier
                             .weight(1f)
                             .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
                             .testTag("${tagPrefix}_repeat_v"),
                     )
                 }
+
+                BuildStudioUvFlipToggleRow(
+                    tagPrefix = tagPrefix,
+                    isFlippedH = uvState.repeatU < 0f,
+                    isFlippedV = uvState.repeatV < 0f,
+                    enabled = enabled,
+                    onFlipH = {
+                        val current = LocaleFormatters.parseDecimalFloat(repU) ?: BuildStudioTextureLogic.DEFAULT_UV_REPEAT
+                        val flipped = BuildStudioTextureLogic.flipUvRepeat(current)
+                        onRepUChange(LocaleFormatters.formatDecimal(flipped, decimals = 2))
+                    },
+                    onFlipV = {
+                        val current = LocaleFormatters.parseDecimalFloat(repV) ?: BuildStudioTextureLogic.DEFAULT_UV_REPEAT
+                        val flipped = BuildStudioTextureLogic.flipUvRepeat(current)
+                        onRepVChange(LocaleFormatters.formatDecimal(flipped, decimals = 2))
+                    },
+                )
 
                 if (onApplyRepeatsPerMeter != null) {
                     BuildStudioRepeatsPerMeterRow(
@@ -565,7 +582,7 @@ fun BuildStudioLegacyUvCard(
                 }
 
                 ThemedLabeledSlider(
-                    label = viewerStringResource("world_build_studio_offset_u", "Offset U"),
+                    label = stringResource(BuildStudioR.string.world_build_studio_offset_u),
                     value = offU.coerceIn(-1f, 1f),
                     onValueChange = onOffUChange,
                     valueRange = -1f..1f,
@@ -574,7 +591,7 @@ fun BuildStudioLegacyUvCard(
                     modifier = Modifier.testTag("${tagPrefix}_offset_u"),
                 )
                 ThemedLabeledSlider(
-                    label = viewerStringResource("world_build_studio_offset_v", "Offset V"),
+                    label = stringResource(BuildStudioR.string.world_build_studio_offset_v),
                     value = offV.coerceIn(-1f, 1f),
                     onValueChange = onOffVChange,
                     valueRange = -1f..1f,
@@ -629,13 +646,13 @@ fun BuildStudioLegacyReflectanceCard(
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
-                text = viewerStringResource("world_build_studio_surface_reflectance", "Surface Reflectance"),
+                text = stringResource(BuildStudioR.string.world_build_studio_surface_reflectance),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = contentCs.onSurface,
             )
             ThemedLabeledSlider(
-                label = viewerStringResource("world_build_studio_glossiness", "Glossiness"),
+                label = stringResource(BuildStudioR.string.world_build_studio_glossiness),
                 value = glossiness.coerceIn(0, 255).toFloat(),
                 onValueChange = { onGlossinessChange(it.roundToInt().coerceIn(0, 255)) },
                 valueRange = 0f..255f,
@@ -644,7 +661,7 @@ fun BuildStudioLegacyReflectanceCard(
                 modifier = Modifier.testTag("build_legacy_glossiness"),
             )
             ThemedLabeledSlider(
-                label = viewerStringResource("world_build_studio_environment", "Environment"),
+                label = stringResource(BuildStudioR.string.world_build_studio_environment),
                 value = environmentIntensity.coerceIn(0, 255).toFloat(),
                 onValueChange = { onEnvironmentChange(it.roundToInt().coerceIn(0, 255)) },
                 valueRange = 0f..255f,
@@ -653,7 +670,7 @@ fun BuildStudioLegacyReflectanceCard(
                 modifier = Modifier.testTag("build_legacy_environment"),
             )
             PbrColorCard(
-                title = viewerStringResource("world_build_studio_specular_color", "Specular Color"),
+                title = stringResource(BuildStudioR.string.world_build_studio_specular_color),
                 r = specR,
                 g = specG,
                 b = specB,
@@ -682,7 +699,7 @@ fun BuildStudioLegacyShininessChips(
     onShininessChange: (Int) -> Unit,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
-    ThemedSectionTitle(viewerStringResource("world_build_studio_shininess", "Shininess"))
+    ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_shininess))
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -711,17 +728,13 @@ fun BuildStudioLegacyBumpinessDropdown(
     onBumpinessChange: (Int) -> Unit,
 ) {
     var bumpinessMenuExpanded by remember(faceIdx, objectLocalId, historyRevision) { mutableStateOf(false) }
-    ThemedSectionTitle(viewerStringResource("world_build_studio_bumpiness", "Bumpiness"))
+    ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_bumpiness))
     Box(modifier = Modifier.fillMaxWidth()) {
         val selectedBumpOption = LegacyBumpinessOption.fromWireValue(bumpiness)
         val bumpLabel = if (selectedBumpOption != null) {
             stringResource(selectedBumpOption.labelRes)
         } else {
-            viewerStringResource(
-                "world_build_studio_bumpiness_custom",
-                "Custom (%1\$d)",
-                bumpiness and FaceAppearance.TEM_BUMP_MASK,
-            )
+            stringResource(BuildStudioR.string.world_build_studio_bumpiness_custom, bumpiness and FaceAppearance.TEM_BUMP_MASK)
         }
         ThemedButton(
             enabled = enabled,
@@ -785,12 +798,12 @@ fun BuildStudioLocalTexturePickerHost(
             if (applied) {
                 onApplied(entry)
                 onStatus(
-                    resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_local_texture_applied_status", "Applied Local Texture \"%1\$s\" client-side (L\$0). Remote viewers are unaffected."), entry.displayName),
+                    resources.getString(BuildStudioR.string.world_build_studio_local_texture_applied_status, entry.displayName),
                     false,
                 )
             } else {
                 onStatus(
-                    resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_local_texture_apply_failed", "Could not apply Local Texture to this prim face.")),
+                    resources.getString(BuildStudioR.string.world_build_studio_local_texture_apply_failed),
                     true,
                 )
             }

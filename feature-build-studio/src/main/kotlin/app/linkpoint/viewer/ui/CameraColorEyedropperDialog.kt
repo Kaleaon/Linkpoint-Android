@@ -64,6 +64,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import android.util.Size as AndroidSize
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 interface CameraColorSessionHandle {
     val hasTorch: Boolean
@@ -282,16 +283,10 @@ fun CameraColorEyedropperDialog(
     }
 
     val hexLabel = activeColor.toHexString()
-    val rgbLabel = viewerStringResource(
-        "world_build_studio_rgb_channels",
-        "R %1\$d G %2\$d B %3\$d",
-        activeColor.red8,
-        activeColor.green8,
-        activeColor.blue8,
-    )
+    val rgbLabel = stringResource(BuildStudioR.string.world_build_studio_rgb_channels, activeColor.red8, activeColor.green8, activeColor.blue8)
 
     ThemedDialog(
-        title = viewerStringResource("world_build_studio_camera_eyedropper_title", "Camera Color Eyedropper"),
+        title = stringResource(BuildStudioR.string.world_build_studio_camera_eyedropper_title),
         onDismissRequest = onDismiss,
         maxWidth = 520.dp,
         dismissButton = {
@@ -319,7 +314,7 @@ fun CameraColorEyedropperDialog(
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                    Text(viewerStringResource("world_build_studio_eyedropper_apply_color", "Apply Color"))
+                    Text(stringResource(BuildStudioR.string.world_build_studio_eyedropper_apply_color))
                 }
             }
         } else {
@@ -452,9 +447,9 @@ fun CameraColorEyedropperDialog(
                         Text(
                             stringResource(
                                 if (isFrozen) {
-                                    ViewerResourceBridge.stringResByName("world_build_studio_camera_eyedropper_unfreeze", "Resume Live")
+                                    BuildStudioR.string.world_build_studio_camera_eyedropper_unfreeze
                                 } else {
-                                    ViewerResourceBridge.stringResByName("world_build_studio_camera_eyedropper_freeze", "Lock Frame")
+                                    BuildStudioR.string.world_build_studio_camera_eyedropper_freeze
                                 },
                             ),
                         )
@@ -478,7 +473,7 @@ fun CameraColorEyedropperDialog(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                        Text(viewerStringResource("world_build_studio_camera_eyedropper_switch_camera", "Flip Camera"))
+                        Text(stringResource(BuildStudioR.string.world_build_studio_camera_eyedropper_switch_camera))
                     }
                     if (sessionHandle?.hasTorch == true && !useFrontCamera) {
                         ThemedButton(
@@ -499,7 +494,7 @@ fun CameraColorEyedropperDialog(
                                 modifier = Modifier.size(18.dp),
                             )
                             Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                            Text(viewerStringResource("world_build_studio_camera_eyedropper_torch", "Torch"))
+                            Text(stringResource(BuildStudioR.string.world_build_studio_camera_eyedropper_torch))
                         }
                     }
                 }
@@ -513,7 +508,7 @@ fun CameraColorEyedropperDialog(
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         Text(
-                            text = viewerStringResource("world_build_studio_camera_eyedropper_palette_title", "Dominant Palette"),
+                            text = stringResource(BuildStudioR.string.world_build_studio_camera_eyedropper_palette_title),
                             style = MaterialTheme.typography.labelMedium,
                             color = contentCs.onSurfaceVariant,
                         )
@@ -522,11 +517,7 @@ fun CameraColorEyedropperDialog(
                             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                         ) {
                             dominantPalette.forEachIndexed { index, swatch ->
-                                val swatchDesc = viewerStringResource(
-                                    "world_build_studio_eyedropper_swatch_cd",
-                                    "Apply color swatch %1\$s",
-                                    swatch.toHexString(),
-                                )
+                                val swatchDesc = stringResource(BuildStudioR.string.world_build_studio_eyedropper_swatch_cd, swatch.toHexString())
                                 val swatchInteractionSource = remember { MutableInteractionSource() }
                                 val swatchShape = LocalLinkpointLook.current.tileShape
                                 Box(
@@ -581,10 +572,10 @@ private fun CameraEyedropperFallbackContent(
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     val fallbackMessage = when {
-        !hasCameraHardware -> viewerStringResource("world_build_studio_camera_eyedropper_no_hardware", "No camera hardware is available on this device. Use the viewport eyedropper or RGB sliders instead.")
+        !hasCameraHardware -> stringResource(BuildStudioR.string.world_build_studio_camera_eyedropper_no_hardware)
         cameraError != null -> cameraError
-        cameraPermissionDenied -> viewerStringResource("world_build_studio_camera_eyedropper_permission_denied", "Camera permission was denied. You can still sample colors from the 3D viewport or tune the RGB sliders.")
-        else -> viewerStringResource("world_build_studio_camera_eyedropper_permission_required", "Camera permission is required to sample live colors from the physical world.")
+        cameraPermissionDenied -> stringResource(BuildStudioR.string.world_build_studio_camera_eyedropper_permission_denied)
+        else -> stringResource(BuildStudioR.string.world_build_studio_camera_eyedropper_permission_required)
     }
 
     ThemedSurface(
@@ -626,7 +617,7 @@ private fun CameraEyedropperFallbackContent(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("camera_eyedropper_grant_permission_btn"),
                         ) {
-                            Text(viewerStringResource("world_build_studio_camera_eyedropper_grant_permission", "Allow Camera"))
+                            Text(stringResource(BuildStudioR.string.world_build_studio_camera_eyedropper_grant_permission))
                         }
                     }
                 }
@@ -644,7 +635,7 @@ private fun CameraEyedropperFallbackContent(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                        Text(viewerStringResource("world_build_studio_viewport_eyedropper_label", "Viewport"))
+                        Text(stringResource(BuildStudioR.string.world_build_studio_viewport_eyedropper_label))
                     }
                 }
                 if (onFallbackToManualPicker != null) {
@@ -661,7 +652,7 @@ private fun CameraEyedropperFallbackContent(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                        Text(viewerStringResource("outfits_color_manual_swatch_fallback", "Pick swatch manually"))
+                        Text(stringResource(BuildStudioR.string.outfits_color_manual_swatch_fallback))
                     }
                 }
             }

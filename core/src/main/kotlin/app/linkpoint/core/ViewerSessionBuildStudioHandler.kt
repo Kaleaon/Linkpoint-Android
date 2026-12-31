@@ -261,7 +261,7 @@ const val REZ_PLATFORM_THICKNESS_METERS: Float = 0.5f
  * [SessionNoticeReason.RlvaRezRestricted] and returning `null` when restricted), and
  * [defaultCreationPermissions] for newly rezzed objects.
  */
-fun ViewerSession.rezPlatform(
+internal fun ViewerSession.rezPlatformImpl(
     widthMeters: Float = REZ_PLATFORM_DEFAULT_WIDTH_METERS,
     addFlags: Long = 0L,
 ): Vec3? {
@@ -337,15 +337,19 @@ fun ViewerSession.rezPlatform(
             scaleZ = REZ_PLATFORM_THICKNESS_METERS,
         ),
     )
-    val widthLabel = if (clampedWidth == clampedWidth.toInt().toFloat()) {
-        clampedWidth.toInt().toString()
-    } else {
-        String.format(java.util.Locale.ROOT, "%.2f", clampedWidth).trimEnd('0').trimEnd('.')
-    }
-    system("Rezzed ${widthLabel}m platform")
+    val widthText = formatPlatformDimension(clampedWidth)
+    system("Rezzed ${widthText}m platform beneath avatar")
     return rezTarget
 }
 
+private fun formatPlatformDimension(widthMeters: Float): String {
+    val rounded = kotlin.math.round(widthMeters * 100f) / 100f
+    return if (rounded == rounded.toInt().toFloat()) {
+        rounded.toInt().toString()
+    } else {
+        String.format(java.util.Locale.ROOT, "%.2f", rounded).trimEnd('0').trimEnd('.')
+    }
+}
 internal fun ViewerSession.rezFoliageImpl(
     pcode: Int,
     speciesId: Int?,

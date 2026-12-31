@@ -1033,19 +1033,10 @@ class LocalizedContextAndStringsTest {
 
     private fun readSource(file: File): String = file.readText()
 
-    private fun resolveViewerSource(repoRoot: File, relPath: String): File {
-        val candidates = listOf(
-            File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer/$relPath"),
-            File(repoRoot, "media-audio/src/main/kotlin/app/linkpoint/viewer/$relPath"),
-            File(repoRoot, "viewer-data/src/main/kotlin/app/linkpoint/viewer/$relPath"),
-            File(repoRoot, "viewer-host/src/main/kotlin/app/linkpoint/viewer/$relPath"),
-            File(repoRoot, "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/$relPath"),
-            File(repoRoot, "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/$relPath"),
-            File(repoRoot, "feature-settings/src/main/kotlin/app/linkpoint/viewer/$relPath"),
-            File(repoRoot, "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/$relPath"),
-        )
-        return candidates.firstOrNull { it.isFile } ?: candidates.first()
-    }
+    private fun resolveViewerSource(repoRoot: File, relPath: String): File = KotlinPackageSourceLookup.resolveAppSourceFile(
+        relativePath = "src/main/kotlin/app/linkpoint/viewer/$relPath",
+        repoRoot = repoRoot,
+    )
 
     private fun resolveRepoRoot(): File {
         var dir = File(System.getProperty("user.dir") ?: ".").absoluteFile
@@ -1131,6 +1122,8 @@ class LocalizedContextAndStringsTest {
             "ui/MapScreen.kt",
             "ui/MapInspectorUi.kt",
             "ui/WorldMapCanvasAndTiles.kt",
+            "ui/WorldMapSearchAndControls.kt",
+            "ui/WorldMapTileRenderer.kt",
             "ui/WorldMapLiveOverlayAndMinimap.kt",
             "ui/MapScreenDialogs.kt",
             "ui/MapInspectorSearchAndSelectionSection.kt",

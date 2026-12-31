@@ -18,6 +18,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -593,6 +595,71 @@ class BuildStudioUvCanvasComposeRobolectricTest {
             "Dismissed UV canvas must clear systemGestureExclusion rects, found ${view.systemGestureExclusionRects}",
             view.systemGestureExclusionRects.isEmpty(),
         )
+    }
+
+    @Test
+    fun flipTogglesNegateRepeatsUpdateActiveStateAndSyncAcrossLegacyChannels() {
+        val state = OfflineBuildStudioState()
+        val _ = state.createPrim()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(state = state)
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("offline_build_tab_texture").performScrollTo().performClick()
+
+        // Diffuse Flip H & Flip V meet 48dp minimum height and start off
+        val diffuseFlipH = composeRule.onNodeWithTag("build_diffuse_flip_h")
+        val diffuseFlipV = composeRule.onNodeWithTag("build_diffuse_flip_v")
+        val _ = diffuseFlipH.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertIsOff()
+        val _ = diffuseFlipV.assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertIsOff()
+
+        // Tapping Flip H negates Repeat U and marks Flip H active
+        val _ = diffuseFlipH.performClick()
+        composeRule.waitForIdle()
+        val _ = diffuseFlipH.assertIsOn()
+        val _ = composeRule.onNodeWithTag("build_repeat_u").performScrollTo().assertTextContains("-1.00", substring = true)
+
+        // Tapping Flip V negates Repeat V and marks Flip V active
+        val _ = diffuseFlipV.performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = diffuseFlipV.assertIsOn()
+        val _ = composeRule.onNodeWithTag("build_repeat_v").performScrollTo().assertTextContains("-1.00", substring = true)
+
+        // Tapping Flip H again restores positive Repeat U and clears active state
+        val _ = diffuseFlipH.performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = diffuseFlipH.assertIsOff()
+        val _ = composeRule.onNodeWithTag("build_repeat_u").performScrollTo().assertTextContains("1.00", substring = true)
+
+        // Normal channel Flip H/V and Sync with Diffuse UV preserve signed repeats
+        val _ = composeRule.onNodeWithTag("build_legacy_channel_bumpiness").performScrollTo().performClick()
+        val normalFlipH = composeRule.onNodeWithTag("build_legacy_normal_flip_h")
+        val normalFlipV = composeRule.onNodeWithTag("build_legacy_normal_flip_v")
+        val _ = normalFlipH.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertIsOff()
+        val _ = normalFlipV.assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertIsOff()
+
+        val _ = normalFlipH.performClick()
+        composeRule.waitForIdle()
+        val _ = normalFlipH.assertIsOn()
+        val _ = composeRule.onNodeWithTag("build_legacy_normal_repeat_u").performScrollTo().assertTextContains("-1.00", substring = true)
+
+        val _ = composeRule.onNodeWithTag("build_legacy_normal_sync_uv").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = normalFlipH.performScrollTo().assertIsOff()
+        val _ = normalFlipV.assertIsOn()
+        val _ = composeRule.onNodeWithTag("build_legacy_normal_repeat_v").performScrollTo().assertTextContains("-1.00", substring = true)
+
+        // Specular channel Flip V negates Repeat V and updates active state
+        val _ = composeRule.onNodeWithTag("build_legacy_channel_shininess").performScrollTo().performClick()
+        val specularFlipV = composeRule.onNodeWithTag("build_legacy_specular_flip_v")
+        val _ = specularFlipV.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertIsOff()
+        val _ = specularFlipV.performClick()
+        composeRule.waitForIdle()
+        val _ = specularFlipV.assertIsOn()
+        val _ = composeRule.onNodeWithTag("build_legacy_specular_repeat_v").performScrollTo().assertTextContains("-1.00", substring = true)
     }
 
     @Test

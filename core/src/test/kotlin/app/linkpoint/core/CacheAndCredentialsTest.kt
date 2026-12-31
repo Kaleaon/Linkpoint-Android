@@ -20,9 +20,7 @@ import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.KeyframeAnim
-import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MaterialOverride
-import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.OverridePayload
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SceneStore

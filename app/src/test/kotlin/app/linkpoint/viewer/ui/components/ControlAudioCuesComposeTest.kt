@@ -15,7 +15,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -125,7 +124,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
-import java.io.File
 import java.time.LocalDateTime
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -875,6 +873,12 @@ class ControlAudioCuesComposeTest {
             }
         }
 
+        // Declutter: controls live in a collapsed accordion; expand it first.
+        val _ = composeRule.onNodeWithTag("quick_prefs_accordion_audio_chimes")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
         // All five chime chips start selected.
         for (tag in chimeTags) {
             val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsSelected()
@@ -1174,29 +1178,29 @@ class ControlAudioCuesComposeTest {
             }
         }
 
-        // Direct modal-opening balance pill suppresses BUTTON_TAP so the balance sheet owns DRAWER_OPEN.
-        val _ = composeRule.onNodeWithTag("topbar_balance_pill").performClick()
+        // Account Hub balance entry suppresses BUTTON_TAP so the hub sheet
+        // owns DRAWER_OPEN.
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("account_hub_balance_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(1, balanceClicks)
         assertEquals(emptyList<UiInteractionSound>(), captured)
 
-        // Declutter slice 5 (#2444): at 600dp the header collapses to
-        // mute + balance + overflow; opening the menu emits BUTTON_TAP while modal-opening
-        // appearance/account items suppress BUTTON_TAP.
+        // Consolidated header: opening the Account Hub emits only DRAWER_OPEN
+        // while its modal-opening appearance entry suppresses BUTTON_TAP.
         captured.clear()
-        val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
         composeRule.waitForIdle()
-        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
         captured.clear()
-        val _ = composeRule.onNodeWithTag("topbar_appearance_button").performClick()
+        val _ = composeRule.onNodeWithTag("account_hub_appearance_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(1, appearanceClicks)
         assertEquals(emptyList<UiInteractionSound>(), captured)
 
-        captured.clear()
-        val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
-        composeRule.waitForIdle()
-        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
         captured.clear()
         val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
         composeRule.waitForIdle()
@@ -1436,6 +1440,13 @@ class ControlAudioCuesComposeTest {
                     SoundScreen(host = app.host)
                 }
             }
+
+            // Declutter: panel starts collapsed; expand it before scrolling to its controls.
+            val _ = composeRule.onNodeWithTag("sound_mixer_list")
+                .performScrollToNode(hasTestTag("sound_panel_toggle_local_ui_sounds"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("sound_panel_toggle_local_ui_sounds").performClick()
+            composeRule.waitForIdle()
 
             val _ = composeRule
                 .onNodeWithTag("sound_mixer_list")

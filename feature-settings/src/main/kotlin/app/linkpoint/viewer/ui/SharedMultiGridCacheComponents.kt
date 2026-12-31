@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.cache.AssetCacheManager
@@ -37,6 +38,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.calibrateThemedButtonColors
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 /** Computes a clamped `0f..1f` share ratio for a cached grid entry relative to total reclaimable grid bytes. */
 fun computeCachedGridShareRatio(
@@ -89,8 +91,8 @@ fun SharedCachePurgeActionRow(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(LinkpointIcons.Action.ClearList, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text(viewerStringResource("settings_cache_settings_clear_current_grid", "Clear Grid Cache"))
+                Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
+                Text(stringResource(FeatureSettingsR.string.settings_cache_settings_clear_current_grid))
             }
         },
         secondaryAction = { actionModifier ->
@@ -103,8 +105,8 @@ fun SharedCachePurgeActionRow(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(LinkpointIcons.Action.ClearList, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text(viewerStringResource("settings_cache_settings_clear_all_grids", "Clear All Grids"))
+                Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
+                Text(stringResource(FeatureSettingsR.string.settings_cache_settings_clear_all_grids))
             }
         },
     )
@@ -156,7 +158,7 @@ fun SharedCachedGridRow(
                 )
                 if (entry.isActive) {
                     Text(
-                        text = viewerStringResource("settings_cache_cached_grids_active_badge", "Active"),
+                        text = stringResource(FeatureSettingsR.string.settings_cache_cached_grids_active_badge),
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.primary,
                         modifier = Modifier.testTag(activeBadgeTestTag),
@@ -171,7 +173,7 @@ fun SharedCachedGridRow(
                     progress = shareRatio,
                     fillColor = barColor,
                     height = 6.dp,
-                    contentDescription = viewerStringResource("settings_cache_grid_share_cd", "%1\$s cache share", gridLabel),
+                    contentDescription = stringResource(FeatureSettingsR.string.settings_cache_grid_share_cd, gridLabel),
                     modifier = Modifier.weight(1f),
                 )
                 Text(
@@ -183,9 +185,8 @@ fun SharedCachedGridRow(
             }
             if (entry.preservedBytes > 0L) {
                 Text(
-                    text = viewerStringResource(
-                        "settings_cache_cached_grids_preserved_label",
-                        "%1\$s preserved (not cleared)",
+                    text = stringResource(
+                        FeatureSettingsR.string.settings_cache_cached_grids_preserved_label,
                         AssetCacheManager.formatBytes(entry.preservedBytes),
                     ),
                     style = MaterialTheme.typography.labelSmall,
@@ -236,7 +237,7 @@ private fun SharedSessionAwareCacheClearDialog(
         container = cs.error,
         preferred = cs.onError,
         alternate = cs.onSurface,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = look.textFloor,
     )
     val destructiveOutlinedColors = calibrateThemedButtonColors(
         colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
@@ -258,6 +259,7 @@ private fun SharedSessionAwareCacheClearDialog(
         ),
         softKeyRight = SoftKeyAction(
             label = dismissLabel,
+            allowDuringTextInput = true,
             onInvoke = onDismiss,
         ),
     ) {
@@ -288,7 +290,7 @@ private fun SharedSessionAwareCacheClearDialog(
                         .size(20.dp),
                 )
                 Text(
-                    text = viewerStringResource("settings_cache_live_session_warning", "You are currently connected. Clearing cache while signed in leaves active scene objects and inventory in memory until you relog."),
+                    text = stringResource(FeatureSettingsR.string.settings_cache_live_session_warning),
                     style = MaterialTheme.typography.bodySmall,
                     color = contentCs.onSurface,
                 )
@@ -356,7 +358,7 @@ fun SharedClearCurrentGridDialog(
     confirmAndRelogTestTag: String = "${confirmTestTag}_and_relog",
     dismissTestTag: String = "confirm_destructive_dismiss",
 ) {
-    val title = viewerStringResource("settings_cache_settings_clear_current_grid_title", "Clear cache for %1\$s?", activeGridLabel)
+    val title = stringResource(FeatureSettingsR.string.settings_cache_settings_clear_current_grid_title, activeGridLabel)
     val message = viewerStringResource(
         "settings_cache_settings_clear_current_grid_body",
         "This deletes cached sounds, streaming segments, textures, meshes, glTF PBR assets, animations, downloads, and snapshot thumbnails for %1\$s (%2\$s). Travel Journal entries, World Map photo pins, and other grids remain preserved.",
@@ -378,7 +380,7 @@ fun SharedClearCurrentGridDialog(
         ConfirmDestructiveDialog(
             title = title,
             message = message,
-            confirmLabel = viewerStringResource("settings_cache_settings_clear_grid_confirm", "Clear Grid"),
+            confirmLabel = stringResource(FeatureSettingsR.string.settings_cache_settings_clear_grid_confirm),
             onConfirm = onConfirm,
             onDismiss = onDismiss,
             confirmTestTag = confirmTestTag,
@@ -402,7 +404,7 @@ fun SharedClearAllGridsDialog(
     confirmAndRelogTestTag: String = "${confirmTestTag}_and_relog",
     dismissTestTag: String = "confirm_destructive_dismiss",
 ) {
-    val title = viewerStringResource("settings_cache_settings_clear_all_grids_title", "Clear caches for all grids?")
+    val title = stringResource(FeatureSettingsR.string.settings_cache_settings_clear_all_grids_title)
     val message = viewerStringResource(
         "settings_cache_settings_clear_all_grids_body",
         "This deletes cached assets, snapshot thumbnails, per-grid WebView profiles, and reclaimable shared caches across all grids (%1\$s total) and removes any legacy cache files. Travel Journal entries and World Map photo pins remain preserved.",
@@ -423,7 +425,7 @@ fun SharedClearAllGridsDialog(
         ConfirmDestructiveDialog(
             title = title,
             message = message,
-            confirmLabel = viewerStringResource("settings_cache_settings_clear_all", "Clear All"),
+            confirmLabel = stringResource(FeatureSettingsR.string.settings_cache_settings_clear_all),
             onConfirm = onConfirm,
             onDismiss = onDismiss,
             confirmTestTag = confirmTestTag,
@@ -449,7 +451,7 @@ fun SharedClearGridDialog(
     dismissTestTag: String = "settings_cache_clear_grid_dismiss",
 ) {
     val formattedSize = AssetCacheManager.formatBytes(target.reclaimableBytes)
-    val title = viewerStringResource("settings_cache_settings_clear_current_grid_title", "Clear cache for %1\$s?", targetLabel)
+    val title = stringResource(FeatureSettingsR.string.settings_cache_settings_clear_current_grid_title, targetLabel)
     val message = if (target.isActive) {
         viewerStringResource(
             "settings_cache_settings_clear_current_grid_body",
@@ -480,7 +482,7 @@ fun SharedClearGridDialog(
         ConfirmDestructiveDialog(
             title = title,
             message = message,
-            confirmLabel = viewerStringResource("settings_cache_settings_clear_grid_confirm", "Clear Grid"),
+            confirmLabel = stringResource(FeatureSettingsR.string.settings_cache_settings_clear_grid_confirm),
             onConfirm = onConfirm,
             onDismiss = onDismiss,
             confirmTestTag = confirmTestTag,

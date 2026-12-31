@@ -431,6 +431,7 @@ fun PredictiveBackContentHost(
         ),
         right = SoftKeyAction(
             label = softKeyRightLabel ?: defaultBackSoftKeyLabel,
+            allowDuringTextInput = true,
             onInvoke = { currentOnBack() },
         ),
         enabled = enabled && registerSoftKeys,

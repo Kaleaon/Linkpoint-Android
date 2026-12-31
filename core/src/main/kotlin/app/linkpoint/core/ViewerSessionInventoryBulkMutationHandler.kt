@@ -1,7 +1,6 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.ViewerSession.Companion.AIS_BULK_CONCURRENCY
-import app.linkpoint.core.ViewerSession.Companion.AT_LINK
 import app.linkpoint.core.ViewerSession.Companion.UDP_BULK_THROTTLE_MS
 import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.AisHttpException
@@ -48,9 +47,10 @@ internal suspend fun ViewerSession.createInventoryLinkAsyncImpl(
  *
  * When [targetId] is already present in [inventory], all local safety checks (not a Library
  * item, not in Current Outfit, not in Trash, not already a link) are enforced and the loaded
- * item's metadata is preferred. When [targetId] is not loaded in memory, connection state,
- * target UUID, asset type, and destination folder are validated before sending the link
- * creation request.
+ * item's `invType` remains authoritative, while non-blank caller-supplied [name] and
+ * [description] values take precedence (falling back to the loaded item's metadata when blank).
+ * When [targetId] is not loaded in memory, connection state, target UUID, asset type, and
+ * destination folder are validated before sending the link creation request.
  */
 internal suspend fun ViewerSession.createInventoryLinkWithMetadataAsyncImpl(
     targetId: UUID,
@@ -104,7 +104,7 @@ private suspend fun ViewerSession.createInventoryLinkInternal(
     val cleanName = name.trim().ifBlank { source?.name.orEmpty() }.take(63)
     val linkAssetType = InventoryLinkScanner.ASSET_LINK
     val linkInvType = source?.invType ?: invType
-    val linkDescription = source?.description ?: description
+    val linkDescription = description.ifBlank { source?.description.orEmpty() }
     val beforeIds = _inventory.value.items[targetFolderId].orEmpty().mapTo(HashSet()) { it.id }
     val returnedIdStr = inventoryRepository().createLink(
         folderId = targetFolderId.toString(),
@@ -216,7 +216,7 @@ internal suspend fun ViewerSession.createInventoryLinksBatchAsyncImpl(
             )
             val cleanName = req.name.trim().ifBlank { source?.name.orEmpty() }.take(63)
             val linkInvType = source?.invType ?: req.invType
-            val linkDescription = source?.description ?: req.description
+            val linkDescription = req.description.ifBlank { source?.description.orEmpty() }
             validEntries += ValidatedBatchLinkEntry(
                 originalIndex = index,
                 request = req,
@@ -1342,6 +1342,7 @@ internal suspend fun ViewerSession.purgeInventoryFolderInternal(
         WornItemBlockedAction.TRASH,
         WornItemBlockedAction.SHARE,
         WornItemBlockedAction.ADD_TO_OBJECT,
+        WornItemBlockedAction.REZ,
         -> InventoryRlvaGuard.FolderMutationAction.PURGE
     }
     requireRlvaFolderMutationAllowed(folderId, rlvaAction)

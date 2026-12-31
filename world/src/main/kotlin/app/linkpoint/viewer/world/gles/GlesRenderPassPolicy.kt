@@ -333,8 +333,8 @@ internal fun resolveGlesQualityPostOptions(
 }
 
 /**
- * Pure-Kotlin gate deciding whether OpenGL ES 3.0 water refraction (pre-water color and depth
- * snapshot in [GlesPostBloomPass]) may execute on the active context, [DeviceTier],
+ * Pure-Kotlin gate deciding whether OpenGL ES 3.0 refraction FBO (pre-water / pre-transmissive
+ * color and depth snapshot in [GlesPostBloomPass]) may execute on the active context, [DeviceTier],
  * [AdaptiveFrameGovernor] budget, power mode, and scene debug filter.
  */
 internal fun shouldUseGlesWaterRefraction(
@@ -345,13 +345,45 @@ internal fun shouldUseGlesWaterRefraction(
     allowWaterRefractionBudget: Boolean,
     showWater: Boolean,
     isolatedLocalId: Long?,
+    hasTransmissiveItems: Boolean = false,
 ): Boolean = isEs3 &&
     !fboBroken &&
     allowOptionalPost &&
     RenderTierPolicy.forTier(deviceTier).allowWaterRefraction &&
     allowWaterRefractionBudget &&
-    showWater &&
-    isolatedLocalId == null
+    ((showWater && isolatedLocalId == null) || hasTransmissiveItems)
+
+/**
+ * GL blend and depth-write state for the transmissive PBR bucket pass.
+ *
+ * When a screen-space refraction snapshot (`refractTexId != 0`) is available, transmissive faces
+ * composite the refracted scene inside the fragment shader and write opaque depth. When no
+ * refraction snapshot is available (`refractTexId == 0`), the fallback pass uses premultiplied
+ * alpha blending (`GL_ONE, GL_ONE_MINUS_SRC_ALPHA`) so unscaled Fresnel specular and clearcoat
+ * reflections retain full intensity while only diffuse and IBL-transmitted terms scale by alpha.
+ */
+internal data class GlesTransmissivePassState(
+    val blendEnabled: Boolean,
+    val blendSrcFactor: Int,
+    val blendDstFactor: Int,
+    val depthWriteEnabled: Boolean,
+)
+
+internal fun resolveGlesTransmissivePassState(refractTexId: Int): GlesTransmissivePassState = if (refractTexId != 0) {
+    GlesTransmissivePassState(
+        blendEnabled = false,
+        blendSrcFactor = android.opengl.GLES20.GL_ONE,
+        blendDstFactor = android.opengl.GLES20.GL_ZERO,
+        depthWriteEnabled = true,
+    )
+} else {
+    GlesTransmissivePassState(
+        blendEnabled = true,
+        blendSrcFactor = android.opengl.GLES20.GL_ONE,
+        blendDstFactor = android.opengl.GLES20.GL_ONE_MINUS_SRC_ALPHA,
+        depthWriteEnabled = false,
+    )
+}
 
 /**
  * Source selected for ES 3.0 GLES soft-particle scene depth sampling on a viewport pass.

@@ -74,22 +74,22 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
-import app.linkpoint.viewer.ui.components.ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocalAdaptiveDialogSpec
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
+import app.linkpoint.viewer.ui.components.autoWorldTextInputFocus
 import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.movableFocusPreserving
 import app.linkpoint.viewer.ui.components.rememberMovableFocusController
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
-import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -668,87 +668,33 @@ private fun LslScriptEditorDialogContent(
             decorFitsSystemWindows = false,
         ),
         headerActions = {
-            LslScriptEditorHeaderBadges(
+            LslScriptEditorHeaderActions(
+                host = host,
+                context = context,
+                objectId = objectId,
+                itemId = itemId,
                 readOnly = readOnly,
                 isDirty = isDirty,
+                running = running,
+                onRunningChange = { running = it },
+                isConnected = isConnected,
+                canControlScript = canControlScript,
+                disconnectedMsg = disconnectedMsg,
+                scriptTarget = scriptTarget,
+                vmLabel = vmLabel,
+                supportsSlua = supportsSlua,
+                onSelectTarget = selectScriptTarget,
+                experienceController = experienceController,
+                onStatusChange = updateStatus,
             )
-            if (objectId != null) {
-                ThemedChip(
-                    selected = running,
-                    enabled = isConnected && canControlScript,
-                    onClick = {
-                        if (!canControlScript) return@ThemedChip
-                        val next = !running
-                        try {
-                            var dispatched = false
-                            if (runConnectedSessionAction(
-                                    session = host.session,
-                                    disconnectedMessage = disconnectedMsg,
-                                    onDisconnected = {
-                                        statusText = it
-                                        statusIsError = true
-                                    },
-                                ) {
-                                    dispatched = host.session.setScriptRunning(objectId, itemId, next)
-                                }
-                            ) {
-                                if (dispatched) {
-                                    running = next
-                                } else {
-                                    statusText = context.getString(R.string.core_notice_rlva_edit_restricted)
-                                    statusIsError = true
-                                }
-                            }
-                        } catch (e: IllegalArgumentException) {
-                            statusText = e.message?.takeIf { it.isNotBlank() }
-                                ?: context.getString(R.string.world_build_studio_features_read_only)
-                            statusIsError = true
-                        }
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = if (running) LinkpointIcons.Media.Play else LinkpointIcons.Media.Stop,
-                            contentDescription = if (running) {
-                                stringResource(R.string.world_lsl_script_editor_running)
-                            } else {
-                                stringResource(R.string.world_lsl_script_editor_stopped)
-                            },
-                        )
-                    },
-                    label = {
-                        Text(
-                            if (running) {
-                                stringResource(R.string.world_lsl_script_editor_running)
-                            } else {
-                                stringResource(R.string.world_lsl_script_editor_stopped)
-                            },
-                        )
-                    },
-                    modifier = Modifier.testTag("lsl_running_toggle"),
-                )
-            }
-            if (!readOnly) {
-                ScriptTargetSelectorChip(
-                    scriptTarget = scriptTarget,
-                    vmLabel = vmLabel,
-                    supportsSlua = supportsSlua,
-                    onSelectTarget = selectScriptTarget,
-                )
-            }
-            if (objectId != null) {
-                LslExperienceHeaderChip(
-                    state = experienceController.state,
-                    cachedSummaries = experienceController.cachedSummaries,
-                    onClick = experienceController.onToggleStrip,
-                )
-            }
         },
     ) {
         val frostedCs = MaterialTheme.colorScheme
         BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
+            val adaptiveDialogSpec = LocalAdaptiveDialogSpec.current
             val hostUnifiedScroll = LocalCompactChromeUnifiedScroll.current
             val useTwoColumnLayout = shouldUseTwoColumnScriptEditorLayout(
-                availableWidth = maxWidth,
+                adaptiveDialogTwoColumn = adaptiveDialogSpec.twoColumn,
                 availableHeight = maxHeight,
                 hostUnifiedScroll = hostUnifiedScroll,
             )
@@ -760,234 +706,44 @@ private fun LslScriptEditorDialogContent(
                 )
             val editorPaneFocusController = rememberMovableFocusController(useTwoColumnLayout)
             val codeEditorSlot = rememberMovableSlot<Modifier> { paneModifier ->
-                // Code editor body with tabular line numbers or non-destructive load recovery
-                Box(
-                    modifier = paneModifier
-                        .fillMaxWidth()
-                        .background(frostedCs.surfaceContainerLowest),
-                ) {
-                    val currentLoadError = loadError
-                    when {
-                        isRestrictedTaskReadOnly -> {
-                            Column(
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .widthIn(max = 340.dp)
-                                    .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding, vertical = LocalLinkpointDensity.current.sectionSpacing)
-                                    .testTag("lsl_read_only_state"),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .clip(LocalLinkpointLook.current.badgeShape)
-                                        .background(frostedCs.surfaceContainerHigh),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.System.Locked,
-                                        contentDescription = null,
-                                        tint = frostedCs.onSurfaceVariant,
-                                    )
-                                }
-                                Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing))
-                                Text(
-                                    text = stringResource(R.string.world_lsl_script_editor_read_only_title),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = frostedCs.onSurface,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.linkpointHeading(),
-                                )
-                                Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
-                                Text(
-                                    text = stringResource(R.string.world_lsl_script_editor_read_only_body),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = frostedCs.onSurfaceVariant,
-                                    textAlign = TextAlign.Center,
-                                )
-                            }
+                LslScriptEditorCodePane(
+                    modifier = paneModifier,
+                    scope = scope,
+                    isRestrictedTaskReadOnly = isRestrictedTaskReadOnly,
+                    loading = loading,
+                    loadError = loadError,
+                    onRetryLoad = {
+                        loadError = null
+                        statusText = null
+                        statusIsError = false
+                        loading = true
+                        loadAttempt += 1
+                    },
+                    hostUnifiedScroll = hostUnifiedScroll,
+                    useCompactBodyScroll = useCompactBodyScroll,
+                    isLslTarget = isLslTarget,
+                    activeTab = activeTab,
+                    preprocConfig = preprocConfig,
+                    preprocResult = preprocResult,
+                    preprocRunning = preprocRunning,
+                    lslTransformation = lslTransformation,
+                    lineCount = lineCount,
+                    vScroll = vScroll,
+                    hScroll = hScroll,
+                    editorValue = editorValue,
+                    source = source,
+                    readOnly = readOnly,
+                    textLayoutResult = textLayoutResult,
+                    onTextLayout = { textLayoutResult = it },
+                    onEditorValueChange = { next ->
+                        if (!readOnly) {
+                            applyEditorEdit(next, true)
+                        } else {
+                            editorValue = next.copy(text = source)
                         }
-
-                        loading -> {
-                            LinkpointLoadingState(
-                                label = stringResource(R.string.world_lsl_script_editor_loading),
-                                layout = LinkpointLoadingLayout.Block,
-                                modifier = Modifier.align(Alignment.Center),
-                            )
-                        }
-
-                        currentLoadError != null -> {
-                            Column(
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .widthIn(max = 360.dp)
-                                    .fillMaxWidth()
-                                    .then(if (hostUnifiedScroll || useCompactBodyScroll) Modifier else Modifier.verticalScroll(rememberScrollState()))
-                                    .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding, vertical = LocalLinkpointDensity.current.sectionSpacing)
-                                    .testTag("lsl_load_error_state"),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .clip(LocalLinkpointLook.current.badgeShape)
-                                        .background(frostedCs.themedSubtleContainerTint(ContainerTone.ERROR)),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Status.Warning,
-                                        contentDescription = null,
-                                        tint = frostedCs.error,
-                                    )
-                                }
-                                Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing))
-                                Text(
-                                    text = stringResource(R.string.world_lsl_script_editor_load_error_title),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = frostedCs.onSurface,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .linkpointHeading(),
-                                )
-                                Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
-                                Text(
-                                    text = stringResource(
-                                        R.string.world_lsl_script_editor_load_error_body,
-                                        currentLoadError.trimEnd('.'),
-                                    ),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = frostedCs.onSurfaceVariant,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing))
-                                ThemedButton(
-                                    onClick = {
-                                        loadError = null
-                                        statusText = null
-                                        statusIsError = false
-                                        loading = true
-                                        loadAttempt += 1
-                                    },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("lsl_retry_button"),
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Action.Refresh,
-                                        contentDescription = null,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                    )
-                                    Text(stringResource(R.string.world_lsl_script_editor_retry))
-                                }
-                            }
-                        }
-
-                        else -> {
-                            if (isLslTarget && activeTab == LslEditorTab.PREPROCESSED) {
-                                LslPreprocessedPreviewPane(
-                                    config = preprocConfig,
-                                    result = preprocResult,
-                                    isRunning = preprocRunning,
-                                    lslTransformation = lslTransformation,
-                                )
-                            } else {
-                                val lineNumbersText = remember(lineCount) {
-                                    (1..lineCount).joinToString("\n")
-                                }
-                                val editorCodeStyle = MaterialTheme.typography.bodySmall.copy(
-                                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
-                                )
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .then(if (hostUnifiedScroll || useCompactBodyScroll) Modifier else Modifier.verticalScroll(vScroll))
-                                        .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                                ) {
-                                    Text(
-                                        text = lineNumbersText,
-                                        style = editorCodeStyle.copy(
-                                            fontFeatureSettings = "tnum",
-                                            color = lp.mutedOnSurface,
-                                        ),
-                                        modifier = Modifier
-                                            .width(44.dp)
-                                            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding),
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .width(1.dp)
-                                            .fillMaxHeight()
-                                            .background(frostedCs.outlineVariant.copy(alpha = 0.4f)),
-                                    )
-                                    val lslSourceCd = stringResource(R.string.world_lsl_source_code_cd)
-                                    val editorBringIntoViewRequester = remember { BringIntoViewRequester() }
-                                    var editorHasFocus by remember { mutableStateOf(false) }
-                                    LaunchedEffect(editorHasFocus, editorValue.selection, textLayoutResult) {
-                                        if (!editorHasFocus) return@LaunchedEffect
-                                        val layout = textLayoutResult
-                                        if (layout != null) {
-                                            val cursorOffset = editorValue.selection.end.coerceIn(0, layout.layoutInput.text.length)
-                                            val cursorRect = layout.getCursorRect(cursorOffset)
-                                            editorBringIntoViewRequester.bringIntoView(cursorRect)
-                                        } else {
-                                            editorBringIntoViewRequester.bringIntoView()
-                                        }
-                                    }
-                                    val editorInteractionSource = remember { MutableInteractionSource() }
-                                    BasicTextField(
-                                        value = editorValue,
-                                        onValueChange = { next ->
-                                            if (!readOnly) {
-                                                applyEditorEdit(next, true)
-                                            } else {
-                                                editorValue = next.copy(text = source)
-                                            }
-                                        },
-                                        readOnly = readOnly,
-                                        interactionSource = editorInteractionSource,
-                                        onTextLayout = { textLayoutResult = it },
-                                        textStyle = editorCodeStyle.copy(
-                                            color = frostedCs.onSurface,
-                                        ),
-                                        cursorBrush = SolidColor(frostedCs.primary),
-                                        visualTransformation = lslTransformation,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .movableFocusPreserving(editorPaneFocusController)
-                                            .linkpointFocusRing(interactionSource = editorInteractionSource)
-                                            .horizontalScroll(hScroll)
-                                            .bringIntoViewRequester(editorBringIntoViewRequester)
-                                            .onFocusChanged { focusState ->
-                                                editorHasFocus = focusState.hasFocus
-                                                if (focusState.hasFocus) {
-                                                    val _ = scope.launch {
-                                                        val layout = textLayoutResult
-                                                        if (layout != null) {
-                                                            val cursorOffset = editorValue.selection.end
-                                                                .coerceIn(0, layout.layoutInput.text.length)
-                                                            editorBringIntoViewRequester.bringIntoView(
-                                                                layout.getCursorRect(cursorOffset),
-                                                            )
-                                                        } else {
-                                                            editorBringIntoViewRequester.bringIntoView()
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                            .padding(horizontal = LocalLinkpointDensity.current.listSpacing)
-                                            .worldTextInputFocus(host.worldInput)
-                                            .semantics {
-                                                contentDescription = lslSourceCd
-                                            }
-                                            .testTag("lsl_source_input"),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                    },
+                    editorPaneFocusController = editorPaneFocusController,
+                )
             }
 
             val assistantBarsSlot: @Composable () -> Unit = {
@@ -1235,23 +991,359 @@ private fun LslScriptEditorDialogContent(
     )
 }
 
+@Composable
+private fun LslScriptEditorHeaderActions(
+    host: ViewerHost,
+    context: android.content.Context,
+    objectId: UUID?,
+    itemId: UUID,
+    readOnly: Boolean,
+    isDirty: Boolean,
+    running: Boolean,
+    onRunningChange: (Boolean) -> Unit,
+    isConnected: Boolean,
+    canControlScript: Boolean,
+    disconnectedMsg: String,
+    scriptTarget: ScriptTarget,
+    vmLabel: String,
+    supportsSlua: Boolean,
+    onSelectTarget: (ScriptTarget) -> Unit,
+    experienceController: TaskScriptExperienceController,
+    onStatusChange: (String?, Boolean) -> Unit,
+) {
+    LslScriptEditorHeaderBadges(
+        readOnly = readOnly,
+        isDirty = isDirty,
+    )
+    if (objectId != null) {
+        ThemedChip(
+            selected = running,
+            enabled = isConnected && canControlScript,
+            onClick = {
+                if (!canControlScript) return@ThemedChip
+                val next = !running
+                try {
+                    var dispatched = false
+                    if (runConnectedSessionAction(
+                            session = host.session,
+                            disconnectedMessage = disconnectedMsg,
+                            onDisconnected = {
+                                onStatusChange(it, true)
+                            },
+                        ) {
+                            dispatched = host.session.setScriptRunning(objectId, itemId, next)
+                        }
+                    ) {
+                        if (dispatched) {
+                            onRunningChange(next)
+                        } else {
+                            onStatusChange(context.getString(R.string.core_notice_rlva_edit_restricted), true)
+                        }
+                    }
+                } catch (e: IllegalArgumentException) {
+                    onStatusChange(
+                        e.message?.takeIf { it.isNotBlank() }
+                            ?: context.getString(R.string.world_build_studio_features_read_only),
+                        true,
+                    )
+                }
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = if (running) LinkpointIcons.Media.Play else LinkpointIcons.Media.Stop,
+                    contentDescription = if (running) {
+                        stringResource(R.string.world_lsl_script_editor_running)
+                    } else {
+                        stringResource(R.string.world_lsl_script_editor_stopped)
+                    },
+                )
+            },
+            label = {
+                Text(
+                    if (running) {
+                        stringResource(R.string.world_lsl_script_editor_running)
+                    } else {
+                        stringResource(R.string.world_lsl_script_editor_stopped)
+                    },
+                )
+            },
+            modifier = Modifier.testTag("lsl_running_toggle"),
+        )
+    }
+    if (!readOnly) {
+        ScriptTargetSelectorChip(
+            scriptTarget = scriptTarget,
+            vmLabel = vmLabel,
+            supportsSlua = supportsSlua,
+            onSelectTarget = onSelectTarget,
+        )
+    }
+    if (objectId != null) {
+        LslExperienceHeaderChip(
+            state = experienceController.state,
+            cachedSummaries = experienceController.cachedSummaries,
+            onClick = experienceController.onToggleStrip,
+        )
+    }
+}
+
+@Composable
+private fun LslScriptEditorCodePane(
+    scope: kotlinx.coroutines.CoroutineScope,
+    isRestrictedTaskReadOnly: Boolean,
+    loading: Boolean,
+    loadError: String?,
+    onRetryLoad: () -> Unit,
+    hostUnifiedScroll: Boolean,
+    useCompactBodyScroll: Boolean,
+    isLslTarget: Boolean,
+    activeTab: LslEditorTab,
+    preprocConfig: app.linkpoint.core.lsl.LslPreprocessorConfig,
+    preprocResult: LslPreprocessorResult?,
+    preprocRunning: Boolean,
+    lslTransformation: LslSyntaxTransformation,
+    lineCount: Int,
+    vScroll: androidx.compose.foundation.ScrollState,
+    hScroll: androidx.compose.foundation.ScrollState,
+    editorValue: TextFieldValue,
+    source: String,
+    readOnly: Boolean,
+    textLayoutResult: TextLayoutResult?,
+    onTextLayout: (TextLayoutResult) -> Unit,
+    onEditorValueChange: (TextFieldValue) -> Unit,
+    editorPaneFocusController: app.linkpoint.viewer.ui.components.MovableFocusController?,
+    modifier: Modifier = Modifier,
+) {
+    val frostedCs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(frostedCs.surfaceContainerLowest),
+    ) {
+        when {
+            isRestrictedTaskReadOnly -> {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .widthIn(max = 340.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding, vertical = LocalLinkpointDensity.current.sectionSpacing)
+                        .testTag("lsl_read_only_state"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(LocalLinkpointLook.current.badgeShape)
+                            .background(frostedCs.surfaceContainerHigh),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.System.Locked,
+                            contentDescription = null,
+                            tint = frostedCs.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing))
+                    Text(
+                        text = stringResource(R.string.world_lsl_script_editor_read_only_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = frostedCs.onSurface,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.linkpointHeading(),
+                    )
+                    Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
+                    Text(
+                        text = stringResource(R.string.world_lsl_script_editor_read_only_body),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = frostedCs.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+
+            loading -> {
+                LinkpointLoadingState(
+                    label = stringResource(R.string.world_lsl_script_editor_loading),
+                    layout = LinkpointLoadingLayout.Block,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
+
+            loadError != null -> {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .widthIn(max = 360.dp)
+                        .fillMaxWidth()
+                        .then(if (hostUnifiedScroll || useCompactBodyScroll) Modifier else Modifier.verticalScroll(rememberScrollState()))
+                        .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding, vertical = LocalLinkpointDensity.current.sectionSpacing)
+                        .testTag("lsl_load_error_state"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(LocalLinkpointLook.current.badgeShape)
+                            .background(frostedCs.themedSubtleContainerTint(ContainerTone.ERROR)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Status.Warning,
+                            contentDescription = null,
+                            tint = frostedCs.error,
+                        )
+                    }
+                    Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing))
+                    Text(
+                        text = stringResource(R.string.world_lsl_script_editor_load_error_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = frostedCs.onSurface,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .linkpointHeading(),
+                    )
+                    Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
+                    Text(
+                        text = stringResource(
+                            R.string.world_lsl_script_editor_load_error_body,
+                            loadError.trimEnd('.'),
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = frostedCs.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing))
+                    ThemedButton(
+                        onClick = onRetryLoad,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("lsl_retry_button"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.padding(end = 6.dp),
+                        )
+                        Text(stringResource(R.string.world_lsl_script_editor_retry))
+                    }
+                }
+            }
+
+            else -> {
+                if (isLslTarget && activeTab == LslEditorTab.PREPROCESSED) {
+                    LslPreprocessedPreviewPane(
+                        config = preprocConfig,
+                        result = preprocResult,
+                        isRunning = preprocRunning,
+                        lslTransformation = lslTransformation,
+                    )
+                } else {
+                    val lineNumbersText = remember(lineCount) {
+                        (1..lineCount).joinToString("\n")
+                    }
+                    val editorCodeStyle = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = LocalLinkpointLook.current.monoFontFamily,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(if (hostUnifiedScroll || useCompactBodyScroll) Modifier else Modifier.verticalScroll(vScroll))
+                            .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                    ) {
+                        Text(
+                            text = lineNumbersText,
+                            style = editorCodeStyle.copy(
+                                fontFeatureSettings = "tnum",
+                                color = lp.mutedOnSurface,
+                            ),
+                            modifier = Modifier
+                                .width(44.dp)
+                                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding),
+                        )
+                        ThemedVerticalDivider(
+                            modifier = Modifier.fillMaxHeight(),
+                        )
+                        val lslSourceCd = stringResource(R.string.world_lsl_source_code_cd)
+                        val editorBringIntoViewRequester = remember { BringIntoViewRequester() }
+                        var editorHasFocus by remember { mutableStateOf(false) }
+                        LaunchedEffect(editorHasFocus, editorValue.selection, textLayoutResult) {
+                            if (!editorHasFocus) return@LaunchedEffect
+                            val layout = textLayoutResult
+                            if (layout != null) {
+                                val cursorOffset = editorValue.selection.end.coerceIn(0, layout.layoutInput.text.length)
+                                val cursorRect = layout.getCursorRect(cursorOffset)
+                                editorBringIntoViewRequester.bringIntoView(cursorRect)
+                            } else {
+                                editorBringIntoViewRequester.bringIntoView()
+                            }
+                        }
+                        val editorInteractionSource = remember { MutableInteractionSource() }
+                        BasicTextField(
+                            value = editorValue,
+                            onValueChange = onEditorValueChange,
+                            readOnly = readOnly,
+                            interactionSource = editorInteractionSource,
+                            onTextLayout = onTextLayout,
+                            textStyle = editorCodeStyle.copy(
+                                color = frostedCs.onSurface,
+                            ),
+                            cursorBrush = SolidColor(frostedCs.primary),
+                            visualTransformation = lslTransformation,
+                            modifier = Modifier
+                                .weight(1f)
+                                .movableFocusPreserving(editorPaneFocusController)
+                                .linkpointFocusRing(interactionSource = editorInteractionSource)
+                                .horizontalScroll(hScroll)
+                                .bringIntoViewRequester(editorBringIntoViewRequester)
+                                .onFocusChanged { focusState ->
+                                    editorHasFocus = focusState.hasFocus
+                                    if (focusState.hasFocus) {
+                                        val _ = scope.launch {
+                                            val layout = textLayoutResult
+                                            if (layout != null) {
+                                                val cursorOffset = editorValue.selection.end
+                                                    .coerceIn(0, layout.layoutInput.text.length)
+                                                editorBringIntoViewRequester.bringIntoView(
+                                                    layout.getCursorRect(cursorOffset),
+                                                )
+                                            } else {
+                                                editorBringIntoViewRequester.bringIntoView()
+                                            }
+                                        }
+                                    }
+                                }
+                                .padding(horizontal = LocalLinkpointDensity.current.listSpacing)
+                                .autoWorldTextInputFocus()
+                                .semantics {
+                                    contentDescription = lslSourceCd
+                                }
+                                .testTag("lsl_source_input"),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 /**
  * Pure, JVM-testable breakpoint helper returning `true` when [LslScriptEditorDialog] should render
  * its two-column tablet/desktop layout (code editor + assistant bars on the left, compiler log and
  * lint diagnostics pane on the right).
  *
- * Requires available dialog body width at least [ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP] (`600.dp`)
- * and neither compact body scroll nor host unified scroll active.
+ * Delegates width, compact-height, and foldable pane clamping to [LocalAdaptiveDialogSpec] via
+ * [adaptiveDialogTwoColumn] while preserving the local compact body height and host unified scroll
+ * guards.
  */
 internal fun shouldUseTwoColumnScriptEditorLayout(
-    availableWidth: Dp,
+    adaptiveDialogTwoColumn: Boolean,
     availableHeight: Dp,
     hostUnifiedScroll: Boolean = false,
 ): Boolean {
-    if (hostUnifiedScroll) return false
-    if (availableWidth == Dp.Unspecified || availableWidth < ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP) {
-        return false
-    }
+    if (!adaptiveDialogTwoColumn || hostUnifiedScroll) return false
     if (availableHeight != Dp.Unspecified && shouldUseCompactScriptEditorBodyScroll(availableHeight)) {
         return false
     }

@@ -2232,6 +2232,206 @@ class PrimToColladaExporterTest {
         assertQuatEquivalent((rotZ90 * rotZ90).normalized(), transforms[0].second)
     }
 
+    @Test
+    fun meshLodMapsPrimDetailStepsToFoliageDetailTiers() {
+        assertEquals(0, MeshLod.detailTierForPrimDetail(6))
+        assertEquals(1, MeshLod.detailTierForPrimDetail(10))
+        assertEquals(2, MeshLod.detailTierForPrimDetail(16))
+        assertEquals(3, MeshLod.detailTierForPrimDetail(24))
+        // Boundary / custom detail counts clamp monotonically into 0..3.
+        assertEquals(0, MeshLod.detailTierForPrimDetail(2))
+        assertEquals(1, MeshLod.detailTierForPrimDetail(8))
+        assertEquals(2, MeshLod.detailTierForPrimDetail(12))
+        assertEquals(3, MeshLod.detailTierForPrimDetail(32))
+    }
+
+    @Test
+    fun exportLinksetAndWriterDispatchFoliageWithSpeciesDefaultTintsAndValidDiagnostics() {
+        val treeObj = SimObject(
+            localId = 9001L,
+            fullId = UUID(0L, 9001L),
+            pcode = PCode.TREE,
+            treeSpecies = 1, // Oak
+            position = Vec3(10f, 20f, 25f),
+            scale = Vec3(3f, 3f, 5f),
+            rotation = Quat.IDENTITY,
+            textures = null,
+        )
+        val newTreeObj = SimObject(
+            localId = 9002L,
+            fullId = UUID(0L, 9002L),
+            pcode = PCode.NEW_TREE,
+            treeSpecies = 6, // Palm
+            position = Vec3(16f, 20f, 25f),
+            scale = Vec3(3f, 3f, 6f),
+            rotation = Quat.IDENTITY,
+            textures = TextureEntry(
+                default = FaceAppearance(
+                    textureId = FaceAppearance.BLANK_ID,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                ),
+                faces = emptyMap(),
+            ),
+        )
+        val grassObj = SimObject(
+            localId = 9003L,
+            fullId = UUID(0L, 9003L),
+            pcode = PCode.GRASS,
+            treeSpecies = 0, // Grass 0
+            position = Vec3(12f, 24f, 22f),
+            scale = Vec3(4f, 4f, 1f),
+            rotation = Quat.IDENTITY,
+            textures = null,
+        )
+
+        val objects = listOf(treeObj, newTreeObj, grassObj)
+        val expectedTreeFaces = FoliageMeshGenerator.build(treeObj, detailTier = 3, heightmap = null)
+        val expectedNewTreeFaces = FoliageMeshGenerator.build(newTreeObj, detailTier = 3, heightmap = null)
+        val expectedGrassFaces = FoliageMeshGenerator.build(grassObj, detailTier = 3, heightmap = null)
+        val expectedFaceCount = expectedTreeFaces.size + expectedNewTreeFaces.size + expectedGrassFaces.size
+        val expectedTriCount = (expectedTreeFaces + expectedNewTreeFaces + expectedGrassFaces).sumOf { it.indices.size / 3 }
+        assertEquals(2, expectedTreeFaces.size)
+        assertEquals(2, expectedNewTreeFaces.size)
+        assertEquals(1, expectedGrassFaces.size)
+        assertEquals(5, expectedFaceCount)
+
+        val linksetResult = PrimToColladaExporter.exportLinkset(
+            objects = objects,
+            options = PrimToColladaExporter.ColladaExportOptions(
+                assetName = "FoliageLinkset",
+                validationMode = PrimToColladaExporter.ValidationMode.DOM_ROUND_TRIP,
+            ),
+        )
+        val doc = ColladaDomParser.parseDocument(linksetResult.daeBytes)
+        val parsed = ColladaDomParser.parseGeometries(doc)
+        assertEquals(expectedFaceCount, parsed.size)
+        assertEquals(expectedTriCount, parsed.sumOf { it.indices.size / 3 })
+        assertEquals(expectedFaceCount, linksetResult.summary.faceCount)
+        assertEquals(expectedTriCount, linksetResult.summary.triangleCount)
+        val validation = requireNotNull(linksetResult.summary.validation)
+        assertTrue(validation.diagnostics.isHealthy)
+        assertFalse(MeshAnomalyType.DEGENERATE_NORMALS in validation.diagnostics.anomalies)
+        assertFalse(MeshAnomalyType.REVERSED_NORMALS in validation.diagnostics.anomalies)
+
+        // Verify species default tints (trunk & canopy for trees, grass color for grass) are preserved.
+        val gltf = ColladaToGltfConverter.convert(linksetResult.daeBytes, "FoliageLinkset.dae")
+        assertEquals(expectedFaceCount, gltf.materials.size)
+        val oakSpec = FoliageMeshGenerator.treeSpecies(1)
+        val palmSpec = FoliageMeshGenerator.treeSpecies(6)
+        val grassSpec = FoliageMeshGenerator.grassSpecies(0)
+        assertEquals(oakSpec.trunkColor[0], gltf.materials[0].baseColorFactor[0], 1e-3f)
+        assertEquals(oakSpec.trunkColor[1], gltf.materials[0].baseColorFactor[1], 1e-3f)
+        assertEquals(oakSpec.trunkColor[2], gltf.materials[0].baseColorFactor[2], 1e-3f)
+        assertEquals(oakSpec.foliageColor[0], gltf.materials[1].baseColorFactor[0], 1e-3f)
+        assertEquals(oakSpec.foliageColor[1], gltf.materials[1].baseColorFactor[1], 1e-3f)
+        assertEquals(oakSpec.foliageColor[2], gltf.materials[1].baseColorFactor[2], 1e-3f)
+        assertEquals(palmSpec.trunkColor[0], gltf.materials[2].baseColorFactor[0], 1e-3f)
+        assertEquals(palmSpec.foliageColor[1], gltf.materials[3].baseColorFactor[1], 1e-3f)
+        assertEquals(grassSpec.grassColor[0], gltf.materials[4].baseColorFactor[0], 1e-3f)
+        assertEquals(grassSpec.grassColor[1], gltf.materials[4].baseColorFactor[1], 1e-3f)
+        assertEquals(grassSpec.grassColor[2], gltf.materials[4].baseColorFactor[2], 1e-3f)
+
+        // Verify streaming exportLinksetToWriter produces identical non-box foliage geometry.
+        val sw = StringWriter()
+        val writerSummary = PrimToColladaExporter.exportLinksetToWriter(
+            objects = objects,
+            writer = sw,
+            options = PrimToColladaExporter.ColladaExportOptions(assetName = "FoliageWriter"),
+        )
+        assertEquals(expectedFaceCount, writerSummary.faceCount)
+        assertEquals(expectedTriCount, writerSummary.triangleCount)
+        val writerValidation = PrimToColladaExporter.validateCollada(
+            sw.toString().toByteArray(Charsets.UTF_8),
+            assetName = "FoliageWriter",
+        )
+        assertEquals(expectedFaceCount, writerValidation.parsedPrimitiveCount)
+        assertEquals(expectedTriCount, writerValidation.totalTriangles)
+        assertTrue(writerValidation.diagnostics.isHealthy)
+    }
+
+    @Test
+    fun exportLinksetLodPackageAndDirectoryUseNativeFoliageDetailTiersAndPhysicsHull() {
+        val treeObj = SimObject(
+            localId = 9101L,
+            fullId = UUID(0L, 9101L),
+            pcode = PCode.TREE,
+            treeSpecies = 0, // Pine
+            position = Vec3(0f, 0f, 0f),
+            scale = Vec3(3f, 3f, 5f),
+            rotation = Quat.IDENTITY,
+        )
+        val newTreeObj = SimObject(
+            localId = 9102L,
+            fullId = UUID(0L, 9102L),
+            pcode = PCode.NEW_TREE,
+            treeSpecies = 1, // Oak
+            position = Vec3(5f, 0f, 0f),
+            scale = Vec3(3f, 3f, 5f),
+            rotation = Quat.IDENTITY,
+        )
+        val grassObj = SimObject(
+            localId = 9103L,
+            fullId = UUID(0L, 9103L),
+            pcode = PCode.GRASS,
+            treeSpecies = 0,
+            position = Vec3(2f, 4f, 0f),
+            scale = Vec3(4f, 4f, 1f),
+            rotation = Quat.IDENTITY,
+        )
+        val objects = listOf(treeObj, newTreeObj, grassObj)
+        val expectedTrisByTier = (0..3).associateWith { tier ->
+            objects.sumOf { obj ->
+                FoliageMeshGenerator.build(obj, detailTier = tier, heightmap = null)
+                    .sumOf { it.indices.size / 3 }
+            }
+        }
+        assertTrue(expectedTrisByTier.getValue(3) > expectedTrisByTier.getValue(2))
+        assertTrue(expectedTrisByTier.getValue(2) > expectedTrisByTier.getValue(1))
+        assertTrue(expectedTrisByTier.getValue(1) > expectedTrisByTier.getValue(0))
+
+        val pkg = PrimToColladaExporter.exportLinksetLodPackage(
+            objects = objects,
+            options = PrimToColladaExporter.ColladaExportOptions(
+                assetName = "FoliageLodPkg",
+                validationMode = PrimToColladaExporter.ValidationMode.DOM_ROUND_TRIP,
+            ),
+        )
+        assertEquals(expectedTrisByTier.getValue(3), pkg.highLod.summary.triangleCount)
+        assertEquals(expectedTrisByTier.getValue(2), pkg.mediumLod.summary.triangleCount)
+        assertEquals(expectedTrisByTier.getValue(1), pkg.lowLod.summary.triangleCount)
+        assertEquals(expectedTrisByTier.getValue(0), pkg.lowestLod.summary.triangleCount)
+        assertEquals(5, pkg.highLod.summary.faceCount)
+        assertTrue(pkg.physicsConvex.daeBytes.isNotEmpty())
+        assertTrue(pkg.physicsConvex.summary.triangleCount > 0)
+        for ((name, res) in pkg.entriesByName()) {
+            val validation = requireNotNull(res.summary.validation) { "$name missing validation" }
+            assertTrue("$name diagnostics unhealthy: ${validation.diagnostics.summaryMessage}", validation.diagnostics.isHealthy)
+        }
+
+        val tempDir = Files.createTempDirectory("foliage_lod_dir_").toFile()
+        try {
+            val dirPkg = PrimToColladaExporter.exportLinksetLodPackageToDirectory(
+                objects = objects,
+                outputDirectory = tempDir,
+                options = PrimToColladaExporter.ColladaExportOptions(
+                    assetName = "FoliageLodDir",
+                    validationMode = PrimToColladaExporter.ValidationMode.DOM_ROUND_TRIP,
+                ),
+            )
+            assertEquals(expectedTrisByTier.getValue(3), dirPkg.highLod.summary.triangleCount)
+            assertEquals(expectedTrisByTier.getValue(2), dirPkg.mediumLod.summary.triangleCount)
+            assertEquals(expectedTrisByTier.getValue(1), dirPkg.lowLod.summary.triangleCount)
+            assertEquals(expectedTrisByTier.getValue(0), dirPkg.lowestLod.summary.triangleCount)
+            assertTrue(dirPkg.physicsConvex.file.isFile && dirPkg.physicsConvex.file.length() > 0L)
+            assertTrue(dirPkg.physicsConvex.summary.triangleCount > 0)
+        } finally {
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
     private fun assertVec3Equals(expected: Vec3, actual: Vec3, eps: Float = 1e-4f) {
         assertEquals("x mismatch", expected.x, actual.x, eps)
         assertEquals("y mismatch", expected.y, actual.y, eps)

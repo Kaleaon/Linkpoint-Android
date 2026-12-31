@@ -6,7 +6,13 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.env.WeatherPreset
+import app.linkpoint.core.scene.CinematicLookSettings
+import app.linkpoint.core.scene.PhotoLookFilter
+import app.linkpoint.core.scene.SavedLookPreset
+import app.linkpoint.core.scene.StudioBackdropMode
+import app.linkpoint.core.scene.StudioLightState
 import app.linkpoint.viewer.data.Prefs
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -113,5 +119,81 @@ class RlvaAtmosphereWeatherEnforcementTest {
         assertEquals(0.55f, weather.windSpeed, 1e-4f)
         assertEquals(0.35f, weather.lightningFrequency, 1e-4f)
         assertEquals(targetShelter, weather.shelterCullingEnabled)
+    }
+
+    @Test
+    fun setenvLockBlocksCinematicLookBloomAndUnifiedPresetLookWhileAllowingPresetSaveDelete() = runTest {
+        val host = createHost("look_bloom_blocked")
+        val initialLook = CinematicLookSettings.DEFAULT.copy(
+            lookFilter = PhotoLookFilter.GOLDEN_FILM,
+            exposureEv = 0.5f,
+        )
+        host.auroraWeather.updateCinematicLook(initialLook)
+        host.setAuroraBloomStrength(0.6f)
+        host.auroraWeather.saveCurrentLookPreset("Baseline")
+        val savedPreset = SavedLookPreset(
+            id = "preset-noir",
+            name = "Noir",
+            settings = CinematicLookSettings.DEFAULT.copy(
+                lookFilter = PhotoLookFilter.NOIR,
+                studioBackdrop = StudioBackdropMode.STUDIO_BLACK,
+                studioLight = StudioLightState(enabled = true),
+            ),
+        )
+        val unifiedPreset = UnifiedVisualPreset(
+            id = "scene-1",
+            name = "Scene 1",
+            sky = UnifiedSkySnapshot(activePreset = "Sunset", sunAzimuthDeg = 265f, sunElevationDeg = 6f),
+            look = savedPreset.settings,
+            quality = UnifiedQualitySnapshot(shadowDetail = 2),
+        )
+
+        host.setRlvaEnabled(true)
+        val collarId = UUID.fromString("eeee0000-0000-4000-8000-000000000003")
+        val _ = host.session.rlva.processCommand(collarId, "Collar", "@setenv=n")
+        assertFalse(host.session.rlva.canSetEnvironment())
+
+        val lockedBloom = host.auroraSettings.value.bloomStrength
+        val lockedPrefBloom = host.prefs.auroraBloomStrength
+
+        host.auroraWeather.updateCinematicLook(savedPreset.settings)
+        host.auroraWeather.resetCinematicLook()
+        host.auroraWeather.applySavedLookPreset(savedPreset)
+        host.setAuroraBloomStrength(1.35f)
+
+        assertEquals(initialLook, host.cinematicLook.value)
+        assertEquals(initialLook, host.prefs.loadCinematicLook())
+        assertEquals(lockedBloom, host.auroraSettings.value.bloomStrength, 1e-4f)
+        assertEquals(lockedPrefBloom, host.prefs.auroraBloomStrength, 1e-4f)
+
+        val applyResult = host.applyUnifiedVisualPreset(
+            preset = unifiedPreset,
+            domains = setOf(UnifiedPresetDomain.SKY, UnifiedPresetDomain.LOOK, UnifiedPresetDomain.QUALITY),
+            cameraRig = null,
+        )
+        assertEquals(UnifiedPresetSkipReason.RLVA_ENVIRONMENT_LOCKED, applyResult.skippedDomains[UnifiedPresetDomain.SKY])
+        assertEquals(UnifiedPresetSkipReason.RLVA_ENVIRONMENT_LOCKED, applyResult.skippedDomains[UnifiedPresetDomain.LOOK])
+        assertFalse(UnifiedPresetDomain.LOOK in applyResult.appliedDomains)
+        assertTrue(UnifiedPresetDomain.QUALITY in applyResult.appliedDomains)
+        assertEquals(initialLook, host.cinematicLook.value)
+
+        // Saving and deleting saved look presets remains allowed without mutating active cinematicLook.
+        host.auroraWeather.saveCurrentLookPreset("Saved While Locked")
+        val savedWhileLocked = host.savedLookPresets.value.firstOrNull { it.name == "Saved While Locked" }
+        assertTrue(savedWhileLocked != null)
+        host.auroraWeather.deleteSavedLookPreset(savedWhileLocked!!.id)
+        assertFalse(host.savedLookPresets.value.any { it.id == savedWhileLocked.id })
+        assertEquals(initialLook, host.cinematicLook.value)
+
+        // Disabling RLVa restores mutators even if stale restrictions existed.
+        host.setRlvaEnabled(false)
+        host.auroraWeather.applySavedLookPreset(savedPreset)
+        host.setAuroraBloomStrength(1.25f)
+        assertEquals(savedPreset.settings.sanitized(), host.cinematicLook.value)
+        assertEquals(1.25f, host.auroraSettings.value.bloomStrength, 1e-4f)
+        assertEquals(1.25f, host.prefs.auroraBloomStrength, 1e-4f)
+
+        host.auroraWeather.resetCinematicLook()
+        assertEquals(CinematicLookSettings.DEFAULT, host.cinematicLook.value)
     }
 }

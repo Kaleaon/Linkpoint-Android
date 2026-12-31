@@ -38,7 +38,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -59,7 +58,6 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
 import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.SSLContext
@@ -8408,13 +8406,34 @@ class LocalGridServerTest {
 
                 fun awaitInventoryDescendents(expectedFolderId: UUID): Incoming.InventoryDescendents {
                     val deadline = System.currentTimeMillis() + 3_000L
+                    val accFolders = LinkedHashMap<UUID, app.linkpoint.core.model.InventoryFolder>()
+                    val accItems = LinkedHashMap<UUID, app.linkpoint.core.model.InventoryItem>()
+                    var lastOwnerId: UUID = Messages.NULL_UUID
+                    var lastVersion = 0
+                    var expectedTotal = -1
                     while (System.currentTimeMillis() < deadline) {
                         val dp = DatagramPacket(buf, buf.size)
                         socket.receive(dp)
                         val p = PacketCodec.decode(buf, dp.length)
                         if (p.messageId == Msg.InventoryDescendents) {
                             val decoded = Messages.parse(p.messageId, p.body) as Incoming.InventoryDescendents
-                            if (decoded.folderId == expectedFolderId) return decoded
+                            if (decoded.folderId == expectedFolderId) {
+                                lastOwnerId = decoded.ownerId
+                                lastVersion = decoded.version
+                                expectedTotal = decoded.descendents
+                                decoded.folders.forEach { accFolders[it.id] = it }
+                                decoded.items.forEach { accItems[it.id] = it }
+                                if (expectedTotal <= 0 || accFolders.size + accItems.size >= expectedTotal) {
+                                    return Incoming.InventoryDescendents(
+                                        folderId = expectedFolderId,
+                                        ownerId = lastOwnerId,
+                                        version = lastVersion,
+                                        descendents = expectedTotal,
+                                        folders = accFolders.values.toList(),
+                                        items = accItems.values.toList(),
+                                    )
+                                }
+                            }
                         }
                     }
                     throw AssertionError("Timed out waiting for InventoryDescendents($expectedFolderId)")

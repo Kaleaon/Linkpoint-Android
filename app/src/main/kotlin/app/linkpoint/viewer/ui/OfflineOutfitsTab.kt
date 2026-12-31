@@ -63,6 +63,7 @@ import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.PreserveScrollTopOnFold
 import app.linkpoint.viewer.ui.components.ResponsiveLazyTileGrid
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -75,9 +76,12 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.WIDE_GRID_MAX_COLUMNS
 import app.linkpoint.viewer.ui.components.adaptiveGridMinCellSize
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.movableFocusPreserving
+import app.linkpoint.viewer.ui.components.rememberMovableFocusController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -154,6 +158,11 @@ internal fun OfflineOutfitsTab(
     }
 
     val useUnifiedScroll = hubHeaderContent != null || LocalWindowLayoutClass.current.isCompactHeight
+    PreserveScrollTopOnFold(
+        folded = useUnifiedScroll,
+        isAtTop = { gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0 },
+        requestScrollToTop = { gridState.requestScrollToItem(0) },
+    )
     val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
     val outfitsControls: @Composable () -> Unit = {
         Column(
@@ -303,8 +312,14 @@ internal fun OfflineOutfitsTab(
     }
 
     val latestOutfitsControls by rememberUpdatedState(outfitsControls)
+    val controlsFocusController = rememberMovableFocusController(useUnifiedScroll)
+    val currentControlsFocusController = rememberUpdatedState(controlsFocusController)
     val movableOutfitsControls = remember {
-        movableContentOf { latestOutfitsControls() }
+        movableContentOf {
+            Box(modifier = Modifier.movableFocusPreserving(currentControlsFocusController.value)) {
+                latestOutfitsControls()
+            }
+        }
     }
 
     if (useUnifiedScroll) {
@@ -315,7 +330,7 @@ internal fun OfflineOutfitsTab(
         ) {
             ResponsiveLazyTileGrid(
                 minColumnWidth = adaptiveGridMinCellSize(156.dp),
-                maxColumns = 4,
+                maxColumns = WIDE_GRID_MAX_COLUMNS,
                 state = gridState,
                 modifier = Modifier.fillMaxSize(),
                 gridModifier = Modifier.testTag("offline_hub_outfits_grid"),
@@ -418,7 +433,7 @@ internal fun OfflineOutfitsTab(
                 else -> {
                     ResponsiveLazyTileGrid(
                         minColumnWidth = adaptiveGridMinCellSize(156.dp),
-                        maxColumns = 4,
+                        maxColumns = WIDE_GRID_MAX_COLUMNS,
                         state = gridState,
                         modifier = Modifier
                             .fillMaxWidth()

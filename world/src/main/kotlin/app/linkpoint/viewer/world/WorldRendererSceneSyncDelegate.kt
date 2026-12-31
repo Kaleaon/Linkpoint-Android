@@ -10,6 +10,7 @@ import app.linkpoint.core.scene.MeshOccluderProxyBox
 import app.linkpoint.core.scene.MeshSkinner
 import app.linkpoint.core.scene.ResolvedAvatarTexture
 import app.linkpoint.core.scene.ResolvedPbr
+import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureTransform
@@ -92,7 +93,8 @@ internal class WorldRendererSceneSyncDelegate(
         attachmentPoint: Int = 0,
         animeshRootLocalId: Long = if (o.isAnimesh) o.localId else 0L,
         isJellyDolled: Boolean = false,
-    ): Int = signatureImpl(o, meshLod, ownerKey, attachmentPoint, animeshRootLocalId, isJellyDolled)
+        sceneStore: SceneStore = host.session.scene,
+    ): Int = signatureImpl(o, meshLod, ownerKey, attachmentPoint, animeshRootLocalId, isJellyDolled, sceneStore)
 
     fun clearReadyFlexGeometry() = clearReadyFlexGeometryImpl()
 
@@ -149,7 +151,10 @@ internal class WorldRendererSceneSyncDelegate(
         targetDim: Int,
     ): ResolvedExtendedPbrTextures = fetchExtendedPbrTexturesImpl(plan, prioritize, prioTier, distMeters, targetDim)
 
-    internal fun peekResidentExtendedPbrTextures(plan: ExtendedPbrPlan): ResolvedExtendedPbrTextures = peekResidentExtendedPbrTexturesImpl(plan)
+    internal fun peekResidentExtendedPbrTextures(
+        plan: ExtendedPbrPlan,
+        targetDim: Int,
+    ): ResolvedExtendedPbrTextures = peekResidentExtendedPbrTexturesImpl(plan, targetDim)
 
     fun instanceForWithLabel(
         o: SimObject,
@@ -215,15 +220,36 @@ internal class WorldRendererSceneSyncDelegate(
         allowExtendedPbrPasses,
     )
 
-    fun resolveLegacyMaterial(o: SimObject, faceIndex: Int, app: FaceAppearance?): LegacyMaterial? = resolveLegacyMaterialImpl(o, faceIndex, app)
+    fun resolveLegacyMaterial(
+        o: SimObject,
+        faceIndex: Int,
+        app: FaceAppearance?,
+        sceneStore: SceneStore = host.session.scene,
+    ): LegacyMaterial? = resolveLegacyMaterialImpl(o, faceIndex, app, sceneStore)
 
-    fun resolvePbr(o: SimObject, faceIndex: Int): ResolvedPbr? = resolvePbrImpl(o, faceIndex)
+    fun resolvePbr(
+        o: SimObject,
+        faceIndex: Int,
+        sceneStore: SceneStore = host.session.scene,
+    ): ResolvedPbr? = resolvePbrImpl(o, faceIndex, sceneStore)
 
-    fun resolvePbrNoFetch(o: SimObject, faceIndex: Int): ResolvedPbr? = resolvePbrNoFetchImpl(o, faceIndex)
+    fun resolvePbrNoFetch(
+        o: SimObject,
+        faceIndex: Int,
+        sceneStore: SceneStore = host.session.scene,
+    ): ResolvedPbr? = resolvePbrNoFetchImpl(o, faceIndex, sceneStore)
 
-    fun resolveBaseColorNoFetch(o: SimObject, faceIndex: Int): UUID? = resolveBaseColorNoFetchImpl(o, faceIndex)
+    fun resolveBaseColorNoFetch(
+        o: SimObject,
+        faceIndex: Int,
+        sceneStore: SceneStore = host.session.scene,
+    ): UUID? = resolveBaseColorNoFetchImpl(o, faceIndex, sceneStore)
 
-    fun isPbrFaceVisibleNoFetch(o: SimObject, faceIndex: Int): Boolean = isPbrFaceVisibleNoFetchImpl(o, faceIndex)
+    fun isPbrFaceVisibleNoFetch(
+        o: SimObject,
+        faceIndex: Int,
+        sceneStore: SceneStore = host.session.scene,
+    ): Boolean = isPbrFaceVisibleNoFetchImpl(o, faceIndex, sceneStore)
 
     fun buildDrawn(
         o: SimObject,
@@ -258,6 +284,7 @@ internal class WorldRendererSceneSyncDelegate(
         isJellyDolled: Boolean = false,
         mouselookSelfHidden: Boolean = false,
         classicHeadMouselookHidden: Boolean = false,
+        sceneStore: SceneStore = host.session.scene,
     ): Drawn? = buildDrawnImpl(
         o,
         sig,
@@ -291,6 +318,7 @@ internal class WorldRendererSceneSyncDelegate(
         isJellyDolled,
         mouselookSelfHidden,
         classicHeadMouselookHidden,
+        sceneStore,
     )
 
     internal fun resolveObjectLocalProbeId(o: SimObject, hud: Boolean): Long = resolveObjectLocalProbeIdImpl(o, hud)

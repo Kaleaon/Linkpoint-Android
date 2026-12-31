@@ -597,6 +597,17 @@ class CrowdDietController(
                 failureReason = TryOnRevertFailureReason.NOT_CONNECTED,
             )
         }
+        if (gateway.isTryOnSessionActive()) {
+            _state.value = current.copy(
+                lastNotice = UiText.StringResource(
+                    ViewerHostBridge.stringRes(ViewerHostStringKey.CROWD_DIET_NOTICE_TRY_ON_ACTIVE),
+                ),
+                lastNoticeIsError = true,
+            )
+            return@withLock TryOnRevertResult(
+                failureMessage = ViewerHostStringKey.CROWD_DIET_NOTICE_TRY_ON_ACTIVE.fallbackText,
+            )
+        }
         _state.value = current.copy(isBusy = true, lastNotice = null, lastNoticeIsError = false)
         var completed = false
         try {
@@ -611,14 +622,20 @@ class CrowdDietController(
                     )
                 }
 
-                result.blockedSlots.isNotEmpty() || result.unresolvedItems.isNotEmpty() -> {
+                result.blockedSlots.isNotEmpty() ||
+                    result.unresolvedItems.isNotEmpty() ||
+                    result.skippedAttachmentIds.isNotEmpty() -> {
                     val (itemScopedBlocked, legacyBlocked) = result.blockedSlots.partition { it.itemId != null }
                     val blockedItemIds = itemScopedBlocked.mapNotNull { it.itemId }.toSet()
                     val legacyBlockedPoints = legacyBlocked.mapNotNull { it.pointId }.toSet()
                     val legacyBlockedLabels = legacyBlocked.map { it.slotLabel.lowercase() }.toSet()
                     val unresolvedIds = result.unresolvedItems.map { it.itemId }.toSet()
+                    val skippedIds = result.skippedAttachmentIds
                     val remainingItems = current.shedItems.filter { item ->
-                        (item.itemId != null && (item.itemId in unresolvedIds || item.itemId in blockedItemIds)) ||
+                        (
+                            item.itemId != null &&
+                                (item.itemId in unresolvedIds || item.itemId in blockedItemIds || item.itemId in skippedIds)
+                            ) ||
                             (item.pointId > 0 && item.pointId in legacyBlockedPoints) ||
                             item.pointLabel.lowercase() in legacyBlockedLabels
                     }.ifEmpty { current.shedItems }
@@ -631,7 +648,11 @@ class CrowdDietController(
                         estimatedScriptMemorySavedBytes = remainingItems.sumOf { it.scriptMemoryBytes },
                         blockedSlots = result.blockedSlots,
                         isBusy = false,
-                        lastNotice = formatPartialRestoreNotice(result.blockedSlots, result.unresolvedItems),
+                        lastNotice = formatPartialRestoreNotice(
+                            blockedSlots = result.blockedSlots,
+                            unresolvedItems = result.unresolvedItems,
+                            attachmentLimitMessage = result.attachmentLimitMessage,
+                        ),
                         lastNoticeIsError = true,
                     )
                 }
@@ -692,21 +713,30 @@ class CrowdDietController(
     private fun formatPartialRestoreNotice(
         blockedSlots: List<TryOnBlockedSlot>,
         unresolvedItems: List<TryOnUnresolvedItem>,
+        attachmentLimitMessage: String? = null,
     ): UiText {
-        val blockedNotice = blockedSlots.takeIf { it.isNotEmpty() }?.let { formatBlockedNotice(it, isRestore = true) }
-        val unresolvedNotice = unresolvedItems.takeIf { it.isNotEmpty() }?.let(::formatUnresolvedNotice)
-        return when {
-            blockedNotice != null && unresolvedNotice != null -> UiText.StringResource(
-                ViewerHostBridge.stringRes(ViewerHostStringKey.TRY_ON_NOTICE_PARTIAL_REVERT_PAIR),
-                blockedNotice,
-                unresolvedNotice,
-            )
+        val notices = ArrayList<UiText>(3)
+        if (blockedSlots.isNotEmpty()) {
+            notices += formatBlockedNotice(blockedSlots, isRestore = true)
+        }
+        if (unresolvedItems.isNotEmpty()) {
+            notices += formatUnresolvedNotice(unresolvedItems)
+        }
+        attachmentLimitMessage?.takeIf { it.isNotBlank() }?.let {
+            notices += UiText.DynamicString(it)
+        }
+        return when (notices.size) {
+            0 -> UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.OUTFITS_ACTION_FAILED))
 
-            blockedNotice != null -> blockedNotice
+            1 -> notices.single()
 
-            unresolvedNotice != null -> unresolvedNotice
-
-            else -> UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.OUTFITS_ACTION_FAILED))
+            else -> notices.reduce { acc, next ->
+                UiText.StringResource(
+                    ViewerHostBridge.stringRes(ViewerHostStringKey.TRY_ON_NOTICE_PARTIAL_REVERT_PAIR),
+                    acc,
+                    next,
+                )
+            }
         }
     }
 

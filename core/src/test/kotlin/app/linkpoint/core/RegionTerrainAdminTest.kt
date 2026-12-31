@@ -4,7 +4,6 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
-import app.linkpoint.core.model.EstateSettingsState
 import app.linkpoint.core.model.RegionFlags
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.net.Caps

@@ -286,7 +286,7 @@ class QuickRoutinesRecoveryComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("quick_routine_retry_button").assertIsDisplayed()
 
             // When kill switch is engaged, Retry must be hidden.
-            host.triggerMcpKillSwitch("Test")
+            host.triggerMcpKillSwitch(app.linkpoint.core.mcp.McpKillSwitchSource.USER)
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("quick_routine_retry_button").assertDoesNotExist()
         } finally {
@@ -296,7 +296,7 @@ class QuickRoutinesRecoveryComposeRobolectricTest {
 
     @Test
     fun killSwitchNoticeShowsInlineResetButtonThatReEnablesRoutineCards() {
-        host.triggerMcpKillSwitch("Test")
+        host.triggerMcpKillSwitch(app.linkpoint.core.mcp.McpKillSwitchSource.USER)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {

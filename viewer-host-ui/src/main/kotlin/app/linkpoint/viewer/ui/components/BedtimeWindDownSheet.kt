@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -59,6 +60,7 @@ import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.resolveHighContrastShellRuleWidth
 import kotlin.math.roundToInt
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /** Standard duration preset pills shown in [BedtimeWindDownSheet]. */
 val BEDTIME_TIMER_PRESET_MINUTES: List<Int> = listOf(15, 30, 45, 60)
@@ -96,9 +98,9 @@ fun SleepTimerChip(
     val resolvedBorder = resolveParcelAudioControlBorder(look = look, borderColor = borderColor, borderWidth = borderWidth)
     val interactionSource = remember { MutableInteractionSource() }
     val cdText = if (active) {
-        viewerStringResource("bedtime_wind_down_chip_active_cd", "Bedtime sleep timer, %1\$s remaining", sleepTimerState.formattedRemaining)
+        stringResource(UiComponentsR.string.bedtime_wind_down_chip_active_cd, sleepTimerState.formattedRemaining)
     } else {
-        viewerStringResource("bedtime_wind_down_chip_inactive_cd", "Open bedtime wind-down sleep timer")
+        stringResource(UiComponentsR.string.bedtime_wind_down_chip_inactive_cd)
     }
 
     ThemedSurface(
@@ -149,7 +151,7 @@ fun SleepTimerChip(
                     )
                 } else if (!compactInactive) {
                     Text(
-                        text = viewerStringResource("bedtime_wind_down_panel_configure", "Sleep timer"),
+                        text = stringResource(UiComponentsR.string.bedtime_wind_down_panel_configure),
                         style = MaterialTheme.typography.labelMedium,
                         color = contentColor,
                         maxLines = 1,
@@ -176,7 +178,7 @@ fun BedtimeWindDownSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val sheetTitle = viewerStringResource("bedtime_wind_down_title", "Bedtime Wind-Down")
+    val sheetTitle = stringResource(UiComponentsR.string.bedtime_wind_down_title)
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         paneTitleText = sheetTitle,
@@ -242,17 +244,10 @@ fun BedtimeWindDownSheetContent(
         SleepTimerFadeCurve.formatRemaining(audioSettings.effectiveSleepTimerDefaultMinutes * 60_000L)
     }
     val countdownSubtitle = when {
-        !sleepTimerState.isActive -> viewerStringResource("bedtime_wind_down_inactive_subtitle", "Choose a preset to fade out and stop playback")
-
-        sleepTimerState.isFading -> viewerStringResource("bedtime_wind_down_fading_now", "remaining · Fading out…")
-
-        sleepTimerState.minutesUntilFade > 0 -> viewerStringResource(
-            "bedtime_wind_down_fading_in_minutes",
-            "remaining · Fading in %1\$dm",
-            sleepTimerState.minutesUntilFade,
-        )
-
-        else -> viewerStringResource("bedtime_wind_down_fading_soon", "remaining · Fading soon")
+        !sleepTimerState.isActive -> stringResource(UiComponentsR.string.bedtime_wind_down_inactive_subtitle)
+        sleepTimerState.isFading -> stringResource(UiComponentsR.string.bedtime_wind_down_fading_now)
+        sleepTimerState.minutesUntilFade > 0 -> stringResource(UiComponentsR.string.bedtime_wind_down_fading_in_minutes, sleepTimerState.minutesUntilFade)
+        else -> stringResource(UiComponentsR.string.bedtime_wind_down_fading_soon)
     }
 
     Column(
@@ -271,7 +266,7 @@ fun BedtimeWindDownSheetContent(
                 horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
             ) {
                 Text(
-                    text = viewerStringResource("bedtime_wind_down_title", "Bedtime Wind-Down"),
+                    text = stringResource(UiComponentsR.string.bedtime_wind_down_title),
                     style = MaterialTheme.typography.titleLarge,
                     color = cs.onSurface,
                     modifier = Modifier
@@ -340,7 +335,7 @@ fun BedtimeWindDownSheetContent(
                             for (minutes in rowMinutes) {
                                 val isSelected = activePresetMinutes == minutes && !customExpanded
                                 BedtimePresetPill(
-                                    label = viewerStringResource("bedtime_wind_down_preset_minutes", "%1\$dm", minutes),
+                                    label = stringResource(UiComponentsR.string.bedtime_wind_down_preset_minutes, minutes),
                                     selected = isSelected,
                                     minTouchTarget = minTouchTarget,
                                     role = Role.RadioButton,
@@ -358,7 +353,7 @@ fun BedtimeWindDownSheetContent(
                     }
                 }
                 BedtimePresetPill(
-                    label = viewerStringResource("bedtime_wind_down_custom_label", "Custom"),
+                    label = stringResource(UiComponentsR.string.bedtime_wind_down_custom_label),
                     selected = customExpanded || (sleepTimerState.isActive && activePresetMinutes !in BEDTIME_TIMER_PRESET_MINUTES),
                     minTouchTarget = minTouchTarget,
                     role = Role.Button,
@@ -389,7 +384,7 @@ fun BedtimeWindDownSheetContent(
                                 onValueChange = { raw ->
                                     customMinutesDraft = raw.filter(Char::isDigit).take(3)
                                 },
-                                label = { Text(viewerStringResource("bedtime_wind_down_custom_minutes_hint", "Minutes (1–480)")) },
+                                label = { Text(stringResource(UiComponentsR.string.bedtime_wind_down_custom_minutes_hint)) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = slotModifier.testTag("bedtime_custom_minutes_input"),
@@ -408,7 +403,7 @@ fun BedtimeWindDownSheetContent(
                                     .defaultMinSize(minHeight = minTouchTarget)
                                     .testTag("bedtime_custom_minutes_start"),
                             ) {
-                                Text(viewerStringResource("bedtime_wind_down_custom_apply", "Start"))
+                                Text(stringResource(UiComponentsR.string.bedtime_wind_down_custom_apply))
                             }
                         },
                     )
@@ -417,8 +412,8 @@ fun BedtimeWindDownSheetContent(
         }
 
         // 2. Fade-out duration slider (10s–120s, default 30s)
-        val fadeDurationLabel = viewerStringResource("bedtime_wind_down_fade_duration_label", "Fade-out duration")
-        val fadeSecondsValue = viewerStringResource("bedtime_wind_down_fade_seconds_value", "%1\$ds", selectedFadeSeconds)
+        val fadeDurationLabel = stringResource(UiComponentsR.string.bedtime_wind_down_fade_duration_label)
+        val fadeSecondsValue = stringResource(UiComponentsR.string.bedtime_wind_down_fade_seconds_value, selectedFadeSeconds)
         Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -466,7 +461,7 @@ fun BedtimeWindDownSheetContent(
         // 3. "When timer ends" single-select radio group
         Column(verticalArrangement = Arrangement.spacedBy(density.compactSpacing)) {
             Text(
-                text = viewerStringResource("bedtime_wind_down_when_ends_label", "When timer ends"),
+                text = stringResource(UiComponentsR.string.bedtime_wind_down_when_ends_label),
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.linkpointHeading(),
@@ -549,16 +544,9 @@ fun BedtimeWindDownSheetContent(
                             )
                             Text(
                                 text = if (sleepTimerState.isActive) {
-                                    viewerStringResource(
-                                        "bedtime_wind_down_notification_preview_active",
-                                        "Sleep timer · %1\$s",
-                                        sleepTimerState.formattedRemaining,
-                                    )
+                                    stringResource(UiComponentsR.string.bedtime_wind_down_notification_preview_active, sleepTimerState.formattedRemaining)
                                 } else {
-                                    viewerStringResource(
-                                        "bedtime_wind_down_notification_preview_inactive",
-                                        "Lock-screen controls ready",
-                                    )
+                                    stringResource(UiComponentsR.string.bedtime_wind_down_notification_preview_inactive)
                                 },
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     fontFeatureSettings = "tnum",

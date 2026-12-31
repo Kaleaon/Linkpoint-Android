@@ -8,11 +8,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -21,6 +23,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionContains
@@ -37,6 +40,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.core.graphics.Insets
 import androidx.core.graphics.createBitmap
 import androidx.core.view.ViewCompat
@@ -66,6 +70,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -181,6 +186,22 @@ class ParcelAudioBarComposeRobolectricTest {
             .assertContentDescriptionContains("Allow parcel audio on metered network")
             .performClick()
         assertEquals(3, primaryClicks)
+
+        // IDLE with configured parcel musicUrl (activeMusicUrl null) -> host title + STOPPED badge + enabled Play button
+        composeRule.runOnUiThread {
+            state = ParcelAudioState(
+                musicUrl = "https://radio.baycity.example/jazz.mp3",
+                music = StreamStatus.IDLE,
+            )
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_badge").assertTextContains("STOPPED")
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_title")
+            .assertTextEquals("radio.baycity.example")
+        val _ = primaryBtn
+            .assertContentDescriptionContains("Play parcel music")
+            .performClick()
+        assertEquals(4, primaryClicks)
 
         // IDLE with no URL -> STOPPED badge + fallback label + disabled primary button
         composeRule.runOnUiThread {
@@ -887,6 +908,254 @@ class ParcelAudioBarComposeRobolectricTest {
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun hostWiredParcelAudioBarSwitchesToCompactAcrossPhoneContainersAtNormalAndLargeFontScale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setAudio { it.copy(musicOn = true, musicVolume = 0.6f, masterMuted = false) }
+        host.parcelAudio.setCustomMusicUrl("https://stream.example.test/midnight-synth-radio.mp3")
+        host.cancelSleepTimer()
+
+        var containerWidth by mutableStateOf(360.dp)
+        var fontScale by mutableFloatStateOf(1.0f)
+
+        try {
+            composeRule.setContent {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(baseDensity.density, fontScale = fontScale),
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        Box(Modifier.size(width = containerWidth, height = 240.dp)) {
+                            ParcelAudioBar(
+                                host = host,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+            }
+
+            for (width in listOf(360.dp, 411.dp)) {
+                for (scale in listOf(1.0f, 1.3f)) {
+                    composeRule.runOnUiThread {
+                        containerWidth = width
+                        fontScale = scale
+                    }
+                    composeRule.waitForIdle()
+
+                    // Must resolve compact mode automatically from container width
+                    composeRule.onNodeWithTag("parcel_audio_bar_mute_button").assertDoesNotExist()
+                    composeRule.onNodeWithTag("parcel_audio_bar_beat_haptics_button").assertDoesNotExist()
+
+                    val barBounds = composeRule.onNodeWithTag("parcel_audio_bar")
+                        .assertIsDisplayed()
+                        .getUnclippedBoundsInRoot()
+                    assertTrue(
+                        "Bar right (${barBounds.right}) must fit within $width at ${scale}x",
+                        barBounds.right <= width + 0.5.dp,
+                    )
+
+                    val titleBounds = composeRule.onNodeWithTag("parcel_audio_bar_title")
+                        .assertIsDisplayed()
+                        .getUnclippedBoundsInRoot()
+                    assertTrue(
+                        "Title width (${titleBounds.width}) must stay >= 72.dp at $width / ${scale}x",
+                        titleBounds.width >= 72.dp,
+                    )
+
+                    for (tag in listOf(
+                        "parcel_audio_bar_sleep_timer_chip",
+                        "parcel_audio_bar_primary_button",
+                        "parcel_audio_bar_expand_toggle",
+                    )) {
+                        val node = composeRule.onNodeWithTag(tag)
+                        val _ = node
+                            .assertIsDisplayed()
+                            .assertWidthIsAtLeast(48.dp)
+                            .assertHeightIsAtLeast(48.dp)
+                        val bounds = node.getUnclippedBoundsInRoot()
+                        assertTrue(
+                            "$tag ($bounds) must stay within $width at ${scale}x",
+                            bounds.left >= -0.5.dp && bounds.right <= width + 0.5.dp,
+                        )
+                    }
+                }
+            }
+        } finally {
+            host.cancelSleepTimer()
+            host.parcelAudio.setCustomMusicUrl("")
+        }
+    }
+
+    @Test
+    fun floatingLiquidGlass336dpAt13xDefersInlineBadgeToExpandedRowAndPreservesTitleAndTimer() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setAudio { it.copy(musicOn = true, musicVolume = 0.65f, masterMuted = false) }
+        host.parcelAudio.setCustomMusicUrl("https://stream.example.test/liquid-glass-lounge.mp3")
+        host.startSleepTimer(durationMinutes = 30, fadeSeconds = 30)
+
+        try {
+            composeRule.setContent {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(baseDensity.density, fontScale = 1.3f),
+                ) {
+                    LinkpointTheme(
+                        palette = Palettes.ALL.first(),
+                        layout = LayoutPacks.LIQUID_GLASS,
+                    ) {
+                        Box(Modifier.size(width = 336.dp, height = 240.dp)) {
+                            ParcelAudioBar(
+                                host = host,
+                                floatingOverlay = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Collapsed row defers badge, keeps sleep timer chip and legible title, and keeps status on primary button
+            composeRule.onNodeWithTag("parcel_audio_bar_badge").assertDoesNotExist()
+            composeRule.onNodeWithTag("parcel_audio_bar_mute_button").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("parcel_audio_bar_sleep_timer_chip")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+            val primaryButton = composeRule.onNodeWithTag("parcel_audio_bar_primary_button")
+            val _ = primaryButton
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .assert(
+                    SemanticsMatcher("primary button preserves status badge stateDescription") { node ->
+                        !node.config.getOrNull(SemanticsProperties.StateDescription).isNullOrBlank()
+                    },
+                )
+
+            val titleBounds = composeRule.onNodeWithTag("parcel_audio_bar_title")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Deferred badge should preserve legible title width (${titleBounds.width}) >= 72.dp at 336.dp / 1.3x",
+                titleBounds.width >= 72.dp,
+            )
+
+            for (tag in listOf(
+                "parcel_audio_bar_title",
+                "parcel_audio_bar_sleep_timer_chip",
+                "parcel_audio_bar_primary_button",
+                "parcel_audio_bar_expand_toggle",
+            )) {
+                val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Collapsed $tag ($bounds) must stay within 336.dp container",
+                    bounds.left >= -0.5.dp && bounds.right <= 336.5.dp,
+                )
+            }
+
+            // Expanding reveals deferred status badge alongside compact controls without overflowing 336.dp
+            val _ = composeRule.onNodeWithTag("parcel_audio_bar_expand_toggle").performClick()
+            composeRule.waitForIdle()
+
+            val expandedBadgeBounds = composeRule.onNodeWithTag("parcel_audio_bar_badge")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expanded badge ($expandedBadgeBounds) must stay within 336.dp container",
+                expandedBadgeBounds.left >= -0.5.dp && expandedBadgeBounds.right <= 336.5.dp,
+            )
+            val _ = composeRule.onNodeWithTag("parcel_audio_bar_mute_button")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("parcel_audio_bar_volume_slider").assertIsDisplayed()
+        } finally {
+            host.cancelSleepTimer()
+            host.parcelAudio.setCustomMusicUrl("")
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h900dp-land")
+    fun capped360dpOrbitalHudContainerResolvesCompactModeInsideWideViewport() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setAudio { it.copy(musicOn = true, musicVolume = 0.7f, masterMuted = false) }
+        host.parcelAudio.setCustomMusicUrl("https://stream.example.test/orbital-canopy-radio.mp3")
+        host.cancelSleepTimer()
+
+        var fontScale by mutableFloatStateOf(1.0f)
+
+        try {
+            composeRule.setContent {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(baseDensity.density, fontScale = fontScale),
+                ) {
+                    LinkpointTheme(
+                        palette = Palettes.ALL.first(),
+                        layout = LayoutPacks.ORBITAL,
+                    ) {
+                        Box(Modifier.size(width = 840.dp, height = 240.dp)) {
+                            ParcelAudioBar(
+                                host = host,
+                                floatingOverlay = true,
+                                modifier = Modifier
+                                    .widthIn(max = 360.dp)
+                                    .fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+            }
+
+            for (scale in listOf(1.0f, 1.3f)) {
+                composeRule.runOnUiThread { fontScale = scale }
+                composeRule.waitForIdle()
+
+                // Despite 840dp window width, the 360dp container cap must engage compact mode
+                composeRule.onNodeWithTag("parcel_audio_bar_mute_button").assertDoesNotExist()
+                composeRule.onNodeWithTag("parcel_audio_bar_beat_haptics_button").assertDoesNotExist()
+
+                val barBounds = composeRule.onNodeWithTag("parcel_audio_bar")
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Orbital bar right (${barBounds.right}) must fit within 360.dp cap at ${scale}x",
+                    barBounds.right <= 360.5.dp,
+                )
+
+                val titleBounds = composeRule.onNodeWithTag("parcel_audio_bar_title")
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Orbital title width (${titleBounds.width}) must stay >= 72.dp at ${scale}x",
+                    titleBounds.width >= 72.dp,
+                )
+
+                for (tag in listOf(
+                    "parcel_audio_bar_sleep_timer_chip",
+                    "parcel_audio_bar_primary_button",
+                    "parcel_audio_bar_expand_toggle",
+                )) {
+                    val bounds = composeRule.onNodeWithTag(tag)
+                        .assertIsDisplayed()
+                        .getUnclippedBoundsInRoot()
+                    assertTrue(
+                        "Orbital $tag ($bounds) must stay within 360.dp cap at ${scale}x",
+                        bounds.left >= -0.5.dp && bounds.right <= 360.5.dp,
+                    )
+                }
+            }
+        } finally {
+            host.cancelSleepTimer()
+            host.parcelAudio.setCustomMusicUrl("")
+        }
     }
 
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {

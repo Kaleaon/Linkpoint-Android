@@ -281,11 +281,11 @@ class MaterialsBroadcastScopeTest {
             activeUnlitEntries = activeMap.entries,
             isHud = { it.hud },
             staticBatchUnlit = listOf("batch-live", "batch-dead"),
-            unlitTerrain = "terrain-unlit",
+            unlitTerrain = listOf("terrain-unlit-main", "terrain-unlit-neighbor", "terrain-unlit-dead"),
             isAlive = { !it.endsWith("-dead") },
         ) { visited.add(it) }
 
-        assertEquals(listOf("active-world", "batch-live", "terrain-unlit"), visited)
+        assertEquals(listOf("active-world", "batch-live", "terrain-unlit-main", "terrain-unlit-neighbor"), visited)
     }
 
     @Test
@@ -338,12 +338,22 @@ class MaterialsBroadcastScopeTest {
             avatarSkinSss = listOf("sss-1"),
             avatarSkinSssMask = listOf("sss-mask-1"),
             staticBatchLit = listOf("batch-lit-live"),
-            terrain = "terrain-lit",
-            isAlive = { true },
+            terrain = listOf("terrain-lit-main", "terrain-lit-neighbor", "terrain-lit-dead"),
+            isAlive = { !it.endsWith("-dead") },
         ) { visitedWithTerrain.add(it) }
 
         assertEquals(
-            listOf("lit-1", "mask-1", "blend-1", "refract-1", "sss-1", "sss-mask-1", "batch-lit-live", "terrain-lit"),
+            listOf(
+                "lit-1",
+                "mask-1",
+                "blend-1",
+                "refract-1",
+                "sss-1",
+                "sss-mask-1",
+                "batch-lit-live",
+                "terrain-lit-main",
+                "terrain-lit-neighbor",
+            ),
             visitedWithTerrain,
         )
     }

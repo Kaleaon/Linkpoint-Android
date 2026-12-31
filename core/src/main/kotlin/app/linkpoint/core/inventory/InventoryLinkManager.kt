@@ -140,6 +140,21 @@ object InventoryLinkScanner {
     const val FOLDER_TYPE_MY_OUTFITS: Int = 48
 
     private val ZERO_UUID: UUID = UUID(0L, 0L)
+    private const val CANCELLATION_CHECK_MASK: Int = 0x3F
+
+    private val LINK_MATCH_COMPARATOR: Comparator<LinkMatch> =
+        compareBy<LinkMatch>({ !it.isMutableInBulk }, { !it.isInMyOutfits })
+            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.folderBreadcrumb }
+            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.linkItem.name }
+
+    private val BROKEN_LINK_COMPARATOR: Comparator<BrokenLinkEntry> =
+        compareBy<BrokenLinkEntry>({ !it.isDeletableInBulk }, { !it.isInMyOutfits })
+            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.folderBreadcrumb }
+            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.linkItem.name }
+
+    private inline fun checkActive(isActive: () -> Boolean) {
+        if (!isActive()) throw CancellationException()
+    }
 
     /**
      * Scan all currently loaded folders in [state] and return every `AT_LINK` or `AT_LINK_FOLDER`
@@ -149,14 +164,21 @@ object InventoryLinkScanner {
     fun findAllLinks(
         state: InventoryState,
         targetId: UUID,
+        isActive: () -> Boolean = { true },
     ): List<LinkMatch> {
+        checkActive(isActive)
         val myOutfitsId = state.personalSystemFolderId(FOLDER_TYPE_MY_OUTFITS)
         val matches = ArrayList<LinkMatch>()
         val seenLinkIds = HashSet<UUID>()
         val breadcrumbCache = HashMap<UUID, String>()
 
+        var inspectedItems = 0
         for ((folderId, folderItems) in state.items) {
+            checkActive(isActive)
             for (item in folderItems) {
+                if ((inspectedItems++ and CANCELLATION_CHECK_MASK) == 0) {
+                    checkActive(isActive)
+                }
                 if (!item.isLink) continue
                 if (state.isItemInTrash(item)) continue
                 val pointsToTarget = when (item.assetType) {
@@ -197,14 +219,8 @@ object InventoryLinkScanner {
             }
         }
 
-        matches.sortWith(
-            compareBy<LinkMatch>(
-                { !it.isMutableInBulk },
-                { !it.isInMyOutfits },
-                { it.folderBreadcrumb.lowercase() },
-                { it.linkItem.name.lowercase() },
-            ),
-        )
+        checkActive(isActive)
+        matches.sortWith(LINK_MATCH_COMPARATOR)
         return matches
     }
 
@@ -219,7 +235,9 @@ object InventoryLinkScanner {
         state: InventoryState,
         scope: BrokenLinkScope,
         isCrawlComplete: Boolean,
+        isActive: () -> Boolean = { true },
     ): List<BrokenLinkEntry> {
+        checkActive(isActive)
         val myOutfitsId = state.personalSystemFolderId(FOLDER_TYPE_MY_OUTFITS)
         if (scope == BrokenLinkScope.MY_OUTFITS && myOutfitsId == null) {
             return emptyList()
@@ -229,8 +247,9 @@ object InventoryLinkScanner {
         val breadcrumbCache = HashMap<UUID, String>()
 
         if (scope == BrokenLinkScope.MY_OUTFITS) {
-            val myOutfitsSubtreeIds = collectPersonalSubtreeFolderIds(state, myOutfitsId!!)
+            val myOutfitsSubtreeIds = collectPersonalSubtreeFolderIds(state, myOutfitsId!!, isActive)
             for (folderId in myOutfitsSubtreeIds) {
+                checkActive(isActive)
                 val folderItems = state.items[folderId] ?: continue
                 scanFolderBrokenLinks(
                     state = state,
@@ -241,11 +260,13 @@ object InventoryLinkScanner {
                     myOutfitsSubtreeIds = myOutfitsSubtreeIds,
                     seenLinkIds = seenLinkIds,
                     breadcrumbCache = breadcrumbCache,
+                    isActive = isActive,
                     out = broken,
                 )
             }
         } else {
             for ((folderId, folderItems) in state.items) {
+                checkActive(isActive)
                 if (state.isLibraryFolder(folderId)) continue
                 scanFolderBrokenLinks(
                     state = state,
@@ -256,25 +277,21 @@ object InventoryLinkScanner {
                     myOutfitsSubtreeIds = null,
                     seenLinkIds = seenLinkIds,
                     breadcrumbCache = breadcrumbCache,
+                    isActive = isActive,
                     out = broken,
                 )
             }
         }
 
-        broken.sortWith(
-            compareBy<BrokenLinkEntry>(
-                { !it.isDeletableInBulk },
-                { !it.isInMyOutfits },
-                { it.folderBreadcrumb.lowercase() },
-                { it.linkItem.name.lowercase() },
-            ),
-        )
+        checkActive(isActive)
+        broken.sortWith(BROKEN_LINK_COMPARATOR)
         return broken
     }
 
     private fun collectPersonalSubtreeFolderIds(
         state: InventoryState,
         rootFolderId: UUID,
+        isActive: () -> Boolean = { true },
     ): Set<UUID> {
         if (state.isLibraryFolder(rootFolderId) || state.isFolderInTrash(rootFolderId)) {
             return emptySet()
@@ -284,6 +301,7 @@ object InventoryLinkScanner {
         val _ = subtreeIds.add(rootFolderId)
         queue.addLast(rootFolderId)
         while (queue.isNotEmpty()) {
+            checkActive(isActive)
             val currentId = queue.removeFirst()
             for (child in state.children(currentId)) {
                 val childId = child.id
@@ -305,9 +323,14 @@ object InventoryLinkScanner {
         myOutfitsSubtreeIds: Set<UUID>?,
         seenLinkIds: HashSet<UUID>,
         breadcrumbCache: HashMap<UUID, String>,
+        isActive: () -> Boolean,
         out: MutableList<BrokenLinkEntry>,
     ) {
+        var inspectedItems = 0
         for (item in folderItems) {
+            if ((inspectedItems++ and CANCELLATION_CHECK_MASK) == 0) {
+                checkActive(isActive)
+            }
             if (!item.isLink) continue
             if (state.isItemInTrash(item)) continue
             val parentId = item.parentId
@@ -491,8 +514,22 @@ object InventoryLinkScanner {
                 return BrokenLinkReason.SELF_OR_CYCLE
             }
 
-            var cur: InventoryItem = item
-            val visited = HashSet<UUID>()
+            // Single-hop fast path: avoid HashSet allocation when the link targets a non-link item.
+            val firstTarget = state.findItem(initialTarget)
+            if (firstTarget == null) {
+                return if (isCrawlComplete) BrokenLinkReason.TARGET_MISSING else null
+            }
+            if (firstTarget.assetType != ASSET_LINK) {
+                return if (firstTarget.assetType == ASSET_LINK_FOLDER) {
+                    classifyBrokenLink(state, firstTarget, isCrawlComplete)
+                } else {
+                    null
+                }
+            }
+
+            var cur: InventoryItem = firstTarget
+            val visited = HashSet<UUID>(4)
+            val _ = visited.add(item.id)
             while (cur.assetType == ASSET_LINK) {
                 if (!visited.add(cur.id)) {
                     return BrokenLinkReason.SELF_OR_CYCLE

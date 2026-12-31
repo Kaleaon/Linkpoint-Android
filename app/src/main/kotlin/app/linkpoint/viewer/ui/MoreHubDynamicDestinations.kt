@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Resolves the effective [MoreSection] for [screen] given the active [visibleNavDestinations].
@@ -67,15 +69,21 @@ internal fun buildHiddenPrimaryMetroTileModel(
     badgeCount: Int = 0,
     badgeTag: String? = null,
     onClick: () -> Unit,
-): MetroMoreTileModel = MetroMoreTileModel(
-    testTag = "more_item_nav_${destination.testTagKey}",
-    title = stringResource(destination.labelRes),
-    subtitle = stringResource(destination.railLabelRes),
-    icon = destination.icon,
-    badgeCount = badgeCount.coerceAtLeast(0),
-    badgeTag = badgeTag,
-    onClick = onClick,
-)
+): MetroMoreTileModel {
+    val safeBadgeCount = badgeCount.coerceAtLeast(0)
+    return MetroMoreTileModel(
+        testTag = "more_item_nav_${destination.testTagKey}",
+        title = stringResource(destination.labelRes),
+        subtitle = stringResource(destination.railLabelRes),
+        icon = destination.icon,
+        badgeCount = safeBadgeCount,
+        badgeTag = badgeTag,
+        badgeContentDescription = safeBadgeCount.takeIf { it > 0 }?.let {
+            pluralStringResource(UiComponentsR.plurals.shell_badge_unread_cd, it, it)
+        },
+        onClick = onClick,
+    )
+}
 
 @Composable
 internal fun buildHiddenPrimaryHubTileModel(

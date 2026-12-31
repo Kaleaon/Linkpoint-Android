@@ -89,6 +89,7 @@ import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
 import java.io.FilterInputStream
 import java.io.InputStream
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 /**
  * Interactive mobile modal wizard for importing Firestorm `.oxp` v2 linkset archives onto the
@@ -255,7 +256,7 @@ fun OxpImportWizardDialog(
                 quoteSummary = null
                 quoteSummaryKey = null
                 quoteError = resources.getString(
-                    ViewerResourceBridge.stringResByName("world_oxp_import_quote_error", "Upload fee quote failed: %1\$s"),
+                    BuildStudioR.string.world_oxp_import_quote_error,
                     e.toUserFacingError(context = context, logTag = "OxpImportWizard"),
                 )
             } finally {
@@ -423,8 +424,8 @@ fun OxpImportWizardDialog(
     }
 
     ThemedDialog(
-        title = viewerStringResource("world_oxp_import_title", "Import Linkset (.oxp)"),
-        subtitle = viewerStringResource("world_oxp_import_subtitle", "Restore a Firestorm .oxp v2 backup with assets and contents"),
+        title = stringResource(BuildStudioR.string.world_oxp_import_title),
+        subtitle = stringResource(BuildStudioR.string.world_oxp_import_subtitle),
         onDismissRequest = {
             if (!isRunning) onDismiss()
         },
@@ -443,7 +444,7 @@ fun OxpImportWizardDialog(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("oxp_import_cancel_button"),
                 ) {
-                    Text(viewerStringResource("world_oxp_import_cancel_button", "Cancel"))
+                    Text(stringResource(BuildStudioR.string.world_oxp_import_cancel_button))
                 }
             } else {
                 ThemedButton(
@@ -453,7 +454,7 @@ fun OxpImportWizardDialog(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("oxp_import_close_button"),
                 ) {
-                    Text(viewerStringResource("world_oxp_import_close_button", "Close"))
+                    Text(stringResource(BuildStudioR.string.world_oxp_import_close_button))
                 }
             }
         },
@@ -473,8 +474,8 @@ fun OxpImportWizardDialog(
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
-                        text = viewerStringResource("world_oxp_import_rez_button", "Import & Rez"),
-                        modifier = Modifier.padding(start = 6.dp),
+                        text = stringResource(BuildStudioR.string.world_oxp_import_rez_button),
+                        modifier = Modifier.padding(start = LocalLinkpointLook.current.densityTokens.compactSpacing),
                     )
                 }
             }
@@ -533,7 +534,7 @@ fun OxpImportWizardDialog(
     val archiveForConfirm = selectedArchive
     if (pendingQuote != null && archiveForConfirm != null) {
         ThemedDialog(
-            title = viewerStringResource("world_oxp_import_confirm_fee_title", "Confirm Upload Fee"),
+            title = stringResource(BuildStudioR.string.world_oxp_import_confirm_fee_title),
             onDismissRequest = { pendingFeeConfirmation = null },
             closeTestTag = "oxp_import_confirm_fee_close",
             modifier = Modifier.testTag("oxp_import_confirm_fee_dialog"),
@@ -545,7 +546,7 @@ fun OxpImportWizardDialog(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("oxp_import_confirm_fee_cancel"),
                 ) {
-                    Text(viewerStringResource("world_oxp_import_confirm_fee_cancel", "Back"))
+                    Text(stringResource(BuildStudioR.string.world_oxp_import_confirm_fee_cancel))
                 }
             },
             confirmButton = {
@@ -557,9 +558,8 @@ fun OxpImportWizardDialog(
                         .testTag("oxp_import_confirm_fee_accept"),
                 ) {
                     Text(
-                        viewerStringResource(
-                            "world_oxp_import_confirm_fee_accept",
-                            "Confirm L\$ %1\$d & Import",
+                        stringResource(
+                            BuildStudioR.string.world_oxp_import_confirm_fee_accept,
                             pendingQuote.totalUploadPrice,
                         ),
                     )
@@ -592,7 +592,7 @@ private fun OxpImportArchiveSummarySection(
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
 
-    ThemedSectionTitle(viewerStringResource("world_oxp_import_archive_section", "Archive Summary"))
+    ThemedSectionTitle(stringResource(BuildStudioR.string.world_oxp_import_archive_section))
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -724,9 +724,9 @@ private fun OxpImportArchiveSummarySection(
                 Text(
                     text = stringResource(
                         if (archive == null) {
-                            ViewerResourceBridge.stringResByName("world_oxp_import_pick_file", "Choose .oxp File")
+                            BuildStudioR.string.world_oxp_import_pick_file
                         } else {
-                            ViewerResourceBridge.stringResByName("world_oxp_import_change_file", "Change File")
+                            BuildStudioR.string.world_oxp_import_change_file
                         },
                     ),
                     modifier = Modifier.padding(start = LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding),
@@ -785,12 +785,12 @@ private fun OxpImportPreflightSection(preflight: StudioPlanPreflightResult) {
     val lp = LocalLinkpoint.current
     val density = LocalLinkpointLook.current.densityTokens
     val parcelName = preflight.parcelName?.takeIf { it.isNotBlank() }
-        ?: viewerStringResource("world_build_rez_studio_plan_unknown_value", "—")
+        ?: stringResource(BuildStudioR.string.world_build_rez_studio_plan_unknown_value)
     val creationAllowed = StudioPlanPreflightBlocker.ParcelCreateDenied !in preflight.blockers &&
         StudioPlanPreflightBlocker.ParcelUnavailable !in preflight.blockers &&
         StudioPlanPreflightBlocker.NotConnected !in preflight.blockers
 
-    ThemedSectionTitle(viewerStringResource("world_oxp_import_preflight_section", "Parcel Preflight"))
+    ThemedSectionTitle(stringResource(BuildStudioR.string.world_oxp_import_preflight_section))
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -807,7 +807,7 @@ private fun OxpImportPreflightSection(preflight: StudioPlanPreflightResult) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = viewerStringResource("world_oxp_import_parcel_label", "Parcel: %1\$s", parcelName),
+                    text = stringResource(BuildStudioR.string.world_oxp_import_parcel_label, parcelName),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = contentCs.onSurface,
@@ -837,7 +837,7 @@ private fun OxpImportPreflightSection(preflight: StudioPlanPreflightResult) {
                         if (creationAllowed) {
                             ViewerResourceBridge.stringResByName("world_oxp_import_permission_allowed", "Object creation: Allowed")
                         } else {
-                            ViewerResourceBridge.stringResByName("world_oxp_import_permission_denied", "Object creation: Denied")
+                            BuildStudioR.string.world_oxp_import_permission_denied
                         },
                     ),
                     style = MaterialTheme.typography.bodySmall,
@@ -849,27 +849,29 @@ private fun OxpImportPreflightSection(preflight: StudioPlanPreflightResult) {
             AdaptiveCompactEntityHeader(
                 title = {
                     Text(
-                        text = viewerStringResource("world_oxp_import_capacity_label", "Prim capacity:"),
+                        text = stringResource(BuildStudioR.string.world_oxp_import_capacity_label),
                         style = MaterialTheme.typography.bodySmall,
                         color = contentCs.onSurfaceVariant,
                     )
                 },
                 trailing = {
-                    Text(
-                        text = viewerStringResource("world_oxp_import_capacity_needed", "%1\$d needed", preflight.requiredPrims),
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = lp.warn,
-                    )
-                    Text(
-                        text = if (preflight.remainingPrims != null) {
-                            viewerStringResource("world_oxp_import_capacity_remaining", "/ %1\$d remaining", preflight.remainingPrims!!)
-                        } else {
-                            viewerStringResource("world_oxp_import_capacity_remaining_unknown", "/ — remaining")
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = contentCs.onSurfaceVariant,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = stringResource(BuildStudioR.string.world_oxp_import_capacity_needed, preflight.requiredPrims),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = lp.warn,
+                        )
+                        Text(
+                            text = if (preflight.remainingPrims != null) {
+                                stringResource(BuildStudioR.string.world_oxp_import_capacity_remaining, preflight.remainingPrims!!)
+                            } else {
+                                stringResource(BuildStudioR.string.world_oxp_import_capacity_remaining_unknown)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = contentCs.onSurfaceVariant,
+                        )
+                    }
                 },
             )
         }
@@ -891,7 +893,7 @@ private fun OxpImportLegacyCoordinatesSection(
 ) {
     val density = LocalLinkpointLook.current.densityTokens
     ThemedInlineStatusBanner(
-        message = viewerStringResource("world_oxp_import_legacy_coords_banner", "Legacy Linkpoint archive detected: child prims appear to use parent-local coordinates. Enable recovery to compose child transforms against the root prim."),
+        message = stringResource(BuildStudioR.string.world_oxp_import_legacy_coords_banner),
         tone = StatusBadgeTone.WARNING,
         modifier = Modifier.testTag("oxp_import_legacy_coords_banner"),
     )
@@ -905,8 +907,8 @@ private fun OxpImportLegacyCoordinatesSection(
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             ThemedSwitchRow(
-                title = viewerStringResource("world_oxp_import_legacy_coords_toggle", "Recover legacy parent-local coordinates"),
-                summary = viewerStringResource("world_oxp_import_legacy_coords_summary", "Composes child prim positions and rotations relative to the root prim before rezzing."),
+                title = stringResource(BuildStudioR.string.world_oxp_import_legacy_coords_toggle),
+                summary = stringResource(BuildStudioR.string.world_oxp_import_legacy_coords_summary),
                 checked = recoverLegacyParentLocal,
                 onCheckedChange = onRecoverLegacyParentLocalChange,
                 modifier = Modifier.testTag("oxp_import_legacy_coords_toggle"),
@@ -930,7 +932,7 @@ private fun OxpImportCrossGridAssetsSection(
     val lp = LocalLinkpoint.current
     val density = LocalLinkpointLook.current.densityTokens
 
-    ThemedSectionTitle(viewerStringResource("world_oxp_import_cross_grid_section", "Cross-Grid Assets"))
+    ThemedSectionTitle(stringResource(BuildStudioR.string.world_oxp_import_cross_grid_section))
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -942,14 +944,14 @@ private fun OxpImportCrossGridAssetsSection(
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             ThemedSwitchRow(
-                title = viewerStringResource("world_oxp_import_upload_assets_toggle", "Upload bundled assets & contents"),
+                title = stringResource(BuildStudioR.string.world_oxp_import_upload_assets_toggle),
                 checked = uploadBundledAssets,
                 onCheckedChange = onUploadBundledAssetsChange,
                 modifier = Modifier.testTag("oxp_import_upload_assets_toggle"),
             )
             ThemedHorizontalDivider()
             ThemedSwitchRow(
-                title = viewerStringResource("world_oxp_import_restore_scripts_toggle", "Restore scripts and notecards"),
+                title = stringResource(BuildStudioR.string.world_oxp_import_restore_scripts_toggle),
                 checked = restoreScriptsAndNotecards,
                 onCheckedChange = onRestoreScriptsAndNotecardsChange,
                 enabled = uploadBundledAssets,
@@ -967,7 +969,7 @@ private fun OxpImportCrossGridAssetsSection(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = viewerStringResource("world_oxp_import_estimated_fee_label", "Estimated upload fee:"),
+                        text = stringResource(BuildStudioR.string.world_oxp_import_estimated_fee_label),
                         style = MaterialTheme.typography.bodySmall,
                         color = contentCs.onSurfaceVariant,
                     )
@@ -977,7 +979,7 @@ private fun OxpImportCrossGridAssetsSection(
                             variant = CrystalLoaderVariant.Inline,
                         )
                         Text(
-                            text = viewerStringResource("world_oxp_import_quoting", "Quoting…"),
+                            text = stringResource(BuildStudioR.string.world_oxp_import_quoting),
                             style = MaterialTheme.typography.bodySmall,
                             color = contentCs.onSurfaceVariant,
                         )
@@ -1003,7 +1005,7 @@ private fun OxpImportCrossGridAssetsSection(
                         )
                     } else {
                         Text(
-                            text = viewerStringResource("world_oxp_import_estimated_fee_unquoted", "Not quoted"),
+                            text = stringResource(BuildStudioR.string.world_oxp_import_estimated_fee_unquoted),
                             style = MaterialTheme.typography.bodySmall,
                             color = contentCs.onSurfaceVariant,
                             modifier = Modifier.testTag("oxp_import_estimated_fee_value"),
@@ -1025,8 +1027,8 @@ private fun OxpImportCrossGridAssetsSection(
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        text = viewerStringResource("world_oxp_import_refresh_quote", "Refresh Quote"),
-                        modifier = Modifier.padding(start = 6.dp),
+                        text = stringResource(BuildStudioR.string.world_oxp_import_refresh_quote),
+                        modifier = Modifier.padding(start = LocalLinkpointLook.current.densityTokens.compactSpacing),
                     )
                 }
             }
@@ -1046,37 +1048,34 @@ private fun OxpImportProgressCard(progress: OxpImportProgress) {
     val density = LocalLinkpointLook.current.densityTokens
     val phaseText = when (progress.phase) {
         OxpImportPhase.PREFLIGHT ->
-            viewerStringResource("world_oxp_import_phase_rezzing", "Rezzing prim %1\$d/%2\$d: %3\$s", 1, progress.totalPrimsCount.coerceAtLeast(1), progress.activeLabel)
+            stringResource(BuildStudioR.string.world_oxp_import_phase_rezzing, 1, progress.totalPrimsCount.coerceAtLeast(1), progress.activeLabel)
 
         OxpImportPhase.UPLOADING_ASSETS ->
-            viewerStringResource(
-                "world_oxp_import_phase_uploading",
-                "Uploading asset %1\$d/%2\$d: %3\$s",
+            stringResource(
+                BuildStudioR.string.world_oxp_import_phase_uploading,
                 progress.uploadedAssetsCount.coerceAtLeast(1),
                 progress.totalAssetsCount.coerceAtLeast(1),
                 progress.activeLabel,
             )
 
         OxpImportPhase.REZZING_PRIMS ->
-            viewerStringResource(
-                "world_oxp_import_phase_rezzing",
-                "Rezzing prim %1\$d/%2\$d: %3\$s",
+            stringResource(
+                BuildStudioR.string.world_oxp_import_phase_rezzing,
                 progress.rezzedPrimsCount.coerceAtLeast(1),
                 progress.totalPrimsCount.coerceAtLeast(1),
                 progress.activeLabel,
             )
 
         OxpImportPhase.RESTORING_CONTENTS ->
-            viewerStringResource(
-                "world_oxp_import_phase_restoring",
-                "Restoring item %1\$d/%2\$d: %3\$s",
+            stringResource(
+                BuildStudioR.string.world_oxp_import_phase_restoring,
                 progress.restoredItemsCount.coerceAtLeast(1),
                 progress.totalItemsCount.coerceAtLeast(1),
                 progress.activeLabel,
             )
 
         OxpImportPhase.LINKING ->
-            viewerStringResource("world_oxp_import_phase_linking", "Linking %1\$s…", progress.activeLabel)
+            stringResource(BuildStudioR.string.world_oxp_import_phase_linking, progress.activeLabel)
     }
 
     ThemedCard(
@@ -1144,7 +1143,7 @@ private fun OxpImportOutcomeSection(outcome: OxpImportOutcome) {
                 val msg = if (firstBlocker != null) {
                     oxpPreflightBlockerMessage(firstBlocker)
                 } else {
-                    viewerStringResource("world_build_rez_studio_plan_blocker_create_denied", "This parcel does not allow you to create objects here.")
+                    stringResource(BuildStudioR.string.world_build_rez_studio_plan_blocker_create_denied)
                 }
                 ThemedInlineStatusBanner(
                     message = msg,
@@ -1203,38 +1202,36 @@ private fun OxpImportOutcomeSection(outcome: OxpImportOutcome) {
 @Composable
 fun oxpPreflightBlockerMessage(blocker: StudioPlanPreflightBlocker): String = when (blocker) {
     StudioPlanPreflightBlocker.NotConnected ->
-        viewerStringResource("world_build_rez_studio_plan_blocker_disconnected", "Reconnect to a region before rezzing a studio plan.")
+        stringResource(BuildStudioR.string.world_build_rez_studio_plan_blocker_disconnected)
 
     StudioPlanPreflightBlocker.RlvaRezRestricted ->
-        viewerStringResource("world_build_rez_studio_plan_blocker_rlva", "Rezzing objects is currently restricted by RLVa.")
+        stringResource(BuildStudioR.string.world_build_rez_studio_plan_blocker_rlva)
 
     StudioPlanPreflightBlocker.RlvaEditRestricted ->
         viewerStringResource("world_drop_err_rlva_edit", "Editing objects is restricted by RLVa.")
 
     StudioPlanPreflightBlocker.AnchorUnavailable ->
-        viewerStringResource("world_build_rez_studio_plan_blocker_no_anchor", "Waiting for your position in the region before rezzing.")
+        stringResource(BuildStudioR.string.world_build_rez_studio_plan_blocker_no_anchor)
 
     StudioPlanPreflightBlocker.EmptyPlan ->
-        viewerStringResource("world_build_rez_studio_plan_blocker_empty", "This studio plan contains no prims to rez.")
+        stringResource(BuildStudioR.string.world_build_rez_studio_plan_blocker_empty)
 
     StudioPlanPreflightBlocker.ParcelUnavailable ->
-        viewerStringResource("world_build_rez_studio_plan_blocker_no_parcel", "Waiting for active parcel details from the simulator.")
+        stringResource(BuildStudioR.string.world_build_rez_studio_plan_blocker_no_parcel)
 
     StudioPlanPreflightBlocker.ParcelCreateDenied ->
-        viewerStringResource("world_build_rez_studio_plan_blocker_create_denied", "This parcel does not allow you to create objects here.")
+        stringResource(BuildStudioR.string.world_build_rez_studio_plan_blocker_create_denied)
 
     is StudioPlanPreflightBlocker.InsufficientPrimCapacity ->
-        viewerStringResource(
-            "world_build_rez_studio_plan_blocker_capacity",
-            "Not enough prim capacity: plan needs %1\$d, parcel has %2\$d remaining.",
+        stringResource(
+            BuildStudioR.string.world_build_rez_studio_plan_blocker_capacity,
             blocker.required,
             blocker.available,
         )
 
     is StudioPlanPreflightBlocker.LinksetLimitExceeded ->
-        viewerStringResource(
-            "world_build_rez_studio_plan_blocker_linkset_limit",
-            "Linkset prim count (%1\$d) exceeds the maximum allowed (%2\$d).",
+        stringResource(
+            BuildStudioR.string.world_build_rez_studio_plan_blocker_linkset_limit,
             blocker.primCount,
             blocker.maxPrims,
         )
@@ -1266,24 +1263,23 @@ fun oxpPreflightBlockerMessage(blocker: StudioPlanPreflightBlocker): String = wh
         )
 
     is StudioPlanPreflightBlocker.UploadFeeApprovalRequired ->
-        viewerStringResource(
-            "world_build_rez_studio_plan_blocker_upload_fee_approval",
-            "Approve the L\$%1\$d upload fee before rezzing.",
+        stringResource(
+            BuildStudioR.string.world_build_rez_studio_plan_blocker_upload_fee_approval,
             blocker.quotedUploadFeeLinden,
         )
 }
 
 fun OxpCodecException.formatLocalized(context: Context): String = when (val f = failure) {
-    OxpParseFailure.EmptyArchive -> context.getString(ViewerResourceBridge.stringResByName("world_oxp_import_error_empty", "Archive is empty."))
+    OxpParseFailure.EmptyArchive -> context.getString(BuildStudioR.string.world_oxp_import_error_empty)
 
-    OxpParseFailure.InvalidZip -> context.getString(ViewerResourceBridge.stringResByName("world_oxp_import_error_invalid_zip", "File is not a valid compressed .oxp ZIP archive."))
+    OxpParseFailure.InvalidZip -> context.getString(BuildStudioR.string.world_oxp_import_error_invalid_zip)
 
-    OxpParseFailure.MissingManifest -> context.getString(ViewerResourceBridge.stringResByName("world_oxp_import_error_missing_manifest", "Archive is missing an LLSD manifest."))
+    OxpParseFailure.MissingManifest -> context.getString(BuildStudioR.string.world_oxp_import_error_missing_manifest)
 
-    OxpParseFailure.InvalidManifest -> context.getString(ViewerResourceBridge.stringResByName("world_oxp_import_error_invalid_manifest", "Archive manifest is not valid LLSD XML."))
+    OxpParseFailure.InvalidManifest -> context.getString(BuildStudioR.string.world_oxp_import_error_invalid_manifest)
 
     is OxpParseFailure.UnsupportedFormatVersion ->
-        context.getString(ViewerResourceBridge.stringResByName("world_oxp_import_error_unsupported_version", "Unsupported .oxp format version %1\$d (max %2\$d)."), f.version, f.maxSupportedVersion)
+        context.getString(BuildStudioR.string.world_oxp_import_error_unsupported_version, f.version, f.maxSupportedVersion)
 
     is OxpParseFailure.TotalSizeLimitExceeded -> {
         val maxMb = (f.maxTotalBytes / (1024L * 1024L)).coerceAtLeast(1L)
@@ -1298,7 +1294,7 @@ fun OxpCodecException.formatLocalized(context: Context): String = when (val f = 
     is OxpParseFailure.UnsafeEntryPath,
     is OxpParseFailure.ZipEntryLimitExceeded,
     is OxpParseFailure.PrimLimitExceeded,
-    -> context.getString(ViewerResourceBridge.stringResByName("world_oxp_import_error_safety_limit", "Archive exceeds decompression safety limits."))
+    -> context.getString(BuildStudioR.string.world_oxp_import_error_safety_limit)
 }
 
 sealed interface OxpUriLoadResult {
@@ -1347,7 +1343,7 @@ suspend fun loadOxpArchiveFromUri(
             OxpUriLoadResult.Error(
                 resources.getString(
                     ViewerResourceBridge.stringResByName("world_oxp_import_load_error", "Could not load .oxp archive: %1\$s"),
-                    resources.getString(ViewerResourceBridge.stringResByName("world_oxp_import_error_open_file", "Could not open selected archive.")),
+                    resources.getString(BuildStudioR.string.world_oxp_import_error_open_file),
                 ),
             )
         } else {

@@ -114,67 +114,21 @@ class CompanionWifiLockPauseRobolectricTest {
             startLocation = "last",
         )
         val accountScope = "${Grid.AGNI.key}|${residentName.lowercase()}"
-
-        val managedClass = Class.forName("app.linkpoint.viewer.CompanionSessionManager\$ManagedCompanion")
-        val ctor = managedClass.declaredConstructors.first {
-            it.parameterTypes.lastOrNull()?.simpleName == "DefaultConstructorMarker"
-        }
-        ctor.isAccessible = true
         val autoReconnect = AutoReconnectController(
             scope = sessionScope,
             networkMonitor = BasicNetworkMonitor(initialOnline = true),
         )
-        // Use defaults for param 8 (connectJob) and params 10..23; supply params 0..7 and 9 (connectionState).
-        val defaultMask = (1 shl 8) or (0x3FFF shl 10)
-        val entry = ctor.newInstance(
-            accountScope,
-            profile,
-            Grid.AGNI.label,
-            Grid.AGNI,
-            companionCanonicalAccountScope(Grid.AGNI, residentName),
-            sessionScope,
-            session,
-            autoReconnect,
-            null,
-            initialState,
-            false,
-            false,
-            null,
-            0,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            defaultMask,
-            null,
+        manager.registerCompanionForTesting(
+            accountScope = accountScope,
+            profile = profile,
+            gridLabel = Grid.AGNI.label,
+            boundGrid = Grid.AGNI,
+            canonicalAccountScope = companionCanonicalAccountScope(Grid.AGNI, residentName),
+            sessionScope = sessionScope,
+            session = session,
+            autoReconnectController = autoReconnect,
+            connectionState = initialState,
         )
-
-        val lockField = CompanionSessionManager::class.java.getDeclaredField("lock")
-        lockField.isAccessible = true
-        val lock = requireNotNull(lockField.get(manager))
-
-        val companionsField = CompanionSessionManager::class.java.getDeclaredField("companions")
-        companionsField.isAccessible = true
-        @Suppress("UNCHECKED_CAST")
-        val companions = companionsField.get(manager) as MutableMap<String, Any>
-
-        synchronized(lock) {
-            companions[accountScope] = entry
-        }
-
-        val attachMethod = CompanionSessionManager::class.java.getDeclaredMethod("attachSessionObservers", managedClass)
-        attachMethod.isAccessible = true
-        val _ = attachMethod.invoke(manager, entry)
-
-        val publishMethod = CompanionSessionManager::class.java.getDeclaredMethod("publishSnapshot")
-        publishMethod.isAccessible = true
-        val _ = publishMethod.invoke(manager)
 
         return session
     }

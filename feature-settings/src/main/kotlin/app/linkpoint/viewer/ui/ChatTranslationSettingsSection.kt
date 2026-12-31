@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,8 +63,8 @@ import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
-import app.linkpoint.viewer.ui.components.viewerStringResource
 import java.util.Locale
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 fun filterAndSortTranslationLanguages(
     query: String,
@@ -144,14 +145,14 @@ fun ChatTranslationSettingsPanel(
 
     val targetDisplayName = SupportedTranslationLanguages.displayNameFor(targetLang, activeLocale)
     val targetSummaryLabel = if (followsAppLanguage) {
-        viewerStringResource("settings_chat_translation_follow_app_language_summary", "Follow app language (%1\$s)", targetDisplayName)
+        stringResource(FeatureSettingsR.string.settings_chat_translation_follow_app_language_summary, targetDisplayName)
     } else {
         targetDisplayName
     }
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.NOTIFICATIONS, presetGroup, cs, lp)
 
     ThemedToolPanel(
-        title = viewerStringResource("settings_chat_translation_title", "On-Device Chat Translation"),
+        title = stringResource(FeatureSettingsR.string.settings_chat_translation_title),
         subtitle = viewerPluralStringResource(
             "settings_chat_translation_subtitle",
             "Target: %1\$s · %2\$d offline pack installed",
@@ -181,20 +182,20 @@ fun ChatTranslationSettingsPanel(
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-            Text(viewerStringResource("settings_chat_translation_target_action", "Target language: %1\$s", targetSummaryLabel))
+            Text(stringResource(FeatureSettingsR.string.settings_chat_translation_target_action, targetSummaryLabel))
         }
 
         ThemedSwitchRow(
-            title = viewerStringResource("settings_chat_translation_local_auto_title", "Auto-translate Local Chat"),
-            summary = viewerStringResource("settings_chat_translation_local_auto_summary", "Automatically translate incoming foreign-language nearby chat messages inline on device"),
+            title = stringResource(FeatureSettingsR.string.settings_chat_translation_local_auto_title),
+            summary = stringResource(FeatureSettingsR.string.settings_chat_translation_local_auto_summary),
             checked = localAuto,
             onCheckedChange = { host.setChatTranslationLocalAuto(it) },
             modifier = Modifier.testTag("settings_chat_translation_local_auto_switch"),
         )
 
         ThemedSwitchRow(
-            title = viewerStringResource("settings_chat_translation_wifi_only_title", "Wi-Fi-only Language Pack Downloads"),
-            summary = viewerStringResource("settings_chat_translation_wifi_only_summary", "Prompt before downloading ~30 MB offline translation models over cellular or metered connections"),
+            title = stringResource(FeatureSettingsR.string.settings_chat_translation_wifi_only_title),
+            summary = stringResource(FeatureSettingsR.string.settings_chat_translation_wifi_only_summary),
             checked = wifiOnly,
             onCheckedChange = { host.setChatTranslationWifiOnly(it) },
             modifier = Modifier.testTag("settings_chat_translation_wifi_only_switch"),
@@ -208,7 +209,7 @@ fun ChatTranslationSettingsPanel(
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Text(
-                        text = viewerStringResource("settings_chat_translation_downloaded_packs_header", "Downloaded offline packs"),
+                        text = stringResource(FeatureSettingsR.string.settings_chat_translation_downloaded_packs_header),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = contentCs.onSurface,
@@ -247,7 +248,7 @@ fun ChatTranslationSettingsPanel(
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-            Text(viewerStringResource("settings_chat_translation_manage_packs_action", "Manage Offline Language Packs"))
+            Text(stringResource(FeatureSettingsR.string.settings_chat_translation_manage_packs_action))
         }
     }
 
@@ -296,9 +297,8 @@ fun TranslationTargetLanguageSheet(
     }
     val resolvedAppTargetCode = SupportedTranslationLanguages.normalizeCode(activeLocale.language) ?: "en"
     val resolvedAppTargetName = SupportedTranslationLanguages.displayNameFor(resolvedAppTargetCode, activeLocale)
-    val followAppLabel = viewerStringResource(
-        "settings_chat_translation_follow_app_language_summary",
-        "Follow app language (%1\$s)",
+    val followAppLabel = stringResource(
+        FeatureSettingsR.string.settings_chat_translation_follow_app_language_summary,
         resolvedAppTargetName,
     )
     val trimmedQuery = query.trim().lowercase(activeLocale)
@@ -316,8 +316,8 @@ fun TranslationTargetLanguageSheet(
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        title = title ?: viewerStringResource("settings_chat_translation_picker_title", "Target Translation Language"),
-        subtitle = viewerStringResource("settings_chat_translation_picker_subtitle", "Runs privately on device via ML Kit (59 languages)"),
+        title = title ?: stringResource(FeatureSettingsR.string.settings_chat_translation_picker_title),
+        subtitle = stringResource(FeatureSettingsR.string.settings_chat_translation_picker_subtitle),
         onClose = onDismiss,
         scrollableBody = false,
         compactBodyHeaderReserve = 160.dp,
@@ -328,7 +328,7 @@ fun TranslationTargetLanguageSheet(
         ThemedSearchTextField(
             value = query,
             onValueChange = { query = it },
-            label = { Text(viewerStringResource("settings_chat_translation_search_hint", "Search language or code…")) },
+            label = { Text(stringResource(FeatureSettingsR.string.settings_chat_translation_search_hint)) },
             singleLine = true,
             modifier = Modifier
                 .fillMaxWidth()
@@ -467,8 +467,8 @@ fun OfflineLanguagePacksSheet(
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        title = viewerStringResource("settings_chat_translation_packs_title", "Offline Language Packs"),
-        subtitle = viewerStringResource("settings_chat_translation_packs_subtitle", "Download or delete ~30 MB on-device translation models"),
+        title = stringResource(FeatureSettingsR.string.settings_chat_translation_packs_title),
+        subtitle = stringResource(FeatureSettingsR.string.settings_chat_translation_packs_subtitle),
         onClose = onDismiss,
         scrollableBody = false,
         compactBodyHeaderReserve = 160.dp,
@@ -479,7 +479,7 @@ fun OfflineLanguagePacksSheet(
         ThemedSearchTextField(
             value = query,
             onValueChange = { query = it },
-            label = { Text(viewerStringResource("settings_chat_translation_search_hint", "Search language or code…")) },
+            label = { Text(stringResource(FeatureSettingsR.string.settings_chat_translation_search_hint)) },
             singleLine = true,
             modifier = Modifier
                 .fillMaxWidth()
@@ -506,7 +506,7 @@ fun OfflineLanguagePacksSheet(
                     AdaptiveContentActionRow(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 4.dp),
+                            .padding(vertical = LocalLinkpointDensity.current.microSpacing),
                         content = {
                             Column {
                                 Text(
@@ -518,10 +518,10 @@ fun OfflineLanguagePacksSheet(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 val statusText = when {
-                                    isDownloading -> viewerStringResource("settings_chat_translation_pack_downloading", "Downloading…")
+                                    isDownloading -> stringResource(FeatureSettingsR.string.settings_chat_translation_pack_downloading)
                                     failureMessage != null -> failureMessage
-                                    isDownloaded -> viewerStringResource("settings_chat_translation_pack_downloaded", "Downloaded · Ready offline")
-                                    else -> viewerStringResource("settings_chat_translation_pack_size_hint", "~30 MB offline pack")
+                                    isDownloaded -> stringResource(FeatureSettingsR.string.settings_chat_translation_pack_downloaded)
+                                    else -> stringResource(FeatureSettingsR.string.settings_chat_translation_pack_size_hint)
                                 }
                                 Text(
                                     text = statusText,
@@ -538,11 +538,8 @@ fun OfflineLanguagePacksSheet(
                                     LinkpointLoadingState(
                                         layout = LinkpointLoadingLayout.Inline,
                                         size = 20.dp,
-                                        contentDescription = viewerStringResource(
-                                            "settings_chat_translation_pack_downloading",
-                                            "Downloading…",
-                                        ),
-                                        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: compact inline loading indicator inside list row
+                                        contentDescription = stringResource(FeatureSettingsR.string.settings_chat_translation_pack_downloading),
+                                        contentPadding = PaddingValues(),
                                         modifier = Modifier.testTag("offline_pack_progress_${lang.code}"),
                                     )
                                 }
@@ -560,8 +557,8 @@ fun OfflineLanguagePacksSheet(
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                         )
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(viewerStringResource("settings_chat_translation_pack_delete", "Delete"))
+                                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                                        Text(stringResource(FeatureSettingsR.string.settings_chat_translation_pack_delete))
                                     }
                                 }
 
@@ -578,8 +575,8 @@ fun OfflineLanguagePacksSheet(
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                         )
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(viewerStringResource("settings_chat_translation_pack_download", "Download"))
+                                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                                        Text(stringResource(FeatureSettingsR.string.settings_chat_translation_pack_download))
                                     }
                                 }
                             }
