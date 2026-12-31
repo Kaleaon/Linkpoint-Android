@@ -35,6 +35,7 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import kotlin.math.roundToInt
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /** Combined header indicator state for the unified topbar Sound button. */
 enum class HeaderSoundState {
@@ -179,8 +180,8 @@ fun UnifiedSoundSheetContent(
         when (badge) {
             ParcelAudioBadge.LIVE -> ViewerResourceBridge.stringResByName("parcel_audio_bar_badge_live", "LIVE")
             ParcelAudioBadge.BUFFERING -> ViewerResourceBridge.stringResByName("parcel_audio_bar_badge_buffering", "BUFFERING")
-            ParcelAudioBadge.PAUSED -> ViewerResourceBridge.stringResByName("parcel_audio_bar_badge_paused", "PAUSED")
-            ParcelAudioBadge.STOPPED -> ViewerResourceBridge.stringResByName("parcel_audio_bar_badge_stopped", "STOPPED")
+            ParcelAudioBadge.PAUSED -> UiComponentsR.string.parcel_audio_bar_badge_paused
+            ParcelAudioBadge.STOPPED -> UiComponentsR.string.parcel_audio_bar_badge_stopped
             ParcelAudioBadge.ERROR -> ViewerResourceBridge.stringResByName("parcel_audio_bar_badge_error", "ERROR")
         },
     )
@@ -190,8 +191,8 @@ fun UnifiedSoundSheetContent(
         when (primaryAction) {
             ParcelAudioPrimaryAction.PLAY -> ViewerResourceBridge.stringResByName("parcel_audio_play", "Play")
             ParcelAudioPrimaryAction.PAUSE -> ViewerResourceBridge.stringResByName("parcel_audio_stop", "Stop")
-            ParcelAudioPrimaryAction.RETRY -> ViewerResourceBridge.stringResByName("parcel_audio_bar_retry_cd", "Retry parcel music stream")
-            ParcelAudioPrimaryAction.ALLOW_METERED -> ViewerResourceBridge.stringResByName("parcel_audio_bar_allow_metered_cd", "Allow parcel audio on metered network")
+            ParcelAudioPrimaryAction.RETRY -> UiComponentsR.string.parcel_audio_bar_retry_cd
+            ParcelAudioPrimaryAction.ALLOW_METERED -> UiComponentsR.string.parcel_audio_bar_allow_metered_cd
         },
     )
     val primaryIcon = when (primaryAction) {
@@ -335,7 +336,7 @@ fun UnifiedSoundSheetContent(
                 ) {
                     Icon(
                         imageVector = if (musicMuted) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.VolumeOn,
-                        contentDescription = viewerStringResource("parcel_audio_bar_mute_cd", "Mute parcel music"),
+                        contentDescription = stringResource(UiComponentsR.string.parcel_audio_bar_mute_cd),
                         tint = if (musicMuted) cs.error else cs.onSurfaceVariant,
                     )
                 }

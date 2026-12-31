@@ -33,6 +33,7 @@ import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.shouldSuppressTonalSurfaceBorder
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /** Logical section roles on [SettingsScreen] so each theme + preset group assigns distinct semantic accents. */
 enum class SettingsSectionRole {
@@ -55,12 +56,12 @@ enum class SettingsSectionRole {
  */
 object SettingsThemeStyle {
     fun presetGroupTaglineRes(family: PaletteFamily): Int = when (family) {
-        PaletteFamily.ALL -> ViewerResourceBridge.stringResByName("settings_settings_theme_style_tagline_all", "All curated colour packs across every preset group")
-        PaletteFamily.TERMINAL_NEON -> ViewerResourceBridge.stringResByName("settings_settings_theme_style_tagline_terminal_neon", "High-contrast telemetry, phosphor & neon dark themes")
-        PaletteFamily.CONSOLE_AMBER -> ViewerResourceBridge.stringResByName("settings_settings_theme_style_tagline_console_amber", "LCARS, warm amber, crimson & tactical command palettes")
-        PaletteFamily.METAL_JEWEL -> ViewerResourceBridge.stringResByName("settings_settings_theme_style_tagline_metal_jewel", "Deep jewel tones paired with gold, silver, bronze & platinum")
+        PaletteFamily.ALL -> UiComponentsR.string.settings_settings_theme_style_tagline_all
+        PaletteFamily.TERMINAL_NEON -> UiComponentsR.string.settings_settings_theme_style_tagline_terminal_neon
+        PaletteFamily.CONSOLE_AMBER -> UiComponentsR.string.settings_settings_theme_style_tagline_console_amber
+        PaletteFamily.METAL_JEWEL -> UiComponentsR.string.settings_settings_theme_style_tagline_metal_jewel
         PaletteFamily.DAYLIGHT -> ViewerResourceBridge.stringResByName("settings_settings_theme_style_tagline_daylight", "High-legibility paper, aero, civic & glacial light themes")
-        PaletteFamily.DYNAMIC -> ViewerResourceBridge.stringResByName("settings_settings_theme_style_tagline_dynamic", "Adaptive Material You colours sampled from your device wallpaper")
+        PaletteFamily.DYNAMIC -> UiComponentsR.string.settings_settings_theme_style_tagline_dynamic
     }
 
     fun formatTitle(

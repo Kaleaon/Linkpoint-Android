@@ -64,7 +64,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.image.LocalTextureRegistry
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -90,6 +89,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 /**
  * TalkBack custom semantics actions and hardware keyboard / D-pad stepping helpers for
@@ -395,26 +395,25 @@ fun BuildStudioUvCanvasCard(
     val offUFormatted = formatSignedDecimal(uvTransform.offsetU)
     val offVFormatted = formatSignedDecimal(uvTransform.offsetV)
     val rotFormatted = LocaleFormatters.formatInteger(uvTransform.rotationDeg.roundToInt())
-    val canvasStateDescription = viewerStringResource(
-        "world_build_studio_uv_canvas_state",
-        "Repeat %1\$s by %2\$s, offset %3\$s, %4\$s, rotation %5\$s degrees",
+    val canvasStateDescription = stringResource(
+        BuildStudioR.string.world_build_studio_uv_canvas_state,
         repUFormatted,
         repVFormatted,
         offUFormatted,
         offVFormatted,
         rotFormatted,
     )
-    val canvasDescription = viewerStringResource("world_build_studio_uv_canvas_cd", "Interactive 2D UV canvas")
+    val canvasDescription = stringResource(BuildStudioR.string.world_build_studio_uv_canvas_cd)
     val semanticsLabels = BuildStudioUvCanvasAccessibility.UvCanvasSemanticsLabels(
-        panLeft = viewerStringResource("world_build_studio_uv_action_pan_left", "Pan U left"),
-        panRight = viewerStringResource("world_build_studio_uv_action_pan_right", "Pan U right"),
-        panUp = viewerStringResource("world_build_studio_uv_action_pan_up", "Pan V up"),
-        panDown = viewerStringResource("world_build_studio_uv_action_pan_down", "Pan V down"),
-        increaseRepeat = viewerStringResource("world_build_studio_uv_action_increase_repeat", "Increase repeat"),
-        decreaseRepeat = viewerStringResource("world_build_studio_uv_action_decrease_repeat", "Decrease repeat"),
-        rotateCw = viewerStringResource("world_build_studio_uv_action_rotate_cw", "Rotate clockwise"),
-        rotateCcw = viewerStringResource("world_build_studio_uv_action_rotate_ccw", "Rotate counterclockwise"),
-        resetUv = viewerStringResource("world_build_studio_uv_action_reset", "Reset UV"),
+        panLeft = stringResource(BuildStudioR.string.world_build_studio_uv_action_pan_left),
+        panRight = stringResource(BuildStudioR.string.world_build_studio_uv_action_pan_right),
+        panUp = stringResource(BuildStudioR.string.world_build_studio_uv_action_pan_up),
+        panDown = stringResource(BuildStudioR.string.world_build_studio_uv_action_pan_down),
+        increaseRepeat = stringResource(BuildStudioR.string.world_build_studio_uv_action_increase_repeat),
+        decreaseRepeat = stringResource(BuildStudioR.string.world_build_studio_uv_action_decrease_repeat),
+        rotateCw = stringResource(BuildStudioR.string.world_build_studio_uv_action_rotate_cw),
+        rotateCcw = stringResource(BuildStudioR.string.world_build_studio_uv_action_rotate_ccw),
+        resetUv = stringResource(BuildStudioR.string.world_build_studio_uv_action_reset),
     )
     val performUiAudio = rememberUiAudioPerformer()
 
@@ -442,7 +441,7 @@ fun BuildStudioUvCanvasCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = viewerStringResource("world_build_studio_uv_canvas_title", "Touch UV Canvas"),
+                        text = stringResource(BuildStudioR.string.world_build_studio_uv_canvas_title),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = contentCs.onSurface,
@@ -452,9 +451,9 @@ fun BuildStudioUvCanvasCard(
                     Text(
                         text = stringResource(
                             if (enabled) {
-                                ViewerResourceBridge.stringResByName("world_build_studio_uv_canvas_gesture_hint", "Drag · Pinch · Twist")
+                                BuildStudioR.string.world_build_studio_uv_canvas_gesture_hint
                             } else {
-                                ViewerResourceBridge.stringResByName("world_build_studio_uv_canvas_readonly_hint", "Read-only")
+                                BuildStudioR.string.world_build_studio_uv_canvas_readonly_hint
                             },
                         ),
                         style = MaterialTheme.typography.labelSmall,
@@ -763,7 +762,7 @@ fun BuildStudioUvCanvasCard(
                                     .testTag("${tagPrefix}_uv_canvas_fallback_badge"),
                             ) {
                                 Text(
-                                    text = viewerStringResource("world_build_studio_uv_canvas_wireframe_label", "UV Grid"),
+                                    text = stringResource(BuildStudioR.string.world_build_studio_uv_canvas_wireframe_label),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = contentCs.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = density.listSpacing, vertical = density.microSpacing),
@@ -772,8 +771,8 @@ fun BuildStudioUvCanvasCard(
                         }
 
                         if (!lockAspect && enabled) {
-                            val uHandleDesc = viewerStringResource("world_build_studio_uv_axis_u_handle_cd", "Adjust Repeat U axis handle")
-                            val vHandleDesc = viewerStringResource("world_build_studio_uv_axis_v_handle_cd", "Adjust Repeat V axis handle")
+                            val uHandleDesc = stringResource(BuildStudioR.string.world_build_studio_uv_axis_u_handle_cd)
+                            val vHandleDesc = stringResource(BuildStudioR.string.world_build_studio_uv_axis_v_handle_cd)
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
@@ -870,10 +869,9 @@ fun BuildStudioUvCanvasCard(
                     horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
                 ) {
                     UvReadoutCell(
-                        label = viewerStringResource("world_build_studio_uv_readout_repeat", "Repeat"),
-                        value = viewerStringResource(
-                            "world_build_studio_uv_readout_repeat_value",
-                            "%1\$s × %2\$s",
+                        label = stringResource(BuildStudioR.string.world_build_studio_uv_readout_repeat),
+                        value = stringResource(
+                            BuildStudioR.string.world_build_studio_uv_readout_repeat_value,
                             repUFormatted,
                             repVFormatted,
                         ),
@@ -883,10 +881,9 @@ fun BuildStudioUvCanvasCard(
                             .testTag("${tagPrefix}_uv_readout_repeat"),
                     )
                     UvReadoutCell(
-                        label = viewerStringResource("world_build_studio_uv_readout_offset", "Offset"),
-                        value = viewerStringResource(
-                            "world_build_studio_uv_readout_offset_value",
-                            "%1\$s, %2\$s",
+                        label = stringResource(BuildStudioR.string.world_build_studio_uv_readout_offset),
+                        value = stringResource(
+                            BuildStudioR.string.world_build_studio_uv_readout_offset_value,
                             offUFormatted,
                             offVFormatted,
                         ),
@@ -896,10 +893,9 @@ fun BuildStudioUvCanvasCard(
                             .testTag("${tagPrefix}_uv_readout_offset"),
                     )
                     UvReadoutCell(
-                        label = viewerStringResource("world_build_studio_uv_readout_rot", "Rot"),
-                        value = viewerStringResource(
-                            "world_build_studio_uv_readout_rot_value",
-                            "%1\$s°",
+                        label = stringResource(BuildStudioR.string.world_build_studio_uv_readout_rot),
+                        value = stringResource(
+                            BuildStudioR.string.world_build_studio_uv_readout_rot_value,
                             rotFormatted,
                         ),
                         valueColor = contentCs.primary,
@@ -922,7 +918,7 @@ fun BuildStudioUvCanvasCard(
                     checked = livePreviewEnabled && enabled,
                     enabled = enabled,
                     onClick = { onLivePreviewToggle(!livePreviewEnabled) },
-                    label = { Text(viewerStringResource("world_build_studio_uv_chip_live_preview", "Live Preview")) },
+                    label = { Text(stringResource(BuildStudioR.string.world_build_studio_uv_chip_live_preview)) },
                     modifier = Modifier.testTag("${tagPrefix}_uv_live_preview_chip"),
                 )
             }
@@ -930,7 +926,7 @@ fun BuildStudioUvCanvasCard(
                 checked = lockAspect,
                 enabled = enabled,
                 onClick = { lockAspect = !lockAspect },
-                label = { Text(viewerStringResource("world_build_studio_uv_chip_lock_aspect", "Lock Aspect")) },
+                label = { Text(stringResource(BuildStudioR.string.world_build_studio_uv_chip_lock_aspect)) },
                 modifier = Modifier.testTag("${tagPrefix}_uv_lock_aspect_chip"),
             )
             ThemedToggleChip(
@@ -950,7 +946,7 @@ fun BuildStudioUvCanvasCard(
                         onTransformChange(quantized)
                     }
                 },
-                label = { Text(viewerStringResource("world_build_studio_uv_chip_snap_rotation", "Snap 15°")) },
+                label = { Text(stringResource(BuildStudioR.string.world_build_studio_uv_chip_snap_rotation)) },
                 modifier = Modifier.testTag("${tagPrefix}_uv_snap_rotation_chip"),
             )
             ThemedToggleChip(
@@ -970,7 +966,7 @@ fun BuildStudioUvCanvasCard(
                         onTransformChange(quantized)
                     }
                 },
-                label = { Text(viewerStringResource("world_build_studio_uv_chip_snap_quarter", "Snap 0.25")) },
+                label = { Text(stringResource(BuildStudioR.string.world_build_studio_uv_chip_snap_quarter)) },
                 modifier = Modifier.testTag("${tagPrefix}_uv_snap_repeat_chip"),
             )
             ThemedButton(
@@ -981,7 +977,7 @@ fun BuildStudioUvCanvasCard(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("${tagPrefix}_uv_reset_button"),
             ) {
-                Text(viewerStringResource("world_build_studio_uv_reset", "Reset UV"))
+                Text(stringResource(BuildStudioR.string.world_build_studio_uv_reset))
             }
         }
     }
@@ -1043,9 +1039,9 @@ fun BuildStudioPreciseNumericControlsSection(
     val density = LocalLinkpointLook.current.densityTokens
     val stateText = stringResource(
         if (expanded) {
-            ViewerResourceBridge.stringResByName("world_build_studio_uv_numeric_expanded", "Expanded")
+            BuildStudioR.string.world_build_studio_uv_numeric_expanded
         } else {
-            ViewerResourceBridge.stringResByName("world_build_studio_uv_numeric_collapsed", "Collapsed")
+            BuildStudioR.string.world_build_studio_uv_numeric_collapsed
         },
     )
     Column(
@@ -1084,7 +1080,7 @@ fun BuildStudioPreciseNumericControlsSection(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = viewerStringResource("world_build_studio_uv_numeric_controls_title", "Precise Numeric Controls"),
+                    text = stringResource(BuildStudioR.string.world_build_studio_uv_numeric_controls_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Medium,
                     color = contentCs.onSurface,

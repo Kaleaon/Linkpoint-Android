@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import app.linkpoint.viewer.audio.UiSoundEffectiveSource
 import app.linkpoint.viewer.audio.UiSoundRowEffectiveState
@@ -18,6 +19,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @Composable
 internal fun uiSoundSuppressionSummary(
@@ -67,34 +69,34 @@ fun FriendPresenceAlertsSubsection(
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Text(
-            text = viewerStringResource("friend_presence_alerts_title", "Friend Presence Alerts"),
+            text = stringResource(FeatureSettingsR.string.friend_presence_alerts_title),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
             color = cs.primary,
             modifier = Modifier.testTag("${testTagPrefix}_heading"),
         )
         Text(
-            text = viewerStringResource("friend_presence_alerts_desc", "Control how friend login and logout alerts appear. Contact Set rules still override muted or highlighted friends."),
+            text = stringResource(FeatureSettingsR.string.friend_presence_alerts_desc),
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
         )
         ThemedSwitchRow(
-            title = viewerStringResource("friend_presence_toast_title", "Floating toasts"),
-            summary = viewerStringResource("friend_presence_toast_desc", "Show pop-up alerts when friends log in or out"),
+            title = stringResource(FeatureSettingsR.string.friend_presence_toast_title),
+            summary = stringResource(FeatureSettingsR.string.friend_presence_toast_desc),
             checked = toastEnabled,
             onCheckedChange = onToastChange,
             modifier = Modifier.testTag("${testTagPrefix}_toast_toggle"),
         )
         ThemedSwitchRow(
-            title = viewerStringResource("friend_presence_local_chat_title", "Local chat notices"),
-            summary = viewerStringResource("friend_presence_local_chat_desc", "Post friend online and offline notices to Local Chat"),
+            title = stringResource(FeatureSettingsR.string.friend_presence_local_chat_title),
+            summary = stringResource(FeatureSettingsR.string.friend_presence_local_chat_desc),
             checked = localChatEnabled,
             onCheckedChange = onLocalChatChange,
             modifier = Modifier.testTag("${testTagPrefix}_local_chat_toggle"),
         )
         ThemedSwitchRow(
-            title = viewerStringResource("friend_presence_sound_title", "Foreground chime"),
-            summary = soundSummary ?: viewerStringResource("friend_presence_sound_desc", "Play a chime when a friend comes online"),
+            title = stringResource(FeatureSettingsR.string.friend_presence_sound_title),
+            summary = soundSummary ?: stringResource(FeatureSettingsR.string.friend_presence_sound_desc),
             checked = soundEnabled,
             onCheckedChange = onSoundChange,
             modifier = Modifier.testTag("${testTagPrefix}_sound_toggle"),
@@ -110,7 +112,7 @@ fun FriendPresenceAlertsSubsection(
         ) {
             val contentCs = MaterialTheme.colorScheme
             Text(
-                text = viewerStringResource("friend_presence_local_chat_preview", "System: Aria Linden is now online"),
+                text = stringResource(FeatureSettingsR.string.friend_presence_local_chat_preview),
                 style = MaterialTheme.typography.bodySmall,
                 color = contentCs.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
