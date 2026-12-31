@@ -465,12 +465,12 @@ private fun ScriptDialogShortcutDeck(
                     val deleteCd = stringResource(R.string.script_dialog_delete_macro_cd, macro.name)
                     val chipEnabled = isConnected && !isReplayRunning && onRunMacro != null
                     val macroInteractionSource = remember { MutableInteractionSource() }
-                    val chipContentColor = if (chipEnabled) cs.primary else cs.onSurfaceVariant
+                    val macroContentColor = if (chipEnabled) cs.primary else cs.onSurfaceVariant
                     ThemedSurface(
                         shape = look.chipShape,
                         role = ThemedSurfaceRole.CARD,
                         containerColor = cs.themedSurfaceTint(cs.primaryContainer, alpha = if (chipEnabled) 0.22f else 0.10f),
-                        contentColor = chipContentColor,
+                        contentColor = macroContentColor,
                         border = look.borderStroke(color = cs.primary, enforceContrast = chipEnabled),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -500,11 +500,7 @@ private fun ScriptDialogShortcutDeck(
                                     )
                                     .padding(
                                         start = look.densityTokens.controlHorizontalPadding,
-                                        end = if (onDeleteMacro != null) {
-                                            look.densityTokens.microSpacing
-                                        } else {
-                                            look.densityTokens.controlHorizontalPadding
-                                        },
+                                        end = if (onDeleteMacro != null) look.densityTokens.microSpacing else look.densityTokens.controlHorizontalPadding,
                                         top = look.densityTokens.controlVerticalPadding,
                                         bottom = look.densityTokens.controlVerticalPadding,
                                     )
@@ -542,7 +538,7 @@ private fun ScriptDialogShortcutDeck(
                                     Icon(
                                         imageVector = LinkpointIcons.Action.Close,
                                         contentDescription = deleteCd,
-                                        tint = chipContentColor,
+                                        tint = macroContentColor,
                                         modifier = Modifier.size(16.dp),
                                     )
                                 }
@@ -598,11 +594,7 @@ private fun ScriptDialogShortcutDeck(
                                     )
                                     .padding(
                                         start = look.densityTokens.controlHorizontalPadding,
-                                        end = if (onUnpinLabel != null) {
-                                            look.densityTokens.microSpacing
-                                        } else {
-                                            look.densityTokens.controlHorizontalPadding
-                                        },
+                                        end = if (onUnpinLabel != null) look.densityTokens.microSpacing else look.densityTokens.controlHorizontalPadding,
                                         top = look.densityTokens.controlVerticalPadding,
                                         bottom = look.densityTokens.controlVerticalPadding,
                                     )
