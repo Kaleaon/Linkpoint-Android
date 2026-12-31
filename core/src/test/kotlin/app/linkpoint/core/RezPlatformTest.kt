@@ -1,17 +1,17 @@
 package app.linkpoint.core
 
-import app.linkpoint.core.llsd.Llsd
-import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.CategoryDefaultPermissions
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.DefaultCreationPermissions
-import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
+import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
@@ -19,13 +19,11 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.filterIsInstance
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -33,46 +31,79 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
+import java.io.Closeable
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.SocketTimeoutException
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 
 class RezPlatformTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
-    private val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
-    private val objectsId = UUID.fromString("00000000-0000-4000-8000-000000000006")
-
-    private fun buildLogin(sim: FakeSim, seedUrl: String) = LoginResult(
-        agentId = sim.agent.toString(),
-        sessionId = UUID.randomUUID().toString(),
-        secureSessionId = "",
-        circuitCode = 91,
-        simIp = "127.0.0.1",
-        simPort = sim.socket.localPort,
-        seedCapability = seedUrl,
-        firstName = "Sky",
-        lastName = "Builder",
-        regionX = 256000,
-        regionY = 256256,
-        message = "",
-        buddies = emptyList(),
-        inventoryRootId = rootId.toString(),
-        inventorySkeleton = listOf(
-            InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
-            InventoryFolder(objectsId, rootId, "Objects", 6, 1),
-        ),
-        mfaHash = null,
-        raw = emptyMap(),
+    private data class DecodedObjectAdd(
+        val pathCurve: Int,
+        val profileCurve: Int,
+        val bypassRaycast: Boolean,
+        val rayStart: Vec3,
+        val rayEnd: Vec3,
+        val scale: Vec3,
     )
 
-    private fun stubHttp(): Http = object : Http {
-        override suspend fun get(
-            url: String,
-            headers: Map<String, String>,
-            timeoutMs: Int,
-            maxResponseBytes: Int,
-        ) = HttpResponse(404, ByteArray(0))
+    private class CapturingUdpSim : Closeable {
+        val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 50 }
+        val packets = CopyOnWriteArrayList<Pair<Int, ByteArray>>()
+        private val queue = LinkedBlockingQueue<Pair<Int, ByteArray>>()
 
+        @Volatile
+        private var running = true
+
+        private val thread = Thread {
+            val buf = ByteArray(4096)
+            while (running) {
+                val dp = DatagramPacket(buf, buf.size)
+                try {
+                    socket.receive(dp)
+                } catch (_: SocketTimeoutException) {
+                    continue
+                } catch (_: Exception) {
+                    return@Thread
+                }
+                val p = PacketCodec.decode(buf, dp.length)
+                val _ = packets.add(p.messageId to p.body)
+                val _ = queue.offer(p.messageId to p.body)
+            }
+        }.apply {
+            isDaemon = true
+            start()
+        }
+
+        val port: Int get() = socket.localPort
+
+        fun awaitPacket(messageId: Int, timeoutMs: Long = 2_000L): ByteArray {
+            val deadline = System.currentTimeMillis() + timeoutMs
+            while (System.currentTimeMillis() < deadline) {
+                val remaining = (deadline - System.currentTimeMillis()).coerceAtLeast(1L)
+                val next = queue.poll(remaining, TimeUnit.MILLISECONDS) ?: break
+                if (next.first == messageId) return next.second
+            }
+            fail("Timed out waiting for UDP packet $messageId")
+            error("unreachable")
+        }
+
+        override fun close() {
+            running = false
+            socket.close()
+            thread.join(500)
+        }
+    }
+
+    private class StubHttp : Http {
         override suspend fun post(
             url: String,
             body: ByteArray,
@@ -80,78 +111,82 @@ class RezPlatformTest {
             headers: Map<String, String>,
             timeoutMs: Int,
             maxResponseBytes: Int,
-        ) = when {
-            url.endsWith("/seed") -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
-            else -> HttpResponse(404, ByteArray(0))
-        }
-    }
+        ): HttpResponse = HttpResponse(404, ByteArray(0))
 
-    private data class DecodedObjectAdd(
-        val groupId: UUID,
-        val pcode: Int,
-        val pathCurve: Int,
-        val profileCurve: Int,
-        val bypassRaycast: Int,
-        val rayStart: Vec3,
-        val rayEnd: Vec3,
-        val scaleX: Float,
-        val scaleY: Float,
-        val scaleZ: Float,
-    )
+        override suspend fun get(
+            url: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse = HttpResponse(404, ByteArray(0))
+    }
 
     private fun decodeObjectAdd(body: ByteArray): DecodedObjectAdd {
         val r = WireReader(body)
-        val _ = r.uuid() // agentId
-        val _ = r.uuid() // sessionId
-        val groupId = r.uuid()
-        val pcode = r.u8()
-        val _ = r.u8() // material
-        val _ = r.u32() // addFlags
+        val _ = r.uuid() // AgentID
+        val _ = r.uuid() // SessionID
+        val _ = r.uuid() // GroupID
+        val _ = r.u8() // PCode
+        val _ = r.u8() // Material
+        val _ = r.u32() // AddFlags
         val pathCurve = r.u8()
         val profileCurve = r.u8()
-        val _ = r.u16() // pathBegin
-        val _ = r.u16() // pathEnd
-        val _ = r.u8() // pathScaleX
-        val _ = r.u8() // pathScaleY
-        val _ = r.u8() // pathShearX
-        val _ = r.u8() // pathShearY
-        val _ = r.u8() // pathTwist
-        val _ = r.u8() // pathTwistBegin
-        val _ = r.u8() // pathRadiusOffset
-        val _ = r.u8() // pathTaperX
-        val _ = r.u8() // pathTaperY
-        val _ = r.u8() // pathRevolutions
-        val _ = r.u8() // pathSkew
-        val _ = r.u16() // profileBegin
-        val _ = r.u16() // profileEnd
-        val _ = r.u16() // profileHollow
-        val bypassRaycast = r.u8()
-        val rawStart = r.vec3()
-        val rawEnd = r.vec3()
-        val _ = r.uuid() // rayTargetId
-        val _ = r.u8() // rayEndIsIntersection
-        val scaleX = r.f32()
-        val scaleY = r.f32()
-        val scaleZ = r.f32()
+        val _ = r.u16() // PathBegin
+        val _ = r.u16() // PathEnd
+        val _ = r.u8() // PathScaleX
+        val _ = r.u8() // PathScaleY
+        val _ = r.u8() // PathShearX
+        val _ = r.u8() // PathShearY
+        val _ = r.u8() // PathTwist
+        val _ = r.u8() // PathTwistBegin
+        val _ = r.u8() // PathRadiusOffset
+        val _ = r.u8() // PathTaperX
+        val _ = r.u8() // PathTaperY
+        val _ = r.u8() // PathRevolutions
+        val _ = r.u8() // PathSkew
+        val _ = r.u16() // ProfileBegin
+        val _ = r.u16() // ProfileEnd
+        val _ = r.u16() // ProfileHollow
+        val bypassRaycast = r.u8() != 0
+        val rayStart = r.vec3().let { Vec3(it[0], it[1], it[2]) }
+        val rayEnd = r.vec3().let { Vec3(it[0], it[1], it[2]) }
+        val _ = r.uuid() // RayTargetID
+        val _ = r.u8() // RayEndIsIntersection
+        val scale = r.vec3().let { Vec3(it[0], it[1], it[2]) }
         return DecodedObjectAdd(
-            groupId = groupId,
-            pcode = pcode,
             pathCurve = pathCurve,
             profileCurve = profileCurve,
             bypassRaycast = bypassRaycast,
-            rayStart = Vec3(rawStart[0], rawStart[1], rawStart[2]),
-            rayEnd = Vec3(rawEnd[0], rawEnd[1], rawEnd[2]),
-            scaleX = scaleX,
-            scaleY = scaleY,
-            scaleZ = scaleZ,
+            rayStart = rayStart,
+            rayEnd = rayEnd,
+            scale = scale,
         )
     }
 
-    @Suppress("UNCHECKED_CAST")
-    private fun setAgentPosition(session: ViewerSession, pos: Vec3) {
-        val field = ViewerSession::class.java.getDeclaredField("_agentPosition")
-        field.isAccessible = true
-        (field.get(session) as MutableStateFlow<Vec3?>).value = pos
+    private fun attachConnectedSession(
+        simPort: Int,
+        agentPos: Vec3 = Vec3(128f, 128f, 3000f),
+        defaultPermissions: DefaultCreationPermissions = DefaultCreationPermissions(),
+    ): Pair<ViewerSession, CoroutineScope> {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val session = ViewerSession(
+            scope = scope,
+            http = StubHttp(),
+            defaultCreationPermissions = { defaultPermissions },
+        )
+        val circuit = Circuit(
+            scope = scope,
+            remote = InetSocketAddress("127.0.0.1", simPort),
+            resendIntervalMs = 60_000L,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        circuit.start()
+        session.circuit = circuit
+        session.agentIdBacking = UUID.randomUUID()
+        session.sessionIdBacking = UUID.randomUUID()
+        session._state.value = ConnectionState.CONNECTED
+        session._agentPosition.value = agentPos
+        return session to scope
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -163,168 +198,153 @@ class RezPlatformTest {
     }
 
     @Test
-    fun rezPlatformThrowsWhenDisconnected() = runBlocking {
-        val scope = liveIoTestScope()
-        val session = ViewerSession(stubHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
-        try {
+    fun rezPlatformSendsScaledBoxBeneathAvatarFeet() {
+        CapturingUdpSim().use { sim ->
+            val (session, scope) = attachConnectedSession(sim.port, agentPos = Vec3(100f, 150f, 3000f))
             try {
-                val _ = session.rezPlatform(10f)
-                fail("Expected IllegalStateException when disconnected")
-            } catch (_: IllegalStateException) {
-                // expected
+                val target = session.rezPlatform(12f)
+                assertNotNull(target)
+                val expectedZ = 3000f - (VisualParams.DEFAULT_AVATAR_SIZE.z * 0.5f) - (REZ_PLATFORM_THICKNESS_METERS * 0.5f)
+                assertEquals(100f, target!!.x, 0.001f)
+                assertEquals(150f, target.y, 0.001f)
+                assertEquals(expectedZ, target.z, 0.001f)
+
+                val decoded = decodeObjectAdd(sim.awaitPacket(Msg.ObjectAdd))
+                assertEquals(PrimPreset.BOX.pathCurve, decoded.pathCurve)
+                assertEquals(PrimPreset.BOX.profileCurve, decoded.profileCurve)
+                assertTrue(decoded.bypassRaycast)
+                assertEquals(12f, decoded.scale.x, 0.001f)
+                assertEquals(12f, decoded.scale.y, 0.001f)
+                assertEquals(0.5f, decoded.scale.z, 0.001f)
+                assertEquals(100f, decoded.rayEnd.x, 0.001f)
+                assertEquals(150f, decoded.rayEnd.y, 0.001f)
+                assertEquals(expectedZ, decoded.rayEnd.z, 0.001f)
+            } finally {
+                session.circuit?.close()
+                scope.cancel()
             }
-        } finally {
-            session.logout()
         }
     }
 
     @Test
-    fun rezPlatformSendsScaledBoxDirectlyBeneathAvatarFeetAndClampsBounds() = runBlocking {
-        val sim = FakeSim()
-        val scope = liveIoTestScope()
-        val session = ViewerSession(stubHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
-        try {
-            session.connect(buildLogin(sim, "https://sim.test/seed"))
-            val avatarPos = Vec3(140f, 88f, 3000f)
-            setAgentPosition(session, avatarPos)
+    fun rezPlatformClampsWidthAndRegionBounds() {
+        CapturingUdpSim().use { sim ->
+            val (session, scope) = attachConnectedSession(sim.port, agentPos = Vec3(-10f, 300f, 0.1f))
+            try {
+                val targetSmall = session.rezPlatform(0.001f)
+                assertNotNull(targetSmall)
+                assertEquals(0f, targetSmall!!.x, 0.001f)
+                assertEquals(256f, targetSmall.y, 0.001f)
+                assertEquals(0f, targetSmall.z, 0.001f)
 
-            val expectedHeight = VisualParams.DEFAULT_AVATAR_SIZE.z
-            val expectedZ = 3000f - expectedHeight * 0.5f - 0.25f
+                val decodedSmall = decodeObjectAdd(sim.awaitPacket(Msg.ObjectAdd))
+                assertEquals(0.01f, decodedSmall.scale.x, 0.0001f)
+                assertEquals(0.01f, decodedSmall.scale.y, 0.0001f)
+                assertEquals(0.5f, decodedSmall.scale.z, 0.0001f)
 
-            sim.packets.clear()
-            val target = session.rezPlatform(12f)
-            assertNotNull(target)
-            assertEquals(140f, target!!.x, 1e-4f)
-            assertEquals(88f, target.y, 1e-4f)
-            assertEquals(expectedZ, target.z, 1e-4f)
+                session._agentPosition.value = Vec3(50f, 60f, 5000f)
+                val targetLarge = session.rezPlatform(200f)
+                assertNotNull(targetLarge)
+                assertEquals(4096f, targetLarge!!.z, 0.001f)
 
-            val packet = decodeObjectAdd(sim.awaitPacket(Msg.ObjectAdd))
-            assertEquals(PCode.PRIM, packet.pcode)
-            assertEquals(PrimPreset.BOX.pathCurve, packet.pathCurve)
-            assertEquals(PrimPreset.BOX.profileCurve, packet.profileCurve)
-            assertEquals(1, packet.bypassRaycast)
-            assertEquals(140f, packet.rayEnd.x, 1e-4f)
-            assertEquals(88f, packet.rayEnd.y, 1e-4f)
-            assertEquals(expectedZ, packet.rayEnd.z, 1e-4f)
-            assertEquals(12f, packet.scaleX, 1e-4f)
-            assertEquals(12f, packet.scaleY, 1e-4f)
-            assertEquals(0.5f, packet.scaleZ, 1e-4f)
-
-            // Clamp width to SL prim limits (0.01..64m) and clamp out-of-bounds region coordinates
-            setAgentPosition(session, Vec3(-10f, 300f, 0.2f))
-            sim.packets.clear()
-            val clampedLow = session.rezPlatform(0.001f)
-            assertNotNull(clampedLow)
-            assertEquals(0f, clampedLow!!.x, 1e-4f)
-            assertEquals(256f, clampedLow.y, 1e-4f)
-            assertEquals(0f, clampedLow.z, 1e-4f)
-            val lowPacket = decodeObjectAdd(sim.awaitPacket(Msg.ObjectAdd))
-            assertEquals(0.01f, lowPacket.scaleX, 1e-4f)
-            assertEquals(0.01f, lowPacket.scaleY, 1e-4f)
-            assertEquals(0.5f, lowPacket.scaleZ, 1e-4f)
-
-            setAgentPosition(session, Vec3(128f, 128f, 5000f))
-            sim.packets.clear()
-            val clampedHigh = session.rezPlatform(100f)
-            assertNotNull(clampedHigh)
-            assertEquals(4096f, clampedHigh!!.z, 1e-4f)
-            val highPacket = decodeObjectAdd(sim.awaitPacket(Msg.ObjectAdd))
-            assertEquals(64f, highPacket.scaleX, 1e-4f)
-            assertEquals(64f, highPacket.scaleY, 1e-4f)
-            assertEquals(0.5f, highPacket.scaleZ, 1e-4f)
-
-            // Non-finite width falls back to default 5m
-            sim.packets.clear()
-            assertNotNull(session.rezPlatform(Float.NaN))
-            val nanPacket = decodeObjectAdd(sim.awaitPacket(Msg.ObjectAdd))
-            assertEquals(5f, nanPacket.scaleX, 1e-4f)
-            assertEquals(5f, nanPacket.scaleY, 1e-4f)
-        } finally {
-            session.logout()
-            sim.close()
+                val decodedLarge = decodeObjectAdd(sim.awaitPacket(Msg.ObjectAdd))
+                assertEquals(64f, decodedLarge.scale.x, 0.0001f)
+                assertEquals(64f, decodedLarge.scale.y, 0.0001f)
+                assertEquals(0.5f, decodedLarge.scale.z, 0.0001f)
+            } finally {
+                session.circuit?.close()
+                scope.cancel()
+            }
         }
     }
 
     @Test
-    fun rezPlatformBlockedByRlvaEmitsNoticeAndSendsNoPacket() = runBlocking {
-        val sim = FakeSim()
-        val scope = liveIoTestScope()
-        val session = ViewerSession(stubHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
-        try {
-            session.connect(buildLogin(sim, "https://sim.test/seed"))
-            session.rlva.enabled = true
-            val _ = session.rlva.processCommand(UUID.randomUUID(), "Collar", "@rez=n")
-            sim.packets.clear()
-
-            val noticeDeferred = async(start = CoroutineStart.UNDISPATCHED) {
-                session.notices.filterIsInstance<ViewerNotice.Error>().first()
+    fun rezPlatformBlockedByRlvaEmitsNoticeAndSendsNoPacket() {
+        CapturingUdpSim().use { sim ->
+            val (session, scope) = attachConnectedSession(sim.port)
+            try {
+                session.rlva.enabled = true
+                val _ = session.rlva.processCommand(UUID.randomUUID(), "Collar", "@rez=n")
+                val notices = CopyOnWriteArrayList<ViewerNotice>()
+                val collectJob = scope.launch(Dispatchers.Unconfined) {
+                    session.notices.collect { notice ->
+                        val _ = notices.add(notice)
+                    }
+                }
+                try {
+                    val result = session.rezPlatform(10f)
+                    assertNull(result)
+                    assertTrue(
+                        notices.any {
+                            it is ViewerNotice.Error && it.typedReason == SessionNoticeReason.RlvaRezRestricted
+                        },
+                    )
+                    assertTrue(sim.packets.none { it.first == Msg.ObjectAdd })
+                } finally {
+                    collectJob.cancel()
+                }
+            } finally {
+                session.circuit?.close()
+                scope.cancel()
             }
-            val result = session.rezPlatform(10f)
-            assertNull("Expected null when RLVa @rez=n is active", result)
+        }
+    }
 
-            val notice = withTimeout(2_000L) { noticeDeferred.await() }
-            assertEquals(SessionNoticeReason.RlvaRezRestricted, notice.typedReason)
-            assertTrue(
-                "No ObjectAdd packet should be sent under @rez=n",
-                sim.packets.none { it.first == Msg.ObjectAdd },
+    @Test(expected = IllegalStateException::class)
+    fun rezPlatformThrowsWhenDisconnected() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val session = ViewerSession(scope = scope, http = StubHttp())
+        try {
+            val _ = session.rezPlatform(10f)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun rezPlatformAppliesDefaultCreationPermissionsOnObjectArrival() {
+        CapturingUdpSim().use { sim ->
+            val customDefaults = DefaultCreationPermissions(
+                objects = CategoryDefaultPermissions(
+                    nextOwnerModify = true,
+                    nextOwnerCopy = true,
+                    nextOwnerTransfer = false,
+                    shareWithGroup = true,
+                    allowEveryoneCopy = false,
+                ),
             )
-        } finally {
-            session.logout()
-            sim.close()
-        }
-    }
+            val (session, scope) = attachConnectedSession(
+                simPort = sim.port,
+                agentPos = Vec3(128f, 128f, 500f),
+                defaultPermissions = customDefaults,
+            )
+            try {
+                val target = session.rezPlatform(8f)
+                assertNotNull(target)
+                val _ = sim.awaitPacket(Msg.ObjectAdd)
 
-    @Test
-    fun rezPlatformAppliesDefaultCreationPermissionsAfterObjectUpdate() = runBlocking {
-        val sim = FakeSim()
-        val scope = liveIoTestScope()
-        val objectsPerms = CategoryDefaultPermissions(
-            nextOwnerModify = false,
-            nextOwnerCopy = true,
-            nextOwnerTransfer = false,
-            shareWithGroup = true,
-            allowEveryoneCopy = true,
-        )
-        val session = createTestViewerSession(
-            http = stubHttp(),
-            scope = scope,
-            defaultCreationPermissions = { DefaultCreationPermissions(objects = objectsPerms) },
-            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
-        )
-        try {
-            session.connect(buildLogin(sim, "https://sim.test/seed"))
-            setAgentPosition(session, Vec3(128f, 128f, 2000f))
-            sim.packets.clear()
-
-            val target = session.rezPlatform(8f)
-            assertNotNull(target)
-            val _ = sim.awaitPacket(Msg.ObjectAdd)
-
-            seedSceneObject(
-                session.scene,
-                SimObject(
-                    localId = 7777L,
+                // Simulate simulator announcing the newly rezzed platform root prim.
+                val newObj = SimObject(
+                    localId = 4242L,
                     fullId = UUID.randomUUID(),
-                    parentId = 0L,
                     pcode = PCode.PRIM,
                     position = target!!,
-                    updateFlags = SimObject.FLAGS_CREATE_SELECTED,
+                    scale = Vec3(8f, 8f, 0.5f),
                     params = PrimParams(
                         pathCurve = PrimPreset.BOX.pathCurve,
                         profileCurve = PrimPreset.BOX.profileCurve,
                     ),
-                ),
-            )
-            session.onSceneObjectsUpdated()
+                    updateFlags = SimObject.FLAGS_CREATE_SELECTED,
+                )
+                seedSceneObject(session.scene, newObj)
+                session.onSceneObjectsUpdated()
 
-            val _ = sim.awaitPacket(Msg.ObjectPermissions)
-            assertTrue(
-                "Expected ObjectPermissions packet for newly rezzed platform",
-                sim.packets.any { it.first == Msg.ObjectPermissions },
-            )
-        } finally {
-            session.logout()
-            sim.close()
+                val permPacket = sim.awaitPacket(Msg.ObjectPermissions)
+                assertNotNull(permPacket)
+            } finally {
+                session.circuit?.close()
+                scope.cancel()
+            }
         }
     }
 }

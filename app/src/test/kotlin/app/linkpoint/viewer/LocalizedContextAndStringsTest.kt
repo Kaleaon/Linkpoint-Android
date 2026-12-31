@@ -1073,6 +1073,9 @@ class LocalizedContextAndStringsTest {
 
         private val AUDITED_UI_SCREEN_FILES = listOf(
             "ui/Root.kt",
+            "ui/RootMainEffects.kt",
+            "ui/RootMainActiveContent.kt",
+            "ui/RootMainShellHost.kt",
             "ui/RootNavigationEffects.kt",
             "ui/RootModalAndOverlayHosts.kt",
             "ui/RootDestinationRouting.kt",
@@ -1147,6 +1150,7 @@ class LocalizedContextAndStringsTest {
             "ui/PeopleRadarTab.kt",
             "ui/PeopleRadarPlotCanvas.kt",
             "ui/PeopleRadarListSections.kt",
+            "ui/RadarAvatarModerationPanel.kt",
             "ui/RadarPresenceComponents.kt",
             "ui/PresenceAndLogsUi.kt",
             "ui/ChatLogHistorySheet.kt",

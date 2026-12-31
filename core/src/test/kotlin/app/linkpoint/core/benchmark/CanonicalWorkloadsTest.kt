@@ -7,7 +7,7 @@ import org.junit.Test
 
 class CanonicalWorkloadsTest {
     @Test
-    fun manifestLoadsAllFiveCanonicalTiersWithConsistentBudgets() {
+    fun manifestLoadsAllSixCanonicalTiersWithConsistentBudgets() {
         assertEquals(CanonicalWorkloads.SCHEMA_VERSION, CanonicalWorkloads.manifest.schemaVersion)
         assertEquals(
             listOf(
@@ -16,6 +16,7 @@ class CanonicalWorkloadsTest {
                 CanonicalWorkloads.CROWDED_AVATARS_ID,
                 CanonicalWorkloads.TELEPORT_CHURN_ID,
                 CanonicalWorkloads.HEAVY_COMBINED_ID,
+                CanonicalWorkloads.REGION_CROSSING_ID,
             ),
             CanonicalWorkloads.tierIds,
         )
@@ -67,6 +68,7 @@ class CanonicalWorkloadsTest {
         assertEquals(4, churn.meshCount)
         assertEquals(28, churn.textureBudgetPerRegion)
         assertEquals(4, churn.particleEmitterCount)
+        assertFalse(churn.usesBorderCrossing)
 
         val heavy = CanonicalWorkloads.tierById("heavy-combined")
         assertEquals(1, heavy.regionCount)
@@ -86,6 +88,22 @@ class CanonicalWorkloadsTest {
         assertTrue(heavy.usesPbrMaterials)
         assertTrue(heavy.usesWearableBakedVisualParams)
 
+        val crossing = CanonicalWorkloads.tierById("region-crossing")
+        assertEquals(3, crossing.regionCount)
+        assertEquals(29, crossing.rootPrimCount)
+        assertEquals(31, crossing.totalPrimCount)
+        assertEquals(1, crossing.linksetCount)
+        assertEquals(3, crossing.primsPerLinkset)
+        assertEquals(4, crossing.meshCount)
+        assertEquals(4, crossing.rootMeshCount)
+        assertEquals(2, crossing.staticMeshVariantCount)
+        assertEquals(28, crossing.textureBudgetPerRegion)
+        assertEquals(4, crossing.particleEmitterCount)
+        assertEquals(CanonicalWorkloadTier.TRANSITION_MODE_BORDER_CROSSING, crossing.transitionMode)
+        assertEquals(2, crossing.crossingCycles)
+        assertEquals(12_000L, crossing.crossingBudgetMs)
+        assertTrue(crossing.usesBorderCrossing)
+
         for (tier in CanonicalWorkloads.tiers) {
             val expectedDims = if (tier.id == CanonicalWorkloads.HEAVY_COMBINED_ID) {
                 listOf(256, 512, 1024)
@@ -101,16 +119,38 @@ class CanonicalWorkloadsTest {
     }
 
     @Test
-    fun tierFingerprintsAreDeterministicSha256HexDigests() {
+    fun tierFingerprintsAreDeterministicAndPreserveExistingTierDigests() {
         val fingerprintsA = CanonicalWorkloads.tierFingerprints()
         val fingerprintsB = CanonicalWorkloads.tierFingerprints()
         assertEquals(fingerprintsA, fingerprintsB)
-        assertEquals(5, fingerprintsA.size)
+        assertEquals(6, fingerprintsA.size)
         val sha256Pattern = Regex("^[0-9a-f]{64}$")
         for ((tierId, digest) in fingerprintsA) {
             assertTrue("Expected 64-char hex SHA-256 for $tierId, got $digest", sha256Pattern.matches(digest))
         }
-        assertEquals(5, fingerprintsA.values.toSet().size)
+        assertEquals(6, fingerprintsA.values.toSet().size)
         assertTrue(sha256Pattern.matches(CanonicalWorkloads.manifestSha256()))
+
+        // Existing tier digests must remain unchanged when adding region-crossing.
+        assertEquals(
+            "1de1b8a346df691c902201b2fcb26cbb94c32a5cb1073ded8b1781fc519999f1",
+            fingerprintsA[CanonicalWorkloads.SPARSE_BASELINE_ID],
+        )
+        assertEquals(
+            "e7adb288ab33fd8094fc9a23bc3adfee577d6f0779d628d9d33a3c9596ca66fa",
+            fingerprintsA[CanonicalWorkloads.DENSE_PBR_ID],
+        )
+        assertEquals(
+            "85221f43f6eeb266af8437086a0c9317864e37a0008f2308da09e0af74d1746b",
+            fingerprintsA[CanonicalWorkloads.CROWDED_AVATARS_ID],
+        )
+        assertEquals(
+            "db31f8a32662df86d3e3fa4bf8c23dbd4bf5027ac94f23e94e314b237d51696c",
+            fingerprintsA[CanonicalWorkloads.TELEPORT_CHURN_ID],
+        )
+        assertEquals(
+            "8b21dd0d5581e13d717bf130c279fe7cf71bddffe7037ac207d2b83d0f523919",
+            fingerprintsA[CanonicalWorkloads.HEAVY_COMBINED_ID],
+        )
     }
 }

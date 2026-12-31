@@ -8,6 +8,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
+import app.linkpoint.core.REZ_PLATFORM_DEFAULT_WIDTH_METERS
+import app.linkpoint.core.REZ_PLATFORM_MAX_WIDTH_METERS
+import app.linkpoint.core.REZ_PLATFORM_MIN_WIDTH_METERS
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.chat.DiceRoller
 import app.linkpoint.core.chat.LocalChatCommandParser
@@ -372,7 +375,9 @@ private fun parseFirestormCommand(
         if (argText.isEmpty()) {
             SlashCommandAction.RezPlatform(widthMeters = null)
         } else {
-            val width = LocaleFormatters.parseDecimalFloat(argText)?.takeIf { it in 0.01f..64f }
+            val width = LocaleFormatters.parseDecimalFloat(argText)?.takeIf {
+                it.isFinite() && it in REZ_PLATFORM_MIN_WIDTH_METERS..REZ_PLATFORM_MAX_WIDTH_METERS
+            }
             width?.let { SlashCommandAction.RezPlatform(widthMeters = it) }
         }
     }
@@ -596,6 +601,9 @@ internal fun validateSlashCommandError(
         cmdToken == "clrchat" ->
             context?.getString(R.string.world_chat_error_usage_clrchat, prefix) ?: "Usage: ${prefix}clrchat"
 
+        cmdToken == "rezplat" ->
+            context?.getString(R.string.world_chat_error_usage_rezplat, prefix) ?: "Usage: ${prefix}rezplat [0.01-64]"
+
         cmdToken == "calc" -> {
             if (argText.isEmpty()) {
                 context?.getString(R.string.world_chat_error_usage_calc, prefix) ?: "Usage: ${prefix}calc <expression>"
@@ -790,7 +798,7 @@ internal fun dispatchChatOrSlashCommand(
     range: LocalChatRange = LocalChatRange.SAY,
     scope: CoroutineScope? = null,
     commandLineEnabled: Boolean = true,
-    defaultRezPlatformSizeMeters: Float = 5f,
+    defaultRezPlatformSizeMeters: Float = REZ_PLATFORM_DEFAULT_WIDTH_METERS,
     onSendChat: (text: String, chatType: Int, channel: Int) -> Unit = { text, chatType, channel ->
         session.sendChat(text = text, chatType = chatType, channel = channel)
     },
@@ -823,7 +831,7 @@ internal fun dispatchChatOrSlashCommandResult(
     scope: CoroutineScope? = null,
     context: Context? = null,
     commandLineEnabled: Boolean = true,
-    defaultRezPlatformSizeMeters: Float = 5f,
+    defaultRezPlatformSizeMeters: Float = REZ_PLATFORM_DEFAULT_WIDTH_METERS,
     onSendChat: (text: String, chatType: Int, channel: Int) -> Unit = { text, chatType, channel ->
         session.sendChat(text = text, chatType = chatType, channel = channel)
     },
@@ -1169,23 +1177,26 @@ internal fun dispatchChatOrSlashCommandResult(
             }
 
             is SlashCommandAction.RezPlatform -> {
-                val effectiveWidth = (action.widthMeters ?: defaultRezPlatformSizeMeters).coerceIn(0.01f, 64f)
-                val rezzed = session.rezPlatform(effectiveWidth) != null
-                if (rezzed) {
-                    val formattedWidth = LocaleFormatters.formatTrimmedDecimal(
-                        value = effectiveWidth.toDouble(),
+                val rawWidth = action.widthMeters ?: defaultRezPlatformSizeMeters
+                val clampedWidth = (if (rawWidth.isFinite()) rawWidth else REZ_PLATFORM_DEFAULT_WIDTH_METERS)
+                    .coerceIn(REZ_PLATFORM_MIN_WIDTH_METERS, REZ_PLATFORM_MAX_WIDTH_METERS)
+                val target = session.rezPlatform(clampedWidth)
+                if (target != null) {
+                    val widthLabel = LocaleFormatters.formatTrimmedDecimal(
+                        value = clampedWidth.toDouble(),
                         maxDecimals = 2,
                     )
                     SlashCommandDispatchResult.Status(
-                        context?.getString(R.string.world_chat_status_rezzed_platform, formattedWidth)
-                            ?: "Rezzed ${formattedWidth}m platform beneath avatar",
+                        context?.getString(R.string.world_chat_status_rez_platform, widthLabel)
+                            ?: "Rezzed ${widthLabel}m platform beneath avatar",
                     )
                 } else {
                     val msg = if (!session.rlva.canRez()) {
                         context?.getString(R.string.core_notice_rlva_rez_restricted)
                             ?: "Rezzing objects is blocked by RLVa restrictions."
                     } else {
-                        context?.getString(R.string.world_chat_error_command_failed) ?: "Command failed"
+                        context?.getString(R.string.world_chat_error_rez_platform_failed)
+                            ?: "Could not rez platform"
                     }
                     SlashCommandDispatchResult.Error(msg, clearInput = true)
                 }

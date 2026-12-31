@@ -240,13 +240,31 @@ internal fun ViewerSession.rezPrimImpl(preset: PrimPreset, addFlags: Long): Vec3
     return rezTarget
 }
 
+/** Minimum platform width in meters (Second Life prim scale minimum). */
+const val REZ_PLATFORM_MIN_WIDTH_METERS: Float = 0.01f
+
+/** Maximum platform width in meters (Second Life prim scale maximum). */
+const val REZ_PLATFORM_MAX_WIDTH_METERS: Float = 64f
+
+/** Default platform width in meters (matches Firestorm FSCmdLinePlatformSize default). */
+const val REZ_PLATFORM_DEFAULT_WIDTH_METERS: Float = 5f
+
+/** Platform box thickness along Z in meters. */
+const val REZ_PLATFORM_THICKNESS_METERS: Float = 0.5f
+
 /**
- * Rez a walkable box platform of [widthMeters] x [widthMeters] x `0.5m` directly beneath the
- * avatar's feet, clamped to Second Life prim size limits (`0.01..64m`) and region bounds
- * (`0..256` X/Y, `0..4096` Z), or return `null` without transmitting a packet when RLVa
- * `@rez=n` blocks rezzing.
+ * Rez a solid walkable box platform scaled to `([widthMeters], [widthMeters], 0.5)` centered
+ * horizontally at the avatar's X/Y position and directly beneath the avatar's feet along Z,
+ * clamped to valid region bounds (`0..256` X/Y, `0..4096` Z).
+ *
+ * Enforces [requireConnected], RLVa `@rez=n` restrictions (emitting
+ * [SessionNoticeReason.RlvaRezRestricted] and returning `null` when restricted), and
+ * [defaultCreationPermissions] for newly rezzed objects.
  */
-internal fun ViewerSession.rezPlatformImpl(widthMeters: Float): Vec3? {
+internal fun ViewerSession.rezPlatformImpl(
+    widthMeters: Float = REZ_PLATFORM_DEFAULT_WIDTH_METERS,
+    addFlags: Long = 0L,
+): Vec3? {
     requireConnected()
     if (!rlva.canRez()) {
         _notices.tryEmit(
@@ -257,23 +275,19 @@ internal fun ViewerSession.rezPlatformImpl(widthMeters: Float): Vec3? {
         )
         return null
     }
-    val clampedWidth = if (widthMeters.isFinite()) {
-        widthMeters.coerceIn(
-            ViewerSessionBuildStudioHandler.MIN_REZ_PLATFORM_SIZE_METERS,
-            ViewerSessionBuildStudioHandler.MAX_REZ_PLATFORM_SIZE_METERS,
-        )
-    } else {
-        ViewerSessionBuildStudioHandler.DEFAULT_REZ_PLATFORM_SIZE_METERS
-    }
+    val clampedWidth = (if (widthMeters.isFinite()) widthMeters else REZ_PLATFORM_DEFAULT_WIDTH_METERS)
+        .coerceIn(REZ_PLATFORM_MIN_WIDTH_METERS, REZ_PLATFORM_MAX_WIDTH_METERS)
     val p = _agentPosition.value
-    val ox = (p?.x ?: 128f).coerceIn(0f, 256f)
-    val oy = (p?.y ?: 128f).coerceIn(0f, 256f)
+    val ox = p?.x ?: 128f
+    val oy = p?.y ?: 128f
     val oz = p?.z ?: 30f
     val avatarHeight = selfAvatarBoundingSize().z
-    val feetZ = oz - avatarHeight * 0.5f
-    val platformCenterZ = (feetZ - ViewerSessionBuildStudioHandler.REZ_PLATFORM_THICKNESS_METERS * 0.5f)
-        .coerceIn(0f, 4096f)
-    val rezTarget = Vec3(ox, oy, platformCenterZ)
+    val feetZ = oz - (avatarHeight * 0.5f)
+    val platformCenterZ = feetZ - (REZ_PLATFORM_THICKNESS_METERS * 0.5f)
+    val targetX = ox.coerceIn(0f, 256f)
+    val targetY = oy.coerceIn(0f, 256f)
+    val targetZ = platformCenterZ.coerceIn(0f, 4096f)
+    val rezTarget = Vec3(targetX, targetY, targetZ)
     val activeGroup = _activeGroupId.value ?: UUID(0, 0)
     val activeCircuit = circuit!!
     val objectDefaults = defaultCreationPermissions().objects
@@ -306,20 +320,21 @@ internal fun ViewerSession.rezPlatformImpl(widthMeters: Float): Vec3? {
             agentId = agentId,
             sessionId = sessionId,
             groupId = activeGroup,
+            addFlags = addFlags,
             pathCurve = PrimPreset.BOX.pathCurve,
             profileCurve = PrimPreset.BOX.profileCurve,
             pathScaleX = PrimPreset.BOX.pathScaleX,
             pathScaleY = PrimPreset.BOX.pathScaleY,
             bypassRaycast = true,
-            rayStartX = ox,
-            rayStartY = oy,
+            rayStartX = targetX,
+            rayStartY = targetY,
             rayStartZ = oz.coerceIn(0f, 4096f),
             rayEndX = rezTarget.x,
             rayEndY = rezTarget.y,
             rayEndZ = rezTarget.z,
             scaleX = clampedWidth,
             scaleY = clampedWidth,
-            scaleZ = ViewerSessionBuildStudioHandler.REZ_PLATFORM_THICKNESS_METERS,
+            scaleZ = REZ_PLATFORM_THICKNESS_METERS,
         ),
     )
     val widthText = formatPlatformDimension(clampedWidth)
@@ -335,7 +350,6 @@ private fun formatPlatformDimension(widthMeters: Float): String {
         String.format(java.util.Locale.ROOT, "%.2f", rounded).trimEnd('0').trimEnd('.')
     }
 }
-
 internal fun ViewerSession.rezFoliageImpl(
     pcode: Int,
     speciesId: Int?,
@@ -1026,8 +1040,4 @@ internal object ViewerSessionBuildStudioHandler {
     internal const val DEFAULT_OBJECT_COST_BATCH_CONCURRENCY: Int = 2
     internal const val MAX_OBJECT_COST_BATCH_CONCURRENCY: Int = 4
     internal const val DEFAULT_OBJECT_COST_BATCH_DELAY_MS: Long = 50L
-    internal const val MIN_REZ_PLATFORM_SIZE_METERS: Float = 0.01f
-    internal const val MAX_REZ_PLATFORM_SIZE_METERS: Float = 64f
-    internal const val DEFAULT_REZ_PLATFORM_SIZE_METERS: Float = 5f
-    internal const val REZ_PLATFORM_THICKNESS_METERS: Float = 0.5f
 }

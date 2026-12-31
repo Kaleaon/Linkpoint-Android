@@ -31,6 +31,7 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -612,6 +613,8 @@ class ThemedDropdownMenuComposeRobolectricTest {
 
     private fun collectDropdownModifierInfos(tag: String): List<androidx.compose.ui.layout.ModifierInfo> = composeRule.onNodeWithTag(tag).fetchSemanticsNode().layoutInfo.getModifierInfo()
 
+    private fun collectDropdownRoundedBevels(tag: String): List<RoundedTactileBevelElement> = collectDropdownModifierInfos(tag).mapNotNull { it.modifier as? RoundedTactileBevelElement }
+
     private fun collectDropdownPointerHoverIcons(tag: String): List<PointerIcon> = collectDropdownModifierInfos(tag).mapNotNull { info ->
         val mod = info.modifier
         if (mod.javaClass.simpleName != "PointerHoverIconModifierElement") return@mapNotNull null
@@ -792,6 +795,259 @@ class ThemedDropdownMenuComposeRobolectricTest {
                     collectDropdownInteractiveOverlayShapes("dropdown_interactive_enabled").isEmpty(),
                 )
             }
+        }
+    }
+
+    @Test
+    fun skeuomorphDropdownMenuItemAppliesRecessedBevelOnSelectedAndPressedRows() {
+        var highContrast by mutableStateOf(false)
+        val unselectedEnabledInteraction = MutableInteractionSource()
+        val unselectedDisabledInteraction = MutableInteractionSource()
+        lateinit var scope: CoroutineScope
+
+        composeRule.setContent {
+            scope = rememberCoroutineScope()
+            LinkpointTheme(
+                palette = Palettes.requireByKey("cyberv"),
+                layout = LayoutPacks.SKEUOMORPH,
+                highContrastOverride = highContrast,
+            ) {
+                Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                    ThemedDropdownMenu(
+                        expanded = true,
+                        onDismissRequest = {},
+                        modifier = Modifier.testTag("skeuo_bevel_dropdown_menu"),
+                    ) {
+                        ThemedDropdownMenuItem(
+                            text = { Text("Selected Enabled") },
+                            onClick = {},
+                            enabled = true,
+                            selected = true,
+                            playInteractionSound = false,
+                            modifier = Modifier.testTag("skeuo_item_selected_enabled"),
+                        )
+                        ThemedDropdownMenuItem(
+                            text = { Text("Unselected Enabled") },
+                            onClick = {},
+                            enabled = true,
+                            selected = false,
+                            interactionSource = unselectedEnabledInteraction,
+                            playInteractionSound = false,
+                            modifier = Modifier.testTag("skeuo_item_unselected_enabled"),
+                        )
+                        ThemedDropdownMenuItem(
+                            text = { Text("Selected Disabled") },
+                            onClick = {},
+                            enabled = false,
+                            selected = true,
+                            playInteractionSound = false,
+                            modifier = Modifier.testTag("skeuo_item_selected_disabled"),
+                        )
+                        ThemedDropdownMenuItem(
+                            text = { Text("Unselected Disabled") },
+                            onClick = {},
+                            enabled = false,
+                            selected = false,
+                            interactionSource = unselectedDisabledInteraction,
+                            playInteractionSound = false,
+                            modifier = Modifier.testTag("skeuo_item_unselected_disabled"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        // >= 48.dp minimum touch target height preserved across all rows.
+        for (tag in listOf(
+            "skeuo_item_selected_enabled",
+            "skeuo_item_unselected_enabled",
+            "skeuo_item_selected_disabled",
+            "skeuo_item_unselected_disabled",
+        )) {
+            val _ = composeRule.onNodeWithTag(tag).assertHeightIsAtLeast(48.dp)
+        }
+
+        // Selected enabled row attaches one recessed bevel with drawRim = false and enabled = true.
+        val selectedEnabledBevels = collectDropdownRoundedBevels("skeuo_item_selected_enabled")
+        assertEquals(
+            "Selected enabled Skeuomorph dropdown item must attach one RoundedTactileBevelElement",
+            1,
+            selectedEnabledBevels.size,
+        )
+        assertFalse(
+            "Selected enabled Skeuomorph dropdown item bevel must be recessed (raised = false)",
+            selectedEnabledBevels.single().raised,
+        )
+        assertFalse(
+            "Selected enabled Skeuomorph dropdown item bevel must set drawRim = false",
+            selectedEnabledBevels.single().drawRim,
+        )
+        assertTrue(
+            "Selected enabled Skeuomorph dropdown item bevel must set enabled = true",
+            selectedEnabledBevels.single().enabled,
+        )
+
+        // Selected disabled row attaches one recessed bevel with enabled = false for attenuated alpha.
+        val selectedDisabledBevels = collectDropdownRoundedBevels("skeuo_item_selected_disabled")
+        assertEquals(
+            "Selected disabled Skeuomorph dropdown item must attach one RoundedTactileBevelElement",
+            1,
+            selectedDisabledBevels.size,
+        )
+        assertFalse(
+            "Selected disabled Skeuomorph dropdown item bevel must be recessed (raised = false)",
+            selectedDisabledBevels.single().raised,
+        )
+        assertFalse(
+            "Selected disabled Skeuomorph dropdown item bevel must set drawRim = false",
+            selectedDisabledBevels.single().drawRim,
+        )
+        assertFalse(
+            "Selected disabled Skeuomorph dropdown item bevel must pass enabled = false for attenuation",
+            selectedDisabledBevels.single().enabled,
+        )
+
+        // Unselected rows attach zero bevels at rest.
+        assertTrue(
+            "Resting unselected enabled Skeuomorph dropdown item must attach zero bevels",
+            collectDropdownRoundedBevels("skeuo_item_unselected_enabled").isEmpty(),
+        )
+        assertTrue(
+            "Resting unselected disabled Skeuomorph dropdown item must attach zero bevels",
+            collectDropdownRoundedBevels("skeuo_item_unselected_disabled").isEmpty(),
+        )
+
+        // Pressing unselected rows attaches recessed bevel on enabled item only; disabled remains inert.
+        val enabledPress = PressInteraction.Press(Offset.Zero)
+        val disabledPress = PressInteraction.Press(Offset.Zero)
+        scope.launch {
+            unselectedEnabledInteraction.emit(enabledPress)
+            unselectedDisabledInteraction.emit(disabledPress)
+        }
+        composeRule.waitForIdle()
+
+        val pressedEnabledBevels = collectDropdownRoundedBevels("skeuo_item_unselected_enabled")
+        assertEquals(
+            "Pressed unselected enabled Skeuomorph dropdown item must attach one RoundedTactileBevelElement",
+            1,
+            pressedEnabledBevels.size,
+        )
+        assertFalse(
+            "Pressed unselected enabled Skeuomorph dropdown item bevel must be recessed (raised = false)",
+            pressedEnabledBevels.single().raised,
+        )
+        assertFalse(
+            "Pressed unselected enabled Skeuomorph dropdown item bevel must set drawRim = false",
+            pressedEnabledBevels.single().drawRim,
+        )
+        assertTrue(
+            "Pressed unselected enabled Skeuomorph dropdown item bevel must set enabled = true",
+            pressedEnabledBevels.single().enabled,
+        )
+        assertTrue(
+            "Pressed unselected disabled Skeuomorph dropdown item must remain visually inert with zero bevels",
+            collectDropdownRoundedBevels("skeuo_item_unselected_disabled").isEmpty(),
+        )
+
+        // High-Contrast mode suppresses RoundedTactileBevelElement on selected and pressed rows.
+        highContrast = true
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "High-Contrast selected enabled Skeuomorph dropdown item must attach zero bevels",
+            collectDropdownRoundedBevels("skeuo_item_selected_enabled").isEmpty(),
+        )
+        assertTrue(
+            "High-Contrast pressed enabled Skeuomorph dropdown item must attach zero bevels",
+            collectDropdownRoundedBevels("skeuo_item_unselected_enabled").isEmpty(),
+        )
+        assertTrue(
+            "High-Contrast selected disabled Skeuomorph dropdown item must attach zero bevels",
+            collectDropdownRoundedBevels("skeuo_item_selected_disabled").isEmpty(),
+        )
+
+        // Releasing press after leaving High-Contrast clears bevel on unselected enabled row.
+        highContrast = false
+        scope.launch {
+            unselectedEnabledInteraction.emit(PressInteraction.Release(enabledPress))
+            unselectedDisabledInteraction.emit(PressInteraction.Release(disabledPress))
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "Released unselected enabled Skeuomorph dropdown item must clear bevel",
+            collectDropdownRoundedBevels("skeuo_item_unselected_enabled").isEmpty(),
+        )
+    }
+
+    @Test
+    fun nonSkeuomorphDropdownMenuItemsAttachZeroRoundedTactileBevels() {
+        val nonSkeuomorphPacks = listOf(
+            "win95",
+            "winamp",
+            "metro",
+            "brutalist",
+            "cyberpunk",
+            "liquid_glass",
+        )
+        var activePack by mutableStateOf(nonSkeuomorphPacks.first())
+        val unselectedInteraction = MutableInteractionSource()
+        lateinit var scope: CoroutineScope
+
+        composeRule.setContent {
+            scope = rememberCoroutineScope()
+            WithPackTheme(activePack) {
+                Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                    ThemedDropdownMenu(
+                        expanded = true,
+                        onDismissRequest = {},
+                        modifier = Modifier.testTag("non_skeuo_bevel_dropdown_menu"),
+                    ) {
+                        ThemedDropdownMenuItem(
+                            text = { Text("Selected") },
+                            onClick = {},
+                            enabled = true,
+                            selected = true,
+                            playInteractionSound = false,
+                            modifier = Modifier.testTag("non_skeuo_item_selected"),
+                        )
+                        ThemedDropdownMenuItem(
+                            text = { Text("Unselected") },
+                            onClick = {},
+                            enabled = true,
+                            selected = false,
+                            interactionSource = unselectedInteraction,
+                            playInteractionSound = false,
+                            modifier = Modifier.testTag("non_skeuo_item_unselected"),
+                        )
+                    }
+                }
+            }
+        }
+
+        for (packKey in nonSkeuomorphPacks) {
+            activePack = packKey
+            composeRule.waitForIdle()
+
+            val press = PressInteraction.Press(Offset.Zero)
+            scope.launch { unselectedInteraction.emit(press) }
+            composeRule.waitForIdle()
+
+            assertTrue(
+                "$packKey selected dropdown item must attach zero RoundedTactileBevelElements",
+                collectDropdownRoundedBevels("non_skeuo_item_selected").isEmpty(),
+            )
+            assertTrue(
+                "$packKey pressed dropdown item must attach zero RoundedTactileBevelElements",
+                collectDropdownRoundedBevels("non_skeuo_item_unselected").isEmpty(),
+            )
+            val _ = composeRule.onNodeWithTag("non_skeuo_item_selected").assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("non_skeuo_item_unselected").assertHeightIsAtLeast(48.dp)
+
+            scope.launch { unselectedInteraction.emit(PressInteraction.Release(press)) }
+            composeRule.waitForIdle()
         }
     }
 }

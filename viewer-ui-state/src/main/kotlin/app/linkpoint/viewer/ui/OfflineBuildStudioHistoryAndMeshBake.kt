@@ -67,7 +67,8 @@ sealed class ConvertEditableMeshResult {
     data object RiggedUnsupported : ConvertEditableMeshResult()
 
     data class UnsupportedGeometry(
-        val reason: String,
+        val reason: String = "",
+        @param:StringRes val reasonRes: Int? = null,
     ) : ConvertEditableMeshResult()
 }
 
@@ -239,7 +240,7 @@ fun bakeEditableMeshesForProject(
     val bakedAssets = LinkedHashMap<UUID, PfsBundledAsset>()
     val bakedPrims = prims.map { prim ->
         val editable = editableMeshes[prim.localId] ?: return@map prim
-        val meshName = prim.name.takeIf { it.isNotBlank() } ?: "prim_${prim.localId}"
+        val meshName = prim.name.ifBlank { "prim_${prim.localId}" }
         val llMeshBytes = editable.encodeToLlMesh(name = meshName)
         val assetId = UUID.nameUUIDFromBytes(llMeshBytes)
         bakedAssets[assetId] = PfsBundledAsset(
@@ -294,5 +295,60 @@ fun sampleOfflineBuildStudioFaceSwatch(
             message = ctx.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_TRAY_FULL_PINNED)),
             isError = true,
         )
+    }
+}
+
+internal fun classifyOfflineSceneChange(
+    beforeObjects: Map<Long, SimObject>,
+    afterObjects: Map<Long, SimObject>,
+    beforeOverrides: Map<Long, Map<Int, MaterialOverride>>,
+    afterOverrides: Map<Long, Map<Int, MaterialOverride>>,
+    beforeLegacyMaterials: Map<Long, Map<Int, LegacyMaterial>> = emptyMap(),
+    afterLegacyMaterials: Map<Long, Map<Int, LegacyMaterial>> = emptyMap(),
+): OfflineBuildStudioState.SceneChangeKind {
+    if (beforeObjects.keys != afterObjects.keys) {
+        return OfflineBuildStudioState.SceneChangeKind.GEOMETRY
+    }
+    val overrideIds = beforeOverrides.keys + afterOverrides.keys
+    if (overrideIds.any { id -> beforeOverrides[id].orEmpty() != afterOverrides[id].orEmpty() }) {
+        return OfflineBuildStudioState.SceneChangeKind.GEOMETRY
+    }
+    val legacyMaterialIds = beforeLegacyMaterials.keys + afterLegacyMaterials.keys
+    if (legacyMaterialIds.any { id -> beforeLegacyMaterials[id].orEmpty() != afterLegacyMaterials[id].orEmpty() }) {
+        return OfflineBuildStudioState.SceneChangeKind.GEOMETRY
+    }
+    var transformChanged = false
+    for ((id, afterObj) in afterObjects) {
+        val beforeObj = beforeObjects[id] ?: return OfflineBuildStudioState.SceneChangeKind.GEOMETRY
+        if (beforeObj == afterObj) continue
+        val geometryChanged =
+            beforeObj.params != afterObj.params ||
+                beforeObj.sculpt != afterObj.sculpt ||
+                beforeObj.textures != afterObj.textures ||
+                beforeObj.materialIds != afterObj.materialIds ||
+                beforeObj.mediaEntries != afterObj.mediaEntries ||
+                beforeObj.parentId != afterObj.parentId ||
+                beforeObj.light != afterObj.light ||
+                beforeObj.lightImage != afterObj.lightImage ||
+                beforeObj.hasFlexible != afterObj.hasFlexible ||
+                beforeObj.flexible != afterObj.flexible ||
+                beforeObj.reflectionProbe != afterObj.reflectionProbe ||
+                beforeObj.isAnimesh != afterObj.isAnimesh ||
+                beforeObj.updateFlags != afterObj.updateFlags
+        if (geometryChanged) {
+            return OfflineBuildStudioState.SceneChangeKind.GEOMETRY
+        }
+        if (
+            beforeObj.position != afterObj.position ||
+            beforeObj.rotation != afterObj.rotation ||
+            beforeObj.scale != afterObj.scale
+        ) {
+            transformChanged = true
+        }
+    }
+    return if (transformChanged) {
+        OfflineBuildStudioState.SceneChangeKind.TRANSFORM
+    } else {
+        OfflineBuildStudioState.SceneChangeKind.NONE
     }
 }

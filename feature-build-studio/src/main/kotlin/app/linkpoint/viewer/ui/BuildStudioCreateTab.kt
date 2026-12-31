@@ -93,7 +93,7 @@ fun BuildStudioCreateTab(
         }
     }
     if (backend.isLiveSession) {
-        val formattedPlatformSize = LocaleFormatters.formatTrimmedDecimal(
+        val platformWidthLabel = LocaleFormatters.formatTrimmedDecimal(
             value = rezPlatformSizeMeters.coerceIn(0.01f, 64f).toDouble(),
             maxDecimals = 2,
         )
@@ -105,7 +105,7 @@ fun BuildStudioCreateTab(
                 label = viewerStringResource(
                     "world_build_rez_platform_chip",
                     "Rez Platform (%1\$sm)",
-                    formattedPlatformSize,
+                    platformWidthLabel,
                 ),
                 icon = LinkpointIcons.Layout.Layers,
                 active = true,
@@ -118,7 +118,7 @@ fun BuildStudioCreateTab(
                                     "world_build_studio_status_rezzed_platform",
                                     "Rezzed %1\$sm platform beneath avatar",
                                 ),
-                                formattedPlatformSize,
+                                platformWidthLabel,
                             ),
                             false,
                         )

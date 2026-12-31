@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.annotation.StringRes
 import app.linkpoint.core.model.BulkContentPermissionsProgress
 import app.linkpoint.core.model.BulkContentPermissionsResult
 import app.linkpoint.core.model.InventoryItem
@@ -69,9 +70,10 @@ data class ProceduralArrayCreateResult(
     val linked: Boolean = false,
     val cancelled: Boolean = false,
     val errorMessage: String? = null,
+    @param:StringRes val errorMessageRes: Int? = null,
 ) {
     val succeeded: Boolean
-        get() = createdLocalIds.isNotEmpty() && !cancelled && errorMessage == null
+        get() = createdLocalIds.isNotEmpty() && !cancelled && errorMessage == null && errorMessageRes == null
 }
 
 /**

@@ -597,9 +597,10 @@ class FrostedHostScopeAndInkContrastTest {
                                 actualLinkpointOnSurface = LocalLinkpointColorScheme.current.onSurface,
                                 actualLinkpointOnSurfaceVariant = LocalLinkpointColorScheme.current.onSurfaceVariant,
                                 actualLinkpointPrimary = LocalLinkpointColorScheme.current.primary,
+                                containerTint = look.cardSurface,
                                 rawContentColor = look.cardContentColor,
-                                alpha = 0.84f,
-                                refraction = 1.0f,
+                                alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                                refraction = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
                             )
                             ThemedCard { Text("Login nested card") }
                         }

@@ -811,11 +811,12 @@ class GridWebViewStorageRobolectricTest {
 
     @Test
     fun webViewCallSitesBindPerGridProfileBeforeLoadUrl() {
-        val uiRootRelPath = "app/src/main/kotlin/app/linkpoint/viewer/ui"
-        val sharedMediaSrc = readRepoFile("$uiRootRelPath/SharedMediaSheet.kt")
-        val sharedMediaCanvasesSrc = readRepoFile("$uiRootRelPath/SharedMediaPlaybackCanvases.kt")
-        val splashSrc = readRepoFile("$uiRootRelPath/GridSplashPanel.kt")
-        val placesSrc = readRepoFile("$uiRootRelPath/DestinationsGuidePane.kt")
+        val appUiRootRelPath = "app/src/main/kotlin/app/linkpoint/viewer/ui"
+        val settingsUiRootRelPath = "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui"
+        val sharedMediaSrc = readRepoFile("$appUiRootRelPath/SharedMediaSheet.kt")
+        val sharedMediaCanvasesSrc = readRepoFile("$appUiRootRelPath/SharedMediaPlaybackCanvases.kt")
+        val splashSrc = readRepoFile("$settingsUiRootRelPath/GridSplashPanel.kt")
+        val placesSrc = readRepoFile("$appUiRootRelPath/DestinationsGuidePane.kt")
 
         val smAttachIdx = sharedMediaCanvasesSrc.indexOf("webViewStorage?.attachWebView(this, gridCacheKey)")
         val smLoadIdx = sharedMediaCanvasesSrc.indexOf("loadUrl(url, headers)", startIndex = smAttachIdx.coerceAtLeast(0))
@@ -836,20 +837,23 @@ class GridWebViewStorageRobolectricTest {
         assertTrue(placesSrc.contains("webViewStorage = host.webViewStorage"))
 
         val expectedWebViewCallSiteFiles = setOf(
-            "GridSplashPanel.kt",
-            "DestinationsGuidePane.kt",
-            "SharedMediaPlaybackCanvases.kt",
+            "$settingsUiRootRelPath/GridSplashPanel.kt",
+            "$appUiRootRelPath/DestinationsGuidePane.kt",
+            "$appUiRootRelPath/SharedMediaPlaybackCanvases.kt",
         )
-        val uiDir = locateRepoDir(uiRootRelPath)
         val webViewCallRegex = Regex("""\b(?:WebView|SlurlWebView|createWebView)\s*\(""")
-        val actualWebViewCallSiteFiles = uiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .filter { file ->
-                val relPath = "$uiRootRelPath/${file.relativeTo(uiDir).invariantSeparatorsPath}"
-                val strippedSource = stripKotlinCommentsAndStrings(readRepoFile(relPath))
-                webViewCallRegex.find(strippedSource) != null
+        val actualWebViewCallSiteFiles = listOf(appUiRootRelPath, settingsUiRootRelPath)
+            .flatMap { rootRelPath ->
+                val uiDir = locateRepoDir(rootRelPath)
+                uiDir.walkTopDown()
+                    .filter { it.isFile && it.extension == "kt" }
+                    .mapNotNull { file ->
+                        val relPath = "$rootRelPath/${file.relativeTo(uiDir).invariantSeparatorsPath}"
+                        val strippedSource = stripKotlinCommentsAndStrings(readRepoFile(relPath))
+                        if (webViewCallRegex.find(strippedSource) != null) relPath else null
+                    }
+                    .toList()
             }
-            .map { it.relativeTo(uiDir).invariantSeparatorsPath }
             .toSet()
 
         assertEquals(

@@ -104,7 +104,9 @@ def _sample_baseline() -> dict:
             "deviceProfile": "pixel6Api34Atd",
             "gpuMode": "swiftshader_indirect",
         },
-        "workloadContract": baseline_common.build_baseline_workload_contract(("teleport-churn",)),
+        "workloadContract": baseline_common.build_baseline_workload_contract(
+            report_pss_soak.REQUIRED_BASELINE_WORKLOAD_TIERS
+        ),
         "defaults": {
             "softThresholdPct": 20.0,
             "hardThresholdPct": 50.0,
@@ -1329,22 +1331,33 @@ class ReportPssSoakTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "pendingCalibration"):
                 report_pss_soak.validate_baseline_document(mismatched, "mismatched.json")
 
-            # 5. Baseline with mismatched hash + valid pendingCalibration targeting current manifest is accepted.
+            # 5. Baseline with mismatched hash + subset tierFingerprints + valid pendingCalibration targeting current manifest is accepted.
             canonical = baseline_common.load_canonical_workload_contract()
             pending_ok = _sample_baseline()
             pending_ok["workloadContract"]["manifestSha256"] = "0" * 64
-            pending_ok["workloadContract"]["tierFingerprints"]["teleport-churn"] = "1" * 64
+            pending_ok["workloadContract"]["tierFingerprints"] = {
+                "teleport-churn": "1" * 64,
+            }
             pending_ok["workloadContract"]["pendingCalibration"] = {
                 "reason": "Awaiting recalibration after canonical loopback unification",
                 "targetManifestSha256": canonical["manifestSha256"],
                 "targetTierFingerprints": {
                     "teleport-churn": canonical["tierFingerprints"]["teleport-churn"],
+                    "region-crossing": canonical["tierFingerprints"]["region-crossing"],
                 },
             }
             validated = report_pss_soak.validate_baseline_document(pending_ok, "pending_ok.json")
             self.assertIs(validated, pending_ok)
 
-            # 6. Baseline with stale pendingCalibration target is rejected.
+            # 6. Baseline omitting region-crossing without pendingCalibration fails closed.
+            missing_region_crossing = _sample_baseline()
+            del missing_region_crossing["workloadContract"]["tierFingerprints"]["region-crossing"]
+            with self.assertRaisesRegex(ValueError, "missing required tier 'region-crossing'"):
+                report_pss_soak.validate_baseline_document(
+                    missing_region_crossing, "missing_region_crossing.json"
+                )
+
+            # 7. Baseline with stale pendingCalibration target is rejected.
             pending_stale = _sample_baseline()
             pending_stale["workloadContract"]["manifestSha256"] = "0" * 64
             pending_stale["workloadContract"]["pendingCalibration"] = {
@@ -1352,22 +1365,132 @@ class ReportPssSoakTest(unittest.TestCase):
                 "targetManifestSha256": "2" * 64,
                 "targetTierFingerprints": {
                     "teleport-churn": canonical["tierFingerprints"]["teleport-churn"],
+                    "region-crossing": canonical["tierFingerprints"]["region-crossing"],
                 },
             }
             with self.assertRaisesRegex(ValueError, "is stale"):
                 report_pss_soak.validate_baseline_document(pending_stale, "pending_stale.json")
 
-            # 7. Baseline whose hashes already match current manifest must not keep pendingCalibration.
+            # 8. Baseline whose hashes already match current manifest must not keep pendingCalibration.
             redundant_pending = _sample_baseline()
             redundant_pending["workloadContract"]["pendingCalibration"] = {
                 "reason": "Forgot to remove after refresh",
                 "targetManifestSha256": canonical["manifestSha256"],
                 "targetTierFingerprints": {
                     "teleport-churn": canonical["tierFingerprints"]["teleport-churn"],
+                    "region-crossing": canonical["tierFingerprints"]["region-crossing"],
                 },
             }
             with self.assertRaisesRegex(ValueError, "stale 'pendingCalibration'"):
                 report_pss_soak.validate_baseline_document(redundant_pending, "redundant_pending.json")
+
+            # 9. build_baseline_document emits both teleport-churn and region-crossing.
+            built = report_pss_soak.build_baseline_document(
+                {
+                    "filament": {
+                        "backend": "filament",
+                        "metrics": {
+                            "peakTotalPssKb": 300_000.0,
+                            "peakNativeAndGraphicsPssKb": 200_000.0,
+                            "slopeKbPerCycle": 500.0,
+                            "medianGrowthKb": 4_000.0,
+                            "uiHiddenTrimCacheResidencyDeltaBytes": 100_000.0,
+                            "backgroundTrimCacheResidencyDeltaBytes": 2_000_000.0,
+                            "lowMemoryTrimCacheResidencyDeltaBytes": 2_500_000.0,
+                        },
+                    }
+                },
+                provenance_commit_sha="25c1f4ddf9ed6700557d7abf6aa10fec586e92cb",
+                provenance_timestamp_utc="2026-12-21T16:53:07Z",
+            )
+            self.assertEqual(
+                set(built["workloadContract"]["tierFingerprints"].keys()),
+                {"teleport-churn", "region-crossing"},
+            )
+            report_pss_soak.validate_baseline_document(built, "built.json")
+
+            # 10. Both committed PSS soak baselines pass validation while pendingCalibration is active.
+            for committed_name in ("pss_soak_baseline.json", "pss_soak_baseline_physical.json"):
+                committed_path = os.path.join(os.path.dirname(__file__), committed_name)
+                loaded = report_pss_soak.load_baseline(committed_path)
+                self.assertIsNotNone(loaded)
+
+    def test_region_crossing_soak_report_discovered_and_validated_against_region_crossing_tier(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            crossing_report = _sample_soak_report("filament")
+            crossing_report["workloadContract"] = baseline_common.build_report_workload_contract("region-crossing")
+            _write_json(os.path.join(tmp, "region-crossing-pss-soak-report-filament.json"), crossing_report)
+            _write_json(os.path.join(tmp, "multi-teleport-pss-soak-report-filament.json"), _sample_soak_report("filament"))
+
+            reports, errors, file_count = report_pss_soak.parse_soak_reports([tmp])
+            self.assertEqual(file_count, 2)
+            self.assertEqual(errors, [])
+            self.assertIn("filament", reports)
+            self.assertIn("filament::region-crossing", reports)
+            self.assertTrue(reports["filament::region-crossing"]["passed"])
+            self.assertEqual(reports["filament::region-crossing"]["workloadTierId"], "region-crossing")
+
+    def test_mixed_tier_directory_compares_and_writes_composite_keys_without_collision(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            teleport_report = _sample_soak_report("filament", peak_total_pss_kb=300_000)
+            crossing_report = _sample_soak_report("filament", peak_total_pss_kb=360_000)
+            crossing_report["workloadContract"] = baseline_common.build_report_workload_contract("region-crossing")
+
+            _write_json(os.path.join(tmp, "multi-teleport-pss-soak-report-filament.json"), teleport_report)
+            _write_json(os.path.join(tmp, "region-crossing-pss-soak-report-filament.json"), crossing_report)
+
+            out_baseline = os.path.join(tmp, "pss_candidate.json")
+            rc = report_pss_soak.main([
+                "--results-dir",
+                tmp,
+                "--write-baseline",
+                out_baseline,
+                "--provenance-commit-sha",
+                "c" * 40,
+                "--provenance-timestamp-utc",
+                "2026-12-30T00:00:00Z",
+            ])
+            self.assertEqual(rc, 0)
+
+            generated = report_pss_soak.load_baseline(out_baseline)
+            assert generated is not None
+            self.assertEqual(sorted(generated["backends"].keys()), ["filament", "filament::region-crossing"])
+            self.assertIn("region-crossing", generated["workloadContract"]["tierFingerprints"])
+            self.assertEqual(generated["backends"]["filament"]["peakTotalPssKb"], 300_000.0)
+            self.assertEqual(generated["backends"]["filament::region-crossing"]["peakTotalPssKb"], 360_000.0)
+
+            # Re-comparing both tiers against the generated baseline passes with zero regressions.
+            reports, parse_errors, _ = report_pss_soak.parse_soak_reports([tmp])
+            self.assertEqual(parse_errors, [])
+            clean_comp = report_pss_soak.compare_against_baseline(reports, generated)
+            self.assertEqual(clean_comp["failures"], [])
+            self.assertEqual(clean_comp["warnings"], [])
+
+            # Regressing only region-crossing isolates the hard failure to filament::region-crossing.
+            regressed_crossing = _sample_soak_report("filament", peak_total_pss_kb=600_000)
+            regressed_crossing["workloadContract"] = baseline_common.build_report_workload_contract("region-crossing")
+            _write_json(os.path.join(tmp, "region-crossing-pss-soak-report-filament.json"), regressed_crossing)
+            reg_reports, _, _ = report_pss_soak.parse_soak_reports([tmp])
+            reg_comp = report_pss_soak.compare_against_baseline(reg_reports, generated)
+            self.assertTrue(
+                any(f["key"] == "filament::region-crossing::peakTotalPssKb" for f in reg_comp["failures"]),
+                reg_comp["failures"],
+            )
+            self.assertFalse(
+                any(f["key"].startswith("filament::peakTotalPssKb") for f in reg_comp["failures"]),
+                reg_comp["failures"],
+            )
+
+            # Omitting region-crossing report flags filament::region-crossing as STATUS_MISSING.
+            only_teleport = {"filament": reg_reports["filament"]}
+            missing_comp = report_pss_soak.compare_against_baseline(only_teleport, generated)
+            self.assertTrue(
+                any(
+                    f["kind"] == "missing" and f["key"] == "filament::region-crossing"
+                    for f in missing_comp["failures"]
+                ),
+                missing_comp["failures"],
+            )
 
 
 if __name__ == "__main__":

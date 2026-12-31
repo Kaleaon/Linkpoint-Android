@@ -134,18 +134,62 @@ class MultiTeleportPssSoakInstrumentationTest {
 
     @Test
     fun filamentVulkanMultiTeleportPssSoakAndTrimReclamation() {
+        requireOrAssumeHardwareVulkan("Filament Vulkan PSS soak")
+        runMultiTeleportSoakAndTrim(
+            backendName = "filament-vulkan",
+            useGles = false,
+            requestedFilamentApi = FilamentBackendApi.VULKAN,
+        )
+    }
+
+    @Test
+    fun glesMultiTeleportPssSoakAndTrimReclamation() {
+        runMultiTeleportSoakAndTrim(backendName = "gles", useGles = true)
+    }
+
+    @Test
+    fun filamentRegionCrossingPssSoakAndTrimReclamation() {
+        runMultiTeleportSoakAndTrim(
+            backendName = "filament",
+            useGles = false,
+            requestedFilamentApi = FilamentBackendApi.OPENGL_ES,
+            useRegionCrossing = true,
+        )
+    }
+
+    @Test
+    fun filamentVulkanRegionCrossingPssSoakAndTrimReclamation() {
+        requireOrAssumeHardwareVulkan("Filament Vulkan region-crossing PSS soak")
+        runMultiTeleportSoakAndTrim(
+            backendName = "filament-vulkan",
+            useGles = false,
+            requestedFilamentApi = FilamentBackendApi.VULKAN,
+            useRegionCrossing = true,
+        )
+    }
+
+    @Test
+    fun glesRegionCrossingPssSoakAndTrimReclamation() {
+        runMultiTeleportSoakAndTrim(
+            backendName = "gles",
+            useGles = true,
+            useRegionCrossing = true,
+        )
+    }
+
+    private fun requireOrAssumeHardwareVulkan(suiteLabel: String) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val requireHardwareVulkan = ThermalStabilityInstrumentationTest.isRequireHardwareVulkanEnabled()
         val isSoftwareEmulator = ThermalStabilityInstrumentationTest.isSoftwareEmulatorBuild()
         if (requireHardwareVulkan) {
             assertTrue(
                 "Hardware Vulkan required (linkpoint.requireHardwareVulkan=true), " +
-                    "but Filament Vulkan PSS soak is running on a software emulator / swiftshader_indirect",
+                    "but $suiteLabel is running on a software emulator / swiftshader_indirect",
                 !isSoftwareEmulator,
             )
         } else {
             assumeTrue(
-                "Skipping Filament Vulkan PSS soak on software emulator / swiftshader_indirect",
+                "Skipping $suiteLabel on software emulator / swiftshader_indirect",
                 !isSoftwareEmulator,
             )
         }
@@ -163,18 +207,8 @@ class MultiTeleportPssSoakInstrumentationTest {
                 hardwareVulkanSupported,
             )
         } else {
-            assumeTrue("Skipping Filament Vulkan PSS soak: $capabilityMessage", hardwareVulkanSupported)
+            assumeTrue("Skipping $suiteLabel: $capabilityMessage", hardwareVulkanSupported)
         }
-        runMultiTeleportSoakAndTrim(
-            backendName = "filament-vulkan",
-            useGles = false,
-            requestedFilamentApi = FilamentBackendApi.VULKAN,
-        )
-    }
-
-    @Test
-    fun glesMultiTeleportPssSoakAndTrimReclamation() {
-        runMultiTeleportSoakAndTrim(backendName = "gles", useGles = true)
     }
 
     @Test
@@ -347,6 +381,7 @@ class MultiTeleportPssSoakInstrumentationTest {
         backendName: String,
         useGles: Boolean,
         requestedFilamentApi: FilamentBackendApi = FilamentBackendApi.OPENGL_ES,
+        useRegionCrossing: Boolean = false,
     ) {
         assertTrue(
             "Expected liblinkpoint_j2k.so to be available on Android runtime",
@@ -373,6 +408,7 @@ class MultiTeleportPssSoakInstrumentationTest {
         // the instrumentation process dies) before each stage; the last
         // marker in the uploaded artifact names where the process died.
         // Diagnostics only: no assertion, timeout, or workload change.
+        val progressPrefix = if (useRegionCrossing) "region-crossing" else "multi-teleport"
         val currentStage = AtomicReference("start")
         val stageSinceMs = java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis())
         fun markStage(stage: String) {
@@ -388,7 +424,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                     File(context.filesDir, "soak_reports")
                 }
                 val _ = dir.mkdirs()
-                File(dir, "multi-teleport-soak-progress-$backendName.txt")
+                File(dir, "$progressPrefix-soak-progress-$backendName.txt")
                     .appendText("$stage\n", Charsets.UTF_8)
             }
         }
@@ -440,10 +476,15 @@ class MultiTeleportPssSoakInstrumentationTest {
             deviceTier = app.deviceTier,
         )
         val ceiling = MemorySoakBudgetCeiling.fromProfile(profile, warmupCycles = WARMUP_CYCLES)
-        val teleportChurnTier = CanonicalWorkloads.tierById(CanonicalWorkloads.TELEPORT_CHURN_ID)
+        val workloadTierId = if (useRegionCrossing) {
+            CanonicalWorkloads.REGION_CROSSING_ID
+        } else {
+            CanonicalWorkloads.TELEPORT_CHURN_ID
+        }
+        val workloadTier = CanonicalWorkloads.tierById(workloadTierId)
         val teleportCount = resolveSoakTeleportCount(
             gpuTextureBudgetBytes = profile.gpuTextureBudgetBytes,
-            tier = teleportChurnTier,
+            tier = workloadTier,
         )
         val visitedRegionCount = teleportCount + 1
 
@@ -451,7 +492,7 @@ class MultiTeleportPssSoakInstrumentationTest {
             ?.takeIf { it.isNotBlank() }
         val localGrid = if (externalLoginUrl == null) {
             AndroidLoopbackMultiRegionGrid(
-                workloadTier = teleportChurnTier,
+                workloadTier = workloadTier,
                 regionCount = teleportCount + 2,
             ).start()
         } else {
@@ -705,7 +746,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                         val rig = if (useGles) glesRenderer?.cameraRig else filamentRenderer?.cameraRig
                         checkNotNull(rig) { "Missing camera rig for $backendName" }
                         val positions = localGrid?.fixtureObjectPositions()
-                            ?: AndroidLoopbackMultiRegionGrid.fixtureObjectPositions(teleportChurnTier)
+                            ?: AndroidLoopbackMultiRegionGrid.fixtureObjectPositions(workloadTier)
                         dispatchTrimOnMainThread(scenario) {
                             frameFixture(rig, positions)
                         }
@@ -731,14 +772,37 @@ class MultiTeleportPssSoakInstrumentationTest {
                         residency = snapshotResidency(),
                     )
 
-                    // Execute >= 10 consecutive cross-region teleports with distinct canonical regions.
+                    // Execute >= 10 consecutive cross-region transitions (teleports or border crossings).
                     markStage("initial-region-settled")
+                    if (useRegionCrossing) {
+                        host.session.setFlying(true)
+                        assertTrue(
+                            "[$backendName] Expected flight to be enabled before region-crossing soak",
+                            host.session.isFlying.value,
+                        )
+                    }
                     for (cycle in 1..teleportCount) {
-                        markStage("teleport-cycle-$cycle")
+                        markStage(if (useRegionCrossing) "crossing-cycle-$cycle" else "teleport-cycle-$cycle")
                         val targetRegion = localGrid?.regions?.get(cycle)
                         val targetName = targetRegion?.name ?: "Mock Region %02d".format(cycle)
-                        runBlocking {
-                            host.session.teleport(targetName)
+                        if (useRegionCrossing && localGrid != null) {
+                            val sourceRegionIndex = cycle - 1
+                            localGrid.enableNeighbourSimulator(
+                                targetRegionIndex = cycle,
+                                sourceRegionIndex = sourceRegionIndex,
+                            )
+                            assertTrue(
+                                "[$backendName] Timed out waiting for child simulator pre-warm for $targetName",
+                                localGrid.waitForChildCircuitPrewarm(cycle, timeoutMs = 15_000L),
+                            )
+                            localGrid.triggerRegionCrossing(
+                                sourceRegionIndex = sourceRegionIndex,
+                                targetRegionIndex = cycle,
+                            )
+                        } else {
+                            runBlocking {
+                                host.session.teleport(targetName)
+                            }
                         }
                         waitForRegionSettled(
                             host = host,
@@ -749,6 +813,21 @@ class MultiTeleportPssSoakInstrumentationTest {
                             frameFixtureRegion = ::frameRegion,
                             frameDiagnostics = ::frameDiagnosticsSummary,
                         )
+                        if (useRegionCrossing && localGrid != null) {
+                            assertTrue(
+                                "[$backendName] Region crossing must preserve flight (clearFlight=false) on cycle $cycle",
+                                host.session.isFlying.value,
+                            )
+                            assertTrue(
+                                "[$backendName] Expected >= $cycle completed region crossings, got ${localGrid.completedRegionCrossingCount}",
+                                localGrid.completedRegionCrossingCount >= cycle,
+                            )
+                            assertTrue(
+                                "[$backendName] Region-crossing soak must not fall back to TeleportFinish " +
+                                    "(teleportHistory=${localGrid.teleportHistory})",
+                                localGrid.teleportHistory.isEmpty(),
+                            )
+                        }
                         android.util.Log.i(
                             "PssSoakSuite",
                             "cycle-$cycle assets texture=${localGrid?.textureRequests?.size} mesh=${localGrid?.meshRequests?.size} caps=${host.session.capabilities.value.keys} region=${host.session.region.value?.name} scene=${host.session.scene.snapshot().map { it.localId }} residency=${snapshotResidency()}",
@@ -764,7 +843,7 @@ class MultiTeleportPssSoakInstrumentationTest {
 
                     if (localGrid != null) {
                         markStage("await-assets")
-                        val minTextureRequests = teleportCount * teleportChurnTier.textureBudgetPerRegion
+                        val minTextureRequests = teleportCount * workloadTier.textureBudgetPerRegion
                         val minMeshRequests = localGrid.regions
                             .take(teleportCount)
                             .sumOf { it.meshAssetIds.size }
@@ -789,9 +868,9 @@ class MultiTeleportPssSoakInstrumentationTest {
                                 "gpuTextureBudgetBytes=${profile.gpuTextureBudgetBytes} " +
                                 "(${profile.gpuTextureBudgetBytes / (1024L * 1024L)}MiB) " +
                                 "peakGpuTextureBytes=$peakGpuTextureBytes finalGpuTextureBytes=$finalGpuTextureBytes " +
-                                "visitedRegions=$visitedRegionCount tier=${teleportChurnTier.id} " +
-                                "textureDimensions=${teleportChurnTier.textureDimensions} " +
-                                "primTexturesPerRegion=${teleportChurnTier.textureBudgetPerRegion}",
+                                "visitedRegions=$visitedRegionCount tier=${workloadTier.id} " +
+                                "textureDimensions=${workloadTier.textureDimensions} " +
+                                "primTexturesPerRegion=${workloadTier.textureBudgetPerRegion}",
                         )
                         android.util.Log.i(
                             "PssSoakSuite",
@@ -933,7 +1012,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                         MemorySoakReport.SOAK_CLASSIFICATION_HARDWARE
                     }
                     val usedSoftwareGlFallback = trimEvaluations.any { it.usedSoftwareGlFallback }
-                    val canonicalContract = CanonicalWorkloads.contractFor(CanonicalWorkloads.TELEPORT_CHURN_ID)
+                    val canonicalContract = CanonicalWorkloads.contractFor(workloadTierId)
                     val report = MemorySoakReport(
                         suiteName = "MultiTeleportPssSoakInstrumentationTest",
                         backend = backendName,
@@ -957,7 +1036,12 @@ class MultiTeleportPssSoakInstrumentationTest {
                         ),
                     )
                     markStage("report-emitted")
-                    emitSoakReport(context, backendName, report)
+                    val reportFileNamePrefix = if (useRegionCrossing) {
+                        "region-crossing-pss-soak-report"
+                    } else {
+                        "multi-teleport-pss-soak-report"
+                    }
+                    emitSoakReport(context, backendName, report, reportFileNamePrefix)
 
                     if (!isSoftwareEmulator) {
                         assertFalse(
@@ -1137,7 +1221,7 @@ class MultiTeleportPssSoakInstrumentationTest {
         snapshotResidency: () -> RendererMemoryResidency,
         localGrid: AndroidLoopbackMultiRegionGrid? = null,
         expectedRegion: AndroidLoopbackMultiRegionGrid.SoakRegion? = null,
-        timeoutMs: Long = 30_000L,
+        timeoutMs: Long = RegionSettlePolicy.DEFAULT_TIMEOUT_MS,
         frameFixtureRegion: () -> Unit,
         frameDiagnostics: () -> String = { "" },
     ) {
@@ -1149,6 +1233,11 @@ class MultiTeleportPssSoakInstrumentationTest {
         val expectedMeshIds = expectedRegion?.meshAssetIds?.map { it.toString() }
         val expectedTexIds = expectedRegion?.primTextureIds?.map { it.toString() }
         val isSoftwareEmulator = ThermalStabilityInstrumentationTest.isSoftwareEmulatorBuild()
+        val settlePolicy = RegionSettlePolicy.resolve(
+            isSoftwareEmulator = isSoftwareEmulator,
+            expectedTextureCount = expectedTexIds?.size ?: 0,
+            baseTimeoutMs = timeoutMs,
+        )
         val pollIntervalMs = if (isSoftwareEmulator) 200L else 100L
         val appDeviceTier = if (isSoftwareEmulator) {
             ApplicationProvider.getApplicationContext<LinkpointApp>().deviceTier
@@ -1168,10 +1257,19 @@ class MultiTeleportPssSoakInstrumentationTest {
             )
             host.meshes.updateTierLimits(AssetStreamingTier.CONSTRAINED)
         }
+        val progressTracker = RegionSettlePolicy.ProgressTracker(
+            config = settlePolicy,
+            startTimeMs = System.currentTimeMillis(),
+            trackAssetProgress = localGrid != null && expectedRegion != null,
+        )
+        var lastEvaluation = RegionSettlePolicy.Evaluation(
+            status = RegionSettlePolicy.Status.CONTINUE,
+            elapsedMs = 0L,
+            idleMs = 0L,
+        )
         try {
-            val deadline = System.currentTimeMillis() + timeoutMs
             var fixtureFramed = localGrid == null || expectedRegion == null
-            while (System.currentTimeMillis() < deadline) {
+            while (true) {
                 val currentRegion = host.session.region.value
                 val sceneSize = host.session.scene.snapshot().size
                 if (!fixtureFramed && expectedRegion != null &&
@@ -1205,6 +1303,15 @@ class MultiTeleportPssSoakInstrumentationTest {
                     Thread.sleep(350L)
                     return
                 }
+                lastEvaluation = progressTracker.evaluate(
+                    nowMs = System.currentTimeMillis(),
+                    fixtureFramed = fixtureFramed,
+                    textureRequestCount = localGrid?.textureRequests?.size ?: 0,
+                    meshRequestCount = localGrid?.meshRequests?.size ?: 0,
+                )
+                if (lastEvaluation.shouldAbort) {
+                    break
+                }
                 Thread.sleep(pollIntervalMs)
             }
         } finally {
@@ -1236,24 +1343,42 @@ class MultiTeleportPssSoakInstrumentationTest {
         } else {
             -1
         }
+        val missingPrimTextureCount = if (expectedTexIds != null && texRequestedCount >= 0) {
+            (expectedTexIds.size - texRequestedCount).coerceAtLeast(0)
+        } else {
+            -1
+        }
+        val poolStats = runCatching { host.sharedRenderPool.stats() }.getOrNull()
         val frameInfo = frameDiagnostics()
+        val abortReason = if (lastEvaluation.status == RegionSettlePolicy.Status.STALLED) {
+            "Stalled waiting to settle"
+        } else {
+            "Timed out waiting to settle"
+        }
         android.util.Log.i(
             "PssSoakSuite",
-            "settle-timeout expected=$expectedRegionName actual=$actual " +
+            "settle-timeout reason=${lastEvaluation.status} expected=$expectedRegionName actual=$actual " +
+                "effectiveTimeoutMs=${settlePolicy.effectiveTimeoutMs} elapsedMs=${lastEvaluation.elapsedMs} " +
+                "idleMs=${lastEvaluation.idleMs} missingPrimTextures=$missingPrimTextureCount " +
                 "sceneSize=$sceneSize/$minSceneSize residency=$residency " +
                 "capsSettled=$capsSettled regionMeshRequested=$meshRequestedCount/${expectedMeshIds?.size ?: -1} " +
                 "regionTexRequested=$texRequestedCount/${expectedTexIds?.size ?: -1} " +
                 "totalTex=${localGrid?.textureRequests?.size ?: -1} " +
                 "totalMesh=${localGrid?.meshRequests?.size ?: -1} " +
+                "sharedRenderPoolStats=$poolStats " +
                 frameInfo,
         )
         fail(
-            "Timed out waiting to settle in $expectedRegionName " +
-                "(actual=$actual, sceneSize=$sceneSize/$minSceneSize, residency=$residency, " +
+            "$abortReason in $expectedRegionName " +
+                "(reason=${lastEvaluation.status}, effectiveTimeoutMs=${settlePolicy.effectiveTimeoutMs}, " +
+                "elapsedMs=${lastEvaluation.elapsedMs}, idleMs=${lastEvaluation.idleMs}, " +
+                "missingPrimTextures=$missingPrimTextureCount, actual=$actual, " +
+                "sceneSize=$sceneSize/$minSceneSize, residency=$residency, " +
                 "capsSettled=$capsSettled, regionMeshRequested=$meshRequestedCount/${expectedMeshIds?.size ?: -1}, " +
                 "regionTexRequested=$texRequestedCount/${expectedTexIds?.size ?: -1}, " +
                 "totalTex=${localGrid?.textureRequests?.size ?: -1}, " +
-                "totalMesh=${localGrid?.meshRequests?.size ?: -1}, $frameInfo)",
+                "totalMesh=${localGrid?.meshRequests?.size ?: -1}, " +
+                "sharedRenderPoolStats=$poolStats, $frameInfo)",
         )
     }
 
@@ -1318,9 +1443,10 @@ class MultiTeleportPssSoakInstrumentationTest {
         context: Context,
         backendName: String,
         report: MemorySoakReport,
+        fileNamePrefix: String = "multi-teleport-pss-soak-report",
     ) {
         val json = report.toJson()
-        val fileName = "multi-teleport-pss-soak-report-$backendName.json"
+        val fileName = "$fileNamePrefix-$backendName.json"
 
         val additionalDir = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
         if (!additionalDir.isNullOrBlank()) {
