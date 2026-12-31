@@ -2147,6 +2147,7 @@
     <string name="split_detail_action_pin">ピン留め</string>
     <string name="split_detail_action_rez">レズ</string>
     <string name="split_detail_action_unpin">ピン解除</string>
+    <string name="split_detail_chat_thread_context_title">スレッドコンテキスト</string>
     <string name="split_detail_empty_inventory">持ち物アイテムを選択して権限と操作を確認します。</string>
     <string name="split_detail_empty_mute_list">ブロック済みの住人、オブジェクト、またはサウンドを選択してミュート設定を確認します。</string>
     <string name="split_detail_empty_objects">近くのオブジェクトを選択して詳細と操作を確認します。</string>

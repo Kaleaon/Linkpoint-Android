@@ -2301,6 +2301,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_action_pin">Fixar</string>
     <string name="split_detail_action_rez">Materializar</string>
     <string name="split_detail_action_unpin">Desafixar</string>
+    <string name="split_detail_chat_thread_context_title">Contexto da conversa</string>
     <string name="split_detail_empty_inventory">Selecione um item do inventário para inspecionar permissões e ações.</string>
     <string name="split_detail_empty_mute_list">Selecione um residente, objeto ou som bloqueado para inspecionar regras de silenciamento.</string>
     <string name="split_detail_empty_objects">Selecione um objeto próximo para inspecionar detalhes e ações.</string>

@@ -694,7 +694,8 @@ class TabletNonWorldSplitNestingRobolectricTest {
 
     @Test
     fun chatDetailInspector_isolatesReplyDraftAcrossThreadSwitches() {
-        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
         setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
         val peerA = UUID.fromString("00000000-0000-4000-8000-000000000901")
         val peerB = UUID.fromString("00000000-0000-4000-8000-000000000902")
@@ -715,17 +716,22 @@ class TabletNonWorldSplitNestingRobolectricTest {
         }
         advanceFrames()
 
-        // Thread context inspector never renders a duplicate reply composer.
+        // Thread context inspector shows Thread Context heading and never renders a duplicate reply composer.
+        val _ = composeRule
+            .onNodeWithText(app.getString(R.string.split_detail_chat_thread_context_title))
+            .assertIsDisplayed()
         composeRule.onNodeWithTag("detail_chat_reply_input").assertDoesNotExist()
         composeRule.onNodeWithTag("detail_chat_reply_send").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("detail_chat_thread_title").assertTextContains("Alice Resident")
         val _ = composeRule.onNodeWithTag("detail_chat_action_profile").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("detail_chat_action_mute").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("detail_chat_action_teleport").assertIsDisplayed()
 
         // Switching to Local Chat updates title and hides IM-specific actions.
         composeRule.runOnUiThread { selectionState.selectChatThread(ChatDetailSelection.Local) }
         advanceFrames()
         composeRule.onNodeWithTag("detail_chat_action_profile").assertDoesNotExist()
+        composeRule.onNodeWithTag("detail_chat_action_teleport").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("detail_chat_context_card").assertIsDisplayed()
 
         // Switching to another IM peer updates title cleanly.
@@ -735,6 +741,7 @@ class TabletNonWorldSplitNestingRobolectricTest {
         advanceFrames()
         val _ = composeRule.onNodeWithTag("detail_chat_thread_title").assertTextContains("Bob Resident")
         val _ = composeRule.onNodeWithTag("detail_chat_action_profile").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("detail_chat_action_teleport").assertIsDisplayed()
     }
 
     @Test
@@ -951,6 +958,7 @@ class TabletNonWorldSplitNestingRobolectricTest {
 
             val _ = composeRule.onNodeWithText(offlineStatus).assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("detail_chat_action_mute").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("detail_chat_action_teleport").assertIsNotEnabled()
             composeRule.onNodeWithText("Prior connected session IM").assertDoesNotExist()
         } finally {
             setSessionFlow(host.session, "_chat", emptyList<ChatEntry>())

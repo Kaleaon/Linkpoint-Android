@@ -2301,6 +2301,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="split_detail_action_pin">Épingler</string>
     <string name="split_detail_action_rez">Déployer</string>
     <string name="split_detail_action_unpin">Désépingler</string>
+    <string name="split_detail_chat_thread_context_title">Contexte du fil</string>
     <string name="split_detail_empty_inventory">Sélectionnez un élément d\'inventaire pour inspecter ses permissions et actions.</string>
     <string name="split_detail_empty_mute_list">Sélectionnez un résident, un objet ou un son bloqué pour inspecter les règles de sourdine.</string>
     <string name="split_detail_empty_objects">Sélectionnez un objet proche pour inspecter ses détails et actions.</string>

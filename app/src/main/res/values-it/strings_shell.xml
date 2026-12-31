@@ -2301,6 +2301,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_action_pin">Fissa</string>
     <string name="split_detail_action_rez">Crea nel mondo</string>
     <string name="split_detail_action_unpin">Rimuovi fissaggio</string>
+    <string name="split_detail_chat_thread_context_title">Contesto della conversazione</string>
     <string name="split_detail_empty_inventory">Seleziona un elemento dell\'inventario per ispezionarne permessi e azioni.</string>
     <string name="split_detail_empty_mute_list">Seleziona un residente, oggetto o suono bloccato per ispezionare le regole di silenziamento.</string>
     <string name="split_detail_empty_objects">Seleziona un oggetto vicino per ispezionarne dettagli e azioni.</string>

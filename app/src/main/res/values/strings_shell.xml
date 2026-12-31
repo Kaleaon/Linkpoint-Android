@@ -2237,6 +2237,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_action_pin">Pin</string>
     <string name="split_detail_action_rez">Rez</string>
     <string name="split_detail_action_unpin">Unpin</string>
+    <string name="split_detail_chat_thread_context_title">Thread Context</string>
     <string name="split_detail_empty_inventory">Select an inventory item to inspect its permissions and actions.</string>
     <string name="split_detail_empty_mute_list">Select a blocked resident, object, or sound to inspect mute rules.</string>
     <string name="split_detail_empty_objects">Select a nearby object to inspect its details and actions.</string>

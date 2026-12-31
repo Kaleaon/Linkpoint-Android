@@ -27,7 +27,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.SessionActionResult
 import app.linkpoint.core.model.isLocalGroupModerator
+import app.linkpoint.core.offerTeleportResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -69,6 +71,7 @@ internal fun ChatDetailInspector(
     val selfId = host.session.selfId
     val thread = selectionState.selectedChatThread
     var pendingMuteTargetIds by remember(thread) { mutableStateOf<Set<UUID>>(emptySet()) }
+    var pendingTeleportPrompt by remember(thread) { mutableStateOf<PendingTeleportPrompt?>(null) }
     val togglePersonalMute: (UUID, String, Boolean) -> Unit = { targetId, targetName, currentlyMuted ->
         if (isConnected && targetId !in pendingMuteTargetIds) {
             pendingMuteTargetIds = pendingMuteTargetIds + targetId
@@ -301,6 +304,23 @@ internal fun ChatDetailInspector(
                                         if (peerMuted) R.string.group_mute_option_unmute else R.string.group_mute_chip_label,
                                     ),
                                 )
+                            }
+                            ThemedButton(
+                                onClick = {
+                                    pendingTeleportPrompt = PendingTeleportPrompt(
+                                        targetId = thread.peerId,
+                                        recipientName = peerDisplayName,
+                                        mode = TeleportMessageMode.OFFER,
+                                        isFriend = peerFriend != null,
+                                    )
+                                },
+                                enabled = isConnected && thread.peerId != selfId,
+                                variant = ThemedButtonVariant.TONAL,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("detail_chat_action_teleport"),
+                            ) {
+                                Text(stringResource(R.string.shell_root_teleport))
                             }
                         }
                     }
@@ -596,5 +616,53 @@ internal fun ChatDetailInspector(
                 }
             }
         }
+    }
+
+    pendingTeleportPrompt?.let { prompt ->
+        HostTeleportMessageDialog(
+            host = host,
+            prompt = prompt,
+            onConfirm = { msg ->
+                pendingTeleportPrompt = null
+                try {
+                    when (
+                        val result = host.session.offerTeleportResult(
+                            toId = prompt.targetId,
+                            message = msg,
+                            peerName = prompt.recipientName,
+                        )
+                    ) {
+                        SessionActionResult.Executed -> {
+                            actionCoordinator.showOutcome(
+                                message = context.getString(
+                                    R.string.social_profile_status_sent_tp_offer,
+                                    prompt.recipientName,
+                                ),
+                                isError = false,
+                            )
+                        }
+
+                        is SessionActionResult.BlockedByRlva -> {
+                            actionCoordinator.showError(
+                                result.typedReason?.formatLocalized(context)
+                                    ?: context.getString(R.string.core_notice_rlva_teleport_lure_restricted),
+                            )
+                        }
+
+                        is SessionActionResult.Skipped -> Unit
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    actionCoordinator.showError(
+                        e.toUserFacingError(
+                            context,
+                            fallbackResId = R.string.social_profile_error_send_tp_offer,
+                        ),
+                    )
+                }
+            },
+            onDismiss = { pendingTeleportPrompt = null },
+        )
     }
 }
