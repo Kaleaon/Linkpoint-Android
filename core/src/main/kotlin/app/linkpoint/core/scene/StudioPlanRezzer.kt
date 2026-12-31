@@ -456,6 +456,40 @@ class StudioPlanRezCoordinator(
             )
         }
 
+        // Fail closed before Phase 1: if promoting queued bundled/local assets will cause any
+        // previously synced prim to require an in-place update, require explicit approval before
+        // spending L$ upload fees.
+        if (initialManifest != null &&
+            !approveInPlaceUpdates &&
+            (textureUploadQueue.isNotEmpty() || materialUploadQueue.isNotEmpty())
+        ) {
+            val predictedPromotedTextures = LinkedHashMap<UUID, UUID>(initialPromotedTextures)
+            for (texture in textureUploadQueue) {
+                predictedPromotedTextures[texture.localTextureId] = syntheticPredictedAssetUuid(texture.localTextureId)
+            }
+            val predictedPromotedMaterials = LinkedHashMap<UUID, UUID>(initialPromotedMaterials)
+            for (materialId in materialUploadQueue) {
+                predictedPromotedMaterials[materialId] = syntheticPredictedAssetUuid(materialId)
+            }
+            val predictedPlan = planReconciliation(
+                project = project,
+                manifest = initialManifest,
+                provenance = manifestProvenance,
+                anchorOverride = initialPlan.anchorPosition,
+                promotedTextures = predictedPromotedTextures,
+                promotedMaterials = predictedPromotedMaterials,
+                relativeToRoot = relativeToRoot,
+            )
+            if (predictedPlan != null && predictedPlan.updateCount > 0) {
+                return StudioPlanRezOutcome.Blocked(
+                    preflight.copy(
+                        blockers = preflight.blockers +
+                            StudioPlanPreflightBlocker.InPlaceUpdateApprovalRequired(predictedPlan.updateCount),
+                    ),
+                )
+            }
+        }
+
         val primActionsCount = initialPlan.items.count { item ->
             item.kind == StudioBuildReconcileActionKind.REZ_NEW ||
                 item.kind == StudioBuildReconcileActionKind.UPDATE_IN_PLACE ||
@@ -625,6 +659,15 @@ class StudioPlanRezCoordinator(
                 ) ?: initialPlan
             } else {
                 initialPlan
+            }
+
+            if (reconcilePlan.updateCount > 0 && !approveInPlaceUpdates) {
+                return StudioPlanRezOutcome.Blocked(
+                    preflight.copy(
+                        blockers = preflight.blockers +
+                            StudioPlanPreflightBlocker.InPlaceUpdateApprovalRequired(reconcilePlan.updateCount),
+                    ),
+                )
             }
 
             if (reconcilePlan.hasConflicts && conflictResolution == StudioBuildConflictResolution.PAUSE_ON_CONFLICT) {
@@ -1700,6 +1743,11 @@ class StudioPlanRezCoordinator(
             z = (anchor.z + (worldPosition.z - rootOrigin.z)).coerceIn(0f, MAX_REGION_Z),
         )
     }
+
+    private fun syntheticPredictedAssetUuid(localId: UUID): UUID = UUID(
+        localId.mostSignificantBits xor -1L,
+        localId.leastSignificantBits xor -1L,
+    )
 
     companion object {
         const val DEFAULT_REZ_OBJECT_TIMEOUT_MS: Long = RezzedPrimCorrelator.DEFAULT_REZ_OBJECT_TIMEOUT_MS

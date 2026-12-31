@@ -213,6 +213,7 @@ internal fun WorldPerformanceMonitorOverlay(
             colorScheme = cs,
             accentColor = fpsColor,
             surfaceBackground = look.viewportOverlaySurface,
+            highContrast = look.highContrast,
         )
     } else {
         null
