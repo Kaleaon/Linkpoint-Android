@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
@@ -16,7 +15,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -566,37 +564,37 @@ internal fun ObjectsDetailTaskInventoryCard(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.split_detail_object_task_inventory_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                ThemedButton(
-                    onClick = {
-                        if (isConnected) {
-                            try {
-                                host.session.requestTaskInventory(localId)
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                actionCoordinator.showError(e.toUserFacingError(ctx))
+            AdaptiveCompactEntityHeader(
+                title = {
+                    Text(
+                        text = stringResource(R.string.split_detail_object_task_inventory_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                },
+                trailing = {
+                    ThemedButton(
+                        onClick = {
+                            if (isConnected) {
+                                try {
+                                    host.session.requestTaskInventory(localId)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    actionCoordinator.showError(e.toUserFacingError(ctx))
+                                }
                             }
-                        }
-                    },
-                    enabled = isConnected,
-                    variant = ThemedButtonVariant.TEXT,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("detail_object_task_inventory_refresh"),
-                ) {
-                    Text(stringResource(R.string.split_detail_object_task_inventory_refresh))
-                }
-            }
+                        },
+                        enabled = isConnected,
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("detail_object_task_inventory_refresh"),
+                    ) {
+                        Text(stringResource(R.string.split_detail_object_task_inventory_refresh))
+                    }
+                },
+            )
             when (taskInventoryState) {
                 is TaskInventoryLoadState.Loading -> {
                     Text(

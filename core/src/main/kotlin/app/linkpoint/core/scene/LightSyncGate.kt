@@ -32,6 +32,7 @@ class LightSyncGate {
     private var lastAspect = Float.NaN
     private var lastStereoPreviewActive = false
     private var lastCubemapCaptureActive = false
+    private var lastRenderAttachedLights = true
 
     /** True when the last sync observed at least one textured spotlight awaiting texture decode. */
     var hasPendingProjectorTextures: Boolean = false
@@ -65,6 +66,7 @@ class LightSyncGate {
         aspect: Float = 1f,
         stereoPreviewActive: Boolean = false,
         cubemapCaptureActive: Boolean = false,
+        renderAttachedLights: Boolean = true,
     ): Boolean {
         if (!synced || hasActiveFades) return true
         if (hasPendingProjectorTextures && allowPendingProjectorRetry) return true
@@ -89,7 +91,8 @@ class LightSyncGate {
             fovYDegrees != lastFovYDegrees ||
             aspect != lastAspect ||
             stereoPreviewActive != lastStereoPreviewActive ||
-            cubemapCaptureActive != lastCubemapCaptureActive
+            cubemapCaptureActive != lastCubemapCaptureActive ||
+            renderAttachedLights != lastRenderAttachedLights
     }
 
     /** Records the inputs from a completed light sync pass. */
@@ -117,6 +120,7 @@ class LightSyncGate {
         aspect: Float = 1f,
         stereoPreviewActive: Boolean = false,
         cubemapCaptureActive: Boolean = false,
+        renderAttachedLights: Boolean = true,
     ) {
         synced = true
         lastSceneVersion = sceneVersion
@@ -141,6 +145,7 @@ class LightSyncGate {
         lastAspect = aspect
         lastStereoPreviewActive = stereoPreviewActive
         lastCubemapCaptureActive = cubemapCaptureActive
+        lastRenderAttachedLights = renderAttachedLights
         this.hasPendingProjectorTextures = hasPendingProjectorTextures
     }
 

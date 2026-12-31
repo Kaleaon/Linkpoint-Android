@@ -31,6 +31,7 @@ from baseline_common import (
     CANONICAL_WORKLOADS_PATH,
     DEFAULT_DEVICE_PROFILE,
     DEFAULT_GPU_MODE,
+    DEFAULT_MIN_DELTA_REL_CAP,
     EMULATOR_FUNCTIONAL_CLASSIFICATION,
     EMULATOR_SHORTCUT_VIEWPORT_PX,
     HARDWARE_SOAK_CLASSIFICATION,
@@ -39,13 +40,17 @@ from baseline_common import (
     build_baseline_workload_contract,
     extract_provenance_kwargs,
     is_finite_number as _is_finite_number,
+    is_metric_uncapped_noise_floor,
     load_baseline as _load_baseline_common,
     require_non_empty_str as _require_non_empty_str,
+    resolve_min_delta_rel_cap,
+    resolve_noise_floor,
     resolve_threshold_defaults,
     run_validate_baseline_cli,
     validate_baseline_header,
     validate_baseline_workload_contract,
     validate_hardware_soak_fidelity_errors,
+    validate_noise_floor_not_blinding,
     validate_report_workload_contract,
     validate_utc_timestamp as _validate_utc_timestamp,
     write_baseline_file,
@@ -96,11 +101,11 @@ BASELINE_COMPARISON_METRICS = (
     "p95Ms",
 )
 DEFAULT_MIN_DELTA_ABS: dict[str, float] = {
-    "finalEmaFrameTimeMs": 5.0,
-    "maxEmaFrameTimeMs": 8.0,
-    "pacingRatio": 0.2,
-    "jankPercent": 5.0,
-    "p95Ms": 10.0,
+    "finalEmaFrameTimeMs": 1.5,
+    "maxEmaFrameTimeMs": 2.5,
+    "pacingRatio": 0.08,
+    "jankPercent": 1.0,
+    "p95Ms": 2.0,
 }
 DEFAULT_PHASE_MAX_PACING_RATIO: dict[str, float] = {
     "nominal": 1.50,
@@ -177,7 +182,7 @@ def validate_baseline_document(
     require_run_provenance: bool = False,
 ) -> dict[str, Any]:
     """Strictly validate a thermal stability baseline JSON document and return it."""
-    validate_baseline_header(
+    _, defaults, soft, _ = validate_baseline_header(
         data,
         source=source,
         expected_schema_version=SCHEMA_VERSION,
@@ -188,6 +193,9 @@ def validate_baseline_document(
         source,
         required_tiers=REQUIRED_BASELINE_WORKLOAD_TIERS,
     )
+
+    min_delta_abs_map = defaults["minDeltaAbs"]
+    default_min_rel_cap = resolve_min_delta_rel_cap(existing_defaults=defaults)
 
     backends = data.get("backends")
     if not isinstance(backends, dict) or not backends:
@@ -238,6 +246,25 @@ def validate_baseline_document(
                 raise ValueError(f"{ctx}: jankPercent must be within [0, 100] (got {jank_pct!r})")
             if p95_ms <= 0.0:
                 raise ValueError(f"{ctx}: p95Ms must be > 0 (got {p95_ms!r})")
+            metric_values = {
+                "finalEmaFrameTimeMs": final_ema,
+                "maxEmaFrameTimeMs": max_ema,
+                "pacingRatio": pacing_ratio,
+                "jankPercent": jank_pct,
+                "p95Ms": p95_ms,
+            }
+            for metric_key in BASELINE_COMPARISON_METRICS:
+                raw_min_abs = float(
+                    min_delta_abs_map.get(metric_key, DEFAULT_MIN_DELTA_ABS.get(metric_key, 0.0))
+                )
+                validate_noise_floor_not_blinding(
+                    base_value=metric_values[metric_key],
+                    min_delta_abs=raw_min_abs,
+                    soft_threshold_pct=soft,
+                    min_delta_rel_cap=default_min_rel_cap,
+                    allow_uncapped=is_metric_uncapped_noise_floor(defaults, metric_key),
+                    context=f"{ctx} metric={metric_key}",
+                )
 
     return data
 
@@ -1156,6 +1183,7 @@ def compare_against_baseline(
         else float(defaults.get("hardThresholdPct", DEFAULT_HARD_THRESHOLD_PCT))
     )
     min_delta_map = defaults.get("minDeltaAbs", {}) if isinstance(defaults.get("minDeltaAbs"), dict) else {}
+    default_min_rel_cap = resolve_min_delta_rel_cap(existing_defaults=defaults)
     baseline_backends = baseline.get("backends", {}) if isinstance(baseline, dict) else {}
 
     rows: list[dict[str, Any]] = []
@@ -1286,7 +1314,13 @@ def compare_against_baseline(
                     continue
 
                 base_f = float(base_raw)
-                min_abs = float(min_delta_map.get(metric_key, DEFAULT_MIN_DELTA_ABS.get(metric_key, 0.0)))
+                raw_min_abs = float(min_delta_map.get(metric_key, DEFAULT_MIN_DELTA_ABS.get(metric_key, 0.0)))
+                min_abs = resolve_noise_floor(
+                    base_f,
+                    min_delta_abs=raw_min_abs,
+                    min_delta_rel_cap=default_min_rel_cap,
+                    allow_uncapped=is_metric_uncapped_noise_floor(defaults, metric_key),
+                )
                 abs_diff = abs(actual_f - base_f)
                 delta_pct = compute_regression_pct(actual_f, base_f)
 
@@ -1337,6 +1371,7 @@ def compare_against_baseline(
         "defaults": {
             "softThresholdPct": default_soft,
             "hardThresholdPct": default_hard,
+            "minDeltaRelCap": default_min_rel_cap,
         },
     }
 
@@ -1362,6 +1397,7 @@ def build_baseline_document(
     *,
     soft_threshold_pct: float | None = None,
     hard_threshold_pct: float | None = None,
+    min_delta_rel_cap: float | None = None,
     provenance_commit_sha: str | None = None,
     provenance_timestamp_utc: str | None = None,
     provenance_device_profile: str | None = None,
@@ -1465,15 +1501,32 @@ def build_baseline_document(
         default_hard_threshold_pct=DEFAULT_HARD_THRESHOLD_PCT,
     )
 
+    resolved_min_rel_cap = resolve_min_delta_rel_cap(
+        existing_defaults=existing_defaults,
+        min_delta_rel_cap=min_delta_rel_cap,
+    )
+    defaults_doc: dict[str, Any] = {
+        "softThresholdPct": resolved_soft,
+        "hardThresholdPct": resolved_hard,
+        "minDeltaRelCap": resolved_min_rel_cap,
+    }
+    if isinstance(existing_defaults.get("allowUncappedNoiseFloor"), bool):
+        defaults_doc["allowUncappedNoiseFloor"] = existing_defaults["allowUncappedNoiseFloor"]
+    if isinstance(existing_defaults.get("allowUncappedNoiseFloorByMetric"), dict):
+        preserved_by_metric = {
+            str(k): v
+            for k, v in existing_defaults["allowUncappedNoiseFloorByMetric"].items()
+            if isinstance(k, str) and k.strip() and isinstance(v, bool)
+        }
+        if preserved_by_metric:
+            defaults_doc["allowUncappedNoiseFloorByMetric"] = preserved_by_metric
+    defaults_doc["minDeltaAbs"] = min_delta_abs
+
     return {
         "schemaVersion": SCHEMA_VERSION,
         "provenance": provenance_doc,
         "workloadContract": build_baseline_workload_contract(REQUIRED_BASELINE_WORKLOAD_TIERS),
-        "defaults": {
-            "softThresholdPct": resolved_soft,
-            "hardThresholdPct": resolved_hard,
-            "minDeltaAbs": min_delta_abs,
-        },
+        "defaults": defaults_doc,
         "backends": {k: backends[k] for k in sorted(backends.keys())},
     }
 
