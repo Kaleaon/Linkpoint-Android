@@ -26,6 +26,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
@@ -34,7 +35,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.scene.WaypointTarget
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.TextInputFocusController
 import app.linkpoint.viewer.input.TextInputFocusLease
 import app.linkpoint.viewer.theme.LocalFocusRingShape
@@ -42,6 +42,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.ResolvedMotionTokens
 import kotlin.math.roundToInt
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * In-app `"Reduce motion"` preference propagated from [app.linkpoint.viewer.ViewerHost.reduceMotionEnabled].
@@ -248,22 +249,22 @@ data class ChatAnnouncementLabels(
 @Composable
 fun chatAnnouncementLabels(): ChatAnnouncementLabels {
     val resources = LocalContext.current.resources
-    val unknownSender = viewerStringResource("social_chat_announce_unknown_sender", "Unknown")
-    val whispersBody = viewerStringResource("social_chat_announce_whispers_body", "(whispers) %1\$s")
-    val shoutsBody = viewerStringResource("social_chat_announce_shouts_body", "(shouts) %1\$s")
+    val unknownSender = stringResource(UiComponentsR.string.social_chat_announce_unknown_sender)
+    val whispersBody = stringResource(UiComponentsR.string.social_chat_announce_whispers_body)
+    val shoutsBody = stringResource(UiComponentsR.string.social_chat_announce_shouts_body)
     val incomingMessageFrom =
-        viewerStringResource("social_chat_announce_incoming_message_from", "Incoming message from %1\$s: %2\$s")
-    val systemNotice = viewerStringResource("social_chat_announce_system_notice", "System notice: %1\$s")
-    val incomingFrom = viewerStringResource("social_chat_announce_incoming_from", "Incoming from %1\$s: %2\$s")
-    val incomingInFrom = viewerStringResource("social_chat_announce_incoming_in_from", "Incoming in %1\$s from %2\$s: %3\$s")
+        stringResource(UiComponentsR.string.social_chat_announce_incoming_message_from)
+    val systemNotice = stringResource(UiComponentsR.string.social_chat_announce_system_notice)
+    val incomingFrom = stringResource(UiComponentsR.string.social_chat_announce_incoming_from)
+    val incomingInFrom = stringResource(UiComponentsR.string.social_chat_announce_incoming_in_from)
     val incomingGroupMessageFrom =
-        viewerStringResource("social_chat_announce_incoming_group_message_from", "Incoming group message from %1\$s: %2\$s")
+        stringResource(UiComponentsR.string.social_chat_announce_incoming_group_message_from)
     val incomingConferenceMessageFrom =
-        viewerStringResource("social_chat_announce_incoming_conference_message_from", "Incoming conference message from %1\$s: %2\$s")
-    val youSender = viewerStringResource("social_chat_announce_you_sender", "You")
-    val incomingSender = viewerStringResource("social_chat_announce_incoming_sender", "Incoming")
-    val senderHeader = viewerStringResource("social_chat_announce_sender_header", "%1\$s · %2\$s")
-    val rowAnnouncement = viewerStringResource("social_chat_announce_row_announcement", "%1\$s, %2\$s: %3\$s")
+        stringResource(UiComponentsR.string.social_chat_announce_incoming_conference_message_from)
+    val youSender = stringResource(UiComponentsR.string.social_chat_announce_you_sender)
+    val incomingSender = stringResource(UiComponentsR.string.social_chat_announce_incoming_sender)
+    val senderHeader = stringResource(UiComponentsR.string.social_chat_announce_sender_header)
+    val rowAnnouncement = stringResource(UiComponentsR.string.social_chat_announce_row_announcement)
     return remember(
         resources,
         unknownSender,
@@ -289,7 +290,7 @@ fun chatAnnouncementLabels(): ChatAnnouncementLabels {
             incomingFrom = incomingFrom,
             newMessagesLatest = { count, sender, body ->
                 resources.getQuantityString(
-                    ViewerResourceBridge.pluralResByName("social_chat_announce_new_messages_latest", "%1\$d new message. Latest from %2\$s: %3\$s", "%1\$d new messages. Latest from %2\$s: %3\$s"),
+                    UiComponentsR.plurals.social_chat_announce_new_messages_latest,
                     count,
                     count,
                     sender,
@@ -300,7 +301,7 @@ fun chatAnnouncementLabels(): ChatAnnouncementLabels {
             incomingGroupMessageFrom = incomingGroupMessageFrom,
             newGroupMessagesLatestIn = { count, group, sender, body ->
                 resources.getQuantityString(
-                    ViewerResourceBridge.pluralResByName("social_chat_announce_new_group_messages_latest_in", "%1\$d new group message. Latest in %2\$s from %3\$s: %4\$s", "%1\$d new group messages. Latest in %2\$s from %3\$s: %4\$s"),
+                    UiComponentsR.plurals.social_chat_announce_new_group_messages_latest_in,
                     count,
                     count,
                     group,
@@ -310,7 +311,7 @@ fun chatAnnouncementLabels(): ChatAnnouncementLabels {
             },
             newGroupMessagesLatest = { count, sender, body ->
                 resources.getQuantityString(
-                    ViewerResourceBridge.pluralResByName("social_chat_announce_new_group_messages_latest", "%1\$d new group message. Latest from %2\$s: %3\$s", "%1\$d new group messages. Latest from %2\$s: %3\$s"),
+                    UiComponentsR.plurals.social_chat_announce_new_group_messages_latest,
                     count,
                     count,
                     sender,
@@ -320,7 +321,7 @@ fun chatAnnouncementLabels(): ChatAnnouncementLabels {
             incomingConferenceMessageFrom = incomingConferenceMessageFrom,
             newConferenceMessagesLatestIn = { count, conference, sender, body ->
                 resources.getQuantityString(
-                    ViewerResourceBridge.pluralResByName("social_chat_announce_new_conference_messages_latest_in", "%1\$d new conference message. Latest in %2\$s from %3\$s: %4\$s", "%1\$d new conference messages. Latest in %2\$s from %3\$s: %4\$s"),
+                    UiComponentsR.plurals.social_chat_announce_new_conference_messages_latest_in,
                     count,
                     count,
                     conference,
@@ -330,7 +331,7 @@ fun chatAnnouncementLabels(): ChatAnnouncementLabels {
             },
             newConferenceMessagesLatest = { count, sender, body ->
                 resources.getQuantityString(
-                    ViewerResourceBridge.pluralResByName("social_chat_announce_new_conference_messages_latest", "%1\$d new conference message. Latest from %2\$s: %3\$s", "%1\$d new conference messages. Latest from %2\$s: %3\$s"),
+                    UiComponentsR.plurals.social_chat_announce_new_conference_messages_latest,
                     count,
                     count,
                     sender,
@@ -360,13 +361,13 @@ data class AutoPilotAnnouncementLabels(
 /** Production Auto-Pilot announcement labels from string resources. */
 @Composable
 fun autoPilotAnnouncementLabels(): AutoPilotAnnouncementLabels = AutoPilotAnnouncementLabels(
-    stopped = viewerStringResource("world_minimap_autopilot_announce_stopped", "Auto-Pilot stopped"),
-    following = viewerStringResource("world_minimap_autopilot_announce_following", "Following %1\$s"),
-    walkingTo = viewerStringResource("world_minimap_autopilot_announce_walking_to", "Walking to %1\$s"),
-    arrived = viewerStringResource("world_minimap_autopilot_announce_arrived", "Arrived at %1\$s"),
+    stopped = stringResource(UiComponentsR.string.world_minimap_autopilot_announce_stopped),
+    following = stringResource(UiComponentsR.string.world_minimap_autopilot_announce_following),
+    walkingTo = stringResource(UiComponentsR.string.world_minimap_autopilot_announce_walking_to),
+    arrived = stringResource(UiComponentsR.string.world_minimap_autopilot_announce_arrived),
     walkingToWaypoint =
-    viewerStringResource("world_minimap_autopilot_announce_walking_to_waypoint", "Walking to waypoint %1\$s"),
-    waypointEnded = viewerStringResource("world_minimap_autopilot_announce_waypoint_ended", "Waypoint navigation ended"),
+    stringResource(UiComponentsR.string.world_minimap_autopilot_announce_walking_to_waypoint),
+    waypointEnded = stringResource(UiComponentsR.string.world_minimap_autopilot_announce_waypoint_ended),
 )
 
 private fun String.autoPilotAnnounceFormat(vararg args: Any): String = LocaleFormatters.format(this, *args)

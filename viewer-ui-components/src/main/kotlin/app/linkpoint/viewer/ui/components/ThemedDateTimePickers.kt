@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -71,6 +72,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 import androidx.compose.ui.semantics.role as semanticsRole
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 /**
  * Computes the next half-hour boundary (`:00` or `:30`) strictly after [nowMs] in [zoneId],
  * with seconds and nanoseconds cleared to zero.
@@ -241,7 +243,7 @@ fun ThemedDateTimePickerRow(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("${dateTestTag}_confirm"),
                 ) {
-                    Text(viewerStringResource("calendar_picker_confirm", "OK"))
+                    Text(stringResource(UiComponentsR.string.calendar_picker_confirm))
                 }
             },
         ) {
@@ -314,7 +316,7 @@ fun ThemedDateTimePickerRow(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("${timeTestTag}_confirm"),
                 ) {
-                    Text(viewerStringResource("calendar_picker_confirm", "OK"))
+                    Text(stringResource(UiComponentsR.string.calendar_picker_confirm))
                 }
             },
         ) {

@@ -23,6 +23,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -49,6 +50,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayPaneMetrics
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.TOAST_SWIPE_DISMISS_THRESHOLD_DP
 import app.linkpoint.viewer.ui.components.TOAST_SWIPE_DISMISS_VELOCITY_PX_PER_SEC
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -60,6 +62,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.util.UUID
 import android.view.KeyEvent as AndroidKeyEvent
@@ -651,6 +654,305 @@ class TopOverlayHeightSwipeEscapeComposeRobolectricTest {
             )
         } finally {
             host.dismissAlertToast(alertId)
+            host.quickReplyToasts.clear()
+            host.dismissPrivacyShieldScreenshotNotice()
+            host.session.setDoNotDisturb(wasDnd)
+        }
+    }
+
+    @Test
+    fun keypadRightSoftKeyDismissesAllFourTopOverlaysInOrderAndRestoresNonHomeZenAndHomeSoftKeys() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val wasDnd = host.session.doNotDisturb.value
+        val alertId = "softkey-alert-1"
+        val zenAlertId = "softkey-zen-alert-1"
+        val homeAlertId = "softkey-home-alert-1"
+        val restartNotificationId = "softkey-restart-1"
+        val restartState = RegionRestartState(
+            regionName = "Sandbox Plaza",
+            restartAtMs = System.currentTimeMillis() + 300_000L,
+            rawMessage = "Region will restart in 5 minutes.",
+            notificationId = restartNotificationId,
+            updatedAtMs = System.currentTimeMillis(),
+        )
+        host.session.setDoNotDisturb(false)
+        host.setPrivacyShieldManualEnabled(false)
+        host.onScreenRecordingStateChanged(false)
+        host.notificationPresentation.reset()
+        host.quickReplyToasts.clear()
+
+        val softKeyHost = SoftKeyHost()
+        val keypadMode = KeypadModeState(
+            hasNoTouchscreen = true,
+            hasDpadNavigation = true,
+            has12KeyKeyboard = true,
+        )
+        val audioEvents = mutableListOf<UiInteractionSound>()
+        var zenMode by mutableStateOf(false)
+        var onHomeTab by mutableStateOf(false)
+        var dismissedRestartId by mutableStateOf<String?>(null)
+        var activeRestartOverride by mutableStateOf<RegionRestartState?>(restartState)
+        var optionsCount = 0
+        var backCount = 0
+        var zenExitCount = 0
+
+        try {
+            composeRule.setContent {
+                val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
+                CompositionLocalProvider(
+                    LocalKeypadMode provides keypadMode,
+                    LocalSoftKeyRegistry provides softKeyHost,
+                    LocalUiAudioFeedback provides { audioEvents += it },
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        RegisterSoftKeys(
+                            left = if (!zenMode) {
+                                SoftKeyAction("Options") { optionsCount++ }
+                            } else {
+                                null
+                            },
+                            center = SoftKeyAction("Select", legendOnly = true),
+                            right = when {
+                                zenMode -> SoftKeyAction("Back", allowDuringTextInput = true) { zenExitCount++ }
+                                !onHomeTab -> SoftKeyAction("Back", allowDuringTextInput = true) { backCount++ }
+                                else -> null
+                            },
+                        )
+                        Box(Modifier.fillMaxSize()) {
+                            RootMainTopOverlayHost(
+                                host = host,
+                                privacyShield = privacyShield,
+                                zenMode = zenMode,
+                                shellTopOverlayInsetDp = 0.dp,
+                                dismissedRestartId = dismissedRestartId,
+                                onDismissRestartId = { dismissedRestartId = it },
+                                onOpenOptions = if (!zenMode) {
+                                    { optionsCount++ }
+                                } else {
+                                    null
+                                },
+                                regionRestartStateOverride = activeRestartOverride,
+                            )
+                            SoftKeyBar(applySystemBarPadding = false)
+                        }
+                    }
+                }
+            }
+
+            host.notificationPresentation.onLiveNotification(
+                NotificationRecord(
+                    id = alertId,
+                    category = NotificationCategory.ALERTS,
+                    kind = NotificationKind.SIMULATOR_ALERT,
+                    title = "Simulator Alert",
+                    subtitle = "",
+                    body = "Parcel notice",
+                    timestampMs = 1_700_000_000_000L,
+                    modal = false,
+                ),
+            )
+            offerQuickReplyToast(
+                controller = host.quickReplyToasts,
+                conversationKey = "im:softkey-1",
+                title = "Alex Rivera",
+                text = "Meet at the sandbox platform?",
+            )
+            host.onScreenCaptured()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("alert_toast_card_$alertId").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.waitForIdle()
+
+            // Chrome non-home tab: Options preserved on left, Select legend-only center, Dismiss on right
+            val _ = composeRule.onNodeWithTag("soft_key_left").assertTextEquals("Options")
+            val _ = composeRule.onNodeWithTag("soft_key_center").assertTextEquals("Select")
+            val _ = composeRule.onNodeWithTag("soft_key_right").assertTextEquals("Dismiss")
+            assertTrue(softKeyHost.activeEntry.value?.center?.legendOnly == true)
+            assertTrue(softKeyHost.activeEntry.value?.right?.allowDuringTextInput == true)
+
+            // Left Soft Key opens shell Options while overlays remain active
+            composeRule.runOnUiThread {
+                assertTrue(
+                    softKeyHost.dispatchKeyEvent(
+                        AndroidKeyEvent.KEYCODE_SOFT_LEFT,
+                        AndroidKeyEvent.ACTION_DOWN,
+                    ),
+                )
+            }
+            composeRule.waitForIdle()
+            assertEquals(1, optionsCount)
+            assertEquals(1, host.activeAlertToasts.value.size)
+
+            audioEvents.clear()
+
+            // 1. First Right Soft Key clears alert toast without navigating away
+            composeRule.runOnUiThread {
+                assertTrue(
+                    softKeyHost.dispatchKeyEvent(
+                        AndroidKeyEvent.KEYCODE_SOFT_RIGHT,
+                        AndroidKeyEvent.ACTION_DOWN,
+                    ),
+                )
+            }
+            composeRule.waitForIdle()
+            assertTrue(host.activeAlertToasts.value.isEmpty())
+            assertEquals(1, host.quickReplyToasts.items.value.size)
+            assertEquals(0, backCount)
+            val _ = composeRule.onNodeWithTag("soft_key_right").assertTextEquals("Dismiss")
+
+            // 2. Second Right Soft Key clears quick-reply toast
+            composeRule.runOnUiThread {
+                assertTrue(
+                    softKeyHost.dispatchKeyEvent(
+                        AndroidKeyEvent.KEYCODE_SOFT_RIGHT,
+                        AndroidKeyEvent.ACTION_DOWN,
+                    ),
+                )
+            }
+            composeRule.waitForIdle()
+            assertTrue(host.quickReplyToasts.items.value.isEmpty())
+            assertTrue(host.privacyShieldState.value.screenshotNoticeVisible)
+            assertEquals(0, backCount)
+
+            // 3. Third Right Soft Key clears screenshot notice
+            composeRule.runOnUiThread {
+                assertTrue(
+                    softKeyHost.dispatchKeyEvent(
+                        AndroidKeyEvent.KEYCODE_SOFT_RIGHT,
+                        AndroidKeyEvent.ACTION_DOWN,
+                    ),
+                )
+            }
+            composeRule.waitForIdle()
+            assertFalse(host.privacyShieldState.value.screenshotNoticeVisible)
+            assertEquals(null, dismissedRestartId)
+            assertEquals(0, backCount)
+
+            // 4. Fourth Right Soft Key clears dismissible region restart banner and restores non-home Back
+            composeRule.runOnUiThread {
+                assertTrue(
+                    softKeyHost.dispatchKeyEvent(
+                        AndroidKeyEvent.KEYCODE_SOFT_RIGHT,
+                        AndroidKeyEvent.ACTION_DOWN,
+                    ),
+                )
+            }
+            composeRule.waitForIdle()
+            assertEquals(restartNotificationId, dismissedRestartId)
+            assertEquals(0, backCount)
+            assertEquals(
+                listOf(
+                    UiInteractionSound.DRAWER_CLOSE,
+                    UiInteractionSound.DRAWER_CLOSE,
+                    UiInteractionSound.DRAWER_CLOSE,
+                    UiInteractionSound.DRAWER_CLOSE,
+                ),
+                audioEvents,
+            )
+            val _ = composeRule.onNodeWithTag("soft_key_right").assertTextEquals("Back")
+
+            // Pressing Right Soft Key now invokes the underlying non-home Back action
+            composeRule.runOnUiThread {
+                assertTrue(
+                    softKeyHost.dispatchKeyEvent(
+                        AndroidKeyEvent.KEYCODE_SOFT_RIGHT,
+                        AndroidKeyEvent.ACTION_DOWN,
+                    ),
+                )
+            }
+            composeRule.waitForIdle()
+            assertEquals(1, backCount)
+
+            // Zen mode: left is null, right dismisses overlay without exiting Zen, then restores Zen Back
+            composeRule.runOnUiThread {
+                activeRestartOverride = null
+                zenMode = true
+            }
+            composeRule.waitForIdle()
+            host.notificationPresentation.onLiveNotification(
+                NotificationRecord(
+                    id = zenAlertId,
+                    category = NotificationCategory.ALERTS,
+                    kind = NotificationKind.SIMULATOR_ALERT,
+                    title = "Zen Alert",
+                    subtitle = "",
+                    body = "Incoming notice in Zen mode",
+                    timestampMs = 1_700_000_000_100L,
+                    modal = false,
+                ),
+            )
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("alert_toast_card_$zenAlertId").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("soft_key_left").assertTextEquals("")
+            val _ = composeRule.onNodeWithTag("soft_key_center").assertTextEquals("Select")
+            val _ = composeRule.onNodeWithTag("soft_key_right").assertTextEquals("Dismiss")
+            composeRule.runOnUiThread {
+                assertTrue(
+                    softKeyHost.dispatchKeyEvent(
+                        AndroidKeyEvent.KEYCODE_SOFT_RIGHT,
+                        AndroidKeyEvent.ACTION_DOWN,
+                    ),
+                )
+            }
+            composeRule.waitForIdle()
+            assertTrue(host.activeAlertToasts.value.isEmpty())
+            assertEquals(0, zenExitCount)
+            val _ = composeRule.onNodeWithTag("soft_key_right").assertTextEquals("Back")
+            composeRule.runOnUiThread {
+                assertTrue(
+                    softKeyHost.dispatchKeyEvent(
+                        AndroidKeyEvent.KEYCODE_SOFT_RIGHT,
+                        AndroidKeyEvent.ACTION_DOWN,
+                    ),
+                )
+            }
+            composeRule.waitForIdle()
+            assertEquals(1, zenExitCount)
+
+            // Home tab: right is null underneath, becomes Dismiss while toast is active, restores to empty
+            composeRule.runOnUiThread {
+                zenMode = false
+                onHomeTab = true
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("soft_key_right").assertTextEquals("")
+            host.notificationPresentation.onLiveNotification(
+                NotificationRecord(
+                    id = homeAlertId,
+                    category = NotificationCategory.ALERTS,
+                    kind = NotificationKind.SIMULATOR_ALERT,
+                    title = "Home Alert",
+                    subtitle = "",
+                    body = "Incoming notice on Home tab",
+                    timestampMs = 1_700_000_000_200L,
+                    modal = false,
+                ),
+            )
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("alert_toast_card_$homeAlertId").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("soft_key_right").assertTextEquals("Dismiss")
+            composeRule.runOnUiThread {
+                assertTrue(
+                    softKeyHost.dispatchKeyEvent(
+                        AndroidKeyEvent.KEYCODE_SOFT_RIGHT,
+                        AndroidKeyEvent.ACTION_DOWN,
+                    ),
+                )
+            }
+            composeRule.waitForIdle()
+            assertTrue(host.activeAlertToasts.value.isEmpty())
+            val _ = composeRule.onNodeWithTag("soft_key_right").assertTextEquals("")
+        } finally {
+            host.dismissAlertToast(alertId)
+            host.dismissAlertToast(zenAlertId)
+            host.dismissAlertToast(homeAlertId)
             host.quickReplyToasts.clear()
             host.dismissPrivacyShieldScreenshotNotice()
             host.session.setDoNotDisturb(wasDnd)

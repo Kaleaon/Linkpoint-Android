@@ -39,7 +39,6 @@ import app.linkpoint.core.login.GridLiveInfo
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -57,6 +56,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.launch
 import java.net.URI
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 /** Sanitized, non-PII session & viewer summary suitable for support tickets and bug reports. */
 data class SystemInfoSnapshot(
@@ -200,11 +200,11 @@ fun HelpAndGridStatusScreen(
 
     var copiedNotice by remember { mutableStateOf<String?>(null) }
     var passportCopiedNotice by remember { mutableStateOf<String?>(null) }
-    val copiedMessage = viewerStringResource("shell_help_system_info_copied", "System info copied to clipboard.")
+    val copiedMessage = stringResource(FeatureSettingsR.string.shell_help_system_info_copied)
     val systemInfoClipLabel =
-        viewerStringResource("shell_bug_report_system_info_clipboard_label", "Linkpoint System Info")
+        stringResource(FeatureSettingsR.string.shell_bug_report_system_info_clipboard_label)
     val passportClipLabel =
-        viewerStringResource("shell_help_hypergrid_passport_clip_label", "Hypergrid URI")
+        stringResource(FeatureSettingsR.string.shell_help_hypergrid_passport_clip_label)
 
     val resolvedLinks = remember(activeGrid, liveState.info) {
         resolveHelpAndGridStatusLinks(grid = activeGrid, liveInfo = liveState.info)
@@ -221,7 +221,7 @@ fun HelpAndGridStatusScreen(
         if (helpUrl.isNotEmpty()) {
             add(
                 HelpSupportLink(
-                    label = viewerStringResource("shell_grid_splash_endpoint_help", "Help"),
+                    label = stringResource(FeatureSettingsR.string.shell_grid_splash_endpoint_help),
                     url = helpUrl,
                     testTag = "help_grid_link_help",
                 ),
@@ -230,7 +230,7 @@ fun HelpAndGridStatusScreen(
         if (statusPageUrl.isNotEmpty()) {
             add(
                 HelpSupportLink(
-                    label = viewerStringResource("shell_help_link_status_page", "Grid Status Page"),
+                    label = stringResource(FeatureSettingsR.string.shell_help_link_status_page),
                     url = statusPageUrl,
                     testTag = "help_grid_link_status_page",
                 ),
@@ -239,7 +239,7 @@ fun HelpAndGridStatusScreen(
         if (termsUrl.isNotEmpty()) {
             add(
                 HelpSupportLink(
-                    label = viewerStringResource("shell_help_link_terms", "Terms of Service"),
+                    label = stringResource(FeatureSettingsR.string.shell_help_link_terms),
                     url = termsUrl,
                     testTag = "help_grid_link_terms",
                 ),
@@ -248,7 +248,7 @@ fun HelpAndGridStatusScreen(
         if (splashUrl.isNotEmpty()) {
             add(
                 HelpSupportLink(
-                    label = viewerStringResource("shell_help_link_splash", "Splash Page"),
+                    label = stringResource(FeatureSettingsR.string.shell_help_link_splash),
                     url = splashUrl,
                     testTag = "help_grid_link_splash",
                 ),
@@ -257,7 +257,7 @@ fun HelpAndGridStatusScreen(
         if (destinationsUrl.isNotEmpty()) {
             add(
                 HelpSupportLink(
-                    label = viewerStringResource("shell_help_link_destinations", "Destinations Guide"),
+                    label = stringResource(FeatureSettingsR.string.shell_help_link_destinations),
                     url = destinationsUrl,
                     testTag = "help_grid_link_destinations",
                 ),
@@ -266,7 +266,7 @@ fun HelpAndGridStatusScreen(
         if (registerUrl.isNotEmpty()) {
             add(
                 HelpSupportLink(
-                    label = viewerStringResource("shell_grid_splash_endpoint_sign_up", "Sign Up"),
+                    label = stringResource(FeatureSettingsR.string.shell_grid_splash_endpoint_sign_up),
                     url = registerUrl,
                     testTag = "help_grid_link_register",
                 ),
@@ -275,7 +275,7 @@ fun HelpAndGridStatusScreen(
         if (passwordUrl.isNotEmpty()) {
             add(
                 HelpSupportLink(
-                    label = viewerStringResource("shell_grid_splash_endpoint_reset_password", "Reset Password"),
+                    label = stringResource(FeatureSettingsR.string.shell_grid_splash_endpoint_reset_password),
                     url = passwordUrl,
                     testTag = "help_grid_link_password",
                 ),
@@ -283,7 +283,7 @@ fun HelpAndGridStatusScreen(
         }
     }
 
-    val noRegionLabel = viewerStringResource("shell_help_no_region", "No region")
+    val noRegionLabel = stringResource(FeatureSettingsR.string.shell_help_no_region)
     val androidRelease = Build.VERSION.RELEASE?.takeIf { it.isNotBlank() } ?: "—"
     val androidSdkInt = Build.VERSION.SDK_INT
     val density = LocalLinkpointLook.current.densityTokens
@@ -300,7 +300,7 @@ fun HelpAndGridStatusScreen(
         ) {
             item(key = "live_grid_status") {
                 ThemedToolPanel(
-                    title = viewerStringResource("shell_help_live_grid_status_title", "Live Grid Status"),
+                    title = stringResource(FeatureSettingsR.string.shell_help_live_grid_status_title),
                     subtitle = activeGrid.label,
                     modifier = Modifier.testTag("help_grid_status_live_panel"),
                     headerActions = {
@@ -312,7 +312,7 @@ fun HelpAndGridStatusScreen(
                         ) {
                             Icon(
                                 imageVector = LinkpointIcons.Action.Refresh,
-                                contentDescription = viewerStringResource("shell_grid_splash_refresh_live_grid_info", "Refresh Live Grid Info"),
+                                contentDescription = stringResource(FeatureSettingsR.string.shell_grid_splash_refresh_live_grid_info),
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -354,12 +354,7 @@ fun HelpAndGridStatusScreen(
                                 clipboard.setClipEntry(
                                     ClipData.newPlainText(passportClipLabel, hopUri).toClipEntry(),
                                 )
-                                passportCopiedNotice = ViewerResourceBridge.getStringByName(
-                                    context,
-                                    "shell_help_hypergrid_passport_copied_notice",
-                                    "Copied %1\$s to clipboard.",
-                                    hopUri,
-                                )
+                                passportCopiedNotice = context.getString(FeatureSettingsR.string.shell_help_hypergrid_passport_copied_notice, hopUri)
                             }
                         },
                         onTogglePin = { id -> host.hypergridPassportController.togglePin(id) },
@@ -372,7 +367,7 @@ fun HelpAndGridStatusScreen(
 
             item(key = "support_grid_links") {
                 ThemedToolPanel(
-                    title = viewerStringResource("shell_help_support_links_title", "Support & Grid Links"),
+                    title = stringResource(FeatureSettingsR.string.shell_help_support_links_title),
                     modifier = Modifier.testTag("help_grid_status_links_panel"),
                 ) {
                     if (supportLinks.isEmpty()) {
@@ -380,8 +375,8 @@ fun HelpAndGridStatusScreen(
                             kind = StateBlockKind.EMPTY,
                             surface = StateBlockSurface.INLINE,
                             icon = LinkpointIcons.Action.LinkSlurl,
-                            title = viewerStringResource("shell_help_no_support_links_title", "No support links"),
-                            message = viewerStringResource("shell_help_no_support_links", "This grid does not publish external support links."),
+                            title = stringResource(FeatureSettingsR.string.shell_help_no_support_links_title),
+                            message = stringResource(FeatureSettingsR.string.shell_help_no_support_links),
                             scrollable = false,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -405,7 +400,7 @@ fun HelpAndGridStatusScreen(
             item(key = "about_system_info") {
                 val circuitRemote = session.currentCircuit?.remote?.toString()
                 ThemedToolPanel(
-                    title = viewerStringResource("shell_help_about_system_info_title", "About & System Info"),
+                    title = stringResource(FeatureSettingsR.string.shell_help_about_system_info_title),
                     subtitle = "${stringResource(connState.labelRes())} · ${region?.name ?: noRegionLabel}",
                     modifier = Modifier.testTag("help_grid_status_about_panel"),
                 ) {
@@ -435,12 +430,7 @@ fun HelpAndGridStatusScreen(
                                 style = MaterialTheme.typography.bodySmall,
                             )
                             Text(
-                                text = viewerStringResource(
-                                    "shell_bug_report_region_handle",
-                                    "Region: %1\$s (handle %2\$s)",
-                                    region?.name ?: "—",
-                                    region?.handle?.toString() ?: "—",
-                                ),
+                                text = stringResource(FeatureSettingsR.string.shell_bug_report_region_handle, region?.name ?: "—", region?.handle?.toString() ?: "—"),
                                 style = MaterialTheme.typography.bodySmall,
                             )
                             Text(
@@ -452,7 +442,7 @@ fun HelpAndGridStatusScreen(
                                 style = MaterialTheme.typography.bodySmall,
                             )
                             Text(
-                                text = viewerStringResource("shell_help_capabilities_count", "Capabilities loaded: %1\$d", caps.size),
+                                text = stringResource(FeatureSettingsR.string.shell_help_capabilities_count, caps.size),
                                 style = MaterialTheme.typography.bodySmall,
                             )
                             Text(
@@ -508,7 +498,7 @@ fun HelpAndGridStatusScreen(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                        Text(viewerStringResource("shell_help_copy_system_info", "Copy System Info"))
+                        Text(stringResource(FeatureSettingsR.string.shell_help_copy_system_info))
                     }
 
                     ThemedButton(
@@ -519,7 +509,7 @@ fun HelpAndGridStatusScreen(
                             .testTag("help_open_diagnostics_btn"),
                         variant = ThemedButtonVariant.TEXT,
                     ) {
-                        Text(viewerStringResource("shell_help_open_diagnostics", "Open Diagnostics & Bug Reports"))
+                        Text(stringResource(FeatureSettingsR.string.shell_help_open_diagnostics))
                     }
                 }
             }

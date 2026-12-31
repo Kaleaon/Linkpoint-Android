@@ -471,6 +471,7 @@ class ScriptDialogTest {
                 }
                 assertEquals(listOf(-50, -51), refreshed.map { it.channel })
                 assertEquals("Color menu", refreshed[1].message)
+                val _ = s.dialogHistory.awaitState(what = "SUPERSEDED history recorded for channel -50 refresh") { it.size == 1 }
                 assertEquals(
                     listOf(ScriptDialogHistoryOutcome.SUPERSEDED),
                     s.dialogHistory.value.map { it.outcome },

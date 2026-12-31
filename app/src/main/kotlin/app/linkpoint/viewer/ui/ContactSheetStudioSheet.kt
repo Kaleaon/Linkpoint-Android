@@ -238,6 +238,7 @@ fun ContactSheetStudioSheet(
         canDismiss = canDismiss,
         delegateHeaderFocus = true,
         compactHeightScrollAdaptive = true,
+        compactBodyHeaderReserve = 220.dp,
         headerFocusRequester = headerFocusRequester,
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         scrimTestTag = "contact_sheet_backdrop",

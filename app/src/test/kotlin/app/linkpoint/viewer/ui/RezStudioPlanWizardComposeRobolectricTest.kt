@@ -61,6 +61,8 @@ import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.OfflineLandImpactEstimator
+import app.linkpoint.core.scene.OverridePayload
 import app.linkpoint.core.scene.ParticleParams
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.ReflectionProbeParams
@@ -2828,6 +2830,149 @@ class RezStudioPlanWizardComposeRobolectricTest {
             "Expected onStatus to include skipped flag warning, got: $statusText",
             statusText.contains("Physics/temporary flags were skipped on 1 prim.") &&
                 statusText.contains("Run reconcile again"),
+        )
+    }
+
+    @Test
+    fun reconcilePreflightDeltaUpdatesOnDeleteRemovedPrimsToggleAndBannerShowsDeltaLandImpact() {
+        val torusParams = PrimParams(
+            pathCurve = 0x20,
+            profileCurve = 0,
+            profileHollow = 0.5f,
+            twist = 0.9f,
+        )
+        val keptRootId = UUID.randomUUID()
+        val removedTorusId = UUID.randomUUID()
+
+        val updatedProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-delta-banner", projectName = "Delta Banner Build"),
+            regionName = "Sandbox",
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "KeptRoot",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    parentId = 0L,
+                ),
+                LocalScenePrim(
+                    localId = 3L,
+                    name = "NewTorus",
+                    x = 130f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 2f,
+                    sy = 2f,
+                    sz = 2f,
+                    parentId = 0L,
+                    params = torusParams,
+                    materialIds = listOf(UUID(1L, 1L)),
+                ),
+            ),
+        )
+
+        val totalLi = OfflineLandImpactEstimator.estimatePrimforgeProject(updatedProject).landImpact
+        // Kept root is 1 LI, so without deleting the removed torus, delta LI = totalLi - 1.
+        val expectedDeltaWithoutDelete = totalLi - 1
+        assertTrue("Expected delta without delete ($expectedDeltaWithoutDelete) > 2", expectedDeltaWithoutDelete > 2)
+        // Remaining capacity is 1 less than delta without delete, so banner triggers on delta (and requiredPrims = 1 fits).
+        val remainingPrims = expectedDeltaWithoutDelete - 1
+        val tightParcel = ParcelInfo(
+            localId = 1,
+            name = "Tight Reconcile Parcel",
+            description = "",
+            areaSqm = 512,
+            ownerId = SELF_ID,
+            maxPrims = 100,
+            totalPrims = 100 - remainingPrims,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+
+        val session = FakeUiRezSession(tightParcel)
+        session.emitPrimUpdate(localId = 7001L, parentId = 0L, fullId = keptRootId)
+        session.scene.updateObjectLocal(7001L) { obj ->
+            obj.copy(position = Vec3(128f, 128f, 25f), scale = Vec3(1f, 1f, 1f))
+        }
+        session.emitPrimUpdate(localId = 7002L, parentId = 0L, fullId = removedTorusId)
+        session.scene.updateObjectLocal(7002L) { obj ->
+            obj.copy(position = Vec3(132f, 128f, 25f), scale = Vec3(2f, 2f, 2f), params = torusParams)
+        }
+        session.scene.applyOverride(
+            OverridePayload(
+                localId = 7002,
+                faces = listOf(0 to MaterialOverride(roughnessFactor = 0.3f)),
+            ),
+        )
+
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val accountScope = "tester@grid"
+        val regionId = canonicalRegionIdentity(session.region.value)
+        val manifest = StudioBuildSyncManifest(
+            accountScope = accountScope,
+            projectId = updatedProject.manifest.projectId,
+            projectName = updatedProject.manifest.projectName,
+            regionId = regionId,
+            anchorPosition = listOf(128f, 128f, 25f),
+            provenanceToken = "tok-delta-banner",
+            prims = mapOf(
+                1L to StudioBuildSyncPrimRecord(
+                    localPrimId = 1L,
+                    gridFullId = keptRootId.toString(),
+                    lastGridLocalId = 7001L,
+                    lastSyncedPropertyHash = "hash-1",
+                ),
+                2L to StudioBuildSyncPrimRecord(
+                    localPrimId = 2L,
+                    gridFullId = removedTorusId.toString(),
+                    lastGridLocalId = 7002L,
+                    lastSyncedPropertyHash = "hash-2",
+                ),
+            ),
+        )
+        manifestStore.save(manifest)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialProject = updatedProject,
+                    manifestStore = manifestStore,
+                    accountScope = accountScope,
+                )
+            }
+        }
+
+        // Before toggling DELETE_REMOTE: delta line and connected warning banner show deltaAdvisoryLandImpact (not total LI).
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_advisory_li_delta")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("~$expectedDeltaWithoutDelete LI", substring = true)
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_advisory_li_warning")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("~$expectedDeltaWithoutDelete LI", substring = true)
+
+        // Toggle deleteRemovedPrims ON: removed live PBR torus is credited, reducing delta LI to 0 and clearing the warning.
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_delete_remote_toggle")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_advisory_li_delta")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("~0 LI", substring = true)
+        assertTrue(
+            "Expected connected capacity warning banner to clear once DELETE_REMOTE credits removed prim LI",
+            composeRule.onAllNodesWithTag("rez_studio_plan_advisory_li_warning").fetchSemanticsNodes().isEmpty(),
         )
     }
 

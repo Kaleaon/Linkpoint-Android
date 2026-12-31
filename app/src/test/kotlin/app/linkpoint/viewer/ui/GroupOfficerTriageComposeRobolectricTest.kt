@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.content.res.Configuration
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -46,6 +47,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 @RunWith(RobolectricTestRunner::class)
 class GroupOfficerTriageComposeRobolectricTest {
@@ -60,7 +62,7 @@ class GroupOfficerTriageComposeRobolectricTest {
         var filter by mutableStateOf(GroupMemberInactivityFilter.ALL)
         var sortMode by mutableStateOf(GroupMemberSortMode.DEFAULT)
         var selectionMode by mutableStateOf(false)
-        var selectedCount by mutableStateOf(0)
+        var selectedCount by mutableIntStateOf(0)
         var rolesClicked = 0
         var ejectClicked = 0
         var banClicked = 0
@@ -588,7 +590,7 @@ class GroupOfficerTriageComposeRobolectricTest {
         }
 
         val expectedTypedStatus = app.getString(
-            R.string.group_scheduled_notice_status_failed_detail,
+            FeatureSocialR.string.group_scheduled_notice_status_failed_detail,
             app.getString(R.string.group_notice_attachment_blocked_library_item),
         )
         val expectedGenericStatus = app.getString(R.string.group_scheduled_notice_status_failed)

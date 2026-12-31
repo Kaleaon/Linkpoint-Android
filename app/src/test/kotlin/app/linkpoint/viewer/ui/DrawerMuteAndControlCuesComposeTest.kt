@@ -199,6 +199,12 @@ class DrawerMuteAndControlCuesComposeTest {
         assertFalse(host.audioSettings.value.masterMuted)
         assertEquals(listOf(UiInteractionSound.TOGGLE_OFF, UiInteractionSound.TOGGLE_ON), captured)
 
+        // Declutter: controls live in a collapsed accordion; expand it first.
+        val _ = composeRule.onNodeWithTag("quick_prefs_accordion_audio_chimes")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
         // New uiInteractionSoundsOn switch toggles audioCfg.uiInteractionSoundsOn.
         captured.clear()
         val _ = composeRule.onNodeWithTag("quick_prefs_audio_ui_interaction")

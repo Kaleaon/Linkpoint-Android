@@ -12,13 +12,13 @@
 # (or run `python3 tools/ci/check_ime_branch_swaps.py --write-allowlist`).
 #
 # Format: <repo-relative-path> <max_branch_swaps>
-app/src/main/kotlin/app/linkpoint/viewer/ui/EstateTopObjectsSheet.kt 1
+feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EstateTopObjectsSheet.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/HopItineraryPanel.kt 1
-app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryAssetPickerSheet.kt 1
+viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/InventoryAssetPickerSheet.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt 1
-app/src/main/kotlin/app/linkpoint/viewer/ui/MyEnvironmentsPickerSheet.kt 1
-app/src/main/kotlin/app/linkpoint/viewer/ui/RegionDebugConsoleSheet.kt 1
-app/src/main/kotlin/app/linkpoint/viewer/ui/WorldStatsOverlay.kt 1
+feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/MyEnvironmentsPickerSheet.kt 1
+feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/RegionDebugConsoleSheet.kt 1
+feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldStatsOverlay.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldTargetPickerSheet.kt 1
 feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt 1
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/CompactChromeScrollContract.kt 2
