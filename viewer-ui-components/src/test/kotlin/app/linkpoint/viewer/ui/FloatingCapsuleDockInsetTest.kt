@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.TestTimeoutRule
@@ -163,5 +165,66 @@ class FloatingCapsuleDockInsetTest {
                 minTouchTarget = standardTokens.minTouchTarget,
             ),
         )
+    }
+
+    @Test
+    fun hasMeasuredAdaptiveNavBarOverflow_handlesBoundaryStates() {
+        assertFalse(hasMeasuredAdaptiveNavBarOverflow(isScrollable = false, maxScrollValue = 48))
+        assertFalse(hasMeasuredAdaptiveNavBarOverflow(isScrollable = true, maxScrollValue = 0))
+        assertFalse(hasMeasuredAdaptiveNavBarOverflow(isScrollable = true, maxScrollValue = -1))
+        assertFalse(hasMeasuredAdaptiveNavBarOverflow(isScrollable = true, maxScrollValue = Int.MAX_VALUE))
+        assertTrue(hasMeasuredAdaptiveNavBarOverflow(isScrollable = true, maxScrollValue = 1))
+        assertTrue(hasMeasuredAdaptiveNavBarOverflow(isScrollable = true, maxScrollValue = Int.MAX_VALUE - 1))
+    }
+
+    @Test
+    fun resolveAdaptiveNavBarScrollContentPadding_deductsInsetOnlyWhenOverflowActive() {
+        val capsulePadding = PaddingValues(horizontal = 15.dp, vertical = 6.dp)
+
+        // Inactive overflow preserves full capsule endcap padding.
+        val inactive = resolveAdaptiveNavBarScrollContentPadding(
+            contentPadding = capsulePadding,
+            layoutDirection = LayoutDirection.Ltr,
+            hasMeasuredOverflow = false,
+            overflowChevronInset = 15.dp,
+        )
+        assertEquals(capsulePadding, inactive)
+
+        // Non-capsule bars with 0.dp or negative chevron inset preserve contentPadding unchanged.
+        val nonCapsule = resolveAdaptiveNavBarScrollContentPadding(
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+            layoutDirection = LayoutDirection.Ltr,
+            hasMeasuredOverflow = true,
+            overflowChevronInset = 0.dp,
+        )
+        assertEquals(8.dp, nonCapsule.calculateStartPadding(LayoutDirection.Ltr))
+        assertEquals(8.dp, nonCapsule.calculateEndPadding(LayoutDirection.Ltr))
+        assertEquals(4.dp, nonCapsule.calculateTopPadding())
+        assertEquals(4.dp, nonCapsule.calculateBottomPadding())
+
+        // Active overflow with matching capsule endcap inset deducts horizontal inset to 0.dp while preserving vertical padding.
+        val activeMatching = resolveAdaptiveNavBarScrollContentPadding(
+            contentPadding = capsulePadding,
+            layoutDirection = LayoutDirection.Ltr,
+            hasMeasuredOverflow = true,
+            overflowChevronInset = 15.dp,
+        )
+        assertEquals(0.dp, activeMatching.calculateStartPadding(LayoutDirection.Ltr))
+        assertEquals(0.dp, activeMatching.calculateEndPadding(LayoutDirection.Ltr))
+        assertEquals(6.dp, activeMatching.calculateTopPadding())
+        assertEquals(6.dp, activeMatching.calculateBottomPadding())
+
+        // Asymmetric padding with larger horizontal padding retains only the remainder above inset, and clamps smaller side at 0.dp in RTL too.
+        val asymmetric = PaddingValues(start = 20.dp, top = 4.dp, end = 10.dp, bottom = 8.dp)
+        val activeRtl = resolveAdaptiveNavBarScrollContentPadding(
+            contentPadding = asymmetric,
+            layoutDirection = LayoutDirection.Rtl,
+            hasMeasuredOverflow = true,
+            overflowChevronInset = 15.dp,
+        )
+        assertEquals(5.dp, activeRtl.calculateStartPadding(LayoutDirection.Rtl))
+        assertEquals(0.dp, activeRtl.calculateEndPadding(LayoutDirection.Rtl))
+        assertEquals(4.dp, activeRtl.calculateTopPadding())
+        assertEquals(8.dp, activeRtl.calculateBottomPadding())
     }
 }
