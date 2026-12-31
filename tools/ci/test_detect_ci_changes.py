@@ -1053,7 +1053,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             },
         )
 
-    def test_wall_clock_polling_baseline_triggers_core_mockgrid_app_and_wear_only(self) -> None:
+    def test_real_dispatcher_test_baseline_triggers_core_mockgrid_app_and_wear_only(self) -> None:
         repo_root = Path(__file__).resolve().parents[2]
         scanner_path = repo_root / "core/src/testFixtures/kotlin/app/linkpoint/core/WallClockPollingScanner.kt"
         scanner_text = scanner_path.read_text(encoding="utf-8")
@@ -1077,18 +1077,17 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "benchmarks": True,
             "opensim": False,
         }
-        for const_name in ("DEFAULT_BASELINE_PATH", "DEFAULT_REAL_DISPATCHER_BASELINE_PATH"):
-            with self.subTest(const_name=const_name):
-                match = re.search(
-                    rf'const\s+val\s+{const_name}(?:\s*:\s*String)?\s*=\s*"([^"]+)"',
-                    scanner_text,
-                )
-                self.assertIsNotNone(match, f"Could not find {const_name} in {scanner_path}")
-                baseline_path = match.group(1)
-                self.assertTrue((repo_root / baseline_path).is_file(), f"Baseline file missing: {baseline_path}")
+        const_name = "DEFAULT_REAL_DISPATCHER_BASELINE_PATH"
+        match = re.search(
+            rf'const\s+val\s+{const_name}(?:\s*:\s*String)?\s*=\s*"([^"]+)"',
+            scanner_text,
+        )
+        self.assertIsNotNone(match, f"Could not find {const_name} in {scanner_path}")
+        baseline_path = match.group(1)
+        self.assertTrue((repo_root / baseline_path).is_file(), f"Baseline file missing: {baseline_path}")
 
-                flags = detector.classify_changed_files([baseline_path])
-                self.assertEqual(flags, expected_flags)
+        flags = detector.classify_changed_files([baseline_path])
+        self.assertEqual(flags, expected_flags)
 
     def test_app_instrumentation_viewer_package_directories_exist(self) -> None:
         repo_root = Path(__file__).resolve().parents[2]

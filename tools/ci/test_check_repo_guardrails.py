@@ -116,7 +116,7 @@ def _stub_polling_guardrail_test(module_name: str, package_name: str) -> str:
         "\n"
         "class NoWallClockPollingGuardrailTest {\n"
         "    fun verifyGuardrails() {\n"
-        f'        WallClockPollingScanner.verifyModuleAgainstBaseline("{module_name}")\n'
+        f'        WallClockPollingScanner.verifyNoWallClockPolling("{module_name}")\n'
         f'        WallClockPollingScanner.verifyRealDispatcherBaseline("{module_name}")\n'
         "    }\n"
         "}\n"
@@ -8798,7 +8798,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("check_polling_guardrail_coverage error", result.stderr)
         self.assertIn(
             "Module 'app' (app/src/test/kotlin) is missing "
-            "WallClockPollingScanner.verifyModuleAgainstBaseline coverage.",
+            "WallClockPollingScanner.verifyNoWallClockPolling coverage.",
             result.stderr,
         )
         self.assertIn(
