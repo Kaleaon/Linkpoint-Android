@@ -8912,21 +8912,24 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             fixture = self._create_repo_fixture(writable_dirs=(".github",))
             workflow = fixture / ".github/workflows/pss-soak-baseline-refresh.yml"
             content = workflow.read_text(encoding="utf-8")
-            fixed_open = "          {\n            OVERALL_RC=0\n"
-            fixed_close = '            exit "$OVERALL_RC"\n          } 2>&1 | tee build/reports/pss-soak-gradle.log\n'
-            self.assertIn(fixed_open, content)
-            self.assertIn(fixed_close, content)
-            regressed = content.replace(fixed_open, "          OVERALL_RC=0\n          {\n", 1).replace(
-                fixed_close,
-                '          } 2>&1 | tee build/reports/pss-soak-gradle.log\n\n          exit "$OVERALL_RC"\n',
-                1,
+            marker = "      - name: Print ccache statistics\n"
+            self.assertIn(marker, content)
+            bad_step = (
+                "      - name: Bad piped subshell step\n"
+                "        run: |\n"
+                "          set -euo pipefail\n"
+                "          OVERALL_RC=0\n"
+                "          {\n"
+                "            false || OVERALL_RC=$?\n"
+                "          } 2>&1 | tee build/reports/pss-soak-gradle.log\n"
+                '          exit "$OVERALL_RC"\n\n'
             )
-            workflow.write_text(regressed, encoding="utf-8")
+            workflow.write_text(content.replace(marker, bad_step + marker, 1), encoding="utf-8")
 
             result = self._run_guardrails(fixture, "--docs-only")
             self.assertNotEqual(result.returncode, 0)
             self.assertIn(
-                '.github/workflows/pss-soak-baseline-refresh.yml (job refresh-pss-soak-baseline, "Run canonical multi-teleport PSS soak instrumentation suite"): `{ ... } | tee` piped subshell assigns OVERALL_RC inside the subshell and references it in the parent shell after the pipe',
+                '.github/workflows/pss-soak-baseline-refresh.yml (job refresh-pss-soak-baseline, "Bad piped subshell step"): `{ ... } | tee` piped subshell assigns OVERALL_RC inside the subshell and references it in the parent shell after the pipe',
                 result.stderr,
             )
 
@@ -8991,7 +8994,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "  refresh-pss-soak-baseline:\n"
                 "    name: Generate Candidate PSS Soak Baseline\n"
                 "    runs-on: ubuntu-latest\n"
-                "    timeout-minutes: 75\n"
+                "    timeout-minutes: 110\n"
                 "    permissions:\n"
                 "      contents: read\n"
             )
@@ -8999,7 +9002,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "  refresh-pss-soak-baseline:\n"
                 "    name: Generate Candidate PSS Soak Baseline\n"
                 "    runs-on: ubuntu-latest\n"
-                "    timeout-minutes: 75\n"
+                "    timeout-minutes: 110\n"
                 "    permissions:\n"
                 "      contents: write\n"
             )

@@ -2979,6 +2979,7 @@
         <item quantity="other">&#x2066;%1$d / %2$d&#x2069; وسم</item>
     </plurals>
     <string name="outfits_tag_editor_empty">لا توجد وسوم بعد. اختر فئة وأضف وسماً أعلاه.</string>
+    <string name="outfits_tag_editor_facet_label">فئة الوسم</string>
     <string name="outfits_tag_editor_placeholder">مثال: Maitreya، EvoX، Addams، كاجوال</string>
     <string name="outfits_tag_editor_remove_cd">إزالة الوسم %1$s</string>
     <string name="outfits_tag_editor_title">وسوم %1$s</string>
@@ -2987,6 +2988,15 @@
     <string name="outfits_tag_facet_head">الرأس</string>
     <string name="outfits_tag_facet_style">الأسلوب</string>
     <string name="outfits_tag_filter_all">كل الوسوم</string>
+    <string name="outfits_tag_filter_group_cd">تصفية الأزياء حسب الوسم</string>
+    <plurals name="outfits_tags_overflow_cd">
+        <item quantity="zero">%1$d وسم إضافي</item>
+        <item quantity="one">وسم إضافي واحد (%1$d)</item>
+        <item quantity="two">وسمان إضافيان (%1$d)</item>
+        <item quantity="few">%1$d وسوم إضافية</item>
+        <item quantity="many">%1$d وسمًا إضافيًا</item>
+        <item quantity="other">%1$d وسم إضافي</item>
+    </plurals>
     <string name="outfits_update_in_place_fallback_success">تم تحديث الزي النشط</string>
     <string name="outfits_updating_folder_status">جارٍ تحديث %1$s…</string>
     <string name="pay_price_load_failed">ولم تبلغ المنطقة عن خيارات الأجور لهذا الغرض.</string>

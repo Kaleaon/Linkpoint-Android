@@ -405,6 +405,8 @@
         <item quantity="other">&#x2066;+%1$d&#x2069; طلب في الانتظار</item>
     </plurals>
     <string name="mcp_bridge_action_kill_switch">إيقاف طارئ</string>
+    <string name="mcp_bridge_error_background_start">تعذر تشغيل جسر MCP من الخلفية؛ افتح Linkpoint وأعد المحاولة.</string>
+    <string name="mcp_bridge_error_foreground_service_failed">تعذر تشغيل خدمة الواجهة الأمامية لجسر MCP.</string>
     <string name="mcp_bridge_error_no_wifi_ipv4">لم يتم العثور على عنوان IPv4 لشبكة Wi-Fi. اتصل بشبكة Wi-Fi أو استخدم وضع هذا الجهاز فقط / مرحل WSS.</string>
     <string name="mcp_bridge_error_session_not_initialized">لم يتم تهيئة جلسة العارض بعد.</string>
     <string name="mcp_bridge_error_start_failed">تعذر تشغيل خادم MCP</string>
