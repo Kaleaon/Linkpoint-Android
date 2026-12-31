@@ -77,7 +77,7 @@ class DeclutterContractsParityTest {
         assertEquals(imeMinHeightDp.dp, ParcelAudioBarLogic.IME_VISIBLE_MIN_HEIGHT)
         assertEquals(
             "parcelAudioBar.showWhen must include all canonical v1 triggers",
-            setOf("configuredUrl", "activeStream", "meteredPaused", "error"),
+            setOf("activeStream", "meteredPaused", "error"),
             showWhen,
         )
 
@@ -114,13 +114,14 @@ class DeclutterContractsParityTest {
                 ),
             ),
         )
+        val activeState = ParcelAudioState(music = StreamStatus.PLAYING)
         assertEquals(
             "activeStream trigger must match parcelAudioBar.showWhen",
             "activeStream" in showWhen,
             ParcelAudioBarLogic.shouldShowParcelAudioBar(
                 imeVisible = false,
                 availableHeightDp = 900.dp,
-                audioState = ParcelAudioState(music = StreamStatus.PLAYING),
+                audioState = activeState,
             ),
         )
         assertEquals(
@@ -129,7 +130,7 @@ class DeclutterContractsParityTest {
             ParcelAudioBarLogic.shouldShowParcelAudioBar(
                 imeVisible = true,
                 availableHeightDp = (imeMinHeightDp - 1).dp,
-                audioState = configuredState,
+                audioState = activeState,
             ),
         )
         assertTrue(
@@ -137,7 +138,7 @@ class DeclutterContractsParityTest {
             ParcelAudioBarLogic.shouldShowParcelAudioBar(
                 imeVisible = true,
                 availableHeightDp = imeMinHeightDp.dp,
-                audioState = configuredState,
+                audioState = activeState,
             ),
         )
         assertEquals(
@@ -402,6 +403,57 @@ class DeclutterContractsParityTest {
         assertEquals(transientDefaults.getValue("hudMenuOpen").jsonPrimitive.boolean, defaultOverlay.hudMenuOpen)
         assertEquals(transientDefaults.getValue("chatMiniFeedExpanded").jsonPrimitive.boolean, defaultOverlay.chatMiniFeedExpanded)
         assertFalse("Default WorldHudOverlayState must have no transient overlays open", defaultOverlay.anyTransientOverlayOpen)
+    }
+
+    @Test
+    fun activeAudioBarArbitrationParityMatchesContract() {
+        val cfg = loadContract().getValue("activeAudioBarArbitration").jsonObject
+        val maxSimultaneousBarsOnChat = cfg.getValue("maxSimultaneousBarsOnChat").jsonPrimitive.int
+        val voiceBarSuppressesParcelAudioBarOnChat =
+            cfg.getValue("voiceBarSuppressesParcelAudioBarOnChat").jsonPrimitive.boolean
+        val parcelAudioBarVisibleOnOtherNonWorldScreens =
+            cfg.getValue("parcelAudioBarVisibleOnOtherNonWorldScreens").jsonPrimitive.boolean
+
+        assertEquals(1, maxSimultaneousBarsOnChat)
+        assertTrue(voiceBarSuppressesParcelAudioBarOnChat)
+        assertTrue(parcelAudioBarVisibleOnOtherNonWorldScreens)
+
+        val playingState = ParcelAudioState(music = StreamStatus.PLAYING)
+        assertEquals(
+            "ParcelAudioBar must be suppressed on Chat when ChatVoiceBar is visible",
+            !voiceBarSuppressesParcelAudioBarOnChat,
+            shouldShowShellParcelAudioBar(
+                destination = NavDestination.CHAT,
+                imeVisible = false,
+                availableHeightDp = 900.dp,
+                audioState = playingState,
+                voiceState = VoiceSessionState.CONNECTED,
+                voicePttActive = false,
+            ),
+        )
+        assertTrue(
+            "ParcelAudioBar must show on Chat when voice is idle and music is playing",
+            shouldShowShellParcelAudioBar(
+                destination = NavDestination.CHAT,
+                imeVisible = false,
+                availableHeightDp = 900.dp,
+                audioState = playingState,
+                voiceState = VoiceSessionState.IDLE,
+                voicePttActive = false,
+            ),
+        )
+        assertEquals(
+            "ParcelAudioBar must remain visible on non-Chat destinations even when voice is connected",
+            parcelAudioBarVisibleOnOtherNonWorldScreens,
+            shouldShowShellParcelAudioBar(
+                destination = NavDestination.INVENTORY,
+                imeVisible = false,
+                availableHeightDp = 900.dp,
+                audioState = playingState,
+                voiceState = VoiceSessionState.CONNECTED,
+                voicePttActive = false,
+            ),
+        )
     }
 
     @Test

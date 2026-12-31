@@ -724,7 +724,7 @@ object GeneratedWearDesignTokens {
         "slateg" to WearCanonicalPalette(
             key = "slateg",
             surfaceArgb = 0xFF293434.toInt(),
-            surfaceVariantArgb = 0xFF414F4E.toInt(),
+            surfaceVariantArgb = 0xFF354444.toInt(),
             inkArgb = 0xFFEBF4F4.toInt(),
             inkSecondaryArgb = 0xFFC1D4D2.toInt(),
             primaryArgb = 0xFFBFCFD0.toInt(),

@@ -1254,7 +1254,6 @@ class SystemDialogAndCsubTest {
 
         val nonLivePanes = listOf(
             SplitCockpitPane.PEOPLE,
-            SplitCockpitPane.VOICE,
         )
         for (pane in nonLivePanes) {
             val resolved = resolveSplitCockpitSubViewKey(pane)
