@@ -488,6 +488,8 @@
     </plurals>
     <string name="im_merchant_redeliver_action">Повторить</string>
     <string name="im_merchant_redeliver_cd">Повторно доставить %1$s</string>
+    <string name="im_merchant_send_item_action">Отправить товар</string>
+    <string name="im_merchant_send_item_cd">Отправить товар для %1$s</string>
     <string name="im_merchant_template_body_hint">Текст ответа</string>
     <string name="im_merchant_template_delete_cd">Удалить шаблон %1$s</string>
     <string name="im_merchant_template_edit_cd">Редактировать шаблон %1$s</string>

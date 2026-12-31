@@ -469,6 +469,8 @@
     </plurals>
     <string name="im_merchant_redeliver_action">Relivrer</string>
     <string name="im_merchant_redeliver_cd">Relivrer %1$s</string>
+    <string name="im_merchant_send_item_action">Envoyer un article</string>
+    <string name="im_merchant_send_item_cd">Envoyer un article pour %1$s</string>
     <string name="im_merchant_template_body_hint">Message de réponse</string>
     <string name="im_merchant_template_delete_cd">Supprimer le modèle %1$s</string>
     <string name="im_merchant_template_edit_cd">Modifier le modèle %1$s</string>
