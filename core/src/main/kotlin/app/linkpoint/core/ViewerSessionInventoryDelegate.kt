@@ -412,7 +412,21 @@ internal class ViewerSessionInventoryDelegate(
         nextOwnerMask: Int?,
         quote: AssetUploadQuote?,
         assetResources: Map<String, Any?>?,
-    ): UploadedAssetResult = with(session) { uploadMeshModelImpl(name, llMeshBytes, description, targetFolderId, nextOwnerMask, quote, assetResources) }
+        syncFolder: Boolean,
+        refreshBalanceAfter: Boolean,
+    ): UploadedAssetResult = with(session) {
+        uploadMeshModelImpl(
+            name = name,
+            llMeshBytes = llMeshBytes,
+            description = description,
+            targetFolderId = targetFolderId,
+            nextOwnerMask = nextOwnerMask,
+            quote = quote,
+            assetResources = assetResources,
+            syncFolder = syncFolder,
+            refreshBalanceAfter = refreshBalanceAfter,
+        )
+    }
     override suspend fun uploadNotecardAsset(
         name: String,
         notecardBytes: ByteArray,
