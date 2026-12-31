@@ -66,12 +66,14 @@ class ViewerHost private constructor(
     private val graphicsCameraDomain: ViewerHostGraphicsCameraDomainImpl,
     private val audioVoiceDomain: ViewerHostAudioVoiceDomainImpl,
     private val chatDomain: ViewerHostChatDomainImpl,
+    // Initialize HUD/quick prefs before social presence so prefs.navigationLayoutSettings completes
+    // one-shot legacy compactGroupsSlot migration before compactGroupsSlot is read into memory.
+    private val hudQuickPrefsDomain: ViewerHostHudQuickPrefsDomainImpl,
     private val socialPresenceDomain: ViewerHostSocialPresenceDomainImpl,
     private val notificationsDomain: ViewerHostNotificationsDomainImpl,
     private val worldNavigationDomain: ViewerHostWorldNavigationDomainImpl,
     internal val inventoryAppearanceDomain: ViewerHostInventoryAppearanceDomainImpl,
     private val accountGridDomain: ViewerHostAccountGridDomainImpl,
-    private val hudQuickPrefsDomain: ViewerHostHudQuickPrefsDomainImpl,
     private val settingsDiagnosticsDomain: ViewerHostSettingsDiagnosticsDomainImpl,
 ) : ViewerHostRuntimeApi by runtime,
     ViewerHostCacheLifecycleDomain by cacheLifecycleDomain,
@@ -79,12 +81,12 @@ class ViewerHost private constructor(
     ViewerHostGraphicsCameraDomain by graphicsCameraDomain,
     ViewerHostAudioVoiceDomain by audioVoiceDomain,
     ViewerHostChatDomain by chatDomain,
+    ViewerHostHudQuickPrefsDomain by hudQuickPrefsDomain,
     ViewerHostSocialPresenceDomain by socialPresenceDomain,
     ViewerHostNotificationsDomain by notificationsDomain,
     ViewerHostWorldNavigationDomain by worldNavigationDomain,
     ViewerHostInventoryAppearanceDomain by inventoryAppearanceDomain,
     ViewerHostAccountGridDomain by accountGridDomain,
-    ViewerHostHudQuickPrefsDomain by hudQuickPrefsDomain,
     ViewerHostSettingsDiagnosticsDomain by settingsDiagnosticsDomain {
     private constructor(runtime: ViewerHostRuntime) : this(
         runtime,
@@ -93,12 +95,12 @@ class ViewerHost private constructor(
         ViewerHostGraphicsCameraDomainImpl(runtime),
         ViewerHostAudioVoiceDomainImpl(runtime),
         ViewerHostChatDomainImpl(runtime),
+        ViewerHostHudQuickPrefsDomainImpl(runtime),
         ViewerHostSocialPresenceDomainImpl(runtime),
         ViewerHostNotificationsDomainImpl(runtime),
         ViewerHostWorldNavigationDomainImpl(runtime),
         ViewerHostInventoryAppearanceDomainImpl(runtime),
         ViewerHostAccountGridDomainImpl(runtime),
-        ViewerHostHudQuickPrefsDomainImpl(runtime),
         ViewerHostSettingsDiagnosticsDomainImpl(runtime),
     )
 
