@@ -342,6 +342,17 @@ data class LoginRequest(
 data class Buddy(val id: String, val rightsGiven: Int, val rightsHas: Int)
 
 /**
+ * Upcoming directory event notification subscription returned in the login `event_notifications`
+ * array (`event_id`, `event_date_ut`, `event_date`, `event_name`).
+ */
+data class LoginEventNotification(
+    val eventId: Long,
+    val eventDateUtc: Long,
+    val eventDate: String,
+    val eventName: String,
+)
+
+/**
  * In-memory OpenID credentials returned by Second Life at login for authenticated web profile
  * requests (such as Profile Feed snapshot uploads). Never logged or persisted to disk.
  */
@@ -374,6 +385,10 @@ data class LoginResult(
     val librarySkeleton: List<InventoryFolder> = emptyList(),
     /** Active gesture (itemId to assetId) pairs sent by the grid at login. */
     val activeGestures: List<Pair<java.util.UUID, java.util.UUID>> = emptyList(),
+    /** Subscribed directory event notifications returned by the grid at login (`event_notifications`). */
+    val eventNotifications: List<LoginEventNotification> = emptyList(),
+    /** True when the login response explicitly included an `event_notifications` array (false on grids that omit it). */
+    val hasEventNotifications: Boolean = false,
     /** Returned after an MFA login so this device is not challenged again. */
     val mfaHash: String?,
     /** HTTP base URL for world map tiles advertised by the grid at login (`map-server-url`), or null when none. */
@@ -826,6 +841,12 @@ object LoginClient {
         }
     }
 
+    private fun parseOptionalLong(raw: Any?): Long? = when (raw) {
+        is Number -> raw.toLong()
+        is String -> raw.trim().toLongOrNull()
+        else -> null
+    }
+
     fun parseResult(m: Map<String, Any?>): LoginResult {
         fun str(k: String) = m[k]?.toString() ?: ""
         fun int(k: String) = (m[k] as? Number)?.toLong()?.toInt() ?: str(k).trim().toLongOrNull()?.toInt() ?: 0
@@ -850,6 +871,23 @@ object LoginClient {
             val assetId = runCatching { java.util.UUID.fromString(gm["asset_id"]?.toString()) }.getOrNull() ?: return@mapNotNull null
             itemId to assetId
         }
+        val rawEventNotifications = m["event_notifications"] as? List<*>
+        val hasEventNotifications = rawEventNotifications != null
+        val seenEventIds = HashSet<Long>()
+        val eventNotifications = rawEventNotifications.orEmpty().mapNotNull { entry ->
+            val em = entry as? Map<*, *> ?: return@mapNotNull null
+            val eventId = parseOptionalLong(em["event_id"])?.takeIf { it > 0L } ?: return@mapNotNull null
+            if (!seenEventIds.add(eventId)) return@mapNotNull null
+            val eventDateUtc = parseOptionalLong(em["event_date_ut"])?.coerceAtLeast(0L) ?: 0L
+            val eventDate = em["event_date"]?.toString()?.trim().orEmpty()
+            val eventName = em["event_name"]?.toString()?.trim().orEmpty()
+            LoginEventNotification(
+                eventId = eventId,
+                eventDateUtc = eventDateUtc,
+                eventDate = eventDate,
+                eventName = eventName,
+            )
+        }
         val rawMapServerUrl = when (val v = m["map-server-url"]) {
             is String -> v
             is List<*> -> v.firstOrNull()?.toString().orEmpty()
@@ -869,6 +907,8 @@ object LoginClient {
             message = str("message"), buddies = buddies, inventoryRootId = root, inventorySkeleton = skeleton,
             libraryRootId = libraryRoot, libraryOwnerId = libraryOwner, librarySkeleton = librarySkeleton,
             activeGestures = gestures,
+            eventNotifications = eventNotifications,
+            hasEventNotifications = hasEventNotifications,
             mfaHash = m["mfa_hash"]?.toString()?.trim()?.takeIf { it.isNotEmpty() },
             mapServerUrl = mapServerUrl,
             agentAccess = agentAccess,

@@ -23,6 +23,22 @@
     <string name="offline_build_collada_format_single_dae">단일 .dae</string>
     <string name="offline_build_collada_inspecting_faces">프림 면 수 제한 확인 중…</string>
     <string name="offline_build_collada_scope_title">내보내기 범위</string>
+    <string name="offline_build_error_group_deed_unsupported">그룹 지정 및 양도에는 실시간 시뮬레이터 연결이 필요합니다</string>
+    <string name="offline_build_error_linkset_span_exceeded">프림을 연결할 수 없습니다: 링크셋 범위(%1$s)가 Second Life 제한(%2$d m)을 초과합니다.</string>
+    <string name="offline_build_error_linkset_span_non_finite">유한하지 않은 거리</string>
+    <plurals name="offline_build_error_linkset_too_many_prims">
+        <item quantity="other">프림 %1$d개를 연결할 수 없습니다: Second Life 링크셋은 %2$d개 프림을 초과할 수 없습니다.</item>
+    </plurals>
+    <string name="offline_build_error_local_texture_base_material">로컬 이미지 텍스처는 PBR 기본 재질로 지정할 수 없습니다. 빈 재질 또는 glTF 재질 UUID를 사용하세요.</string>
+    <string name="offline_build_error_locked_object">오브젝트가 잠겨 있습니다. 편집하기 전에 권한 탭에서 잠금을 해제하세요.</string>
+    <plurals name="offline_build_error_max_prims_exceeded">
+        <item quantity="other">프림 %1$d개를 복제하면 오프라인 씬 제한인 %2$d 프림을 초과합니다.</item>
+    </plurals>
+    <plurals name="offline_build_error_notecard_body_too_large">
+        <item quantity="other">노트카드 본문이 %1$d바이트로, %2$d바이트 제한을 초과했습니다.</item>
+    </plurals>
+    <string name="offline_build_error_script_execution_unsupported">스크립트 실행, 재설정 및 재컴파일에는 실시간 시뮬레이터 연결이 필요합니다</string>
+    <string name="offline_build_error_simulator_only">실시간 시뮬레이터 연결이 필요합니다</string>
     <string name="offline_build_li_breakdown_hide">가중치 숨기기</string>
     <string name="offline_build_li_breakdown_show">가중치</string>
     <string name="offline_build_outbox_conflict_overwrite">원격 덮어쓰기</string>
@@ -130,8 +146,20 @@
     <string name="upload_camera_decode_failed">촬영한 프레임을 디코딩하지 못했습니다</string>
     <string name="upload_camera_encoding">준비 중…</string>
     <string name="upload_camera_frame_hint">1:1 정사각형 프레임 안에 표면을 맞추세요</string>
+    <string name="upload_camera_lens_back">후면 카메라 활성</string>
+    <string name="upload_camera_lens_front">전면 카메라 활성</string>
+    <string name="upload_camera_preview_channel_content_desc">촬영된 %1$s 미리보기</string>
+    <string name="upload_camera_preview_content_desc">촬영된 텍스처 사진 미리보기</string>
     <string name="upload_camera_retake">다시 촬영</string>
     <string name="upload_camera_snap">촬영</string>
+    <string name="upload_camera_status_captured">사진이 촬영되었습니다. 미리보기가 준비되었습니다.</string>
+    <string name="upload_camera_status_lens_back">후면 카메라로 전환되었습니다.</string>
+    <string name="upload_camera_status_lens_front">전면 카메라로 전환되었습니다.</string>
+    <string name="upload_camera_status_retake">카메라 뷰파인더로 돌아왔습니다.</string>
+    <string name="upload_camera_status_tile_off">단일 사진 미리보기.</string>
+    <string name="upload_camera_status_tile_on">2×2 타일 미리보기가 활성화되었습니다.</string>
+    <string name="upload_camera_tile_grid_channel_content_desc">촬영된 %1$s의 2×2 타일 미리보기</string>
+    <string name="upload_camera_tile_grid_content_desc">촬영된 텍스처 사진의 2×2 타일 미리보기</string>
     <string name="upload_camera_tile_preview">2×2 타일 미리보기</string>
     <string name="upload_camera_use_photo">사진 사용</string>
     <string name="upload_pbr_dialog_title">PBR 머티리얼 스캔</string>
@@ -941,6 +969,23 @@
     <string name="world_build_studio_viewport_loupe_surface_desc">고정된 3D 뷰포트 색상 추출 캔버스</string>
     <string name="world_build_studio_viewport_loupe_title">뷰포트 색상 스포이드</string>
     <string name="world_build_undo_kind_applied">%1$s 편집을 실행 취소함</string>
+    <string name="world_collada_export_button">.dae 내보내기</string>
+    <string name="world_collada_export_cancelled_summary">COLLADA 내보내기 취소됨(%1$d/%2$d개 텍스처 다운로드됨).</string>
+    <string name="world_collada_export_center_at_root_title">루트 기준 중앙 정렬</string>
+    <string name="world_collada_export_completed_dae_summary">프림 %1$d개(삼각형 %2$d개)를 COLLADA .dae에 저장했습니다.</string>
+    <string name="world_collada_export_completed_with_skips">제한된 프림 %1$d개와 텍스처 %2$d개를 제외했습니다.</string>
+    <string name="world_collada_export_completed_zip_summary">프림 %1$d개(삼각형 %2$d개)와 텍스처 %3$d개를 COLLADA .zip에 저장했습니다.</string>
+    <string name="world_collada_export_face_policy_label">8면 제한 정책</string>
+    <string name="world_collada_export_failed_summary">COLLADA 내보내기 실패: %1$s</string>
+    <string name="world_collada_export_include_textures_summary">허용된 PNG 텍스처를 .zip으로 묶기</string>
+    <string name="world_collada_export_include_textures_title">허용된 텍스처 포함</string>
+    <string name="world_collada_export_interrupted_summary">COLLADA 내보내기 중 연결 끊김(%1$d/%2$d개 텍스처 다운로드됨).</string>
+    <string name="world_collada_export_options_title">Collada 옵션</string>
+    <string name="world_collada_export_output_format_label">출력 형식</string>
+    <string name="world_collada_export_phase_downloading">텍스처 다운로드 중 %1$d/%2$d: %3$s</string>
+    <string name="world_collada_export_phase_generating">COLLADA 지오메트리 생성 중: %1$s</string>
+    <string name="world_collada_export_phase_packaging">COLLADA .zip 번들 패키징 중…</string>
+    <string name="world_collada_export_summary_counts">프림 %1$d/%2$d · 텍스처 %3$d/%4$d 허용됨</string>
     <string name="world_confirm_delete_locked_object_message">\"%1$s\"은(는) 실수로 변경되는 것을 방지하기 위해 잠겨 있습니다. 지역에서 삭제하시겠습니까?</string>
     <string name="world_confirm_delete_locked_object_title">잠긴 오브젝트를 삭제할까요?</string>
     <string name="world_local_mesh_active_badge">적용됨</string>
@@ -986,6 +1031,8 @@
     <string name="world_local_mesh_unnamed_attachment">부착물 #%1$s</string>
     <string name="world_local_mesh_unnamed_prim">프림 #%1$s</string>
     <string name="world_local_mesh_upload_action">업로드</string>
+    <string name="world_object_export_tab_collada">Collada (.dae)</string>
+    <string name="world_object_export_tab_oxp">백업 (.oxp)</string>
     <string name="world_object_weights_land_impact_short">랜드 임팩트: %1$s</string>
     <string name="world_oxp_backup_auditing">링크셋 권한 및 콘텐츠 검사 중…</string>
     <string name="world_oxp_backup_blocked_banner">이 링크셋에서 그리드 내보내기 권한 규칙을 통과하는 프림이 없습니다.</string>
@@ -1009,8 +1056,8 @@
     <string name="world_oxp_backup_phase_inventory">콘텐츠 가져오는 중: %1$s</string>
     <string name="world_oxp_backup_phase_writing">.oxp v2 아카이브 압축 중…</string>
     <string name="world_oxp_backup_restricted_section">제외된 제한 항목</string>
-    <string name="world_oxp_backup_subtitle">허용된 링크셋 프림, 에셋 및 콘텐츠를 Firestorm .oxp v2로 내보내기</string>
-    <string name="world_oxp_backup_title">오브젝트 백업 (.oxp)</string>
+    <string name="world_oxp_backup_subtitle">허용된 링크셋 프림 및 텍스처 내보내기</string>
+    <string name="world_oxp_backup_title">오브젝트 내보내기</string>
     <string name="world_oxp_import_archive_section">아카이브 요약</string>
     <string name="world_oxp_import_cancel_button">취소</string>
     <string name="world_oxp_import_capacity_label">프림 용량:</string>

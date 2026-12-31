@@ -281,12 +281,19 @@ internal class AttachmentStateReconciler(
         return null
     }
 
-    /** Return all attachment item IDs currently worn on [pointId] (`1..55`) for our own avatar. */
+    /** Return all persistent attachment item IDs currently worn on [pointId] (`1..55`) for our own avatar. */
     fun itemIdsAtPoint(
         pointId: Int,
         scene: SceneStore,
         selfId: UUID?,
     ): Set<UUID> = tracker.itemIdsAtPoint(pointId, scene, selfId)
+
+    /** Return all live temporary attachment root [SimObject]s currently worn on [pointId] (`1..55`) for our own avatar. */
+    fun temporaryObjectsAtPoint(
+        pointId: Int,
+        scene: SceneStore,
+        selfId: UUID?,
+    ): List<SimObject> = tracker.temporaryObjectsAtPoint(pointId, scene, selfId)
 
     /** Return all fallback-tracked item IDs recorded at [pointId] (`1..55`). */
     fun fallbackItemIdsAtPoint(pointId: Int): Set<UUID> = tracker.fallbackItemIdsAtPoint(pointId)

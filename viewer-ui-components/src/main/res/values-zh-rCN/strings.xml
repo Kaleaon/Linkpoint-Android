@@ -448,8 +448,12 @@
     <string name="automation_trigger_desc_bt_disconnected_device">触发器：当蓝牙音频断开时（%1$s）</string>
     <string name="automation_trigger_desc_car_connected">连接 Android Auto 时</string>
     <string name="automation_trigger_desc_car_disconnected">断开 Android Auto 时</string>
-    <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">触发器：附近人数达到 %1$d 人以上</string>
-    <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">触发器：附近人数降至 %1$d 人及以下</string>
+    <plurals name="automation_trigger_desc_crowd_high">
+        <item quantity="other">触发器：附近人数达到 %1$d 人以上</item>
+    </plurals>
+    <plurals name="automation_trigger_desc_crowd_low">
+        <item quantity="other">触发器：附近人数降至 %1$d 人及以下</item>
+    </plurals>
     <string name="automation_trigger_desc_friend_nearby_any">触发器：任意好友到达附近时</string>
     <string name="automation_trigger_desc_friend_nearby_target">触发器：%1$s 到达附近时</string>
     <string name="automation_trigger_desc_friend_online_any">触发器：任意好友上线时</string>
@@ -792,6 +796,7 @@
     <string name="commerce_grid_search_clear">清除搜索</string>
     <string name="commerce_grid_search_confirm_join_l">确认加入( %1$s 美元)</string>
     <string name="commerce_grid_search_could_not_join_group">无法加入 %1$s</string>
+    <string name="commerce_grid_search_create_landmark">创建地标</string>
     <string name="commerce_grid_search_creator_profile">创建者配置</string>
     <string name="commerce_grid_search_duration_minutes">%1$s 分钟</string>
     <string name="commerce_grid_search_fallback_classified">分类广告</string>
@@ -807,6 +812,7 @@
     <string name="commerce_grid_search_joining_has_a_membership_fee">加入 %1$s 需要 L$%2$s 的会员费。点击“确认加入”继续。</string>
     <string name="commerce_grid_search_land_type_estate">私人领地</string>
     <string name="commerce_grid_search_land_type_mainland">主大陆</string>
+    <string name="commerce_grid_search_landmark_offline_hint">请先连接到网格以创建地标。</string>
     <string name="commerce_grid_search_meta_auction">拍卖 #%1$s</string>
     <string name="commerce_grid_search_meta_cover">入场费：%1$s</string>
     <string name="commerce_grid_search_meta_fee">费用：%1$s</string>
@@ -816,6 +822,9 @@
     <string name="commerce_grid_search_no_description">暂无描述。</string>
     <string name="commerce_grid_search_no_group_charter">未提供群组章程。</string>
     <string name="commerce_grid_search_open_enrollment">开放加入</string>
+    <string name="commerce_grid_search_reminder_local_status">提醒已开启（提前 %1$d 分钟）</string>
+    <string name="commerce_grid_search_reminder_synced_short">提醒已开启 · 已与网格同步</string>
+    <string name="commerce_grid_search_reminder_synced_status">提醒已开启 · 已与网格同步（提前 %1$d 分钟）</string>
     <plurals name="commerce_grid_search_roles_count">
         <item quantity="other">%1$s 个角色</item>
     </plurals>
@@ -846,6 +855,7 @@
         <item quantity="other">穿戴“%1$s”将替换 %3$s 上的 %2$d 项</item>
     </plurals>
     <string name="conflict_resolver_slot_title">槽位冲突：%1$s</string>
+    <string name="conflict_resolver_temp_destroy_warning">替换临时附着物会永久销毁它，因为物品栏中不存在副本。</string>
     <string name="core_disconnect_capabilities_expired">区域会话已过期 — 功能端点返回了 HTTP 404/410</string>
     <string name="core_disconnect_capabilities_unreachable">无法访问区域功能</string>
     <string name="core_disconnect_capabilities_unreachable_detail">无法访问区域功能 (%1$s)</string>
@@ -1439,8 +1449,34 @@
     <string name="enum_pose_joint_face_lip_corner_right">右嘴角</string>
     <string name="enum_pose_joint_face_lip_lower_center">下唇</string>
     <string name="enum_pose_joint_face_lip_upper_center">上唇</string>
+    <string name="enum_pose_joint_hand_index2_left">左食指 中部</string>
+    <string name="enum_pose_joint_hand_index2_right">右食指 中部</string>
+    <string name="enum_pose_joint_hand_index3_left">左食指 指尖</string>
+    <string name="enum_pose_joint_hand_index3_right">右食指 指尖</string>
     <string name="enum_pose_joint_hand_index_left">左食指</string>
     <string name="enum_pose_joint_hand_index_right">右食指</string>
+    <string name="enum_pose_joint_hand_middle1_left">左中指 根部</string>
+    <string name="enum_pose_joint_hand_middle1_right">右中指 根部</string>
+    <string name="enum_pose_joint_hand_middle2_left">左中指 中部</string>
+    <string name="enum_pose_joint_hand_middle2_right">右中指 中部</string>
+    <string name="enum_pose_joint_hand_middle3_left">左中指 指尖</string>
+    <string name="enum_pose_joint_hand_middle3_right">右中指 指尖</string>
+    <string name="enum_pose_joint_hand_pinky1_left">左小指 根部</string>
+    <string name="enum_pose_joint_hand_pinky1_right">右小指 根部</string>
+    <string name="enum_pose_joint_hand_pinky2_left">左小指 中部</string>
+    <string name="enum_pose_joint_hand_pinky2_right">右小指 中部</string>
+    <string name="enum_pose_joint_hand_pinky3_left">左小指 指尖</string>
+    <string name="enum_pose_joint_hand_pinky3_right">右小指 指尖</string>
+    <string name="enum_pose_joint_hand_ring1_left">左无名指 根部</string>
+    <string name="enum_pose_joint_hand_ring1_right">右无名指 根部</string>
+    <string name="enum_pose_joint_hand_ring2_left">左无名指 中部</string>
+    <string name="enum_pose_joint_hand_ring2_right">右无名指 中部</string>
+    <string name="enum_pose_joint_hand_ring3_left">左无名指 指尖</string>
+    <string name="enum_pose_joint_hand_ring3_right">右无名指 指尖</string>
+    <string name="enum_pose_joint_hand_thumb2_left">左拇指 中部</string>
+    <string name="enum_pose_joint_hand_thumb2_right">右拇指 中部</string>
+    <string name="enum_pose_joint_hand_thumb3_left">左拇指 指尖</string>
+    <string name="enum_pose_joint_hand_thumb3_right">右拇指 指尖</string>
     <string name="enum_pose_joint_hand_thumb_left">左拇指</string>
     <string name="enum_pose_joint_hand_thumb_right">右拇指</string>
     <string name="enum_pose_joint_head">头部</string>
@@ -1908,6 +1944,7 @@
     <string name="outfits_slot_region_legs_feet">腿部与脚部</string>
     <string name="outfits_slot_region_other">未分配</string>
     <string name="outfits_slot_stacked_badge">叠加 %1$dx</string>
+    <string name="outfits_slot_temporary_badge">临时</string>
     <string name="outfits_tag_editor_add_cd">添加标签</string>
     <plurals name="outfits_tag_editor_count_hint">
         <item quantity="other">%1$d / %2$d 个标签</item>

@@ -222,6 +222,8 @@ fun launchSavedAccountUnlock(
     when (decision) {
         is GateDecision.FallbackUnavailable -> onOutcome(BiometricUnlockOutcome.UNAVAILABLE, null)
 
+        GateDecision.BlockedByGuestHandoff -> onOutcome(BiometricUnlockOutcome.CANCELLED, null)
+
         GateDecision.AllowDirectly -> {
             val stored = prefs.savedPassword(targetGridKey, targetName)
             if (stored.isNotEmpty()) {

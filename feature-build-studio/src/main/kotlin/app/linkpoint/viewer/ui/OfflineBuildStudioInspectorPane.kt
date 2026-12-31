@@ -128,6 +128,7 @@ fun OfflineBuildStudioInspectorPane(
     onShowLinearArray: () -> Unit,
     onShowColladaExportDialog: () -> Unit,
     openQueueOutboxDialog: () -> Unit,
+    onOpenFloorplanEditor: () -> Unit = {},
     onRequestOpenPfs: (Boolean) -> Unit,
     onRequestSavePfs: () -> Unit,
     onRequestRecoverPfs: (Boolean) -> Unit,
@@ -248,6 +249,7 @@ fun OfflineBuildStudioInspectorPane(
             defaultCreationPermissions = defaultCreationPermissions,
             onUpdateDefaultCreationPermissions = onUpdateDefaultCreationPermissions,
             openQueueOutboxDialog = openQueueOutboxDialog,
+            onOpenFloorplanEditor = onOpenFloorplanEditor,
             onOpenAssetPicker = onOpenAssetPicker,
             onStartFaceDropper = onStartFaceDropper,
             onUpdateArrayGhostPreview = onUpdateArrayGhostPreview,
@@ -1170,6 +1172,7 @@ private fun OfflineBuildStudioActiveTabSection(
     defaultCreationPermissions: DefaultCreationPermissions,
     onUpdateDefaultCreationPermissions: ((DefaultCreationPermissions) -> DefaultCreationPermissions) -> Unit,
     openQueueOutboxDialog: () -> Unit,
+    onOpenFloorplanEditor: () -> Unit,
     onOpenAssetPicker: (Int, String, Long, Int, OfflineAssetPickerSlot) -> Unit,
     onStartFaceDropper: () -> Unit,
     onUpdateArrayGhostPreview: (app.linkpoint.core.scene.ProceduralArrayGhostPreview?) -> Unit,
@@ -1231,6 +1234,7 @@ private fun OfflineBuildStudioActiveTabSection(
                 }
             },
             onOpenRezStudioPlan = openQueueOutboxDialog,
+            onOpenFloorplanEditor = onOpenFloorplanEditor,
             canQueueOfflineBuild = !isProjectBusy && hasSelectedAccount,
             gridSettings = state.gridSettings,
             onUpdateGridSettings = { transform ->

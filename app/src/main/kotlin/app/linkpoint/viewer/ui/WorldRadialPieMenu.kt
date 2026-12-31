@@ -114,6 +114,7 @@ import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
 import app.linkpoint.viewer.ui.components.drawPipBoyPeripheralCompassReticle
+import app.linkpoint.viewer.ui.components.drawStargateRadialPieChrome
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.macAquaGelColorStops
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
@@ -123,6 +124,7 @@ import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
+import app.linkpoint.viewer.ui.components.resolveStargateRadialChevronColors
 import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import java.util.UUID
@@ -738,6 +740,7 @@ internal fun WorldRadialPieMenuContent(
         val glassEnabled = LocalGlassEffectsEnabled.current
         val highContrast = LocalHighContrastEnabled.current
         val isPipBoy = isPipBoyRadialPieLook(look)
+        val isStargate = look.navChrome == NavChrome.STARGATE_COMMAND
         val isCyberpunk = look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON
         val isFrostedSurface = look.surfaceTreatment == SurfaceTreatment.FROSTED
         val useFrostedGlass = isFrostedSurface && glassEnabled
@@ -754,6 +757,19 @@ internal fun WorldRadialPieMenuContent(
                     colorScheme = cs,
                     isLight = lp.isLight,
                     trackOutline = lp.trackOutline,
+                    highContrast = highContrast,
+                )
+            } else {
+                null
+            }
+        }
+        val stargateChevronColors = remember(isStargate, cs, lp, highContrast) {
+            if (isStargate) {
+                resolveStargateRadialChevronColors(
+                    primary = cs.primary,
+                    secondary = cs.secondary,
+                    tertiary = cs.tertiary,
+                    reticleHalo = lp.reticleHalo,
                     highContrast = highContrast,
                 )
             } else {
@@ -1035,6 +1051,23 @@ internal fun WorldRadialPieMenuContent(
                         primaryTickColor = pipBoyTokens.scopeCardinalTick,
                         secondaryTickColor = pipBoyTokens.scopeMinorTick,
                         haloColor = pipBoyTokens.scopeHalo,
+                    )
+                }
+
+                if (isStargate && stargateChevronColors != null) {
+                    val activeSlice = if (!moreActionsFocused) slices.getOrNull(focusedIndex) else null
+                    val activeSliceMidAngleDeg = if (activeSlice != null && activeSlice.enabled) {
+                        RADIAL_PIE_START_OFFSET_DEG + (focusedIndex + 0.5f) * RADIAL_PIE_SLICE_SWEEP_DEG
+                    } else {
+                        null
+                    }
+                    drawStargateRadialPieChrome(
+                        center = ringCenter,
+                        outerRadius = outerRadiusPx,
+                        chevronColors = stargateChevronColors,
+                        perimeterHaloStroke = pipBoyReticleHaloStroke,
+                        perimeterRimStroke = pipBoyReticleRimStroke,
+                        activeSliceMidAngleDeg = activeSliceMidAngleDeg,
                     )
                 }
 

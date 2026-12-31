@@ -259,9 +259,7 @@ internal fun PipBoyInventoryTerminalBody(
         } else {
             activeSubView
         }
-        val pipBoyInboxCount = remember(inv) {
-            inv.receivedItemsFolderId()?.let { inv.items[it]?.size ?: 0 } ?: 0
-        }
+        val pipBoyInboxCount by host.session.receivedItemsCount.collectAsStateWithLifecycle()
         val liveFocusedTarget = remember(focusedTarget, inv) {
             resolveLiveFocusedTarget(focusedTarget, inv)
         }
