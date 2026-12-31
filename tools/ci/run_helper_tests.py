@@ -30,6 +30,16 @@ import time
 from typing import Mapping, Sequence
 import unittest
 
+_CI_DIR = str(Path(__file__).resolve().parent)
+if _CI_DIR not in sys.path:
+    sys.path.insert(0, _CI_DIR)
+
+from strict_json import (  # noqa: E402
+    is_valid_commit_sha,
+    is_valid_run_id,
+    load_json_strict,
+)
+
 DEFAULT_SUITES: tuple[str, ...] = ("tools/ci", "tools/opensim")
 DEFAULT_PATTERN = "test*.py"
 DEFAULT_TIMEOUT_SECONDS = 780.0
@@ -143,13 +153,64 @@ def load_timings_manifest(manifest_path: Path | None) -> ShardTimingsManifest:
     )
 
 
+def build_timings_provenance(
+    *,
+    workflow: str | None = None,
+    run_id: str | None = None,
+    commit_sha: str | None = None,
+    shard_index: int | None = None,
+    shard_count: int | None = None,
+) -> dict[str, object] | None:
+    """Validate and build an optional provenance metadata block for a timing manifest."""
+    raw_workflow = workflow.strip() if isinstance(workflow, str) else ""
+    raw_run_id = run_id.strip() if isinstance(run_id, str) else ""
+    raw_commit_sha = commit_sha.strip() if isinstance(commit_sha, str) else ""
+    if not any((raw_workflow, raw_run_id, raw_commit_sha)):
+        return None
+
+    if not raw_workflow:
+        raise ValueError("provenance.workflow must be a non-empty string when provenance is specified.")
+    if not is_valid_run_id(raw_run_id):
+        raise ValueError(
+            f"provenance.runId must be a positive integer string (got {run_id!r})."
+        )
+    if not is_valid_commit_sha(raw_commit_sha):
+        raise ValueError(
+            f"provenance.commitSha must be a 40-character hexadecimal Git commit SHA (got {commit_sha!r})."
+        )
+
+    provenance: dict[str, object] = {
+        "workflow": raw_workflow,
+        "runId": raw_run_id,
+        "commitSha": raw_commit_sha.lower(),
+    }
+    if shard_index is not None:
+        if isinstance(shard_index, bool) or not isinstance(shard_index, int) or shard_index < 0:
+            raise ValueError(f"provenance.shardIndex must be a non-negative integer (got {shard_index!r}).")
+        provenance["shardIndex"] = shard_index
+    if shard_count is not None:
+        if isinstance(shard_count, bool) or not isinstance(shard_count, int) or shard_count < 1:
+            raise ValueError(f"provenance.shardCount must be a positive integer (got {shard_count!r}).")
+        provenance["shardCount"] = shard_count
+    if (
+        shard_index is not None
+        and shard_count is not None
+        and shard_index >= shard_count
+    ):
+        raise ValueError(
+            f"provenance.shardIndex ({shard_index}) must be less than provenance.shardCount ({shard_count})."
+        )
+    return provenance
+
+
 def write_timings_manifest(
     manifest_path: Path,
     *,
     module_timings: Mapping[str, float],
     test_case_timings: Mapping[str, float],
     source: str = "tools/ci/run_helper_tests.py",
-) -> None:
+    provenance: Mapping[str, object] | None = None,
+) -> dict[str, object]:
     """Write a deterministic, alphabetically sorted JSON timing manifest."""
     sorted_modules = {
         key: round(max(0.0, float(module_timings[key])), 4)
@@ -159,18 +220,133 @@ def write_timings_manifest(
         key: round(max(0.0, float(test_case_timings[key])), 4)
         for key in sorted(test_case_timings)
     }
-    payload = {
+    payload: dict[str, object] = {
         "schemaVersion": TIMINGS_MANIFEST_SCHEMA_VERSION,
         "source": source,
-        "moduleCount": len(sorted_modules),
-        "testCaseCount": len(sorted_cases),
-        "totalModuleSeconds": round(sum(sorted_modules.values()), 4),
-        "totalTestCaseSeconds": round(sum(sorted_cases.values()), 4),
-        "moduleTimingsSeconds": sorted_modules,
-        "testCaseTimingsSeconds": sorted_cases,
     }
+    if provenance is not None:
+        payload["provenance"] = dict(provenance)
+    payload.update(
+        {
+            "moduleCount": len(sorted_modules),
+            "testCaseCount": len(sorted_cases),
+            "totalModuleSeconds": round(sum(sorted_modules.values()), 4),
+            "totalTestCaseSeconds": round(sum(sorted_cases.values()), 4),
+            "moduleTimingsSeconds": sorted_modules,
+            "testCaseTimingsSeconds": sorted_cases,
+        }
+    )
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     manifest_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    return payload
+
+
+def merge_timings_manifests(
+    input_paths: Sequence[Path],
+    output_path: Path,
+    *,
+    source: str = "tools/ci/run_helper_tests.py",
+    provenance: Mapping[str, object] | None = None,
+) -> dict[str, object]:
+    """Merge per-shard timing manifests into one deterministic full-replace manifest.
+
+    Module durations are summed across input manifests (recombining sliced modules),
+    while per-test-case timings are unioned across shards.
+    """
+    if not input_paths:
+        raise ValueError("At least one input timing manifest path is required to merge.")
+
+    merged_modules: dict[str, float] = {}
+    merged_cases: dict[str, float] = {}
+    inferred_provenances: list[tuple[str, str, str]] = []
+    all_have_provenance = True
+
+    for path in input_paths:
+        if not path.is_file():
+            raise FileNotFoundError(f"Timing manifest input file does not exist: {path}")
+        doc = load_json_strict(str(path))
+        if not isinstance(doc, dict):
+            raise ValueError(f"{path}: top-level JSON value must be an object.")
+        schema_version = doc.get("schemaVersion")
+        if (
+            isinstance(schema_version, bool)
+            or not isinstance(schema_version, int)
+            or schema_version != TIMINGS_MANIFEST_SCHEMA_VERSION
+        ):
+            raise ValueError(
+                f"{path}: unsupported schemaVersion {schema_version!r} "
+                f"(expected {TIMINGS_MANIFEST_SCHEMA_VERSION})."
+            )
+
+        raw_modules = doc.get("moduleTimingsSeconds")
+        raw_cases = doc.get("testCaseTimingsSeconds")
+        if not isinstance(raw_modules, dict) or not isinstance(raw_cases, dict):
+            raise ValueError(
+                f"{path}: manifest must contain 'moduleTimingsSeconds' and 'testCaseTimingsSeconds' objects."
+            )
+
+        for key, value in raw_modules.items():
+            if not isinstance(key, str) or not key.strip():
+                raise ValueError(f"{path}: invalid module key {key!r}.")
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(float(value))
+                or float(value) < 0.0
+            ):
+                raise ValueError(f"{path}: invalid duration {value!r} for module {key!r}.")
+            merged_modules[key] = merged_modules.get(key, 0.0) + float(value)
+
+        for key, value in raw_cases.items():
+            if not isinstance(key, str) or not key.strip():
+                raise ValueError(f"{path}: invalid test case key {key!r}.")
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(float(value))
+                or float(value) < 0.0
+            ):
+                raise ValueError(f"{path}: invalid duration {value!r} for test case {key!r}.")
+            fval = float(value)
+            if key in merged_cases:
+                merged_cases[key] = max(merged_cases[key], fval)
+            else:
+                merged_cases[key] = fval
+
+        raw_prov = doc.get("provenance")
+        if isinstance(raw_prov, dict):
+            wf = raw_prov.get("workflow")
+            rid = raw_prov.get("runId")
+            sha = raw_prov.get("commitSha")
+            if (
+                isinstance(wf, str)
+                and wf.strip()
+                and is_valid_run_id(rid)
+                and is_valid_commit_sha(sha)
+            ):
+                inferred_provenances.append((wf.strip(), str(rid).strip(), str(sha).strip().lower()))
+            else:
+                all_have_provenance = False
+        else:
+            all_have_provenance = False
+
+    resolved_provenance: Mapping[str, object] | None = provenance
+    if resolved_provenance is None and all_have_provenance and len(set(inferred_provenances)) == 1:
+        wf, rid, sha = inferred_provenances[0]
+        resolved_provenance = build_timings_provenance(
+            workflow=wf,
+            run_id=rid,
+            commit_sha=sha,
+            shard_count=len(input_paths),
+        )
+
+    return write_timings_manifest(
+        output_path,
+        module_timings=merged_modules,
+        test_case_timings=merged_cases,
+        source=source,
+        provenance=resolved_provenance,
+    )
 
 
 def _module_case_timings_from_manifest(
@@ -1023,6 +1199,32 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Record measured per-module and per-test timings into a deterministic JSON manifest file.",
     )
     parser.add_argument(
+        "--merge-timings-manifests",
+        nargs="+",
+        default=None,
+        help=(
+            "Merge one or more per-shard timing manifest JSON files into the path given by "
+            "--write-timings-manifest without running tests."
+        ),
+    )
+    parser.add_argument(
+        "--provenance-workflow",
+        default=None,
+        help="Optional GitHub Actions workflow name to record in manifest provenance.",
+    )
+    parser.add_argument(
+        "--provenance-run-id",
+        default=None,
+        help="Optional GitHub Actions run ID (positive integer string) to record in manifest provenance.",
+    )
+    parser.add_argument(
+        "--commit-sha",
+        "--provenance-commit-sha",
+        dest="commit_sha",
+        default=None,
+        help="Optional 40-character hexadecimal Git commit SHA to record in manifest provenance.",
+    )
+    parser.add_argument(
         "-v",
         "--verbose",
         action="store_true",
@@ -1063,6 +1265,44 @@ def main(argv: Sequence[str] | None = None) -> int:
                 Path(args._timing_output) if args._timing_output else None
             ),
         )
+
+    if args.merge_timings_manifests:
+        if not args.write_timings_manifest:
+            print(
+                "run_helper_tests error: --merge-timings-manifests requires --write-timings-manifest.",
+                file=sys.stderr,
+            )
+            return 2
+        repo_root = Path(args.repo_root).resolve()
+        output_path = Path(args.write_timings_manifest)
+        if not output_path.is_absolute():
+            output_path = (repo_root / output_path).resolve()
+        input_paths: list[Path] = []
+        for raw_in in args.merge_timings_manifests:
+            in_path = Path(raw_in)
+            if not in_path.is_absolute():
+                in_path = (repo_root / in_path).resolve()
+            input_paths.append(in_path)
+        try:
+            provenance = build_timings_provenance(
+                workflow=args.provenance_workflow,
+                run_id=args.provenance_run_id,
+                commit_sha=args.commit_sha,
+                shard_count=len(input_paths),
+            )
+            merged_payload = merge_timings_manifests(
+                input_paths,
+                output_path,
+                provenance=provenance,
+            )
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            print(f"run_helper_tests error: {exc}", file=sys.stderr)
+            return 2
+        print(
+            f"[run_helper_tests] Merged {len(input_paths)} timing manifests into {output_path} "
+            f"({merged_payload['moduleCount']} modules, {merged_payload['testCaseCount']} test cases)."
+        )
+        return 0
 
     if args.shard_count < 1:
         print(
@@ -1116,7 +1356,32 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.shard_count > 1
         else ""
     )
+    write_manifest_path: Path | None = None
+    manifest_provenance: dict[str, object] | None = None
+    if args.write_timings_manifest:
+        write_manifest_path = Path(args.write_timings_manifest)
+        if not write_manifest_path.is_absolute():
+            write_manifest_path = (repo_root / write_manifest_path).resolve()
+        try:
+            manifest_provenance = build_timings_provenance(
+                workflow=args.provenance_workflow,
+                run_id=args.provenance_run_id,
+                commit_sha=args.commit_sha,
+                shard_index=args.shard_index if args.shard_count > 1 else None,
+                shard_count=args.shard_count if args.shard_count > 1 else None,
+            )
+        except ValueError as exc:
+            print(f"run_helper_tests error: {exc}", file=sys.stderr)
+            return 2
+
     if not modules:
+        if write_manifest_path is not None:
+            write_timings_manifest(
+                write_manifest_path,
+                module_timings={},
+                test_case_timings={},
+                provenance=manifest_provenance,
+            )
         workers, inner_workers = resolve_worker_budgets(
             requested_workers=args.workers,
             requested_inner_workers=args.inner_workers,
@@ -1146,12 +1411,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         self_parallel_inner = min(workers - 1, max(1, (workers * 3) // 4))
     else:
         self_parallel_inner = 1
-
-    write_manifest_path: Path | None = None
-    if args.write_timings_manifest:
-        write_manifest_path = Path(args.write_timings_manifest)
-        if not write_manifest_path.is_absolute():
-            write_manifest_path = (repo_root / write_manifest_path).resolve()
 
     started = time.monotonic()
     if write_manifest_path is not None:
@@ -1198,6 +1457,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             write_manifest_path,
             module_timings=recorded_modules,
             test_case_timings=recorded_cases,
+            provenance=manifest_provenance,
         )
 
     total_tests = sum(res.tests_run for res in results)

@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.ui.components.StargateChevronSegmentCache
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
@@ -85,6 +86,7 @@ data class StargateChevronStripColors(
 fun resolveStargateChevronStripColors(
     colorScheme: ColorScheme,
     surfaceBackground: Color = colorScheme.surfaceContainerLow,
+    chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
 ): StargateChevronStripColors {
     val bg = surfaceBackground.copy(alpha = 1f)
     val tactical = stargateTacticalColors(colorScheme, surfaceBackground = bg)
@@ -92,13 +94,13 @@ fun resolveStargateChevronStripColors(
         container = tactical.chevronActive,
         preferred = colorScheme.onPrimary,
         alternate = colorScheme.onSurface,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val engagedHighlight = ColorContrast.bestOnColor(
         container = tactical.chevronIdle,
         preferred = colorScheme.onPrimary,
         alternate = colorScheme.onSurface,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     return StargateChevronStripColors(
         active = tactical.chevronActive,
@@ -148,7 +150,12 @@ fun StargateChevronStrip(
     surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerLow,
 ) {
     val cs = MaterialTheme.colorScheme
-    val stripColors = resolveStargateChevronStripColors(cs, surfaceBackground = surfaceBackground)
+    val look = LocalLinkpointLook.current
+    val stripColors = resolveStargateChevronStripColors(
+        colorScheme = cs,
+        surfaceBackground = surfaceBackground,
+        chromeFloor = look.chromeFloor,
+    )
     val motion = LocalLinkpointMotion.current
     val sectorLabel = stringResource(activeSector.labelRes)
     val stripStateDescription = viewerStringResource(

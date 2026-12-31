@@ -141,14 +141,21 @@ class AttachmentUiControlsTest {
         )
         assertTrue(outfitsSrc.contains("resolveTrackedPointId = host.session::resolveAttachmentPointId"))
 
+        val pickerBlock = KotlinPackageSourceLookup.readDeclarationBlock(
+            "app",
+            "app.linkpoint.viewer.ui",
+            "AttachmentPointPickerDialog",
+        )
+        val nonPickerUiSrc = pickerSrc.replace(pickerBlock, "")
+
         assertTrue(infoSrc.contains("inventory_sheet_attach_slot"))
         assertTrue(infoSrc.contains("inventory_sheet_add_attachment"))
         assertTrue(infoSrc.contains("inventory_sheet_wear_attachment"))
         assertTrue(infoSrc.contains("AttachmentPointPickerDialog("))
-        assertFalse(infoSrc.contains("attach_picker_mode_add"))
-        assertFalse(infoSrc.contains("attach_picker_mode_wear"))
-        assertTrue(pickerSrc.contains("attach_picker_mode_add"))
-        assertTrue(pickerSrc.contains("attach_picker_mode_replace"))
+        assertFalse(nonPickerUiSrc.contains("attach_picker_mode_add"))
+        assertFalse(nonPickerUiSrc.contains("attach_picker_mode_wear"))
+        assertTrue(pickerBlock.contains("attach_picker_mode_add"))
+        assertTrue(pickerBlock.contains("attach_picker_mode_replace"))
         assertTrue(infoSrc.contains("attachInventoryItemResult(item, attachmentPt = 0, add = true)"))
         assertTrue(infoSrc.contains("attachInventoryItemResult(item, attachmentPt = 0, add = false)"))
         assertTrue(infoSrc.contains("attachInventoryItemResult(pendingAttach, encodedPt)"))
