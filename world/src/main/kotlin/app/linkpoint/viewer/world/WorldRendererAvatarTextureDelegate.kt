@@ -42,7 +42,6 @@ internal fun WorldRendererMaterialTextureDelegate.refreshAvatarTextures(d: Drawn
                 governorTier = currentBudget.tier,
             )
             if (staticInstancePool.hasMember(o.localId)) {
-                destroyAvatarSilhouetteResources(o.localId)
                 return
             }
             val jellyCoreLitChanged = litMaterialSupported &&

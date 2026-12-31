@@ -320,6 +320,20 @@ interface MessagesLandBuilders {
         return Outgoing(Msg.ParcelReturnObjects, w.toByteArray(), true)
     }
 
+    /** Select/highlight objects on parcel (`ParcelSelectObjects`, Low 202): returnType 2 = Owner, 4 = Group, 8 = Other, 16 = Selected list. */
+    fun parcelSelectObjects(
+        agentId: UUID,
+        sessionId: UUID,
+        localId: Int,
+        returnType: Long,
+        ownerIds: List<UUID> = emptyList(),
+    ): Outgoing {
+        val w = Messages.agentData(agentId, sessionId).s32(localId).u32(returnType)
+        w.u8(ownerIds.size.coerceAtMost(255))
+        for (id in ownerIds.take(255)) w.uuid(id)
+        return Outgoing(Msg.ParcelSelectObjects, w.toByteArray(), reliable = true, zeroCoded = true)
+    }
+
     /**
      * Return objects owned by [targetId] across the current region (`SimWideDeletes`, Low 129,
      * NotTrusted, Unencoded in `message_template.msg`).
