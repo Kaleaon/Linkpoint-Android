@@ -67,6 +67,63 @@ interface MessagesLandBuilders {
         true,
     )
 
+    /** Subscribe to grid-synced notifications for a directory event (`EventNotificationAddRequest`, Low 181, Unencoded). */
+    fun eventNotificationAddRequest(agentId: UUID, sessionId: UUID, eventId: Long): Outgoing = Outgoing(
+        Msg.EventNotificationAddRequest,
+        Messages.agentData(agentId, sessionId).u32(eventId).toByteArray(),
+        reliable = true,
+        zeroCoded = false,
+    )
+
+    /** Unsubscribe from grid-synced notifications for a directory event (`EventNotificationRemoveRequest`, Low 182, Unencoded). */
+    fun eventNotificationRemoveRequest(agentId: UUID, sessionId: UUID, eventId: Long): Outgoing = Outgoing(
+        Msg.EventNotificationRemoveRequest,
+        Messages.agentData(agentId, sessionId).u32(eventId).toByteArray(),
+        reliable = true,
+        zeroCoded = false,
+    )
+
+    /** Create a landmark inventory item for a directory event (`CreateLandmarkForEvent`, Low 306, Zerocoded). */
+    fun createLandmarkForEvent(
+        agentId: UUID,
+        sessionId: UUID,
+        eventId: Long,
+        folderId: UUID,
+        name: String,
+    ): Outgoing = Outgoing(
+        Msg.CreateLandmarkForEvent,
+        Messages.agentData(agentId, sessionId)
+            .u32(eventId)
+            .uuid(folderId)
+            .str1(truncateUtf8Bytes(name, 254))
+            .toByteArray(),
+        reliable = true,
+        zeroCoded = true,
+    )
+
+    private fun truncateUtf8Bytes(text: String, maxBytes: Int): String {
+        val raw = text.toByteArray(Charsets.UTF_8)
+        if (raw.size <= maxBytes) return text
+        val out = StringBuilder(text.length)
+        var used = 0
+        var i = 0
+        while (i < text.length) {
+            val cp = text.codePointAt(i)
+            val cpLen = Character.charCount(cp)
+            val utf8Len = when {
+                cp <= 0x7F -> 1
+                cp <= 0x7FF -> 2
+                cp <= 0xFFFF -> 3
+                else -> 4
+            }
+            if (used + utf8Len > maxBytes) break
+            out.appendCodePoint(cp)
+            used += utf8Len
+            i += cpLen
+        }
+        return out.toString()
+    }
+
     fun teleportLocationRequest(agentId: UUID, sessionId: UUID, regionHandle: Long, x: Float, y: Float, z: Float) = Outgoing(
         Msg.TeleportLocationRequest,
         Messages.agentData(agentId, sessionId).u64(regionHandle).vec3(x, y, z).vec3(0f, 1f, 0f).toByteArray(),

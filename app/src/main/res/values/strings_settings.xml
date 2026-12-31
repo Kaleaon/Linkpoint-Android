@@ -1070,7 +1070,7 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Enter a valid resident UUID (e.g. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Search and select a resident first.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Hide advanced UUID entry</string>
-    <string name="settings_parcel_admin_hide_owner_cd">Clear 3D highlight for %1$s</string>
+    <string name="settings_parcel_admin_hide_owner_cd">Show objects owned by %1$s in 3D — clear highlight</string>
     <string name="settings_parcel_admin_highlight_group_label">Group</string>
     <string name="settings_parcel_admin_highlight_others_label">Others</string>
     <string name="settings_parcel_admin_highlight_owner_label">Owner</string>
@@ -1155,7 +1155,7 @@
     <string name="settings_parcel_admin_show_group">Show Group</string>
     <string name="settings_parcel_admin_show_others">Show Others</string>
     <string name="settings_parcel_admin_show_owner">Show</string>
-    <string name="settings_parcel_admin_show_owner_cd">Highlight objects owned by %1$s in 3D</string>
+    <string name="settings_parcel_admin_show_owner_cd">Show objects owned by %1$s in 3D</string>
     <string name="settings_parcel_admin_sound_local_summary">Keeps gesture and object sounds inside parcel borders</string>
     <string name="settings_parcel_admin_sound_local_title">Restrict sound to this parcel</string>
     <string name="settings_parcel_admin_subtitle">Region: %1$s · %2$d m² · Prims %3$s/%4$s</string>

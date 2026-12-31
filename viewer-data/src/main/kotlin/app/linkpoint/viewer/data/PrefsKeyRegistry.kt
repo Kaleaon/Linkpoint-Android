@@ -171,6 +171,7 @@ object PrefsKeyRegistry {
         Prefs.KEY_BIOMETRIC_PAYMENT_CONFIRM,
         Prefs.KEY_BIOMETRIC_PAYMENT_THRESHOLD,
         Prefs.KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK,
+        Prefs.KEY_GUEST_HANDOFF_SCREEN_PINNING,
         "mcp_enabled",
         "mcp_app_functions_enabled",
         "external_routine_intent_enabled",
@@ -639,6 +640,8 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_RADAR_ALERT_LOCAL_CHAT, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_RADAR_ALERT_TOAST, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_RADAR_ALERT_SOUND, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_RADAR_ALERT_YOUNG_AVATAR_ENABLED, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS, SettingsCategory.SOCIAL_AO, PrefValueType.INT))
         add(ExactPrefKeySpec(Prefs.KEY_FRIEND_PRESENCE_TOAST, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_FRIEND_PRESENCE_LOCAL_CHAT, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_FRIEND_PRESENCE_SOUND, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))

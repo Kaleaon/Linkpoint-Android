@@ -424,14 +424,41 @@ internal fun createViewerHostAssetCacheManager(runtime: ViewerHostRuntime): Asse
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_RENT_LEASES,
                 purgePriority = 14,
-                bytesUsedProvider = { with(runtime.host) { rentLeaseStoreRef?.sharedLegacyBytesOnDisk() ?: 0L } },
-                perGridBytesProvider = { with(runtime.host) { rentLeaseStoreRef?.perGridBytesOnDisk() ?: emptyMap() } },
+                bytesUsedProvider = {
+                    with(runtime.host) {
+                        (rentLeaseStoreRef?.sharedLegacyBytesOnDisk() ?: 0L) +
+                            (tenantLeaseStoreRef?.sharedLegacyBytesOnDisk() ?: 0L)
+                    }
+                },
+                perGridBytesProvider = {
+                    with(runtime.host) {
+                        val merged = LinkedHashMap<String, Long>()
+                        rentLeaseStoreRef?.perGridBytesOnDisk()?.forEach { (grid, bytes) ->
+                            merged[grid] = (merged[grid] ?: 0L) + bytes
+                        }
+                        tenantLeaseStoreRef?.perGridBytesOnDisk()?.forEach { (grid, bytes) ->
+                            merged[grid] = (merged[grid] ?: 0L) + bytes
+                        }
+                        merged
+                    }
+                },
                 reclaimer = { bytesToFree ->
                     with(runtime.host) {
-                        rentLeaseStoreRef?.reclaimBytes(
+                        val activeScope = activeAccountKey()
+                        val first = rentLeaseStoreRef?.reclaimBytes(
                             bytesToFree = bytesToFree,
-                            activeAccountScope = activeAccountKey(),
+                            activeAccountScope = activeScope,
                         ) ?: PurgeResult()
+                        val remaining = (bytesToFree - first.bytesFreed).coerceAtLeast(0L)
+                        if (remaining > 0L) {
+                            val second = tenantLeaseStoreRef?.reclaimBytes(
+                                bytesToFree = remaining,
+                                activeAccountScope = activeScope,
+                            ) ?: PurgeResult()
+                            first + second
+                        } else {
+                            first
+                        }
                     }
                 },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,

@@ -48,6 +48,7 @@ fun BuildStudioCreateTab(
     onRequestDelete: () -> Unit,
     onOpenRezStudioPlan: () -> Unit = {},
     onOpenImportOxp: () -> Unit = {},
+    onOpenFloorplanEditor: () -> Unit = {},
     canQueueOfflineBuild: Boolean = false,
     gridSettings: BuildGridSettings? = null,
     onUpdateGridSettings: (((BuildGridSettings) -> BuildGridSettings) -> Unit)? = null,
@@ -138,6 +139,15 @@ fun BuildStudioCreateTab(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("build_rez_studio_plan_here"),
             )
+            ThemedChip(
+                label = viewerStringResource("world_build_floorplan_editor_chip", "2D Floorplan"),
+                icon = LinkpointIcons.World.GridNetwork,
+                enabled = !isConnected || rlvaAllowsRez,
+                onClick = onOpenFloorplanEditor,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("build_open_floorplan_editor"),
+            )
             if (isConnected) {
                 ThemedChip(
                     label = stringResource(BuildStudioR.string.world_build_import_oxp_linkset),
@@ -163,6 +173,14 @@ fun BuildStudioCreateTab(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("build_queue_offline_outbox"),
+            )
+            ThemedChip(
+                label = viewerStringResource("world_build_floorplan_editor_chip", "2D Floorplan"),
+                icon = LinkpointIcons.World.GridNetwork,
+                onClick = onOpenFloorplanEditor,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("build_open_floorplan_editor"),
             )
         }
     }

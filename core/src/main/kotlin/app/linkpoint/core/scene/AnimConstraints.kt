@@ -85,6 +85,7 @@ object AnimConstraints {
     internal const val MAX_TRACKED_CONSTRAINTS = 32
 
     private const val JOINT_LENGTH_K = 0.7f
+    private const val VERLET_DAMPING = 0.3f
     private const val MAX_ITERATIONS = 20
     private const val MIN_ITERATION_COUNT = 1
     private const val MIN_ACCELERATION_SQUARED = 0.0005f * 0.0005f
@@ -557,7 +558,7 @@ object AnimConstraints {
             for (j in 1 until chainLength) {
                 jointLengths[j] = (worldPos[chain[j]] - worldPos[chain[j + 1]]).length()
             }
-            var totalLength = jointLengths.sum() + (keyframeSourcePos - worldPos[chain[0]]).length()
+            val totalLength = jointLengths.sum()
             if (totalLength <= 1e-9f) continue
             val fractions = FloatArray(chainLength)
             var cumLength = 0f
@@ -586,11 +587,22 @@ object AnimConstraints {
                 var finished = 0
                 for (j in 1 until chainLength) {
                     val toChild = positions[j - 1] - positions[j]
+                    val toChildLen = toChild.length()
                     val toParent = positions[j + 1] - positions[j]
-                    val accel = toChild * ((toChild.length() - jointLengths[j - 1]) * JOINT_LENGTH_K) +
-                        toParent * ((toParent.length() - jointLengths[j]) * JOINT_LENGTH_K)
+                    val toParentLen = toParent.length()
+                    val childAccel = if (toChildLen > 1e-6f) {
+                        toChild * ((toChildLen - jointLengths[j - 1]) * JOINT_LENGTH_K / toChildLen)
+                    } else {
+                        Vec3.ZERO
+                    }
+                    val parentAccel = if (toParentLen > 1e-6f) {
+                        toParent * ((toParentLen - jointLengths[j]) * JOINT_LENGTH_K / toParentLen)
+                    } else {
+                        Vec3.ZERO
+                    }
+                    val accel = childAccel + parentAccel
                     if (accel.dot(accel) < MIN_ACCELERATION_SQUARED) finished++
-                    velocities[j - 1] = velocities[j - 1] * 0.7f
+                    velocities[j - 1] = velocities[j - 1] * VERLET_DAMPING
                     positions[j] = positions[j] + velocities[j - 1] + accel * 0.5f
                     velocities[j - 1] = velocities[j - 1] + accel
                 }
@@ -1057,11 +1069,7 @@ object AnimConstraints {
             jointLengths[j] = len
             sumLengths += len
         }
-        val c0 = chain[0] * 3
-        val s0x = ksx - worldPos[c0]
-        val s0y = ksy - worldPos[c0 + 1]
-        val s0z = ksz - worldPos[c0 + 2]
-        val totalLength = sumLengths + kotlin.math.sqrt(s0x * s0x + s0y * s0y + s0z * s0z)
+        val totalLength = sumLengths
         if (totalLength <= 1e-9f) return
         var cumLength = 0f
         for (j in chainLength - 1 downTo 1) {
@@ -1113,22 +1121,30 @@ object AnimConstraints {
                 val tcy = solvePos[prev3 + 1] - py
                 val tcz = solvePos[prev3 + 2] - pz
                 val tcLen = kotlin.math.sqrt(tcx * tcx + tcy * tcy + tcz * tcz)
-                val tcScale = (tcLen - jointLengths[j - 1]) * JOINT_LENGTH_K
+                val tcScale = if (tcLen > 1e-6f) {
+                    (tcLen - jointLengths[j - 1]) * JOINT_LENGTH_K / tcLen
+                } else {
+                    0f
+                }
 
                 val tpx = solvePos[next3] - px
                 val tpy = solvePos[next3 + 1] - py
                 val tpz = solvePos[next3 + 2] - pz
                 val tpLen = kotlin.math.sqrt(tpx * tpx + tpy * tpy + tpz * tpz)
-                val tpScale = (tpLen - jointLengths[j]) * JOINT_LENGTH_K
+                val tpScale = if (tpLen > 1e-6f) {
+                    (tpLen - jointLengths[j]) * JOINT_LENGTH_K / tpLen
+                } else {
+                    0f
+                }
 
                 val ax = tcx * tcScale + tpx * tpScale
                 val ay = tcy * tcScale + tpy * tpScale
                 val az = tcz * tcScale + tpz * tpScale
                 if (ax * ax + ay * ay + az * az < MIN_ACCELERATION_SQUARED) finished++
 
-                val vx = solveVel[prev3] * 0.7f
-                val vy = solveVel[prev3 + 1] * 0.7f
-                val vz = solveVel[prev3 + 2] * 0.7f
+                val vx = solveVel[prev3] * VERLET_DAMPING
+                val vy = solveVel[prev3 + 1] * VERLET_DAMPING
+                val vz = solveVel[prev3 + 2] * VERLET_DAMPING
                 solvePos[j3] = px + vx + ax * 0.5f
                 solvePos[j3 + 1] = py + vy + ay * 0.5f
                 solvePos[j3 + 2] = pz + vz + az * 0.5f

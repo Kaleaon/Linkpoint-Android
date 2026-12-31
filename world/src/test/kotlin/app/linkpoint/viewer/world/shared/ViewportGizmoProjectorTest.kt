@@ -4,6 +4,7 @@ import android.view.MotionEvent
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.IkLimb
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PoseBoneGroup
 import app.linkpoint.core.scene.PrimAlignSolver
@@ -602,5 +603,39 @@ class ViewportGizmoProjectorTest {
         assertEquals(GizmoCoordFrame.WORLD, GizmoCoordFrame.fromBuildCoordinateFrame(BuildCoordinateFrame.WORLD))
         assertEquals(GizmoCoordFrame.LOCAL, GizmoCoordFrame.fromBuildCoordinateFrame(BuildCoordinateFrame.LOCAL))
         assertEquals(GizmoCoordFrame.REFERENCE, GizmoCoordFrame.fromBuildCoordinateFrame(BuildCoordinateFrame.REFERENCE))
+    }
+
+    @Test
+    fun projectPoserGizmoInIkModeEmitsAndHitTestsFourLimbEffectors() {
+        val avatarPose = AvatarRig.computePose(avatarScaleZ = 1.8f)
+        val state = ViewportGizmoProjector.projectPoserGizmo(
+            avatarWorldPos = Vec3(0f, 0f, 1f),
+            avatarWorldRot = Quat.IDENTITY,
+            avatarPose = avatarPose,
+            boneGroup = PoseBoneGroup.LEFT_ARM,
+            selectedBoneName = "mWristLeft",
+            overriddenBones = emptySet(),
+            snapEnabled = false,
+            pose = defaultCamera,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 256f,
+            width = 1080,
+            height = 1920,
+            density = 2f,
+            ikMode = true,
+            groundedFeet = setOf(IkLimb.LEFT_LEG),
+        )
+        assertTrue(state.active)
+        assertTrue(state.poserIkMode)
+        assertEquals(4, state.ikEffectors.size)
+        val leftFoot = state.ikEffectors.first { it.limb == IkLimb.LEFT_LEG }
+        val rightArm = state.ikEffectors.first { it.limb == IkLimb.RIGHT_ARM }
+        assertTrue(leftFoot.grounded)
+        assertFalse(rightArm.grounded)
+
+        val hitRadius = ViewportGizmoProjector.hitRadiusPx(MotionEvent.TOOL_TYPE_STYLUS, 2f)
+        val hit = ViewportGizmoProjector.hitTestHandle(state, rightArm.screenX, rightArm.screenY, hitRadius)
+        assertEquals(GizmoHandleId.IkEffector(rightArm.limb, rightArm.boneName, rightArm.displayName), hit)
     }
 }

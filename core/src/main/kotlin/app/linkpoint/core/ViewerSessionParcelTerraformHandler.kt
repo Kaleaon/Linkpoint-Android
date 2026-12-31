@@ -122,9 +122,9 @@ internal fun ViewerSession.setParcelForSaleImpl(
     )
     val parcelLabel = cur.name.ifBlank { "Parcel" }
     if (forSale) {
-        system("Updated parcel sale for \"$parcelLabel\" (L$ $effectivePrice)")
+        system(SystemChatReason.UpdatedParcelSale(parcelLabel, effectivePrice))
     } else {
-        system("Canceled parcel sale for \"$parcelLabel\"")
+        system(SystemChatReason.CanceledParcelSale(parcelLabel))
     }
     return true
 }
@@ -233,7 +233,7 @@ internal fun ViewerSession.returnParcelObjectsImpl(returnType: Long, ownerIds: L
     val effectiveReturnType = if (ownerIds.isNotEmpty()) ParcelReturnType.LIST else returnType
     circuit!!.send(Messages.parcelReturnObjects(agentId, sessionId, cur.localId, effectiveReturnType, ownerIds))
     clearParcelObjectHighlightImpl()
-    system("Requested object return on parcel")
+    system(SystemChatReason.RequestedParcelObjectReturn)
     return true
 }
 
@@ -342,7 +342,7 @@ internal fun ViewerSession.terraformLandImpl(
             north = (y + r).coerceIn(0f, regionMaxY),
         ),
     )
-    system("Terraformed land (${action.label})")
+    system(SystemChatReason.TerraformedLand(action))
     return true
 }
 
@@ -351,5 +351,5 @@ internal fun ViewerSession.undoTerraformImpl() {
     if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return
     requireConnected()
     circuit!!.send(Messages.undoLand(agentId, sessionId))
-    system("Requested undo for last terrain edit")
+    system(SystemChatReason.RequestedTerrainUndo)
 }

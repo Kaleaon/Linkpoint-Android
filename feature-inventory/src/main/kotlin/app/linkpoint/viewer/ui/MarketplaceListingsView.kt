@@ -60,6 +60,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -68,6 +69,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
@@ -656,44 +658,33 @@ private fun MarketplaceListingCard(
                         verticalSpacing = 8.dp,
                         itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ThemedButton(
+                        ThemedEntityActionButton(
+                            actionLabel = stringResource(FeatureInventoryR.string.inventory_marketplace_action_unlist),
+                            entityName = row.folderName,
                             onClick = onUnlist,
                             enabled = !busy,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("marketplace_unlist_${row.stableKey}"),
-                        ) {
-                            Text(stringResource(FeatureInventoryR.string.inventory_marketplace_action_unlist))
-                        }
+                            style = EntityActionButtonStyle.OUTLINED,
+                            modifier = Modifier.testTag("marketplace_unlist_${row.stableKey}"),
+                        )
                         if (row.hasStockTracking) {
-                            ThemedButton(
+                            ThemedEntityActionButton(
+                                actionLabel = stringResource(FeatureInventoryR.string.inventory_marketplace_action_sync_stock),
+                                entityName = row.folderName,
                                 onClick = onSyncStock,
                                 enabled = !busy,
-                                variant = ThemedButtonVariant.OUTLINED,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("marketplace_sync_stock_${row.stableKey}"),
-                            ) {
-                                Text(stringResource(FeatureInventoryR.string.inventory_marketplace_action_sync_stock))
-                            }
+                                style = EntityActionButtonStyle.OUTLINED,
+                                modifier = Modifier.testTag("marketplace_sync_stock_${row.stableKey}"),
+                            )
                         }
-                        ThemedButton(
+                        ThemedEntityActionButton(
+                            actionLabel = stringResource(ViewerResourceBridge.stringResByName("inventory_marketplace_action_web", "Web")),
+                            entityName = row.folderName,
                             onClick = onOpenWeb,
                             enabled = !busy,
-                            variant = ThemedButtonVariant.TEXT,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("marketplace_web_${row.stableKey}"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.OpenExternal,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(ViewerResourceBridge.stringResByName("inventory_marketplace_action_web", "Web")))
-                        }
+                            style = EntityActionButtonStyle.TEXT,
+                            icon = LinkpointIcons.Action.OpenExternal,
+                            modifier = Modifier.testTag("marketplace_web_${row.stableKey}"),
+                        )
                     }
                 }
 
@@ -703,59 +694,47 @@ private fun MarketplaceListingCard(
                         verticalSpacing = 8.dp,
                         itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ThemedButton(
+                        ThemedEntityActionButton(
+                            actionLabel = stringResource(FeatureInventoryR.string.inventory_marketplace_action_activate),
+                            entityName = row.folderName,
                             onClick = onActivate,
                             enabled = !busy,
-                            variant = ThemedButtonVariant.PRIMARY,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("marketplace_activate_${row.stableKey}"),
-                        ) {
-                            Text(stringResource(FeatureInventoryR.string.inventory_marketplace_action_activate))
-                        }
+                            style = EntityActionButtonStyle.FILLED,
+                            modifier = Modifier.testTag("marketplace_activate_${row.stableKey}"),
+                        )
                         if (row.hasStockTracking) {
-                            ThemedButton(
+                            ThemedEntityActionButton(
+                                actionLabel = stringResource(FeatureInventoryR.string.inventory_marketplace_action_sync_stock),
+                                entityName = row.folderName,
                                 onClick = onSyncStock,
                                 enabled = !busy,
-                                variant = ThemedButtonVariant.OUTLINED,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("marketplace_sync_stock_${row.stableKey}"),
-                            ) {
-                                Text(stringResource(FeatureInventoryR.string.inventory_marketplace_action_sync_stock))
-                            }
+                                style = EntityActionButtonStyle.OUTLINED,
+                                modifier = Modifier.testTag("marketplace_sync_stock_${row.stableKey}"),
+                            )
                         }
-                        ThemedButton(
+                        ThemedEntityActionButton(
+                            actionLabel = stringResource(ViewerResourceBridge.stringResByName("inventory_marketplace_action_web", "Web")),
+                            entityName = row.folderName,
                             onClick = onOpenWeb,
                             enabled = !busy,
-                            variant = ThemedButtonVariant.TEXT,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("marketplace_web_${row.stableKey}"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.OpenExternal,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(ViewerResourceBridge.stringResByName("inventory_marketplace_action_web", "Web")))
-                        }
+                            style = EntityActionButtonStyle.TEXT,
+                            icon = LinkpointIcons.Action.OpenExternal,
+                            modifier = Modifier.testTag("marketplace_web_${row.stableKey}"),
+                        )
                     }
                 }
 
                 MarketplaceListingStatus.UNASSOCIATED -> {
-                    ThemedButton(
+                    ThemedEntityActionButton(
+                        actionLabel = stringResource(FeatureInventoryR.string.inventory_marketplace_action_associate),
+                        entityName = row.folderName,
                         onClick = onAssociate,
                         enabled = !busy && row.folderId != null,
-                        variant = ThemedButtonVariant.OUTLINED,
+                        style = EntityActionButtonStyle.OUTLINED,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
                             .testTag("marketplace_associate_${row.stableKey}"),
-                    ) {
-                        Text(stringResource(FeatureInventoryR.string.inventory_marketplace_action_associate))
-                    }
+                    )
                 }
             }
         }
