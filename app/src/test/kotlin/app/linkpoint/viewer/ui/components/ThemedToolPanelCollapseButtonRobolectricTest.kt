@@ -50,6 +50,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Behavioral Robolectric Compose tests for [ThemedToolPanelCollapseButton] and the world tool
@@ -57,6 +58,7 @@ import org.robolectric.RobolectricTestRunner
  * expand/collapse content descriptions, and toggle callbacks.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ThemedToolPanelCollapseButtonRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()

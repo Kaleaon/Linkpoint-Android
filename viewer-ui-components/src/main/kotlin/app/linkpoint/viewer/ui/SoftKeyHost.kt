@@ -332,6 +332,7 @@ fun SoftKeyBar(
     val externalTextInputFocusedState = externalTextInputFocusedFlow?.collectAsStateWithLifecycle()
     val textInputFocused =
         textInputFocusedState?.value == true || externalTextInputFocusedState?.value == true
+    val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current
     val stateTokens = rememberThemedControlStateTokens()
@@ -348,7 +349,7 @@ fun SoftKeyBar(
     val leftLabel = activeEntry?.left?.label.orEmpty()
     val centerLabel = activeEntry?.center?.label.orEmpty()
     val rightLabel = activeEntry?.right?.label.orEmpty()
-    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val densityTokens = look.densityTokens
     val slotSpacing = densityTokens.listSpacing
     val windowWidthDp = rememberWindowWidthDp()
     val resolvedBookLeadingPaneWidthDp = when {
