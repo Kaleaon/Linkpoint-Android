@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -74,6 +76,7 @@ import app.linkpoint.viewer.ui.components.ViewportBoundedPreviewContainer
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.scaledAvatarSize
+import app.linkpoint.viewer.world.SnapshotOutfitCreditsFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -200,6 +203,7 @@ internal fun WorldMapPhotoMemorySheet(
     onRemoveEntry: (SnapshotJournalEntry) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    onCopyStyleCard: ((String) -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
@@ -387,8 +391,55 @@ internal fun WorldMapPhotoMemorySheet(
                 }
             }
 
+            val styleCard = remember(activeEntry.outfitCredits) {
+                SnapshotOutfitCreditsFormatter.formatStyleCard(
+                    credits = activeEntry.outfitCredits,
+                    onlyIncluded = false,
+                )
+            }
+            if (styleCard != null) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("world_map_photo_memory_outfit_credits"),
+                    verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_map_photo_memory_outfit_credits_title),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = contentCs.onSurface,
+                    )
+                    Text(
+                        text = styleCard,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = contentCs.onSurfaceVariant,
+                        modifier = Modifier.testTag("world_map_photo_memory_style_card_text"),
+                    )
+                }
+            }
+
             val slurl = activeEntry.slurl
             val photoMemoryActions = buildList {
+                if (styleCard != null) {
+                    add(
+                        AdaptiveCardButtonAction(
+                            label = stringResource(R.string.world_map_photo_memory_copy_style_card),
+                            onClick = {
+                                if (onCopyStyleCard != null) {
+                                    onCopyStyleCard(styleCard)
+                                } else {
+                                    val clipLabel = context.getString(R.string.snapshot_preview_style_card_clip_label)
+                                    val clipboard = context.getSystemService(ClipboardManager::class.java)
+                                    clipboard?.setPrimaryClip(ClipData.newPlainText(clipLabel, styleCard))
+                                }
+                            },
+                            variant = ThemedButtonVariant.TONAL,
+                            icon = LinkpointIcons.Action.Copy,
+                            contentPadding = LocalLinkpointDensity.current.buttonContentPadding,
+                            testTag = "world_map_photo_memory_copy_style_card",
+                        ),
+                    )
+                }
                 if (!slurl.isNullOrBlank()) {
                     add(
                         AdaptiveCardButtonAction(

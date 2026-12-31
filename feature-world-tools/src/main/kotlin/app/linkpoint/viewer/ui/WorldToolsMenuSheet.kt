@@ -1019,7 +1019,7 @@ fun WorldToolsMenuSheetContent(
                 WorldToolChipGrid(chips = navigationWorldChips, columns = gridColumns)
             }
 
-            // Category 4: Diagnostics (collapsed by default; developerMode gated)
+            // Category 4: Diagnostics (developer mode only; collapsed by default)
             if (developerMode) {
                 val diagnosticsActiveCount = diagnosticsChips.count { it.selected }
                 ThemedAccordionSection(

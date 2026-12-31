@@ -44,11 +44,13 @@ import app.linkpoint.viewer.KeywordHighlightStyle
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.resetKeywordAlertSettingsForActiveAccount
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
+import app.linkpoint.viewer.ui.components.AccountScopeBanner
 import app.linkpoint.viewer.ui.components.KeywordAlertBadge
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -85,6 +87,8 @@ fun KeywordAlertsSettingsPanel(
     val scope = rememberCoroutineScope()
 
     val config by host.keywordAlertConfig.collectAsStateWithLifecycle()
+    val activeGrid by host.activeGrid.collectAsStateWithLifecycle()
+    val (_, activeResidentName) = host.activeGridAndResident()
     val toneUris by host.notificationToneUris.collectAsStateWithLifecycle()
     val revisions by host.notificationChannelRevisions.collectAsStateWithLifecycle()
 
@@ -189,6 +193,13 @@ fun KeywordAlertsSettingsPanel(
         collapseToggleTestTag = collapseToggleTestTag,
         modifier = modifier.testTag(SETTINGS_KEYWORD_ALERTS_PANEL_KEY),
     ) {
+        AccountScopeBanner(
+            residentName = activeResidentName,
+            gridLabel = activeGrid.label,
+            onResetForAccount = { host.resetKeywordAlertSettingsForActiveAccount() },
+            modifier = Modifier.testTag("keyword_alerts_account_scope_banner"),
+            resetButtonTestTag = "keyword_alerts_account_scope_reset",
+        )
         ThemedSwitchRow(
             title = stringResource(FeatureSettingsR.string.settings_keyword_alerts_enable_title),
             summary = stringResource(FeatureSettingsR.string.settings_keyword_alerts_enable_summary),

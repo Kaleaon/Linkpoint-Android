@@ -2,6 +2,10 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.image.TextureCompressionProfile
 import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.image.TextureUsage
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.BudgetTier
+import app.linkpoint.viewer.world.shared.TextureColorSpace
 import com.google.android.filament.Texture
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,7 +23,183 @@ class GpuTextureCompressionTest {
         }
         assertEquals(TexturePixelFormat.ASTC_4X4, profile.opaqueFormat)
         assertEquals(TexturePixelFormat.ASTC_4X4, profile.alphaFormat)
+        assertEquals(TexturePixelFormat.ASTC_4X4, profile.worldDiffuseOpaqueFormat)
+        assertEquals(TexturePixelFormat.ASTC_4X4, profile.pressureDiffuseOpaqueFormat)
+        assertFalse(profile.hasAdaptiveDiffuseTiers)
         assertTrue(profile.isEnabled)
+    }
+
+    @Test
+    fun selectCompressionProfileProbesAndEnablesAstc6x6And8x8Tiers() {
+        val probed = HashSet<Texture.InternalFormat>()
+        val supported = setOf(
+            Texture.InternalFormat.RGBA_ASTC_4x4,
+            Texture.InternalFormat.SRGB8_ALPHA8_ASTC_4x4,
+            Texture.InternalFormat.RGBA_ASTC_6x6,
+            Texture.InternalFormat.SRGB8_ALPHA8_ASTC_6x6,
+            Texture.InternalFormat.RGBA_ASTC_8x8,
+            Texture.InternalFormat.SRGB8_ALPHA8_ASTC_8x8,
+        )
+        val profile = GpuTextures.selectCompressionProfile { fmt ->
+            probed += fmt
+            fmt in supported
+        }
+        assertTrue(Texture.InternalFormat.RGBA_ASTC_6x6 in probed)
+        assertTrue(Texture.InternalFormat.SRGB8_ALPHA8_ASTC_6x6 in probed)
+        assertTrue(Texture.InternalFormat.RGBA_ASTC_8x8 in probed)
+        assertTrue(Texture.InternalFormat.SRGB8_ALPHA8_ASTC_8x8 in probed)
+
+        assertEquals(TexturePixelFormat.ASTC_4X4, profile.opaqueFormat)
+        assertEquals(TexturePixelFormat.ASTC_4X4, profile.alphaFormat)
+        assertEquals(TexturePixelFormat.ASTC_6X6, profile.worldDiffuseOpaqueFormat)
+        assertEquals(TexturePixelFormat.ASTC_6X6, profile.worldDiffuseAlphaFormat)
+        assertEquals(TexturePixelFormat.ASTC_8X8, profile.pressureDiffuseOpaqueFormat)
+        assertEquals(TexturePixelFormat.ASTC_8X8, profile.pressureDiffuseAlphaFormat)
+        assertTrue(profile.hasAdaptiveDiffuseTiers)
+        assertTrue(GpuTextures.supportsFormat(profile, TexturePixelFormat.ASTC_4X4))
+        assertTrue(GpuTextures.supportsFormat(profile, TexturePixelFormat.ASTC_6X6))
+        assertTrue(GpuTextures.supportsFormat(profile, TexturePixelFormat.ASTC_8X8))
+        assertFalse(GpuTextures.supportsFormat(profile, TexturePixelFormat.ETC2_RGB8))
+    }
+
+    @Test
+    fun selectCompressionProfileHandlesAstc6x6Without8x8() {
+        val supported = setOf(
+            Texture.InternalFormat.RGBA_ASTC_4x4,
+            Texture.InternalFormat.SRGB8_ALPHA8_ASTC_4x4,
+            Texture.InternalFormat.RGBA_ASTC_6x6,
+            Texture.InternalFormat.SRGB8_ALPHA8_ASTC_6x6,
+        )
+        val profile = GpuTextures.selectCompressionProfile { it in supported }
+        assertEquals(TexturePixelFormat.ASTC_4X4, profile.opaqueFormat)
+        assertEquals(TexturePixelFormat.ASTC_6X6, profile.worldDiffuseOpaqueFormat)
+        assertEquals(TexturePixelFormat.ASTC_6X6, profile.pressureDiffuseOpaqueFormat)
+        assertTrue(GpuTextures.supportsFormat(profile, TexturePixelFormat.ASTC_6X6))
+        assertFalse(GpuTextures.supportsFormat(profile, TexturePixelFormat.ASTC_8X8))
+    }
+
+    @Test
+    fun filamentFormatMappingsSupportAstc6x6And8x8LinearAndSrgb() {
+        assertEquals(
+            Texture.InternalFormat.RGBA_ASTC_6x6,
+            GpuTextures.filamentInternalFormat(TexturePixelFormat.ASTC_6X6, TextureColorSpace.LINEAR),
+        )
+        assertEquals(
+            Texture.InternalFormat.SRGB8_ALPHA8_ASTC_6x6,
+            GpuTextures.filamentInternalFormat(TexturePixelFormat.ASTC_6X6, TextureColorSpace.SRGB) { true },
+        )
+        assertEquals(
+            Texture.InternalFormat.RGBA_ASTC_6x6,
+            GpuTextures.filamentInternalFormat(TexturePixelFormat.ASTC_6X6, TextureColorSpace.SRGB) { false },
+        )
+        assertEquals(
+            Texture.CompressedType.RGBA_ASTC_6x6,
+            GpuTextures.filamentCompressedType(TexturePixelFormat.ASTC_6X6, TextureColorSpace.LINEAR),
+        )
+        assertEquals(
+            Texture.CompressedType.SRGB8_ALPHA8_ASTC_6x6,
+            GpuTextures.filamentCompressedType(TexturePixelFormat.ASTC_6X6, TextureColorSpace.SRGB) { true },
+        )
+
+        assertEquals(
+            Texture.InternalFormat.RGBA_ASTC_8x8,
+            GpuTextures.filamentInternalFormat(TexturePixelFormat.ASTC_8X8, TextureColorSpace.LINEAR),
+        )
+        assertEquals(
+            Texture.InternalFormat.SRGB8_ALPHA8_ASTC_8x8,
+            GpuTextures.filamentInternalFormat(TexturePixelFormat.ASTC_8X8, TextureColorSpace.SRGB) { true },
+        )
+        assertEquals(
+            Texture.CompressedType.RGBA_ASTC_8x8,
+            GpuTextures.filamentCompressedType(TexturePixelFormat.ASTC_8X8, TextureColorSpace.LINEAR),
+        )
+        assertEquals(
+            Texture.CompressedType.SRGB8_ALPHA8_ASTC_8x8,
+            GpuTextures.filamentCompressedType(TexturePixelFormat.ASTC_8X8, TextureColorSpace.SRGB) { true },
+        )
+
+        assertFalse(
+            GpuTextures.requiresShaderSrgbDecode(
+                colorSpace = TextureColorSpace.SRGB,
+                internalFormat = Texture.InternalFormat.SRGB8_ALPHA8_ASTC_6x6,
+            ),
+        )
+        assertFalse(
+            GpuTextures.requiresShaderSrgbDecode(
+                colorSpace = TextureColorSpace.SRGB,
+                internalFormat = Texture.InternalFormat.SRGB8_ALPHA8_ASTC_8x8,
+            ),
+        )
+        assertTrue(
+            GpuTextures.requiresShaderSrgbDecode(
+                colorSpace = TextureColorSpace.SRGB,
+                internalFormat = Texture.InternalFormat.RGBA_ASTC_6x6,
+            ),
+        )
+        assertTrue(
+            GpuTextures.requiresShaderSrgbDecode(
+                colorSpace = TextureColorSpace.SRGB,
+                internalFormat = Texture.InternalFormat.RGBA_ASTC_8x8,
+            ),
+        )
+    }
+
+    @Test
+    fun selectTargetPixelFormatAndVramPressurePolicy() {
+        val profile = TextureCompressionProfile(
+            opaqueFormat = TexturePixelFormat.ASTC_4X4,
+            alphaFormat = TexturePixelFormat.ASTC_4X4,
+            worldDiffuseOpaqueFormat = TexturePixelFormat.ASTC_6X6,
+            worldDiffuseAlphaFormat = TexturePixelFormat.ASTC_6X6,
+            pressureDiffuseOpaqueFormat = TexturePixelFormat.ASTC_8X8,
+            pressureDiffuseAlphaFormat = TexturePixelFormat.ASTC_8X8,
+        )
+
+        // Normals bypass ASTC completely -> RG8 (opaque) / RGBA8 (alpha).
+        assertEquals(
+            TexturePixelFormat.RG8,
+            GpuTextures.selectTargetPixelFormat(profile, hasAlpha = false, usage = TextureUsage.TANGENT_NORMAL),
+        )
+        assertEquals(
+            TexturePixelFormat.RGBA8,
+            GpuTextures.selectTargetPixelFormat(profile, hasAlpha = true, usage = TextureUsage.TANGENT_NORMAL),
+        )
+        // Metallic-roughness / linear data -> ASTC 4x4.
+        assertEquals(
+            TexturePixelFormat.ASTC_4X4,
+            GpuTextures.selectTargetPixelFormat(profile, hasAlpha = false, usage = TextureUsage.LINEAR_DATA, isDistant = true, vramPressureElevated = true),
+        )
+        // Avatars & HUDs -> ASTC 4x4.
+        assertEquals(
+            TexturePixelFormat.ASTC_4X4,
+            GpuTextures.selectTargetPixelFormat(profile, hasAlpha = true, usage = TextureUsage.SRGB_COLOR, highPriority = true, vramPressureElevated = true),
+        )
+        // Standard world diffuse -> ASTC 6x6.
+        assertEquals(
+            TexturePixelFormat.ASTC_6X6,
+            GpuTextures.selectTargetPixelFormat(profile, hasAlpha = false, usage = TextureUsage.SRGB_COLOR),
+        )
+        // Distant or VRAM-pressured world diffuse -> ASTC 8x8.
+        assertEquals(
+            TexturePixelFormat.ASTC_8X8,
+            GpuTextures.selectTargetPixelFormat(profile, hasAlpha = false, usage = TextureUsage.SRGB_COLOR, isDistant = true),
+        )
+        assertEquals(
+            TexturePixelFormat.ASTC_8X8,
+            GpuTextures.selectTargetPixelFormat(profile, hasAlpha = true, usage = TextureUsage.SRGB_COLOR, vramPressureElevated = true),
+        )
+
+        // VRAM utilization threshold (>= 75%) and budget pressure detection:
+        val budgetBytes = 256L * 1024L * 1024L
+        assertFalse(GpuTextures.isVramOrThermalPressureElevated(budgetBytes / 2L, budgetBytes, budget = null))
+        assertTrue(GpuTextures.isVramOrThermalPressureElevated((budgetBytes * 3L) / 4L, budgetBytes, budget = null))
+        val baseSnapshot = AdaptiveFrameGovernor().currentSnapshot
+        val conserveSnapshot = baseSnapshot.copy(
+            tier = BudgetTier.CONSERVE,
+            preferCompactOpaqueRgb565 = true,
+        )
+        assertFalse(GpuTextures.isVramOrThermalPressureElevated(0L, budgetBytes, baseSnapshot))
+        assertTrue(GpuTextures.isVramOrThermalPressureElevated(0L, budgetBytes, conserveSnapshot))
     }
 
     @Test

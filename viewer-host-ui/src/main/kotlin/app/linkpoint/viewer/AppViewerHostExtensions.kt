@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.ui.toUserFacingError
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -30,6 +31,9 @@ val ViewerHost.offlineBuildStudio: OfflineBuildStudioController
                 studioLocalAssetStore = studioLocalAssetStore,
                 tierDefaultsProvider = { prefs.deviceTierDefaults },
                 scope = scope,
+                formatError = { err ->
+                    err.toUserFacingError(app, logTag = "OfflineBuildStudio")
+                },
             )
         }
     }

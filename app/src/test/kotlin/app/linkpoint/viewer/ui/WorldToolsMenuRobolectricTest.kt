@@ -174,6 +174,7 @@ class WorldToolsMenuRobolectricTest {
 
     @Test
     fun diagnosticsAccordionAndDeveloperMoreItemsHiddenWhenDeveloperModeOff() {
+        RuntimeEnvironment.setQualifiers("+en")
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 ScrollableToolsSheetContainer(width = 411.dp, fontScale = 1.0f) {
@@ -184,6 +185,7 @@ class WorldToolsMenuRobolectricTest {
 
         // Diagnostics accordion is hidden in standard mode; Quick Prefs stays reachable in Quick Tools.
         composeRule.onNodeWithTag("world_tools_accordion_diagnostics").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_tools_category_diagnostics").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("world_quick_prefs_chip").performScrollTo().assertIsDisplayed()
 
         // Safety strip stays hidden when no safety or integration state is active.
@@ -193,6 +195,9 @@ class WorldToolsMenuRobolectricTest {
         val _ = composeRule.onNodeWithTag("world_tools_accordion_more")
             .performScrollTo()
             .assertTextContains("17", substring = true)
+        val _ = composeRule.onNodeWithTag("world_tools_accordion_count_more", useUnmergedTree = true)
+            .assertExists()
+            .assertContentDescriptionContains("17 destinations")
 
         // Expand More Tools to verify user-facing tools remain accessible while developer items are hidden.
         expandCategoryAccordion("world_tools_accordion_more")
@@ -633,25 +638,27 @@ class WorldToolsMenuRobolectricTest {
 
     @Test
     fun categoryAccordionsExposeCanonicalCountsActiveBadgesTalkBackStateAnd48DpHeaders() {
+        RuntimeEnvironment.setQualifiers("+en")
+        var developerMode by mutableStateOf(false)
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 ScrollableToolsSheetContainer(width = 411.dp, fontScale = 1.0f) {
                     RenderDefaultToolsMenu(
-                        developerMode = true,
+                        developerMode = developerMode,
                         activeTool = ActiveWorldTool.PHOTOTOOLS,
+                        statsVisible = true,
                     )
                 }
             }
         }
 
-        val accordionTags = listOf(
+        val defaultAccordionTags = listOf(
             "world_tools_accordion_camera_photo",
             "world_tools_accordion_avatar_appearance",
             "world_tools_accordion_navigation_world",
-            "world_tools_accordion_diagnostics",
             "world_tools_accordion_more",
         )
-        for (tag in accordionTags) {
+        for (tag in defaultAccordionTags) {
             val _ = composeRule.onNodeWithTag(tag)
                 .performScrollTo()
                 .assertIsDisplayed()
@@ -659,24 +666,64 @@ class WorldToolsMenuRobolectricTest {
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed"))
         }
 
-        // Canonical 3-tool category counts and dynamic More Tools count (15 + 7 dev chips + 4 links = 26).
+        // Diagnostics is hidden when developerMode is off, and More reflects 15 standard chips + 2 links = 17.
+        composeRule.onNodeWithTag("world_tools_accordion_diagnostics").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_tools_category_diagnostics").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_tools_accordion_active_diagnostics", useUnmergedTree = true)
+            .assertDoesNotExist()
         for (tag in listOf(
             "world_tools_accordion_camera_photo",
             "world_tools_accordion_avatar_appearance",
             "world_tools_accordion_navigation_world",
-            "world_tools_accordion_diagnostics",
         )) {
-            val _ = composeRule.onNodeWithTag(tag).assertTextContains("3", substring = true)
+            val _ = composeRule.onNodeWithTag(tag)
+                .performScrollTo()
+                .assertTextContains("3", substring = true)
         }
         val _ = composeRule.onNodeWithTag("world_tools_accordion_more")
-            .assertTextContains("26", substring = true)
+            .performScrollTo()
+            .assertTextContains("17", substring = true)
+        val _ = composeRule.onNodeWithTag("world_tools_accordion_count_more", useUnmergedTree = true)
+            .assertExists()
+            .assertContentDescriptionContains("17 destinations")
 
+        // Item count badges and active-tool badge while collapsed.
         val _ = composeRule.onNodeWithTag("world_tools_accordion_count_camera_photo", useUnmergedTree = true)
             .assertExists()
         val _ = composeRule.onNodeWithTag("world_tools_accordion_active_camera_photo", useUnmergedTree = true)
             .assertExists()
+
+        // Enabling developerMode reveals Diagnostics (canonical 3 tools, with active badge) and updates More count to 26.
+        composeRule.runOnIdle { developerMode = true }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_tools_accordion_diagnostics")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed"))
+            .assertTextContains("3", substring = true)
+        val _ = composeRule.onNodeWithTag("world_tools_accordion_active_diagnostics", useUnmergedTree = true)
+            .assertExists()
+        val _ = composeRule.onNodeWithTag("world_tools_accordion_more")
+            .performScrollTo()
+            .assertTextContains("26", substring = true)
+        val _ = composeRule.onNodeWithTag("world_tools_accordion_count_more", useUnmergedTree = true)
+            .assertExists()
+            .assertContentDescriptionContains("26 destinations")
+
+        // Toggling developerMode back off removes Diagnostics without leaving stale active badges.
+        composeRule.runOnIdle { developerMode = false }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_tools_accordion_diagnostics").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_tools_category_diagnostics").assertDoesNotExist()
         composeRule.onNodeWithTag("world_tools_accordion_active_diagnostics", useUnmergedTree = true)
             .assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("world_tools_accordion_more")
+            .performScrollTo()
+            .assertTextContains("17", substring = true)
+        val _ = composeRule.onNodeWithTag("world_tools_accordion_count_more", useUnmergedTree = true)
+            .assertExists()
+            .assertContentDescriptionContains("17 destinations")
 
         // Expanding flips TalkBack stateDescription to Expanded and reveals inner chips.
         expandCategoryAccordion("world_tools_accordion_camera_photo")
@@ -992,6 +1039,7 @@ class WorldToolsMenuRobolectricTest {
     private fun RenderDefaultToolsMenu(
         developerMode: Boolean = false,
         activeTool: ActiveWorldTool = ActiveWorldTool.TOOLS_MENU,
+        statsVisible: Boolean = false,
         rlvaEnabled: Boolean = false,
         lovenseEnabled: Boolean = false,
         mcpActiveOrKilled: Boolean = false,
@@ -1021,7 +1069,7 @@ class WorldToolsMenuRobolectricTest {
             activeTool = activeTool,
             miniMapVisible = false,
             quickTouch = false,
-            statsVisible = false,
+            statsVisible = statsVisible,
             pictureInPictureEnabled = false,
             developerMode = developerMode,
             diagnosticPickMode = false,

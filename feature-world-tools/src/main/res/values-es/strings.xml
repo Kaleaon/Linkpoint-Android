@@ -1103,6 +1103,7 @@
     <string name="settings_land_experiences_unsupported_title">Experiencias no compatibles aquí</string>
     <string name="settings_parcel_admin_auto_return_apply">Aplicar</string>
     <string name="settings_parcel_admin_auto_return_label">Minutos de devolución automática (0 = desactivado)</string>
+    <string name="settings_parcel_admin_category_actions_title">Resaltar y devolver por categoría</string>
     <string name="settings_parcel_admin_no_object_owners">Aún no se han reportado objetos en esta parcela.</string>
     <string name="settings_parcel_admin_no_object_owners_title">Sin objetos en la parcela</string>
     <string name="settings_parcel_admin_object_owners_title">Propietarios de objetos</string>
@@ -1110,6 +1111,7 @@
     <string name="settings_parcel_admin_owner_group_prim_summary">Grupo · Prims: %1$d</string>
     <string name="settings_parcel_admin_refresh_owners">Actualizar</string>
     <string name="settings_parcel_admin_return_selected">Devolver seleccionados (%1$d)</string>
+    <string name="settings_parcel_admin_show_owner_category">Mostrar propietario</string>
     <string name="settings_parcel_bounds_area">Área seleccionada: %1$s m²</string>
     <string name="settings_parcel_bounds_area_none">Área seleccionada: —</string>
     <string name="settings_sound_music_stream_summary">Motor Media3 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS y .pls/.m3u</string>
@@ -1922,6 +1924,22 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lsl_script_editor_file_save_preprocessed">Guardar LSL preprocesado…</string>
     <string name="world_lsl_script_editor_goto_action">Ir</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">N.º de línea</string>
+    <string name="world_lsl_script_editor_history_badge_compiled">Compilado</string>
+    <string name="world_lsl_script_editor_history_badge_failed">Error de compilación</string>
+    <string name="world_lsl_script_editor_history_button">Historial de revisiones y diferencias</string>
+    <string name="world_lsl_script_editor_history_compare_current">vs. Borrador actual</string>
+    <string name="world_lsl_script_editor_history_compare_live">vs. Código en vivo</string>
+    <string name="world_lsl_script_editor_history_current_vs_live">Borrador actual vs. código en vivo</string>
+    <string name="world_lsl_script_editor_history_diff_identical">Sin diferencias de líneas.</string>
+    <string name="world_lsl_script_editor_history_diff_summary">+%1$d / -%2$d</string>
+    <string name="world_lsl_script_editor_history_diff_truncated">Diferencias simplificadas para script grande.</string>
+    <string name="world_lsl_script_editor_history_empty">Aún no hay revisiones guardadas. Los cambios y compilaciones aparecerán aquí automáticamente.</string>
+    <string name="world_lsl_script_editor_history_kind_autosave">Autoguardado</string>
+    <string name="world_lsl_script_editor_history_kind_post_compile">Punto de compilación</string>
+    <string name="world_lsl_script_editor_history_kind_pre_save">Copia previa al guardado</string>
+    <string name="world_lsl_script_editor_history_rollback">Revertir</string>
+    <string name="world_lsl_script_editor_history_rolled_back">Revisión restaurada en el editor. Guarda para compilar o deshaz para volver.</string>
+    <string name="world_lsl_script_editor_history_title">Historial de revisiones</string>
     <string name="world_lsl_script_editor_indent">Aumentar sangría</string>
     <string name="world_lsl_script_editor_jump_to_error_action">Ir a la línea %1$d, columna %2$d</string>
     <plurals name="world_lsl_script_editor_lint_advisory_banner_title">
@@ -1939,6 +1957,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="world_lsl_script_editor_match_case">Coincidir mayúsculas y minúsculas</string>
     <string name="world_lsl_script_editor_outdent">Disminuir sangría</string>
+    <string name="world_lsl_script_editor_recovered_draft_compare">Comparar</string>
+    <string name="world_lsl_script_editor_recovered_draft_dismiss">Descartar</string>
+    <string name="world_lsl_script_editor_recovered_draft_restore">Restaurar</string>
+    <string name="world_lsl_script_editor_recovered_draft_title">Borrador local guardado disponible</string>
     <string name="world_lsl_script_editor_replace_toggle">Alternar controles de reemplazo</string>
     <string name="world_lsl_script_editor_signature_hint_cd">Firma de parámetros: %1$s</string>
     <string name="world_lsl_script_editor_slua_unavailable">SLua no es compatible con esta región</string>
@@ -2022,6 +2044,19 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_perf_overlay_asset_http">HTTP: tex %1$s · malla %2$s · mat %3$s · esc %4$s</string>
     <string name="world_perf_overlay_asset_streamer">Flujo: %1$s cola · %2$s act · %3$s GPU (%4$sMB) · %5$s err</string>
     <string name="world_perf_overlay_hide_cd">Ocultar superposición de monitor de rendimiento</string>
+    <string name="world_perf_overlay_mobile_health_data">Mayor consumo: %1$s · %2$s</string>
+    <string name="world_perf_overlay_mobile_health_preset_balanced">Equilibrado</string>
+    <string name="world_perf_overlay_mobile_health_preset_strict">Estricto</string>
+    <string name="world_perf_overlay_mobile_health_preset_ultra">Ultra</string>
+    <string name="world_perf_overlay_mobile_health_thermal">Temperatura: %1$s</string>
+    <string name="world_perf_overlay_mobile_health_thermal_auto_off">Térmico auto: No</string>
+    <string name="world_perf_overlay_mobile_health_thermal_auto_on">Térmico auto: Sí</string>
+    <string name="world_perf_overlay_mobile_health_thermal_cool">Fresco</string>
+    <string name="world_perf_overlay_mobile_health_thermal_critical">Crítico</string>
+    <string name="world_perf_overlay_mobile_health_thermal_hot">Caliente</string>
+    <string name="world_perf_overlay_mobile_health_thermal_stepdown">Reducción térmica: %1$s</string>
+    <string name="world_perf_overlay_mobile_health_thermal_warm">Tibio</string>
+    <string name="world_perf_overlay_mobile_health_title">Salud móvil</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (prom %3$s, máx %4$s)</string>
     <string name="world_perf_overlay_network_sim">Sim: %1$s FPS · TD %2$s · Fís %3$s · Ag:%4$s Scr:%5$s</string>
     <string name="world_perf_overlay_network_sim_times">Tiempos: fotog %1$s · red %2$s · fís %3$s · scr %4$s · ag %5$s · img %6$s</string>

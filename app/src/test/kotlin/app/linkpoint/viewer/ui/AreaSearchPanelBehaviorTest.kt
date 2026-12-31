@@ -1183,6 +1183,7 @@ class AreaSearchPanelBehaviorTest {
         val _ = composeRule.onNodeWithTag("object_inspector_card_geometry").assertExists()
         val _ = composeRule.onNodeWithTag("object_inspector_card_permissions").assertExists()
         val _ = composeRule.onNodeWithTag("object_inspector_card_scripts").assertExists()
+        val _ = composeRule.onNodeWithTag("object_inspector_script_load_meter").assertExists()
 
         // Tap Back to Nearby -> returns to NEARBY subview
         val _ = composeRule.onNodeWithTag("area_search_inspect_back").performClick()

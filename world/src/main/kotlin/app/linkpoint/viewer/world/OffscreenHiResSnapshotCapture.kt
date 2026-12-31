@@ -13,6 +13,7 @@ import com.google.android.filament.View
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Reason why a snapshot capture routed to the `PixelCopy` fallback instead of offscreen Filament rendering. */
@@ -54,6 +55,9 @@ object OffscreenHiResSnapshotPolicy {
 
     /** Physical RAM threshold (4 GiB) below/at which offscreen snapshots clamp to 2048px. */
     const val LOW_RAM_THRESHOLD_BYTES: Long = 4L * 1024L * 1024L * 1024L
+
+    /** Aspect-ratio difference tolerance below which live offscreen maps can be reused safely. */
+    const val ASPECT_MISMATCH_TOLERANCE: Double = 0.005
 
     /**
      * Pixel-count threshold (1920x1080) above which memory-amplifying post-processing attachments
@@ -224,6 +228,37 @@ object OffscreenHiResSnapshotPolicy {
             effectiveMaxDimensionPx = safeMax,
             fallbackReason = null,
         )
+    }
+
+    /**
+     * Decide whether an offscreen hi-res snapshot at `[snapshotWidth] x [snapshotHeight]` differs
+     * in aspect ratio from the live viewport `[liveViewportWidth] x [liveViewportHeight]` beyond
+     * [tolerance] and therefore requires refreshing view-dependent offscreen passes and god-ray
+     * screen uniforms.
+     *
+     * Returns `false` when [arCoreCustomProjectionActive] is `true` (snapshot reuses the ARCore
+     * custom projection matrix), when any dimension is non-positive, or when
+     * `|snapshotAspect - liveAspect| <= tolerance`.
+     */
+    fun requiresAspectOffscreenRefresh(
+        liveViewportWidth: Int,
+        liveViewportHeight: Int,
+        snapshotWidth: Int,
+        snapshotHeight: Int,
+        arCoreCustomProjectionActive: Boolean = false,
+        tolerance: Double = ASPECT_MISMATCH_TOLERANCE,
+    ): Boolean {
+        if (arCoreCustomProjectionActive) return false
+        if (liveViewportWidth <= 0 || liveViewportHeight <= 0) return false
+        if (snapshotWidth <= 0 || snapshotHeight <= 0) return false
+        val liveAspect = liveViewportWidth.toDouble() / liveViewportHeight.toDouble()
+        val snapshotAspect = snapshotWidth.toDouble() / snapshotHeight.toDouble()
+        val effectiveTolerance = if (tolerance.isFinite() && tolerance >= 0.0) {
+            tolerance
+        } else {
+            ASPECT_MISMATCH_TOLERANCE
+        }
+        return abs(snapshotAspect - liveAspect) > effectiveTolerance
     }
 
     /**
@@ -459,6 +494,45 @@ object OffscreenHiResSnapshotPolicy {
         preferredColorSpace = preferredColorSpace,
         isBottomUp = isBottomUp,
     )
+}
+
+/**
+ * Pure-Kotlin lifecycle coordinator for refreshing view-dependent offscreen passes and god-ray
+ * screen uniforms to match a custom-aspect offscreen snapshot, then unconditionally restoring live
+ * camera projection, live god-ray uniforms, live offscreen target sizes, and cache invalidation
+ * flags in `finally` after [endSnapshotFrame] completes.
+ */
+internal object OffscreenSnapshotAspectRefreshScope {
+    inline fun execute(
+        refreshForSnapshotAspect: Boolean,
+        applySnapshotCameraProjection: () -> Unit,
+        applySnapshotAuroraUniforms: () -> Unit,
+        refreshSnapshotOffscreenPasses: () -> Unit,
+        renderSnapshotView: () -> Unit,
+        endSnapshotFrame: () -> Unit = {},
+        restoreLiveCameraProjection: () -> Unit,
+        restoreLiveAuroraUniforms: () -> Unit,
+        restoreLiveOffscreenTargetsAndInvalidateCaches: () -> Unit,
+    ) {
+        if (!refreshForSnapshotAspect) {
+            renderSnapshotView()
+            return
+        }
+        try {
+            try {
+                applySnapshotCameraProjection()
+                applySnapshotAuroraUniforms()
+                refreshSnapshotOffscreenPasses()
+                renderSnapshotView()
+            } finally {
+                endSnapshotFrame()
+            }
+        } finally {
+            restoreLiveCameraProjection()
+            restoreLiveAuroraUniforms()
+            restoreLiveOffscreenTargetsAndInvalidateCaches()
+        }
+    }
 }
 
 internal class OffscreenSnapshotGpuResources(
