@@ -444,6 +444,7 @@ class InventoryUndoCoordinator(
                 var applied = 0
                 var failed = 0
                 val errors = ArrayList<String>()
+                val caughtExceptions = ArrayList<Exception>()
                 val groupedByDest = validEntries.groupBy { it.previousParentId }
                 for ((destId, group) in groupedByDest) {
                     try {
@@ -467,7 +468,7 @@ class InventoryUndoCoordinator(
                         throw e
                     } catch (e: Exception) {
                         failed += group.size
-                        e.message?.let(errors::add)
+                        caughtExceptions.add(e)
                     }
                 }
                 buildBulkOutcome(
@@ -477,6 +478,7 @@ class InventoryUndoCoordinator(
                     skippedMissingCount = command.entries.size - validEntries.size,
                     failedCount = failed,
                     rawErrors = errors,
+                    caughtExceptions = caughtExceptions,
                 )
             }
         }
@@ -499,6 +501,7 @@ class InventoryUndoCoordinator(
                 var applied = 0
                 var failed = 0
                 val errors = ArrayList<String>()
+                val caughtExceptions = ArrayList<Exception>()
                 val groupedDirect = directRestore.groupBy { it.previousParentId }
                 for ((destId, group) in groupedDirect) {
                     try {
@@ -522,7 +525,7 @@ class InventoryUndoCoordinator(
                         throw e
                     } catch (e: Exception) {
                         failed += group.size
-                        e.message?.let(errors::add)
+                        caughtExceptions.add(e)
                     }
                 }
                 if (fallbackRestore.isNotEmpty()) {
@@ -547,7 +550,7 @@ class InventoryUndoCoordinator(
                         throw e
                     } catch (e: Exception) {
                         failed += fallbackRestore.size
-                        e.message?.let(errors::add)
+                        caughtExceptions.add(e)
                     }
                 }
                 buildBulkOutcome(
@@ -557,6 +560,7 @@ class InventoryUndoCoordinator(
                     skippedMissingCount = command.entries.size - liveEntries.size,
                     failedCount = failed,
                     rawErrors = errors,
+                    caughtExceptions = caughtExceptions,
                 )
             }
         }
@@ -566,6 +570,7 @@ class InventoryUndoCoordinator(
             var skipped = 0
             var failed = 0
             val errors = ArrayList<String>()
+            val caughtExceptions = ArrayList<Exception>()
             for (subCommand in command.commands.asReversed()) {
                 try {
                     val currentInv = executor.currentInventory()
@@ -596,7 +601,7 @@ class InventoryUndoCoordinator(
                     throw e
                 } catch (e: Exception) {
                     failed++
-                    e.message?.let(errors::add)
+                    caughtExceptions.add(e)
                 }
             }
             buildBulkOutcome(
@@ -606,6 +611,7 @@ class InventoryUndoCoordinator(
                 skippedMissingCount = skipped,
                 failedCount = failed,
                 rawErrors = errors,
+                caughtExceptions = caughtExceptions,
             )
         }
     }
@@ -704,6 +710,7 @@ class InventoryUndoCoordinator(
             var skipped = 0
             var failed = 0
             val errors = ArrayList<String>()
+            val caughtExceptions = ArrayList<Exception>()
             for (subCommand in command.commands) {
                 try {
                     val currentInv = executor.currentInventory()
@@ -734,7 +741,7 @@ class InventoryUndoCoordinator(
                     throw e
                 } catch (e: Exception) {
                     failed++
-                    e.message?.let(errors::add)
+                    caughtExceptions.add(e)
                 }
             }
             buildBulkOutcome(
@@ -744,6 +751,7 @@ class InventoryUndoCoordinator(
                 skippedMissingCount = skipped,
                 failedCount = failed,
                 rawErrors = errors,
+                caughtExceptions = caughtExceptions,
             )
         }
     }
@@ -759,8 +767,9 @@ class InventoryUndoCoordinator(
             skippedMissingCount: Int,
             failedCount: Int,
             rawErrors: List<String>,
+            caughtExceptions: List<Exception> = emptyList(),
         ): InventoryUndoOutcome {
-            val failureDetails = rawErrors
+            val failureDetails = (rawErrors + caughtExceptions.mapNotNull { it.message })
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
                 .distinct()
@@ -777,7 +786,7 @@ class InventoryUndoCoordinator(
                 failedCount > 0 -> InventoryUndoOutcome.Failed(
                     command = command,
                     isRedo = isRedo,
-                    cause = IllegalStateException(
+                    cause = caughtExceptions.firstOrNull() ?: IllegalStateException(
                         failureDetails.firstOrNull() ?: DEFAULT_BULK_FAILURE_MESSAGE,
                     ),
                     failedCount = failedCount,
