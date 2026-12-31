@@ -319,6 +319,7 @@ fun resolveThemedDropdownSurfacePolicy(
         isSharpBevel = LookResolver.isSharpBevel(look),
         minTextContrast = look.textFloor,
         minChromeContrast = look.chromeFloor,
+        chromeProfile = look.chromeProfile,
     )
     return style to policy
 }

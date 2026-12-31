@@ -343,6 +343,10 @@ fun ProxySettingsSheet(
                                 label = { Text(viewerStringResource("settings_proxy_password_label", "Password")) },
                                 singleLine = true,
                                 visualTransformation = PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Password,
+                                    autoCorrectEnabled = false,
+                                ),
                                 trailingIcon = {
                                     Icon(
                                         imageVector = LinkpointIcons.System.Locked,

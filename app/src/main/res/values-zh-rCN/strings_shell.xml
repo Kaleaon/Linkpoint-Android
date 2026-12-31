@@ -1440,6 +1440,7 @@
     <string name="shell_desktop_shortcut_build_rotate">旋转</string>
     <string name="shell_desktop_shortcut_build_stretch">拉伸</string>
     <string name="shell_desktop_shortcut_command_palette">命令面板</string>
+    <string name="shell_desktop_shortcut_cycle_persistent_side_pane">切换侧边窗格</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">切换窗口与窗格</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">反向切换窗口与窗格</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">诊断与统计</string>
@@ -2217,6 +2218,7 @@
     <string name="tab_friends">好友</string>
     <string name="tab_groups">群组</string>
     <string name="tab_inventory">物品栏</string>
+    <string name="tab_inventory_compact">物品</string>
     <string name="tab_map">地图</string>
     <string name="tab_more">更多</string>
     <string name="tab_mute_list">屏蔽列表</string>

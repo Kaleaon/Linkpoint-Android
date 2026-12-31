@@ -1037,10 +1037,25 @@ fun ThemedToolPanel(
                     PaddingValues(0.dp)
                 }
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    ThemedHorizontalDivider(
-                        modifier = Modifier.testTag("tool_panel_footer_divider"),
-                        style = resolveToolChromeFooterDividerStyle(pack.navChrome),
-                    )
+                    if (style.divider == PanelDividerStyle.ART_DECO_RULE) {
+                        val panelBg = if (style.containerColor.alpha > 0f) {
+                            style.containerColor
+                        } else {
+                            cs.surfaceContainerLow
+                        }
+                        ArtDecoRuleHeaderDivider(
+                            modifier = Modifier.testTag("tool_panel_footer_divider"),
+                            metallic = lp.metallic,
+                            fallbackAccent = cs.primary,
+                            showSteppedTicks = true,
+                            surfaceBackground = panelBg,
+                        )
+                    } else {
+                        ThemedHorizontalDivider(
+                            modifier = Modifier.testTag("tool_panel_footer_divider"),
+                            style = resolveToolChromeFooterDividerStyle(pack.navChrome),
+                        )
+                    }
                     Box(
                         modifier = Modifier.fillMaxWidth(),
                         contentAlignment = Alignment.TopCenter,
