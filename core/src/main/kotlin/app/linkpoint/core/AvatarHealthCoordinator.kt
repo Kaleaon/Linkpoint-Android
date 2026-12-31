@@ -6,6 +6,7 @@ import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.model.ScriptPermissionPrompt
+import app.linkpoint.core.model.SystemChatReason
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.scene.SceneStore
@@ -124,6 +125,7 @@ class AvatarHealthCoordinator(
     private val rebakeAvatarTextures: () -> Unit,
     private val syncWornAttachments: () -> Unit,
     private val logSystem: (String) -> Unit,
+    private val logTypedSystem: ((SystemChatReason) -> Unit)? = null,
     private val followCamObjectIdsProvider: () -> Set<UUID> = { emptySet() },
     private val clearFollowCam: () -> Unit = {},
     private val inventoryStateProvider: () -> InventoryState = { InventoryState() },
@@ -133,6 +135,10 @@ class AvatarHealthCoordinator(
     private val backupOutfitNameProvider: () -> String = { defaultCharacterTestBackupName() },
 ) {
     private val grantedScriptObjectIds = ConcurrentHashMap.newKeySet<UUID>()
+
+    private fun emitSystem(reason: SystemChatReason) {
+        logTypedSystem?.invoke(reason) ?: logSystem(reason.toDiagnosticEnglish())
+    }
 
     /** Record an object UUID that was granted LSL runtime permissions during this session. */
     fun recordGrantedScriptObject(taskId: UUID) {
@@ -175,7 +181,7 @@ class AvatarHealthCoordinator(
         if (activeAnims.isNotEmpty()) {
             sendAnimations(activeAnims.map { it to false })
         }
-        logSystem("[Avatar Health] Stopped active animations (count=${activeAnims.size})")
+        emitSystem(SystemChatReason.AvatarHealthStoppedAnimations(activeAnims.size))
         return AvatarHealthActionResult(
             success = true,
             stoppedAnimations = activeAnims.size,
@@ -224,7 +230,12 @@ class AvatarHealthCoordinator(
             clearFollowCam()
         }
 
-        logSystem("[Avatar Health] Stopped animations (count=${activeAnims.size}) and revoked objects (count=${targetObjects.size})")
+        emitSystem(
+            SystemChatReason.AvatarHealthStoppedAnimationsAndRevokedObjects(
+                animationCount = activeAnims.size,
+                objectCount = targetObjects.size,
+            ),
+        )
         return AvatarHealthActionResult(
             success = true,
             stoppedAnimations = activeAnims.size,
@@ -260,7 +271,7 @@ class AvatarHealthCoordinator(
         if (selfId != Messages.NULL_UUID) {
             scene.markAvatarAnimationStopped(selfId, animationId)
         }
-        logSystem("[Animation Explorer] Stopped 1 animation on your avatar ($animationId)")
+        emitSystem(SystemChatReason.AnimationExplorerStoppedSingle(animationId))
         return AvatarHealthActionResult(
             success = true,
             stoppedAnimations = 1,
@@ -304,7 +315,12 @@ class AvatarHealthCoordinator(
         } else {
             0
         }
-        logSystem("[Animation Explorer] Stopped animation ($animationId), revokedSource=${revokedCount == 1}")
+        emitSystem(
+            SystemChatReason.AnimationExplorerStoppedWithRevoke(
+                animationId = animationId,
+                revokedSource = revokedCount == 1,
+            ),
+        )
         return AvatarHealthActionResult(
             success = true,
             stoppedAnimations = 1,
@@ -343,7 +359,7 @@ class AvatarHealthCoordinator(
             sendPacket(Messages.requestMultipleObjects(selfId, sessionId, chunk))
         }
         syncWornAttachments()
-        logSystem("[Avatar Health] Requested attachment resync (count=${attachmentLocalIds.size})")
+        emitSystem(SystemChatReason.AvatarHealthRequestedAttachmentResync(attachmentLocalIds.size))
         return AvatarHealthActionResult(
             success = true,
             refreshedAttachments = attachmentLocalIds.size,
@@ -389,7 +405,7 @@ class AvatarHealthCoordinator(
         onResetSkeleton()
         val attachRes = refreshAttachments()
         val bakeRes = forceAppearanceUpdate()
-        logSystem("[Avatar Health] Full avatar reset complete")
+        emitSystem(SystemChatReason.AvatarHealthFullResetComplete)
         return AvatarHealthActionResult(
             success = revokeRes.success && attachRes.success && bakeRes.success,
             stoppedAnimations = revokeRes.stoppedAnimations,
@@ -424,7 +440,7 @@ class AvatarHealthCoordinator(
 
         val starterFolder = resolveOrFetchCharacterTestStarterFolder(gender)
         if (starterFolder == null) {
-            logSystem("[Avatar Health] Character Test ($gender) failed: no matching Library starter folder found")
+            emitSystem(SystemChatReason.AvatarHealthCharacterTestNoStarter(gender))
             return AvatarHealthActionResult(
                 success = false,
                 outcome = AvatarHealthOutcome.CharacterTestStarterFolderMissing(gender),
@@ -448,7 +464,7 @@ class AvatarHealthCoordinator(
                     if (backupRes.linkedItemCount > 0) {
                         savedBackupName = backupRes.outfitName
                     } else {
-                        logSystem("[Avatar Health] Character Test ($gender) aborted: outfit backup failed")
+                        emitSystem(SystemChatReason.AvatarHealthCharacterTestBackupFailed(gender))
                         return AvatarHealthActionResult(
                             success = false,
                             stoppedAnimations = revokeRes.stoppedAnimations,
@@ -471,7 +487,12 @@ class AvatarHealthCoordinator(
                 }
 
                 is SaveOutfitResult.Failed -> {
-                    logSystem("[Avatar Health] Character Test ($gender) aborted: outfit backup failed (${backupRes.failureReason})")
+                    emitSystem(
+                        SystemChatReason.AvatarHealthCharacterTestBackupFailed(
+                            gender = gender,
+                            detail = backupRes.failureReason.toString(),
+                        ),
+                    )
                     return AvatarHealthActionResult(
                         success = false,
                         stoppedAnimations = revokeRes.stoppedAnimations,
@@ -487,9 +508,12 @@ class AvatarHealthCoordinator(
             is OutfitActionResult.Success -> {
                 onResetSkeleton()
                 val bakeRes = forceAppearanceUpdate()
-                logSystem(
-                    "[Avatar Health] Character Test ($gender) applied starter=\"${starterFolder.name}\"" +
-                        (savedBackupName?.let { " backup=\"$it\"" } ?: ""),
+                emitSystem(
+                    SystemChatReason.AvatarHealthCharacterTestApplied(
+                        gender = gender,
+                        starterFolderName = starterFolder.name,
+                        backupOutfitName = savedBackupName,
+                    ),
                 )
                 val outcome = if (savedBackupName != null) {
                     AvatarHealthOutcome.CharacterTestCompleteWithBackup(
@@ -525,7 +549,12 @@ class AvatarHealthCoordinator(
             }
 
             is OutfitActionResult.BlockedByRlva -> {
-                logSystem("[Avatar Health] Character Test ($gender) blocked by RLVa: ${wearRes.reason.orEmpty()}")
+                emitSystem(
+                    SystemChatReason.AvatarHealthCharacterTestBlockedByRlva(
+                        gender = gender,
+                        rlvaReason = wearRes.reason.orEmpty(),
+                    ),
+                )
                 AvatarHealthActionResult(
                     success = false,
                     stoppedAnimations = revokeRes.stoppedAnimations,
@@ -537,7 +566,12 @@ class AvatarHealthCoordinator(
 
             else -> {
                 val detail = wearRes.toUserMessage()
-                logSystem("[Avatar Health] Character Test ($gender) failed: $detail")
+                emitSystem(
+                    SystemChatReason.AvatarHealthCharacterTestFailed(
+                        gender = gender,
+                        detail = detail,
+                    ),
+                )
                 AvatarHealthActionResult(
                     success = false,
                     stoppedAnimations = revokeRes.stoppedAnimations,

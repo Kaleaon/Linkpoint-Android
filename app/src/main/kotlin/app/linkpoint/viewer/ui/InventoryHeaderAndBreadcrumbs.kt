@@ -523,10 +523,12 @@ private fun InventoryLayoutModeToggleButton(
 
 @Composable
 private fun InventoryEmptyLostAndFoundButton(
+    mutationGate: InventoryMutationGateState,
     onClick: () -> Unit,
 ) {
     ThemedIconButton(
         onClick = onClick,
+        enabled = mutationGate.canMutate,
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .testTag("inventory_empty_lost_and_found"),
@@ -540,12 +542,12 @@ private fun InventoryEmptyLostAndFoundButton(
 
 @Composable
 private fun InventoryNewFolderButton(
-    mutationBusy: Boolean,
+    mutationGate: InventoryMutationGateState,
     onClick: () -> Unit,
 ) {
     ThemedIconButton(
         onClick = onClick,
-        enabled = !mutationBusy,
+        enabled = mutationGate.canMutate,
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .testTag("inventory_toolbar_new_folder"),
@@ -921,9 +923,16 @@ private fun InventoryHeaderToolbarActions(
             mutationBusy = mutationBusy,
             onLayoutModeChange = { layoutMode = it },
         )
+        val mutationGate = remember(isConnected, mutationBusy) {
+            InventoryMutationGateState(
+                isConnected = isConnected,
+                isBusy = mutationBusy,
+            )
+        }
         val manualRefreshFolderId = tabContext.manualRefreshFolderId
         if (tabContext.canEmptyLostAndFound) {
             InventoryEmptyLostAndFoundButton(
+                mutationGate = mutationGate,
                 onClick = { confirmEmptyLostAndFound = true },
             )
         }
@@ -938,7 +947,7 @@ private fun InventoryHeaderToolbarActions(
             val actionFolderId = tabContext.actionFolderId
             if (actionFolderId != null) {
                 InventoryNewFolderButton(
-                    mutationBusy = mutationBusy,
+                    mutationGate = mutationGate,
                     onClick = {
                         newFolderName = ""
                         createFolderParentId = actionFolderId
@@ -1490,11 +1499,17 @@ private fun CompactStickyToolbarActions(
         InventoryDualPaneToggleButton(
             mutationBusy = mutationBusy,
         )
+        val mutationGate = remember(isConnected, mutationBusy) {
+            InventoryMutationGateState(
+                isConnected = isConnected,
+                isBusy = mutationBusy,
+            )
+        }
         val actionFolderId = tabContext.actionFolderId
         val manualRefreshFolderId = tabContext.manualRefreshFolderId
         if (tabContext.canCreateInFolder && actionFolderId != null) {
             InventoryNewFolderButton(
-                mutationBusy = mutationBusy,
+                mutationGate = mutationGate,
                 onClick = {
                     newFolderName = ""
                     createFolderParentId = actionFolderId
@@ -1508,6 +1523,7 @@ private fun CompactStickyToolbarActions(
         )
         if (tabContext.canEmptyLostAndFound) {
             InventoryEmptyLostAndFoundButton(
+                mutationGate = mutationGate,
                 onClick = { confirmEmptyLostAndFound = true },
             )
         }

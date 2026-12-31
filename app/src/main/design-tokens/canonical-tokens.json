@@ -3,7 +3,7 @@
   "source": "https://github.com/Kaleaon/linkpoint-design",
   "schemaVersion": 7,
   "sourceCommit": "35617e794f0e59e721aa9e4d888f4266fefcd711",
-  "contentHash": "sha256:d13c2abe391fb2f083855c82e466a1278b650b380d40579a2373d0d834006885",
+  "contentHash": "sha256:8c67ec6c9e4b8973b6d6306d374ddb164869cd52c703bbcba3175296acc3ffa5",
   "desktopAdaptation": {
     "windowChrome": {
       "titleBarHeightDp": 26,
@@ -58,6 +58,122 @@
       "showElbowBar": false
     }
   },
+  "densityTokens": {
+    "minTouchTarget": 48,
+    "compactGapClamp": {
+      "min": 4,
+      "max": 6
+    },
+    "tiers": {
+      "COMPACT": {
+        "controlHorizontalPadding": 12,
+        "controlVerticalPadding": 6,
+        "textButtonHorizontalPadding": 6,
+        "menuItemHorizontalPadding": 10,
+        "menuItemVerticalPadding": 6,
+        "rowVerticalPadding": 6,
+        "microSpacing": 2,
+        "compactSpacing": 4,
+        "listSpacing": 6,
+        "screenPadding": 8,
+        "cardPadding": 8,
+        "sectionSpacing": 12,
+        "minTouchTarget": 48,
+        "hudChipHorizontalPadding": 5,
+        "hudChipIconGap": 3
+      },
+      "STANDARD": {
+        "controlHorizontalPadding": 18,
+        "controlVerticalPadding": 10,
+        "textButtonHorizontalPadding": 8,
+        "menuItemHorizontalPadding": 14,
+        "menuItemVerticalPadding": 8,
+        "rowVerticalPadding": 10,
+        "microSpacing": 4,
+        "compactSpacing": 6,
+        "listSpacing": 10,
+        "screenPadding": 12,
+        "cardPadding": 12,
+        "sectionSpacing": 16,
+        "minTouchTarget": 48,
+        "hudChipHorizontalPadding": 6,
+        "hudChipIconGap": 4
+      },
+      "COMFORTABLE": {
+        "controlHorizontalPadding": 24,
+        "controlVerticalPadding": 12,
+        "textButtonHorizontalPadding": 10,
+        "menuItemHorizontalPadding": 18,
+        "menuItemVerticalPadding": 12,
+        "rowVerticalPadding": 14,
+        "microSpacing": 6,
+        "compactSpacing": 8,
+        "listSpacing": 14,
+        "screenPadding": 16,
+        "cardPadding": 16,
+        "sectionSpacing": 20,
+        "minTouchTarget": 48,
+        "hudChipHorizontalPadding": 7,
+        "hudChipIconGap": 5
+      }
+    },
+    "layoutOverrides": {
+      "SWISS_GRID": {
+        "rowVerticalPadding": 16,
+        "microSpacing": 4,
+        "compactSpacing": 8,
+        "listSpacing": 16,
+        "screenPadding": 16,
+        "cardPadding": 16,
+        "sectionSpacing": 24
+      },
+      "FRUTIGER_AERO": {
+        "microSpacing": 4,
+        "compactSpacing": 8,
+        "inheritListSpacingFromGap": true,
+        "inheritScreenAndCardPaddingFromSpacingUnit": true
+      },
+      "BOTTOM_TERMINAL": {
+        "microSpacing": 3,
+        "compactSpacing": 6,
+        "inheritListSpacingFromGap": true
+      }
+    }
+  },
+  "tactileBevel": {
+    "disabledAlphaScale": 0.38,
+    "highContrastAlphaScale": 0,
+    "normalRimWidth": 1,
+    "highContrastRimWidthFloor": 2,
+    "raised": {
+      "light": {
+        "topSheen": 0.14,
+        "bottomSheen": 0.08,
+        "topArc": 0.42,
+        "bottomArc": 0.24
+      },
+      "dark": {
+        "topSheen": 0.08,
+        "bottomSheen": 0.12,
+        "topArc": 0.22,
+        "bottomArc": 0.34
+      }
+    },
+    "sunken": {
+      "light": {
+        "topSheen": 0.14,
+        "bottomSheen": 0.08,
+        "topArc": 0.28,
+        "bottomArc": 0.24
+      },
+      "dark": {
+        "topSheen": 0.22,
+        "bottomSheen": 0.06,
+        "topArc": 0.4,
+        "bottomArc": 0.14
+      }
+    }
+  },
   "motionContracts": {
     "$schema": "https://kaleaon.github.io/linkpoint-design/motion-contracts-schema.v1.json",
     "schemaVersion": 1,
@@ -91,13 +207,41 @@
         "reflowMs": 200,
         "toggleSlideMs": 180,
         "overlayMs": 200,
-        "pressRangeMs": [80, 150],
+        "pressRangeMs": [
+          80,
+          150
+        ],
         "curves": {
-          "settle": [0.1, 0.9, 0.2, 1],
-          "press": [0.4, 0, 0.2, 1],
-          "reflow": [0.4, 0, 0.2, 1],
-          "toggleSlide": [0.4, 0, 0.2, 1],
-          "overlay": [0.4, 0, 0.2, 1]
+          "settle": [
+            0.1,
+            0.9,
+            0.2,
+            1
+          ],
+          "press": [
+            0.4,
+            0,
+            0.2,
+            1
+          ],
+          "reflow": [
+            0.4,
+            0,
+            0.2,
+            1
+          ],
+          "toggleSlide": [
+            0.4,
+            0,
+            0.2,
+            1
+          ],
+          "overlay": [
+            0.4,
+            0,
+            0.2,
+            1
+          ]
         },
         "spring": {
           "enabled": false,
@@ -113,13 +257,41 @@
         "reflowMs": 240,
         "toggleSlideMs": 220,
         "overlayMs": 240,
-        "pressRangeMs": [80, 150],
+        "pressRangeMs": [
+          80,
+          150
+        ],
         "curves": {
-          "settle": [0.1, 0.9, 0.2, 1],
-          "press": [0.4, 0, 0.2, 1],
-          "reflow": [0.4, 0, 0.2, 1],
-          "toggleSlide": [0.4, 0, 0.2, 1],
-          "overlay": [0.4, 0, 0.2, 1]
+          "settle": [
+            0.1,
+            0.9,
+            0.2,
+            1
+          ],
+          "press": [
+            0.4,
+            0,
+            0.2,
+            1
+          ],
+          "reflow": [
+            0.4,
+            0,
+            0.2,
+            1
+          ],
+          "toggleSlide": [
+            0.4,
+            0,
+            0.2,
+            1
+          ],
+          "overlay": [
+            0.4,
+            0,
+            0.2,
+            1
+          ]
         },
         "spring": {
           "enabled": true,
@@ -135,13 +307,41 @@
         "reflowMs": 0,
         "toggleSlideMs": 0,
         "overlayMs": 0,
-        "pressRangeMs": [0, 0],
+        "pressRangeMs": [
+          0,
+          0
+        ],
         "curves": {
-          "settle": [0, 0, 1, 1],
-          "press": [0, 0, 1, 1],
-          "reflow": [0, 0, 1, 1],
-          "toggleSlide": [0, 0, 1, 1],
-          "overlay": [0, 0, 1, 1]
+          "settle": [
+            0,
+            0,
+            1,
+            1
+          ],
+          "press": [
+            0,
+            0,
+            1,
+            1
+          ],
+          "reflow": [
+            0,
+            0,
+            1,
+            1
+          ],
+          "toggleSlide": [
+            0,
+            0,
+            1,
+            1
+          ],
+          "overlay": [
+            0,
+            0,
+            1,
+            1
+          ]
         },
         "spring": {
           "enabled": false,
@@ -168,7 +368,12 @@
       "overlay": {
         "mode": "CROSSFADE",
         "durationMs": 150,
-        "curve": [0.4, 0, 0.2, 1]
+        "curve": [
+          0.4,
+          0,
+          0.2,
+          1
+        ]
       }
     }
   },
@@ -5335,7 +5540,7 @@
       "colors": {
         "bg": "#1A2525",
         "surf": "#293434",
-        "surf2": "#414F4E",
+        "surf2": "#354444",
         "ink": "#EBF4F4",
         "ink2": "#C1D4D2",
         "muted": "#6F8AAC",

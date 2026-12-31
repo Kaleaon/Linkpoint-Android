@@ -241,7 +241,6 @@ interface ViewerHostSettingsDiagnosticsDomain {
     fun setExternalRoutineIntentEnabled(enabled: Boolean)
     fun syncAppFunctions(forcePushAll: Boolean = false)
     fun setMcpAccessScope(scopeMode: McpAccessScope)
-    fun setMcpLanEnabled(lan: Boolean)
     fun setMcpPublicEndpointUrl(url: String)
     fun setMcpRelayUrl(url: String)
     fun setMcpPort(port: Int)
@@ -346,6 +345,7 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
     private val prefs get() = runtime.prefs
     private val reduceMotionEnabled get() = runtime.reduceMotionEnabled
     private val rentLeaseStore get() = runtime.rentLeaseStore
+    private val tenantLeaseStore get() = runtime.tenantLeaseStore
     private val scope get() = runtime.scope
     private val session get() = runtime.session
     override val carModeMonitor: CarModeMonitor = CarModeMonitor(app)
@@ -479,6 +479,7 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
         store = rentLeaseStore,
         scope = scope,
         ioDispatcher = runtime.persistenceIoDispatcher,
+        tenantStore = tenantLeaseStore,
     )
 
     override val avatarMarkColors = MutableStateFlow<Map<UUID, MiniMapMarkColor>>(emptyMap())
@@ -1180,10 +1181,6 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
 
     override fun setMcpAccessScope(scopeMode: McpAccessScope) = with(host) {
         mcpController.setMcpAccessScope(scopeMode)
-    }
-
-    override fun setMcpLanEnabled(lan: Boolean) = with(host) {
-        mcpController.setMcpLanEnabled(lan)
     }
 
     override fun setMcpPublicEndpointUrl(url: String) = with(host) {

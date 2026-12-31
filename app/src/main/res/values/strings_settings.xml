@@ -258,7 +258,7 @@
     <string name="region_debug_console_copy_error_line">[%1$s] ERROR: %2$s</string>
     <string name="region_debug_console_copy_region_divider">— Entered %1$s —</string>
     <string name="region_debug_console_error_badge">ERROR</string>
-    <string name="region_debug_console_error_capability_unavailable">Simulator does not advertise SimConsoleAsync or SimConsole.</string>
+    <string name="region_debug_console_error_capability_unavailable">This region does not support the debug console.</string>
     <string name="region_debug_console_error_http">%1$s failed (HTTP %2$d).</string>
     <string name="region_debug_console_error_not_connected">Not connected to a simulator.</string>
     <string name="region_debug_console_error_permission_denied">Estate manager or region owner permissions are required.</string>
@@ -908,6 +908,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">Bottom bar &amp; rail</string>
     <string name="settings_nav_layout_status_bottom_bar_only">Bottom bar only</string>
     <string name="settings_nav_layout_status_compact_bar">Compact bar &amp; rail</string>
+    <string name="settings_nav_layout_status_compact_bar_only">Compact bar only</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">Top pivot, bottom bar &amp; rail</string>
     <string name="settings_nav_layout_status_dual_bars_only">Top pivot &amp; bottom bar</string>
     <string name="settings_nav_layout_status_more_hub">More hub</string>
@@ -917,6 +918,7 @@
     <string name="settings_nav_layout_status_protected">Required · always reachable</string>
     <string name="settings_nav_layout_status_rail_only">Wide rail &amp; overflow</string>
     <string name="settings_nav_layout_status_saved_compact_bar">Saved · compact &amp; rail</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">Saved · compact bar only</string>
     <string name="settings_nav_layout_status_saved_more_hub">Saved · More hub</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Saved · wide rail</string>
     <string name="settings_nav_layout_status_swap_source">Selected to swap · choose another destination</string>
@@ -1070,7 +1072,7 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Enter a valid resident UUID (e.g. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Search and select a resident first.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Hide advanced UUID entry</string>
-    <string name="settings_parcel_admin_hide_owner_cd">Clear 3D highlight for %1$s</string>
+    <string name="settings_parcel_admin_hide_owner_cd">Show objects owned by %1$s in 3D — clear highlight</string>
     <string name="settings_parcel_admin_highlight_group_label">Group</string>
     <string name="settings_parcel_admin_highlight_others_label">Others</string>
     <string name="settings_parcel_admin_highlight_owner_label">Owner</string>
@@ -1155,7 +1157,7 @@
     <string name="settings_parcel_admin_show_group">Show Group</string>
     <string name="settings_parcel_admin_show_others">Show Others</string>
     <string name="settings_parcel_admin_show_owner">Show</string>
-    <string name="settings_parcel_admin_show_owner_cd">Highlight objects owned by %1$s in 3D</string>
+    <string name="settings_parcel_admin_show_owner_cd">Show objects owned by %1$s in 3D</string>
     <string name="settings_parcel_admin_sound_local_summary">Keeps gesture and object sounds inside parcel borders</string>
     <string name="settings_parcel_admin_sound_local_title">Restrict sound to this parcel</string>
     <string name="settings_parcel_admin_subtitle">Region: %1$s · %2$d m² · Prims %3$s/%4$s</string>

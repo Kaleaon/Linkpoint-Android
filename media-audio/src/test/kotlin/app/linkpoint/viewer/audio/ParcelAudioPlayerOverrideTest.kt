@@ -637,4 +637,108 @@ class ParcelAudioPlayerOverrideTest {
             ),
         )
     }
+
+    @Test
+    fun shouldRetainMediaContinuityGatesPausedStreamsOnActiveSessionOrReconnectContinuity() {
+        // Paused custom radio stream must NOT retain continuity on LOGGING_OUT (even if reconnect continuity was latched).
+        assertFalse(
+            ParcelAudioPlaybackControlLogic.shouldRetainMediaContinuity(
+                musicConfigured = true,
+                mediaConfigured = false,
+                masterMuted = false,
+                wasContinuityActive = true,
+                reconnectContinuityActive = true,
+                awaitingPostReconnectParcel = false,
+                connectionState = ConnectionState.LOGGING_OUT,
+                hasParcelData = false,
+                userPaused = true,
+            ),
+        )
+
+        // Paused custom radio stream must NOT retain continuity on terminal DISCONNECTED.
+        assertFalse(
+            ParcelAudioPlaybackControlLogic.shouldRetainMediaContinuity(
+                musicConfigured = true,
+                mediaConfigured = false,
+                masterMuted = false,
+                wasContinuityActive = true,
+                reconnectContinuityActive = false,
+                awaitingPostReconnectParcel = false,
+                connectionState = ConnectionState.DISCONNECTED,
+                hasParcelData = false,
+                userPaused = true,
+            ),
+        )
+
+        // Paused stream DOES retain continuity during active CONNECTED and RECONNECTING sessions.
+        assertTrue(
+            ParcelAudioPlaybackControlLogic.shouldRetainMediaContinuity(
+                musicConfigured = true,
+                mediaConfigured = false,
+                masterMuted = false,
+                wasContinuityActive = true,
+                reconnectContinuityActive = false,
+                awaitingPostReconnectParcel = false,
+                connectionState = ConnectionState.CONNECTED,
+                hasParcelData = true,
+                userPaused = true,
+            ),
+        )
+        assertTrue(
+            ParcelAudioPlaybackControlLogic.shouldRetainMediaContinuity(
+                musicConfigured = true,
+                mediaConfigured = false,
+                masterMuted = false,
+                wasContinuityActive = true,
+                reconnectContinuityActive = false,
+                awaitingPostReconnectParcel = false,
+                connectionState = ConnectionState.RECONNECTING,
+                hasParcelData = false,
+                userPaused = true,
+            ),
+        )
+
+        // Paused stream DOES retain continuity across auto-reconnect DISCONNECTED/CONNECTING while reconnectContinuityActive is true.
+        assertTrue(
+            ParcelAudioPlaybackControlLogic.shouldRetainMediaContinuity(
+                musicConfigured = true,
+                mediaConfigured = false,
+                masterMuted = false,
+                wasContinuityActive = true,
+                reconnectContinuityActive = true,
+                awaitingPostReconnectParcel = false,
+                connectionState = ConnectionState.DISCONNECTED,
+                hasParcelData = false,
+                userPaused = true,
+            ),
+        )
+        assertTrue(
+            ParcelAudioPlaybackControlLogic.shouldRetainMediaContinuity(
+                musicConfigured = true,
+                mediaConfigured = false,
+                masterMuted = false,
+                wasContinuityActive = true,
+                reconnectContinuityActive = true,
+                awaitingPostReconnectParcel = false,
+                connectionState = ConnectionState.CONNECTING,
+                hasParcelData = false,
+                userPaused = true,
+            ),
+        )
+
+        // Actively playing offline custom radio stream (userPaused = false) still retains continuity while DISCONNECTED.
+        assertTrue(
+            ParcelAudioPlaybackControlLogic.shouldRetainMediaContinuity(
+                musicConfigured = true,
+                mediaConfigured = false,
+                masterMuted = false,
+                wasContinuityActive = true,
+                reconnectContinuityActive = false,
+                awaitingPostReconnectParcel = false,
+                connectionState = ConnectionState.DISCONNECTED,
+                hasParcelData = false,
+                userPaused = false,
+            ),
+        )
+    }
 }

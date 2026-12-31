@@ -1085,23 +1085,45 @@ object AccessibleControlsDefaults {
     fun formatChatSenderHeader(
         entry: ChatEntry,
         labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
-    ): String = formatChatSenderHeader(
-        fromName = entry.fromName,
-        outgoing = entry.outgoing,
-        labels = labels,
-    )
+    ): String {
+        val effectiveFromName = if (
+            entry.kind == ChatKind.SYSTEM &&
+            (entry.fromName.isBlank() || entry.fromName.equals("System", ignoreCase = true))
+        ) {
+            labels.systemSender
+        } else {
+            entry.fromName
+        }
+        return formatChatSenderHeader(
+            fromName = effectiveFromName,
+            outgoing = entry.outgoing,
+            labels = labels,
+        )
+    }
 
     fun formatChatBodyText(
         entry: ChatEntry,
         labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
-    ): String = when {
-        entry.kind == ChatKind.LOCAL && entry.chatType == 0 ->
-            labels.whispersBody.announceFormat(entry.text)
+        hideNames: Boolean = false,
+        residentFallback: String = "Resident",
+    ): String {
+        val reason = entry.systemReason
+        if (entry.kind == ChatKind.SYSTEM && reason != null) {
+            val effectiveReason = if (hideNames) reason.redactResidentNames(residentFallback) else reason
+            val resolver = labels.resolveSystemReason
+            if (resolver != null) return resolver(effectiveReason)
+            if (hideNames) return effectiveReason.toDiagnosticEnglish()
+            return entry.text
+        }
+        return when {
+            entry.kind == ChatKind.LOCAL && entry.chatType == 0 ->
+                labels.whispersBody.announceFormat(entry.text)
 
-        entry.kind == ChatKind.LOCAL && entry.chatType == 2 ->
-            labels.shoutsBody.announceFormat(entry.text)
+            entry.kind == ChatKind.LOCAL && entry.chatType == 2 ->
+                labels.shoutsBody.announceFormat(entry.text)
 
-        else -> entry.text
+            else -> entry.text
+        }
     }
 
     /**

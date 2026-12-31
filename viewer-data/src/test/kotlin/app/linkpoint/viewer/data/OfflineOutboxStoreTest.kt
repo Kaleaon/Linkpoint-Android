@@ -1520,4 +1520,54 @@ class OfflineOutboxStoreTest {
         assertEquals(0, store.activeStagingPathCountForTests())
         assertTrue("No orphan files after QUEUE_FULL", buildsDir.listFiles().orEmpty().isEmpty())
     }
+
+    @Test
+    fun cachedOutboxStateEliminatesRedundantDecryptionsWhilePreservingFailClosedChecks() {
+        val rootDir = File(tempFolder.root, "offline_outbox_cache_decrypt_count")
+        val key = newAesKey()
+        val scope = "agni_cache_perf"
+        val store = OfflineOutboxStore(rootDir = rootDir, keyProvider = { key })
+
+        // Enqueueing multiple items on a warm cache should perform zero decryptions
+        // (no existing file on first write, verifiedKey matches activeKey thereafter).
+        val first = (store.enqueueNotecardDraft(scope, "Note 1", "", "Body 1") as OfflineOutboxResult.Ok).value
+        val second = (store.enqueueNotecardDraft(scope, "Note 2", "", "Body 2") as OfflineOutboxResult.Ok).value
+        val _ = (store.enqueueNotecardDraft(scope, "Note 3", "", "Body 3") as OfflineOutboxResult.Ok).value
+        assertEquals(0, store.outboxDecryptCountForTests())
+
+        // Mutating, claiming, finishing, removing, and restoring on a warm cache perform zero decryptions.
+        val updatedFirst = (store.updateNotecardDraft(scope, first.id, "Note 1 Edited", "", "Body 1 Edited") as OfflineOutboxResult.Ok).value
+        val claimResult = store.claimForSync(scope, updatedFirst)
+        val claim = claimResult.claim!!
+        assertTrue(store.isCurrentSyncClaim(claim))
+        val finishRes = store.finishSyncClaim(claim, OfflineOutboxItemStatus.FAILED, OfflineOutboxSyncFailureCode.NETWORK_ERROR)
+        assertTrue(finishRes.succeeded)
+        store.releaseSyncClaim(claim)
+        assertTrue(store.removeItem(scope, second.id))
+        assertTrue(store.restoreItem(scope, second) is OfflineOutboxResult.Ok)
+        assertEquals(0, store.outboxDecryptCountForTests())
+
+        // A cold store decrypts once on its first operation, then reuses the verified cache.
+        val coldStore = OfflineOutboxStore(rootDir = rootDir, keyProvider = { key })
+        val coldItems = coldStore.loadItems(scope)
+        assertEquals(3, coldItems.size)
+        assertEquals(1, coldStore.outboxDecryptCountForTests())
+        val coldClaim = coldStore.claimForSync(scope, coldItems.last()).claim!!
+        assertTrue(coldStore.isCurrentSyncClaim(coldClaim))
+        val removeRes = coldStore.removeSyncClaim(coldClaim)
+        assertTrue(removeRes.succeeded)
+        assertEquals(2, removeRes.snapshot?.size)
+        coldStore.releaseSyncClaim(coldClaim)
+        assertEquals(1, coldStore.outboxDecryptCountForTests())
+
+        // External tampering must still be detected by loadItemsResult and evict the cache.
+        val outboxFile = File(File(rootDir, OfflineOutboxStore.sanitizeScope(scope)), "outbox.enc")
+        val tampered = outboxFile.readBytes().also { bytes ->
+            bytes[bytes.lastIndex] = (bytes[bytes.lastIndex].toInt() xor 0xFF).toByte()
+        }
+        outboxFile.writeBytes(tampered)
+        assertEquals(OfflineOutboxLoadResult.EncryptionUnavailable, coldStore.loadItemsResult(scope))
+        assertTrue(coldStore.enqueueNotecardDraft(scope, "Blocked", "", "Must fail closed") is OfflineOutboxResult.Error)
+        assertTrue(outboxFile.readBytes().contentEquals(tampered))
+    }
 }

@@ -195,9 +195,8 @@ class FriendPresenceAlertsSettingsRobolectricTest {
         assertFalse(host.prefs.radarAlertSound)
 
         // Switch to UI Sounds tab -> RADAR_ALERT is off and preview disabled, ALERT remains on and previewable.
+        host.subViews.select(app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_SOUND, "ui_sounds")
         mode = "ui_sounds"
-        composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("sound_screen_tab_ui_sounds").performClick()
         composeRule.waitForIdle()
         val list = composeRule.onNodeWithTag("sound_ui_sounds_list")
         val _ = list.performScrollToNode(hasTestTag("sound_ui_event_card_radar_alert"))

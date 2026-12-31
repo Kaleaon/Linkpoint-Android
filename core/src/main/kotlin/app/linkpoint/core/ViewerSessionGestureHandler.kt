@@ -10,6 +10,7 @@ import app.linkpoint.core.model.InventoryCreationKind
 import app.linkpoint.core.model.InventoryGuardException
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.SessionNoticeReason
+import app.linkpoint.core.model.SystemChatReason
 import app.linkpoint.core.model.TrashBlockedAction
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.Messages
@@ -503,7 +504,7 @@ internal class ViewerSessionGestureHandler(
                 val _ = session.cofCoordinator.syncAddItems(listOf(resolved))
             }
         }
-        session.system("Activated gesture \"${resolved.name}\"")
+        session.system(SystemChatReason.ActivatedGesture(resolved.name))
     }
 
     fun activateGesturesBatch(
@@ -822,7 +823,7 @@ internal class ViewerSessionGestureHandler(
                 if (loaded != null) {
                     executeGestureSteps(loaded)
                 } else {
-                    session.system("Could not load gesture \"${resolved.name}\"")
+                    session.system(SystemChatReason.CouldNotLoadGesture(resolved.name))
                 }
             }
         }
@@ -1003,7 +1004,7 @@ internal class ViewerSessionGestureHandler(
                         val rendered = parsed?.message ?: step.text.trim()
                         if (rendered.isNotEmpty()) {
                             onLocalChat?.invoke(rendered)
-                            session.system("[Gesture Preview] $rendered")
+                            session.system(SystemChatReason.GesturePreview(rendered))
                         }
                     }
 
