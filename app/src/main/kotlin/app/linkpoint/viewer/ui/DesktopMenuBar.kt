@@ -534,6 +534,7 @@ internal fun DesktopMenuButtonsRow(
                         canUndo = desktopChrome.canUndoBuild,
                         canRedo = desktopChrome.canRedoBuild,
                         isConnected = desktopChrome.isConnected,
+                        isRtl = isRtl,
                     )
                     if (result.consumed) {
                         val prevFocused = navState.focusedMenuIndex
@@ -724,6 +725,7 @@ internal fun DesktopMenuButtonsRow(
                                     canUndo = desktopChrome.canUndoBuild,
                                     canRedo = desktopChrome.canRedoBuild,
                                     isConnected = desktopChrome.isConnected,
+                                    isRtl = isRtl,
                                 )
                                 if (result.consumed) {
                                     navState = result.state

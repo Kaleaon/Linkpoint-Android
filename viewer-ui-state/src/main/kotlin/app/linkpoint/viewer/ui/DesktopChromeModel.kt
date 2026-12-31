@@ -650,6 +650,7 @@ object DesktopMenuNavigationReducer {
         canUndo: Boolean = true,
         canRedo: Boolean = true,
         isConnected: Boolean = true,
+        isRtl: Boolean = false,
     ): DesktopMenuKeyResult {
         val openMenu = state.openMenu
         return if (openMenu == null) {
@@ -660,6 +661,7 @@ object DesktopMenuNavigationReducer {
                 canUndo = canUndo,
                 canRedo = canRedo,
                 isConnected = isConnected,
+                isRtl = isRtl,
             )
         } else {
             handleDropdownKeyDown(
@@ -670,6 +672,7 @@ object DesktopMenuNavigationReducer {
                 canUndo = canUndo,
                 canRedo = canRedo,
                 isConnected = isConnected,
+                isRtl = isRtl,
             )
         }
     }
@@ -681,9 +684,11 @@ object DesktopMenuNavigationReducer {
         canUndo: Boolean,
         canRedo: Boolean,
         isConnected: Boolean,
+        isRtl: Boolean,
     ): DesktopMenuKeyResult = when (key) {
         Key.DirectionRight -> {
-            val nextFocused = (state.focusedMenuIndex + 1).floorMod(menus.size)
+            val step = if (isRtl) -1 else 1
+            val nextFocused = (state.focusedMenuIndex + step).floorMod(menus.size)
             DesktopMenuKeyResult(
                 state = state.copy(
                     focusedMenuIndex = nextFocused,
@@ -695,7 +700,8 @@ object DesktopMenuNavigationReducer {
         }
 
         Key.DirectionLeft -> {
-            val nextFocused = (state.focusedMenuIndex - 1).floorMod(menus.size)
+            val step = if (isRtl) 1 else -1
+            val nextFocused = (state.focusedMenuIndex + step).floorMod(menus.size)
             DesktopMenuKeyResult(
                 state = state.copy(
                     focusedMenuIndex = nextFocused,
@@ -768,6 +774,7 @@ object DesktopMenuNavigationReducer {
         canUndo: Boolean,
         canRedo: Boolean,
         isConnected: Boolean,
+        isRtl: Boolean,
     ): DesktopMenuKeyResult {
         val items = buildDesktopMenuItems(
             openMenu,
@@ -778,8 +785,9 @@ object DesktopMenuNavigationReducer {
         )
         return when (key) {
             Key.DirectionRight -> {
+                val step = if (isRtl) -1 else 1
                 val nextState = openMenu(
-                    state.focusedMenuIndex + 1,
+                    state.focusedMenuIndex + step,
                     floaters,
                     focusLast = false,
                     canUndo = canUndo,
@@ -794,8 +802,9 @@ object DesktopMenuNavigationReducer {
             }
 
             Key.DirectionLeft -> {
+                val step = if (isRtl) 1 else -1
                 val nextState = openMenu(
-                    state.focusedMenuIndex - 1,
+                    state.focusedMenuIndex + step,
                     floaters,
                     focusLast = false,
                     canUndo = canUndo,
