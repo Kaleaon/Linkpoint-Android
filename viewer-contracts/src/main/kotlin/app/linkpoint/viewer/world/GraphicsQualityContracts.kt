@@ -291,6 +291,12 @@ object RenderSettingBounds {
     const val MIN_MAX_ATTACHMENTS_PER_AVATAR: Int = 1
     const val MAX_MAX_ATTACHMENTS_PER_AVATAR: Int = 64
 
+    const val DEFAULT_RENDER_ATTACHED_LIGHTS: Boolean = true
+    const val MAX_LOCAL_LIGHTS_AUTO: Int = -1
+    const val MAX_LOCAL_LIGHTS_OFF: Int = 0
+    const val MIN_MAX_LOCAL_LIGHTS: Int = 0
+    const val MAX_MAX_LOCAL_LIGHTS: Int = 24
+
     val TEXTURE_RESOLUTION_TIERS: List<Int> = listOf(128, 256, 512, 1024)
     const val DEFAULT_MAX_TEXTURE_DIMENSION: Int = 512
 
@@ -389,6 +395,11 @@ object RenderSettingBounds {
         limit <= MAX_ATTACHMENTS_PER_AVATAR_AUTO -> MAX_ATTACHMENTS_PER_AVATAR_AUTO
         limit == MAX_ATTACHMENTS_PER_AVATAR_UNLIMITED -> MAX_ATTACHMENTS_PER_AVATAR_UNLIMITED
         else -> limit.coerceIn(MIN_MAX_ATTACHMENTS_PER_AVATAR, MAX_MAX_ATTACHMENTS_PER_AVATAR)
+    }
+
+    fun clampMaxLocalLights(limit: Int): Int = when {
+        limit <= MAX_LOCAL_LIGHTS_AUTO -> MAX_LOCAL_LIGHTS_AUTO
+        else -> limit.coerceIn(MIN_MAX_LOCAL_LIGHTS, MAX_MAX_LOCAL_LIGHTS)
     }
 
     fun clampAvatarPhysicsDetail(detail: Float): Float = if (detail.isFinite()) {

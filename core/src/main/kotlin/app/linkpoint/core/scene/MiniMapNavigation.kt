@@ -447,16 +447,50 @@ object MiniMapNavigation {
         if (objects.isEmpty() || maxObjects <= 0) return emptyList()
         val out = ArrayList<MiniMapObjectDot>(minOf(objects.size, maxObjects))
         for (obj in objects) {
-            if (obj.isAvatar) continue
-            if (obj.parentId != 0L) continue
-            if (AttachmentPoint.isHud(obj.attachmentPoint)) continue
+            if (!isMiniMapObjectDotCandidate(obj, regionSizeX, regionSizeY)) continue
             val pos = obj.position
-            if (!pos.x.isFinite() || !pos.y.isFinite()) continue
-            if (pos.x !in 0f..regionSizeX || pos.y !in 0f..regionSizeY) continue
             val _ = out.add(MiniMapObjectDot(localId = obj.localId, x = pos.x + offsetX, y = pos.y + offsetY))
             if (out.size >= maxObjects) break
         }
         return out
+    }
+
+    /**
+     * Extract lightweight 2D dots for non-avatar, non-HUD root objects directly from [scene]
+     * without allocating an intermediate full-scene snapshot list.
+     */
+    fun extractSceneObjectDots(
+        scene: SceneStore,
+        maxObjects: Int = DEFAULT_MAX_OBJECT_DOTS,
+        offsetX: Float = 0f,
+        offsetY: Float = 0f,
+        regionSizeX: Float = REGION_SIZE_METERS,
+        regionSizeY: Float = REGION_SIZE_METERS,
+    ): List<MiniMapObjectDot> {
+        val sceneSize = scene.size
+        if (sceneSize <= 0 || maxObjects <= 0) return emptyList()
+        val out = ArrayList<MiniMapObjectDot>(minOf(sceneSize, maxObjects))
+        scene.forEachObjectWhile { obj ->
+            if (isMiniMapObjectDotCandidate(obj, regionSizeX, regionSizeY)) {
+                val pos = obj.position
+                val _ = out.add(MiniMapObjectDot(localId = obj.localId, x = pos.x + offsetX, y = pos.y + offsetY))
+            }
+            out.size < maxObjects
+        }
+        return out
+    }
+
+    private fun isMiniMapObjectDotCandidate(
+        obj: SimObject,
+        regionSizeX: Float,
+        regionSizeY: Float,
+    ): Boolean {
+        if (obj.isAvatar) return false
+        if (obj.parentId != 0L) return false
+        if (AttachmentPoint.isHud(obj.attachmentPoint)) return false
+        val pos = obj.position
+        if (!pos.x.isFinite() || !pos.y.isFinite()) return false
+        return pos.x in 0f..regionSizeX && pos.y in 0f..regionSizeY
     }
 
     /**

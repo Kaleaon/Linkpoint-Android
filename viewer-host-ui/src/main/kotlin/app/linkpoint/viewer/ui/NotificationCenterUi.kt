@@ -255,8 +255,9 @@ fun NotificationCenterDrawer(
                 .cappedFractionalWidth(fraction = 0.88f, maxWidth = 420.dp),
         ) {
             ThemedSurface(
-                role = ThemedSurfaceRole.PANEL,
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 shape = LocalLinkpointLayout.current.startDockedDrawerShape(),
+                containerColor = LocalLinkpointLook.current.panelSurface,
                 modifier = Modifier
                     .fillMaxSize()
                     .safeAreaChromePadding()
@@ -348,7 +349,7 @@ fun NotificationHubSummaryBanner(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(sectionSpacing),
     ) {
-        ThemedSurface(
+        ThemedSurface( // guardrail-allow-non-overlay-surface: inner summary card inside NotificationHubSummaryBanner
             role = ThemedSurfaceRole.CARD,
             containerColor = cs.surfaceContainerLow,
             modifier = Modifier
@@ -464,7 +465,7 @@ fun NotificationHubSummaryBanner(
 
         // Compact Do Not Disturb row
         val dndInteractionSource = remember { MutableInteractionSource() }
-        ThemedSurface(
+        ThemedSurface( // guardrail-allow-non-overlay-surface: inner DND toggle card inside NotificationHubSummaryBanner
             role = ThemedSurfaceRole.CARD,
             containerColor = cs.surfaceContainerLow,
             modifier = Modifier

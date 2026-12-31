@@ -24,18 +24,58 @@ enum class CellularDataSaverMode(
 }
 
 /**
- * Texture decode dimension cap preset applied while Cellular Data Saver is active.
+ * Coordinated multi-subsystem preset applied while Cellular Data Saver or thermal step-down is active.
+ *
+ * Governs texture decode dimensions, predictive texture preloading, mesh streaming concurrency,
+ * parcel audio gating, and optional voice outbound bitrate caps without mutating saved Wi-Fi settings.
  */
 enum class CellularDataSaverPreset(
     val key: String,
     /** Maximum texture decode dimension (in pixels) while data saver is active. */
     val maxTextureDimension: Int,
+    /** Whether predictive texture preloading is suspended under this preset. */
+    val suspendPredictivePreloading: Boolean,
+    /** Maximum concurrent mesh HTTP slice downloads while this preset is active. */
+    val meshMaxConcurrent: Int,
+    /** Maximum concurrent mesh decode workers while this preset is active. */
+    val meshMaxDecodeConcurrent: Int,
+    /** Whether automatic parcel music/audio streams are gated under this preset. */
+    val pauseParcelAudio: Boolean,
+    /** Optional outbound WebRTC voice audio bitrate cap in bps (`null` = unconstrained). */
+    val maxVoiceBitrateBps: Int?,
 ) {
-    /** Balanced clarity and cellular savings: caps texture decoding at 512 px. */
-    BALANCED(key = "balanced", maxTextureDimension = 512),
+    /** Balanced clarity and cellular savings: 512 px textures, moderate mesh throttling, paused parcel audio. */
+    BALANCED(
+        key = "balanced",
+        maxTextureDimension = 512,
+        suspendPredictivePreloading = true,
+        meshMaxConcurrent = 4,
+        meshMaxDecodeConcurrent = 2,
+        pauseParcelAudio = true,
+        maxVoiceBitrateBps = null,
+    ),
 
-    /** Strict cellular savings: caps texture decoding at 256 px. */
-    STRICT(key = "strict", maxTextureDimension = 256),
+    /** Strict cellular savings: 256 px textures, tighter mesh throttling, paused parcel audio, 24 kbps voice cap. */
+    STRICT(
+        key = "strict",
+        maxTextureDimension = 256,
+        suspendPredictivePreloading = true,
+        meshMaxConcurrent = 2,
+        meshMaxDecodeConcurrent = 1,
+        pauseParcelAudio = true,
+        maxVoiceBitrateBps = 24_000,
+    ),
+
+    /** Ultra / cool savings: 128 px textures, single-stream mesh fetching, paused parcel audio, 16 kbps voice cap. */
+    ULTRA(
+        key = "ultra",
+        maxTextureDimension = 128,
+        suspendPredictivePreloading = true,
+        meshMaxConcurrent = 1,
+        meshMaxDecodeConcurrent = 1,
+        pauseParcelAudio = true,
+        maxVoiceBitrateBps = 16_000,
+    ),
     ;
 
     companion object {
@@ -46,17 +86,127 @@ enum class CellularDataSaverPreset(
 }
 
 /**
+ * Resolved non-destructive runtime overrides computed from [CellularDataSaverPolicy].
+ */
+data class ResolvedCellularDataSaverRuntime(
+    val saverActive: Boolean,
+    val effectivePreset: CellularDataSaverPreset,
+    val maxTextureDimension: Int,
+    val predictivePreloadingEnabled: Boolean,
+    val meshMaxConcurrent: Int,
+    val meshMaxDecodeConcurrent: Int,
+    val parcelAudioGated: Boolean,
+    val maxVoiceBitrateBps: Int?,
+)
+
+/**
+ * Subsystems tracked in per-session metered cellular data attribution.
+ */
+enum class MeteredTrafficSubsystem(
+    val key: String,
+) {
+    TEXTURES("textures"),
+    MESHES("meshes"),
+    MATERIALS("materials"),
+    SCULPTS("sculpts"),
+    UDP("udp"),
+    PARCEL_AUDIO("parcel_audio"),
+    VOICE("voice"),
+    OTHER("other"),
+}
+
+/**
+ * Per-subsystem metered session byte breakdown reconciled against Android UID `TrafficStats`.
+ */
+data class MeteredTrafficBreakdown(
+    val texturesBytes: Long = 0L,
+    val meshesBytes: Long = 0L,
+    val materialsBytes: Long = 0L,
+    val sculptsBytes: Long = 0L,
+    val udpBytes: Long = 0L,
+    val parcelAudioBytes: Long = 0L,
+    val voiceBytes: Long = 0L,
+    val otherBytes: Long = 0L,
+) {
+    val attributedBytes: Long
+        get() = texturesBytes + meshesBytes + materialsBytes + sculptsBytes + udpBytes + parcelAudioBytes + voiceBytes
+
+    val totalBytes: Long
+        get() = attributedBytes + otherBytes
+
+    fun bytesFor(subsystem: MeteredTrafficSubsystem): Long = when (subsystem) {
+        MeteredTrafficSubsystem.TEXTURES -> texturesBytes
+        MeteredTrafficSubsystem.MESHES -> meshesBytes
+        MeteredTrafficSubsystem.MATERIALS -> materialsBytes
+        MeteredTrafficSubsystem.SCULPTS -> sculptsBytes
+        MeteredTrafficSubsystem.UDP -> udpBytes
+        MeteredTrafficSubsystem.PARCEL_AUDIO -> parcelAudioBytes
+        MeteredTrafficSubsystem.VOICE -> voiceBytes
+        MeteredTrafficSubsystem.OTHER -> otherBytes
+    }
+
+    /** Highest non-zero consuming subsystem, or `null` when no metered bytes have been recorded. */
+    val topSubsystem: MeteredTrafficSubsystem?
+        get() = MeteredTrafficSubsystem.entries
+            .map { it to bytesFor(it) }
+            .filter { (_, bytes) -> bytes > 0L }
+            .maxByOrNull { (_, bytes) -> bytes }
+            ?.first
+
+    companion object {
+        val EMPTY = MeteredTrafficBreakdown()
+    }
+}
+
+/**
+ * Rolling hourly burn-rate forecast and time-to-budget projections for active metered sessions.
+ */
+data class MeteredBurnRateForecast(
+    /** Rolling burn rate in MiB/hour, or `null` until sufficient metered observation window elapses. */
+    val mbPerHour: Double? = null,
+    /** Estimated minutes remaining until the configured session MB warning limit, or `null` if unavailable. */
+    val estimatedMinutesToSessionBudget: Int? = null,
+    /** Estimated minutes remaining until the configured hourly MB target at the current burn rate, or `null`. */
+    val estimatedMinutesToHourlyBudget: Int? = null,
+    /** True when the rolling [mbPerHour] meets or exceeds the configured hourly MB target. */
+    val projectedHourlyExceedsTarget: Boolean = false,
+    /** Total metered seconds accumulated in the rolling forecast window. */
+    val activeWindowSeconds: Long = 0L,
+) {
+    companion object {
+        val EMPTY = MeteredBurnRateForecast()
+    }
+}
+
+/**
+ * Combined immutable snapshot of metered session totals, per-subsystem attribution, and hourly forecast.
+ */
+data class MeteredSessionTrafficSnapshot(
+    val sessionBytes: Long = 0L,
+    val breakdown: MeteredTrafficBreakdown = MeteredTrafficBreakdown.EMPTY,
+    val forecast: MeteredBurnRateForecast = MeteredBurnRateForecast.EMPTY,
+) {
+    companion object {
+        val EMPTY = MeteredSessionTrafficSnapshot()
+    }
+}
+
+/**
  * Pure, JVM-testable policy rules for resolving effective Cellular Data Saver runtime overrides
  * without mutating saved user Wi-Fi preferences.
  */
 object CellularDataSaverPolicy {
     const val BYTES_PER_MIB: Long = 1024L * 1024L
     const val MAX_BUDGET_MB: Int = 10_000
+    const val MAX_HOURLY_BUDGET_MB: Int = 5_000
     const val DEFAULT_FOREGROUND_POLL_INTERVAL_MS: Long = 15_000L
     const val DEFAULT_BACKGROUND_POLL_INTERVAL_MS: Long = 60_000L
 
     /** Quick-pick session budget thresholds in MB (`0` disables budget warnings). */
     val BUDGET_OPTIONS_MB: List<Int> = listOf(0, 100, 250, 500, 1000)
+
+    /** Quick-pick hourly burn-rate targets in MB/hr (`0` disables hourly target warnings). */
+    val HOURLY_BUDGET_OPTIONS_MB: List<Int> = listOf(0, 50, 100, 250, 500)
 
     fun isActive(
         mode: CellularDataSaverMode,
@@ -88,9 +238,109 @@ object CellularDataSaverPolicy {
     fun effectivePredictivePreloading(
         savedEnabled: Boolean,
         saverActive: Boolean,
-    ): Boolean = savedEnabled && !saverActive
+    ): Boolean = effectivePredictivePreloading(
+        savedEnabled = savedEnabled,
+        saverActive = saverActive,
+        preset = CellularDataSaverPreset.DEFAULT,
+    )
+
+    fun effectivePredictivePreloading(
+        savedEnabled: Boolean,
+        saverActive: Boolean,
+        preset: CellularDataSaverPreset,
+    ): Boolean = savedEnabled && !(saverActive && preset.suspendPredictivePreloading)
+
+    /**
+     * Clamps mesh download concurrency while data saver is active without ever raising
+     * above [baseTierMaxConcurrent], and restores [baseTierMaxConcurrent] when inactive.
+     */
+    fun effectiveMeshMaxConcurrent(
+        baseTierMaxConcurrent: Int,
+        saverActive: Boolean,
+        preset: CellularDataSaverPreset,
+    ): Int = if (saverActive) {
+        minOf(baseTierMaxConcurrent.coerceAtLeast(1), preset.meshMaxConcurrent)
+    } else {
+        baseTierMaxConcurrent.coerceAtLeast(1)
+    }
+
+    /**
+     * Clamps mesh decode concurrency while data saver is active without ever raising
+     * above [baseTierMaxDecodeConcurrent], and restores [baseTierMaxDecodeConcurrent] when inactive.
+     */
+    fun effectiveMeshMaxDecodeConcurrent(
+        baseTierMaxDecodeConcurrent: Int,
+        saverActive: Boolean,
+        preset: CellularDataSaverPreset,
+    ): Int = if (saverActive) {
+        minOf(baseTierMaxDecodeConcurrent.coerceAtLeast(1), preset.meshMaxDecodeConcurrent)
+    } else {
+        baseTierMaxDecodeConcurrent.coerceAtLeast(1)
+    }
+
+    /** Whether automatic parcel audio playback should be held by the active data saver preset. */
+    fun effectiveParcelAudioGated(
+        saverActive: Boolean,
+        preset: CellularDataSaverPreset,
+    ): Boolean = saverActive && preset.pauseParcelAudio
+
+    /** Optional runtime outbound voice audio bitrate cap in bps (`null` when unconstrained/inactive). */
+    fun effectiveVoiceMaxBitrateBps(
+        saverActive: Boolean,
+        preset: CellularDataSaverPreset,
+    ): Int? = if (saverActive) preset.maxVoiceBitrateBps else null
+
+    /** Returns the next stricter preset for thermal-linked step-down. */
+    fun stepDownPreset(current: CellularDataSaverPreset): CellularDataSaverPreset = when (current) {
+        CellularDataSaverPreset.BALANCED -> CellularDataSaverPreset.STRICT
+        CellularDataSaverPreset.STRICT -> CellularDataSaverPreset.ULTRA
+        CellularDataSaverPreset.ULTRA -> CellularDataSaverPreset.ULTRA
+    }
+
+    /** Resolves all coordinated runtime limits in a single pure call without mutating saved prefs. */
+    fun resolveRuntime(
+        savedMaxTextureDimension: Int,
+        savedPredictivePreloading: Boolean,
+        baseMeshMaxConcurrent: Int,
+        baseMeshMaxDecodeConcurrent: Int,
+        saverActive: Boolean,
+        preset: CellularDataSaverPreset,
+    ): ResolvedCellularDataSaverRuntime = ResolvedCellularDataSaverRuntime(
+        saverActive = saverActive,
+        effectivePreset = preset,
+        maxTextureDimension = effectiveMaxTextureDimension(
+            savedDimension = savedMaxTextureDimension,
+            saverActive = saverActive,
+            preset = preset,
+        ),
+        predictivePreloadingEnabled = effectivePredictivePreloading(
+            savedEnabled = savedPredictivePreloading,
+            saverActive = saverActive,
+            preset = preset,
+        ),
+        meshMaxConcurrent = effectiveMeshMaxConcurrent(
+            baseTierMaxConcurrent = baseMeshMaxConcurrent,
+            saverActive = saverActive,
+            preset = preset,
+        ),
+        meshMaxDecodeConcurrent = effectiveMeshMaxDecodeConcurrent(
+            baseTierMaxDecodeConcurrent = baseMeshMaxDecodeConcurrent,
+            saverActive = saverActive,
+            preset = preset,
+        ),
+        parcelAudioGated = effectiveParcelAudioGated(
+            saverActive = saverActive,
+            preset = preset,
+        ),
+        maxVoiceBitrateBps = effectiveVoiceMaxBitrateBps(
+            saverActive = saverActive,
+            preset = preset,
+        ),
+    )
 
     fun clampBudgetMb(budgetMb: Int): Int = budgetMb.coerceIn(0, MAX_BUDGET_MB)
+
+    fun clampHourlyBudgetMb(budgetMb: Int): Int = budgetMb.coerceIn(0, MAX_HOURLY_BUDGET_MB)
 
     fun bytesToMegabytes(bytes: Long): Double = bytes.coerceAtLeast(0L).toDouble() / BYTES_PER_MIB.toDouble()
 

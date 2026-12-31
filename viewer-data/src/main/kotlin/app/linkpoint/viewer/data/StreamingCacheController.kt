@@ -577,10 +577,18 @@ class StreamingCacheController(
         }
     }
 
-    fun buildMediaDataSourceFactory(userAgent: String): DataSource.Factory {
+    fun buildMediaDataSourceFactory(
+        userAgent: String,
+        transferListener: androidx.media3.datasource.TransferListener? = null,
+    ): DataSource.Factory {
         val upstream = OkHttpDataSource.Factory(directOkHttpClient)
             .setUserAgent(userAgent)
             .setDefaultRequestProperties(mapOf("Icy-MetaData" to "1"))
+            .apply {
+                if (transferListener != null) {
+                    setTransferListener(transferListener)
+                }
+            }
         val cache = ensureSimpleCache() ?: return upstream
 
         return CacheDataSource.Factory()

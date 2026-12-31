@@ -84,6 +84,7 @@ class OfflineBuildStudioController(
     private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     private val autosaveDebounceMs: Long = DEFAULT_AUTOSAVE_DEBOUNCE_MS,
     private val clockMs: () -> Long = System::currentTimeMillis,
+    private val formatError: (Throwable) -> String = { DEFAULT_PERSISTENCE_ERROR_MESSAGE },
 ) {
     val state: OfflineBuildStudioState = OfflineBuildStudioState()
 
@@ -225,7 +226,7 @@ class OfflineBuildStudioController(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        loadError = e.message
+                        loadError = formatPersistenceError(e)
                         null
                     }
                     if (recovery != null) {
@@ -356,7 +357,7 @@ class OfflineBuildStudioController(
                     throw e
                 } catch (e: Exception) {
                     setDirtyAndPublish(true) {
-                        it.copy(lastErrorMessage = e.message)
+                        it.copy(lastErrorMessage = formatPersistenceError(e))
                     }
                     throw e
                 }
@@ -457,7 +458,7 @@ class OfflineBuildStudioController(
                 throw e
             } catch (e: Exception) {
                 publishPersistenceState {
-                    it.copy(isWorking = false, lastErrorMessage = e.message)
+                    it.copy(isWorking = false, lastErrorMessage = formatPersistenceError(e))
                 }
                 throw e
             }
@@ -527,7 +528,7 @@ class OfflineBuildStudioController(
                         throw e
                     } catch (e: Exception) {
                         dirty.set(true)
-                        saveError = e.message ?: e::class.java.simpleName
+                        saveError = formatPersistenceError(e)
                     }
                     val statusAfter = runCatching { store.inspectRecovery() }
                         .getOrDefault(_persistenceState.value.recoveryStatus)
@@ -550,12 +551,14 @@ class OfflineBuildStudioController(
                 throw e
             } catch (e: Exception) {
                 publishPersistenceState {
-                    it.copy(isWorking = false, lastErrorMessage = e.message)
+                    it.copy(isWorking = false, lastErrorMessage = formatPersistenceError(e))
                 }
                 throw e
             }
         }
     }
+
+    private fun formatPersistenceError(error: Throwable): String = formatError(error).takeIf { it.isNotBlank() } ?: DEFAULT_PERSISTENCE_ERROR_MESSAGE
 
     fun dismissRecoveryBanner() {
         _persistenceState.update { it.copy(showRecoveryBanner = false) }
@@ -1100,6 +1103,8 @@ class OfflineBuildStudioController(
         const val ACTIVE_PROJECT_SUBDIR: String = "offline-studio/active-project"
         private const val RECOVERY_UNSAVED_EDITS_MESSAGE =
             "Recovery cannot replace unsaved edits. Export the current scene separately before reopening the saved project."
+        private const val DEFAULT_PERSISTENCE_ERROR_MESSAGE =
+            "Could not load or save the offline studio project."
 
         fun projectDir(filesDir: File): File = File(filesDir, ACTIVE_PROJECT_SUBDIR)
 

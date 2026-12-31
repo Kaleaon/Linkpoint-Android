@@ -479,15 +479,18 @@ internal class GlesHudPass(
                     } else {
                         null
                     }
+                    var activeMediaId: UUID? = null
                     if (mediaId != null) {
                         val _ = scratchSyntheticMediaIds.add(mediaId)
-                        if (textures.getResidentMedia(mediaId) == null) {
+                        if (textures.getResidentMedia(mediaId) != null) {
+                            activeMediaId = mediaId
+                        } else {
                             slotHasPending = true
                         }
                     }
-                    val texId = GlesHudDrawPlanner.preloadTextureId(app, mediaId, pbr)
+                    val texId = GlesHudDrawPlanner.preloadTextureId(app, activeMediaId, pbr)
                     if (texId != null &&
-                        GlesHudDrawPlanner.shouldEnqueuePreload(texId, mediaId) &&
+                        GlesHudDrawPlanner.shouldEnqueuePreload(texId, activeMediaId) &&
                         !textures.isResidentFull(texId)
                     ) {
                         textures.enqueuePriority(
@@ -501,7 +504,7 @@ internal class GlesHudPass(
                     }
                     val emissiveTexId = GlesHudDrawPlanner.preloadEmissiveTextureId(pbr)
                     if (emissiveTexId != null &&
-                        GlesHudDrawPlanner.shouldEnqueuePreload(emissiveTexId, mediaId) &&
+                        GlesHudDrawPlanner.shouldEnqueuePreload(emissiveTexId, activeMediaId) &&
                         !textures.isResidentFull(emissiveTexId)
                     ) {
                         textures.enqueuePriority(
@@ -513,12 +516,12 @@ internal class GlesHudPass(
                         queuedHudTextures = true
                         slotHasPending = true
                     }
-                    val mediaImpl = if (mediaId != null) {
+                    val mediaImpl = if (activeMediaId != null) {
                         liveObj.fullId?.let { session.mediaImplFor(it, buf.faceIndex) }
                     } else {
                         null
                     }
-                    val mediaEntry = if (mediaId != null) liveObj.mediaEntries.getOrNull(buf.faceIndex) else null
+                    val mediaEntry = if (activeMediaId != null) liveObj.mediaEntries.getOrNull(buf.faceIndex) else null
                     val _ = scratchCandidates.add(
                         GlesHudFaceCandidate(
                             orderIndex = orderIndex,
@@ -529,7 +532,7 @@ internal class GlesHudPass(
                             faceIndex = buf.faceIndex,
                             textureAnim = liveObj.textureAnim,
                             textureAnimStartNanos = liveObj.textureAnimStartNanos,
-                            mediaTextureId = mediaId,
+                            mediaTextureId = activeMediaId,
                             mediaAutoScale = mediaImpl?.autoScale ?: mediaEntry?.autoScale ?: false,
                             mediaWidthPx = mediaImpl?.widthPx ?: mediaEntry?.widthPx ?: 0,
                             mediaHeightPx = mediaImpl?.heightPx ?: mediaEntry?.heightPx ?: 0,

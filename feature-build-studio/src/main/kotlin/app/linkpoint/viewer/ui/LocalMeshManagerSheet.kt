@@ -110,7 +110,20 @@ private data class LocalMeshSafSnapshot(
 private data class PendingLodPickRequest(
     val localMeshId: UUID,
     val tier: MeshLodTier,
-)
+) {
+    fun encode(): String = "$localMeshId|${tier.name}"
+
+    companion object {
+        fun decode(raw: String?): PendingLodPickRequest? {
+            if (raw.isNullOrBlank()) return null
+            val parts = raw.split('|')
+            if (parts.size != 2) return null
+            val id = runCatching { UUID.fromString(parts[0]) }.getOrNull() ?: return null
+            val tier = MeshLodTier.entries.firstOrNull { it.name == parts[1] } ?: return null
+            return PendingLodPickRequest(localMeshId = id, tier = tier)
+        }
+    }
+}
 
 private data class PendingMeshRemoval(
     val entry: LocalMeshEntry,
@@ -324,8 +337,6 @@ fun LocalMeshManagerSheet(
     var isBusy by remember { mutableStateOf(false) }
     var statusError by remember { mutableStateOf<String?>(null) }
     var statusNotice by remember { mutableStateOf<String?>(null) }
-    var pendingLodPick by remember { mutableStateOf<PendingLodPickRequest?>(null) }
-    var pendingReloadEntry by remember { mutableStateOf<LocalMeshEntry?>(null) }
     var pendingRemoval by remember { mutableStateOf<PendingMeshRemoval?>(null) }
     var pendingRemovalJob by remember { mutableStateOf<Job?>(null) }
     val safSnapshots = remember { HashMap<UUID, LocalMeshSafSnapshot>() }
@@ -472,15 +483,12 @@ fun LocalMeshManagerSheet(
         }
     }
 
-    val lodSlotPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        val req = pendingLodPick
-        pendingLodPick = null
-        if (uri == null || req == null || isBusy) return@rememberLauncherForActivityResult
+    val lodSlotPicker = rememberSafPendingOpenDocumentLauncher { uri, target ->
+        val req = PendingLodPickRequest.decode(target)
+        if (uri == null || req == null || isBusy) return@rememberSafPendingOpenDocumentLauncher
         isBusy = true
         statusError = null
-        scope.launch {
+        val _ = scope.launch {
             try {
                 val maxFileBytes = maxFileBytesProvider()
                 val read = withContext(Dispatchers.IO) { readSafMeshBytes(ctx, uri, maxFileBytes) }
@@ -530,15 +538,13 @@ fun LocalMeshManagerSheet(
         }
     }
 
-    val reloadFilePicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        val targetEntry = pendingReloadEntry
-        pendingReloadEntry = null
-        if (uri == null || targetEntry == null || isBusy) return@rememberLauncherForActivityResult
+    val reloadFilePicker = rememberSafPendingOpenDocumentLauncher { uri, target ->
+        val targetId = target?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+        val targetEntry = targetId?.let { id -> latestEntries.firstOrNull { it.id == id } }
+        if (uri == null || targetEntry == null || isBusy) return@rememberSafPendingOpenDocumentLauncher
         isBusy = true
         statusError = null
-        scope.launch {
+        val _ = scope.launch {
             try {
                 val maxFileBytes = maxFileBytesProvider()
                 val read = withContext(Dispatchers.IO) { readSafMeshBytes(ctx, uri, maxFileBytes) }
@@ -608,9 +614,10 @@ fun LocalMeshManagerSheet(
 
                             SafMeshReadResult.Unreadable -> {
                                 isBusy = false
-                                pendingReloadEntry = entry
-                                val _ = reloadFilePicker.safeLaunch(arrayOf("*/*")) {
-                                    pendingReloadEntry = null
+                                val _ = reloadFilePicker.launch(
+                                    mimeTypes = arrayOf("*/*"),
+                                    target = entry.id.toString(),
+                                ) {
                                     statusError = ctx.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
                                 }
                                 return@launch
@@ -642,9 +649,10 @@ fun LocalMeshManagerSheet(
                 return
             }
         }
-        pendingReloadEntry = entry
-        val _ = reloadFilePicker.safeLaunch(arrayOf("*/*")) {
-            pendingReloadEntry = null
+        val _ = reloadFilePicker.launch(
+            mimeTypes = arrayOf("*/*"),
+            target = entry.id.toString(),
+        ) {
             statusError = ctx.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
         }
     }
@@ -1058,9 +1066,10 @@ fun LocalMeshManagerSheet(
                                 if (onRequestLodPickOverride != null) {
                                     onRequestLodPickOverride(entry.id, tier)
                                 } else {
-                                    pendingLodPick = PendingLodPickRequest(entry.id, tier)
-                                    val _ = lodSlotPicker.safeLaunch(arrayOf("*/*")) {
-                                        pendingLodPick = null
+                                    val _ = lodSlotPicker.launch(
+                                        mimeTypes = arrayOf("*/*"),
+                                        target = PendingLodPickRequest(entry.id, tier).encode(),
+                                    ) {
                                         statusError = ctx.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
                                     }
                                 }
