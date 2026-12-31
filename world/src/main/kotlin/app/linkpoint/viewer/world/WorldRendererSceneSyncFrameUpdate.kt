@@ -317,11 +317,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             forceSync = true
         }
         val regionHandleForFrame = session.region.value?.handle ?: 0L
-        if (regionHandleForFrame != lastLightRegionHandle && lastLightRegionHandle != 0L) {
-            terrain.onRegionChanged()
-            neighborTrimCooldown.clear()
-            forceSync = true
-        }
+        handleRegionChangeForFrame(regionHandleForFrame)
         val anyPendingStreams = hasPendingStreams || hudRenderer.hasPendingHudAssets || geometryWorker.hasPendingWork()
         val syncIntervalNs = WorldRenderOptimization.syncIntervalNanos(anyPendingStreams)
         val shouldSyncNow = FilamentRenderPolicy.shouldRunSceneSync(
@@ -1227,4 +1223,14 @@ internal fun WorldRenderer.applyAuroraAndGodRaysForAspect(
         sampleCount = godRaysSampleCount,
     )
     return auroraFrame
+}
+
+internal fun WorldRenderer.handleRegionChangeForFrame(regionHandleForFrame: Long) {
+    if (regionHandleForFrame != lastLightRegionHandle && lastLightRegionHandle != 0L) {
+        terrain.onRegionChanged()
+        neighborTrimCooldown.clear()
+        frameTelemetry.resetWindow()
+        skipFrameStats.reset()
+        forceSync = true
+    }
 }
