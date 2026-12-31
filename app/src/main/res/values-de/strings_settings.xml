@@ -903,6 +903,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">Untere Leiste &amp; Seitenleiste</string>
     <string name="settings_nav_layout_status_bottom_bar_only">Nur untere Leiste</string>
     <string name="settings_nav_layout_status_compact_bar">Kompaktleiste &amp; Seitenleiste</string>
+    <string name="settings_nav_layout_status_compact_bar_only">Nur Kompaktleiste</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">Obere Pivot-, untere &amp; Seitenleiste</string>
     <string name="settings_nav_layout_status_dual_bars_only">Obere Pivot- &amp; untere Leiste</string>
     <string name="settings_nav_layout_status_more_hub">Mehr-Hub</string>
@@ -912,6 +913,7 @@
     <string name="settings_nav_layout_status_protected">Erforderlich · immer erreichbar</string>
     <string name="settings_nav_layout_status_rail_only">Breite Seitenleiste &amp; Überlauf</string>
     <string name="settings_nav_layout_status_saved_compact_bar">Gespeichert · Kompakt &amp; Leiste</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">Gespeichert · nur Kompaktleiste</string>
     <string name="settings_nav_layout_status_saved_more_hub">Gespeichert · Mehr-Hub</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Gespeichert · Breite Seitenleiste</string>
     <string name="settings_nav_layout_status_swap_source">Zum Tauschen ausgewählt · anderes Ziel wählen</string>

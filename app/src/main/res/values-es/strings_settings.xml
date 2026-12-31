@@ -952,6 +952,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">Barra inferior y riel</string>
     <string name="settings_nav_layout_status_bottom_bar_only">Solo barra inferior</string>
     <string name="settings_nav_layout_status_compact_bar">Barra compacta y riel</string>
+    <string name="settings_nav_layout_status_compact_bar_only">Solo barra compacta</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">Pivote superior, barra inferior y riel</string>
     <string name="settings_nav_layout_status_dual_bars_only">Pivote superior y barra inferior</string>
     <string name="settings_nav_layout_status_more_hub">Centro Más</string>
@@ -961,6 +962,7 @@
     <string name="settings_nav_layout_status_protected">Obligatorio · siempre accesible</string>
     <string name="settings_nav_layout_status_rail_only">Riel ancho y desbordamiento</string>
     <string name="settings_nav_layout_status_saved_compact_bar">Guardado · compacto y riel</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">Guardado · solo barra compacta</string>
     <string name="settings_nav_layout_status_saved_more_hub">Guardado · centro Más</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Guardado · riel ancho</string>
     <string name="settings_nav_layout_status_swap_source">Seleccionado para intercambiar · elige otro destino</string>

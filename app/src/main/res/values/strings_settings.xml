@@ -908,6 +908,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">Bottom bar &amp; rail</string>
     <string name="settings_nav_layout_status_bottom_bar_only">Bottom bar only</string>
     <string name="settings_nav_layout_status_compact_bar">Compact bar &amp; rail</string>
+    <string name="settings_nav_layout_status_compact_bar_only">Compact bar only</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">Top pivot, bottom bar &amp; rail</string>
     <string name="settings_nav_layout_status_dual_bars_only">Top pivot &amp; bottom bar</string>
     <string name="settings_nav_layout_status_more_hub">More hub</string>
@@ -917,6 +918,7 @@
     <string name="settings_nav_layout_status_protected">Required · always reachable</string>
     <string name="settings_nav_layout_status_rail_only">Wide rail &amp; overflow</string>
     <string name="settings_nav_layout_status_saved_compact_bar">Saved · compact &amp; rail</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">Saved · compact bar only</string>
     <string name="settings_nav_layout_status_saved_more_hub">Saved · More hub</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Saved · wide rail</string>
     <string name="settings_nav_layout_status_swap_source">Selected to swap · choose another destination</string>

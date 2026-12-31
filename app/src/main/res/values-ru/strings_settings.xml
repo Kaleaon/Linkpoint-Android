@@ -1001,6 +1001,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">Нижняя и боковая панели</string>
     <string name="settings_nav_layout_status_bottom_bar_only">Только нижняя панель</string>
     <string name="settings_nav_layout_status_compact_bar">Компактная панель и боковая панель</string>
+    <string name="settings_nav_layout_status_compact_bar_only">Только компактная панель</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">Верхняя, нижняя и боковая панели</string>
     <string name="settings_nav_layout_status_dual_bars_only">Верхняя и нижняя панели</string>
     <string name="settings_nav_layout_status_more_hub">Раздел «Ещё»</string>
@@ -1010,6 +1011,7 @@
     <string name="settings_nav_layout_status_protected">Обязательно · всегда доступно</string>
     <string name="settings_nav_layout_status_rail_only">Широкая боковая панель и меню</string>
     <string name="settings_nav_layout_status_saved_compact_bar">Сохранено · компактная и боковая</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">Сохранено · только компактная панель</string>
     <string name="settings_nav_layout_status_saved_more_hub">Сохранено · раздел «Ещё»</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Сохранено · широкая панель</string>
     <string name="settings_nav_layout_status_swap_source">Выбрано для обмена · выберите другой раздел</string>

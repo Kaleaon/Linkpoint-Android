@@ -1099,6 +1099,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">الشريط السفلي والشريط الجانبي</string>
     <string name="settings_nav_layout_status_bottom_bar_only">الشريط السفلي فقط</string>
     <string name="settings_nav_layout_status_compact_bar">الشريط المضغوط والشريط الجانبي</string>
+    <string name="settings_nav_layout_status_compact_bar_only">الشريط المضغوط فقط</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">المحوري العلوي والسفلي والجانبي</string>
     <string name="settings_nav_layout_status_dual_bars_only">الشريط المحوري العلوي والسفلي</string>
     <string name="settings_nav_layout_status_more_hub">مركز المزيد</string>
@@ -1108,6 +1109,7 @@
     <string name="settings_nav_layout_status_protected">مطلوب · متاح للوصول دائماً</string>
     <string name="settings_nav_layout_status_rail_only">الشريط الجانبي العريض وقائمة الفائض</string>
     <string name="settings_nav_layout_status_saved_compact_bar">محفوظ · الشريط المضغوط والجانبي</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">محفوظ · الشريط المضغوط فقط</string>
     <string name="settings_nav_layout_status_saved_more_hub">محفوظ · مركز المزيد</string>
     <string name="settings_nav_layout_status_saved_wide_rail">محفوظ · الشريط الجانبي العريض</string>
     <string name="settings_nav_layout_status_swap_source">محدد للتبديل · اختر وجهة أخرى</string>
