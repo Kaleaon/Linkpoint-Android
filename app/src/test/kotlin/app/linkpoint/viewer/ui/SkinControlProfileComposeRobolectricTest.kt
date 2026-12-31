@@ -2252,6 +2252,11 @@ class SkinControlProfileComposeRobolectricTest {
                 } else {
                     resolved.cardSurface.copy(alpha = 1f)
                 }
+                val backgroundOpaque = if (colorScheme.background.alpha < 1f) {
+                    ColorContrast.blend(surfaceOpaque, colorScheme.background, colorScheme.background.alpha)
+                } else {
+                    colorScheme.background.copy(alpha = 1f)
+                }
                 val surfaceContainerOpaque = if (colorScheme.surfaceContainer.alpha < 1f) {
                     ColorContrast.blend(surfaceOpaque, colorScheme.surfaceContainer, colorScheme.surfaceContainer.alpha)
                 } else {
@@ -2262,11 +2267,18 @@ class SkinControlProfileComposeRobolectricTest {
                 } else {
                     colorScheme.surfaceContainerHigh.copy(alpha = 1f)
                 }
+                val surfaceContainerHighestOpaque = if (colorScheme.surfaceContainerHighest.alpha < 1f) {
+                    ColorContrast.blend(surfaceOpaque, colorScheme.surfaceContainerHighest, colorScheme.surfaceContainerHighest.alpha)
+                } else {
+                    colorScheme.surfaceContainerHighest.copy(alpha = 1f)
+                }
                 val parentEnvelope = listOf(
                     cardSurfaceOpaque,
+                    backgroundOpaque,
                     surfaceOpaque,
                     surfaceContainerOpaque,
                     surfaceContainerHighOpaque,
+                    surfaceContainerHighestOpaque,
                 )
 
                 for (checked in listOf(false, true)) {
