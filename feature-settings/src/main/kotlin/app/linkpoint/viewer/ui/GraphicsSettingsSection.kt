@@ -284,7 +284,7 @@ fun TelemetryPreviewTile(
     val look = LocalLinkpointLook.current
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
-        shape = look.badgeShape,
+        shape = look.tileShape,
         containerColor = cs.surfaceContainerLow,
         contentColor = cs.onSurface,
         modifier = modifier.semantics(mergeDescendants = true) {},
