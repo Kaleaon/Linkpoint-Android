@@ -1993,7 +1993,7 @@ jobs:
           set -euo pipefail
           BEFORE_FILE="${RUNNER_TEMP}/shared-build-cache-before.txt"
           AFTER_FILE="${RUNNER_TEMP}/build-cache-after.txt"
-          DELTA_DIR="${RUNNER_TEMP}/lint-build-cache-delta"
+          DELTA_DIR="${RUNNER_TEMP}/lint-build-cache"
           rm -rf "$DELTA_DIR"
           mkdir -p "$DELTA_DIR"
           if [ ! -f "$BEFORE_FILE" ]; then
@@ -2018,13 +2018,13 @@ jobs:
 
       - name: Prune dedicated Gradle lint build-cache delta (app-lint-debug)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.app-lint-debug-gradle.outputs.save_build_cache == 'true' && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
-        run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir "${RUNNER_TEMP}/lint-build-cache-delta" --max-age-days 3 --max-size-mb 128
+        run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir "${RUNNER_TEMP}/lint-build-cache" --max-age-days 3 --max-size-mb 128
 
       - name: Save dedicated Gradle lint build cache (app-lint-debug)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.app-lint-debug-gradle.outputs.save_build_cache == 'true' && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ runner.temp }}/lint-build-cache-delta
+          path: ${{ runner.temp }}/lint-build-cache
           key: gradle-build-cache-v2-${{ runner.os }}-app-lint-debug-${{ github.sha }}-${{ github.run_attempt }}
 
       - name: Save Gradle configuration cache (app-lint-debug)
@@ -2232,7 +2232,7 @@ jobs:
           set -euo pipefail
           BEFORE_FILE="${RUNNER_TEMP}/shared-build-cache-before.txt"
           AFTER_FILE="${RUNNER_TEMP}/build-cache-after.txt"
-          DELTA_DIR="${RUNNER_TEMP}/lint-build-cache-delta"
+          DELTA_DIR="${RUNNER_TEMP}/lint-build-cache"
           rm -rf "$DELTA_DIR"
           mkdir -p "$DELTA_DIR"
           if [ ! -f "$BEFORE_FILE" ]; then
@@ -2257,13 +2257,13 @@ jobs:
 
       - name: Prune dedicated Gradle lint build-cache delta (lib-lint-debug)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.lib-lint-debug-gradle.outputs.save_build_cache == 'true' && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
-        run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir "${RUNNER_TEMP}/lint-build-cache-delta" --max-age-days 3 --max-size-mb 128
+        run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir "${RUNNER_TEMP}/lint-build-cache" --max-age-days 3 --max-size-mb 128
 
       - name: Save dedicated Gradle lint build cache (lib-lint-debug)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.lib-lint-debug-gradle.outputs.save_build_cache == 'true' && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ runner.temp }}/lint-build-cache-delta
+          path: ${{ runner.temp }}/lint-build-cache
           key: gradle-build-cache-v2-${{ runner.os }}-lib-lint-debug-${{ github.sha }}-${{ github.run_attempt }}
 
       - name: Save Gradle configuration cache (lib-lint-debug)
@@ -2457,7 +2457,7 @@ jobs:
           set -euo pipefail
           BEFORE_FILE="${RUNNER_TEMP}/shared-build-cache-before.txt"
           AFTER_FILE="${RUNNER_TEMP}/build-cache-after.txt"
-          DELTA_DIR="${RUNNER_TEMP}/lint-build-cache-delta"
+          DELTA_DIR="${RUNNER_TEMP}/lint-build-cache"
           rm -rf "$DELTA_DIR"
           mkdir -p "$DELTA_DIR"
           if [ ! -f "$BEFORE_FILE" ]; then
@@ -2482,13 +2482,13 @@ jobs:
 
       - name: Prune dedicated Gradle lint build-cache delta (app-lint-release)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.app-lint-release-gradle.outputs.save_build_cache == 'true' && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
-        run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir "${RUNNER_TEMP}/lint-build-cache-delta" --max-age-days 3 --max-size-mb 192
+        run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir "${RUNNER_TEMP}/lint-build-cache" --max-age-days 3 --max-size-mb 192
 
       - name: Save dedicated Gradle lint build cache (app-lint-release)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.app-lint-release-gradle.outputs.save_build_cache == 'true' && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ runner.temp }}/lint-build-cache-delta
+          path: ${{ runner.temp }}/lint-build-cache
           key: gradle-build-cache-v2-${{ runner.os }}-app-lint-release-${{ github.sha }}-${{ github.run_attempt }}
 
       - name: Save Gradle configuration cache (app-lint-release)
