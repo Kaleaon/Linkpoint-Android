@@ -266,14 +266,104 @@ class PruneActionsCachesTest(unittest.TestCase):
             # Same for gradle-generated-gradle-jars-v2-.
             _cache(12, "gradle-generated-gradle-jars-v2-older-reused", created_at="2026-12-20T10:00:00Z", last_accessed_at="2026-12-22T01:25:00Z"),
             _cache(13, "gradle-generated-gradle-jars-v2-newer-canonical", created_at="2026-12-22T01:56:00Z", last_accessed_at="2026-12-22T02:35:00Z"),
-            # Two canonical sub-caches BOTH created inside [01:00:00Z, 03:00:00Z] -> preserve both.
+            # Two canonical sub-caches BOTH created inside [01:00:00Z, 03:00:00Z] -> prune settled older duplicate (14), keep newest activity (15).
             _cache(14, "gradle-transforms-v2-shard-a", created_at="2026-12-22T01:54:00Z", last_accessed_at="2026-12-22T01:54:00Z"),
             _cache(15, "gradle-transforms-v2-shard-b", created_at="2026-12-22T01:55:00Z", last_accessed_at="2026-12-22T01:55:00Z"),
         ]
 
         candidates = select_caches_to_delete(caches, save_window_minutes=60, now=now)
-        self.assertEqual({c.cache_id for c in candidates}, {10, 12})
+        self.assertEqual({c.cache_id for c in candidates}, {10, 12, 14})
         self.assertTrue(all(c.reason == "duplicate-setup-gradle-subcache" for c in candidates))
+
+    def test_prunes_duplicate_subcache_inside_save_window_after_double_merge(self) -> None:
+        now = datetime(2026, 12, 31, 22, 54, 0, tzinfo=timezone.utc)
+        mib = BYTES_PER_MIB
+        caches = [
+            # Canonical app-checks anchor from the second merge (save window: 19:50:10Z..21:50:10Z).
+            _cache(
+                13041436304,
+                "gradle-home-v2|Linux-X64|app-checks-second-merge",
+                created_at="2026-12-31T20:50:10Z",
+                last_accessed_at="2026-12-31T22:40:00Z",
+            ),
+            # Active transforms sub-cache written by the second merge and reused by later runs.
+            _cache(
+                13041427624,
+                "gradle-transforms-v2-second-merge",
+                created_at="2026-12-31T20:49:50Z",
+                last_accessed_at="2026-12-31T22:40:00Z",
+                size_in_bytes=int(1556 * mib),
+            ),
+            # Dead transforms sub-cache from the first merge, created 56m10s before the canonical anchor.
+            _cache(
+                13039612424,
+                "gradle-transforms-v2-first-merge",
+                created_at="2026-12-31T19:54:00Z",
+                last_accessed_at="2026-12-31T20:30:00Z",
+                size_in_bytes=int(1556 * mib),
+            ),
+        ]
+
+        candidates = select_caches_to_delete(
+            caches,
+            save_window_minutes=60,
+            in_flight_buffer_minutes=60,
+            now=now,
+        )
+        self.assertEqual([c.cache_id for c in candidates], [13039612424])
+        self.assertEqual(candidates[0].reason, "duplicate-setup-gradle-subcache")
+
+    def test_skips_duplicate_subcache_pruning_when_winner_is_in_flight_post_anchor(self) -> None:
+        now = datetime(2026, 12, 23, 2, 10, 0, tzinfo=timezone.utc)
+        caches = [
+            # Previous canonical anchor at 01:00:00Z (save window: 00:00:00Z..02:00:00Z).
+            _cache(1, "gradle-home-v2|Linux-X64|app-checks-prev", created_at="2026-12-23T01:00:00Z"),
+            # Settled previous canonical sub-cache (created_at < in_flight_cutoff 01:10:00Z).
+            _cache(10, "gradle-transforms-v2-prev", created_at="2026-12-23T00:59:00Z", last_accessed_at="2026-12-23T01:05:00Z"),
+            # In-flight sub-cache uploaded by a new app-checks run before its gradle-home-v2 anchor lands.
+            _cache(11, "gradle-transforms-v2-in-flight-new", created_at="2026-12-23T01:45:00Z", last_accessed_at="2026-12-23T01:45:00Z"),
+        ]
+
+        candidates = select_caches_to_delete(
+            caches,
+            save_window_minutes=60,
+            in_flight_buffer_minutes=60,
+            now=now,
+        )
+        self.assertEqual(candidates, [])
+
+        # Once the post-anchor winner settles past in_flight_buffer_minutes, the older duplicate is pruned.
+        settled_now = datetime(2026, 12, 23, 3, 0, 0, tzinfo=timezone.utc)
+        settled_candidates = select_caches_to_delete(
+            caches,
+            save_window_minutes=60,
+            in_flight_buffer_minutes=60,
+            now=settled_now,
+        )
+        self.assertEqual([c.cache_id for c in settled_candidates], [10])
+        self.assertEqual(settled_candidates[0].reason, "duplicate-setup-gradle-subcache")
+
+    def test_preserves_in_flight_older_duplicate_when_winner_is_settled(self) -> None:
+        now = datetime(2026, 12, 23, 2, 10, 0, tzinfo=timezone.utc)
+        caches = [
+            # Canonical anchor at 01:00:00Z (save window: 00:00:00Z..02:00:00Z; in_flight_cutoff: 01:10:00Z).
+            _cache(1, "gradle-home-v2|Linux-X64|app-checks-canonical", created_at="2026-12-23T01:00:00Z"),
+            # Settled winner with newest last_activity_at.
+            _cache(10, "gradle-transforms-v2-settled-winner", created_at="2026-12-23T00:59:00Z", last_accessed_at="2026-12-23T02:05:00Z"),
+            # Older-activity entry still inside in_flight_buffer_minutes -> preserve.
+            _cache(11, "gradle-transforms-v2-in-flight-older", created_at="2026-12-23T01:30:00Z", last_accessed_at="2026-12-23T01:30:00Z"),
+            # Settled older duplicate inside the save window -> prune.
+            _cache(12, "gradle-transforms-v2-settled-older", created_at="2026-12-23T00:20:00Z", last_accessed_at="2026-12-23T00:25:00Z"),
+        ]
+
+        candidates = select_caches_to_delete(
+            caches,
+            save_window_minutes=60,
+            in_flight_buffer_minutes=60,
+            now=now,
+        )
+        self.assertEqual([c.cache_id for c in candidates], [12])
+        self.assertEqual(candidates[0].reason, "duplicate-setup-gradle-subcache")
 
     def test_preserves_in_flight_subcaches_within_safety_buffer(self) -> None:
         now = datetime(2026, 12, 23, 12, 0, 0, tzinfo=timezone.utc)
