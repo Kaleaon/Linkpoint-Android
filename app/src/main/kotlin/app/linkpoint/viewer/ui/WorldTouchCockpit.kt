@@ -15,12 +15,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
@@ -289,9 +291,17 @@ fun WorldTouchCockpit(
     }
 
     val rootFrameStyle = resolveWorldTouchCockpitRootFrameStyle(navChrome = pack.navChrome)
+    val topLeadingClearance = LocalShellTopLeadingClearance.current
+    val topLeadingClearanceDp = if (topLeadingClearance.isActive) {
+        val topSafeAreaDp = with(density) { WindowInsets.safeDrawing.getTop(this).toDp() }
+        topLeadingClearance.resolveUnconsumedTopClearanceDp(topSafeAreaDp)
+    } else {
+        0.dp
+    }
 
     ThemedSurface(
         modifier = modifier
+            .then(if (topLeadingClearanceDp > 0.dp) Modifier.padding(top = topLeadingClearanceDp) else Modifier)
             .fillMaxSize()
             .then(
                 when {

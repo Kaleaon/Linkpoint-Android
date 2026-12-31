@@ -141,6 +141,7 @@ internal fun RootMainChromeShellHost(
     onSetDesktopTaskbarActive: (Boolean) -> Unit,
     onSetDesktopShellActive: (Boolean) -> Unit,
     onSetShellTopOverlayInsetDp: (Dp) -> Unit,
+    onSetShellTopLeadingClearance: (ShellTopLeadingClearance) -> Unit = {},
     onOpenBalanceDialog: () -> Unit,
     onOpenAppearanceSheet: () -> Unit,
     onSelectDestination: (NavDestination) -> Unit,
@@ -438,6 +439,7 @@ internal fun RootMainChromeShellHost(
             }
         CompositionLocalProvider(
             LocalShellTopOverlayInsetReporter provides onSetShellTopOverlayInsetDp,
+            LocalShellTopLeadingClearanceReporter provides onSetShellTopLeadingClearance,
             LocalShellSubscreenHeaderController provides if (hostMoreHeaderInShell) subscreenHeaderController else null,
             LocalMoreSubscreenHeaderHost provides moreSubscreenHeaderHost,
             LocalShellCompactHeightPolicy provides compactPolicy,
@@ -458,6 +460,7 @@ internal fun RootMainTopOverlayHost(
     privacyShield: PrivacyShieldState,
     zenMode: Boolean,
     shellTopOverlayInsetDp: Dp,
+    shellTopLeadingClearance: ShellTopLeadingClearance = ShellTopLeadingClearance.Zero,
 ) {
     HingeSafeOverlayFrame(
         verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
@@ -469,6 +472,7 @@ internal fun RootMainTopOverlayHost(
             host = host,
             privacyShield = privacyShield,
             topChromeInsetDp = if (!zenMode) shellTopOverlayInsetDp else 0.dp,
+            topLeadingClearance = if (!zenMode) shellTopLeadingClearance else ShellTopLeadingClearance.Zero,
             maxHeightDp = if (
                 overlayMetrics.isConstrained &&
                 overlayMetrics.postureKind == DevicePostureKind.TABLETOP

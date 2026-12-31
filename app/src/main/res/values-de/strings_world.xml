@@ -2851,6 +2851,11 @@
     <string name="world_build_studio_remove_from_object_title">Vom Objekt entfernen?</string>
     <string name="world_build_studio_repeat_u">Wiederholen U</string>
     <string name="world_build_studio_repeat_v">Wiederhol V</string>
+    <string name="world_build_studio_repeats_per_meter">Wiederholungen pro Meter</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">Alle Flächen · Maße je Fläche</string>
+    <string name="world_build_studio_repeats_per_meter_apply">Anwenden</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">Fläche %1$sm × %2$sm</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">Gib einen Wert zwischen 0,01 und 100 ein</string>
     <string name="world_build_studio_revolutions">Umdrehungen</string>
     <string name="world_build_studio_rgb_channels">R %1$d  G %2$d  B %3$d (RGB)</string>
     <string name="world_build_studio_rot_x">Dreh. X</string>
@@ -5191,7 +5196,9 @@
     <string name="world_poser_reset_all_avatars_undo">Alle aufgestellten Avatar-Posen und Versätze gelöscht</string>
     <string name="world_poser_reset_all_undo">Zurücksetzen aller posierten Avatarknochen</string>
     <string name="world_poser_reset_joint_chip">Gelenk zurücksetzen</string>
+    <string name="world_poser_reset_joint_undo">Gelenk %1$s zurückgesetzt</string>
     <string name="world_poser_reset_target">Ziel zurücksetzen</string>
+    <string name="world_poser_reset_target_undo">Pose und Versatz des Ziel-Avatars zurückgesetzt</string>
     <string name="world_poser_save">Speichern</string>
     <string name="world_poser_save_group_preset_name">Name der Gruppen-Vorlage</string>
     <string name="world_poser_save_pose_name">Posennamen speichern</string>
@@ -5213,6 +5220,7 @@
     <string name="world_poser_target_self">Ich (Selbst)</string>
     <string name="world_poser_timeline_add_keyframe">Keyframe hinzufügen</string>
     <string name="world_poser_timeline_delete_keyframe">Löschen</string>
+    <string name="world_poser_timeline_delete_keyframe_undo">Schlüsselbild gelöscht</string>
     <string name="world_poser_timeline_duplicate_keyframe">Duplizieren</string>
     <string name="world_poser_timeline_empty_hint">Füge Keyframes hinzu oder nimm einen Kameraclip auf, um eine mehrstufige Second-Life-Animation (bis 60 s) zu erstellen.</string>
     <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$s s</string>
