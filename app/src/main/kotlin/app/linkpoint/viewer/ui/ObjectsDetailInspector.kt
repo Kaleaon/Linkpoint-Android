@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,7 +28,9 @@ import app.linkpoint.core.scene.ObjectCostData
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import kotlinx.coroutines.CancellationException
@@ -281,5 +284,39 @@ internal fun ObjectsDetailInspector(
                 )
             }
         }
+    }
+}
+
+/**
+ * Adaptive `content-reader-sheet` entrypoint hosting [ObjectsDetailInspector] inside
+ * [ThemedBottomSheet] with [AdaptiveSheetArchetype.CONTENT_READER].
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ObjectInspectReaderSheet(
+    host: ViewerHost,
+    selectionState: NonWorldSplitSelectionState,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    actionCoordinator: DetailInspectorActionCoordinator = rememberCurrentDetailInspectorActionCoordinator(),
+) {
+    val title = selectionState.selectedObjectSnapshot?.name?.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.world_area_search_action_inspect_short)
+    ThemedBottomSheet(
+        onDismissRequest = onDismiss,
+        title = title,
+        onClose = onDismiss,
+        closeTestTag = "object_inspect_reader_close_button",
+        enableReaderTypographyToggle = true,
+        scrollableBody = false,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        modifier = modifier.testTag("object_inspect_reader_sheet"),
+    ) {
+        ObjectsDetailInspector(
+            host = host,
+            selectionState = selectionState,
+            actionCoordinator = actionCoordinator,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }

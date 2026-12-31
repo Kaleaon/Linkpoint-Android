@@ -47,7 +47,6 @@ dependencies {
             testImplementation(testFixtures(project(":viewer-ui-state")))
         }
         testImplementation(platform(libs.compose.bom))
-        testImplementation(libs.compose.icons.extended)
         testImplementation(libs.junit)
         testImplementation(libs.kotlinx.coroutines.test)
         testImplementation(libs.robolectric)
