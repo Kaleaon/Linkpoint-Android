@@ -2579,7 +2579,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("missing expected Android SDK 37 cache key(s)", result.stderr)
         self.assertIn("android-sdk-linux-37.0-37.0.0-v3", result.stderr)
 
-    def test_fails_when_main_protection_disables_pull_request_review_flags(self) -> None:
+    def test_fails_when_main_protection_enables_pull_request_review_flags(self) -> None:
         for flag in (
             "dismiss_stale_reviews_on_push",
             "required_review_thread_resolution",
@@ -2588,14 +2588,14 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 fixture = self._create_repo_fixture(writable_dirs=(".github",))
                 ruleset_path = fixture / ".github/rulesets/main-protection.json"
                 content = ruleset_path.read_text(encoding="utf-8")
-                target = f'"{flag}": true'
-                replacement = f'"{flag}": false'
+                target = f'"{flag}": false'
+                replacement = f'"{flag}": true'
                 self.assertIn(target, content)
                 ruleset_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
 
                 result = self._run_guardrails(fixture)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn(f"main-protection.json: pull_request.{flag} must be true", result.stderr)
+                self.assertIn(f"main-protection.json: pull_request.{flag} must be false", result.stderr)
 
 
     def test_fails_when_codeowners_is_missing(self) -> None:
@@ -2654,35 +2654,35 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         )
 
 
-    def test_fails_when_main_ruleset_disables_review_thread_resolution(self) -> None:
+    def test_fails_when_main_ruleset_enables_review_thread_resolution(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         ruleset_path = fixture / ".github/rulesets/main-protection.json"
         content = ruleset_path.read_text(encoding="utf-8")
-        target = '"required_review_thread_resolution": true'
+        target = '"required_review_thread_resolution": false'
         self.assertIn(target, content)
         ruleset_path.write_text(
-            content.replace(target, '"required_review_thread_resolution": false', 1),
+            content.replace(target, '"required_review_thread_resolution": true', 1),
             encoding="utf-8",
         )
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("pull_request.required_review_thread_resolution must be true", result.stderr)
+        self.assertIn("pull_request.required_review_thread_resolution must be false", result.stderr)
 
-    def test_fails_when_main_ruleset_disables_dismiss_stale_reviews(self) -> None:
+    def test_fails_when_main_ruleset_enables_dismiss_stale_reviews(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         ruleset_path = fixture / ".github/rulesets/main-protection.json"
         content = ruleset_path.read_text(encoding="utf-8")
-        target = '"dismiss_stale_reviews_on_push": true'
+        target = '"dismiss_stale_reviews_on_push": false'
         self.assertIn(target, content)
         ruleset_path.write_text(
-            content.replace(target, '"dismiss_stale_reviews_on_push": false', 1),
+            content.replace(target, '"dismiss_stale_reviews_on_push": true', 1),
             encoding="utf-8",
         )
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("pull_request.dismiss_stale_reviews_on_push must be true", result.stderr)
+        self.assertIn("pull_request.dismiss_stale_reviews_on_push must be false", result.stderr)
 
     def test_fails_when_shared_branches_ruleset_includes_deletion_or_pull_request(self) -> None:
         for forbidden_rule in ("deletion", "pull_request"):

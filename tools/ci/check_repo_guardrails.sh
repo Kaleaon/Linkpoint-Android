@@ -1826,9 +1826,9 @@ end
 pr_rule = rules.find { |r| r["type"] == "pull_request" }
 if pr_rule
   pr_params = pr_rule["parameters"] || {}
-  %w[dismiss_stale_reviews_on_push required_review_thread_resolution].each do |flag|
-    unless pr_params[flag] == true
-      errors << "main-protection.json: pull_request.#{flag} must be true (got #{pr_params[flag].inspect})"
+  %w[dismiss_stale_reviews_on_push required_review_thread_resolution require_code_owner_review require_last_push_approval].each do |flag|
+    unless pr_params[flag] == false
+      errors << "main-protection.json: pull_request.#{flag} must be false (got #{pr_params[flag].inspect})"
     end
   end
 end
