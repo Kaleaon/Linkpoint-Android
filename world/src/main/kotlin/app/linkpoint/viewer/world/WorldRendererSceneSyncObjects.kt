@@ -330,6 +330,11 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
         sceneAddBatch.clear()
         meshRequestTracker.beginSync()
         val totalObjectLimit = maxObjects + secondaryBudget
+        val transparentShadowsEnabled = WorldRenderOptimization.isTransparentShadowCastingEnabled(
+            deviceTier = deviceTier,
+            budgetTier = budget.tier,
+            batterySaverEnabled = effectiveBatterySaver,
+        )
         for (c in budgetedCandidates) {
             if (drawnCount >= totalObjectLimit) break
             val o = c.obj
@@ -359,6 +364,8 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
                     deviceTier = deviceTier,
                     budgetTier = budget.tier,
                     batterySaverEnabled = effectiveBatterySaver,
+                    pbrShadowInfoForFace = { faceIdx -> resolvePbrShadowInfoNoFetch(o, faceIdx) },
+                    transparentShadowsEnabled = transparentShadowsEnabled,
                 )
             val isSelfAv = o.isAvatar && o.localId == selfLocalId
             val isJellyDolledAv = o.isAvatar && !isSelfAv && avatarRenderer.isJellyDolled(o.localId)
@@ -739,9 +746,10 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
                 continue
             }
             if (d === existing) {
-                if (d.appliedCastShadows != castShadows) {
-                    setDrawnCastShadows(d, castShadows)
+                if (d.appliedCastShadows != castShadows || d.appliedTransparentShadows != transparentShadowsEnabled) {
+                    setDrawnCastShadows(d, castShadows, transparentShadowsEnabled)
                     d.appliedCastShadows = castShadows
+                    d.appliedTransparentShadows = transparentShadowsEnabled
                 }
                 syncDrawnMouselookLayers(
                     d = d,
@@ -925,9 +933,10 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
                 }
                 continue
             }
-            if (d === existing && d.appliedCastShadows != item.castShadows) {
-                setDrawnCastShadows(d, item.castShadows)
+            if (d === existing && (d.appliedCastShadows != item.castShadows || d.appliedTransparentShadows != transparentShadowsEnabled)) {
+                setDrawnCastShadows(d, item.castShadows, transparentShadowsEnabled)
                 d.appliedCastShadows = item.castShadows
+                d.appliedTransparentShadows = transparentShadowsEnabled
             }
             keep += o.localId
             val hasPendingPreview = d.appliedPreview.any { it } || d.appliedPbrPreview.any { it }

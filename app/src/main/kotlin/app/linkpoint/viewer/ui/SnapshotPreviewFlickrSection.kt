@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,12 +32,17 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,6 +89,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.requestFocusSafely
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.CustomSnapshotSize
 import app.linkpoint.viewer.world.SnapshotCapture
@@ -435,6 +442,62 @@ internal fun SnapshotPreviewFlickrSection(
                     .testTag("snapshot_preview_flickr_unlinked_card"),
             ) {
                 val frostedCs = MaterialTheme.colorScheme
+                val focusManager = LocalFocusManager.current
+                val keyboardController = LocalSoftwareKeyboardController.current
+                val apiSecretFocusRequester = remember { FocusRequester() }
+                fun triggerConnect() {
+                    if (customConsumerKey.isNotBlank() && customConsumerSecret.isNotBlank()) {
+                        FlickrAccountStore.saveCustomConsumerCredentials(
+                            host.prefs,
+                            FlickrConsumerCredentials(
+                                consumerKey = customConsumerKey.trim(),
+                                consumerSecret = customConsumerSecret.trim(),
+                            ),
+                        )
+                    }
+                    val consumer = resolveConsumerCredentials()
+                    if (!consumer.isConfigured) {
+                        showApiCredentialsFields = true
+                        val msg = ctx.getString(R.string.snapshot_preview_flickr_credentials_missing)
+                        performHaptic(HapticEffect.REJECT)
+                        onInlineStatus(msg, true)
+                        return
+                    }
+                    connecting = true
+                    onInlineStatus(null, false)
+                    val job = scope.launch {
+                        try {
+                            val reqToken = bridge.requestToken(
+                                consumer = consumer,
+                                callbackUri = FlickrSnapshotClient.DEFAULT_CALLBACK_URI,
+                            )
+                            FlickrAccountStore.savePendingRequestToken(host.prefs, reqToken)
+                            pendingRequestToken = reqToken
+                            val launched = bridge.launchBrowser(reqToken.authorizeUrl)
+                            val msg = if (launched) {
+                                ctx.getString(R.string.snapshot_preview_flickr_browser_opened)
+                            } else {
+                                ctx.getString(R.string.snapshot_preview_flickr_browser_fallback)
+                            }
+                            onInlineStatus(msg, !launched)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            val reason = e.toUserFacingError(
+                                context = ctx,
+                                fallbackResId = R.string.phototools_error_unknown,
+                                logTag = "SnapshotPreviewFlickr",
+                            )
+                            val msg = ctx.getString(R.string.snapshot_preview_flickr_auth_failed, reason)
+                            performHaptic(HapticEffect.REJECT)
+                            onInlineStatus(msg, true)
+                            onStatusMessage(msg)
+                        } finally {
+                            connecting = false
+                        }
+                    }
+                    onActiveJobChange(job)
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -457,7 +520,13 @@ internal fun SnapshotPreviewFlickrSection(
                                 .testTag("snapshot_preview_flickr_api_key"),
                             enabled = controlsEnabled,
                             label = { Text(stringResource(R.string.snapshot_preview_flickr_api_key_label)) },
-                            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+                            keyboardOptions = KeyboardOptions(
+                                autoCorrectEnabled = false,
+                                imeAction = ImeAction.Next,
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onNext = { val _ = apiSecretFocusRequester.requestFocusSafely() },
+                            ),
                             singleLine = true,
                         )
                         ThemedTextField(
@@ -465,6 +534,7 @@ internal fun SnapshotPreviewFlickrSection(
                             onValueChange = { customConsumerSecret = it },
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .focusRequester(apiSecretFocusRequester)
                                 .worldTextInputFocus(host.worldInput)
                                 .testTag("snapshot_preview_flickr_api_secret"),
                             enabled = controlsEnabled,
@@ -473,6 +543,16 @@ internal fun SnapshotPreviewFlickrSection(
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Password,
                                 autoCorrectEnabled = false,
+                                imeAction = ImeAction.Done,
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = {
+                                    keyboardController?.hide()
+                                    focusManager.clearFocus()
+                                    if (controlsEnabled && customConsumerKey.isNotBlank() && customConsumerSecret.isNotBlank()) {
+                                        triggerConnect()
+                                    }
+                                },
                             ),
                             singleLine = true,
                         )
@@ -487,59 +567,7 @@ internal fun SnapshotPreviewFlickrSection(
                     )
                     val connectAction = AdaptiveCardButtonAction(
                         label = connectActionLabel,
-                        onClick = {
-                            if (customConsumerKey.isNotBlank() && customConsumerSecret.isNotBlank()) {
-                                FlickrAccountStore.saveCustomConsumerCredentials(
-                                    host.prefs,
-                                    FlickrConsumerCredentials(
-                                        consumerKey = customConsumerKey.trim(),
-                                        consumerSecret = customConsumerSecret.trim(),
-                                    ),
-                                )
-                            }
-                            val consumer = resolveConsumerCredentials()
-                            if (!consumer.isConfigured) {
-                                showApiCredentialsFields = true
-                                val msg = ctx.getString(R.string.snapshot_preview_flickr_credentials_missing)
-                                performHaptic(HapticEffect.REJECT)
-                                onInlineStatus(msg, true)
-                                return@AdaptiveCardButtonAction
-                            }
-                            connecting = true
-                            onInlineStatus(null, false)
-                            val job = scope.launch {
-                                try {
-                                    val reqToken = bridge.requestToken(
-                                        consumer = consumer,
-                                        callbackUri = FlickrSnapshotClient.DEFAULT_CALLBACK_URI,
-                                    )
-                                    FlickrAccountStore.savePendingRequestToken(host.prefs, reqToken)
-                                    pendingRequestToken = reqToken
-                                    val launched = bridge.launchBrowser(reqToken.authorizeUrl)
-                                    val msg = if (launched) {
-                                        ctx.getString(R.string.snapshot_preview_flickr_browser_opened)
-                                    } else {
-                                        ctx.getString(R.string.snapshot_preview_flickr_browser_fallback)
-                                    }
-                                    onInlineStatus(msg, !launched)
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    val reason = e.toUserFacingError(
-                                        context = ctx,
-                                        fallbackResId = R.string.phototools_error_unknown,
-                                        logTag = "SnapshotPreviewFlickr",
-                                    )
-                                    val msg = ctx.getString(R.string.snapshot_preview_flickr_auth_failed, reason)
-                                    performHaptic(HapticEffect.REJECT)
-                                    onInlineStatus(msg, true)
-                                    onStatusMessage(msg)
-                                } finally {
-                                    connecting = false
-                                }
-                            }
-                            onActiveJobChange(job)
-                        },
+                        onClick = { triggerConnect() },
                         enabled = controlsEnabled,
                         variant = ThemedButtonVariant.TONAL,
                         testTag = "snapshot_preview_flickr_connect",
@@ -583,6 +611,19 @@ internal fun SnapshotPreviewFlickrSection(
                             enabled = controlsEnabled,
                             label = { Text(stringResource(R.string.snapshot_preview_flickr_verifier_label)) },
                             placeholder = { Text(stringResource(R.string.snapshot_preview_flickr_verifier_placeholder)) },
+                            keyboardOptions = KeyboardOptions(
+                                autoCorrectEnabled = false,
+                                imeAction = ImeAction.Done,
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = {
+                                    keyboardController?.hide()
+                                    focusManager.clearFocus()
+                                    if (controlsEnabled && manualVerifier.isNotBlank()) {
+                                        completeAuthorization(manualVerifier)
+                                    }
+                                },
+                            ),
                             singleLine = true,
                         )
                         AdaptiveCardActionBar(
@@ -617,6 +658,9 @@ internal fun SnapshotPreviewFlickrSection(
         }
 
         // 2. Title Field
+        val metadataFocusManager = LocalFocusManager.current
+        val metadataKeyboardController = LocalSoftwareKeyboardController.current
+        val descriptionFocusRequester = remember { FocusRequester() }
         ThemedTextField(
             value = title,
             onValueChange = { title = it.take(FlickrSnapshotClient.MAX_TITLE_LENGTH) },
@@ -627,6 +671,10 @@ internal fun SnapshotPreviewFlickrSection(
             enabled = controlsEnabled,
             label = { Text(stringResource(R.string.snapshot_preview_flickr_title_label)) },
             placeholder = { Text(stringResource(R.string.snapshot_preview_flickr_title_placeholder)) },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            keyboardActions = KeyboardActions(
+                onNext = { val _ = descriptionFocusRequester.requestFocusSafely() },
+            ),
             singleLine = true,
         )
 
@@ -636,6 +684,7 @@ internal fun SnapshotPreviewFlickrSection(
             onValueChange = { description = it.take(FlickrSnapshotClient.MAX_DESCRIPTION_LENGTH) },
             modifier = Modifier
                 .fillMaxWidth()
+                .focusRequester(descriptionFocusRequester)
                 .worldTextInputFocus(host.worldInput)
                 .testTag("snapshot_preview_flickr_description"),
             enabled = controlsEnabled,
@@ -656,6 +705,13 @@ internal fun SnapshotPreviewFlickrSection(
             enabled = controlsEnabled,
             label = { Text(stringResource(R.string.snapshot_preview_flickr_tags_label)) },
             placeholder = { Text(stringResource(R.string.snapshot_preview_flickr_tags_placeholder)) },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(
+                onDone = {
+                    metadataKeyboardController?.hide()
+                    metadataFocusManager.clearFocus()
+                },
+            ),
             singleLine = true,
         )
 

@@ -89,8 +89,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -542,6 +540,9 @@ internal class ViewerHostRuntime(
 
     @Volatile
     internal var hypergridPassportStoreRef: HypergridPassportStore? = null
+
+    @Volatile
+    internal var regionTrackerStoreRef: RegionTrackerStore? = null
 
     internal val inventorySmartCollectionStore: InventorySmartCollectionStore = InventorySmartCollectionStore(app)
 

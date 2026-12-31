@@ -15,8 +15,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -208,7 +208,7 @@ class TabletRailNonOverflowContractRobolectricTest {
     fun pipBoyTabletRelocatesTelemetryWithoutLosingDestinationsOrLiveStatus() {
         val pack = packFor(NavChrome.PIP_BOY)
         val app = testApp()
-        var scale by mutableStateOf(1f)
+        var scale by mutableFloatStateOf(1f)
         var selected by mutableStateOf(NavDestination.WORLD)
         composeRule.setContent {
             val baseDensity = LocalDensity.current
@@ -275,7 +275,7 @@ class TabletRailNonOverflowContractRobolectricTest {
         val palette = Palettes.ALL.firstOrNull { it.key == pack.key } ?: Palettes.ALL.first()
         var viewportHeight by mutableStateOf(720.dp)
         var pinnedItems by mutableStateOf(NavDestination.ALL_ITEMS.take(8))
-        var scale by mutableStateOf(1f)
+        var scale by mutableFloatStateOf(1f)
 
         composeRule.setContent {
             val baseDensity = LocalDensity.current
@@ -1865,7 +1865,7 @@ class TabletRailNonOverflowContractRobolectricTest {
         val fontScales = listOf(1.0f, 1.3f, 1.5f, 2.0f)
 
         var activeChrome by mutableStateOf(targetChromes.first())
-        var activeFontScale by mutableStateOf(1.0f)
+        var activeFontScale by mutableFloatStateOf(1.0f)
 
         composeRule.setContent {
             val baseDensity = LocalDensity.current
@@ -1951,7 +1951,7 @@ class TabletRailNonOverflowContractRobolectricTest {
         val fontScales = listOf(1.0f, 1.3f, 1.5f, 2.0f)
 
         var activeChrome by mutableStateOf(targetChromes.first())
-        var activeFontScale by mutableStateOf(1.0f)
+        var activeFontScale by mutableFloatStateOf(1.0f)
         var compactHeight by mutableStateOf(false)
         var viewportHeight by mutableStateOf(768.dp)
 

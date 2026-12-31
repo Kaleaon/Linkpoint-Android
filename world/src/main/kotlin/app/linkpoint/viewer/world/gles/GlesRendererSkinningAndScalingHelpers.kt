@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.world.gles
 
-import android.view.SurfaceHolder
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.scene.AvatarAppearanceResolver

@@ -89,11 +89,13 @@ private fun ViewerSession.sendRezObjectPacket(
 }
 
 private fun ViewerSession.resolveAndValidateRezItem(item: InventoryItem): RezItemValidation = run {
+    val inv = _inventory.value
     validateRezInventoryItem(
         item = item,
         canRez = rlva.canRez(),
-        inventory = _inventory.value,
+        inventory = inv,
         rlvaGuard = inventoryRlvaGuard,
+        activeWornItemIds = activeWornItemIds(inv),
         isPendingNoCopyRez = { id -> pendingNoCopyRezzes.containsKey(id) },
     )
 }

@@ -6,7 +6,6 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -60,7 +59,6 @@ import app.linkpoint.viewer.data.radarAlertDrawDistance
 import app.linkpoint.viewer.data.radarAlertLocalChat
 import app.linkpoint.viewer.data.radarAlertRegion
 import app.linkpoint.viewer.data.radarAlertToast
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -78,6 +76,7 @@ import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 /**
  * Compact Notification Alerts summary card in Settings showing how many of the five unified
@@ -198,7 +197,7 @@ fun NotificationsSettingsPanel(
 
     val extraChannelStates = listOf(
         notifyIncomingVoiceCalls to viewerStringResource("sound_notif_channel_voice_incoming_call_title", "Incoming Voice Calls"),
-        notifyMissedVoiceCalls to viewerStringResource("sound_notif_channel_voice_missed_call_title", "Missed Voice Calls"),
+        notifyMissedVoiceCalls to stringResource(FeatureSettingsR.string.sound_notif_channel_voice_missed_call_title),
         notifyAppUpdates to viewerStringResource("sound_notif_channel_app_updates_title", "App Updates"),
     )
     val totalNotificationChannels = BackgroundNotificationChannel.entries.size + extraChannelStates.size
@@ -222,13 +221,13 @@ fun NotificationsSettingsPanel(
             BackgroundNotificationChannel.PRIVATE_IM -> viewerStringResource("sound_notif_channel_private_im_title", "Private IMs")
             BackgroundNotificationChannel.VIP_FRIEND_IM -> viewerStringResource("notif_channel_vip_friend_im_name", "VIP Friend IMs")
             BackgroundNotificationChannel.GROUP_CHAT -> viewerStringResource("sound_notif_channel_group_chat_title", "Group Chat & Notices")
-            BackgroundNotificationChannel.LOCAL_CHAT -> viewerStringResource("sound_notif_channel_local_chat_title", "Local Chat")
-            BackgroundNotificationChannel.INVENTORY_OFFERS -> viewerStringResource("sound_notif_channel_inventory_offers_title", "Inventory Offers")
+            BackgroundNotificationChannel.LOCAL_CHAT -> stringResource(FeatureSettingsR.string.sound_notif_channel_local_chat_title)
+            BackgroundNotificationChannel.INVENTORY_OFFERS -> stringResource(FeatureSettingsR.string.sound_notif_channel_inventory_offers_title)
             BackgroundNotificationChannel.LINDEN_SALES -> viewerStringResource("notif_channel_linden_sales_name", "L\$ Sales & Tips")
-            BackgroundNotificationChannel.WORLD_ALERTS -> viewerStringResource("sound_notif_channel_world_alerts_title", "World Alerts")
-            BackgroundNotificationChannel.RADAR_ALERTS -> viewerStringResource("sound_notif_channel_radar_alerts_title", "Radar Presence")
-            BackgroundNotificationChannel.KEYWORD_ALERTS -> viewerStringResource("sound_notif_channel_keyword_alerts_title", "Keyword Alerts")
-            BackgroundNotificationChannel.MCP_APPROVALS -> viewerStringResource("sound_notif_channel_mcp_approvals_title", "MCP Approvals")
+            BackgroundNotificationChannel.WORLD_ALERTS -> stringResource(FeatureSettingsR.string.sound_notif_channel_world_alerts_title)
+            BackgroundNotificationChannel.RADAR_ALERTS -> stringResource(FeatureSettingsR.string.sound_notif_channel_radar_alerts_title)
+            BackgroundNotificationChannel.KEYWORD_ALERTS -> stringResource(FeatureSettingsR.string.sound_notif_channel_keyword_alerts_title)
+            BackgroundNotificationChannel.MCP_APPROVALS -> stringResource(FeatureSettingsR.string.sound_notif_channel_mcp_approvals_title)
             BackgroundNotificationChannel.EVENT_REMINDERS -> viewerStringResource("notif_channel_event_reminders_name", "Event Reminders")
             BackgroundNotificationChannel.SCHEDULED_GROUP_NOTICES -> viewerStringResource("notif_channel_scheduled_group_notices_name", "Scheduled Group Notices")
         }
@@ -270,7 +269,7 @@ fun NotificationsSettingsPanel(
         postNotificationsGranted = postNotificationsGranted,
     )
     ThemedToolPanel(
-        title = viewerStringResource("settings_notifications_panel_title", "Notification Alerts"),
+        title = stringResource(FeatureSettingsR.string.settings_notifications_panel_title),
         subtitle = if (osNotificationsEnabled) {
             viewerPluralStringResource(
                 "settings_notifications_panel_subtitle",
@@ -292,11 +291,8 @@ fun NotificationsSettingsPanel(
     ) {
         if (!osNotificationsEnabled) {
             ThemedInlineStatusBanner(
-                title = viewerStringResource("settings_notifications_blocked_title", "Android notifications are turned off"),
-                message = viewerStringResource(
-                    "settings_notifications_blocked_body",
-                    "Background IMs, world alerts, and incoming voice calls cannot appear until notifications are enabled for Linkpoint.",
-                ),
+                title = stringResource(FeatureSettingsR.string.settings_notifications_blocked_title),
+                message = stringResource(FeatureSettingsR.string.settings_notifications_blocked_body),
                 tone = StatusBadgeTone.ERROR,
                 icon = LinkpointIcons.Comms.NotificationsMuted,
                 modifier = Modifier.testTag("settings_notifications_blocked_banner"),
@@ -317,9 +313,9 @@ fun NotificationsSettingsPanel(
                         Text(
                             stringResource(
                                 if (canRequestRuntimePermission) {
-                                    ViewerResourceBridge.stringResByName("settings_notifications_allow_button", "Allow Notifications")
+                                    FeatureSettingsR.string.settings_notifications_allow_button
                                 } else {
-                                    ViewerResourceBridge.stringResByName("settings_notifications_open_settings_button", "Open Android Settings")
+                                    FeatureSettingsR.string.settings_notifications_open_settings_button
                                 },
                             ),
                         )
@@ -329,15 +325,15 @@ fun NotificationsSettingsPanel(
         }
         Text(
             text = if (activeLabels.isNotEmpty()) {
-                viewerStringResource("settings_notifications_summary_active", "Active: %1\$s", activeLabels.joinToString(", "))
+                stringResource(FeatureSettingsR.string.settings_notifications_summary_active, activeLabels.joinToString(", "))
             } else {
-                viewerStringResource("settings_notifications_summary_none", "All background notification categories are paused.")
+                stringResource(FeatureSettingsR.string.settings_notifications_summary_none)
             },
             style = MaterialTheme.typography.bodyMedium,
             color = cs.onSurface,
         )
         Text(
-            text = viewerStringResource("settings_notifications_summary_hint", "Customize alert toggles, custom tones, previews, and Android channels in Sound Settings."),
+            text = stringResource(FeatureSettingsR.string.settings_notifications_summary_hint),
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
         )
@@ -355,18 +351,18 @@ fun NotificationsSettingsPanel(
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.size(LocalLinkpointDensity.current.itemSpacing))
-            Text(viewerStringResource("settings_notifications_open_sound_button", "Alert Tones & Channels"))
+            Text(stringResource(FeatureSettingsR.string.settings_notifications_open_sound_button))
         }
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
         ) {
             ThemedSwitchRow(
-                title = viewerStringResource("settings_notify_incoming_voice_calls_title", "Incoming Voice Call Alerts"),
+                title = stringResource(FeatureSettingsR.string.settings_notify_incoming_voice_calls_title),
                 summary = if (notifyIncomingVoiceCalls) {
-                    viewerStringResource("settings_notify_incoming_voice_calls_summary_on", "Active — plays looping ringtone in-app and via CallStyle when backgrounded unless Do Not Disturb is on")
+                    stringResource(FeatureSettingsR.string.settings_notify_incoming_voice_calls_summary_on)
                 } else {
-                    viewerStringResource("settings_notify_incoming_voice_calls_summary_off", "Off — incoming voice calls stay silent and only appear inside the app")
+                    stringResource(FeatureSettingsR.string.settings_notify_incoming_voice_calls_summary_off)
                 },
                 checked = notifyIncomingVoiceCalls,
                 onCheckedChange = { host.setNotifyIncomingVoiceCalls(it) },
@@ -384,20 +380,16 @@ fun NotificationsSettingsPanel(
                 )
                 Spacer(Modifier.size(LocalLinkpointDensity.current.itemSpacing))
                 Text(
-                    viewerStringResource(
-                        "settings_notification_channel_shortcut",
-                        "Android channel settings (%1\$s)",
-                        viewerStringResource("voice_incoming_channel", "Incoming Voice Calls"),
-                    ),
+                    stringResource(FeatureSettingsR.string.settings_notification_channel_shortcut, viewerStringResource("voice_incoming_channel", "Incoming Voice Calls")),
                 )
             }
         }
         ThemedSwitchRow(
-            title = viewerStringResource("settings_notify_chat_bubbles_title", "Floating chat bubbles"),
+            title = stringResource(FeatureSettingsR.string.settings_notify_chat_bubbles_title),
             summary = if (notifyChatBubbles) {
-                viewerStringResource("settings_notify_chat_bubbles_summary_on", "Active — pop out Private IM and Group Chat threads as floating bubbles on Android 11+")
+                stringResource(FeatureSettingsR.string.settings_notify_chat_bubbles_summary_on)
             } else {
-                viewerStringResource("settings_notify_chat_bubbles_summary_off", "Off — Private IM and Group Chat notifications stay in the notification shade")
+                stringResource(FeatureSettingsR.string.settings_notify_chat_bubbles_summary_off)
             },
             checked = notifyChatBubbles,
             onCheckedChange = { host.setNotifyChatBubbles(it) },

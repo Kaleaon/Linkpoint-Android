@@ -259,6 +259,13 @@ class InlineStatusBannerAccessibilityComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        // Declutter: panel starts collapsed; expand it before scrolling to its controls.
+        val _ = composeRule.onNodeWithTag("sound_mixer_list")
+            .performScrollToNode(hasTestTag("sound_panel_toggle_parcel_music"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("sound_panel_toggle_parcel_music").performClick()
+        composeRule.waitForIdle()
+
         val _ = composeRule.onNodeWithTag("sound_mixer_list")
             .performScrollToNode(hasTestTag("sound_metered_paused_banner"))
         composeRule.waitForIdle()

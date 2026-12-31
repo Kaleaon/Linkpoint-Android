@@ -196,6 +196,9 @@ PRECOMMIT_GRADLE_TASKS=(
     :viewer-host-ui:testDebugUnitTest
     :feature-build-studio:testDebugUnitTest
     :feature-settings:testDebugUnitTest
+    :feature-inventory:testDebugUnitTest
+    :feature-social:testDebugUnitTest
+    :feature-world-tools:testDebugUnitTest
     :app:testDebugUnitTest
     :app:compileDebugAndroidTestKotlin
     :app:checkDebugAarMetadata
@@ -212,6 +215,9 @@ PRECOMMIT_GRADLE_TASKS=(
     :viewer-host-ui:lintDebug
     :feature-build-studio:lintDebug
     :feature-settings:lintDebug
+    :feature-inventory:lintDebug
+    :feature-social:lintDebug
+    :feature-world-tools:lintDebug
     :app:lintDebug
     :viewer-contracts:lintRelease
     :world:lintRelease
@@ -224,6 +230,9 @@ PRECOMMIT_GRADLE_TASKS=(
     :viewer-host-ui:lintRelease
     :feature-build-studio:lintRelease
     :feature-settings:lintRelease
+    :feature-inventory:lintRelease
+    :feature-social:lintRelease
+    :feature-world-tools:lintRelease
     :app:lintRelease
 )
 RUN_ROBORAZZI=true

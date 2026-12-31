@@ -93,6 +93,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
 import app.linkpoint.viewer.ui.ModalSoftKeyBar
@@ -106,6 +107,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 const val THEMED_SHEET_ART_DECO_DRAG_HANDLE_TAG = "themed_sheet_art_deco_drag_handle"
+const val THEMED_SHEET_STARGATE_DRAG_HANDLE_TAG = "themed_sheet_stargate_drag_handle"
 
 /**
  * Semantic drag-handle geometry per [LayoutPack] so bottom sheets replace the stock Material 3
@@ -115,6 +117,7 @@ enum class SheetDragHandleStyle {
     ROUNDED_PILL,
     SHARP_BAR,
     CHAMFERED_BAR,
+    STARGATE_CHEVRON_HANDLE,
     LCARS_DUAL_CAPSULE,
     TERMINAL_RULE,
     ART_DECO_STEPPED_RULE,
@@ -487,7 +490,11 @@ fun centeredModalMaxHeightFor(windowHeightDp: Dp): Dp = if (windowHeightDp > 0.d
 fun sheetDragHandleStyleFor(pack: LayoutPack): SheetDragHandleStyle = when (pack.look.card) {
     CardStyle.CAP -> SheetDragHandleStyle.LCARS_DUAL_CAPSULE
 
-    CardStyle.CHAMFER -> SheetDragHandleStyle.CHAMFERED_BAR
+    CardStyle.CHAMFER -> if (pack.navChrome == NavChrome.STARGATE_COMMAND) {
+        SheetDragHandleStyle.STARGATE_CHEVRON_HANDLE
+    } else {
+        SheetDragHandleStyle.CHAMFERED_BAR
+    }
 
     CardStyle.FLAT -> SheetDragHandleStyle.SHARP_BAR
 
@@ -535,6 +542,7 @@ fun sheetDragHandleShapeFor(
     SheetDragHandleStyle.CHAMFERED_BAR -> LookResolver.sheetChamferDragHandleShapeFor(resolvedLook)
 
     SheetDragHandleStyle.SHARP_BAR,
+    SheetDragHandleStyle.STARGATE_CHEVRON_HANDLE,
     SheetDragHandleStyle.LCARS_DUAL_CAPSULE,
     SheetDragHandleStyle.TERMINAL_RULE,
     SheetDragHandleStyle.ART_DECO_STEPPED_RULE,
@@ -587,6 +595,11 @@ fun ThemedSheetDragHandle(
                             ?: LookResolver.sheetChamferDragHandleShapeFor(resolvedLook),
                     )
                     .background(color),
+            )
+
+            SheetDragHandleStyle.STARGATE_CHEVRON_HANDLE -> StargateChevronDragHandle(
+                accentColor = color,
+                surfaceBackground = surfaceBackground,
             )
 
             SheetDragHandleStyle.LCARS_DUAL_CAPSULE -> LcarsDualCapsuleHandle(
@@ -687,6 +700,86 @@ private fun ArtDecoSteppedDragHandle(
                 size = Size(outerLength, outerBarHeight),
             )
         }
+    }
+}
+
+@Composable
+private fun StargateChevronDragHandle(
+    accentColor: Color,
+    surfaceBackground: Color,
+) {
+    val cs = MaterialTheme.colorScheme
+    val highContrast = rememberHighContrastEnabled() || LocalLinkpointLook.current.highContrast
+    val tactical = remember(cs, accentColor, surfaceBackground, highContrast) {
+        stargateTacticalColors(
+            colorScheme = cs,
+            accentColor = accentColor,
+            surfaceBackground = surfaceBackground,
+            highContrast = highContrast,
+        )
+    }
+    val chevronPath = remember { Path() }
+    Canvas(
+        modifier = Modifier
+            .width(52.dp)
+            .height(6.dp)
+            .testTag(THEMED_SHEET_STARGATE_DRAG_HANDLE_TAG),
+    ) {
+        val w = size.width
+        val h = size.height
+        if (w <= 4f || h <= 2f) return@Canvas
+
+        val cx = w * 0.5f
+        val centerW = 18.dp.toPx().coerceAtMost(w * 0.4f)
+        val gap = 4.dp.toPx().coerceAtMost(w * 0.1f)
+        val flankW = 12.dp.toPx().coerceAtMost(((w - centerW) * 0.5f - gap).coerceAtLeast(0f))
+        val centerTip = 3.dp.toPx().coerceAtMost(centerW * 0.25f)
+        val flankTip = 2.dp.toPx().coerceAtMost(flankW * 0.25f)
+        val flankH = (h * 0.67f).coerceAtLeast(2.dp.toPx()).coerceAtMost(h)
+        val flankTop = (h - flankH) * 0.5f
+
+        fun drawChevron(left: Float, top: Float, width: Float, height: Float, tip: Float, color: Color) {
+            if (width <= 0f || height <= 0f) return
+            chevronPath.rewind()
+            chevronPath.moveTo(left, top)
+            chevronPath.lineTo(left + width, top)
+            chevronPath.lineTo(left + width - tip, top + height)
+            chevronPath.lineTo(left + tip, top + height)
+            chevronPath.close()
+            drawPath(path = chevronPath, color = color)
+        }
+
+        // Flanking idle chevrons (symmetric left and right)
+        val centerLeft = cx - centerW * 0.5f
+        val centerRight = cx + centerW * 0.5f
+        if (flankW > 0f) {
+            drawChevron(
+                left = centerLeft - gap - flankW,
+                top = flankTop,
+                width = flankW,
+                height = flankH,
+                tip = flankTip,
+                color = tactical.chevronIdle,
+            )
+            drawChevron(
+                left = centerRight + gap,
+                top = flankTop,
+                width = flankW,
+                height = flankH,
+                tip = flankTip,
+                color = tactical.chevronIdle,
+            )
+        }
+
+        // Center active lock chevron
+        drawChevron(
+            left = centerLeft,
+            top = 0f,
+            width = centerW,
+            height = h,
+            tip = centerTip,
+            color = tactical.chevronActive,
+        )
     }
 }
 
@@ -985,7 +1078,7 @@ fun ThemedBottomSheet(
     scrollableBody: Boolean = false,
     compactHeightScrollAdaptive: Boolean = true,
     compactMinBodyHeight: Dp = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
-    compactBodyHeaderReserve: Dp = 0.dp,
+    compactBodyHeaderReserve: Dp = COMPACT_TITLELESS_SHEET_DEFAULT_HEADER_RESERVE_DP,
     showDragHandle: Boolean = true,
     playTransitionSound: Boolean = true,
     canDismiss: Boolean = true,
@@ -1235,6 +1328,7 @@ private fun ThemedBottomSheetImpl(
                 } else {
                     null
                 },
+                priority = app.linkpoint.viewer.ui.SoftKeyPriority.MODAL,
             )
             val modalSheetTonalTier = resolveTonalSurfaceTier(
                 containerColor = tokens.opaqueSurfaceRef,
@@ -1426,6 +1520,7 @@ private fun ThemedBottomSheetImpl(
                                         val effectiveMinBodyHeight = resolveEffectiveCompactMinBodyHeight(
                                             compactMinBodyHeight = currentCompactMinBodyHeight,
                                             compactBodyHeaderReserve = currentCompactBodyHeaderReserve,
+                                            fontScale = currentEffectiveFontScale(),
                                         )
                                         val minBodyHeightPx = with(LocalDensity.current) { effectiveMinBodyHeight.roundToPx() }
                                         val effectiveFooterHeightPx = if (footerChrome != null) measuredFooterHeightPx else 0

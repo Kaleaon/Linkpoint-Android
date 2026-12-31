@@ -22,9 +22,9 @@ import app.linkpoint.core.model.AvatarPickDetail
 import app.linkpoint.core.model.AvatarPickSummary
 import app.linkpoint.core.model.AvatarProfile
 import app.linkpoint.core.model.ConnectionState
-import app.linkpoint.core.model.Friend
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -40,6 +40,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import kotlinx.coroutines.CancellationException
 import java.util.UUID
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 /**
  * Full resident profile dialog with desktop viewer (Firestorm / Official Viewer) parity:
@@ -52,7 +53,7 @@ import java.util.UUID
  * - **Notes**: Load and save private grid-stored notes per resident with live character count.
  * - **Social Actions**: IM, Pay L$, Offer Teleport, Add Friend, Block/Unblock, and Copy UUID.
  */
-internal class ProfileExtrasDialogState {
+class ProfileExtrasDialogState {
     var tab by mutableStateOf(ProfileTab.ABOUT)
 
     var profile by mutableStateOf<AvatarProfile?>(null)
@@ -271,7 +272,7 @@ fun ProfileExtrasDialog(
     host: ViewerHost,
     id: UUID,
     name: String,
-    loadingLabel: String = stringResource(R.string.loading_profile),
+    loadingLabel: String = stringResource(ViewerResourceBridge.stringResByName("loading_profile", "Loading profile…")),
     onSendIm: (() -> Unit)? = null,
     onPayResident: (() -> Unit)? = null,
     onDismiss: () -> Unit,
@@ -287,11 +288,11 @@ fun ProfileExtrasDialog(
 )
 
 @Composable
-internal fun ProfileExtrasDialog(
+fun ProfileExtrasDialog(
     host: ViewerHost,
     id: UUID,
     name: String,
-    loadingLabel: String = stringResource(R.string.loading_profile),
+    loadingLabel: String = stringResource(ViewerResourceBridge.stringResByName("loading_profile", "Loading profile…")),
     initialTab: ProfileTab = ProfileTab.ABOUT,
     scopedTabs: Set<ProfileTab>? = null,
     startEditingBio: Boolean = false,
@@ -313,10 +314,10 @@ internal fun ProfileExtrasDialog(
         }
     }
     with(state) {
-        val profileLoadFailedMsg = stringResource(R.string.profile_load_failed)
-        val picksLoadFailedMsg = stringResource(R.string.profile_picks_load_failed)
-        val classifiedsLoadFailedMsg = stringResource(R.string.profile_classifieds_load_failed)
-        val notesLoadFailedMsg = stringResource(R.string.profile_notes_load_failed)
+        val profileLoadFailedMsg = stringResource(ViewerResourceBridge.stringResByName("profile_load_failed", "The grid did not answer."))
+        val picksLoadFailedMsg = stringResource(ViewerResourceBridge.stringResByName("profile_picks_load_failed", "Could not load picks from the grid."))
+        val classifiedsLoadFailedMsg = stringResource(ViewerResourceBridge.stringResByName("profile_classifieds_load_failed", "Could not load classifieds from the grid."))
+        val notesLoadFailedMsg = stringResource(ViewerResourceBridge.stringResByName("profile_notes_load_failed", "Could not load notes from the grid."))
 
         val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
         val avatarNames by host.session.avatarNames.collectAsStateWithLifecycle()
@@ -446,8 +447,8 @@ internal fun ProfileExtrasDialog(
             onDismiss()
         }
 
-        val residentFallback = stringResource(R.string.social_profile_resident_profile)
-        val yourProfileLabel = stringResource(R.string.social_profile_your_resident_profile)
+        val residentFallback = stringResource(ViewerResourceBridge.stringResByName("social_profile_resident_profile", "Resident Profile"))
+        val yourProfileLabel = stringResource(FeatureSocialR.string.social_profile_your_resident_profile)
         val resolvedTitle = avatarNameEntry?.displayName?.takeIf { it.isNotBlank() }
             ?: name.ifBlank { knownNames[id] ?: residentFallback }
         val resolvedSubtitle = buildString {
@@ -461,11 +462,11 @@ internal fun ProfileExtrasDialog(
             val onlineFlag = profile?.let { (it.flags and ProfileFlagBits.ONLINE) != 0L } == true
             if (!isOwnProfile && onlineFlag) {
                 append(" · ")
-                append(stringResource(R.string.presence_status_online))
+                append(stringResource(ViewerResourceBridge.stringResByName("presence_status_online", "Online")))
             }
             if (!isOwnProfile && isBlocked) {
                 append(" · ")
-                append(stringResource(R.string.social_people_badge_blocked))
+                append(stringResource(ViewerResourceBridge.stringResByName("social_people_badge_blocked", "Blocked")))
             }
         }
 
@@ -502,7 +503,7 @@ internal fun ProfileExtrasDialog(
                         Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                         Text(
-                            text = stringResource(R.string.social_profile_edit_display_name),
+                            text = stringResource(FeatureSocialR.string.social_profile_edit_display_name),
                             style = MaterialTheme.typography.labelMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -648,7 +649,7 @@ internal fun ProfileExtrasDialog(
                 currentAvatarName = avatarNameEntry,
                 onUpdated = { updatedName ->
                     showEditDisplayName = false
-                    setStatus(context.getString(R.string.social_profile_display_name_updated, updatedName))
+                    setStatus(context.getString(FeatureSocialR.string.social_profile_display_name_updated, updatedName))
                 },
                 onDismiss = { showEditDisplayName = false },
             )
@@ -712,16 +713,16 @@ internal fun ProfileExtrasDialog(
                     }
                     if (res.isSuccess) {
                         val successRes = when (prompt.mode) {
-                            TeleportMessageMode.OFFER -> R.string.social_profile_status_sent_tp_offer
-                            TeleportMessageMode.REQUEST -> R.string.social_profile_request_tp_sent
+                            TeleportMessageMode.OFFER -> ViewerResourceBridge.stringResByName("social_profile_status_sent_tp_offer", "Sent teleport offer to %1\$s.")
+                            TeleportMessageMode.REQUEST -> ViewerResourceBridge.stringResByName("social_profile_request_tp_sent", "Sent teleport request to %1\$s.")
                         }
                         setStatus(context.getString(successRes, resolvedTitle))
                     } else {
                         val err = res.exceptionOrNull()
                         if (err is CancellationException) throw err
                         val fallbackRes = when (prompt.mode) {
-                            TeleportMessageMode.OFFER -> R.string.social_profile_error_send_tp_offer
-                            TeleportMessageMode.REQUEST -> R.string.social_profile_request_tp_failed
+                            TeleportMessageMode.OFFER -> ViewerResourceBridge.stringResByName("social_profile_error_send_tp_offer", "Could not send teleport offer.")
+                            TeleportMessageMode.REQUEST -> ViewerResourceBridge.stringResByName("social_profile_request_tp_failed", "Could not send teleport request.")
                         }
                         setStatus(
                             err?.toUserFacingError(context, fallbackResId = fallbackRes) ?: context.getString(fallbackRes),
@@ -761,11 +762,11 @@ internal fun ProfileExtrasDialog(
         }
 
         pendingDeletePick?.let { pk ->
-            val pickLabel = pk.name.trim().ifBlank { stringResource(R.string.social_profile_untitled_pick) }
+            val pickLabel = pk.name.trim().ifBlank { stringResource(ViewerResourceBridge.stringResByName("social_profile_untitled_pick", "Untitled Pick")) }
             ConfirmDestructiveDialog(
                 title = stringResource(R.string.social_profile_delete_pick_title),
                 message = stringResource(R.string.social_profile_delete_pick_message, pickLabel),
-                confirmLabel = stringResource(R.string.social_profile_delete_pick_confirm),
+                confirmLabel = stringResource(FeatureSocialR.string.social_profile_delete_pick_confirm),
                 confirmTestTag = "profile_pick_delete_confirm",
                 dismissTestTag = "profile_pick_delete_dismiss",
                 onConfirm = {
@@ -775,10 +776,10 @@ internal fun ProfileExtrasDialog(
                         picks = picks.filterNot { it.pickId == pk.pickId }
                         picksState = if (picks.isEmpty()) AsyncLoadState.Empty() else AsyncLoadState.Loaded(picks)
                         if (selectedPick?.pickId == pk.pickId) selectedPick = null
-                        setStatus(context.getString(R.string.social_profile_status_deleted_pick))
+                        setStatus(context.getString(ViewerResourceBridge.stringResByName("social_profile_status_deleted_pick", "Deleted pick.")))
                     } else {
                         setStatus(
-                            del.toProfileUserFacingError(context, fallbackResId = R.string.social_profile_error_delete_pick),
+                            del.toProfileUserFacingError(context, fallbackResId = FeatureSocialR.string.social_profile_error_delete_pick),
                             isError = true,
                         )
                     }
@@ -788,17 +789,17 @@ internal fun ProfileExtrasDialog(
         }
 
         pendingDeleteClassified?.let { ad ->
-            val adLabel = ad.name.trim().ifBlank { stringResource(R.string.social_profile_untitled_ad) }
+            val adLabel = ad.name.trim().ifBlank { stringResource(ViewerResourceBridge.stringResByName("social_profile_untitled_ad", "Untitled Ad")) }
             val loadedFee = selectedClassified?.takeIf { it.classifiedId == ad.classifiedId }?.priceForListing
             val confirmMessage = if (loadedFee != null) {
-                stringResource(R.string.social_profile_delete_classified_message_with_fee, adLabel, loadedFee)
+                stringResource(ViewerResourceBridge.stringResByName("social_profile_delete_classified_message_with_fee", "Permanently delete classified \\\"%1\$s\\\" (L\$%2\$d/week)? This removes the listing from your profile and search. Weekly L\$ listing fees are not refunded."), adLabel, loadedFee)
             } else {
-                stringResource(R.string.social_profile_delete_classified_message, adLabel)
+                stringResource(ViewerResourceBridge.stringResByName("social_profile_delete_classified_message", "Permanently delete classified \\\"%1\$s\\\"? This removes the listing from your profile and search. Weekly L\$ listing fees are not refunded."), adLabel)
             }
             ConfirmDestructiveDialog(
                 title = stringResource(R.string.social_profile_delete_classified_title),
                 message = confirmMessage,
-                confirmLabel = stringResource(R.string.social_profile_delete_classified_confirm),
+                confirmLabel = stringResource(FeatureSocialR.string.social_profile_delete_classified_confirm),
                 confirmTestTag = "profile_classified_delete_confirm",
                 dismissTestTag = "profile_classified_delete_dismiss",
                 onConfirm = {
@@ -808,10 +809,10 @@ internal fun ProfileExtrasDialog(
                         classifieds = classifieds.filterNot { it.classifiedId == ad.classifiedId }
                         classifiedsState = if (classifieds.isEmpty()) AsyncLoadState.Empty() else AsyncLoadState.Loaded(classifieds)
                         if (selectedClassified?.classifiedId == ad.classifiedId) selectedClassified = null
-                        setStatus(context.getString(R.string.social_profile_status_deleted_classified))
+                        setStatus(context.getString(ViewerResourceBridge.stringResByName("social_profile_status_deleted_classified", "Deleted classified.")))
                     } else {
                         setStatus(
-                            del.toProfileUserFacingError(context, fallbackResId = R.string.social_profile_error_delete_classified),
+                            del.toProfileUserFacingError(context, fallbackResId = FeatureSocialR.string.social_profile_error_delete_classified),
                             isError = true,
                         )
                     }

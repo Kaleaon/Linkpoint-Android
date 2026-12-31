@@ -96,14 +96,24 @@ class CheckUnusedKotlinImportsTest(unittest.TestCase):
         source = (
             "package app.linkpoint.core\n"
             "import app.linkpoint.core.KDocLinkType\n"
+            "import app.linkpoint.core.KDocQualifiedType\n"
+            "import app.linkpoint.core.KDocMemberHost\n"
+            "import app.linkpoint.core.KDocRefTarget\n"
             "import app.linkpoint.core.KDocSeeType\n"
+            "import app.linkpoint.core.KDocSeeBracketType\n"
+            "import app.linkpoint.core.KDocThrowsType\n"
+            "import app.linkpoint.core.KDocExceptionType\n"
             "import app.linkpoint.core.LineCommentOnly\n"
             "import app.linkpoint.core.BlockCommentOnly\n"
             "import app.linkpoint.core.NestedCommentOnly\n"
             "\n"
             "/**\n"
-            " * Uses [KDocLinkType].\n"
+            " * Uses [KDocLinkType], [pkg.KDocQualifiedType], [KDocMemberHost.member],\n"
+            " * and [custom label][KDocRefTarget].\n"
             " * @see KDocSeeType\n"
+            " * @see [KDocSeeBracketType]\n"
+            " * @throws KDocThrowsType when invalid\n"
+            " * @exception KDocExceptionType when failing\n"
             " */\n"
             "// LineCommentOnly\n"
             "/* BlockCommentOnly /* NestedCommentOnly */ still comment */\n"
@@ -116,6 +126,49 @@ class CheckUnusedKotlinImportsTest(unittest.TestCase):
                 "app.linkpoint.core.LineCommentOnly",
                 "app.linkpoint.core.BlockCommentOnly",
                 "app.linkpoint.core.NestedCommentOnly",
+            ],
+        )
+
+    def test_kdoc_prose_backticks_fences_and_non_link_markdown_do_not_preserve_imports(self) -> None:
+        source = (
+            "package app.linkpoint.core\n"
+            "import app.linkpoint.core.KDocLinkType\n"
+            "import app.linkpoint.core.KDocSeeType\n"
+            "import app.linkpoint.core.KDocThrowsType\n"
+            "import app.linkpoint.core.PlainProseOnly\n"
+            "import app.linkpoint.core.BacktickCodeOnly\n"
+            "import app.linkpoint.core.BacktickBracketOnly\n"
+            "import app.linkpoint.core.BacktickSeeOnly\n"
+            "import app.linkpoint.core.FencedCodeOnly\n"
+            "import app.linkpoint.core.MarkdownUrlLabelOnly\n"
+            "import app.linkpoint.core.RefLinkLabelOnly\n"
+            "import app.linkpoint.core.TagDescriptionWordOnly\n"
+            "\n"
+            "/**\n"
+            " * PlainProseOnly is mentioned in prose, `BacktickCodeOnly` in inline code,\n"
+            " * `[BacktickBracketOnly]` and `@see BacktickSeeOnly` inside backticks,\n"
+            " * [MarkdownUrlLabelOnly](https://example.com) in a URL link, and\n"
+            " * [RefLinkLabelOnly][KDocLinkType] as a reference label.\n"
+            " * ```kotlin\n"
+            " * val x = [FencedCodeOnly]\n"
+            " * ```\n"
+            " * @see KDocSeeType TagDescriptionWordOnly\n"
+            " * @throws KDocThrowsType when TagDescriptionWordOnly happens\n"
+            " */\n"
+            "fun documented() {}\n"
+        )
+        unused = find_unused_imports(source)
+        self.assertEqual(
+            [e.fqn for e in unused],
+            [
+                "app.linkpoint.core.PlainProseOnly",
+                "app.linkpoint.core.BacktickCodeOnly",
+                "app.linkpoint.core.BacktickBracketOnly",
+                "app.linkpoint.core.BacktickSeeOnly",
+                "app.linkpoint.core.FencedCodeOnly",
+                "app.linkpoint.core.MarkdownUrlLabelOnly",
+                "app.linkpoint.core.RefLinkLabelOnly",
+                "app.linkpoint.core.TagDescriptionWordOnly",
             ],
         )
 
@@ -249,7 +302,7 @@ class CheckUnusedKotlinImportsTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            # Test source sets are out of scope for this production guardrail
+            # Test and instrumentation test source sets are also scanned
             test_file = root / "app/src/test/kotlin/app/linkpoint/viewer/SampleTest.kt"
             test_file.parent.mkdir(parents=True, exist_ok=True)
             test_file.write_text(
@@ -257,11 +310,22 @@ class CheckUnusedKotlinImportsTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
+            android_test_file = (
+                root / "app/src/androidTest/kotlin/app/linkpoint/viewer/SampleAndroidTest.kt"
+            )
+            android_test_file.parent.mkdir(parents=True, exist_ok=True)
+            android_test_file.write_text(
+                "package app.linkpoint.viewer\nimport java.util.UUID\nfun at() {}\n",
+                encoding="utf-8",
+            )
+
             violations, files_scanned = check_repo(root)
-            self.assertEqual(files_scanned, 3)
+            self.assertEqual(files_scanned, 5)
             self.assertEqual(
                 violations,
                 [
+                    "app/src/androidTest/kotlin/app/linkpoint/viewer/SampleAndroidTest.kt:2: unused import 'java.util.UUID'",
+                    "app/src/test/kotlin/app/linkpoint/viewer/SampleTest.kt:2: unused import 'java.io.File'",
                     "core/src/main/kotlin/app/linkpoint/core/Dirty.kt:2: unused import 'java.io.File'",
                     "world/src/main/kotlin/app/linkpoint/viewer/world/DirtyWorld.kt:2: unused import 'java.nio.ByteBuffer'",
                 ],
@@ -273,6 +337,10 @@ class CheckUnusedKotlinImportsTest(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn("check_unused_kotlin_imports error:", stderr.getvalue())
 
+            test_file.write_text("package app.linkpoint.viewer\nfun t() {}\n", encoding="utf-8")
+            android_test_file.write_text(
+                "package app.linkpoint.viewer\nfun at() {}\n", encoding="utf-8"
+            )
             core_file.write_text("package app.linkpoint.core\nfun noop() {}\n", encoding="utf-8")
             world_file.write_text("package app.linkpoint.viewer.world\nfun noop() {}\n", encoding="utf-8")
 

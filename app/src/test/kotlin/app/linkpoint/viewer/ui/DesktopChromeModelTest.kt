@@ -36,6 +36,8 @@ import app.linkpoint.viewer.ui.components.resolveDesktopBarForegroundColors
 import app.linkpoint.viewer.ui.components.resolveDesktopInlineChatInputBorder
 import app.linkpoint.viewer.ui.components.resolveDesktopMenuBarTriggerBorder
 import app.linkpoint.viewer.ui.components.resolveDesktopSurfaceForegroundColor
+import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarBackdropColor
+import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderColors
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarFocusIndicatorShape
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
@@ -55,6 +57,7 @@ import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 import kotlin.math.sqrt
+import app.linkpoint.viewer.uistate.R as UiStateR
 
 class DesktopChromeModelTest {
     @get:Rule
@@ -377,6 +380,112 @@ class DesktopChromeModelTest {
         assertNull(res.state.openMenu)
         assertEquals(2, res.state.restoreFocusToMenuIndex)
         assertFalse(res.releaseFocus)
+    }
+
+    @Test
+    fun waiAriaMenuNavigationRtlReversesHorizontalArrowsWhilePreservingHomeEndAndVerticalKeys() {
+        val floaters = defaultDesktopFloaters()
+        val lastMenuIndex = DesktopMenuId.entries.lastIndex
+        val lastMenuId = DesktopMenuId.entries[lastMenuIndex]
+
+        // Default isRtl = false preserves LTR direction for both closed headers and open dropdowns.
+        val defaultClosedRight = DesktopMenuNavigationReducer.onKeyDown(
+            DesktopMenuNavigationState(focusedMenuIndex = 0),
+            Key.DirectionRight,
+            floaters,
+        )
+        assertEquals(1, defaultClosedRight.state.focusedMenuIndex)
+        val defaultOpenRight = DesktopMenuNavigationReducer.onKeyDown(
+            DesktopMenuNavigationReducer.openMenu(0, floaters),
+            Key.DirectionRight,
+            floaters,
+        )
+        assertEquals(DesktopMenuId.EDIT, defaultOpenRight.state.openMenu)
+        assertEquals(1, defaultOpenRight.state.focusedMenuIndex)
+
+        // Closed header traversal in RTL: DirectionLeft advances logically (+1), DirectionRight retreats (-1).
+        var nav = DesktopMenuNavigationState()
+        var res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionLeft, floaters, isRtl = true)
+        assertTrue(res.consumed)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+        assertEquals(1, nav.focusedMenuIndex)
+        assertNull(nav.openMenu)
+
+        // MoveEnd still targets logical lastIndex (visual end in RTL).
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.MoveEnd, floaters, isRtl = true)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+        assertEquals(lastMenuIndex, nav.focusedMenuIndex)
+
+        // DirectionLeft at lastIndex wraps to 0.
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionLeft, floaters, isRtl = true)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+        assertEquals(0, nav.focusedMenuIndex)
+
+        // DirectionRight at 0 wraps to lastIndex, and another DirectionRight retreats to lastIndex - 1.
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionRight, floaters, isRtl = true)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+        assertEquals(lastMenuIndex, nav.focusedMenuIndex)
+
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionRight, floaters, isRtl = true)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+        assertEquals(lastMenuIndex - 1, nav.focusedMenuIndex)
+
+        // MoveHome still targets logical index 0 (visual start in RTL).
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.MoveHome, floaters, isRtl = true)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+        assertEquals(0, nav.focusedMenuIndex)
+
+        // Vertical keys and MoveHome/MoveEnd inside dropdown are unchanged in RTL.
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionDown, floaters, isRtl = true)
+        nav = res.state
+        assertEquals(DesktopMenuId.FILE, nav.openMenu)
+        assertEquals(0, nav.activeItemIndex)
+
+        val fileItems = buildDesktopMenuItems(DesktopMenuId.FILE, floaters)
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionDown, floaters, isRtl = true)
+        nav = res.state
+        assertEquals(1, nav.activeItemIndex)
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.MoveEnd, floaters, isRtl = true)
+        nav = res.state
+        assertEquals("file_logout", fileItems[nav.activeItemIndex].id)
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.MoveHome, floaters, isRtl = true)
+        nav = res.state
+        assertEquals("file_upload", fileItems[nav.activeItemIndex].id)
+
+        // Open dropdown switching in RTL: DirectionLeft opens next menu (+1), DirectionRight opens previous (-1).
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionLeft, floaters, isRtl = true)
+        assertTrue(res.consumed)
+        assertEquals(UiInteractionSound.BUTTON_TAP, res.sound)
+        nav = res.state
+        assertEquals(DesktopMenuId.EDIT, nav.openMenu)
+        assertEquals(1, nav.focusedMenuIndex)
+        assertEquals(0, nav.activeItemIndex)
+
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionRight, floaters, isRtl = true)
+        assertTrue(res.consumed)
+        assertEquals(UiInteractionSound.BUTTON_TAP, res.sound)
+        nav = res.state
+        assertEquals(DesktopMenuId.FILE, nav.openMenu)
+        assertEquals(0, nav.focusedMenuIndex)
+
+        // Wraparound while dropdown is open: DirectionRight from 0 -> lastIndex, DirectionLeft from lastIndex -> 0.
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionRight, floaters, isRtl = true)
+        assertEquals(UiInteractionSound.BUTTON_TAP, res.sound)
+        nav = res.state
+        assertEquals(lastMenuId, nav.openMenu)
+        assertEquals(lastMenuIndex, nav.focusedMenuIndex)
+
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionLeft, floaters, isRtl = true)
+        assertEquals(UiInteractionSound.BUTTON_TAP, res.sound)
+        nav = res.state
+        assertEquals(DesktopMenuId.FILE, nav.openMenu)
+        assertEquals(0, nav.focusedMenuIndex)
     }
 
     @Test
@@ -986,7 +1095,7 @@ class DesktopChromeModelTest {
             )?.labelRes,
         )
         assertEquals(
-            R.string.shell_desktop_shortcut_command_palette,
+            UiStateR.string.shell_desktop_shortcut_command_palette,
             DesktopShortcutCatalog.findConflict(
                 app.linkpoint.viewer.input.WorldAction.OPEN_QUICK_MENU,
                 app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_K, ctrl = true),
@@ -2349,6 +2458,99 @@ class DesktopChromeModelTest {
             win95Cs.surfaceContainer,
             resolveDesktopBarContainerColor(colorScheme = win95Cs),
         )
+    }
+
+    @Test
+    fun pressEditorialDesktopBarsResolvePaperGroundsBackdropAndHighContrastRules() {
+        val press = LayoutPacks.PRESS
+        assertEquals(NavChrome.BOTTOM_EDITORIAL, press.navChrome)
+        val palettes = listOf(
+            Palettes.byKey("material_design_light"),
+            Palettes.byKey("material_design_dark"),
+        )
+        for (palette in palettes) {
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, press, highContrast = highContrast)
+                val lp = buildLinkpointExtraColors(palette, press, cs, highContrast = highContrast)
+                val look = LookResolver.resolve(press, cs, lp, highContrast = highContrast)
+                val isSharpBevel = LookResolver.isSharpBevel(press)
+                assertFalse("Press must not be classified as sharp bevel", isSharpBevel)
+
+                val menuBarContainer = resolveDesktopBarContainerColor(
+                    colorScheme = cs,
+                    isPressEditorial = true,
+                    isMenuBar = true,
+                )
+                val taskbarContainer = resolveDesktopBarContainerColor(
+                    colorScheme = cs,
+                    isPressEditorial = true,
+                    isMenuBar = false,
+                )
+                assertEquals("Press DesktopMenuBar must use cs.background", cs.background, menuBarContainer)
+                assertEquals("Press DesktopTaskbar must use cs.surface", cs.surface, taskbarContainer)
+
+                val taskbarBackdrop = resolveDesktopTaskbarBackdropColor(
+                    colorScheme = cs,
+                    surfaceTreatment = look.surfaceTreatment,
+                    isSharpBevel = isSharpBevel,
+                    glassEnabled = false,
+                    isPressEditorial = true,
+                )
+                assertEquals("Press taskbar backdrop must use cs.surface", cs.surface, taskbarBackdrop)
+
+                val ruleWidth = resolveHighContrastShellRuleWidth(
+                    layoutBorderWidth = press.borderWidth,
+                    controlBorderWidth = look.controlBorderWidth,
+                )
+                if (highContrast) {
+                    assertTrue(
+                        "High Contrast Press desktop bar rule width ($ruleWidth) must be >= 2.dp",
+                        ruleWidth >= 2.dp,
+                    )
+                } else {
+                    assertEquals(1.dp, ruleWidth)
+                }
+
+                val chromeFloor = ColorContrast.chromeFloor(highContrast)
+                val taskbarCases = listOf(
+                    Triple(cs.primaryContainer, true, false),
+                    Triple(cs.surfaceContainerHigh, false, false),
+                    Triple(cs.surfaceContainerLow, false, true),
+                )
+                for ((container, isActive, isMinimized) in taskbarCases) {
+                    val chrome = resolveDesktopTaskbarControlBorderColors(
+                        colorScheme = cs,
+                        containerColor = container,
+                        taskbarBackdrop = taskbarBackdrop,
+                        isActive = isActive,
+                        isMinimized = isMinimized,
+                        highContrast = highContrast,
+                    )
+                    assertTrue(
+                        "Press taskbar control border contrast vs cs.surface must meet $chromeFloor:1 (${palette.key}, hc=$highContrast)",
+                        ColorContrast.contrastRatio(chrome.borderColor, taskbarBackdrop) >= chromeFloor - 0.01,
+                    )
+                    assertTrue(
+                        "Press taskbar control border contrast vs pill fill must meet $chromeFloor:1 (${palette.key}, hc=$highContrast)",
+                        ColorContrast.contrastRatio(chrome.borderColor, chrome.containerColor) >= chromeFloor - 0.01,
+                    )
+                }
+
+                val menuFg = resolveDesktopBarForegroundColors(
+                    surfaceTreatment = look.surfaceTreatment,
+                    barContainerColor = menuBarContainer,
+                    colorScheme = cs,
+                    specularHighlight = lp.specularHighlight,
+                    isLight = lp.isLight,
+                    glassEnabled = false,
+                    minTextContrast = look.textFloor,
+                )
+                assertTrue(
+                    "Press menu bar primaryText contrast on cs.background must meet ${look.textFloor}:1",
+                    ColorContrast.contrastRatio(menuFg.primaryText, menuBarContainer) >= look.textFloor - 0.01,
+                )
+            }
+        }
     }
 
     @Test

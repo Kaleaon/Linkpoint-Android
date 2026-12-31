@@ -5397,7 +5397,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("no-R8 policy verified", result.stdout)
 
     def test_fails_when_install_libgdiplus_script_is_not_executable(self) -> None:
-        fixture = self._create_repo_fixture()
+        fixture = self._create_repo_fixture(writable_dirs=("tools/opensim",))
         script_path = fixture / "tools/opensim/install_libgdiplus.sh"
         script_path.chmod(script_path.stat().st_mode & ~(stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH))
 

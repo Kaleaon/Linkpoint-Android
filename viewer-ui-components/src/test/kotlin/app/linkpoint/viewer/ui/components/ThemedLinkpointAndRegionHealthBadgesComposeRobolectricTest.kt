@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -213,7 +214,7 @@ class ThemedLinkpointAndRegionHealthBadgesComposeRobolectricTest {
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun linkpointBadgeAndRegionHealthBadgeScaleCleanlyAt2xFontScaleAndHighContrast() {
-        var fontScale by mutableStateOf(1.0f)
+        var fontScale by mutableFloatStateOf(1.0f)
         var highContrast by mutableStateOf(false)
         var activePack by mutableStateOf(LayoutPacks.BRUTALIST)
 

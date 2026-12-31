@@ -7,7 +7,6 @@ import app.linkpoint.core.parcel.*
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
-import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
