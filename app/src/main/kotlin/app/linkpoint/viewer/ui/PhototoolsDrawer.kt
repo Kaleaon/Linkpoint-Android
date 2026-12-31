@@ -671,9 +671,16 @@ fun PhototoolsDrawer(
                         onSelectTurnaroundPreset = onSelectTurnaroundPreset,
                         turnaroundRlvaBlocked = turnaroundRlvaBlocked,
                         turnaroundThermalFallback = turnaroundThermalFallback,
+                        envLockedByRlva = envLockedByRlva,
                         selectedStudioBackdrop = cinematicLook.studioBackdrop,
-                        onSelectStudioBackdrop = onSelectStudioBackdrop ?: { backdrop ->
-                            host.auroraWeather.updateCinematicLook(cinematicLook.copy(studioBackdrop = backdrop))
+                        onSelectStudioBackdrop = { backdrop ->
+                            if (!envLockedByRlva) {
+                                if (onSelectStudioBackdrop != null) {
+                                    onSelectStudioBackdrop(backdrop)
+                                } else {
+                                    host.auroraWeather.updateCinematicLook(cinematicLook.copy(studioBackdrop = backdrop))
+                                }
+                            }
                         },
                         expandedAccordions = expandedAccordions,
                         onToggleAccordion = onToggleAccordion,
@@ -699,6 +706,7 @@ fun PhototoolsDrawer(
                         controlCap = controlCap,
                         backendCapability = backendCapability,
                         offscreenPostEnabled = offscreenPostEnabled,
+                        envLockedByRlva = envLockedByRlva,
                         liveSplitAvailability = liveSplitAvailability,
                         lookPresetName = lookPresetName,
                         onLookPresetNameChange = { lookPresetName = it },
