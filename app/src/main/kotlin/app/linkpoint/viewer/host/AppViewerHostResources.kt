@@ -112,6 +112,10 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.ENUM_GRID_SEARCH_TAB_PEOPLE -> R.string.enum_grid_search_tab_people
         ViewerHostStringKey.ENUM_GRID_SEARCH_TAB_PLACES -> R.string.enum_grid_search_tab_places
         ViewerHostStringKey.ENUM_INVENTORY_ASSET_FILTER_ALL -> ViewerHostR.string.enum_inventory_asset_filter_all
+        ViewerHostStringKey.ENUM_ACTION_WHEEL_MODE_HOLD -> R.string.enum_action_wheel_mode_hold
+        ViewerHostStringKey.ENUM_ACTION_WHEEL_MODE_HOLD_SUMMARY -> R.string.enum_action_wheel_mode_hold_summary
+        ViewerHostStringKey.ENUM_ACTION_WHEEL_MODE_TOGGLE -> R.string.enum_action_wheel_mode_toggle
+        ViewerHostStringKey.ENUM_ACTION_WHEEL_MODE_TOGGLE_SUMMARY -> R.string.enum_action_wheel_mode_toggle_summary
         ViewerHostStringKey.ENUM_INVENTORY_ASSET_FILTER_ANIMATIONS -> R.string.enum_inventory_asset_filter_animations
         ViewerHostStringKey.ENUM_INVENTORY_ASSET_FILTER_CLOTHING -> ViewerHostR.string.enum_inventory_asset_filter_clothing
         ViewerHostStringKey.ENUM_INVENTORY_ASSET_FILTER_LANDMARKS -> ViewerHostR.string.enum_inventory_asset_filter_landmarks
@@ -144,6 +148,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.ENUM_WORLD_ACTION_JUMP_FLY_UP -> R.string.enum_world_action_jump_fly_up
         ViewerHostStringKey.ENUM_WORLD_ACTION_MOVE_BACKWARD -> R.string.enum_world_action_move_backward
         ViewerHostStringKey.ENUM_WORLD_ACTION_MOVE_FORWARD -> R.string.enum_world_action_move_forward
+        ViewerHostStringKey.ENUM_WORLD_ACTION_OPEN_ACTION_WHEEL -> R.string.enum_world_action_open_action_wheel
         ViewerHostStringKey.ENUM_WORLD_ACTION_OPEN_QUICK_MENU -> R.string.enum_world_action_open_quick_menu
         ViewerHostStringKey.ENUM_WORLD_ACTION_ORBIT_DOWN -> R.string.enum_world_action_orbit_down
         ViewerHostStringKey.ENUM_WORLD_ACTION_ORBIT_LEFT -> R.string.enum_world_action_orbit_left

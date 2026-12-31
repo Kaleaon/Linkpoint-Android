@@ -127,6 +127,7 @@ object ControllerMappingLabels {
         WorldAction.FOCUS_CHAT -> "Local Chat"
         WorldAction.TOGGLE_ZEN_HUD -> "Hide HUD"
         WorldAction.OPEN_QUICK_MENU -> "Quick Menu"
+        WorldAction.OPEN_ACTION_WHEEL -> "Action Wheel"
         WorldAction.TOGGLE_MASTER_MUTE -> "Mute Audio"
     }
 
@@ -162,6 +163,7 @@ object ControllerMappingLabels {
         WorldAction.FOCUS_CHAT -> FeatureSettingsR.string.settings_controller_action_short_focus_chat
         WorldAction.TOGGLE_ZEN_HUD -> FeatureSettingsR.string.settings_controller_action_short_toggle_zen_hud
         WorldAction.OPEN_QUICK_MENU -> FeatureSettingsR.string.settings_controller_action_short_open_quick_menu
+        WorldAction.OPEN_ACTION_WHEEL -> FeatureSettingsR.string.settings_controller_action_short_open_action_wheel
         WorldAction.TOGGLE_MASTER_MUTE -> FeatureSettingsR.string.settings_controller_action_short_toggle_master_mute
     }
 
