@@ -10,12 +10,13 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.NavChrome
 
 /**
- * Canonical 13-destination navigation model aligned with `NAV_ALL` in linkpoint-design.
+ * Canonical navigation destination model aligned with `navigation-taxonomy.v1.json` in linkpoint-design.
  *
- * - Wide navigation rails, LCARS spines, and scrollable top pivots render all 13 [ALL_ITEMS].
- * - Compact phone bottom bars (`< 720.dp`) render the 6-item [COMPACT_ITEMS] projection by default
- *   (or an opt-in 6-item swap with [GROUPS] via [resolveCompactItems]) so touch targets remain
- *   `>= 48.dp` without label truncation.
+ * - Wide navigation rails and compact phone bottom bars (`< 720.dp`) default to the 5-item
+ *   [PRIMARY_ITEMS] / [COMPACT_ITEMS] projection (`Chat`, `Friends`, `Map`, `3D View`, `More`)
+ *   so touch targets remain `>= 48.dp` without label truncation, while `Inventory` surfaces under
+ *   `World and Assets` in the More hub (users can still opt in to up to 6 compact slots).
+ * - Compact Metro top pivots default to the 4 canonical [COMPACT_PIVOT_ITEMS] sections.
  */
 enum class NavDestination(
     val label: String,
@@ -82,7 +83,7 @@ enum class NavDestination(
         railLabelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY),
         compactShortLabelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY_COMPACT),
         icon = LinkpointIcons.Inventory.Object,
-        isCompactPrimary = true,
+        isCompactPrimary = false,
         testTagKey = "inventory",
     ),
     OUTFITS(
@@ -183,19 +184,18 @@ enum class NavDestination(
         val ALL_ITEMS: List<NavDestination> = entries.filterNot { it == RADAR }
 
         /**
-         * Canonical 6-item primary destination list rendered by wide navigation rails across all
-         * 21 layout-pack shells, aligned with `compactTabIds` in `navigation-taxonomy.v1.json`.
+         * Canonical 5-item primary destination list rendered by wide navigation rails across all
+         * 21 layout-pack shells, aligned with `wideRailIds` in `navigation-taxonomy.v1.json`.
          */
         val PRIMARY_ITEMS: List<NavDestination> = listOf(
             CHAT,
             FRIENDS,
             MAP,
             WORLD,
-            INVENTORY,
             MORE,
         )
 
-        /** 6-item default compact projection for phone bottom bars (`< 720.dp`). */
+        /** 5-item default compact projection for phone bottom bars (`< 720.dp`). */
         val COMPACT_ITEMS: List<NavDestination> = entries.filter { it.isCompactPrimary }
 
         /** Compact bottom-bar slots that [GROUPS] may replace when opted in via Settings. */

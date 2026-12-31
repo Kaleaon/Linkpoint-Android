@@ -110,10 +110,12 @@ internal fun WorldRendererAvatarEffectsDelegate.syncLights(
             deviceTier = deviceTier,
         )
         val sceneVersion = session.scene.lightVersion
+        val attachedLightsEnabled = renderAttachedLights
         val dynamicLightRevision = app.linkpoint.viewer.world.shared.SharedWorldLightResolver.computeDynamicLightRevision(
             scene = session.scene,
             poseCoordinator = avatarRenderer.poseCoordinator,
             nowNanos = nowNanos,
+            renderAttachedLights = attachedLightsEnabled,
         )
         val activeCubemapPose = activeFrameCubemapToken.pose
         val stereoActive = activeCubemapPose == null && isEffectiveStereoPreviewActive()
@@ -161,6 +163,7 @@ internal fun WorldRendererAvatarEffectsDelegate.syncLights(
                 aspect = effectiveAspect,
                 stereoPreviewActive = stereoActive,
                 cubemapCaptureActive = activeCubemapPose != null,
+                renderAttachedLights = attachedLightsEnabled,
             )
         ) {
             for (i in activeBoundProjectors.indices) {
@@ -183,6 +186,7 @@ internal fun WorldRendererAvatarEffectsDelegate.syncLights(
             ownerTransformCache = ownerTransformCache,
             attachmentScratch = attachmentTransformScratch,
             nowNanos = nowNanos,
+            renderAttachedLights = attachedLightsEnabled,
         ) { o, light, position, rotation ->
             candidates += LightCandidate(o.localId, position, light, rotation = rotation, lightImage = o.lightImage)
             o.lightImage?.let { projectorInputs[o.localId] = Triple(rotation, o.scale, it) }
@@ -219,6 +223,7 @@ internal fun WorldRendererAvatarEffectsDelegate.syncLights(
             farClip = effectsBudget.maxLightRangeMeters,
             deferred = true,
             frameIntervalSeconds = dt,
+            localLightCount = effectiveMaxWorldLocalLights,
         )
         val nearby = nearbyLightsScratch
         nearby.clear()
@@ -500,6 +505,7 @@ internal fun WorldRendererAvatarEffectsDelegate.syncLights(
             aspect = effectiveAspect,
             stereoPreviewActive = stereoActive,
             cubemapCaptureActive = activeCubemapPose != null,
+            renderAttachedLights = attachedLightsEnabled,
         )
         clearLightSyncScratch()
     }
