@@ -86,8 +86,8 @@ internal fun MoreHubTileGrid(
     tileSurfaceColor: Color,
     profileAndTileBorder: BorderStroke?,
     isFrosted: Boolean,
-    suppressFirstRowTopRule: Boolean = false,
     modifier: Modifier = Modifier,
+    suppressFirstRowTopRule: Boolean = false,
 ) {
     val densityTokens = look.densityTokens
     Column(
@@ -132,8 +132,8 @@ internal fun MoreHubTile(
     tileSurfaceColor: Color,
     profileAndTileBorder: BorderStroke?,
     isFrosted: Boolean,
-    drawTopRule: Boolean = true,
     modifier: Modifier = Modifier,
+    drawTopRule: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current

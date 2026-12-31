@@ -567,7 +567,7 @@ fun OfflineBuildStudioScreen(
 
     val viewportPane: @Composable (Modifier, Boolean) -> Unit = { paneModifier, fillViewportHeight ->
         OfflineBuildStudioViewportPane(
-            paneModifier = paneModifier,
+            modifier = paneModifier,
             fillViewportHeight = fillViewportHeight,
             screenState = screenState,
             state = state,
@@ -1100,7 +1100,7 @@ private fun OfflineBuildStudioDialogs(
 
 @Composable
 private fun OfflineBuildStudioViewportPane(
-    paneModifier: Modifier,
+    modifier: Modifier,
     fillViewportHeight: Boolean,
     screenState: OfflineBuildStudioScreenState,
     state: OfflineBuildStudioState,
@@ -1138,7 +1138,7 @@ private fun OfflineBuildStudioViewportPane(
     val resources = ctx.resources
 
     Column(
-        modifier = paneModifier,
+        modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
     ) {
         val viewportModifier = if (fillViewportHeight) {
