@@ -401,64 +401,7 @@ object LookResolver {
      * (`COMPACT` < `STANDARD` < `COMFORTABLE`), keeping [ResolvedDensityTokens.minTouchTarget]
      * pinned at `>= 48.dp` across every tier.
      */
-    fun densityTokensFor(profile: DensityProfile): ResolvedDensityTokens = when (profile) {
-        DensityProfile.COMPACT -> ResolvedDensityTokens(
-            densityProfile = DensityProfile.COMPACT,
-            controlHorizontalPadding = 12.dp,
-            controlVerticalPadding = 6.dp,
-            textButtonHorizontalPadding = 6.dp,
-            menuItemHorizontalPadding = 10.dp,
-            menuItemVerticalPadding = 6.dp,
-            rowVerticalPadding = 6.dp,
-            microSpacing = 2.dp,
-            compactSpacing = 4.dp,
-            listSpacing = 6.dp,
-            screenPadding = 8.dp,
-            cardPadding = 8.dp,
-            sectionSpacing = 12.dp,
-            minTouchTarget = ResolvedDensityTokens.MIN_TOUCH_TARGET,
-            hudChipHorizontalPadding = 5.dp,
-            hudChipIconGap = 3.dp,
-        )
-
-        DensityProfile.STANDARD -> ResolvedDensityTokens(
-            densityProfile = DensityProfile.STANDARD,
-            controlHorizontalPadding = 18.dp,
-            controlVerticalPadding = 10.dp,
-            textButtonHorizontalPadding = 8.dp,
-            menuItemHorizontalPadding = 14.dp,
-            menuItemVerticalPadding = 8.dp,
-            rowVerticalPadding = 10.dp,
-            microSpacing = 4.dp,
-            compactSpacing = 6.dp,
-            listSpacing = 10.dp,
-            screenPadding = 12.dp,
-            cardPadding = 12.dp,
-            sectionSpacing = 16.dp,
-            minTouchTarget = ResolvedDensityTokens.MIN_TOUCH_TARGET,
-            hudChipHorizontalPadding = 6.dp,
-            hudChipIconGap = 4.dp,
-        )
-
-        DensityProfile.COMFORTABLE -> ResolvedDensityTokens(
-            densityProfile = DensityProfile.COMFORTABLE,
-            controlHorizontalPadding = 24.dp,
-            controlVerticalPadding = 12.dp,
-            textButtonHorizontalPadding = 10.dp,
-            menuItemHorizontalPadding = 18.dp,
-            menuItemVerticalPadding = 12.dp,
-            rowVerticalPadding = 14.dp,
-            microSpacing = 6.dp,
-            compactSpacing = 8.dp,
-            listSpacing = 14.dp,
-            screenPadding = 16.dp,
-            cardPadding = 16.dp,
-            sectionSpacing = 20.dp,
-            minTouchTarget = ResolvedDensityTokens.MIN_TOUCH_TARGET,
-            hudChipHorizontalPadding = 7.dp,
-            hudChipIconGap = 5.dp,
-        )
-    }
+    fun densityTokensFor(profile: DensityProfile): ResolvedDensityTokens = GeneratedCanonicalDensityAndBevelTokens.densityTokensFor(profile)
 
     /**
      * Resolves [ResolvedDensityTokens] from [layout], preserving the Swiss Grid 8dp / 16dp / 24dp
@@ -475,10 +418,12 @@ object LookResolver {
         layout: LayoutPack,
         compactDensityEnabled: Boolean = false,
     ): ResolvedDensityTokens {
+        val compactGapMin = GeneratedCanonicalDensityAndBevelTokens.COMPACT_GAP_MIN
+        val compactGapMax = GeneratedCanonicalDensityAndBevelTokens.COMPACT_GAP_MAX
         if (compactDensityEnabled) {
             val compactBase = densityTokensFor(DensityProfile.COMPACT)
             return if (layout.densityProfile == DensityProfile.COMPACT && layout.look.gap > 0.dp) {
-                compactBase.copy(listSpacing = layout.look.gap.coerceIn(4.dp, 6.dp))
+                compactBase.copy(listSpacing = layout.look.gap.coerceIn(compactGapMin, compactGapMax))
             } else {
                 compactBase
             }
@@ -486,31 +431,31 @@ object LookResolver {
         val base = densityTokensFor(layout.densityProfile)
         return when {
             layout.navChrome == NavChrome.SWISS_GRID -> base.copy(
-                rowVerticalPadding = 16.dp,
-                microSpacing = 4.dp,
-                compactSpacing = 8.dp,
-                listSpacing = 16.dp,
-                screenPadding = 16.dp,
-                cardPadding = 16.dp,
-                sectionSpacing = 24.dp,
+                rowVerticalPadding = GeneratedCanonicalDensityAndBevelTokens.SwissGridOverride.rowVerticalPadding,
+                microSpacing = GeneratedCanonicalDensityAndBevelTokens.SwissGridOverride.microSpacing,
+                compactSpacing = GeneratedCanonicalDensityAndBevelTokens.SwissGridOverride.compactSpacing,
+                listSpacing = GeneratedCanonicalDensityAndBevelTokens.SwissGridOverride.listSpacing,
+                screenPadding = GeneratedCanonicalDensityAndBevelTokens.SwissGridOverride.screenPadding,
+                cardPadding = GeneratedCanonicalDensityAndBevelTokens.SwissGridOverride.cardPadding,
+                sectionSpacing = GeneratedCanonicalDensityAndBevelTokens.SwissGridOverride.sectionSpacing,
             )
 
             layout.navChrome == NavChrome.FRUTIGER_AERO -> base.copy(
-                microSpacing = 4.dp,
-                compactSpacing = 8.dp,
+                microSpacing = GeneratedCanonicalDensityAndBevelTokens.FrutigerAeroOverride.microSpacing,
+                compactSpacing = GeneratedCanonicalDensityAndBevelTokens.FrutigerAeroOverride.compactSpacing,
                 listSpacing = layout.look.gap,
                 screenPadding = layout.spacingUnit,
                 cardPadding = layout.spacingUnit,
             )
 
             layout.navChrome == NavChrome.BOTTOM_TERMINAL -> base.copy(
-                microSpacing = 3.dp,
-                compactSpacing = 6.dp,
+                microSpacing = GeneratedCanonicalDensityAndBevelTokens.BottomTerminalOverride.microSpacing,
+                compactSpacing = GeneratedCanonicalDensityAndBevelTokens.BottomTerminalOverride.compactSpacing,
                 listSpacing = layout.look.gap,
             )
 
             layout.densityProfile == DensityProfile.COMPACT && layout.look.gap > 0.dp ->
-                base.copy(listSpacing = layout.look.gap.coerceIn(4.dp, 6.dp))
+                base.copy(listSpacing = layout.look.gap.coerceIn(compactGapMin, compactGapMax))
 
             else -> base
         }
