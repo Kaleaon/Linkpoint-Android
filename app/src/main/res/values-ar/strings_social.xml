@@ -1099,7 +1099,7 @@
     <string name="social_blocked_list_empty">لا يوجد أي شخص أو عنصر محظور.</string>
     <string name="social_blocked_list_filter_empty">لا تطابق أي إدخالات محظورة الفلتر الحالي.</string>
     <string name="social_calendar_error_minutes_required">أدخل المدة بالدقائق.</string>
-    <string name="social_calendar_error_start_format" tools:ignore="TypographyDashes">استخدم التنسيق 2026-11-05 19:30.</string>
+    <string name="social_calendar_error_start_format" tools:ignore="TypographyDashes">استخدم التنسيق &#x2066;2026-11-05 19:30&#x2069;.</string>
     <string name="social_calendar_error_title_required">أدخل عنواناً للحدث.</string>
     <string name="social_calendar_save_event_chooser_title">حفظ الحدث</string>
     <string name="social_chat_accept">قبول</string>
@@ -1916,7 +1916,7 @@
     <string name="social_profile_current_region">المنطقة الحالية: %1$s</string>
     <string name="social_profile_delete_classified_confirm">حذف الإعلان المبوب</string>
     <string name="social_profile_delete_classified_message">هل تريد حذف الإعلان المبوب \"%1$s\" نهائيًا؟ سيؤدي هذا إلى إزالة الإعلان من ملفك الشخصي ومن البحث. رسوم الإعلان الأسبوعية بـ &#x2066;L$&#x2069; غير قابلة للاسترداد.</string>
-    <string name="social_profile_delete_classified_message_with_fee">هل تريد حذف الإعلان المبوب \"%1$s\" (⁦L$%2$d⁩/أسبوعيًا) نهائيًا؟ سيؤدي هذا إلى إزالة الإعلان من ملفك الشخصي ومن البحث. رسوم الإعلان الأسبوعية بـ &#x2066;L$&#x2069; غير قابلة للاسترداد.</string>
+    <string name="social_profile_delete_classified_message_with_fee">هل تريد حذف الإعلان المبوب \"%1$s\" (&#x2066;L$%2$d&#x2069;/أسبوعيًا) نهائيًا؟ سيؤدي هذا إلى إزالة الإعلان من ملفك الشخصي ومن البحث. رسوم الإعلان الأسبوعية بـ &#x2066;L$&#x2069; غير قابلة للاسترداد.</string>
     <string name="social_profile_delete_classified_title">حذف الإعلان المبوب؟</string>
     <string name="social_profile_delete_pick_confirm">حذف المختار</string>
     <string name="social_profile_delete_pick_message">هل تريد حذف المختار \"%1$s\" نهائيًا؟ سيؤدي هذا إلى إزالته من ملفك الشخصي ولا يمكن التراجع عنه.</string>
@@ -2218,7 +2218,7 @@
         <item quantity="many">تم إرسال %1$d رابط SLURL غير متصل</item>
         <item quantity="other">تم إرسال %1$d رابط SLURL غير متصل</item>
     </plurals>
-    <string name="social_rally_progress_summary">وصل %1$d / %2$d</string>
+    <string name="social_rally_progress_summary">وصل &#x2066;%1$d / %2$d&#x2069;</string>
     <string name="social_rally_sheet_message_label">الدعوة: %1$s</string>
     <string name="social_rally_sheet_region_label">المنطقة المضيفة: %1$s</string>
     <string name="social_rally_status_accepted">مقبول</string>
