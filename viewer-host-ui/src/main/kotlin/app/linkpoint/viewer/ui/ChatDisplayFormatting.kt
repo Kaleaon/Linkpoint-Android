@@ -9,12 +9,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.isSpecified
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.tools.SecondLifeTime
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chatFontSize
 import app.linkpoint.viewer.chatTextColors
+import app.linkpoint.viewer.clockDisplayMode
 import app.linkpoint.viewer.data.ChatColorSource
 import app.linkpoint.viewer.data.ChatDisplayPrefs
 import app.linkpoint.viewer.data.ChatFontSize
+import app.linkpoint.viewer.data.ClockDisplayMode
 import app.linkpoint.viewer.showChatTimestampSeconds
 import app.linkpoint.viewer.showChatTimestamps
 import app.linkpoint.viewer.showGroupChatInLocalChat
@@ -39,6 +42,7 @@ data class ChatDisplayPrefsState(
     val chatFontSize: ChatFontSize = ChatFontSize.MEDIUM,
     val showChatTimestamps: Boolean = true,
     val showChatTimestampSeconds: Boolean = false,
+    val clockDisplayMode: ClockDisplayMode = ClockDisplayMode.LOCAL,
     val chatTextColors: Map<ChatColorSource, Long> = emptyMap(),
     val showImsInLocalChat: Boolean = false,
     val showGroupChatInLocalChat: Boolean = false,
@@ -49,6 +53,7 @@ fun rememberChatDisplayPrefs(host: ViewerHost): ChatDisplayPrefsState {
     val chatFontSize by host.chatFontSize.collectAsStateWithLifecycle()
     val showChatTimestamps by host.showChatTimestamps.collectAsStateWithLifecycle()
     val showChatTimestampSeconds by host.showChatTimestampSeconds.collectAsStateWithLifecycle()
+    val clockDisplayMode by host.clockDisplayMode.collectAsStateWithLifecycle()
     val chatTextColors by host.chatTextColors.collectAsStateWithLifecycle()
     val showImsInLocalChat by host.showImsInLocalChat.collectAsStateWithLifecycle()
     val showGroupChatInLocalChat by host.showGroupChatInLocalChat.collectAsStateWithLifecycle()
@@ -56,6 +61,7 @@ fun rememberChatDisplayPrefs(host: ViewerHost): ChatDisplayPrefsState {
         chatFontSize = chatFontSize,
         showChatTimestamps = showChatTimestamps,
         showChatTimestampSeconds = showChatTimestampSeconds,
+        clockDisplayMode = clockDisplayMode,
         chatTextColors = chatTextColors,
         showImsInLocalChat = showImsInLocalChat,
         showGroupChatInLocalChat = showGroupChatInLocalChat,
@@ -92,9 +98,9 @@ fun resolveContrastSafeChatTextColor(
 }
 
 /**
- * Formats a chat message timestamp according to the user's timestamp preferences.
+ * Formats a chat message timestamp according to the user's timestamp and timezone preferences.
  * Returns `null` when timestamps are hidden, `FormatStyle.MEDIUM` (with seconds) when
- * [showSeconds] is enabled, or `FormatStyle.SHORT` otherwise.
+ * [showSeconds] is enabled, or `FormatStyle.SHORT` otherwise, honoring [clockDisplayMode].
  */
 fun formatChatTimestamp(
     timestampMs: Long,
@@ -102,25 +108,34 @@ fun formatChatTimestamp(
     showSeconds: Boolean,
     zoneId: ZoneId = ZoneId.systemDefault(),
     locale: Locale = Locale.getDefault(),
+    clockDisplayMode: ClockDisplayMode = ClockDisplayMode.LOCAL,
+    sltZoneId: ZoneId = SecondLifeTime.ZONE,
 ): String? {
     if (!showTimestamps) return null
-    return if (showSeconds) {
-        LocaleFormatters.formatLocalizedTime(timestampMs, zoneId = zoneId, locale = locale)
+    fun formatForZone(targetZone: ZoneId): String = if (showSeconds) {
+        LocaleFormatters.formatLocalizedTime(timestampMs, zoneId = targetZone, locale = locale)
     } else {
-        LocaleFormatters.formatLocalizedShortTime(timestampMs, zoneId = zoneId, locale = locale)
+        LocaleFormatters.formatLocalizedShortTime(timestampMs, zoneId = targetZone, locale = locale)
+    }
+    return when (clockDisplayMode) {
+        ClockDisplayMode.LOCAL -> formatForZone(zoneId)
+        ClockDisplayMode.SLT -> "${formatForZone(sltZoneId)} SLT"
+        ClockDisplayMode.BOTH -> "${formatForZone(sltZoneId)} SLT · ${formatForZone(zoneId)}"
     }
 }
 
 /**
  * Formats an IM or conference inbox row timestamp as a localized short time, respecting
- * [showTimestamps] and omitting invalid or sentinel timestamps (`<= 0L` or
- * `>= Long.MAX_VALUE - 1L` used for lure-only or newly opened empty threads).
+ * [showTimestamps] and [clockDisplayMode], and omitting invalid or sentinel timestamps
+ * (`<= 0L` or `>= Long.MAX_VALUE - 1L` used for lure-only or newly opened empty threads).
  */
 fun formatInboxRowTimestamp(
     timestampMs: Long?,
     showTimestamps: Boolean,
     zoneId: ZoneId = ZoneId.systemDefault(),
     locale: Locale = Locale.getDefault(),
+    clockDisplayMode: ClockDisplayMode = ClockDisplayMode.LOCAL,
+    sltZoneId: ZoneId = SecondLifeTime.ZONE,
 ): String? {
     if (timestampMs == null || timestampMs <= 0L || timestampMs >= Long.MAX_VALUE - 1L) return null
     return formatChatTimestamp(
@@ -129,6 +144,8 @@ fun formatInboxRowTimestamp(
         showSeconds = false,
         zoneId = zoneId,
         locale = locale,
+        clockDisplayMode = clockDisplayMode,
+        sltZoneId = sltZoneId,
     )
 }
 

@@ -103,11 +103,11 @@ class GlesShaderWarmupPolicyTest {
                 if (tier == DeviceTier.CONSTRAINED) {
                     assertFalse(GlesShaderProgramId.GOD_RAYS in eligible)
                     assertFalse(GlesShaderProgramId.WEATHER_PRECIP in eligible)
-                    assertEquals(5, eligible.size)
+                    assertEquals(6, eligible.size)
                 } else {
                     assertTrue(GlesShaderProgramId.GOD_RAYS in eligible)
                     assertTrue(GlesShaderProgramId.WEATHER_PRECIP in eligible)
-                    assertEquals(7, eligible.size)
+                    assertEquals(8, eligible.size)
                 }
             }
         }
@@ -143,7 +143,7 @@ class GlesShaderWarmupPolicyTest {
 
         val frames = drainWarmup(lib)
         assertFalse(lib.hasPendingDeferredPrograms)
-        assertEquals(7, frames)
+        assertEquals(8, frames)
 
         val deferredCompiled = compiled.drop(GlesShaderLibrary.CORE_PROGRAMS.size)
         assertEquals(
@@ -155,6 +155,7 @@ class GlesShaderWarmupPolicyTest {
                 GlesShaderProgramId.GOD_RAYS,
                 GlesShaderProgramId.WEATHER_PRECIP,
                 GlesShaderProgramId.AVATAR_SILHOUETTE,
+                GlesShaderProgramId.SKY_CLOUDS,
             ),
             deferredCompiled,
         )
@@ -175,7 +176,7 @@ class GlesShaderWarmupPolicyTest {
 
         val frames = drainWarmup(lib)
         assertFalse(lib.hasPendingDeferredPrograms)
-        assertEquals(5, frames)
+        assertEquals(6, frames)
 
         val deferredCompiled = compiled.drop(GlesShaderLibrary.CORE_PROGRAMS.size)
         assertEquals(
@@ -185,6 +186,7 @@ class GlesShaderWarmupPolicyTest {
                 GlesShaderProgramId.HUD,
                 GlesShaderProgramId.PARTICLE,
                 GlesShaderProgramId.AVATAR_SILHOUETTE,
+                GlesShaderProgramId.SKY_CLOUDS,
             ),
             deferredCompiled,
         )
@@ -192,7 +194,7 @@ class GlesShaderWarmupPolicyTest {
             assertFalse("$excluded must not compile on CONSTRAINED with shadowDetail 0", excluded in compiled)
             assertNull(lib.peek(excluded))
         }
-        assertEquals(14, GlesShaderLibrary.DEFERRED_PROGRAMS.size)
+        assertEquals(15, GlesShaderLibrary.DEFERRED_PROGRAMS.size)
     }
 
     @Test
@@ -549,7 +551,7 @@ class GlesShaderWarmupPolicyTest {
             frameBudget = caps.maxShaderCompilesPerFrame,
             warmupPerFrame = GlesShaderLibrary.DEFAULT_WARMUP_PER_FRAME,
         )
-        assertEquals(4, idleFrames)
+        assertEquals(5, idleFrames)
         assertFalse(lib.hasPendingDeferredPrograms)
         assertEquals(
             listOf(
@@ -558,6 +560,7 @@ class GlesShaderWarmupPolicyTest {
                 GlesShaderProgramId.HUD,
                 GlesShaderProgramId.PARTICLE,
                 GlesShaderProgramId.AVATAR_SILHOUETTE,
+                GlesShaderProgramId.SKY_CLOUDS,
             ),
             compiled.drop(coreCount),
         )

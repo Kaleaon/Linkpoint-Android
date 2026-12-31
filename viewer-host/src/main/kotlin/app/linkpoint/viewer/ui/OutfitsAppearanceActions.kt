@@ -932,6 +932,7 @@ suspend fun executeWearableInPlaceSave(
 data class WearableCopySaveUiOutcome(
     val newWorn: WornWearable? = null,
     val errorMessage: String? = null,
+    val persisted: Boolean = newWorn != null,
 )
 
 /**
@@ -969,6 +970,7 @@ suspend fun executeWearableCopySave(
         WearableCopySaveUiOutcome(
             newWorn = null,
             errorMessage = context?.let { ViewerHostBridge.formatExceptionUserFacing(it, e, fallbackMessage = fallbackError) } ?: fallbackError,
+            persisted = (currentSyncState() as? AppearanceSyncState.Failed)?.persisted == true,
         )
     }
 }

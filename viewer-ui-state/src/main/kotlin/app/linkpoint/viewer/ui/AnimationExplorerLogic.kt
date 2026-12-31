@@ -42,6 +42,8 @@ data class AnimationExplorerRow(
     val isPreviewing: Boolean,
     val isBlacklisted: Boolean,
     val canRevokeOrBlacklist: Boolean,
+    val candidateSourceObjectIds: List<UUID> = sourceObjectId?.let(::listOf).orEmpty(),
+    val candidateSourceNames: List<String> = emptyList(),
 )
 
 /**
@@ -54,6 +56,10 @@ object AnimationExplorerLogic {
      * Build display rows from [SceneStore.RecentAnimationEntry] history, resolving human-readable
      * source object names, owner/avatar names, ownership by [selfId], and decoded animation
      * [app.linkpoint.core.scene.KeyframeAnim.basePriority] when available.
+     *
+     * When [SceneStore.RecentAnimationEntry.sourceObjectId] is `null` because multiple objects
+     * were present in `AnimationSourceList`, candidate source names are exposed without guessing
+     * a single owner for revoke or blacklist actions.
      */
     fun buildRows(
         entries: List<SceneStore.RecentAnimationEntry>,
@@ -68,63 +74,119 @@ object AnimationExplorerLogic {
         unknownSourceLabel: String,
     ): List<AnimationExplorerRow> {
         val selfLocalId = if (selfId != Messages.NULL_UUID) scene.findByFullId(selfId)?.localId else null
-        return entries.map { entry ->
-            val sourceId = entry.sourceObjectId?.takeIf { it != Messages.NULL_UUID }
-            val sceneObj = sourceId?.let { scene.findByFullId(it) }
-            val props = sourceId?.let { objectProperties[it] }
-            val isSourceAvatar = (sourceId != null && sourceId == selfId) ||
-                (sceneObj?.isAvatar == true) ||
-                (sourceId != null && sourceId in avatarNames && props == null && sceneObj == null)
 
-            val resolvedSourceName = when {
-                sourceId == null -> unknownSourceLabel
-                !props?.name.isNullOrBlank() -> props.name.trim()
-                isSourceAvatar -> avatarNames[sourceId]?.preferredName() ?: unknownSourceLabel
-                else -> avatarNames[sourceId]?.preferredName() ?: unknownSourceLabel
-            }
-            val hasKnownSource = sourceId != null && resolvedSourceName != unknownSourceLabel
+        fun resolveSingleSourceName(sourceId: UUID): String? {
+            val props = objectProperties[sourceId]
+            return props?.name?.trim()?.takeIf { it.isNotEmpty() }
+                ?: avatarNames[sourceId]?.preferredName()
+        }
 
-            val resolvedOwnerId = when {
-                sourceId == null -> null
-
-                isSourceAvatar -> sourceId
+        fun isSingleSourceOwnedBySelf(sourceId: UUID): Boolean {
+            if (selfId == Messages.NULL_UUID) return false
+            if (sourceId == selfId) return true
+            val sceneObj = scene.findByFullId(sourceId)
+            val props = objectProperties[sourceId]
+            val isAvatar = sceneObj?.isAvatar == true ||
+                (sourceId in avatarNames && props == null && sceneObj == null)
+            val ownerId = when {
+                isAvatar -> sourceId
 
                 else -> props?.ownerId?.takeIf { it != Messages.NULL_UUID }
                     ?: sceneObj?.ownerId?.takeIf { it != Messages.NULL_UUID }
                     ?: objectOwners[sourceId]?.takeIf { it != Messages.NULL_UUID }
             }
             val isWornBySelf = selfLocalId != null && sceneObj != null && sceneObj.parentId == selfLocalId
-            val isOwnedBySelf = selfId != Messages.NULL_UUID && (
-                sourceId == selfId ||
-                    resolvedOwnerId == selfId ||
-                    isWornBySelf
+            return ownerId == selfId || isWornBySelf
+        }
+
+        return entries.map { entry ->
+            val sourceId = entry.sourceObjectId?.takeIf { it != Messages.NULL_UUID }
+            val candidateIds = entry.candidateSourceObjectIds
+                .filter { it != Messages.NULL_UUID }
+                .distinct()
+                .ifEmpty { sourceId?.let(::listOf).orEmpty() }
+
+            if (sourceId != null) {
+                val sceneObj = scene.findByFullId(sourceId)
+                val props = objectProperties[sourceId]
+                val isSourceAvatar = sourceId == selfId ||
+                    (sceneObj?.isAvatar == true) ||
+                    (sourceId in avatarNames && props == null && sceneObj == null)
+
+                val resolvedSourceName = resolveSingleSourceName(sourceId) ?: unknownSourceLabel
+                val hasKnownSource = resolvedSourceName != unknownSourceLabel
+
+                val resolvedOwnerId = when {
+                    isSourceAvatar -> sourceId
+
+                    else -> props?.ownerId?.takeIf { it != Messages.NULL_UUID }
+                        ?: sceneObj?.ownerId?.takeIf { it != Messages.NULL_UUID }
+                        ?: objectOwners[sourceId]?.takeIf { it != Messages.NULL_UUID }
+                }
+                val isWornBySelf = selfLocalId != null && sceneObj != null && sceneObj.parentId == selfLocalId
+                val isOwnedBySelf = selfId != Messages.NULL_UUID && (
+                    sourceId == selfId ||
+                        resolvedOwnerId == selfId ||
+                        isWornBySelf
+                    )
+                val ownerName = when {
+                    resolvedOwnerId == null || resolvedOwnerId == selfId -> null
+                    isSourceAvatar -> null
+                    else -> avatarNames[resolvedOwnerId]?.preferredName()
+                }
+
+                val canRevokeOrBlacklist = sourceId != selfId
+                val isBlacklisted = sourceId in blacklistedIds
+
+                AnimationExplorerRow(
+                    key = "${entry.animationId}_${entry.sequenceId}_${entry.startedAtMs}",
+                    animationId = entry.animationId,
+                    sequenceId = entry.sequenceId,
+                    sourceObjectId = sourceId,
+                    sourceName = resolvedSourceName,
+                    hasKnownSource = hasKnownSource,
+                    ownerName = ownerName,
+                    isOwnedBySelf = isOwnedBySelf,
+                    isSourceAvatar = isSourceAvatar,
+                    priority = priorityLookup(entry.animationId),
+                    active = entry.active,
+                    startedAtMs = entry.startedAtMs,
+                    isPreviewing = activePreviewAnimId == entry.animationId,
+                    isBlacklisted = isBlacklisted,
+                    canRevokeOrBlacklist = canRevokeOrBlacklist,
+                    candidateSourceObjectIds = listOf(sourceId),
+                    candidateSourceNames = if (hasKnownSource) listOf(resolvedSourceName) else emptyList(),
                 )
-            val ownerName = when {
-                resolvedOwnerId == null || resolvedOwnerId == selfId -> null
-                isSourceAvatar -> null
-                else -> avatarNames[resolvedOwnerId]?.preferredName()
+            } else {
+                val resolvedCandidateNames = candidateIds.mapNotNull(::resolveSingleSourceName).distinct()
+                val hasKnownSource = resolvedCandidateNames.isNotEmpty()
+                val resolvedSourceName = if (hasKnownSource) {
+                    resolvedCandidateNames.joinToString(", ")
+                } else {
+                    unknownSourceLabel
+                }
+                val isOwnedBySelf = candidateIds.isNotEmpty() && candidateIds.all(::isSingleSourceOwnedBySelf)
+
+                AnimationExplorerRow(
+                    key = "${entry.animationId}_${entry.sequenceId}_${entry.startedAtMs}",
+                    animationId = entry.animationId,
+                    sequenceId = entry.sequenceId,
+                    sourceObjectId = null,
+                    sourceName = resolvedSourceName,
+                    hasKnownSource = hasKnownSource,
+                    ownerName = null,
+                    isOwnedBySelf = isOwnedBySelf,
+                    isSourceAvatar = false,
+                    priority = priorityLookup(entry.animationId),
+                    active = entry.active,
+                    startedAtMs = entry.startedAtMs,
+                    isPreviewing = activePreviewAnimId == entry.animationId,
+                    isBlacklisted = false,
+                    canRevokeOrBlacklist = false,
+                    candidateSourceObjectIds = candidateIds,
+                    candidateSourceNames = resolvedCandidateNames,
+                )
             }
-
-            val canRevokeOrBlacklist = sourceId != null && sourceId != selfId
-            val isBlacklisted = sourceId != null && sourceId in blacklistedIds
-
-            AnimationExplorerRow(
-                key = "${entry.animationId}_${entry.sequenceId}_${entry.startedAtMs}",
-                animationId = entry.animationId,
-                sequenceId = entry.sequenceId,
-                sourceObjectId = sourceId,
-                sourceName = resolvedSourceName,
-                hasKnownSource = hasKnownSource,
-                ownerName = ownerName,
-                isOwnedBySelf = isOwnedBySelf,
-                isSourceAvatar = isSourceAvatar,
-                priority = priorityLookup(entry.animationId),
-                active = entry.active,
-                startedAtMs = entry.startedAtMs,
-                isPreviewing = activePreviewAnimId == entry.animationId,
-                isBlacklisted = isBlacklisted,
-                canRevokeOrBlacklist = canRevokeOrBlacklist,
-            )
         }
     }
 

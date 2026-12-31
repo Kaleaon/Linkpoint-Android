@@ -13,7 +13,10 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
@@ -106,6 +109,7 @@ internal class StreamPlayer(
     private val domainFilterEvaluator: ((String) -> MediaDomainEvaluation)? = null,
     private val onDomainPromptRequired: ((String) -> Unit)? = null,
     private val okHttpOverride: OkHttpClient? = null,
+    private val onNetworkBytesTransferred: (Long) -> Unit = {},
     private val onChange: (StreamStatus, String?, StreamMeta) -> Unit,
 ) {
     private var player: ExoPlayer? = null
@@ -147,10 +151,22 @@ internal class StreamPlayer(
         }
     }
 
-    private fun currentDataSourceFactory() = cacheController?.buildMediaDataSourceFactory(USER_AGENT)
+    private val passiveTransferListener = object : TransferListener {
+        override fun onTransferInitializing(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
+        override fun onTransferStart(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
+        override fun onBytesTransferred(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean, bytesTransferred: Int) {
+            if (isNetwork && bytesTransferred > 0) {
+                onNetworkBytesTransferred(bytesTransferred.toLong())
+            }
+        }
+        override fun onTransferEnd(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
+    }
+
+    private fun currentDataSourceFactory() = cacheController?.buildMediaDataSourceFactory(USER_AGENT, passiveTransferListener)
         ?: OkHttpDataSource.Factory(okHttp)
             .setUserAgent(USER_AGENT)
             .setDefaultRequestProperties(mapOf("Icy-MetaData" to "1"))
+            .setTransferListener(passiveTransferListener)
 
     fun update(url: String?, play: Boolean, loop: Boolean, volume: Float) {
         val cleanUrl = url?.trim()?.takeIf { it.isNotEmpty() }
