@@ -3483,6 +3483,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             (
                 "app/src/main/kotlin/app/linkpoint/viewer/ui",
                 "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui",
+                "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui",
                 "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui",
                 "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui",
                 "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui",

@@ -518,8 +518,9 @@ internal fun EditDisplayNameDialog(
 ) {
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
-    var input by remember(currentAvatarName?.displayName) {
-        mutableStateOf(currentAvatarName?.displayName.orEmpty())
+    val currentDisplayName = currentAvatarName?.displayName
+    var input by remember(currentDisplayName) {
+        mutableStateOf(currentDisplayName.orEmpty())
     }
     var submitting by remember { mutableStateOf(false) }
     var serverError by remember { mutableStateOf<String?>(null) }
@@ -539,8 +540,9 @@ internal fun EditDisplayNameDialog(
         }
     }
 
-    val nextUpdateLabel = remember(currentAvatarName?.nextUpdateMs) {
-        val ts = currentAvatarName?.nextUpdateMs ?: return@remember null
+    val currentNextUpdateMs = currentAvatarName?.nextUpdateMs
+    val nextUpdateLabel = remember(currentNextUpdateMs) {
+        val ts = currentNextUpdateMs ?: return@remember null
         if (ts > System.currentTimeMillis()) {
             Instant.ofEpochMilli(ts)
                 .atZone(ZoneId.systemDefault())
