@@ -1412,7 +1412,7 @@ private fun WorldChatBarLayoutContent(
                             ) {
                                 ThemedSurface(
                                     role = ThemedSurfaceRole.BADGE,
-                                    shape = look.badgeShape,
+                                    shape = if (useHorizontalPillInTopRow) look.badgeShape else look.tileShape,
                                     containerColor = rangeAccent,
                                     contentColor = rangeOnAccent,
                                     applySurfaceTreatment = WORLD_CHAT_NESTED_BADGE_APPLY_SURFACE_TREATMENT,

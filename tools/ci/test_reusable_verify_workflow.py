@@ -1954,18 +1954,21 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 ":world:testDebugUnitTest",
                 ":viewer-contracts:testDebugUnitTest",
                 ":viewer-theme:testDebugUnitTest",
+                ":feature-world-tools:testDebugUnitTest",
             ),
             "1": (
                 ":viewer-host:testDebugUnitTest",
                 ":viewer-host-ui:testDebugUnitTest",
                 ":feature-build-studio:testDebugUnitTest",
                 ":feature-settings:testDebugUnitTest",
+                ":feature-inventory:testDebugUnitTest",
             ),
             "2": (
                 ":viewer-data:testDebugUnitTest",
                 ":media-audio:testDebugUnitTest",
                 ":viewer-ui-components:testDebugUnitTest",
                 ":viewer-ui-state:testDebugUnitTest",
+                ":feature-social:testDebugUnitTest",
             ),
         }
         all_assigned_lib_tasks: list[str] = []
@@ -1980,8 +1983,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             shard_tasks = case_match.group(1).split()
             self.assertEqual(tuple(shard_tasks), expected_tasks)
             all_assigned_lib_tasks.extend(shard_tasks)
-        self.assertEqual(len(all_assigned_lib_tasks), 11)
-        self.assertEqual(len(set(all_assigned_lib_tasks)), 11)
+        self.assertEqual(len(all_assigned_lib_tasks), 14)
+        self.assertEqual(len(set(all_assigned_lib_tasks)), 14)
         for flag in (
             "-Plinkpoint.enableSpotless=false",
             "-Plinkpoint.skipNativeBuild=true",
@@ -2001,8 +2004,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("steps.lib-unit-tests.outcome != 'skipped'", str(lib_junit_steps[0].get("if") or ""))
         self.assertEqual(
             len(_extract_junit_results_dirs(lib_unit_job)),
-            11,
-            "lib-unit-tests must report JUnit results for all 11 Android library modules",
+            14,
+            "lib-unit-tests must report JUnit results for all 14 Android library modules",
         )
 
         dex_job = self._jobs["app-benchmark-dex-check"]
