@@ -457,6 +457,7 @@
     <string name="radar_filter_lights">Lichter</string>
     <string name="radar_filter_same_altitude">Gleiche Höhe</string>
     <string name="radar_filter_scripted">Skripte</string>
+    <string name="radar_filters_and_utilities">Filter &amp; Werkzeuge</string>
     <string name="radar_jellydoll_toggle_enable">JellyDoll</string>
     <string name="radar_moderation_avatar_header">MODERATOR — LANG DRÜCKEN</string>
     <string name="radar_moderation_no_land_permission">Erfordert Parzellen- oder Estate-Moderationsrechte</string>
@@ -480,6 +481,8 @@
     <string name="radar_object_unnamed">Unbenanntes Objekt</string>
     <string name="radar_objects_empty">Keine nahe gelegenen Szenenobjekte entdeckt.</string>
     <string name="radar_objects_filtered_empty">Keine Objekte entsprechen der aktuellen Suche oder Filterung.</string>
+    <string name="radar_overflow_object_actions">Objektaktionen</string>
+    <string name="radar_overflow_secondary_actions">Sekundäre Aktionen</string>
     <string name="radar_ring_chat_label">GESPRÄCH 20m</string>
     <string name="radar_ring_shout_label">RUFEN 100m</string>
     <string name="radar_ring_whisper_label">FLÜSTERN 10m</string>
@@ -784,6 +787,7 @@
     <string name="social_people_perm_short_edit">BEARB.</string>
     <string name="social_people_perm_short_map">KARTE</string>
     <string name="social_people_perm_short_online">ONLINE</string>
+    <string name="social_people_permissions_and_actions">Berechtigungen &amp; Aktionen</string>
     <string name="social_people_profile">Profil</string>
     <string name="social_people_radar_legend_blocked">Blockiert</string>
     <string name="social_people_radar_legend_friend">Freund</string>

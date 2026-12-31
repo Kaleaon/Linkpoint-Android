@@ -430,6 +430,7 @@
     <string name="radar_filter_lights">ライト</string>
     <string name="radar_filter_same_altitude">同じ高度</string>
     <string name="radar_filter_scripted">スクリプト</string>
+    <string name="radar_filters_and_utilities">フィルターとユーティリティ</string>
     <string name="radar_jellydoll_toggle_enable">ジェリードール</string>
     <string name="radar_moderation_avatar_header">モデレーター — 長押し</string>
     <string name="radar_moderation_no_land_permission">区画またはエステートの管理権限が必要です</string>
@@ -451,6 +452,8 @@
     <string name="radar_object_unnamed">未名称のオブジェクト</string>
     <string name="radar_objects_empty">近くのシーンオブジェクトが検出されない。</string>
     <string name="radar_objects_filtered_empty">現在の検索またはフィルターに一致するオブジェクトはありません。</string>
+    <string name="radar_overflow_object_actions">オブジェクト操作</string>
+    <string name="radar_overflow_secondary_actions">その他の操作</string>
     <string name="radar_ring_chat_label">チャット 20m</string>
     <string name="radar_ring_shout_label">シャウト 100m</string>
     <string name="radar_ring_whisper_label">ささやき 10m</string>
@@ -742,6 +745,7 @@
     <string name="social_people_perm_short_edit">編集</string>
     <string name="social_people_perm_short_map">マップ</string>
     <string name="social_people_perm_short_online">オンライン</string>
+    <string name="social_people_permissions_and_actions">権限と操作</string>
     <string name="social_people_profile">プロフィール</string>
     <string name="social_people_radar_legend_blocked">ブロック</string>
     <string name="social_people_radar_legend_friend">フリンダー</string>

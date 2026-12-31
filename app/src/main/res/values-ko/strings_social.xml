@@ -430,6 +430,7 @@
     <string name="radar_filter_lights">조명</string>
     <string name="radar_filter_same_altitude">같은 고도</string>
     <string name="radar_filter_scripted">스크립트</string>
+    <string name="radar_filters_and_utilities">필터 및 유틸리티</string>
     <string name="radar_jellydoll_toggle_enable">젤리돌</string>
     <string name="radar_moderation_avatar_header">관리자 — 길게 누르기</string>
     <string name="radar_moderation_no_land_permission">토지 또는 영지 관리 권한이 필요합니다</string>
@@ -451,6 +452,8 @@
     <string name="radar_object_unnamed">의문자</string>
     <string name="radar_objects_empty">주변 장면 객체가 감지되지 않았습니다.</string>
     <string name="radar_objects_filtered_empty">현재 검색 또는 필터와 일치하는 오브젝트가 없습니다.</string>
+    <string name="radar_overflow_object_actions">오브젝트 작업</string>
+    <string name="radar_overflow_secondary_actions">보조 작업</string>
     <string name="radar_ring_chat_label">채팅 20m</string>
     <string name="radar_ring_shout_label">외치기 100m</string>
     <string name="radar_ring_whisper_label">속삭임 10m</string>
@@ -742,6 +745,7 @@
     <string name="social_people_perm_short_edit">편집</string>
     <string name="social_people_perm_short_map">지도</string>
     <string name="social_people_perm_short_online">온라인</string>
+    <string name="social_people_permissions_and_actions">권한 및 작업</string>
     <string name="social_people_profile">프로필</string>
     <string name="social_people_radar_legend_blocked">팟캐스트</string>
     <string name="social_people_radar_legend_friend">친구</string>
