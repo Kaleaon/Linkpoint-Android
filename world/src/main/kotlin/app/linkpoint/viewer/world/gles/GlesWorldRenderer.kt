@@ -88,6 +88,7 @@ import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.world.createViewportTouchController
+import app.linkpoint.viewer.world.effectiveWorldLodFactor
 import app.linkpoint.viewer.world.recomputeMemoryBudgetForDeviceTier
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
@@ -910,6 +911,8 @@ class GlesWorldRenderer(
         drawDistanceScale = currentBudget.drawDistanceScale,
     )
 
+    override fun effectiveLodFactor(): Float = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier)
+
     internal fun resolveAvatarSkinDistances(
         maxAvatarDistanceMeters: Float? = null,
         avatarDrawDistanceMeters: Float? = resolveAvatarQualityPolicy().effectiveAvatarDrawDistanceMeters,
@@ -1309,6 +1312,7 @@ class GlesWorldRenderer(
         worldTouchGrab.cancelActiveGrab()
         started = false
         lastFrameNanos = 0L
+        clearRetainedDrawCacheAndScratch()
         gpuTimerRing.releaseQueries(
             contextValid = glContext.isInitialized && (glContext.makeCurrentOffscreen() || glContext.makeCurrentWindow()),
         )
@@ -1686,7 +1690,12 @@ class GlesWorldRenderer(
                 if (tierResult.shadowsDirty || tierResult.postProcessingDirty || tierResult.budgetTierChanged || effectiveArcChanged) {
                     forceSync = true
                 }
-                retainedDrawCache.invalidate()
+                if (tier == DeviceTier.CONSTRAINED) {
+                    retainedDrawCache.clear()
+                    pendingTextureIndex.clear()
+                } else {
+                    retainedDrawCache.invalidate()
+                }
             },
             applyGlCleanup = { tier ->
                 val hadAllocatedConstrainedTargets = tier == DeviceTier.CONSTRAINED && hasAllocatedOffscreenPostTargets()

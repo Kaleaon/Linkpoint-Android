@@ -5,6 +5,7 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.world.HudOption
+import app.linkpoint.viewer.world.MultiHudState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -468,5 +469,72 @@ class WornHudPanelLogicTest {
         assertTrue(
             selectDetachedHudsFromBatchResult(listOf(lockedNullItemHud, lockedTempHud, zeroUuidHud), fallbackOnlyResult).isEmpty(),
         )
+    }
+
+    @Test
+    fun formatHudSizeMetadataAppliesPerHudEffectiveScaleClampingAndFallback() {
+        val primaryHud = HudOption(
+            localId = 2001L,
+            pointId = 31,
+            pointName = "HUD Center",
+            label = "Primary HUD",
+            widthMeters = 0.2f,
+            heightMeters = 0.1f,
+        )
+        val secondaryHud = HudOption(
+            localId = 2002L,
+            pointId = 32,
+            pointName = "HUD Top",
+            label = "Secondary HUD",
+            widthMeters = 0.2f,
+            heightMeters = 0.1f,
+        )
+        val defaultHud = HudOption(
+            localId = 2003L,
+            pointId = 33,
+            pointName = "HUD Bottom",
+            label = "Default HUD",
+            widthMeters = 0.2f,
+            heightMeters = 0.1f,
+        )
+
+        val multiHudState = MultiHudState()
+        assertTrue(multiHudState.reconcileWornHuds(listOf(primaryHud.localId, secondaryHud.localId, defaultHud.localId)))
+        multiHudState.focusForEdit(primaryHud.localId)
+        assertEquals(0.5f to true, multiHudState.adjustScale(-0.5f))
+        multiHudState.focusForEdit(secondaryHud.localId)
+        assertEquals(2.0f to true, multiHudState.adjustScale(1.0f))
+        assertTrue(
+            multiHudState.setGlobalLayout(
+                globalScale = 1.5f,
+                paddingH = 0f,
+                paddingTop = 0f,
+                paddingBottom = 0f,
+            ),
+        )
+
+        // primary: 0.5 * 1.5 = 0.75, secondary: (2.0 * 1.5).coerceIn(0.25, 2.5) = 2.5, default: 1.0 * 1.5 = 1.5
+        val primaryScale = multiHudState.transformFor(primaryHud.localId).scaleFactor
+        val secondaryScale = multiHudState.transformFor(secondaryHud.localId).scaleFactor
+        val defaultScale = multiHudState.transformFor(defaultHud.localId).scaleFactor
+        assertEquals(0.75f, primaryScale, 1e-4f)
+        assertEquals(MultiHudState.DEFAULT_HUD_SCALE_MAX, secondaryScale, 1e-4f)
+        assertEquals(1.5f, defaultScale, 1e-4f)
+
+        // Pixel mode (viewportHeightPx > 0)
+        assertEquals("150×75 px", formatHudSizeMetadata(primaryHud, viewportHeightPx = 1000, scaleFactor = primaryScale))
+        assertEquals("500×250 px", formatHudSizeMetadata(secondaryHud, viewportHeightPx = 1000, scaleFactor = secondaryScale))
+        assertEquals("300×150 px", formatHudSizeMetadata(defaultHud, viewportHeightPx = 1000, scaleFactor = defaultScale))
+
+        // Viewport percentage mode (viewportHeightPx <= 0)
+        assertEquals("15% × 8%", formatHudSizeMetadata(primaryHud, viewportHeightPx = 0, scaleFactor = primaryScale))
+        assertEquals("50% × 25%", formatHudSizeMetadata(secondaryHud, viewportHeightPx = 0, scaleFactor = secondaryScale))
+        assertEquals("30% × 15%", formatHudSizeMetadata(defaultHud, viewportHeightPx = 0, scaleFactor = defaultScale))
+
+        // Non-positive and non-finite scale factors fall back safely to 1f
+        assertEquals("200×100 px", formatHudSizeMetadata(primaryHud, viewportHeightPx = 1000, scaleFactor = 0f))
+        assertEquals("200×100 px", formatHudSizeMetadata(primaryHud, viewportHeightPx = 1000, scaleFactor = -1.25f))
+        assertEquals("200×100 px", formatHudSizeMetadata(primaryHud, viewportHeightPx = 1000, scaleFactor = Float.NaN))
+        assertEquals("20% × 10%", formatHudSizeMetadata(primaryHud, viewportHeightPx = 0, scaleFactor = Float.POSITIVE_INFINITY))
     }
 }
