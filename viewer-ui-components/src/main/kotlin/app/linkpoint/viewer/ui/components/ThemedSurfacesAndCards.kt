@@ -312,6 +312,25 @@ fun Modifier.drawTopHairlineRule(
     this
 }
 
+fun Modifier.drawBottomHairlineRule(
+    width: Dp,
+    color: Color,
+): Modifier = if (width > 0.dp && color != Color.Transparent && color != Color.Unspecified) {
+    drawWithContent {
+        drawContent()
+        val rulePx = width.toPx()
+        if (rulePx > 0f) {
+            drawRect(
+                color = color,
+                topLeft = Offset(0f, size.height - rulePx),
+                size = Size(size.width, rulePx),
+            )
+        }
+    }
+} else {
+    this
+}
+
 private fun isDefaultQuietOrRuleCardSurface(
     look: ResolvedLook,
     containerColor: Color,
