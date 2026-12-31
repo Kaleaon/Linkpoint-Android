@@ -621,7 +621,10 @@ internal fun WorldRenderer.invalidateEvictedTexture(textureId: UUID) = particleD
 
 internal fun WorldRenderer.detachLocalProbeFromIbl() = diagnosticsDelegate.detachLocalProbeFromIbl()
 
-internal fun WorldRenderer.drainPendingTrim(fromStoppedHandler: Boolean = false) = diagnosticsDelegate.drainPendingTrim(fromStoppedHandler)
+internal fun WorldRenderer.drainPendingTrim(
+    fromStoppedHandler: Boolean = false,
+    nowNanos: Long = System.nanoTime(),
+) = diagnosticsDelegate.drainPendingTrim(fromStoppedHandler, nowNanos)
 
 internal fun WorldRenderer.drainPendingDeviceTier() = diagnosticsDelegate.drainPendingDeviceTier()
 

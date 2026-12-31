@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import android.content.Context
 import android.view.View
 import android.view.ViewConfiguration
 
@@ -16,14 +17,21 @@ internal fun dispatchGuardedHudGrabDown(
     onHudGrabDown: (View, Float, Float) -> Boolean,
 ): Boolean = !isMeasureMode && onHudGrabDown(view, x, y)
 
-internal fun WorldRenderer.createTouchController(): ViewportTouchController {
+internal fun BaseWorldRenderEngine.createViewportTouchController(
+    context: Context,
+    isCameraPassthroughActive: () -> Boolean = { false },
+    onPassthroughDrag: (panDx: Float, panDy: Float, viewHeight: Int) -> Unit = { _, _, _ -> },
+    onPassthroughPinch: (pinchRatio: Float) -> Unit = {},
+    onPassthroughRecenterTap: () -> Unit = {},
+    onPassthroughTap: (x: Float, y: Float) -> Unit = { _, _ -> onPassthroughRecenterTap() },
+): ViewportTouchController {
     val viewConfig = ViewConfiguration.get(context)
     val touchSlop = viewConfig.scaledTouchSlop.toFloat().coerceAtLeast(16f)
     val doubleTapSlop = viewConfig.scaledDoubleTapSlop.toFloat().coerceAtLeast(touchSlop * 2f)
     return ViewportTouchController(
         cameraRig = cameraRig,
         touchSlopPx = touchSlop,
-        tapMaxDurationMs = WorldRenderer.TAP_MAX_MS,
+        tapMaxDurationMs = ViewportTapDetector.DEFAULT_TAP_MAX_DURATION_MS,
         doubleTapTimeoutMs = ViewConfiguration.getDoubleTapTimeout().toLong().coerceAtLeast(150L),
         doubleTapSlopPx = doubleTapSlop,
         isHudEditActive = { isHudEditAllowedForTouch(gizmoController.isMeasureMode, hudControls::isHudEditActive) },
@@ -47,8 +55,8 @@ internal fun WorldRenderer.createTouchController(): ViewportTouchController {
         onWorldGrabCancel = worldTouchGrab::onWorldGrabCancel,
         isHapticsEnabled = { hapticsEnabled },
         isDoubleTapEnabled = { doubleTapLandEnabled && !diagnosticPickMode && !gizmoController.isMeasureMode },
-        onFallbackTap = { view, x, y -> val _ = dispatchViewportTap(view, x, y) },
-        onFallbackDoubleTap = { view, x, y -> val _ = dispatchViewportDoubleTap(view, x, y) },
+        onFallbackTap = { view, x, y -> val _ = viewportPicker.dispatchViewportTap(view, x, y) },
+        onFallbackDoubleTap = { view, x, y -> val _ = viewportPicker.dispatchViewportDoubleTap(view, x, y) },
         onStylusPrimaryButton = { view, x, y ->
             viewportPicker.dispatchStylusContextPick(view, x, y) { hit ->
                 (onStylusContextMenu ?: onWorldPick)?.invoke(hit)
@@ -60,42 +68,11 @@ internal fun WorldRenderer.createTouchController(): ViewportTouchController {
         onAltPrimaryFocusDown = { view, x, y ->
             viewportPicker.dispatchAltFocusPick(view, x, y)
         },
-        isCameraPassthroughActive = {
-            cinematicLook.studioBackdrop.isTransparentPassthrough && postProcessingSupported
-        },
-        onPassthroughDrag = { panDx, panDy, viewHeight ->
-            val yawDeltaRad = -panDx * 0.006f
-            if (arCoreSessionActive) {
-                arCoreEglBridge?.adjustAnchorYaw(yawDeltaRad)
-            } else {
-                val verticalScale = (cameraRig.distance * 0.55f / viewHeight.coerceAtLeast(1)).coerceIn(0.0008f, 0.01f)
-                val verticalDeltaMeters = panDy * verticalScale
-                cameraRig.adjustPassthroughFraming(
-                    deltaYawRad = yawDeltaRad,
-                    deltaVerticalMeters = verticalDeltaMeters,
-                )
-            }
-        },
-        onPassthroughPinch = { pinchRatio ->
-            if (arCoreSessionActive) {
-                arCoreEglBridge?.scaleAnchor(pinchRatio)
-            } else {
-                cameraRig.scalePassthroughSubject(pinchRatio)
-            }
-        },
-        onPassthroughRecenterTap = {
-            cameraRig.recenterPassthroughFraming()
-            onCameraPassthroughRecenter?.invoke()
-        },
-        onPassthroughTap = { x, y ->
-            if (arCoreSessionActive) {
-                pendingArCoreTapX = x
-                pendingArCoreTapY = y
-            } else {
-                cameraRig.recenterPassthroughFraming()
-                onCameraPassthroughRecenter?.invoke()
-            }
-        },
+        isCameraPassthroughActive = isCameraPassthroughActive,
+        onPassthroughDrag = onPassthroughDrag,
+        onPassthroughPinch = onPassthroughPinch,
+        onPassthroughRecenterTap = onPassthroughRecenterTap,
+        onPassthroughTap = onPassthroughTap,
         isHudLoupeModeEnabled = { hudLoupeModeEnabled && !gizmoController.isMeasureMode },
         canStartHudLoupeAt = { view, x, y ->
             onHudLoupeStart != null && hudControls.canStartHudLoupeAt(view, x, y)
@@ -133,3 +110,43 @@ internal fun WorldRenderer.createTouchController(): ViewportTouchController {
         },
     )
 }
+
+internal fun WorldRenderer.createTouchController(): ViewportTouchController = createViewportTouchController(
+    context = context,
+    isCameraPassthroughActive = {
+        cinematicLook.studioBackdrop.isTransparentPassthrough && postProcessingSupported
+    },
+    onPassthroughDrag = { panDx, panDy, viewHeight ->
+        val yawDeltaRad = -panDx * 0.006f
+        if (arCoreSessionActive) {
+            arCoreEglBridge?.adjustAnchorYaw(yawDeltaRad)
+        } else {
+            val verticalScale = (cameraRig.distance * 0.55f / viewHeight.coerceAtLeast(1)).coerceIn(0.0008f, 0.01f)
+            val verticalDeltaMeters = panDy * verticalScale
+            cameraRig.adjustPassthroughFraming(
+                deltaYawRad = yawDeltaRad,
+                deltaVerticalMeters = verticalDeltaMeters,
+            )
+        }
+    },
+    onPassthroughPinch = { pinchRatio ->
+        if (arCoreSessionActive) {
+            arCoreEglBridge?.scaleAnchor(pinchRatio)
+        } else {
+            cameraRig.scalePassthroughSubject(pinchRatio)
+        }
+    },
+    onPassthroughRecenterTap = {
+        cameraRig.recenterPassthroughFraming()
+        onCameraPassthroughRecenter?.invoke()
+    },
+    onPassthroughTap = { x, y ->
+        if (arCoreSessionActive) {
+            pendingArCoreTapX = x
+            pendingArCoreTapY = y
+        } else {
+            cameraRig.recenterPassthroughFraming()
+            onCameraPassthroughRecenter?.invoke()
+        }
+    },
+)
