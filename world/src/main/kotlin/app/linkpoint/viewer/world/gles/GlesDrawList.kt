@@ -699,7 +699,10 @@ internal fun <T> filterDrawItemsForMainPass(
                 break
             }
         }
-        if (!anyItemReflectionOnly) return items
+        if (!anyItemReflectionOnly) {
+            if (out !== items) out.clear()
+            return items
+        }
     }
     out.clear()
     for (i in items.indices) {
@@ -750,13 +753,20 @@ class GlesTransparentSortScratch(initialCapacity: Int = 128) {
 
     internal fun ensureCapacity(required: Int) {
         if (required <= distSq.size) return
-        var newCap = distSq.size
+        var newCap = distSq.size.coerceAtLeast(initialSize)
         while (newCap < required) {
             newCap = if (newCap > Int.MAX_VALUE / 2) required else newCap * 2
         }
         distSq = FloatArray(newCap)
         indices = IntArray(newCap)
         auxIndices = IntArray(newCap)
+    }
+
+    /** Release high-water-mark sort arrays back to empty arrays; reallocated lazily on next sort. */
+    fun clear() {
+        distSq = FloatArray(0)
+        indices = IntArray(0)
+        auxIndices = IntArray(0)
     }
 }
 
@@ -918,7 +928,10 @@ private fun <T> filterDrawItemsForReflectionPass(
     copyWhenUnfiltered: Boolean = false,
 ): List<GlesDrawItem<T>> {
     if (reflectionCuller == null && allReflectionOnlyLocalIds.isEmpty()) {
-        if (!copyWhenUnfiltered) return items
+        if (!copyWhenUnfiltered) {
+            if (out !== items) out.clear()
+            return items
+        }
         out.clear()
         for (i in items.indices) {
             out += items[i]

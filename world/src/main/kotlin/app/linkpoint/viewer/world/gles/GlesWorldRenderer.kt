@@ -96,6 +96,7 @@ import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.FreezeFrameClock
 import app.linkpoint.viewer.world.shared.MainThreadMarshal
+import app.linkpoint.viewer.world.shared.RendererScratchLifecycleCoordinator
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
 import app.linkpoint.viewer.world.shared.SharedFlexiblePrimPolicy
@@ -948,6 +949,43 @@ class GlesWorldRenderer(
         tidProvider = { Process.myTid() },
         onWorkerThreadStarted = { tid -> performanceHintController.registerWorkerThread(tid) },
     )
+    internal val scratchLifecycleCoordinator = RendererScratchLifecycleCoordinator().apply {
+        register(
+            onMemoryTrim = { tier ->
+                if (tier.isAggressive) {
+                    cpuSkinScratch.clear()
+                }
+            },
+            onRegionChange = {
+                cpuSkinScratch.clear()
+            },
+            onDestroy = {
+                cpuSkinScratch.clear()
+            },
+        )
+        register(
+            onMemoryTrim = {
+                reflectionCulling.reset()
+            },
+            onRegionChange = {
+                reflectionCulling.reset()
+            },
+            onDestroy = {
+                reflectionCulling.reset()
+            },
+        )
+        register(
+            onMemoryTrim = {
+                bgPrepWorker.invalidate()
+            },
+            onRegionChange = {
+                bgPrepWorker.invalidate()
+            },
+            onDestroy = {
+                bgPrepWorker.shutdown()
+            },
+        )
+    }
     internal val predictivePreloadCoordinator =
         SharedPredictivePreloadCoordinator(
             bgPrepWorker,

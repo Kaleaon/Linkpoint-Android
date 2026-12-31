@@ -16,7 +16,7 @@ internal fun WorldRenderer.destroyWorldRenderer() {
     attachedSurface = null
     detachExternalDisplay()
     viewportPicker.shutdown()
-    bgPrepWorker.shutdown()
+    scratchLifecycleCoordinator.onDestroy()
     geometryWorker.shutdown()
     clearReadyFlexGeometry()
     cachedHeightmapSnapshot = null
