@@ -82,6 +82,7 @@
     <string name="core_avatar_health_character_test_in_progress_male">デフォルトの男性アバターにリセット中…</string>
     <string name="core_avatar_health_character_test_missing_female">Library/Clothing/Initial Outfits にデフォルトの女性スターターアバターが見つかりませんでした。</string>
     <string name="core_avatar_health_character_test_missing_male">Library/Clothing/Initial Outfits にデフォルトの男性スターターアバターが見つかりませんでした。</string>
+    <string name="core_error_insufficient_permissions">アクセスが拒否されました（権限が不足しています）。</string>
     <string name="desktop_camera_hud_close_cd">カメラ操作HUDを閉じる</string>
     <string name="desktop_camera_hud_mode_look">視点</string>
     <string name="desktop_camera_hud_mode_orb">軌道</string>

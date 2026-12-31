@@ -709,6 +709,7 @@ internal fun resolveStringResChunk3(name: String): Int = when (name) {
     "core_disconnect_simulator_unresponsive" -> UiComponentsR.string.core_disconnect_simulator_unresponsive
     "core_error_capability_unavailable" -> UiComponentsR.string.core_error_capability_unavailable
     "core_error_generic" -> UiComponentsR.string.core_error_generic
+    "core_error_insufficient_permissions" -> R.string.core_error_insufficient_permissions
     "core_error_offline" -> UiComponentsR.string.core_error_offline
     "core_error_server_request_failed" -> UiComponentsR.string.core_error_server_request_failed
     "core_error_timeout" -> UiComponentsR.string.core_error_timeout

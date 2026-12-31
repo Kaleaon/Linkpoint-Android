@@ -718,6 +718,12 @@ internal fun RadarScreenContent(
         val splitSelection = LocalNonWorldSplitSelection.current
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val useTwoPaneRadar = windowLayoutClass.canUseInternalTwoPaneSplitInPane(maxWidth, splitSelection)
+            DisposableEffect(host, useTwoPaneRadar) {
+                host.subViews.setRadarTwoPaneActive(useTwoPaneRadar)
+                onDispose {
+                    host.subViews.setRadarTwoPaneActive(false)
+                }
+            }
             Column(Modifier.fillMaxSize()) {
                 if (showSubViewFilterBar) {
                     ResponsiveReadingChromeContainer(

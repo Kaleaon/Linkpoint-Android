@@ -97,6 +97,7 @@
     <string name="core_avatar_health_character_test_in_progress_male">جارٍ إعادة التعيين إلى الأفاتار الذكوري الافتراضي…</string>
     <string name="core_avatar_health_character_test_missing_female">تعذر العثور على أفاتار أنثوي افتراضي في Library/Clothing/Initial Outfits.</string>
     <string name="core_avatar_health_character_test_missing_male">تعذر العثور على أفاتار ذكوري افتراضي في Library/Clothing/Initial Outfits.</string>
+    <string name="core_error_insufficient_permissions">تم رفض الوصول (أذونات غير كافية).</string>
     <string name="desktop_camera_hud_close_cd">إغلاق لوحة تحكم الكاميرا</string>
     <string name="desktop_camera_hud_mode_look">نظر</string>
     <string name="desktop_camera_hud_mode_orb">مدار</string>

@@ -80,8 +80,8 @@ internal object AppViewerUiNamedResources {
 
     @PluralsRes
     fun resolvePluralRes(name: String): Int = when (name) {
-        "automation_banner_trigger_crowd_count_high" -> R.plurals.automation_banner_trigger_crowd_count_high
-        "automation_banner_trigger_crowd_count_low" -> R.plurals.automation_banner_trigger_crowd_count_low
+        "automation_banner_trigger_crowd_count_high" -> UiComponentsR.plurals.automation_banner_trigger_crowd_count_high
+        "automation_banner_trigger_crowd_count_low" -> UiComponentsR.plurals.automation_banner_trigger_crowd_count_low
         "avatar_render_settings_clear_all_message" -> R.plurals.avatar_render_settings_clear_all_message
         "avatar_render_settings_footer_count" -> R.plurals.avatar_render_settings_footer_count
         "avatar_render_settings_updated_days_ago" -> SettingsR.plurals.avatar_render_settings_updated_days_ago

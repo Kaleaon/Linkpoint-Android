@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -37,6 +38,7 @@ import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.BuiltInHostCuePreset
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertFalse
@@ -45,8 +47,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.Locale
 import java.util.UUID
+import kotlin.math.abs
 import app.linkpoint.viewer.host.R as ViewerHostR
 
 @RunWith(RobolectricTestRunner::class)
@@ -264,5 +268,76 @@ class PerformanceDeckScreenComposeRobolectricTest {
         val _ = composeRule.onNode(
             hasAnyAncestor(hasTestTag("performance_deck_supporter_row_42")) and hasText("1.250", substring = true),
         ).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun performanceDeckAlignsAllFivePanelsToReadingMeasureUnderDefaultAndPress() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        var activeLayout by mutableStateOf(LayoutPacks.DEFAULT)
+        val windowInfo = object : WindowInfo {
+            override val containerSize: IntSize = IntSize(1280, 800)
+            override val isWindowFocused: Boolean = true
+        }
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = 1f, fontScale = 1f),
+                LocalWindowInfo provides windowInfo,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = activeLayout,
+                ) {
+                    Box(modifier = Modifier.size(1280.dp, 800.dp)) {
+                        PerformanceDeckScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val panelTags = listOf(
+            "performance_deck_set_header_panel",
+            "performance_deck_announcer_panel",
+            "performance_deck_tip_jar_panel",
+            "performance_deck_cue_pad_panel",
+            "performance_deck_stream_switcher_panel",
+        )
+        val list = composeRule.onNodeWithTag("performance_deck_screen")
+
+        fun assertAllPanelsAligned(label: String, maxWidthDp: Float) {
+            val boundsByTag = panelTags.associateWith { tag ->
+                val _ = list.performScrollToNode(hasTestTag(tag))
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+            }
+            val reference = boundsByTag.getValue(panelTags.first())
+            for ((tag, bounds) in boundsByTag) {
+                val width = bounds.right.value - bounds.left.value
+                assertTrue(
+                    "$label: expected $tag width ($width dp) <= $maxWidthDp dp",
+                    width <= maxWidthDp + 2f,
+                )
+                assertTrue(
+                    "$label: expected $tag left (${bounds.left}) to match ${panelTags.first()} left (${reference.left})",
+                    abs(bounds.left.value - reference.left.value) <= 2f,
+                )
+                assertTrue(
+                    "$label: expected $tag right (${bounds.right}) to match ${panelTags.first()} right (${reference.right})",
+                    abs(bounds.right.value - reference.right.value) <= 2f,
+                )
+            }
+        }
+
+        assertAllPanelsAligned(label = "Default 1280dp", maxWidthDp = 760f)
+
+        composeRule.runOnIdle {
+            activeLayout = LayoutPacks.PRESS
+        }
+        composeRule.waitForIdle()
+
+        assertAllPanelsAligned(label = "Press 1280dp", maxWidthDp = 520f)
     }
 }

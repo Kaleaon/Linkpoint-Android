@@ -180,7 +180,7 @@ class InventorySharePickerSheetRobolectricTest {
         assertTrue(sharedItems.isEmpty())
         val _ = composeRule.onNodeWithTag("inventory_share_picker_feedback_banner")
             .assertIsDisplayed()
-            .assert(hasAnyDescendant(hasText("not transferable", substring = true, ignoreCase = true)))
+            .assertTextContains("not transferable", substring = true, ignoreCase = true)
 
         // Tapping an inventory link blocks sending and displays link explanation.
         val _ = composeRule.onNodeWithTag("inventory_share_picker_list")
@@ -189,7 +189,7 @@ class InventorySharePickerSheetRobolectricTest {
         assertTrue(sharedItems.isEmpty())
         val _ = composeRule.onNodeWithTag("inventory_share_picker_feedback_banner")
             .assertIsDisplayed()
-            .assert(hasAnyDescendant(hasText("link", substring = true, ignoreCase = true)))
+            .assertTextContains("link", substring = true, ignoreCase = true)
 
         // Tapping a no-copy item's share button opens confirmation dialog without sending yet.
         val _ = composeRule.onNodeWithTag("inventory_share_picker_list")
@@ -402,7 +402,7 @@ class InventorySharePickerSheetRobolectricTest {
         assertEquals(1, attempts)
         val _ = composeRule.onNodeWithTag("inventory_share_picker_folder_error_banner")
             .assertIsDisplayed()
-            .assert(hasAnyDescendant(hasText("Grid inventory timeout", substring = true)))
+            .assertTextContains("Grid inventory timeout", substring = true)
         composeRule.onNodeWithText("No inventory items or folders here.").assertDoesNotExist()
 
         val _ = composeRule.onNodeWithText("Retry")

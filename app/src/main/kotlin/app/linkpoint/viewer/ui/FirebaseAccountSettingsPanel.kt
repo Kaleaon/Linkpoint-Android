@@ -141,6 +141,7 @@ internal fun FirebaseAccountSettingsPanel(
                 onValueChange = { email = it },
                 label = { Text(stringResource(R.string.firebase_account_email_label)) },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("settings_firebase_account_email"),

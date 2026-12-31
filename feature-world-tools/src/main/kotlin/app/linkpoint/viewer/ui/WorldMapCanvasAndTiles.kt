@@ -259,6 +259,35 @@ fun WorldMapCanvasPanel(
                 .pipBoyTacticalPanelFrame(enabled = isPipBoyMap, color = pipBoyMapAccent)
         }
 
+        val floatingSearchFocusController = remember { MovableFocusController(null) }
+        val floatingSearchBarSlot = rememberMovableSlot(focusController = floatingSearchFocusController) { searchBarModifier ->
+            WorldMapFloatingSearchBar(
+                destination = destination,
+                onDestinationChange = onUserSearchInputChange,
+                parsedDestination = parsedDestination,
+                parsedLocalCoordinates = parsedLocalCoordinates,
+                isConnected = isConnected,
+                isSearching = isSearching,
+                onFind = {
+                    if (parsedLocalCoordinates != null) {
+                        onJumpToCoordinates(parsedLocalCoordinates)
+                    } else {
+                        onTriggerRegionSearch(destination, false, null)
+                    }
+                },
+                onImeSearch = {
+                    if (parsedLocalCoordinates != null) {
+                        onJumpToCoordinates(parsedLocalCoordinates)
+                    } else {
+                        val query = parsedDestination?.region?.takeIf { it.isNotBlank() } ?: destination
+                        onTriggerRegionSearch(query, true, parsedDestination)
+                    }
+                },
+                modifier = searchBarModifier,
+                inputModifier = Modifier.worldTextInputFocus(host.worldInput),
+            )
+        }
+
         BoxWithConstraints(
             modifier = mod
                 .then(chromeModifier)
@@ -575,6 +604,7 @@ fun WorldMapCanvasPanel(
                 availableWidth = maxWidth - 8.dp - floatingSearchEndInset,
                 availableHeight = maxHeight,
             )
+            floatingSearchFocusController.onTransitionKey(isMiniMap to placeFloatingSearchAndHudSideBySide)
 
             // 2.5. Floating Top-Left Search Overlay (compact portrait) + compact Grid Coordinate Readout
             val gridHudChip: @Composable (Modifier) -> Unit = { chipModifier ->
@@ -629,30 +659,7 @@ fun WorldMapCanvasPanel(
                     horizontalAlignment = Alignment.Start,
                 ) {
                     if (isCompactPortrait && showFloatingSearch) {
-                        WorldMapFloatingSearchBar(
-                            destination = destination,
-                            onDestinationChange = onUserSearchInputChange,
-                            parsedDestination = parsedDestination,
-                            parsedLocalCoordinates = parsedLocalCoordinates,
-                            isConnected = isConnected,
-                            isSearching = isSearching,
-                            onFind = {
-                                if (parsedLocalCoordinates != null) {
-                                    onJumpToCoordinates(parsedLocalCoordinates)
-                                } else {
-                                    onTriggerRegionSearch(destination, false, null)
-                                }
-                            },
-                            onImeSearch = {
-                                if (parsedLocalCoordinates != null) {
-                                    onJumpToCoordinates(parsedLocalCoordinates)
-                                } else {
-                                    val query = parsedDestination?.region?.takeIf { it.isNotBlank() } ?: destination
-                                    onTriggerRegionSearch(query, true, parsedDestination)
-                                }
-                            },
-                            inputModifier = Modifier.worldTextInputFocus(host.worldInput),
-                        )
+                        floatingSearchBarSlot(Modifier.fillMaxWidth())
                         val sel = selectedTarget
                         WorldMapFloatingSearchResultsOverlay(
                             isSearching = isSearching,
@@ -704,58 +711,11 @@ fun WorldMapCanvasPanel(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
-                            WorldMapFloatingSearchBar(
-                                destination = destination,
-                                onDestinationChange = onUserSearchInputChange,
-                                parsedDestination = parsedDestination,
-                                parsedLocalCoordinates = parsedLocalCoordinates,
-                                isConnected = isConnected,
-                                isSearching = isSearching,
-                                onFind = {
-                                    if (parsedLocalCoordinates != null) {
-                                        onJumpToCoordinates(parsedLocalCoordinates)
-                                    } else {
-                                        onTriggerRegionSearch(destination, false, null)
-                                    }
-                                },
-                                onImeSearch = {
-                                    if (parsedLocalCoordinates != null) {
-                                        onJumpToCoordinates(parsedLocalCoordinates)
-                                    } else {
-                                        val query = parsedDestination?.region?.takeIf { it.isNotBlank() } ?: destination
-                                        onTriggerRegionSearch(query, true, parsedDestination)
-                                    }
-                                },
-                                modifier = Modifier.weight(1f),
-                                inputModifier = Modifier.worldTextInputFocus(host.worldInput),
-                            )
+                            floatingSearchBarSlot(Modifier.weight(1f))
                             gridHudChip(Modifier)
                         }
                     } else {
-                        WorldMapFloatingSearchBar(
-                            destination = destination,
-                            onDestinationChange = onUserSearchInputChange,
-                            parsedDestination = parsedDestination,
-                            parsedLocalCoordinates = parsedLocalCoordinates,
-                            isConnected = isConnected,
-                            isSearching = isSearching,
-                            onFind = {
-                                if (parsedLocalCoordinates != null) {
-                                    onJumpToCoordinates(parsedLocalCoordinates)
-                                } else {
-                                    onTriggerRegionSearch(destination, false, null)
-                                }
-                            },
-                            onImeSearch = {
-                                if (parsedLocalCoordinates != null) {
-                                    onJumpToCoordinates(parsedLocalCoordinates)
-                                } else {
-                                    val query = parsedDestination?.region?.takeIf { it.isNotBlank() } ?: destination
-                                    onTriggerRegionSearch(query, true, parsedDestination)
-                                }
-                            },
-                            inputModifier = Modifier.worldTextInputFocus(host.worldInput),
-                        )
+                        floatingSearchBarSlot(Modifier.fillMaxWidth())
                         gridHudChip(Modifier)
                     }
                     WorldMapTileStatusPill(

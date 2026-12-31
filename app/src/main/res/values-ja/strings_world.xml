@@ -1,34 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="automation_banner_fallback_parcel">パーセル</string>
-    <string name="automation_banner_fallback_region">リージョン</string>
-    <string name="automation_banner_trigger_app_background">アプリがバックグラウンドに移行したため %1$s を実行しました</string>
-    <string name="automation_banner_trigger_battery_saver">バッテリーセーバーが有効になったため %1$s を実行しました</string>
-    <string name="automation_banner_trigger_bt_connected">Bluetooth オーディオが接続されたため %1$s を実行しました</string>
-    <string name="automation_banner_trigger_bt_connected_device">Bluetooth オーディオ（%2$s）が接続されたため %1$s を実行しました</string>
-    <string name="automation_banner_trigger_bt_disconnected">Bluetooth オーディオが切断されたため %1$s を実行しました</string>
-    <string name="automation_banner_trigger_car_connected">Android Auto が接続されたため %1$s を実行しました</string>
-    <string name="automation_banner_trigger_car_disconnected">Android Auto が切断されたため %1$s を実行しました</string>
-    <plurals name="automation_banner_trigger_crowd_count_high">
-        <item quantity="other">周辺のアバター数が %2$d 人に達したため %1$s を実行しました</item>
-    </plurals>
-    <plurals name="automation_banner_trigger_crowd_count_low">
-        <item quantity="other">周辺のアバター数が %2$d 人以下に減ったため %1$s を実行しました</item>
-    </plurals>
-    <string name="automation_banner_trigger_friend_nearby">一致するフレンドが近くに現れたため %1$s を実行しました</string>
-    <string name="automation_banner_trigger_friend_online">一致するフレンドがオンラインになったため %1$s を実行しました</string>
-    <string name="automation_banner_trigger_network_cellular">モバイルデータ通信に切り替わったため %1$s を実行しました</string>
-    <string name="automation_banner_trigger_network_wifi">Wi-Fi に接続されたため %1$s を実行しました</string>
-    <string name="automation_banner_trigger_parcel_enter">%2$s に入ったため %1$s を実行しました</string>
-    <string name="automation_banner_trigger_power_battery_saver">バッテリーセーバーにより %1$s を実行しました</string>
-    <string name="automation_banner_trigger_power_thermal_throttle">サーマルスロットリングにより %1$s を実行しました</string>
-    <string name="automation_banner_trigger_region_enter">%2$s に到着したため %1$s を実行しました</string>
-    <string name="automation_banner_trigger_region_maturity_enter">%2$s リージョンに入ったため %1$s を実行しました</string>
-    <string name="automation_banner_trigger_schedule_window_start">予定時間帯 %2$s に %1$s を実行しました</string>
-    <string name="automation_banner_trigger_thermal_throttle">サーマルスロットリングにより %1$s を実行しました</string>
-    <string name="automation_maturity_offline">オフライン</string>
-    <string name="automation_maturity_unknown">不明</string>
-    <string name="automation_maturity_water">水域</string>
     <string name="block_keypad_bounds_max_error">%1$s以下の値を入力してください</string>
     <string name="block_keypad_bounds_min_error">%1$s以上の値を入力してください</string>
     <string name="block_keypad_bounds_range_error">%1$s〜%2$sの値を入力してください</string>
@@ -253,9 +224,6 @@
     <string name="unpack_banner_working_title">%1$sを開封中</string>
     <string name="unpack_move_confirm_body" tools:ignore="PluralsCandidate">コピー不可のアイテム: %1$d。オブジェクトから取り除かれ、インベントリに移動します。</string>
     <string name="unpack_move_confirm_cta">アイテムを移動</string>
-    <string name="venue_profile_banner_applied">%1$s の会場プロフィールを適用しました</string>
-    <string name="venue_profile_banner_keep">維持</string>
-    <string name="venue_profile_banner_reverted">%1$s を離れたため設定を復元しました</string>
     <string name="world_a11y_distance_meters">%1$s メートル</string>
     <string name="world_a11y_object_fallback">オブジェクト #%1$d</string>
     <string name="world_a11y_resident_fallback">住人 #%1$d</string>
@@ -676,8 +644,8 @@
     <string name="world_build_section_selected_actions">選択オブジェクトの操作</string>
     <string name="world_build_section_target_face">対象面</string>
     <string name="world_build_studio_add_item">アイテムを追加</string>
-    <string name="world_build_studio_add_item_search">ロードされた在庫項目をフィルタリング</string>
-    <string name="world_build_studio_add_item_title">オブジェクトに在庫項目を追加する</string>
+    <string name="world_build_studio_add_item_search">読み込み済みインベントリアイテムを絞り込む</string>
+    <string name="world_build_studio_add_item_title">オブジェクトにインベントリアイテムを追加</string>
     <string name="world_build_studio_add_item_transferable_only_hint">自分が所有していないオブジェクトには、譲渡可能なアイテムのみ追加できます。</string>
     <string name="world_build_studio_align_planar_faces">平面のテクスチャを整列</string>
     <string name="world_build_studio_all_faces_count">全顔(%1$d)</string>
@@ -747,7 +715,7 @@
     <string name="world_build_studio_click_action_touch">タッチ</string>
     <string name="world_build_studio_click_action_updated">クリック操作を %1$s に設定しました</string>
     <string name="world_build_studio_click_action_zoom">ズーム</string>
-    <string name="world_build_studio_copy_all_to_inventory">全てを在庫にコピーする</string>
+    <string name="world_build_studio_copy_all_to_inventory">すべてをインベントリにコピー</string>
     <string name="world_build_studio_copy_and_wear">コピー&amp;ウェア</string>
     <string name="world_build_studio_copy_center">コピーを中央揃え</string>
     <string name="world_build_studio_copy_face">面をコピー</string>
@@ -1027,7 +995,7 @@
     <string name="world_build_studio_pbr_alpha_cutoff">アルファカットオフ</string>
     <string name="world_build_studio_pbr_alpha_rendering">アルファ&amp;レンダリング</string>
     <string name="world_build_studio_pbr_apply">申し込み</string>
-    <string name="world_build_studio_pbr_apply_base_prompt">在庫から基材を選び、ベース材料UUIDを貼り付けてPBRオーバーライドコントロールを解除します。</string>
+    <string name="world_build_studio_pbr_apply_base_prompt">インベントリからベースマテリアルを選択するか、上にベースマテリアルUUIDを貼り付けてPBRオーバーライドコントロールを有効にします。</string>
     <string name="world_build_studio_pbr_apply_material">応用材料</string>
     <string name="world_build_studio_pbr_base_color">基礎色</string>
     <string name="world_build_studio_pbr_base_material">基礎材料</string>
@@ -1531,11 +1499,11 @@
     <plurals name="world_lsl_script_editor_status_compile_failed">
         <item quantity="other">コンパイル失敗 (%1$d エラー)</item>
     </plurals>
-    <string name="world_lsl_script_editor_status_compiled_inventory">在庫管理と保存</string>
+    <string name="world_lsl_script_editor_status_compiled_inventory">コンパイルしてインベントリに保存しました</string>
     <string name="world_lsl_script_editor_status_compiled_running">清潔でランニングをコンパイル</string>
     <string name="world_lsl_script_editor_status_compiled_stopped">きれいにコンパイル(停止)</string>
     <string name="world_lsl_script_editor_status_compiling">スクリプトのコンパイルとアップロード…</string>
-    <string name="world_lsl_script_editor_status_inventory">在庫スクリプト・%1$s</string>
+    <string name="world_lsl_script_editor_status_inventory">インベントリスクリプト · %1$s</string>
     <string name="world_lsl_script_editor_status_reset_sent">スクリプトのリセットが送信されました</string>
     <string name="world_lsl_script_editor_status_running">ランニング・%1$s</string>
     <string name="world_lsl_script_editor_status_stopped">停止・%1$s</string>
@@ -1765,8 +1733,6 @@
     <string name="world_parcel_flag_use_ban_list">BANリストを適用</string>
     <string name="world_parcel_highlight_banner_clear">解除</string>
     <string name="world_parcel_highlight_banner_clear_cd">区画オブジェクトの3Dハイライトを解除</string>
-    <string name="world_parcel_highlight_banner_default">区画オブジェクト %1$d 件をハイライト中</string>
-    <string name="world_parcel_highlight_banner_label_objects">%1$s をハイライト中 · %2$d オブジェクト</string>
     <string name="world_parcel_highlight_banner_label_only">%1$s をハイライト中</string>
     <plurals name="world_parcel_highlight_banner_label_prims">
         <item quantity="other">%1$s をハイライト中 · %2$d プリム</item>

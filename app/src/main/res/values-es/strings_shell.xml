@@ -605,6 +605,7 @@ Región: %4$s · Tema: %5$s/%6$s · Materiales: %7$d</string>
     <string name="shell_desktop_panel_text_mode">Modo texto</string>
     <string name="shell_desktop_say_button">DECIR</string>
     <string name="shell_desktop_send_nearby_chat_cd">Enviar chat cercano</string>
+    <string name="shell_desktop_shortcut_cycle_persistent_side_pane">Cambiar panel lateral</string>
     <string name="shell_desktop_window_state_active">Ventana activa</string>
     <string name="shell_desktop_window_state_minimized">Minimizada</string>
     <string name="shell_desktop_window_state_open">Abierta</string>

@@ -299,6 +299,7 @@ fun AssetUploadScreen(
         ) {
             val isWide = windowLayoutClass.canUseWideMeshUploadSplitInPane(maxWidth, splitSelection)
             val isBulkMode = bulkController.queue.isNotEmpty()
+            val useWideSplit = isWide && !isBulkMode
             val currentFolderDisplayName = remember(initialFolderId, inventory) {
                 initialFolderId?.let { inventory.folders[it]?.name }
             }
@@ -310,7 +311,7 @@ fun AssetUploadScreen(
                     stringResource(R.string.upload_panel_subtitle)
                 },
                 onClose = onClose,
-                applyReadingMeasure = !isWide,
+                applyReadingMeasure = !useWideSplit,
                 compactHeightScrollAdaptive = true,
                 headerActions = {
                     UploadStudioHeaderBalancePill(
@@ -382,9 +383,9 @@ fun AssetUploadScreen(
                 modifier = Modifier
                     .widthIn(
                         max = effectiveResponsiveMaxWidth(
-                            maxWidth = if (isWide) 1160.dp else 720.dp,
+                            maxWidth = if (useWideSplit) 1160.dp else 720.dp,
                             lookMeasure = LocalLinkpointLook.current.measure,
-                            respectLookMeasure = !isWide,
+                            respectLookMeasure = !useWideSplit,
                         ),
                     )
                     .fillMaxSize()

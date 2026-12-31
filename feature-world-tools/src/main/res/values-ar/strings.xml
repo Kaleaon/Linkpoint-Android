@@ -1042,7 +1042,7 @@
     <string name="settings_estate_telehub_title">إدارة مركز النقل</string>
     <string name="settings_estate_tools_abandon_land">التخلي عن الأرض</string>
     <string name="settings_estate_tools_broadcast">بث</string>
-    <string name="settings_estate_tools_broadcast_region_notice_message">جهاز إرسال</string>
+    <string name="settings_estate_tools_broadcast_region_notice_message">بث رسالة إشعار المنطقة</string>
     <string name="settings_estate_tools_broadcast_sent">تم إرسال بث منطقة العقار.</string>
     <string name="settings_estate_tools_buy_land">شراء أرض</string>
     <string name="settings_estate_tools_buy_pass">شراء تصريح · &#x2066;L$ %1$s&#x2069; (%2$s)</string>
@@ -2331,6 +2331,22 @@
     <string name="world_parcel_budget_unit_prim">%1$s جسم أولي</string>
     <string name="world_parcel_budget_unnamed_object">كائن بلا اسم</string>
     <string name="world_parcel_budget_xray_toggle">أشعة سينية ثلاثية الأبعاد للميزانية</string>
+    <plurals name="world_parcel_highlight_banner_default">
+        <item quantity="zero">تمييز %1$d من كائنات القطعة</item>
+        <item quantity="one">تمييز %1$d من كائنات القطعة</item>
+        <item quantity="two">تمييز %1$d من كائنات القطعة</item>
+        <item quantity="few">تمييز %1$d من كائنات القطعة</item>
+        <item quantity="many">تمييز %1$d من كائنات القطعة</item>
+        <item quantity="other">تمييز %1$d من كائنات القطعة</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_label_objects">
+        <item quantity="zero">تمييز %1$s · %2$d كائنات</item>
+        <item quantity="one">تمييز %1$s · %2$d كائنات</item>
+        <item quantity="two">تمييز %1$s · %2$d كائنات</item>
+        <item quantity="few">تمييز %1$s · %2$d كائنات</item>
+        <item quantity="many">تمييز %1$s · %2$d كائنات</item>
+        <item quantity="other">تمييز %1$s · %2$d كائنات</item>
+    </plurals>
     <string name="world_perf_overlay_asset_cache">الذاكرة: RAM %1$s · قرص %2$s · فقد %3$s · دمج %4$s · خطأ %5$s (%6$s نشط)</string>
     <string name="world_perf_overlay_asset_decode">فك التشفير: نسيج %1$s · شبكة %2$s · مادة %3$s</string>
     <string name="world_perf_overlay_asset_http">HTTP: نسيج %1$s · شبكة %2$s · مادة %3$s · منحوتة %4$s</string>

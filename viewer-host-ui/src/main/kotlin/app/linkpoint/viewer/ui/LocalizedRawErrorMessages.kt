@@ -10,6 +10,7 @@ import app.linkpoint.core.model.CapabilityResourceResult
 import app.linkpoint.core.model.InventoryGuardException
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.net.AutoReconnectState
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import kotlinx.coroutines.TimeoutCancellationException
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -51,6 +52,9 @@ private fun classifyRawErrorMessageResId(
 
         lower.contains("not connected") || lower.contains("disconnected") ->
             UiComponentsR.string.core_notice_not_connected
+
+        lower.contains("insufficient permissions") ->
+            ViewerResourceBridge.stringResByName("core_error_insufficient_permissions", "Access denied (insufficient permissions).")
 
         lower.contains("no capability") ||
             (

@@ -13,7 +13,6 @@ import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.viewer.AutomationBannerAction
 import app.linkpoint.viewer.AutomationBannerEvent
 import app.linkpoint.viewer.AutomationBannerState
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
@@ -39,16 +38,16 @@ object LocalizedAutomationBanner {
             val parcelLabel = event.parcelName
                 ?.trim()
                 ?.takeIf { it.isNotEmpty() }
-                ?: context.getString(ViewerResourceBridge.stringResByName("automation_banner_fallback_parcel", "parcel"))
-            context.getString(ViewerResourceBridge.stringResByName("venue_profile_banner_applied", "Applied venue profile for %1\$s"), parcelLabel)
+                ?: context.getString(UiComponentsR.string.automation_banner_fallback_parcel)
+            context.getString(UiComponentsR.string.venue_profile_banner_applied, parcelLabel)
         }
 
         is AutomationBannerEvent.VenueProfileReverted -> {
             val parcelLabel = event.parcelName
                 ?.trim()
                 ?.takeIf { it.isNotEmpty() }
-                ?: context.getString(ViewerResourceBridge.stringResByName("automation_banner_fallback_parcel", "parcel"))
-            context.getString(ViewerResourceBridge.stringResByName("venue_profile_banner_reverted", "Restored settings after leaving %1\$s"), parcelLabel)
+                ?: context.getString(UiComponentsR.string.automation_banner_fallback_parcel)
+            context.getString(UiComponentsR.string.venue_profile_banner_reverted, parcelLabel)
         }
     }
 
@@ -63,7 +62,7 @@ object LocalizedAutomationBanner {
             return null
         }
         return when (state.action) {
-            AutomationBannerAction.KEEP -> context.getString(ViewerResourceBridge.stringResByName("venue_profile_banner_keep", "Keep"))
+            AutomationBannerAction.KEEP -> context.getString(UiComponentsR.string.venue_profile_banner_keep)
             AutomationBannerAction.UNDO, null -> context.getString(UiComponentsR.string.automation_undo_button)
         }
     }
@@ -75,9 +74,9 @@ object LocalizedAutomationBanner {
         RegionRatingKind.GENERAL -> context.getString(UiComponentsR.string.automation_maturity_general)
         RegionRatingKind.MODERATE -> context.getString(UiComponentsR.string.automation_maturity_moderate)
         RegionRatingKind.ADULT -> context.getString(UiComponentsR.string.automation_maturity_adult)
-        RegionRatingKind.OFFLINE -> context.getString(ViewerResourceBridge.stringResByName("automation_maturity_offline", "Offline"))
-        RegionRatingKind.WATER -> context.getString(ViewerResourceBridge.stringResByName("automation_maturity_water", "Water"))
-        RegionRatingKind.UNKNOWN -> context.getString(ViewerResourceBridge.stringResByName("automation_maturity_unknown", "Unknown"))
+        RegionRatingKind.OFFLINE -> context.getString(UiComponentsR.string.automation_maturity_offline)
+        RegionRatingKind.WATER -> context.getString(UiComponentsR.string.automation_maturity_water)
+        RegionRatingKind.UNKNOWN -> context.getString(UiComponentsR.string.automation_maturity_unknown)
     }
 
     fun resolveRuleDisplayName(
@@ -109,89 +108,81 @@ object LocalizedAutomationBanner {
             val regionLabel = trigger.regionName
                 ?.trim()
                 ?.takeIf { it.isNotEmpty() }
-                ?: context.getString(ViewerResourceBridge.stringResByName("automation_banner_fallback_region", "region"))
-            context.getString(ViewerResourceBridge.stringResByName("automation_banner_trigger_region_enter", "%1\$s ran on arrival at %2\$s"), ruleDisplayName, regionLabel)
+                ?: context.getString(UiComponentsR.string.automation_banner_fallback_region)
+            context.getString(UiComponentsR.string.automation_banner_trigger_region_enter, ruleDisplayName, regionLabel)
         }
 
         is AutomationTriggerPayload.ParcelEntered -> {
             val parcelLabel = trigger.parcelName
                 ?.trim()
                 ?.takeIf { it.isNotEmpty() }
-                ?: context.getString(ViewerResourceBridge.stringResByName("automation_banner_fallback_parcel", "parcel"))
-            context.getString(ViewerResourceBridge.stringResByName("automation_banner_trigger_parcel_enter", "%1\$s ran on entering %2\$s"), ruleDisplayName, parcelLabel)
+                ?: context.getString(UiComponentsR.string.automation_banner_fallback_parcel)
+            context.getString(UiComponentsR.string.automation_banner_trigger_parcel_enter, ruleDisplayName, parcelLabel)
         }
 
         is AutomationTriggerPayload.RegionMaturityEntered -> {
             val maturityLabel = localizedRegionMaturity(context, trigger.maturity)
             context.getString(
-                ViewerResourceBridge.stringResByName("automation_banner_trigger_region_maturity_enter", "%1\$s ran on entering %2\$s region"),
+                UiComponentsR.string.automation_banner_trigger_region_maturity_enter,
                 ruleDisplayName,
                 maturityLabel,
             )
         }
 
         is AutomationTriggerPayload.CrowdCountHigh -> context.resources.getQuantityString(
-            ViewerResourceBridge.pluralResByName(
-                "automation_banner_trigger_crowd_count_high",
-                "%1\$s ran when nearby crowd reached %2\$d avatar",
-                "%1\$s ran when nearby crowd reached %2\$d avatars",
-            ),
+            UiComponentsR.plurals.automation_banner_trigger_crowd_count_high,
             trigger.avatarCount,
             ruleDisplayName,
             trigger.avatarCount,
         )
 
         is AutomationTriggerPayload.CrowdCountLow -> context.resources.getQuantityString(
-            ViewerResourceBridge.pluralResByName(
-                "automation_banner_trigger_crowd_count_low",
-                "%1\$s ran when nearby crowd dropped to %2\$d avatar",
-                "%1\$s ran when nearby crowd dropped to %2\$d avatars",
-            ),
+            UiComponentsR.plurals.automation_banner_trigger_crowd_count_low,
             trigger.avatarCount,
             ruleDisplayName,
             trigger.avatarCount,
         )
 
         is AutomationTriggerPayload.FriendNearby -> context.getString(
-            ViewerResourceBridge.stringResByName("automation_banner_trigger_friend_nearby", "%1\$s ran when a matching friend arrived nearby"),
+            UiComponentsR.string.automation_banner_trigger_friend_nearby,
             ruleDisplayName,
         )
 
         is AutomationTriggerPayload.FriendOnline -> context.getString(
-            ViewerResourceBridge.stringResByName("automation_banner_trigger_friend_online", "%1\$s ran when a matching friend came online"),
+            UiComponentsR.string.automation_banner_trigger_friend_online,
             ruleDisplayName,
         )
 
         is AutomationTriggerPayload.ScheduleWindowStarted -> context.getString(
-            ViewerResourceBridge.stringResByName("automation_banner_trigger_schedule_window_start", "%1\$s ran at scheduled window %2\$s"),
+            UiComponentsR.string.automation_banner_trigger_schedule_window_start,
             ruleDisplayName,
             formatScheduleWindow(context, trigger.scheduleWindow),
         )
 
         is AutomationTriggerPayload.BatterySaverActivated -> context.getString(
-            ViewerResourceBridge.stringResByName("automation_banner_trigger_battery_saver", "%1\$s ran when Battery Saver activated"),
+            UiComponentsR.string.automation_banner_trigger_battery_saver,
             ruleDisplayName,
         )
 
         is AutomationTriggerPayload.ThermalThrottleActivated -> context.getString(
-            ViewerResourceBridge.stringResByName("automation_banner_trigger_thermal_throttle", "%1\$s ran on thermal throttling"),
+            UiComponentsR.string.automation_banner_trigger_thermal_throttle,
             ruleDisplayName,
         )
 
         is AutomationTriggerPayload.BatteryOrThermalActivated -> when (trigger.cause) {
             AutomationPowerCause.BATTERY_SAVER -> context.getString(
-                ViewerResourceBridge.stringResByName("automation_banner_trigger_power_battery_saver", "%1\$s ran on Battery Saver"),
+                UiComponentsR.string.automation_banner_trigger_power_battery_saver,
                 ruleDisplayName,
             )
 
             AutomationPowerCause.THERMAL_THROTTLE -> context.getString(
-                ViewerResourceBridge.stringResByName("automation_banner_trigger_power_thermal_throttle", "%1\$s ran on thermal throttling"),
+                UiComponentsR.string.automation_banner_trigger_power_thermal_throttle,
                 ruleDisplayName,
             )
         }
 
         is AutomationTriggerPayload.AppBackgrounded -> context.getString(
-            ViewerResourceBridge.stringResByName("automation_banner_trigger_app_background", "%1\$s ran when app moved to background"),
+            UiComponentsR.string.automation_banner_trigger_app_background,
             ruleDisplayName,
         )
 
@@ -199,40 +190,40 @@ object LocalizedAutomationBanner {
             val cleanLabel = trigger.deviceLabel?.trim()?.takeIf { it.isNotEmpty() }
             if (cleanLabel != null) {
                 context.getString(
-                    ViewerResourceBridge.stringResByName("automation_banner_trigger_bt_connected_device", "%1\$s ran when Bluetooth audio connected (%2\$s)"),
+                    UiComponentsR.string.automation_banner_trigger_bt_connected_device,
                     ruleDisplayName,
                     cleanLabel,
                 )
             } else {
                 context.getString(
-                    ViewerResourceBridge.stringResByName("automation_banner_trigger_bt_connected", "%1\$s ran when Bluetooth audio connected"),
+                    UiComponentsR.string.automation_banner_trigger_bt_connected,
                     ruleDisplayName,
                 )
             }
         }
 
         is AutomationTriggerPayload.BluetoothAudioDisconnected -> context.getString(
-            ViewerResourceBridge.stringResByName("automation_banner_trigger_bt_disconnected", "%1\$s ran when Bluetooth audio disconnected"),
+            UiComponentsR.string.automation_banner_trigger_bt_disconnected,
             ruleDisplayName,
         )
 
         is AutomationTriggerPayload.NetworkWifiConnected -> context.getString(
-            ViewerResourceBridge.stringResByName("automation_banner_trigger_network_wifi", "%1\$s ran when connected to Wi-Fi"),
+            UiComponentsR.string.automation_banner_trigger_network_wifi,
             ruleDisplayName,
         )
 
         is AutomationTriggerPayload.NetworkCellularConnected -> context.getString(
-            ViewerResourceBridge.stringResByName("automation_banner_trigger_network_cellular", "%1\$s ran when switched to cellular data"),
+            UiComponentsR.string.automation_banner_trigger_network_cellular,
             ruleDisplayName,
         )
 
         is AutomationTriggerPayload.CarModeConnected -> context.getString(
-            ViewerResourceBridge.stringResByName("automation_banner_trigger_car_connected", "%1\$s ran when Android Auto connected"),
+            UiComponentsR.string.automation_banner_trigger_car_connected,
             ruleDisplayName,
         )
 
         is AutomationTriggerPayload.CarModeDisconnected -> context.getString(
-            ViewerResourceBridge.stringResByName("automation_banner_trigger_car_disconnected", "%1\$s ran when Android Auto disconnected"),
+            UiComponentsR.string.automation_banner_trigger_car_disconnected,
             ruleDisplayName,
         )
     }

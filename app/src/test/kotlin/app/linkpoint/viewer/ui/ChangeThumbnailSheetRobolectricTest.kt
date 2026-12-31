@@ -1102,4 +1102,138 @@ class ChangeThumbnailSheetRobolectricTest {
             landscapeBmp?.recycle()
         }
     }
+
+    @Test
+    fun changeThumbnailActionRowHidesForProtectedCofAndRlvaTargetsAndShowsForMutableTargets() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val cofId = UUID.fromString("00000000-0000-4000-8000-000000001046")
+        val parentOfProtectedId = UUID.fromString("00000000-0000-4000-8000-000000001050")
+        val userProtectedId = UUID.fromString("00000000-0000-4000-8000-000000001051")
+        val childOfProtectedId = UUID.fromString("00000000-0000-4000-8000-000000001052")
+        val customFolderId = UUID.fromString("00000000-0000-4000-8000-000000001053")
+        val rlvRootId = UUID.fromString("00000000-0000-4000-8000-000000001054")
+        val rlvLockedId = UUID.fromString("00000000-0000-4000-8000-000000001055")
+        val rlvLockedItemId = UUID.fromString("00000000-0000-4000-8000-000000001056")
+        val mutableItemId = UUID.fromString("00000000-0000-4000-8000-000000001057")
+
+        val cofFolder = InventoryFolder(cofId, rootId, "Current Outfit", 46, 1)
+        val systemTexturesFolder = InventoryFolder(texturesFolderId, rootId, "Textures", 0, 1)
+        val parentOfProtectedFolder = InventoryFolder(parentOfProtectedId, rootId, "Protected Parent", -1, 1)
+        val userProtectedFolder = InventoryFolder(userProtectedId, parentOfProtectedId, "Protected Folder", -1, 1)
+        val childOfProtectedFolder = InventoryFolder(childOfProtectedId, userProtectedId, "Protected Child", -1, 1)
+        val customFolder = InventoryFolder(customFolderId, rootId, "Custom Folder", -1, 1)
+        val outfitFolder = InventoryFolder(outfitFolderId, myOutfitsId, "Cyber Streetwear", 47, 1)
+        val rlvRootFolder = InventoryFolder(rlvRootId, rootId, "#RLV", -1, 1)
+        val rlvLockedFolder = InventoryFolder(rlvLockedId, rlvRootId, "Locked", -1, 1)
+
+        val rlvLockedItem = InventoryItem(
+            id = rlvLockedItemId,
+            parentId = rlvLockedId,
+            name = "Locked Collar",
+            description = "",
+            assetType = 6,
+            invType = 6,
+            flags = 0,
+            assetId = UUID.fromString("00000000-0000-4000-8000-000000001058"),
+        )
+        val mutableItem = InventoryItem(
+            id = mutableItemId,
+            parentId = customFolderId,
+            name = "Jacket",
+            description = "",
+            assetType = 5,
+            invType = 18,
+            flags = 0,
+            assetId = UUID.fromString("00000000-0000-4000-8000-000000001059"),
+        )
+
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                myOutfitsId to InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1),
+                cofId to cofFolder,
+                texturesFolderId to systemTexturesFolder,
+                trashFolderId to InventoryFolder(trashFolderId, rootId, "Trash", 14, 1),
+                parentOfProtectedId to parentOfProtectedFolder,
+                userProtectedId to userProtectedFolder,
+                childOfProtectedId to childOfProtectedFolder,
+                customFolderId to customFolder,
+                outfitFolderId to outfitFolder,
+                rlvRootId to rlvRootFolder,
+                rlvLockedId to rlvLockedFolder,
+            ),
+            items = mapOf(
+                rlvLockedId to listOf(rlvLockedItem),
+                customFolderId to listOf(mutableItem),
+            ),
+            userProtectedFolderIds = setOf(userProtectedId),
+        )
+
+        val prevRlvaEnabled = app.host.rlvaEnabled.value
+        val prevSessionRlvaEnabled = app.host.session.rlva.enabled
+        val controllerId = UUID.randomUUID()
+        val currentTarget = androidx.compose.runtime.mutableStateOf<InventoryTarget>(InventoryTarget.Folder(cofFolder))
+        val rlvaEnabledState = androidx.compose.runtime.mutableStateOf(true)
+        try {
+            app.host.rlvaEnabled.value = true
+            app.host.session.setRlvaEnabled(true)
+            val _ = app.host.session.rlva.processCommand(controllerId, "Collar", "@detach:Locked=n")
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    InventoryChangeThumbnailActionRow(
+                        host = app.host,
+                        inv = inv,
+                        target = currentTarget.value,
+                        onChangeThumbnail = {},
+                        aisThumbnailSupportedOverride = true,
+                        rlvaEnabled = rlvaEnabledState.value,
+                        rlvaRestrictions = app.host.session.rlva.activeRestrictions(),
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val hiddenTargets = listOf(
+                InventoryTarget.Folder(cofFolder),
+                InventoryTarget.Folder(systemTexturesFolder),
+                InventoryTarget.Folder(userProtectedFolder),
+                InventoryTarget.Folder(childOfProtectedFolder),
+                InventoryTarget.Folder(parentOfProtectedFolder),
+                InventoryTarget.Folder(rlvLockedFolder),
+                InventoryTarget.Item(rlvLockedItem),
+            )
+            for (target in hiddenTargets) {
+                currentTarget.value = target
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag("inventory_sheet_change_thumbnail").assertDoesNotExist()
+            }
+
+            val visibleTargets = listOf(
+                InventoryTarget.Folder(customFolder),
+                InventoryTarget.Folder(outfitFolder),
+                InventoryTarget.Item(mutableItem),
+            )
+            for (target in visibleTargets) {
+                currentTarget.value = target
+                composeRule.waitForIdle()
+                val _ = composeRule.onNodeWithTag("inventory_sheet_change_thumbnail").assertIsDisplayed()
+            }
+
+            // Disabling RLVa restores visibility for the previously RLVa-locked folder and item.
+            currentTarget.value = InventoryTarget.Folder(rlvLockedFolder)
+            rlvaEnabledState.value = false
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("inventory_sheet_change_thumbnail").assertIsDisplayed()
+
+            currentTarget.value = InventoryTarget.Item(rlvLockedItem)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("inventory_sheet_change_thumbnail").assertIsDisplayed()
+        } finally {
+            val _ = app.host.session.rlva.processCommand(controllerId, "Collar", "@clear")
+            app.host.session.setRlvaEnabled(prevSessionRlvaEnabled)
+            app.host.rlvaEnabled.value = prevRlvaEnabled
+        }
+    }
 }

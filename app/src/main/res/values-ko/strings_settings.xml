@@ -1328,7 +1328,9 @@
     <string name="settings_parcel_admin_highlight_group_label">그룹</string>
     <string name="settings_parcel_admin_highlight_others_label">기타</string>
     <string name="settings_parcel_admin_highlight_selected">선택 항목 강조 (%1$d)</string>
-    <string name="settings_parcel_admin_highlight_selected_label">소유자 %1$d명</string>
+    <plurals name="settings_parcel_admin_highlight_selected_label">
+        <item quantity="other">소유자 %1$d명</item>
+    </plurals>
     <string name="settings_parcel_admin_keep_editing">계속 편집</string>
     <string name="settings_parcel_admin_keep_local_edits">로컬 편집 유지</string>
     <string name="settings_parcel_admin_land_and_parcel">토지 및 구획</string>
@@ -1554,12 +1556,12 @@
     <string name="settings_voice_shortcuts_empty_synced">아직 동기화된 즐겨찾기 랜드마크나 사용 가능한 빠른 루틴이 없습니다. 랜드마크를 즐겨찾기하거나 빠른 루틴을 추가한 뒤 지금 단축어 동기화를 누르세요.</string>
     <string name="settings_voice_shortcuts_just_now">방금 전</string>
     <string name="settings_voice_shortcuts_paused_synced">즐겨찾기 랜드마크와 빠른 루틴을 Google 어시스턴트에 공유하려면 동적 단축어 동기화를 켜세요.</string>
-    <string name="settings_voice_shortcuts_phrase_landmark">"Hey Google, Linkpoint에서 %1$s(으)로 이동해 줘"</string>
-    <string name="settings_voice_shortcuts_phrase_mute_voice">"Hey Google, Linkpoint에서 음성 음소거해 줘"</string>
-    <string name="settings_voice_shortcuts_phrase_online_friends">"Hey Google, Linkpoint에서 온라인 친구 열어 줘"</string>
-    <string name="settings_voice_shortcuts_phrase_routine">"Hey Google, Linkpoint에서 %1$s 실행해 줘"</string>
-    <string name="settings_voice_shortcuts_phrase_teleport_home">"Hey Google, Linkpoint에서 홈으로 텔레포트해 줘"</string>
-    <string name="settings_voice_shortcuts_phrase_upload_texture">"Hey Google, Linkpoint에서 텍스처 업로드해 줘"</string>
+    <string name="settings_voice_shortcuts_phrase_landmark">\"Hey Google, Linkpoint에서 %1$s(으)로 이동해 줘\"</string>
+    <string name="settings_voice_shortcuts_phrase_mute_voice">\"Hey Google, Linkpoint에서 음성 음소거해 줘\"</string>
+    <string name="settings_voice_shortcuts_phrase_online_friends">\"Hey Google, Linkpoint에서 온라인 친구 열어 줘\"</string>
+    <string name="settings_voice_shortcuts_phrase_routine">\"Hey Google, Linkpoint에서 %1$s 실행해 줘\"</string>
+    <string name="settings_voice_shortcuts_phrase_teleport_home">\"Hey Google, Linkpoint에서 홈으로 텔레포트해 줘\"</string>
+    <string name="settings_voice_shortcuts_phrase_upload_texture">\"Hey Google, Linkpoint에서 텍스처 업로드해 줘\"</string>
     <string name="settings_voice_shortcuts_section_core">핵심 음성 명령</string>
     <string name="settings_voice_shortcuts_section_synced">동기화된 루틴 및 랜드마크</string>
     <string name="settings_voice_shortcuts_status_never">아직 동기화되지 않음 · 정적 명령 %1$d개 준비됨</string>

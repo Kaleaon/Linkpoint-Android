@@ -526,9 +526,9 @@ private fun PipelineStepPill(
         ),
         shape = LocalLinkpointLook.current.tileShape,
         containerColor = bg,
-        border = LocalLinkpointLook.current.borderStroke(
+        border = look.borderStroke(
             color = border,
-            width = if (active) 1.5.dp else 1.dp,
+            width = if (active) look.emphasisBorderWidth(1.5.dp) else 1.dp,
         ),
     ) {
         Row(

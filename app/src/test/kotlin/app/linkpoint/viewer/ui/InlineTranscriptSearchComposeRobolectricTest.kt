@@ -74,6 +74,7 @@ import kotlin.math.roundToInt
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class InlineTranscriptSearchComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -641,7 +642,6 @@ class InlineTranscriptSearchComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun inlineTranscriptSearchRendersSunkenRetroInputWellInWin95AndFlatBorderInNonWin95() {
         var activePack by mutableStateOf(LayoutPacks.WIN95)
         var query by mutableStateOf("")
@@ -697,7 +697,6 @@ class InlineTranscriptSearchComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun lcarsChatComposerAndInlineTranscriptSearchUseAsymmetricLookInputShapeAndPipBoyKeepsRectangleShape() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host

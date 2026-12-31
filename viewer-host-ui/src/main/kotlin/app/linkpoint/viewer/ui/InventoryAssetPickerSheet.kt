@@ -36,6 +36,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
@@ -187,6 +188,7 @@ fun InventoryAssetPickerSheet(
         sheetState = sheetState,
         paneTitleText = title,
         compactHeightScrollAdaptive = true,
+        compactBodyHeaderReserve = 200.dp * currentEffectiveFontScale().coerceAtLeast(1f),
         modifier = modifier.testTag("inventory_asset_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {

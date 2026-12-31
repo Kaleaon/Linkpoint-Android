@@ -248,7 +248,7 @@
         <item quantity="other">%1$d 個のプリムでメディアの更新に失敗しました。</item>
     </plurals>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">未完了の更新を再試行するには、もう一度同期を実行してください。</string>
-    <string name="world_build_studio_add_item_empty">積載された在庫項目は一致しません。 アイテムをロードする在庫のフォルダを開きます。</string>
+    <string name="world_build_studio_add_item_empty">一致する読み込み済みインベントリアイテムがありません。インベントリのフォルダを開いてアイテムを読み込んでください。</string>
     <string name="world_build_studio_add_item_empty_transferable">一致する読み込み済みの譲渡可能アイテムがありません。インベントリのフォルダを開いてアイテムを読み込んでください。</string>
     <plurals name="world_build_studio_align_planar_applied_status">
         <item quantity="other">%1$d個のオブジェクトで平面を整列しました</item>

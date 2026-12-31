@@ -570,7 +570,7 @@
     <string name="shell_login_qr_mcp_hint">Les codes QR MCP sont scannés par votre client IA externe.</string>
     <string name="shell_login_qr_pass_signin_hint">Connectez-vous pour ouvrir le pass résident scanné.</string>
     <string name="shell_login_qr_pay_signin_hint">Connectez-vous pour vérifier la demande de paiement scannée de L$ %1$d.</string>
-    <string name="shell_login_qr_routine_hint">Connectez-vous d\’abord pour exécuter des tags de déclenchement de routine.</string>
+    <string name="shell_login_qr_routine_hint">Connectez-vous d’abord pour exécuter des tags de déclenchement de routine.</string>
     <string name="shell_login_save_profile_name_required">Saisissez un nom de résident avant d\'enregistrer un profil.</string>
     <string name="shell_login_save_profile_saved">Profil enregistré pour %1$s sur %2$s.</string>
     <string name="shell_login_show_password_cd">Afficher le mot de passe</string>

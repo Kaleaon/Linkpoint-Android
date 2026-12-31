@@ -576,7 +576,7 @@
     <string name="social_profile_portrait_change">変更の肖像</string>
     <string name="social_profile_portrait_first_life">ファーストライフ</string>
     <string name="social_profile_portrait_not_set">選択したポートレートなし</string>
-    <string name="social_profile_portrait_pick_from_inventory">在庫から選ぶ</string>
+    <string name="social_profile_portrait_pick_from_inventory">インベントリから選ぶ</string>
     <string name="social_profile_portrait_second_life">Second Life</string>
     <string name="social_profile_portraits_title">プロフィール 肖像画</string>
     <string name="social_profile_publish_classified">クラシファイドを公開</string>

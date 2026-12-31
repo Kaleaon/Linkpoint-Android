@@ -72,6 +72,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.security.SensitiveClipboard
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChamferMode
 import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
@@ -771,6 +772,7 @@ data class OfflineGridOarPreviewBorderSpec(
     val dashed: Boolean,
     val cornerRadius: Dp,
     val chamfered: Boolean,
+    val chamferMode: ChamferMode = ChamferMode.NONE,
 )
 
 /**
@@ -809,6 +811,7 @@ fun resolveOfflineGridOarPreviewBorderSpec(
         dashed = !isTerminalCrt && !look.highContrast,
         cornerRadius = layout.cornerMedium,
         chamfered = layout.look.card == CardStyle.CHAMFER,
+        chamferMode = layout.chamferMode,
     )
 }
 
@@ -856,6 +859,8 @@ fun OfflineGridOarPreviewCard(
                         width = size.width - strokeWidth,
                         height = size.height - strokeWidth,
                         cutPx = 8.dp.toPx(),
+                        chamferMode = borderSpec.chamferMode,
+                        layoutDirection = layoutDirection,
                     )
                     drawPath(
                         path = outlinePath,

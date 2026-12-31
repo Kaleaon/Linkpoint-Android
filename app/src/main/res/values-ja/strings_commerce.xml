@@ -92,7 +92,7 @@
     <string name="commerce_mesh_pipeline_step_gltf_source">glTFソース</string>
     <string name="commerce_mesh_upload_description">説明:</string>
     <string name="commerce_mesh_upload_files_tga_j2k">ファイル (.tga/.j2k)</string>
-    <string name="commerce_mesh_upload_inventory_item_name">在庫項目名</string>
+    <string name="commerce_mesh_upload_inventory_item_name">インベントリアイテム名</string>
     <string name="commerce_mesh_upload_next_owner_permissions">次-所有者の許可</string>
     <string name="commerce_mesh_upload_photo_picker">フォトピッカー</string>
     <string name="commerce_notecard_loading_label">ノートカードを読み込み中…</string>
@@ -478,6 +478,6 @@
     <string name="upload_progress_label">%1$sをグリッドにアップロード…</string>
     <string name="upload_quoting_label">%1$sのアップロード手数料を見積り…</string>
     <string name="upload_record_mic">マイク録音</string>
-    <string name="upload_section_details">3. 在庫の細部及び許可</string>
+    <string name="upload_section_details">3. インベントリの詳細と権限</string>
     <string name="upload_selected_file">選択: %1$s</string>
 </resources>

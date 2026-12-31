@@ -47,6 +47,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.JoystickDirection
+import app.linkpoint.viewer.ui.MapScreenAccessibility
 import app.linkpoint.viewer.ui.RadarAccessibility
 import app.linkpoint.viewer.ui.RadarMarkerKind
 import app.linkpoint.viewer.ui.SplitCockpitPane
@@ -1796,11 +1797,10 @@ class AccessibleControlsTest {
 
     @Test
     fun themedHudChipExposesNonColorCuesLabelInNameAndSelectableGroups() {
-        val chromeSrc =
-            listOf(
-                "src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedHudChrome.kt",
-                "src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt",
-            ).joinToString("\n") { resolveAppFile(it).readText() }
+        val chromeSrc = KotlinPackageSourceLookup.readPackageSource(
+            moduleDir = "viewer-ui-components",
+            packageName = "app.linkpoint.viewer.ui.components",
+        )
         assertTrue("ThemedHudChip must bind checked to Modifier.audioToggleable", chromeSrc.contains("Modifier.audioToggleable("))
         assertTrue(
             "ThemedHudChip must bind selected to Modifier.audioSelectable",
@@ -3166,6 +3166,173 @@ class AccessibleControlsTest {
             }
         assertTrue(
             "Modal dialogs must not hide ModalSoftKeyBar without rendering a replacement:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun texturePreviewAndWorldMapKeyEventsSupportFlipPhoneAndDesktopZoom() {
+        val textureEvents = mutableListOf<String>()
+        fun dispatchTexture(key: Key, type: KeyEventType = KeyEventType.KeyDown): Boolean = TexturePreviewAccessibility.handlePreviewKeyEvent(
+            key = key,
+            type = type,
+            zoom = 2f,
+            onZoomIn = { textureEvents += "zoom_in" },
+            onZoomOut = { textureEvents += "zoom_out" },
+            onPan = { dx, dy -> textureEvents += "pan:$dx,$dy" },
+            onReset = { textureEvents += "reset" },
+            isCaptured = true,
+        )
+
+        assertTrue(dispatchTexture(Key.Two))
+        assertTrue(dispatchTexture(Key.VolumeUp))
+        assertTrue(dispatchTexture(Key.Pound))
+        assertTrue(dispatchTexture(Key.Plus))
+        assertTrue(dispatchTexture(Key.Eight))
+        assertTrue(dispatchTexture(Key.VolumeDown))
+        assertTrue(dispatchTexture(Key.Multiply))
+        assertTrue(dispatchTexture(Key.Minus))
+        assertTrue(dispatchTexture(Key.Zero))
+        assertTrue(dispatchTexture(Key.R))
+        assertFalse(dispatchTexture(Key.Two, KeyEventType.KeyUp))
+        assertFalse(dispatchTexture(Key.PageUp, KeyEventType.KeyDown))
+        assertEquals(
+            listOf(
+                "zoom_in",
+                "zoom_in",
+                "zoom_in",
+                "zoom_in",
+                "zoom_out",
+                "zoom_out",
+                "zoom_out",
+                "zoom_out",
+                "reset",
+                "reset",
+            ),
+            textureEvents,
+        )
+
+        val mapEvents = mutableListOf<String>()
+        fun dispatchMap(key: Key, type: KeyEventType = KeyEventType.KeyDown): Boolean = MapScreenAccessibility.handleWorldMapKeyEvent(
+            key = key,
+            type = type,
+            onPanNorth = { mapEvents += "north" },
+            onPanSouth = { mapEvents += "south" },
+            onPanEast = { mapEvents += "east" },
+            onPanWest = { mapEvents += "west" },
+            onZoomIn = { mapEvents += "zoom_in" },
+            onZoomOut = { mapEvents += "zoom_out" },
+            onSelectCenter = { mapEvents += "select" },
+        )
+
+        assertTrue(dispatchMap(Key.Two))
+        assertTrue(dispatchMap(Key.VolumeUp))
+        assertTrue(dispatchMap(Key.Pound))
+        assertTrue(dispatchMap(Key.PageUp))
+        assertTrue(dispatchMap(Key.Plus))
+        assertTrue(dispatchMap(Key.Eight))
+        assertTrue(dispatchMap(Key.VolumeDown))
+        assertTrue(dispatchMap(Key.Multiply))
+        assertTrue(dispatchMap(Key.PageDown))
+        assertTrue(dispatchMap(Key.Minus))
+        assertTrue(dispatchMap(Key.DirectionUp))
+        assertTrue(dispatchMap(Key.DirectionCenter))
+        assertFalse(dispatchMap(Key.Two, KeyEventType.KeyUp))
+        assertFalse(dispatchMap(Key.PageUp, KeyEventType.KeyUp))
+        assertEquals(
+            listOf(
+                "zoom_in",
+                "zoom_in",
+                "zoom_in",
+                "zoom_in",
+                "zoom_in",
+                "zoom_out",
+                "zoom_out",
+                "zoom_out",
+                "zoom_out",
+                "zoom_out",
+                "north",
+                "select",
+            ),
+            mapEvents,
+        )
+    }
+
+    @Test
+    fun zoomableDpadCaptureCanvasesUseSharedKeypadZoomClassifier() {
+        val moduleUiDirs = listOf(
+            "app" to listOf(
+                File("src/main/kotlin/app/linkpoint/viewer/ui"),
+                File("app/src/main/kotlin/app/linkpoint/viewer/ui"),
+            ),
+            "feature-build-studio" to listOf(
+                File("../feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui"),
+                File("feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui"),
+            ),
+            "viewer-ui-components" to listOf(
+                File("../viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui"),
+                File("viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui"),
+            ),
+            "viewer-ui-state" to listOf(
+                File("../viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui"),
+                File("viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui"),
+            ),
+        ).map { (module, candidates) ->
+            val dir = candidates.firstOrNull { it.isDirectory }
+            assertNotNull("Expected UI source directory for module :$module", dir)
+            module to dir!!
+        }
+
+        val requiredHandlers = setOf(
+            "OfflineBuildStudioViewport.kt",
+            "WorldTouchCockpit.kt",
+            "BuildStudioUvCanvas.kt",
+            "VisualLensCropOverlay.kt",
+            "OfflineDressingRoomSheet.kt",
+            "TexturePreviewAccessibility.kt",
+            "MapScreenAccessibility.kt",
+            "ParcelGridAccessibility.kt",
+            "ArSpatialInspectorSheet.kt",
+        )
+        val rawZoomKeyRegex = Regex("""Key\.(?:Plus|Equals|Minus|NumPadAdd|NumPadSubtract|ZoomIn|ZoomOut)\b""")
+        val foundHandlers = mutableSetOf<String>()
+        val violations = mutableListOf<String>()
+
+        for ((module, dir) in moduleUiDirs) {
+            dir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .forEach { file ->
+                    if (file.name == "KeypadZoomAction.kt") return@forEach
+                    val src = file.readText()
+                    if (file.name in requiredHandlers) {
+                        val _ = foundHandlers.add(file.name)
+                        if (!src.contains("classifyKeypadZoomKey(")) {
+                            violations += ":$module/${file.name} must delegate zoom keys to classifyKeypadZoomKey()"
+                        }
+                        if (file.name == "MapScreenAccessibility.kt" && !src.contains("includePageKeys = true")) {
+                            violations += ":$module/${file.name} must pass includePageKeys = true to classifyKeypadZoomKey()"
+                        }
+                    }
+                    val hasZoomCaptureOrKeyHandler =
+                        src.contains(".linkpointDpadCapture(") || src.contains("KeyEventType.KeyDown")
+                    if (hasZoomCaptureOrKeyHandler) {
+                        val rawMatch = rawZoomKeyRegex.find(src)
+                        if (rawMatch != null) {
+                            val line = src.substring(0, rawMatch.range.first).count { it == '\n' } + 1
+                            violations +=
+                                ":$module/${file.name}:$line binds ${rawMatch.value} directly instead of delegating to classifyKeypadZoomKey()"
+                        }
+                    }
+                }
+        }
+
+        assertEquals(
+            "All nine zoomable handlers must be discovered by the source-audit guardrail",
+            requiredHandlers,
+            foundHandlers,
+        )
+        assertTrue(
+            "Zoomable linkpointDpadCapture canvases must delegate zoom keys to classifyKeypadZoomKey():\n${violations.joinToString("\n")}",
             violations.isEmpty(),
         )
     }

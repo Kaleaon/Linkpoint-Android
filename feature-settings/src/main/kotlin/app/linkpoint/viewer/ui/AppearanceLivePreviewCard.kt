@@ -322,6 +322,7 @@ fun LiveDesignPreviewCard(
                 colorScheme = cs,
                 accentColor = cs.primary,
                 surfaceBackground = cardColor,
+                highContrast = previewLook.highContrast,
             )
             Modifier
                 .fillMaxWidth()
@@ -581,6 +582,7 @@ fun LiveDesignPreviewCard(
                                                     activeIndex = 2,
                                                     accentColor = contentCs.primary,
                                                     surfaceBackground = opaqueInnerContainerColor,
+                                                    highContrast = previewLook.highContrast,
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .height(6.dp)

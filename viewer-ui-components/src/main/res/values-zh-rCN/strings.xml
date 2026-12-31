@@ -312,6 +312,32 @@
     <string name="automation_add_step_button">添加到例程</string>
     <string name="automation_add_step_section_title">添加步骤</string>
     <string name="automation_back_cd">返回</string>
+    <string name="automation_banner_fallback_parcel">地块</string>
+    <string name="automation_banner_fallback_region">区域</string>
+    <string name="automation_banner_trigger_app_background">应用切入后台时已运行 %1$s</string>
+    <string name="automation_banner_trigger_battery_saver">省电模式开启时已运行 %1$s</string>
+    <string name="automation_banner_trigger_bt_connected">蓝牙音频连接时已运行 %1$s</string>
+    <string name="automation_banner_trigger_bt_connected_device">蓝牙音频（%2$s）连接时已运行 %1$s</string>
+    <string name="automation_banner_trigger_bt_disconnected">蓝牙音频断开时已运行 %1$s</string>
+    <string name="automation_banner_trigger_car_connected">Android Auto 连接时已运行 %1$s</string>
+    <string name="automation_banner_trigger_car_disconnected">Android Auto 断开时已运行 %1$s</string>
+    <plurals name="automation_banner_trigger_crowd_count_high">
+        <item quantity="other">附近人群达到 %2$d 位化身时已运行 %1$s</item>
+    </plurals>
+    <plurals name="automation_banner_trigger_crowd_count_low">
+        <item quantity="other">附近人群降至 %2$d 位化身时已运行 %1$s</item>
+    </plurals>
+    <string name="automation_banner_trigger_friend_nearby">匹配的好友到达附近时已运行 %1$s</string>
+    <string name="automation_banner_trigger_friend_online">匹配的好友上线时已运行 %1$s</string>
+    <string name="automation_banner_trigger_network_cellular">切换至移动数据时已运行 %1$s</string>
+    <string name="automation_banner_trigger_network_wifi">连接至 Wi-Fi 时已运行 %1$s</string>
+    <string name="automation_banner_trigger_parcel_enter">进入 %2$s 时已运行 %1$s</string>
+    <string name="automation_banner_trigger_power_battery_saver">因省电模式已运行 %1$s</string>
+    <string name="automation_banner_trigger_power_thermal_throttle">因温控降频已运行 %1$s</string>
+    <string name="automation_banner_trigger_region_enter">抵达 %2$s 时已运行 %1$s</string>
+    <string name="automation_banner_trigger_region_maturity_enter">进入 %2$s 区域时已运行 %1$s</string>
+    <string name="automation_banner_trigger_schedule_window_start">在计划时段 %2$s 已运行 %1$s</string>
+    <string name="automation_banner_trigger_thermal_throttle">因温控降频已运行 %1$s</string>
     <string name="automation_builder_edit_title">编辑例程</string>
     <string name="automation_builder_new_title">新建例程</string>
     <string name="automation_builtin_routines_heading">内置例程</string>
@@ -400,7 +426,10 @@
     <string name="automation_maturity_any">任意分级</string>
     <string name="automation_maturity_general">通用</string>
     <string name="automation_maturity_moderate">适中</string>
+    <string name="automation_maturity_offline">离线</string>
     <string name="automation_maturity_tiers_label">区域分级</string>
+    <string name="automation_maturity_unknown">未知</string>
+    <string name="automation_maturity_water">水域</string>
     <string name="automation_move_down_cd">下移</string>
     <string name="automation_move_up_cd">上移</string>
     <string name="automation_new_button">新建</string>
@@ -3532,6 +3561,9 @@
     <string name="uri_label_pay_resident_named">向 %1$s 付款</string>
     <string name="uri_label_remove_friend_named">从好友移除 %1$s</string>
     <string name="uri_label_unblock_resident_named">取消屏蔽 %1$s</string>
+    <string name="venue_profile_banner_applied">已为 %1$s 应用场地配置</string>
+    <string name="venue_profile_banner_keep">保留</string>
+    <string name="venue_profile_banner_reverted">离开 %1$s 后已恢复设置</string>
     <string name="visual_lens_action_share">分享</string>
     <string name="visual_lens_no_qr_ocr_unavailable">未找到二维码。</string>
     <string name="visual_lens_ocr_unavailable">文字识别不可用。请检查 Google Play 服务，待 OCR 模型准备就绪后重试。二维码扫描仍然可用。</string>

@@ -1308,9 +1308,9 @@
     <string name="settings_parcel_admin_brush_size">ブラシのサイズ: %1$s</string>
     <string name="settings_parcel_admin_brush_small">小</string>
     <string name="settings_parcel_admin_clear_highlight">ハイライトを解除</string>
-    <string name="settings_parcel_admin_confirm_return_group_message">グループ所有またはグループセットのオブジェクトを、所有者の在庫に戻します。 これは、元に戻すことはできません。</string>
+    <string name="settings_parcel_admin_confirm_return_group_message">この区画にあるグループ所有またはグループ設定のオブジェクトをすべて所有者のインベントリに戻します。この操作は元に戻せません。</string>
     <string name="settings_parcel_admin_confirm_return_group_title">グループオブジェクトを返すか?</string>
-    <string name="settings_parcel_admin_confirm_return_others_message">他の住民が保有する全てのオブジェクトを所有者の在庫に戻します。これは元に戻すことはできません。</string>
+    <string name="settings_parcel_admin_confirm_return_others_message">この区画にある他の住民が所有するオブジェクトをすべて所有者のインベントリに戻します。この操作は元に戻せません。</string>
     <string name="settings_parcel_admin_confirm_return_others_title">非所有者オブジェクトを返すか?</string>
     <string name="settings_parcel_admin_confirm_return_selected_action">選択項目を返却</string>
     <string name="settings_parcel_admin_confirm_return_selected_message">選択した住人またはグループ（選択数: %1$d）がこの区画に所有するすべてのオブジェクトをインベントリへ返却します。この操作は取り消せません。</string>
@@ -1328,7 +1328,9 @@
     <string name="settings_parcel_admin_highlight_group_label">グループ</string>
     <string name="settings_parcel_admin_highlight_others_label">その他</string>
     <string name="settings_parcel_admin_highlight_selected">選択中をハイライト (%1$d)</string>
-    <string name="settings_parcel_admin_highlight_selected_label">%1$d人の所有者</string>
+    <plurals name="settings_parcel_admin_highlight_selected_label">
+        <item quantity="other">%1$d人の所有者</item>
+    </plurals>
     <string name="settings_parcel_admin_keep_editing">編集を続ける</string>
     <string name="settings_parcel_admin_keep_local_edits">ローカル編集を保持</string>
     <string name="settings_parcel_admin_land_and_parcel">土地と区画</string>

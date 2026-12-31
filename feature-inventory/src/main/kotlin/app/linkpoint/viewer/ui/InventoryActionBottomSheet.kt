@@ -1514,6 +1514,8 @@ private fun InventoryActionCommonManagementSection(
         target = target,
         onChangeThumbnail = onChangeThumbnail,
         aisThumbnailSupportedOverride = aisThumbnailSupportedOverride,
+        rlvaEnabled = uiState.rlvaEnabled,
+        rlvaRestrictions = uiState.rlvaRestrictions,
     )
 
     if (caps.canCopy && target is InventoryTarget.Item) {

@@ -214,7 +214,7 @@ fun ParcelBanDurationDialog(
         container = cs.error,
         preferred = cs.onError,
         alternate = cs.onSurface,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = LocalLinkpointLook.current.textFloor,
     )
     var mode by remember(residentName, initialMode) { mutableStateOf(initialMode) }
     var hoursText by remember(residentName, initialHours) {

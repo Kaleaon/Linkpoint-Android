@@ -52,7 +52,7 @@ class InventoryPickerFetchStateTest {
     @Test
     fun runFetchMapsExceptionsThroughToUserFacingErrorWithoutLeakingRawDetails() = runBlocking {
         val state = InventoryPickerFetchState()
-        val fallbackCopy = context.getString(UiComponentsR.string.inventory_share_picker_folder_load_failed)
+        val capabilityUnavailableCopy = context.getString(UiComponentsR.string.core_error_capability_unavailable)
         val serverCopy = context.getString(UiComponentsR.string.core_error_server_request_failed)
         val offlineCopy = context.getString(UiComponentsR.string.core_error_offline)
 
@@ -64,7 +64,7 @@ class InventoryPickerFetchStateTest {
             },
         )
         assertFalse(state.isLoading)
-        assertEquals(fallbackCopy, state.errorMessage)
+        assertEquals(capabilityUnavailableCopy, state.errorMessage)
         assertFalse(state.errorMessage.orEmpty().contains(rawSecret))
 
         assertFalse(

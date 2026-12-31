@@ -432,6 +432,8 @@ internal fun resolveStringResChunk9(name: String): Int = when (name) {
     "offline_dressing_room_light_rim_drama" -> BuildStudioR.string.offline_dressing_room_light_rim_drama
     "offline_dressing_room_light_soft_studio" -> BuildStudioR.string.offline_dressing_room_light_soft_studio
     "offline_dressing_room_light_warm_portrait" -> BuildStudioR.string.offline_dressing_room_light_warm_portrait
+    "offline_dressing_room_zoom_in_cd" -> R.string.offline_dressing_room_zoom_in_cd
+    "offline_dressing_room_zoom_out_cd" -> R.string.offline_dressing_room_zoom_out_cd
     "offline_grid_cache_gauge_cd" -> R.string.offline_grid_cache_gauge_cd
     "offline_grid_cache_gauge_percent" -> R.string.offline_grid_cache_gauge_percent
     "offline_grid_cache_gauge_state" -> R.string.offline_grid_cache_gauge_state

@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -40,11 +42,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ChromeProfile
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -304,6 +309,55 @@ fun BuildStudioLinksetOutliner(
     }
 }
 
+/** Resolved background and text colors for a [BuildStudioLinksetOutlinerRow]. */
+data class BuildStudioOutlinerRowColors(
+    val background: Color,
+    val textColor: Color,
+    val indexColor: Color,
+)
+
+/**
+ * Resolves row background and foreground colors for [BuildStudioLinksetOutlinerRow].
+ * In Brutalist mode, selected rows render as a flat opaque fill (`alpha == 1.0f`) with
+ * contrast-verified text (>= 4.5:1 AA, >= 7.0:1 AAA high-contrast); non-Brutalist packs keep
+ * their subtle translucent selection tint.
+ */
+fun resolveBuildStudioOutlinerRowColors(
+    isSelected: Boolean,
+    colorScheme: ColorScheme,
+    look: ResolvedLook,
+    highContrast: Boolean = look.highContrast,
+): BuildStudioOutlinerRowColors {
+    if (!isSelected) {
+        return BuildStudioOutlinerRowColors(
+            background = colorScheme.surfaceContainerLow,
+            textColor = colorScheme.onSurface,
+            indexColor = colorScheme.onSurfaceVariant,
+        )
+    }
+    val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST
+    val background = colorScheme.subtleContainerTint(
+        tone = ContainerTone.PRIMARY,
+        highContrast = highContrast,
+        brutalist = isBrutalist,
+    )
+    val selectedFg = if (isBrutalist) {
+        ColorContrast.bestOnColor(
+            container = background,
+            preferred = colorScheme.onPrimaryContainer,
+            alternate = colorScheme.onSurface,
+            minRatio = ColorContrast.textFloor(highContrast),
+        )
+    } else {
+        colorScheme.primary
+    }
+    return BuildStudioOutlinerRowColors(
+        background = background,
+        textColor = selectedFg,
+        indexColor = selectedFg,
+    )
+}
+
 @Composable
 private fun BuildStudioLinksetOutlinerRow(
     part: BuildStudioOutlinerPart,
@@ -317,14 +371,17 @@ private fun BuildStudioLinksetOutlinerRow(
     onRequestDelink: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val densityTokens = LocalLinkpointLook.current.densityTokens
-    val rowBg = if (isSelected) {
-        cs.subtleContainerTint(ContainerTone.PRIMARY, highContrast = LocalHighContrastEnabled.current)
-    } else {
-        cs.surfaceContainerLow
-    }
-    val textColor = if (isSelected) cs.primary else cs.onSurface
-    val indexColor = if (isSelected) cs.primary else cs.onSurfaceVariant
+    val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
+    val rowColors = resolveBuildStudioOutlinerRowColors(
+        isSelected = isSelected,
+        colorScheme = cs,
+        look = look,
+        highContrast = LocalHighContrastEnabled.current || look.highContrast,
+    )
+    val rowBg = rowColors.background
+    val textColor = rowColors.textColor
+    val indexColor = rowColors.indexColor
     val isNarrowViewport = currentLinkpointWindowClass().widthDp < 360f
     val startPadding = if (part.isChildInLinkset) {
         if (isNarrowViewport) {

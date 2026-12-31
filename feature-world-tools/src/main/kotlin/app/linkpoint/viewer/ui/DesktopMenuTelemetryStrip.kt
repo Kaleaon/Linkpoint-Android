@@ -108,7 +108,11 @@ fun DesktopMenuTelemetryStrip(
                     stripWidth = DESKTOP_MENU_STARGATE_STRIP_WIDE_WIDTH,
                     readoutMaxWidth = DESKTOP_MENU_STARGATE_READOUT_MAX_WIDTH,
                 )
-            val stargateColors = stargateTacticalColors(cs, surfaceBackground = surfaceBackground)
+            val stargateColors = stargateTacticalColors(
+                colorScheme = cs,
+                surfaceBackground = surfaceBackground,
+                highContrast = look.highContrast,
+            )
             val activeSector = StargateChevronSector.forDestination(state.selectedDestination)
             val sectorLabelUpper = stringResource(activeSector.labelRes).uppercase(activeLocale)
             val destinationLabel = localizedTabLabel(
@@ -121,6 +125,7 @@ fun DesktopMenuTelemetryStrip(
                     activeSector = activeSector,
                     destinationLabel = destinationLabel,
                     surfaceBackground = surfaceBackground,
+                    highContrast = look.highContrast,
                     // Canvas is backed by a Spacer: a minimum-only height can
                     // leave its drawing height at zero. Give this graphic concrete
                     // bounds while still scaling its height with Large Type.

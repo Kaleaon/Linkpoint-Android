@@ -185,8 +185,9 @@ fun ParcelObjectHighlightHudBanner(
             primCount,
         )
 
-        label.isNotEmpty() && effectiveObjectCount > 0 -> stringResource(
-            ViewerResourceBridge.stringResByName("world_parcel_highlight_banner_label_objects", "Highlighting %1\$s · %2\$d objects"),
+        label.isNotEmpty() && effectiveObjectCount > 0 -> pluralStringResource(
+            WorldToolsR.plurals.world_parcel_highlight_banner_label_objects,
+            effectiveObjectCount,
             LocaleFormatters.isolateBidi(label),
             effectiveObjectCount,
         )
@@ -196,8 +197,9 @@ fun ParcelObjectHighlightHudBanner(
             LocaleFormatters.isolateBidi(label),
         )
 
-        else -> stringResource(
-            ViewerResourceBridge.stringResByName("world_parcel_highlight_banner_default", "Highlighting %1\$d parcel objects"),
+        else -> pluralStringResource(
+            WorldToolsR.plurals.world_parcel_highlight_banner_default,
+            effectiveObjectCount,
             effectiveObjectCount,
         )
     }

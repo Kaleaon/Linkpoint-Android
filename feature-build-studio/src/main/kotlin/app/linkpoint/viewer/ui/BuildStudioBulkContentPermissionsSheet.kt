@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
@@ -442,6 +443,7 @@ fun BuildStudioBulkContentPermissionsSheet(
                     message = readOnlyMessage,
                     tone = StatusBadgeTone.ERROR,
                     icon = LinkpointIcons.Status.Warning,
+                    liveRegionMode = LiveRegionMode.Polite,
                     modifier = Modifier.testTag("bulk_content_readonly_banner"),
                 )
             }

@@ -575,6 +575,7 @@
     <string name="shell_desktop_panel_text_mode">文本模式</string>
     <string name="shell_desktop_say_button">发送</string>
     <string name="shell_desktop_send_nearby_chat_cd">发送附近聊天</string>
+    <string name="shell_desktop_shortcut_cycle_persistent_side_pane">切换侧边窗格</string>
     <string name="shell_desktop_window_state_active">当前活动窗口</string>
     <string name="shell_desktop_window_state_minimized">已最小化</string>
     <string name="shell_desktop_window_state_open">已打开</string>
@@ -956,7 +957,7 @@
     <string name="shell_update_ready_to_install">Linkpoint %1$s准备安装.</string>
     <string name="shell_update_retry">重试</string>
     <string name="shell_update_skip_version">跳过此版本</string>
-    <string name="shell_update_up_to_date">最新版本是V%1$s,请检查url=值 (帮助).</string>
+    <string name="shell_update_up_to_date">您当前使用的是最新版本 — v%1$s</string>
     <string name="split_detail_action_pay_again">再次支付</string>
     <string name="split_detail_empty_mute_list">选择一个已屏蔽的居民、物体或声音以查看静音规则。</string>
     <string name="split_detail_empty_objects">选择一个附近的物体以查看其详情和操作。</string>

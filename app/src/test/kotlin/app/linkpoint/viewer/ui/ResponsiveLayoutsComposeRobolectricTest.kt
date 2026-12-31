@@ -60,7 +60,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
@@ -5681,6 +5680,97 @@ class ResponsiveLayoutsComposeRobolectricTest {
                 assertEquals(dest, resolveEffectiveSplitDestination(dest, null))
             }
         }
+    }
+
+    @Test
+    fun resolveEffectiveSplitDestinationMapsPeopleNearbyToRadarAndPreservesOtherPeopleTabs() {
+        assertEquals(NavDestination.RADAR, resolveEffectiveSplitDestination(NavDestination.FRIENDS, null, "NEARBY"))
+        assertEquals(NavDestination.RADAR, resolveEffectiveSplitDestination(NavDestination.FRIENDS, null, "nearby"))
+
+        assertEquals(NavDestination.FRIENDS, resolveEffectiveSplitDestination(NavDestination.FRIENDS, null, "FRIENDS"))
+        assertEquals(NavDestination.FRIENDS, resolveEffectiveSplitDestination(NavDestination.FRIENDS, null, "GROUPS"))
+        assertEquals(NavDestination.FRIENDS, resolveEffectiveSplitDestination(NavDestination.FRIENDS, null, "RECENT"))
+        assertEquals(NavDestination.FRIENDS, resolveEffectiveSplitDestination(NavDestination.FRIENDS, null, "CONTACTS"))
+        assertEquals(NavDestination.FRIENDS, resolveEffectiveSplitDestination(NavDestination.FRIENDS, null, null))
+
+        // Non-FRIENDS destinations ignore activePeopleHubTab
+        for (dest in NavDestination.entries) {
+            if (dest != NavDestination.FRIENDS) {
+                assertEquals(dest, resolveEffectiveSplitDestination(dest, null, "NEARBY"))
+            }
+        }
+    }
+
+    @Test
+    fun persistentSidePaneShortcutHelpersBlockCyclingOnPeopleNearbyAndPreserveFriendsExplicitMode() {
+        val wideWindowClass = classifyLinkpointWindowClass(
+            widthDp = 1280f,
+            heightDp = 800f,
+            posture = WindowPostureState.FLAT,
+        )
+        val postRailSplitState = resolveRootPostRailSplitState(
+            windowClass = wideWindowClass,
+            containerWidthDp = 1200f,
+            desktopFloatersEnabled = false,
+        )
+
+        assertFalse(
+            isPersistentRadarMapPaneVisible(
+                destination = NavDestination.FRIENDS,
+                postRailSplitState = postRailSplitState,
+                sidePaneVisible = true,
+                activePeopleHubTab = "NEARBY",
+            ),
+        )
+        assertFalse(
+            isPersistentRadarMapPaneVisible(
+                destination = NavDestination.FRIENDS,
+                postRailSplitState = postRailSplitState,
+                sidePaneVisible = true,
+                activePeopleHubTab = "nearby",
+            ),
+        )
+        for (tab in listOf("FRIENDS", "GROUPS", "RECENT", "CONTACTS", null)) {
+            assertTrue(
+                "Expected persistent Radar/Map pane cycleable on People tab=$tab",
+                isPersistentRadarMapPaneVisible(
+                    destination = NavDestination.FRIENDS,
+                    postRailSplitState = postRailSplitState,
+                    sidePaneVisible = true,
+                    activePeopleHubTab = tab,
+                ),
+            )
+        }
+
+        val forwardOnNearby = cyclePersistentSidePane(
+            destination = NavDestination.FRIENDS,
+            paneMode = PersistentSidePaneMode.BOTH,
+            explicitSidePaneModeDestination = NavDestination.FRIENDS,
+            reverse = false,
+            activePeopleHubTab = "NEARBY",
+        )
+        assertEquals(PersistentSidePaneMode.BOTH, forwardOnNearby.paneMode)
+        assertEquals(NavDestination.FRIENDS, forwardOnNearby.explicitSidePaneModeDestination)
+
+        val reverseOnNearby = cyclePersistentSidePane(
+            destination = NavDestination.FRIENDS,
+            paneMode = PersistentSidePaneMode.RADAR,
+            explicitSidePaneModeDestination = NavDestination.FRIENDS,
+            reverse = true,
+            activePeopleHubTab = "nearby",
+        )
+        assertEquals(PersistentSidePaneMode.RADAR, reverseOnNearby.paneMode)
+        assertEquals(NavDestination.FRIENDS, reverseOnNearby.explicitSidePaneModeDestination)
+
+        val forwardOnFriends = cyclePersistentSidePane(
+            destination = NavDestination.FRIENDS,
+            paneMode = PersistentSidePaneMode.BOTH,
+            explicitSidePaneModeDestination = NavDestination.FRIENDS,
+            reverse = false,
+            activePeopleHubTab = "FRIENDS",
+        )
+        assertEquals(PersistentSidePaneMode.RADAR, forwardOnFriends.paneMode)
+        assertEquals(NavDestination.FRIENDS, forwardOnFriends.explicitSidePaneModeDestination)
     }
 
     @Test

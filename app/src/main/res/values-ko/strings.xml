@@ -82,6 +82,7 @@
     <string name="core_avatar_health_character_test_in_progress_male">기본 남성 아바타로 초기화하는 중…</string>
     <string name="core_avatar_health_character_test_missing_female">Library/Clothing/Initial Outfits에서 기본 여성 스타터 아바타를 찾을 수 없습니다.</string>
     <string name="core_avatar_health_character_test_missing_male">Library/Clothing/Initial Outfits에서 기본 남성 스타터 아바타를 찾을 수 없습니다.</string>
+    <string name="core_error_insufficient_permissions">액세스가 거부되었습니다(권한 부족).</string>
     <string name="desktop_camera_hud_close_cd">카메라 컨트롤 HUD 닫기</string>
     <string name="desktop_camera_hud_mode_look">시점</string>
     <string name="desktop_camera_hud_mode_orb">궤도</string>

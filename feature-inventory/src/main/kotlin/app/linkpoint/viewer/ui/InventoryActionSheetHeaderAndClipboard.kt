@@ -16,11 +16,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.InventoryRlvaGuard
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.tools.RlvaRestriction
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -321,11 +323,40 @@ fun InventoryChangeThumbnailActionRow(
     target: InventoryTarget,
     onChangeThumbnail: ((InventoryTarget) -> Unit)?,
     aisThumbnailSupportedOverride: Boolean?,
+    rlvaEnabled: Boolean = host.rlvaEnabled.value,
+    rlvaRestrictions: List<RlvaRestriction> = host.session.rlvaRestrictions.value,
 ) {
+    val rlvaAllowsThumbnail = remember(host, inv, target, rlvaEnabled, rlvaRestrictions) {
+        if (!rlvaEnabled) {
+            true
+        } else {
+            val guard = InventoryRlvaGuard(host.session.rlva)
+            when (target) {
+                is InventoryTarget.Folder -> guard.canMutateFolder(
+                    inv = inv,
+                    folderId = target.folder.id,
+                    action = InventoryRlvaGuard.FolderMutationAction.UPDATE_THUMBNAIL,
+                ).isAllowed
+
+                is InventoryTarget.Item -> guard.canMutateItem(
+                    inv = inv,
+                    itemId = target.item.id,
+                    item = target.item,
+                    action = InventoryRlvaGuard.ItemMutationAction.UPDATE_THUMBNAIL,
+                ).isAllowed
+            }
+        }
+    }
     val canEditThumbnail = onChangeThumbnail != null &&
         (aisThumbnailSupportedOverride ?: host.session.isAisThumbnailSupported) &&
+        rlvaAllowsThumbnail &&
         when (target) {
             is InventoryTarget.Folder -> !inv.isLibraryFolder(target.folder.id) &&
+                !inv.isSystemProtectedFolder(target.folder.id) &&
+                !inv.isCurrentOutfitFolder(target.folder.id) &&
+                !inv.isUserProtectedFolder(target.folder.id) &&
+                inv.firstProtectedAncestor(target.folder.id) == null &&
+                inv.firstProtectedDescendant(target.folder.id) == null &&
                 !inv.isFolderInTrash(target.folder.id) &&
                 target.folder.id != inv.trashFolderId()
 

@@ -231,6 +231,7 @@
     <string name="tab_friends">Amigos</string>
     <string name="tab_groups">Grupos</string>
     <string name="tab_inventory">Inventário</string>
+    <string name="tab_inventory_compact">Itens</string>
     <string name="tab_map">Mapa</string>
     <string name="tab_more">Mais</string>
     <string name="tab_mute_list">Silenciados</string>

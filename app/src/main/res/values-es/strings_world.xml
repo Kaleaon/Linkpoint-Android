@@ -1,38 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="automation_banner_fallback_parcel">parcela</string>
-    <string name="automation_banner_fallback_region">región</string>
-    <string name="automation_banner_trigger_app_background">%1$s se ejecutó al pasar la app a segundo plano</string>
-    <string name="automation_banner_trigger_battery_saver">%1$s se ejecutó al activarse el ahorro de batería</string>
-    <string name="automation_banner_trigger_bt_connected">%1$s se ejecutó al conectarse el audio Bluetooth</string>
-    <string name="automation_banner_trigger_bt_connected_device">%1$s se ejecutó al conectarse el audio Bluetooth (%2$s)</string>
-    <string name="automation_banner_trigger_bt_disconnected">%1$s se ejecutó al desconectarse el audio Bluetooth</string>
-    <string name="automation_banner_trigger_car_connected">%1$s se ejecutó al conectarse Android Auto</string>
-    <string name="automation_banner_trigger_car_disconnected">%1$s se ejecutó al desconectarse Android Auto</string>
-    <plurals name="automation_banner_trigger_crowd_count_high">
-        <item quantity="one">%1$s se ejecutó cuando la multitud cercana alcanzó %2$d avatar</item>
-        <item quantity="many">%1$s se ejecutó cuando la multitud cercana alcanzó %2$d avatares</item>
-        <item quantity="other">%1$s se ejecutó cuando la multitud cercana alcanzó %2$d avatares</item>
-    </plurals>
-    <plurals name="automation_banner_trigger_crowd_count_low">
-        <item quantity="one">%1$s se ejecutó cuando la multitud cercana bajó a %2$d avatar</item>
-        <item quantity="many">%1$s se ejecutó cuando la multitud cercana bajó a %2$d avatares</item>
-        <item quantity="other">%1$s se ejecutó cuando la multitud cercana bajó a %2$d avatares</item>
-    </plurals>
-    <string name="automation_banner_trigger_friend_nearby">%1$s se ejecutó cuando un amigo coincidente llegó cerca</string>
-    <string name="automation_banner_trigger_friend_online">%1$s se ejecutó cuando un amigo coincidente se conectó</string>
-    <string name="automation_banner_trigger_network_cellular">%1$s se ejecutó al cambiar a datos móviles</string>
-    <string name="automation_banner_trigger_network_wifi">%1$s se ejecutó al conectarse a Wi-Fi</string>
-    <string name="automation_banner_trigger_parcel_enter">%1$s se ejecutó al entrar en %2$s</string>
-    <string name="automation_banner_trigger_power_battery_saver">%1$s se ejecutó por el ahorro de batería</string>
-    <string name="automation_banner_trigger_power_thermal_throttle">%1$s se ejecutó por limitación térmica</string>
-    <string name="automation_banner_trigger_region_enter">%1$s se ejecutó al llegar a %2$s</string>
-    <string name="automation_banner_trigger_region_maturity_enter">%1$s se ejecutó al entrar en una región %2$s</string>
-    <string name="automation_banner_trigger_schedule_window_start">%1$s se ejecutó en la franja programada %2$s</string>
-    <string name="automation_banner_trigger_thermal_throttle">%1$s se ejecutó por limitación térmica</string>
-    <string name="automation_maturity_offline">Sin conexión</string>
-    <string name="automation_maturity_unknown">Desconocida</string>
-    <string name="automation_maturity_water">Agua</string>
     <string name="block_keypad_bounds_max_error">El valor no puede superar %1$s</string>
     <string name="block_keypad_bounds_min_error">El valor debe ser al menos %1$s</string>
     <string name="block_keypad_bounds_range_error">Introduce un valor entre %1$s y %2$s</string>
@@ -257,9 +224,6 @@
     <string name="unpack_banner_working_title">Desempaquetando %1$s</string>
     <string name="unpack_move_confirm_body" tools:ignore="PluralsCandidate">Elementos no copiables: %1$d. Se eliminarán del objeto y se moverán a tu inventario.</string>
     <string name="unpack_move_confirm_cta">Mover elementos</string>
-    <string name="venue_profile_banner_applied">Perfil de lugar aplicado para %1$s</string>
-    <string name="venue_profile_banner_keep">Mantener</string>
-    <string name="venue_profile_banner_reverted">Ajustes restaurados al salir de %1$s</string>
     <string name="world_a11y_distance_meters">%1$s metros</string>
     <string name="world_a11y_object_fallback">Objeto #%1$d</string>
     <string name="world_a11y_resident_fallback">Residente #%1$d</string>
@@ -1957,8 +1921,6 @@
     <string name="world_parcel_flag_use_ban_list">Aplicar la lista de baneados</string>
     <string name="world_parcel_highlight_banner_clear">Borrar</string>
     <string name="world_parcel_highlight_banner_clear_cd">Borrar resaltado 3D de objetos de parcela</string>
-    <string name="world_parcel_highlight_banner_default">Resaltando %1$d objetos de la parcela</string>
-    <string name="world_parcel_highlight_banner_label_objects">Resaltando %1$s · %2$d objetos</string>
     <string name="world_parcel_highlight_banner_label_only">Resaltando %1$s</string>
     <plurals name="world_parcel_highlight_banner_label_prims">
         <item quantity="many">Resaltando %1$s · %2$d prims</item>

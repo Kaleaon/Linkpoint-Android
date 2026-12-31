@@ -1,44 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="automation_banner_fallback_parcel">قطعة الأرض</string>
-    <string name="automation_banner_fallback_region">المنطقة</string>
-    <string name="automation_banner_trigger_app_background">تم تشغيل %1$s عند انتقال التطبيق إلى الخلفية</string>
-    <string name="automation_banner_trigger_battery_saver">تم تشغيل %1$s عند تفعيل موفّر البطارية</string>
-    <string name="automation_banner_trigger_bt_connected">تم تشغيل %1$s عند توصيل صوت بلوتوث</string>
-    <string name="automation_banner_trigger_bt_connected_device">تم تشغيل %1$s عند توصيل صوت بلوتوث (%2$s)</string>
-    <string name="automation_banner_trigger_bt_disconnected">تم تشغيل %1$s عند فصل صوت بلوتوث</string>
-    <string name="automation_banner_trigger_car_connected">تم تشغيل %1$s عند توصيل Android Auto</string>
-    <string name="automation_banner_trigger_car_disconnected">تم تشغيل %1$s عند فصل Android Auto</string>
-    <plurals name="automation_banner_trigger_crowd_count_high">
-        <item quantity="zero">تم تشغيل %1$s عندما بلغ الحشد القريب %2$d أفاتار</item>
-        <item quantity="one">تم تشغيل %1$s عندما بلغ الحشد القريب أفاتارًا واحدًا (%2$d)</item>
-        <item quantity="two">تم تشغيل %1$s عندما بلغ الحشد القريب أفاتارين (%2$d)</item>
-        <item quantity="few">تم تشغيل %1$s عندما بلغ الحشد القريب %2$d أفاتارات</item>
-        <item quantity="many">تم تشغيل %1$s عندما بلغ الحشد القريب %2$d أفاتارًا</item>
-        <item quantity="other">تم تشغيل %1$s عندما بلغ الحشد القريب %2$d أفاتار</item>
-    </plurals>
-    <plurals name="automation_banner_trigger_crowd_count_low">
-        <item quantity="zero">تم تشغيل %1$s عندما انخفض الحشد القريب إلى %2$d أفاتار</item>
-        <item quantity="one">تم تشغيل %1$s عندما انخفض الحشد القريب إلى أفاتار واحد (%2$d)</item>
-        <item quantity="two">تم تشغيل %1$s عندما انخفض الحشد القريب إلى أفاتارين (%2$d)</item>
-        <item quantity="few">تم تشغيل %1$s عندما انخفض الحشد القريب إلى %2$d أفاتارات</item>
-        <item quantity="many">تم تشغيل %1$s عندما انخفض الحشد القريب إلى %2$d أفاتارًا</item>
-        <item quantity="other">تم تشغيل %1$s عندما انخفض الحشد القريب إلى %2$d أفاتار</item>
-    </plurals>
-    <string name="automation_banner_trigger_friend_nearby">تم تشغيل %1$s عند وصول صديق مطابق بالقرب منك</string>
-    <string name="automation_banner_trigger_friend_online">تم تشغيل %1$s عند اتصال صديق مطابق</string>
-    <string name="automation_banner_trigger_network_cellular">تم تشغيل %1$s عند التبديل إلى بيانات الهاتف</string>
-    <string name="automation_banner_trigger_network_wifi">تم تشغيل %1$s عند الاتصال بشبكة Wi-Fi</string>
-    <string name="automation_banner_trigger_parcel_enter">تم تشغيل %1$s عند دخول %2$s</string>
-    <string name="automation_banner_trigger_power_battery_saver">تم تشغيل %1$s بسبب موفّر البطارية</string>
-    <string name="automation_banner_trigger_power_thermal_throttle">تم تشغيل %1$s بسبب الحدّ الحراري</string>
-    <string name="automation_banner_trigger_region_enter">تم تشغيل %1$s عند الوصول إلى %2$s</string>
-    <string name="automation_banner_trigger_region_maturity_enter">تم تشغيل %1$s عند دخول منطقة %2$s</string>
-    <string name="automation_banner_trigger_schedule_window_start">تم تشغيل %1$s في الفترة المجدولة %2$s</string>
-    <string name="automation_banner_trigger_thermal_throttle">تم تشغيل %1$s بسبب الحدّ الحراري</string>
-    <string name="automation_maturity_offline">غير متصل</string>
-    <string name="automation_maturity_unknown">غير معروف</string>
-    <string name="automation_maturity_water">مياه</string>
     <string name="block_keypad_bounds_max_error">لا يمكن أن تتجاوز القيمة %1$s</string>
     <string name="block_keypad_bounds_min_error">يجب أن تكون القيمة %1$s على الأقل</string>
     <string name="block_keypad_bounds_range_error">أدخل قيمة بين %1$s و%2$s</string>
@@ -263,9 +224,6 @@
     <string name="unpack_banner_working_title">جارٍ تفريغ %1$s</string>
     <string name="unpack_move_confirm_body" tools:ignore="PluralsCandidate">عناصر غير قابلة للنسخ: %1$d. ستتم إزالتها من الكائن ونقلها إلى مخزونك.</string>
     <string name="unpack_move_confirm_cta">نقل العناصر</string>
-    <string name="venue_profile_banner_applied">تم تطبيق ملف المكان لـ %1$s</string>
-    <string name="venue_profile_banner_keep">إبقاء</string>
-    <string name="venue_profile_banner_reverted">تمت استعادة الإعدادات بعد مغادرة %1$s</string>
     <string name="world_a11y_distance_meters">%1$s متر</string>
     <string name="world_a11y_object_fallback">كائن #%1$d</string>
     <string name="world_a11y_resident_fallback">مقيم #%1$d</string>
@@ -2245,8 +2203,6 @@
     <string name="world_parcel_flag_use_ban_list">فرض قائمة الحظر</string>
     <string name="world_parcel_highlight_banner_clear">مسح</string>
     <string name="world_parcel_highlight_banner_clear_cd">مسح تمييز كائنات القطعة ثلاثي الأبعاد</string>
-    <string name="world_parcel_highlight_banner_default">تمييز %1$d من كائنات القطعة</string>
-    <string name="world_parcel_highlight_banner_label_objects">تمييز %1$s · %2$d كائنات</string>
     <string name="world_parcel_highlight_banner_label_only">تمييز %1$s</string>
     <plurals name="world_parcel_highlight_banner_label_prims">
         <item quantity="zero">تمييز %1$s · %2$d عنصر</item>

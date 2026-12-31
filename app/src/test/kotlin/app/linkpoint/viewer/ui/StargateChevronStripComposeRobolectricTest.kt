@@ -428,6 +428,7 @@ class StargateChevronStripComposeRobolectricTest {
                 activeSurface = activeSurface,
                 inactiveSurface = railInactiveSurface,
                 outerSurface = outerSurface,
+                highContrast = false,
             )
             assertTrue(
                 "Stargate rail active border inner contrast < 3.0 for ${palette.key}",
@@ -456,6 +457,7 @@ class StargateChevronStripComposeRobolectricTest {
                 activeSurface = activeSurface,
                 inactiveSurface = dockInactiveSurface,
                 outerSurface = outerSurface,
+                highContrast = false,
             )
             assertTrue(
                 "Stargate dock active border inner contrast < 3.0 for ${palette.key}",
@@ -478,7 +480,11 @@ class StargateChevronStripComposeRobolectricTest {
                 ColorContrast.contrastRatio(dockColors.inactiveLockBar, dockInactiveSurface) >= ColorContrast.WCAG_AA_CHROME,
             )
 
-            val stripColors = resolveStargateChevronStripColors(cs, surfaceBackground = dockInactiveSurface)
+            val stripColors = resolveStargateChevronStripColors(
+                colorScheme = cs,
+                surfaceBackground = dockInactiveSurface,
+                highContrast = false,
+            )
             assertTrue(
                 "Stargate active chevron highlight contrast < 3.0 for ${palette.key}",
                 ColorContrast.contrastRatio(stripColors.activeHighlight, stripColors.active) >= ColorContrast.WCAG_AA_CHROME,

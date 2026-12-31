@@ -869,7 +869,7 @@ viewer-ui-components/src/test/kotlin/app/linkpoint/viewer/ui/components/UndoSnac
 viewer-ui-state/src/test/kotlin/app/linkpoint/viewer/NoWallClockPollingGuardrailTest.kt
 viewer-ui-state/src/test/kotlin/app/linkpoint/viewer/SafTruncatingExportGuardrailTest.kt
 viewer-ui-state/src/test/kotlin/app/linkpoint/viewer/data/CachedFavoritesAndStartSelectorTest.kt
-viewer-ui-state/src/test/kotlin/app/linkpoint/viewer/ui/BuildMarqueeAndCopySelectionTest.kt
+feature-build-studio/src/test/kotlin/app/linkpoint/viewer/ui/BuildMarqueeAndCopySelectionTest.kt
 viewer-ui-state/src/test/kotlin/app/linkpoint/viewer/ui/CyberpunkRadialWireframeTest.kt
 viewer-ui-state/src/test/kotlin/app/linkpoint/viewer/ui/DesktopChromeBadgeAndConnectionTest.kt
 viewer-ui-state/src/test/kotlin/app/linkpoint/viewer/ui/DesktopDestinationRoutingTest.kt

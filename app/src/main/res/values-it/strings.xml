@@ -88,6 +88,7 @@
     <string name="core_avatar_health_character_test_in_progress_male">Ripristino dell\'avatar maschile predefinito…</string>
     <string name="core_avatar_health_character_test_missing_female">Impossibile trovare un avatar iniziale femminile predefinito in Library/Clothing/Initial Outfits.</string>
     <string name="core_avatar_health_character_test_missing_male">Impossibile trovare un avatar iniziale maschile predefinito in Library/Clothing/Initial Outfits.</string>
+    <string name="core_error_insufficient_permissions">Accesso negato (autorizzazioni insufficienti).</string>
     <string name="desktop_camera_hud_close_cd">Chiudi HUD controlli fotocamera</string>
     <string name="desktop_camera_hud_mode_look">VISTA</string>
     <string name="desktop_camera_hud_mode_orb">ORBITA</string>

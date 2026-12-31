@@ -237,7 +237,7 @@
     <string name="commerce_upload_ogg_transcoded_output">44.1 kHz 모노 · %1$s</string>
     <string name="commerce_upload_preflight_healthy">3D 사전 검사: 법선, 면 방향, UV 좌표가 정상입니다.</string>
     <string name="commerce_upload_preflight_warning">3D 사전 검사 경고: %1$s</string>
-    <string name="commerce_upload_quoted_fee_remaining">인용된 요금: %1$s → Remaining: %2$s</string>
+    <string name="commerce_upload_quoted_fee_remaining">예상 수수료: %1$s → 잔액: %2$s</string>
     <string name="commerce_upload_recalculate_quote">다시 계산</string>
     <string name="commerce_upload_receipt_converted_label">%1$s (%2$s · .dae→glTF 변환)</string>
     <string name="commerce_upload_receipt_label">%1$s (%2$s)</string>

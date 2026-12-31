@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -253,6 +254,7 @@ fun OfflineLslScriptEditorModal(
     ThemedDialog(
         title = scriptName,
         onDismissRequest = ::requestDismiss,
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         modifier = Modifier.testTag("offline_script_editor_dialog"),
         dismissButton = {
             ThemedButton(

@@ -650,6 +650,7 @@
     <string name="shell_desktop_panel_text_mode">الوضع النصي</string>
     <string name="shell_desktop_say_button">قل</string>
     <string name="shell_desktop_send_nearby_chat_cd">إرسال إلى الدردشة القريبة</string>
+    <string name="shell_desktop_shortcut_cycle_persistent_side_pane">التنقل في اللوحة الجانبية</string>
     <string name="shell_desktop_window_state_active">نافذة نشطة</string>
     <string name="shell_desktop_window_state_minimized">مصغّرة</string>
     <string name="shell_desktop_window_state_open">مفتوحة</string>
@@ -933,7 +934,7 @@
     <string name="shell_more_block_summary_counts">الإجمالي: %1$d · المقيمون: %2$d · الكائنات: %3$d · الأصوات: %4$d</string>
     <string name="shell_more_block_uuid_optional">UUID (اختياري)</string>
     <string name="shell_more_contact_deleted_undo">تم حذف جهة الاتصال \"%1$s\"</string>
-    <string name="shell_more_controller_l_stick_move_r">المراقب المالي: حركـة مـن طراز L-Stick Camera ; Jump %1$s ; Fly %2$s</string>
+    <string name="shell_more_controller_l_stick_move_r">وحدة التحكم: عصا اليسار للحركة · عصا اليمين للكاميرا · القفز %1$s · الطيران %2$s</string>
     <string name="shell_more_developer_settings_3d_hud_log">إعدادات المطوّر (واجهة 3D HUD: %1$s · تصدير السجل: %2$s · الأداء: %3$s)</string>
     <string name="shell_more_filter_blocked_residents_objects">تصفية المقيمين والكائنات والأصوات المحظورة</string>
     <string name="shell_more_links">الروابط</string>

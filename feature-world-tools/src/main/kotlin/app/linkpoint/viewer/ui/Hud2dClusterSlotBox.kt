@@ -365,6 +365,7 @@ fun BoxScope.Hud2dClusterSlotBox(
                                     size = size,
                                     cornerSizePx = outlineStyle.outlineCornerDp.toPx(),
                                     stroke = outlineStroke,
+                                    chamferMode = outlineStyle.chamferMode,
                                 )
                             }
                     } else {

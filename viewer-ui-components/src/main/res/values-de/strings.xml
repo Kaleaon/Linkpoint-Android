@@ -315,6 +315,34 @@
     <string name="automation_add_step_button">Schritt zur Routine hinzufügen</string>
     <string name="automation_add_step_section_title">Schritt hinzufügen</string>
     <string name="automation_back_cd">Zurück</string>
+    <string name="automation_banner_fallback_parcel">Parzelle</string>
+    <string name="automation_banner_fallback_region">der Region</string>
+    <string name="automation_banner_trigger_app_background">%1$s wurde beim Wechsel in den Hintergrund ausgeführt</string>
+    <string name="automation_banner_trigger_battery_saver">%1$s wurde beim Aktivieren des Energiesparmodus ausgeführt</string>
+    <string name="automation_banner_trigger_bt_connected">%1$s wurde beim Verbinden von Bluetooth-Audio ausgeführt</string>
+    <string name="automation_banner_trigger_bt_connected_device">%1$s wurde beim Verbinden von Bluetooth-Audio (%2$s) ausgeführt</string>
+    <string name="automation_banner_trigger_bt_disconnected">%1$s wurde beim Trennen von Bluetooth-Audio ausgeführt</string>
+    <string name="automation_banner_trigger_car_connected">%1$s wurde beim Verbinden mit Android Auto ausgeführt</string>
+    <string name="automation_banner_trigger_car_disconnected">%1$s wurde beim Trennen von Android Auto ausgeführt</string>
+    <plurals name="automation_banner_trigger_crowd_count_high">
+        <item quantity="one">%1$s wurde ausgeführt, als die Menge in der Nähe %2$d Avatar erreichte</item>
+        <item quantity="other">%1$s wurde ausgeführt, als die Menge in der Nähe %2$d Avatare erreichte</item>
+    </plurals>
+    <plurals name="automation_banner_trigger_crowd_count_low">
+        <item quantity="one">%1$s wurde ausgeführt, als die Menge in der Nähe auf %2$d Avatar sank</item>
+        <item quantity="other">%1$s wurde ausgeführt, als die Menge in der Nähe auf %2$d Avatare sank</item>
+    </plurals>
+    <string name="automation_banner_trigger_friend_nearby">%1$s wurde ausgeführt, als ein passender Freund in der Nähe ankam</string>
+    <string name="automation_banner_trigger_friend_online">%1$s wurde ausgeführt, als ein passender Freund online ging</string>
+    <string name="automation_banner_trigger_network_cellular">%1$s wurde beim Wechsel zu mobilen Daten ausgeführt</string>
+    <string name="automation_banner_trigger_network_wifi">%1$s wurde beim Verbinden mit WLAN ausgeführt</string>
+    <string name="automation_banner_trigger_parcel_enter">%1$s wurde beim Betreten von %2$s ausgeführt</string>
+    <string name="automation_banner_trigger_power_battery_saver">%1$s wurde wegen des Energiesparmodus ausgeführt</string>
+    <string name="automation_banner_trigger_power_thermal_throttle">%1$s wurde wegen thermischer Drosselung ausgeführt</string>
+    <string name="automation_banner_trigger_region_enter">%1$s wurde bei Ankunft in %2$s ausgeführt</string>
+    <string name="automation_banner_trigger_region_maturity_enter">%1$s wurde beim Betreten einer %2$s-Region ausgeführt</string>
+    <string name="automation_banner_trigger_schedule_window_start">%1$s wurde im geplanten Zeitfenster %2$s ausgeführt</string>
+    <string name="automation_banner_trigger_thermal_throttle">%1$s wurde wegen thermischer Drosselung ausgeführt</string>
     <string name="automation_builder_edit_title">Routine bearbeiten</string>
     <string name="automation_builder_new_title">Neue Routine</string>
     <string name="automation_builtin_routines_heading">Integrierte Routinen</string>
@@ -404,7 +432,10 @@
     <string name="automation_maturity_any">Beliebige Altersstufe</string>
     <string name="automation_maturity_general">Allgemein</string>
     <string name="automation_maturity_moderate">Moderat</string>
+    <string name="automation_maturity_offline">Nicht erreichbar</string>
     <string name="automation_maturity_tiers_label">Regions-Einstufungen</string>
+    <string name="automation_maturity_unknown">Unbekannt</string>
+    <string name="automation_maturity_water">Wasser</string>
     <string name="automation_move_down_cd">Nach unten</string>
     <string name="automation_move_up_cd">Nach oben</string>
     <string name="automation_new_button">Neu</string>
@@ -3645,6 +3676,9 @@
     <string name="uri_label_pay_resident_named">%1$s bezahlen</string>
     <string name="uri_label_remove_friend_named">%1$s aus Freunden entfernen</string>
     <string name="uri_label_unblock_resident_named">%1$s freigeben</string>
+    <string name="venue_profile_banner_applied">Ortsprofil für %1$s angewendet</string>
+    <string name="venue_profile_banner_keep">Behalten</string>
+    <string name="venue_profile_banner_reverted">Einstellungen nach dem Verlassen von %1$s wiederhergestellt</string>
     <string name="visual_lens_action_share">Teilen</string>
     <string name="visual_lens_no_qr_ocr_unavailable">Kein QR-Code gefunden.</string>
     <string name="visual_lens_ocr_unavailable">Texterkennung ist nicht verfügbar. Prüfe die Google Play-Dienste und versuche es erneut, sobald das OCR-Modell bereit ist. QR-Scannen funktioniert weiterhin.</string>

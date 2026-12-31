@@ -81,7 +81,7 @@ enum class NavDestination(
         label = "Inventory",
         labelRes = UiStateR.string.tab_inventory,
         railLabelRes = UiStateR.string.tab_inventory,
-        compactShortLabelRes = UiStateR.string.tab_inventory,
+        compactShortLabelRes = UiStateR.string.tab_inventory_compact,
         icon = LinkpointIcons.Inventory.Object,
         isCompactPrimary = true,
         testTagKey = "inventory",

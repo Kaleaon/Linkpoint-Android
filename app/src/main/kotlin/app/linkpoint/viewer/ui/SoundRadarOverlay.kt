@@ -489,6 +489,8 @@ internal fun SoundRadarOverlayContent(
                                 width = wPx,
                                 height = hPx,
                                 cutPx = chamferCutPx,
+                                chamferMode = pillFrameStyle.chamferMode,
+                                layoutDirection = layoutDirection,
                             )
                             drawPath(path = pillPath, color = laneFill)
                             drawPath(path = pillPath, color = laneBorder, style = laneStroke)
@@ -543,6 +545,7 @@ internal fun SoundRadarOverlayContent(
                         chamferCutDp = pillFrameStyle.cornerSizeDp,
                         obstacleLayout = obstacleLayout,
                         scale = clampedScale,
+                        chamferMode = pillFrameStyle.chamferMode,
                         useAeroGloss = pillFrameStyle.useAeroGloss,
                         aeroAccent = pillFrameStyle.aeroAccent,
                         aeroHighlight = pillFrameStyle.aeroHighlight,

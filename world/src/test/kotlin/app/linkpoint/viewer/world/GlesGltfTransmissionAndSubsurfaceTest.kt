@@ -426,6 +426,48 @@ class GlesGltfTransmissionAndSubsurfaceTest {
             assertFalse("$label must omit uVolumeAbsorption", fs.contains("uVolumeAbsorption"))
             assertFalse("$label must omit uRefractColorTex", fs.contains("uRefractColorTex"))
             assertFalse("$label must omit uTransmissionThicknessMap", fs.contains("uTransmissionThicknessMap"))
+            assertFalse("$label must omit sampleRefractColorLinear", fs.contains("sampleRefractColorLinear"))
+        }
+    }
+
+    @Test
+    fun `STANDARD ES 3_0 lit shaders decode SDR refraction taps to linear space before blending into envCombined`() {
+        val standardPairs = listOf(
+            "PRIM_LIT" to GlesShaderCatalog.shaderPair(GlesShaderProgramId.PRIM_LIT, useEs3 = true, profile = GlesShaderProfile.STANDARD),
+            "PRIM_LIT_INSTANCED" to GlesShaderCatalog.instancedShaderPair(GlesShaderProgramId.PRIM_LIT, profile = GlesShaderProfile.STANDARD)!!,
+            "RIGGED_MESH" to GlesShaderCatalog.shaderPair(GlesShaderProgramId.RIGGED_MESH, useEs3 = true, profile = GlesShaderProfile.STANDARD),
+        )
+        val helperRegex = Regex(
+            """vec3\s+sampleRefractColorLinear\s*\(\s*highp\s+vec2\s+uv\s*\)\s*\{[^}]*texture\(\s*uRefractColorTex\s*,\s*uv\s*\)\.rgb[^}]*\(uToneMapEnabled\s*>\s*0\.5\)\s*\?\s*srgbToLinear\(clamp\(raw,\s*0\.0,\s*1\.0\)\)\s*:\s*max\(raw,\s*vec3\(0\.0\)\)[^}]*\}""",
+        )
+
+        for ((label, pair) in standardPairs) {
+            val fs = pair.fragmentSource
+            assertTrue(
+                "$label must define sampleRefractColorLinear gating srgbToLinear on uToneMapEnabled > 0.5 with linear HDR clamp",
+                helperRegex.containsMatchIn(fs),
+            )
+
+            val mainIdx = fs.indexOf("void main()")
+            assertTrue("$label must define main", mainIdx > 0)
+            val mainBody = fs.substring(mainIdx)
+            assertFalse(
+                "$label main() must not sample uRefractColorTex directly without linear decode",
+                mainBody.contains("texture(uRefractColorTex"),
+            )
+
+            val refractBranchIdx = mainBody.indexOf("if (uTransmissionParams.z > 0.5)")
+            val envCombinedIdx = mainBody.indexOf("envCombined = max(", refractBranchIdx)
+            assertTrue("$label must contain uTransmissionParams.z > 0.5 branch", refractBranchIdx > 0)
+            assertTrue("$label must blend transmittedColor into envCombined after refraction", envCombinedIdx > refractBranchIdx)
+
+            val refractBlock = mainBody.substring(refractBranchIdx, envCombinedIdx)
+            val tapCalls = Regex("""sampleRefractColorLinear\(""").findAll(refractBlock).count()
+            assertEquals(
+                "$label must decode center fetch and all four roughness-blur taps via sampleRefractColorLinear",
+                5,
+                tapCalls,
+            )
         }
     }
 
@@ -657,13 +699,21 @@ class GlesGltfTransmissionAndSubsurfaceTest {
             assertTrue("$label spot projectors must use directDiffuseAlbedo", spotBlock.contains("directDiffuseAlbedo"))
             assertTrue("$label must preserve unattenuated albedoLin for transmissionTint", transmissionTintIdx > spotEvalIdx)
 
-            // SDR uRefractColorTex samples (center + 4 blur taps) must decode via srgbToLinear when uToneMapEnabled > 0.5.
-            val refractIdx = fs.indexOf("vec3 refractedScene = texture(uRefractColorTex, refractUv).rgb;")
-            assertTrue("$label must sample uRefractColorTex", refractIdx > 0)
+            // SDR uRefractColorTex samples (center + 4 blur taps) must decode via sampleRefractColorLinear (srgbToLinear when uToneMapEnabled > 0.5).
+            val helperIdx = fs.indexOf("vec3 sampleRefractColorLinear(highp vec2 uv)")
+            assertTrue("$label must define sampleRefractColorLinear", helperIdx > 0)
+            val helperEndIdx = fs.indexOf("}", helperIdx)
+            val helperBlock = fs.substring(helperIdx, helperEndIdx)
+            assertTrue("$label must gate SDR refraction decode on uToneMapEnabled > 0.5", helperBlock.contains("uToneMapEnabled > 0.5"))
+            assertTrue("$label must decode uRefractColorTex sample via srgbToLinear", helperBlock.contains("srgbToLinear(clamp(raw, 0.0, 1.0))"))
+            val refractIdx = fs.indexOf("vec3 refractedScene = sampleRefractColorLinear(refractUv);")
+            assertTrue("$label must sample uRefractColorTex via sampleRefractColorLinear", refractIdx > 0)
             val refractBlock = fs.substring(refractIdx, fs.indexOf("transmittedColor = refractedScene * transmissionTint;"))
-            assertTrue("$label must gate SDR refraction decode on uToneMapEnabled > 0.5", refractBlock.contains("if (uToneMapEnabled > 0.5)"))
-            assertTrue("$label must decode center uRefractColorTex sample via srgbToLinear", refractBlock.contains("refractedScene = srgbToLinear(clamp(refractedScene, 0.0, 1.0));"))
-            assertTrue("$label must decode blur tap samples via srgbToLinear", refractBlock.contains("s0 = srgbToLinear(clamp(s0, 0.0, 1.0));"))
+            assertEquals(
+                "$label must decode center and 4 blur tap samples via sampleRefractColorLinear",
+                5,
+                Regex("""sampleRefractColorLinear\(""").findAll(refractBlock).count(),
+            )
 
             // Fallback path scales only diffuse & transmitted terms by transmissionFallbackAlpha, leaving specular unattenuated.
             assertTrue(

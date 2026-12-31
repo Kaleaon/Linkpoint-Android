@@ -30,6 +30,7 @@ class InventoryRlvaGuard(
         DELETE("deleted"),
         PURGE("emptied"),
         SHARE("shared"),
+        UPDATE_THUMBNAIL("updated"),
     }
 
     enum class ItemMutationAction(val verb: String) {
@@ -40,6 +41,7 @@ class InventoryRlvaGuard(
         SHARE("shared"),
         REZ("rezzed"),
         ADD_TO_OBJECT("added to an object"),
+        UPDATE_THUMBNAIL("updated"),
     }
 
     sealed class Decision {
@@ -517,6 +519,13 @@ class RlvaInventoryMutationGate(
         enforce(guard.canMutateFolder(inv, uuid, InventoryRlvaGuard.FolderMutationAction.RENAME))
     }
 
+    override fun requireUpdateCategoryThumbnailAllowed(folderId: String) {
+        val uuid = parseUuid(folderId) ?: return
+        val inv = inventoryProvider()
+        if (inv.isCurrentOutfitFolder(uuid)) return
+        enforce(guard.canMutateFolder(inv, uuid, InventoryRlvaGuard.FolderMutationAction.UPDATE_THUMBNAIL))
+    }
+
     override fun requireMoveFolderAllowed(folderId: String, targetFolderId: String) {
         val uuid = parseUuid(folderId) ?: return
         val targetUuid = parseUuid(targetFolderId)
@@ -559,6 +568,21 @@ class RlvaInventoryMutationGate(
                 item = item,
                 action = InventoryRlvaGuard.ItemMutationAction.RENAME,
                 parentFolderId = folderUuid,
+            ),
+        )
+    }
+
+    override fun requireUpdateItemThumbnailAllowed(itemId: String) {
+        val uuid = parseUuid(itemId) ?: return
+        val inv = inventoryProvider()
+        val item = inv.findItem(uuid)
+        if (item != null && inv.isItemInCurrentOutfit(item)) return
+        enforce(
+            guard.canMutateItem(
+                inv = inv,
+                itemId = uuid,
+                item = item,
+                action = InventoryRlvaGuard.ItemMutationAction.UPDATE_THUMBNAIL,
             ),
         )
     }

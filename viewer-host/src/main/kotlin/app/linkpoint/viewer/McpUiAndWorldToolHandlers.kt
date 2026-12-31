@@ -183,6 +183,12 @@ internal suspend fun McpSessionBridgeImpl.manageSession(arguments: JsonObject): 
         }
 
         "switch_alt" -> {
+            if (host.biometricSavedAccountUnlockEnabled.value) {
+                return McpExecutionResult(
+                    isError = true,
+                    text = "Switching to a saved account is not permitted via MCP while biometric saved-account unlock is enabled; unlock the account interactively in the app.",
+                )
+            }
             val accounts = host.savedAccounts.value
             val match = accounts.firstOrNull { acc ->
                 (residentNameArg == null || acc.residentName.equals(residentNameArg, ignoreCase = true)) &&
@@ -196,6 +202,12 @@ internal suspend fun McpSessionBridgeImpl.manageSession(arguments: JsonObject): 
         }
 
         "login_saved" -> {
+            if (host.biometricSavedAccountUnlockEnabled.value) {
+                return McpExecutionResult(
+                    isError = true,
+                    text = "Logging in with saved credentials is not permitted via MCP while biometric saved-account unlock is enabled; unlock the account interactively in the app.",
+                )
+            }
             if (host.session.state.value != ConnectionState.DISCONNECTED) {
                 return McpExecutionResult(isError = true, text = "Already connected or connecting; logout first or use switch_alt.")
             }

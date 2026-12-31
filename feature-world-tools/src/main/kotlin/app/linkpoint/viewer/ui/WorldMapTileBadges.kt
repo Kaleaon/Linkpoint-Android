@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.RegionRatingKind
+import app.linkpoint.viewer.theme.ChromeProfile
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -36,6 +39,7 @@ import app.linkpoint.viewer.theme.MapCartographicPalette
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -58,6 +62,44 @@ const val WORLD_MAP_TILE_METADATA_MIN_SIZE_PX = 96f
  * still carries name/status/rating for assistive tech at every zoom.
  */
 fun worldMapTileBadgeMinSizePx(baseMinSizePx: Float, fontScale: Float): Float = baseMinSizePx * fontScale.coerceIn(1f, 2.5f)
+
+data class WorldMapTileStatusPillColors(
+    val fill: Color,
+    val contentColor: Color,
+    val indicatorColor: Color,
+)
+
+fun resolveWorldMapTileStatusPillColors(
+    isOnline: Boolean,
+    colorScheme: ColorScheme,
+    look: ResolvedLook,
+): WorldMapTileStatusPillColors {
+    val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST
+    val tone = if (isOnline) ContainerTone.PRIMARY else ContainerTone.ERROR
+    val alpha = if (isOnline) 0.18f else 0.22f
+    val statusAccent = if (isOnline) colorScheme.primary else colorScheme.error
+    val fill = colorScheme.subtleContainerTint(
+        tone = tone,
+        alpha = alpha,
+        highContrast = look.highContrast,
+        brutalist = isBrutalist,
+    )
+    val contentColor = if (isBrutalist) {
+        ColorContrast.bestOnColor(
+            container = fill,
+            preferred = colorScheme.opaqueContainerColors(tone).content,
+            alternate = colorScheme.onSurface,
+            minRatio = look.textFloor,
+        )
+    } else {
+        statusAccent
+    }
+    return WorldMapTileStatusPillColors(
+        fill = fill,
+        contentColor = contentColor,
+        indicatorColor = contentColor,
+    )
+}
 
 data class WorldMapTileStatusPillBorder(
     val color: Color,
@@ -187,11 +229,11 @@ fun BoxScope.WorldMapTileBadges(
                 ?: LocaleFormatters.defaultLocale(),
         )
         val statusAccent = if (isOnline) cs.primary else cs.error
-        val statusFill = if (isOnline) {
-            cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f)
-        } else {
-            cs.subtleContainerTint(ContainerTone.ERROR, alpha = 0.22f)
-        }
+        val statusPillColors = resolveWorldMapTileStatusPillColors(
+            isOnline = isOnline,
+            colorScheme = cs,
+            look = look,
+        )
         val statusPillBorder = resolveWorldMapTileStatusPillBorder(statusAccent = statusAccent, look = look)
 
         ThemedSurface(
@@ -223,7 +265,7 @@ fun BoxScope.WorldMapTileBadges(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(microSpacing),
                     modifier = Modifier
-                        .background(statusFill, look.chipShape)
+                        .background(statusPillColors.fill, look.chipShape)
                         .themedBorder(
                             color = statusPillBorder.color,
                             width = statusPillBorder.width,
@@ -236,13 +278,13 @@ fun BoxScope.WorldMapTileBadges(
                         modifier = Modifier
                             .size(5.dp)
                             .clip(look.hudStatusIndicatorShape)
-                            .background(statusAccent),
+                            .background(statusPillColors.indicatorColor),
                     )
                     Text(
                         text = statusLabel,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = statusAccent,
+                        color = statusPillColors.contentColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

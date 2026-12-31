@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ButtonDefaults
@@ -38,6 +40,7 @@ import app.linkpoint.core.audio.MediaFilterSource
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -109,11 +112,21 @@ fun MediaFilterConsentDialog(
                     .testTag("media_filter_domain_card"),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
             ) {
+                val isLargeFont = currentEffectiveFontScale() >= 1.5f
                 Text(
                     text = prompt.domain,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = if (isLargeFont) {
+                        MaterialTheme.typography.bodySmall
+                    } else {
+                        MaterialTheme.typography.titleSmall
+                    },
                     color = contentCs.primary,
-                    modifier = Modifier.testTag("media_filter_prompt_domain"),
+                    maxLines = if (isLargeFont) 1 else Int.MAX_VALUE,
+                    softWrap = !isLargeFont,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (isLargeFont) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
+                        .testTag("media_filter_prompt_domain"),
                 )
                 Text(
                     text = stringResource(WorldToolsR.string.world_media_filter_ip_warning),

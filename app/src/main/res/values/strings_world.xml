@@ -1,35 +1,4 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="automation_banner_fallback_parcel">parcel</string>
-    <string name="automation_banner_fallback_region">region</string>
-    <string name="automation_banner_trigger_app_background">%1$s ran when app moved to background</string>
-    <string name="automation_banner_trigger_battery_saver">%1$s ran when Battery Saver activated</string>
-    <string name="automation_banner_trigger_bt_connected">%1$s ran when Bluetooth audio connected</string>
-    <string name="automation_banner_trigger_bt_connected_device">%1$s ran when Bluetooth audio connected (%2$s)</string>
-    <string name="automation_banner_trigger_bt_disconnected">%1$s ran when Bluetooth audio disconnected</string>
-    <string name="automation_banner_trigger_car_connected">%1$s ran when Android Auto connected</string>
-    <string name="automation_banner_trigger_car_disconnected">%1$s ran when Android Auto disconnected</string>
-    <plurals name="automation_banner_trigger_crowd_count_high">
-        <item quantity="one">%1$s ran when nearby crowd reached %2$d avatar</item>
-        <item quantity="other">%1$s ran when nearby crowd reached %2$d avatars</item>
-    </plurals>
-    <plurals name="automation_banner_trigger_crowd_count_low">
-        <item quantity="one">%1$s ran when nearby crowd dropped to %2$d avatar</item>
-        <item quantity="other">%1$s ran when nearby crowd dropped to %2$d avatars</item>
-    </plurals>
-    <string name="automation_banner_trigger_friend_nearby">%1$s ran when a matching friend arrived nearby</string>
-    <string name="automation_banner_trigger_friend_online">%1$s ran when a matching friend came online</string>
-    <string name="automation_banner_trigger_network_cellular">%1$s ran when switched to cellular data</string>
-    <string name="automation_banner_trigger_network_wifi">%1$s ran when connected to Wi-Fi</string>
-    <string name="automation_banner_trigger_parcel_enter">%1$s ran on entering %2$s</string>
-    <string name="automation_banner_trigger_power_battery_saver">%1$s ran on Battery Saver</string>
-    <string name="automation_banner_trigger_power_thermal_throttle">%1$s ran on thermal throttling</string>
-    <string name="automation_banner_trigger_region_enter">%1$s ran on arrival at %2$s</string>
-    <string name="automation_banner_trigger_region_maturity_enter">%1$s ran on entering %2$s region</string>
-    <string name="automation_banner_trigger_schedule_window_start">%1$s ran at scheduled window %2$s</string>
-    <string name="automation_banner_trigger_thermal_throttle">%1$s ran on thermal throttling</string>
-    <string name="automation_maturity_offline">Offline</string>
-    <string name="automation_maturity_unknown">Unknown</string>
-    <string name="automation_maturity_water">Water</string>
     <string name="block_keypad_bounds_max_error">Value cannot exceed %1$s</string>
     <string name="block_keypad_bounds_min_error">Value must be at least %1$s</string>
     <string name="block_keypad_bounds_range_error">Enter a value between %1$s and %2$s</string>
@@ -259,9 +228,6 @@
     <string name="unpack_banner_working_title">Unpacking %1$s</string>
     <string name="unpack_move_confirm_body" tools:ignore="PluralsCandidate">No-copy items: %1$d. They will be removed from the object and moved to your Inventory.</string>
     <string name="unpack_move_confirm_cta">Move items</string>
-    <string name="venue_profile_banner_applied">Applied venue profile for %1$s</string>
-    <string name="venue_profile_banner_keep">Keep</string>
-    <string name="venue_profile_banner_reverted">Restored settings after leaving %1$s</string>
     <string name="world_a11y_distance_meters">%1$s meters</string>
     <string name="world_a11y_object_fallback">Object #%1$d</string>
     <string name="world_a11y_resident_fallback">Resident #%1$d</string>
@@ -1873,8 +1839,6 @@
     <string name="world_parcel_flag_use_ban_list">Enforce Ban List</string>
     <string name="world_parcel_highlight_banner_clear">Clear</string>
     <string name="world_parcel_highlight_banner_clear_cd">Clear 3D parcel object highlight</string>
-    <string name="world_parcel_highlight_banner_default">Highlighting %1$d parcel objects</string>
-    <string name="world_parcel_highlight_banner_label_objects">Highlighting %1$s · %2$d objects</string>
     <string name="world_parcel_highlight_banner_label_only">Highlighting %1$s</string>
     <plurals name="world_parcel_highlight_banner_label_prims">
         <item quantity="one">Highlighting %1$s · %2$d prim</item>

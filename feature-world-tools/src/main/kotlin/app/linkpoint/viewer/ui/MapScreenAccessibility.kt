@@ -103,6 +103,19 @@ object MapScreenAccessibility {
         onSelectCenter: () -> Unit,
     ): Boolean {
         if (type != KeyEventType.KeyDown) return false
+        when (classifyKeypadZoomKey(key, type, includePageKeys = true)) {
+            KeypadZoomAction.ZOOM_IN -> {
+                onZoomIn()
+                return true
+            }
+
+            KeypadZoomAction.ZOOM_OUT -> {
+                onZoomOut()
+                return true
+            }
+
+            null -> Unit
+        }
         return when (key) {
             Key.DirectionUp -> {
                 onPanNorth()
@@ -121,16 +134,6 @@ object MapScreenAccessibility {
 
             Key.DirectionLeft -> {
                 onPanWest()
-                true
-            }
-
-            Key.Plus, Key.Equals, Key.NumPadAdd, Key.ZoomIn, Key.PageUp -> {
-                onZoomIn()
-                true
-            }
-
-            Key.Minus, Key.NumPadSubtract, Key.ZoomOut, Key.PageDown -> {
-                onZoomOut()
                 true
             }
 

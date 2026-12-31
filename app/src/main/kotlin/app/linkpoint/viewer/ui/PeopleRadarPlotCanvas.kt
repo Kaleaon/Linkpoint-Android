@@ -909,25 +909,26 @@ private fun RadarPlotCanvas(
     val friendHaloPath = remember { Path() }
     val friendDiamondPath = remember { Path() }
 
-    val whisperRingColor = remember(primary, radarSurfaceColor) {
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val whisperRingColor = remember(primary, radarSurfaceColor, chromeFloor) {
         ColorContrast.ensureMinContrast(
             fg = primary,
             bg = radarSurfaceColor,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
     }
-    val chatRingColor = remember(okColor, radarSurfaceColor) {
+    val chatRingColor = remember(okColor, radarSurfaceColor, chromeFloor) {
         ColorContrast.ensureMinContrast(
             fg = okColor,
             bg = radarSurfaceColor,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
     }
-    val shoutRingColor = remember(tertiary, radarSurfaceColor) {
+    val shoutRingColor = remember(tertiary, radarSurfaceColor, chromeFloor) {
         ColorContrast.ensureMinContrast(
             fg = tertiary,
             bg = radarSurfaceColor,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
     }
     val cyberpunkRadarColors = remember(navChrome, primary, secondary, tertiary, okColor, radarSurfaceColor, highContrast) {
@@ -1379,7 +1380,7 @@ private fun RadarPlotCanvas(
                             contrastSafeContactColor(
                                 colorArgb = it,
                                 surface = radarSurfaceColor,
-                                minRatio = ColorContrast.WCAG_AA_CHROME,
+                                minRatio = chromeFloor,
                             )
                         }
                         friendHaloPath.reset()
@@ -1437,7 +1438,7 @@ private fun RadarPlotCanvas(
                             contrastSafeContactColor(
                                 colorArgb = it,
                                 surface = radarSurfaceColor,
-                                minRatio = ColorContrast.WCAG_AA_CHROME,
+                                minRatio = chromeFloor,
                             )
                         } ?: bandColor
                         drawCircle(selfHalo, 9f, p)

@@ -312,6 +312,32 @@
     <string name="automation_add_step_button">루틴에 단계 추가</string>
     <string name="automation_add_step_section_title">단계 추가</string>
     <string name="automation_back_cd">뒤로</string>
+    <string name="automation_banner_fallback_parcel">구획</string>
+    <string name="automation_banner_fallback_region">지역</string>
+    <string name="automation_banner_trigger_app_background">앱이 백그라운드로 이동하여 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_battery_saver">절전 모드가 활성화되어 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_bt_connected">블루투스 오디오가 연결되어 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_bt_connected_device">블루투스 오디오(%2$s)가 연결되어 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_bt_disconnected">블루투스 오디오가 연결 해제되어 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_car_connected">Android Auto가 연결되어 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_car_disconnected">Android Auto가 연결 해제되어 %1$s이(가) 실행되었습니다</string>
+    <plurals name="automation_banner_trigger_crowd_count_high">
+        <item quantity="other">주변 아바타 수가 %2$d명에 도달하여 %1$s이(가) 실행되었습니다</item>
+    </plurals>
+    <plurals name="automation_banner_trigger_crowd_count_low">
+        <item quantity="other">주변 아바타 수가 %2$d명으로 줄어들어 %1$s이(가) 실행되었습니다</item>
+    </plurals>
+    <string name="automation_banner_trigger_friend_nearby">일치하는 친구가 근처에 도착하여 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_friend_online">일치하는 친구가 온라인 상태가 되어 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_network_cellular">모바일 데이터로 전환되어 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_network_wifi">Wi-Fi에 연결되어 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_parcel_enter">%2$s에 입장하여 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_power_battery_saver">절전 모드로 인해 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_power_thermal_throttle">발열 제한으로 인해 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_region_enter">%2$s에 도착하여 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_region_maturity_enter">%2$s 지역에 입장하여 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_schedule_window_start">예약된 시간대 %2$s에 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_thermal_throttle">발열 제한으로 인해 %1$s이(가) 실행되었습니다</string>
     <string name="automation_builder_edit_title">루틴 편집</string>
     <string name="automation_builder_new_title">새 루틴</string>
     <string name="automation_builtin_routines_heading">기본 제공 루틴</string>
@@ -400,7 +426,10 @@
     <string name="automation_maturity_any">모든 등급</string>
     <string name="automation_maturity_general">일반</string>
     <string name="automation_maturity_moderate">중간</string>
+    <string name="automation_maturity_offline">오프라인</string>
     <string name="automation_maturity_tiers_label">지역 등급 선택</string>
+    <string name="automation_maturity_unknown">알 수 없음</string>
+    <string name="automation_maturity_water">수역</string>
     <string name="automation_move_down_cd">아래로 이동</string>
     <string name="automation_move_up_cd">위로 이동</string>
     <string name="automation_new_button">새로 만들기</string>
@@ -557,7 +586,7 @@
     <string name="bom_layer_error_clear_slot">%1$s을(를) 비울 수 없습니다</string>
     <string name="bom_layer_error_detach">%1$s을(를) 분리할 수 없습니다</string>
     <string name="bom_layer_error_equip">%1$s을(를) 착용할 수 없습니다</string>
-    <string name="bom_layer_error_rebake_unavailable">다시 굽기를 사용할 수 없음</string>
+    <string name="bom_layer_error_rebake_unavailable">리베이크를 사용할 수 없음</string>
     <string name="bom_layer_error_refresh_cof">현재 의상 폴더를 새로고침할 수 없습니다.</string>
     <string name="bom_layer_error_remove">%1$s을(를) 제거할 수 없습니다</string>
     <string name="bom_layer_error_reorder">레이어 순서를 변경할 수 없습니다</string>
@@ -570,7 +599,7 @@
     <string name="bom_layer_order_base">#1 기본</string>
     <string name="bom_layer_order_single">단일</string>
     <string name="bom_layer_order_top">%1$s 최상단</string>
-    <string name="bom_layer_rebake_bom">BoM 다시 굽기</string>
+    <string name="bom_layer_rebake_bom">BoM 리베이크</string>
     <string name="bom_layer_refresh_cd">레이어 및 BoM 상태 새로고침</string>
     <string name="bom_layer_sketch_bom">BoM 스케치</string>
     <string name="bom_layer_sketch_channel_action">%1$s에 스케치</string>
@@ -1967,7 +1996,7 @@
     <string name="inventory_share_clear_search_cd">검색 지우기</string>
     <string name="inventory_share_failed">아이템을 공유할 수 없습니다.</string>
     <string name="inventory_share_group_notice_copy_transfer_required">그룹 공지 첨부 파일에는 복사 및 전송 권한이 필요합니다.</string>
-    <string name="inventory_share_nocopy_body">\"%1$s\"는 복사가 없습니다. %2$s에 게 서둘러 재고에서 제거 됩니다.</string>
+    <string name="inventory_share_nocopy_body">\"%1$s\" 항목은 복사할 수 없습니다. %2$s에게 전달하면 인벤토리에서 영구적으로 제거됩니다.</string>
     <string name="inventory_share_nocopy_confirm">제품 설명</string>
     <string name="inventory_share_nocopy_title">복사 불가 항목을 전달할까요?</string>
     <string name="inventory_share_picker_close_cd">공유 선택기 닫기</string>
@@ -2598,7 +2627,7 @@
     <string name="settings_outfits_appearance_live_3d_preview">라이브 3D 미리보기</string>
     <string name="settings_outfits_appearance_live_shape_morphs">라이브 모양 Morphs</string>
     <string name="settings_outfits_appearance_live_shape_subtitle">locally &amp; syncs VisualParams를 그리드에 장착된 메쉬 충돌 볼륨</string>
-    <string name="settings_outfits_appearance_no_inventory_textures">재고가 아직로드되지 않았습니다. Textures 폴더를 열고 아래 텍스처 UUID를 붙여넣으십시오.</string>
+    <string name="settings_outfits_appearance_no_inventory_textures">인벤토리에 아직 로드된 텍스처가 없습니다. Textures 폴더를 열거나 아래에 텍스처 UUID를 붙여넣으세요.</string>
     <string name="settings_outfits_appearance_no_inventory_textures_title">불러온 텍스처가 없습니다</string>
     <string name="settings_outfits_appearance_outfits">의상</string>
     <string name="settings_outfits_appearance_physics_cat_belly_bounce">복부 탄성</string>
@@ -3379,10 +3408,10 @@
     <string name="social_teleport_dialog_send_request">요청 보내기</string>
     <string name="social_teleport_offer_dialog_title">텔레포트 초대</string>
     <string name="social_teleport_request_dialog_title">텔레포트 요청</string>
-    <string name="social_texture_picker_empty">로드된 재고 폴더에 있는 텍스처가 없습니다.</string>
+    <string name="social_texture_picker_empty">로드된 인벤토리 폴더에서 텍스처를 찾을 수 없습니다.</string>
     <string name="social_texture_picker_load_more">짐 텍스처 폴더</string>
-    <string name="social_texture_picker_loading">로딩 재고 질감 …</string>
-    <string name="social_texture_picker_search_label">검색 재고 텍스처</string>
+    <string name="social_texture_picker_loading">인벤토리 텍스처 불러오는 중…</string>
+    <string name="social_texture_picker_search_label">인벤토리 텍스처 검색</string>
     <string name="social_texture_picker_search_placeholder">텍스처 이름 또는 폴더에 의해 필터 …</string>
     <string name="social_texture_picker_title_fl">첫 번째 생명 사진 선택</string>
     <string name="social_texture_picker_title_sl">Second Life 포트레이트 선택</string>
@@ -3532,6 +3561,9 @@
     <string name="uri_label_pay_resident_named">%1$s님에게 결제</string>
     <string name="uri_label_remove_friend_named">%1$s님 친구 삭제</string>
     <string name="uri_label_unblock_resident_named">%1$s님 차단 해제</string>
+    <string name="venue_profile_banner_applied">%1$s의 장소 프로필을 적용했습니다</string>
+    <string name="venue_profile_banner_keep">유지</string>
+    <string name="venue_profile_banner_reverted">%1$s에서 나가 설정을 복원했습니다</string>
     <string name="visual_lens_action_share">공유</string>
     <string name="visual_lens_no_qr_ocr_unavailable">QR 코드를 찾지 못했습니다.</string>
     <string name="visual_lens_ocr_unavailable">텍스트 인식을 사용할 수 없습니다. Google Play 서비스 상태를 확인하고 OCR 모델이 준비되면 다시 시도하세요. QR 스캔은 계속 사용할 수 있습니다.</string>
@@ -3628,11 +3660,11 @@
     <string name="world_build_rez_studio_plan_parse_unsupported_version">지원되지 않는 .pfs 스키마 버전 %1$d입니다(필요 버전: %2$d).</string>
     <string name="world_build_studio_close">닫기</string>
     <string name="world_build_studio_description">의 특징</string>
-    <string name="world_build_studio_picker_empty">이 폴더에 매치된 자산이 없습니다. 하위 폴더를 열고 로드된 재고를 검색하십시오.</string>
+    <string name="world_build_studio_picker_empty">이 폴더에 일치하는 에셋이 없습니다. 하위 폴더를 열거나 로드된 인벤토리를 검색하세요.</string>
     <string name="world_build_studio_picker_loading">로드 폴더 내용…</string>
     <string name="world_build_studio_picker_refresh">새로 고침 폴더</string>
     <string name="world_build_studio_picker_root">인벤토리</string>
-    <string name="world_build_studio_picker_search_hint">적재 된 재고 검색 …</string>
+    <string name="world_build_studio_picker_search_hint">로드된 인벤토리 검색…</string>
     <string name="world_build_studio_picker_up">위로</string>
     <string name="world_chat_channel_label">채널 %1$d</string>
     <string name="world_chat_error_calc_division_by_zero">0으로 나누기</string>
@@ -3873,7 +3905,7 @@
     <string name="world_gestures_inactive_gesture">비활성 제스처</string>
     <string name="world_gestures_inventory_section">인벤토리 제스처 (%1$d)</string>
     <string name="world_gestures_loading_asset">에셋 불러오는 중…</string>
-    <string name="world_gestures_no_active_gestures_yet_activate">아직 활성 제스처가 없습니다. 아래의 재고에서 제스처를 활성화하십시오.</string>
+    <string name="world_gestures_no_active_gestures_yet_activate">아직 활성 제스처가 없습니다. 아래 인벤토리에서 제스처를 활성화하세요.</string>
     <string name="world_gestures_no_search_matches">\"%1$s\"와 일치하는 제스처가 없습니다.</string>
     <string name="world_gestures_open_your_gestures_folder_in">당신의 제스처가 아직 로드되지 않은 경우 Inventory에 Gestures 폴더를 엽니 다.</string>
     <string name="world_gestures_play_cd">%1$s 재생</string>

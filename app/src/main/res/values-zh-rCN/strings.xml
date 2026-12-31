@@ -82,6 +82,7 @@
     <string name="core_avatar_health_character_test_in_progress_male">正在重置为默认男性化身…</string>
     <string name="core_avatar_health_character_test_missing_female">在 Library/Clothing/Initial Outfits 中找不到默认女性初始化身。</string>
     <string name="core_avatar_health_character_test_missing_male">在 Library/Clothing/Initial Outfits 中找不到默认男性初始化身。</string>
+    <string name="core_error_insufficient_permissions">访问被拒绝（权限不足）。</string>
     <string name="desktop_camera_hud_close_cd">关闭相机控制 HUD</string>
     <string name="desktop_camera_hud_mode_look">视角</string>
     <string name="desktop_camera_hud_mode_orb">环绕</string>

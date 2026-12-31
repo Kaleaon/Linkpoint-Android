@@ -1,34 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="automation_banner_fallback_parcel">구획</string>
-    <string name="automation_banner_fallback_region">지역</string>
-    <string name="automation_banner_trigger_app_background">앱이 백그라운드로 이동하여 %1$s이(가) 실행되었습니다</string>
-    <string name="automation_banner_trigger_battery_saver">절전 모드가 활성화되어 %1$s이(가) 실행되었습니다</string>
-    <string name="automation_banner_trigger_bt_connected">블루투스 오디오가 연결되어 %1$s이(가) 실행되었습니다</string>
-    <string name="automation_banner_trigger_bt_connected_device">블루투스 오디오(%2$s)가 연결되어 %1$s이(가) 실행되었습니다</string>
-    <string name="automation_banner_trigger_bt_disconnected">블루투스 오디오가 연결 해제되어 %1$s이(가) 실행되었습니다</string>
-    <string name="automation_banner_trigger_car_connected">Android Auto가 연결되어 %1$s이(가) 실행되었습니다</string>
-    <string name="automation_banner_trigger_car_disconnected">Android Auto가 연결 해제되어 %1$s이(가) 실행되었습니다</string>
-    <plurals name="automation_banner_trigger_crowd_count_high">
-        <item quantity="other">주변 아바타 수가 %2$d명에 도달하여 %1$s이(가) 실행되었습니다</item>
-    </plurals>
-    <plurals name="automation_banner_trigger_crowd_count_low">
-        <item quantity="other">주변 아바타 수가 %2$d명으로 줄어들어 %1$s이(가) 실행되었습니다</item>
-    </plurals>
-    <string name="automation_banner_trigger_friend_nearby">일치하는 친구가 근처에 도착하여 %1$s이(가) 실행되었습니다</string>
-    <string name="automation_banner_trigger_friend_online">일치하는 친구가 온라인 상태가 되어 %1$s이(가) 실행되었습니다</string>
-    <string name="automation_banner_trigger_network_cellular">모바일 데이터로 전환되어 %1$s이(가) 실행되었습니다</string>
-    <string name="automation_banner_trigger_network_wifi">Wi-Fi에 연결되어 %1$s이(가) 실행되었습니다</string>
-    <string name="automation_banner_trigger_parcel_enter">%2$s에 입장하여 %1$s이(가) 실행되었습니다</string>
-    <string name="automation_banner_trigger_power_battery_saver">절전 모드로 인해 %1$s이(가) 실행되었습니다</string>
-    <string name="automation_banner_trigger_power_thermal_throttle">발열 제한으로 인해 %1$s이(가) 실행되었습니다</string>
-    <string name="automation_banner_trigger_region_enter">%2$s에 도착하여 %1$s이(가) 실행되었습니다</string>
-    <string name="automation_banner_trigger_region_maturity_enter">%2$s 지역에 입장하여 %1$s이(가) 실행되었습니다</string>
-    <string name="automation_banner_trigger_schedule_window_start">예약된 시간대 %2$s에 %1$s이(가) 실행되었습니다</string>
-    <string name="automation_banner_trigger_thermal_throttle">발열 제한으로 인해 %1$s이(가) 실행되었습니다</string>
-    <string name="automation_maturity_offline">오프라인</string>
-    <string name="automation_maturity_unknown">알 수 없음</string>
-    <string name="automation_maturity_water">수역</string>
     <string name="block_keypad_bounds_max_error">값은 %1$s을(를) 초과할 수 없습니다</string>
     <string name="block_keypad_bounds_min_error">값은 최소 %1$s 이상이어야 합니다</string>
     <string name="block_keypad_bounds_range_error">%1$s에서 %2$s 사이의 값을 입력하세요</string>
@@ -253,9 +224,6 @@
     <string name="unpack_banner_working_title">%1$s 언팩 중</string>
     <string name="unpack_move_confirm_body" tools:ignore="PluralsCandidate">복사 불가 항목: %1$d. 객체에서 제거되어 인벤토리로 이동됩니다.</string>
     <string name="unpack_move_confirm_cta">항목 이동</string>
-    <string name="venue_profile_banner_applied">%1$s의 장소 프로필을 적용했습니다</string>
-    <string name="venue_profile_banner_keep">유지</string>
-    <string name="venue_profile_banner_reverted">%1$s에서 나가 설정을 복원했습니다</string>
     <string name="world_a11y_distance_meters">%1$s미터</string>
     <string name="world_a11y_object_fallback">오브젝트 #%1$d</string>
     <string name="world_a11y_resident_fallback">주민 #%1$d</string>
@@ -676,7 +644,7 @@
     <string name="world_build_section_selected_actions">선택한 오브젝트 동작</string>
     <string name="world_build_section_target_face">대상 면</string>
     <string name="world_build_studio_add_item">제품 설명</string>
-    <string name="world_build_studio_add_item_search">필터 적재 된 재고 항목</string>
+    <string name="world_build_studio_add_item_search">로드된 인벤토리 항목 필터링</string>
     <string name="world_build_studio_add_item_title">Inventory 아이템을 Object에 추가</string>
     <string name="world_build_studio_add_item_transferable_only_hint">소유하지 않은 오브젝트에는 양도 가능한 항목만 추가할 수 있습니다.</string>
     <string name="world_build_studio_align_planar_faces">평면 면 정렬</string>
@@ -804,7 +772,7 @@
     <string name="world_build_studio_features_pathfinding_current">현재 유형: %1$s</string>
     <string name="world_build_studio_features_pathfinding_readonly">읽기 전용: 수정 권한과 내비메시 접근 권한이 필요합니다.</string>
     <string name="world_build_studio_features_pathfinding_unavailable">이 리전에서는 패스파인딩을 사용할 수 없습니다.</string>
-    <string name="world_build_studio_features_pathfinding_updated">패스파인딩 링크셋 유형이 저장되었습니다(내비메시 다시 굽기 대기 중).</string>
+    <string name="world_build_studio_features_pathfinding_updated">패스파인딩 링크셋 유형이 저장되었습니다(내비메시 리베이크 대기 중).</string>
     <string name="world_build_studio_features_physics_apply">물리 적용</string>
     <string name="world_build_studio_features_physics_current">현재 형태: %1$s</string>
     <string name="world_build_studio_features_physics_density">밀도 (kg/m³)</string>
@@ -1027,7 +995,7 @@
     <string name="world_build_studio_pbr_alpha_cutoff">알파 컷오프</string>
     <string name="world_build_studio_pbr_alpha_rendering">알파 &amp; 렌더링</string>
     <string name="world_build_studio_pbr_apply">적용</string>
-    <string name="world_build_studio_pbr_apply_base_prompt">재고목록에서 기본 자료를 선택하거나 PBR의 오버라이드 컨트롤을 잠금 해제하기 위해 기본 재료 UUID를 붙여 넣으십시오.</string>
+    <string name="world_build_studio_pbr_apply_base_prompt">인벤토리에서 기본 재질을 선택하거나 위에 기본 재질 UUID를 붙여넣어 PBR 오버라이드 컨트롤을 잠금 해제하세요.</string>
     <string name="world_build_studio_pbr_apply_material">물자 적용</string>
     <string name="world_build_studio_pbr_base_color">기본 색상</string>
     <string name="world_build_studio_pbr_base_material">자료표</string>
@@ -1535,7 +1503,7 @@
     <string name="world_lsl_script_editor_status_compiled_running">깨끗하고 실행</string>
     <string name="world_lsl_script_editor_status_compiled_stopped">깨끗하게 컴파일 (stopped)</string>
     <string name="world_lsl_script_editor_status_compiling">컴파일 및 업로드 스크립트 …</string>
-    <string name="world_lsl_script_editor_status_inventory">재고 스크립트 · %1$s</string>
+    <string name="world_lsl_script_editor_status_inventory">인벤토리 스크립트 · %1$s</string>
     <string name="world_lsl_script_editor_status_reset_sent">Script 리셋 전송</string>
     <string name="world_lsl_script_editor_status_running">런닝 · %1$s</string>
     <string name="world_lsl_script_editor_status_stopped">정지 · %1$s</string>
@@ -1765,8 +1733,6 @@
     <string name="world_parcel_flag_use_ban_list">차단 목록 적용</string>
     <string name="world_parcel_highlight_banner_clear">해제</string>
     <string name="world_parcel_highlight_banner_clear_cd">구획 오브젝트 3D 강조 표시 해제</string>
-    <string name="world_parcel_highlight_banner_default">구획 오브젝트 %1$d개 강조 표시 중</string>
-    <string name="world_parcel_highlight_banner_label_objects">%1$s 강조 표시 중 · 오브젝트 %2$d개</string>
     <string name="world_parcel_highlight_banner_label_only">%1$s 강조 표시 중</string>
     <plurals name="world_parcel_highlight_banner_label_prims">
         <item quantity="other">%1$s 강조 표시 중 · 프림 %2$d개</item>

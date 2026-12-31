@@ -239,37 +239,37 @@ internal fun resolveStringResChunk21(name: String): Int = when (name) {
     "world_build_refresh_contents_cd" -> R.string.world_build_refresh_contents_cd
     "world_build_remove_item_cd" -> R.string.world_build_remove_item_cd
     "world_build_rez_studio_plan_advisory_li_label" -> R.string.world_build_rez_studio_plan_advisory_li_label
-    "automation_banner_fallback_parcel" -> R.string.automation_banner_fallback_parcel
-    "automation_banner_fallback_region" -> R.string.automation_banner_fallback_region
-    "automation_banner_trigger_app_background" -> R.string.automation_banner_trigger_app_background
-    "automation_banner_trigger_battery_saver" -> R.string.automation_banner_trigger_battery_saver
-    "automation_banner_trigger_bt_connected" -> R.string.automation_banner_trigger_bt_connected
-    "automation_banner_trigger_bt_connected_device" -> R.string.automation_banner_trigger_bt_connected_device
-    "automation_banner_trigger_bt_disconnected" -> R.string.automation_banner_trigger_bt_disconnected
-    "automation_banner_trigger_car_connected" -> R.string.automation_banner_trigger_car_connected
-    "automation_banner_trigger_car_disconnected" -> R.string.automation_banner_trigger_car_disconnected
-    "automation_banner_trigger_friend_nearby" -> R.string.automation_banner_trigger_friend_nearby
-    "automation_banner_trigger_friend_online" -> R.string.automation_banner_trigger_friend_online
-    "automation_banner_trigger_network_cellular" -> R.string.automation_banner_trigger_network_cellular
-    "automation_banner_trigger_network_wifi" -> R.string.automation_banner_trigger_network_wifi
-    "automation_banner_trigger_parcel_enter" -> R.string.automation_banner_trigger_parcel_enter
-    "automation_banner_trigger_power_battery_saver" -> R.string.automation_banner_trigger_power_battery_saver
-    "automation_banner_trigger_power_thermal_throttle" -> R.string.automation_banner_trigger_power_thermal_throttle
-    "automation_banner_trigger_region_enter" -> R.string.automation_banner_trigger_region_enter
-    "automation_banner_trigger_region_maturity_enter" -> R.string.automation_banner_trigger_region_maturity_enter
-    "automation_banner_trigger_schedule_window_start" -> R.string.automation_banner_trigger_schedule_window_start
-    "automation_banner_trigger_thermal_throttle" -> R.string.automation_banner_trigger_thermal_throttle
-    "automation_maturity_offline" -> R.string.automation_maturity_offline
-    "automation_maturity_unknown" -> R.string.automation_maturity_unknown
-    "automation_maturity_water" -> R.string.automation_maturity_water
+    "automation_banner_fallback_parcel" -> UiComponentsR.string.automation_banner_fallback_parcel
+    "automation_banner_fallback_region" -> UiComponentsR.string.automation_banner_fallback_region
+    "automation_banner_trigger_app_background" -> UiComponentsR.string.automation_banner_trigger_app_background
+    "automation_banner_trigger_battery_saver" -> UiComponentsR.string.automation_banner_trigger_battery_saver
+    "automation_banner_trigger_bt_connected" -> UiComponentsR.string.automation_banner_trigger_bt_connected
+    "automation_banner_trigger_bt_connected_device" -> UiComponentsR.string.automation_banner_trigger_bt_connected_device
+    "automation_banner_trigger_bt_disconnected" -> UiComponentsR.string.automation_banner_trigger_bt_disconnected
+    "automation_banner_trigger_car_connected" -> UiComponentsR.string.automation_banner_trigger_car_connected
+    "automation_banner_trigger_car_disconnected" -> UiComponentsR.string.automation_banner_trigger_car_disconnected
+    "automation_banner_trigger_friend_nearby" -> UiComponentsR.string.automation_banner_trigger_friend_nearby
+    "automation_banner_trigger_friend_online" -> UiComponentsR.string.automation_banner_trigger_friend_online
+    "automation_banner_trigger_network_cellular" -> UiComponentsR.string.automation_banner_trigger_network_cellular
+    "automation_banner_trigger_network_wifi" -> UiComponentsR.string.automation_banner_trigger_network_wifi
+    "automation_banner_trigger_parcel_enter" -> UiComponentsR.string.automation_banner_trigger_parcel_enter
+    "automation_banner_trigger_power_battery_saver" -> UiComponentsR.string.automation_banner_trigger_power_battery_saver
+    "automation_banner_trigger_power_thermal_throttle" -> UiComponentsR.string.automation_banner_trigger_power_thermal_throttle
+    "automation_banner_trigger_region_enter" -> UiComponentsR.string.automation_banner_trigger_region_enter
+    "automation_banner_trigger_region_maturity_enter" -> UiComponentsR.string.automation_banner_trigger_region_maturity_enter
+    "automation_banner_trigger_schedule_window_start" -> UiComponentsR.string.automation_banner_trigger_schedule_window_start
+    "automation_banner_trigger_thermal_throttle" -> UiComponentsR.string.automation_banner_trigger_thermal_throttle
+    "automation_maturity_offline" -> UiComponentsR.string.automation_maturity_offline
+    "automation_maturity_unknown" -> UiComponentsR.string.automation_maturity_unknown
+    "automation_maturity_water" -> UiComponentsR.string.automation_maturity_water
     "notecard_attach_blocked_library_item" -> R.string.notecard_attach_blocked_library_item
     "notecard_attach_blocked_link_item" -> R.string.notecard_attach_blocked_link_item
     "notecard_attach_blocked_no_copy" -> R.string.notecard_attach_blocked_no_copy
     "notecard_attach_blocked_no_transfer" -> R.string.notecard_attach_blocked_no_transfer
     "notecard_attach_blocked_trash_item" -> R.string.notecard_attach_blocked_trash_item
-    "venue_profile_banner_applied" -> R.string.venue_profile_banner_applied
-    "venue_profile_banner_keep" -> R.string.venue_profile_banner_keep
-    "venue_profile_banner_reverted" -> R.string.venue_profile_banner_reverted
+    "venue_profile_banner_applied" -> UiComponentsR.string.venue_profile_banner_applied
+    "venue_profile_banner_keep" -> UiComponentsR.string.venue_profile_banner_keep
+    "venue_profile_banner_reverted" -> UiComponentsR.string.venue_profile_banner_reverted
     "camera_mode_flycam" -> R.string.camera_mode_flycam
     "settings_land_experiences_add_failed" -> R.string.settings_land_experiences_add_failed
     "settings_land_experiences_remove_confirm_body" -> R.string.settings_land_experiences_remove_confirm_body
@@ -1560,8 +1560,6 @@ internal fun resolveStringResChunk27(name: String): Int = when (name) {
     "world_cam_state_flycam" -> R.string.world_cam_state_flycam
     "world_parcel_highlight_banner_clear" -> R.string.world_parcel_highlight_banner_clear
     "world_parcel_highlight_banner_clear_cd" -> R.string.world_parcel_highlight_banner_clear_cd
-    "world_parcel_highlight_banner_default" -> R.string.world_parcel_highlight_banner_default
-    "world_parcel_highlight_banner_label_objects" -> R.string.world_parcel_highlight_banner_label_objects
     "world_parcel_highlight_banner_label_only" -> R.string.world_parcel_highlight_banner_label_only
     "world_perf_overlay_asset_http_errors" -> R.string.world_perf_overlay_asset_http_errors
     else -> 0

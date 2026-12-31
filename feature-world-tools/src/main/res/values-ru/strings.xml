@@ -2259,6 +2259,18 @@
     <string name="world_parcel_budget_unit_prim">%1$s прим.</string>
     <string name="world_parcel_budget_unnamed_object">Безымянный объект</string>
     <string name="world_parcel_budget_xray_toggle">3D-рентген бюджета</string>
+    <plurals name="world_parcel_highlight_banner_default">
+        <item quantity="one">Подсвечено объектов участка: %1$d</item>
+        <item quantity="few">Подсвечено объектов участка: %1$d</item>
+        <item quantity="many">Подсвечено объектов участка: %1$d</item>
+        <item quantity="other">Подсвечено объектов участка: %1$d</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_label_objects">
+        <item quantity="one">Подсветка: %1$s · %2$d объектов</item>
+        <item quantity="few">Подсветка: %1$s · %2$d объектов</item>
+        <item quantity="many">Подсветка: %1$s · %2$d объектов</item>
+        <item quantity="other">Подсветка: %1$s · %2$d объектов</item>
+    </plurals>
     <string name="world_perf_overlay_asset_cache">Кэш: RAM %1$s · Диск %2$s · Мимо %3$s · Объед %4$s · Ош %5$s (%6$s акт)</string>
     <string name="world_perf_overlay_asset_decode">Декод.: tex %1$s · mesh %2$s · mat %3$s</string>
     <string name="world_perf_overlay_asset_http">HTTP: текс %1$s · меш %2$s · мат %3$s · скульпт %4$s</string>

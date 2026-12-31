@@ -118,7 +118,12 @@ internal fun StargateCommandShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val stargateColors = stargateTacticalColors(cs, surfaceBackground = cs.surfaceContainerLow)
+    val highContrast = state.look.highContrast
+    val stargateColors = stargateTacticalColors(
+        colorScheme = cs,
+        surfaceBackground = cs.surfaceContainerLow,
+        highContrast = highContrast,
+    )
     val activeSector = StargateChevronSector.forDestination(state.selectedDestination)
     val sectorLabel = stringResource(activeSector.labelRes)
     val sectorLabelUpper = sectorLabel.uppercase(Locale.getDefault())
@@ -158,6 +163,7 @@ internal fun StargateCommandShell(
             .testTag("shell_stargate_root"),
     ) {
         if (compactPolicy.useStartRail) {
+            val railLabelLineHeight = currentRailLabelLineHeight()
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier = Modifier
@@ -173,8 +179,15 @@ internal fun StargateCommandShell(
                 itemCount = state.navLayout.wideItems.size,
                 baseItemHeight = if (compactPolicy.isCompactHeight) SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT else 68.dp,
                 baseHeaderHeight = railBudget.baseHeaderHeight,
+                primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                    fontScale = currentEffectiveFontScale(),
+                    labelLineHeight = railLabelLineHeight,
+                    iconHeight = 15.dp,
+                    extraChromeHeight = 2.5.dp,
+                ),
                 minHeaderHeight = railBudget.minHeaderHeight,
                 extraFixedHeight = railBudget.extraFixedHeight,
+                labelLineHeight = railLabelLineHeight,
                 horizontalAlignment = Alignment.CenterHorizontally,
                 overflowFadeColor = cs.surfaceContainerLow,
             ) {
@@ -194,6 +207,7 @@ internal fun StargateCommandShell(
                     StargateChevronStrip(
                         activeSector = activeSector,
                         destinationLabel = destinationLabel,
+                        highContrast = highContrast,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(STARGATE_RAIL_CHEVRON_STRIP_HEIGHT),
@@ -206,6 +220,7 @@ internal fun StargateCommandShell(
                     activeSurface = activeTabColors.container,
                     inactiveSurface = cs.surfaceContainer,
                     outerSurface = cs.surfaceContainerLow,
+                    highContrast = highContrast,
                 )
                 state.navLayout.wideItems.forEach { dest ->
                     val active = state.isWideDestinationActive(dest)
@@ -288,6 +303,7 @@ internal fun StargateCommandShell(
                                         StargateChevronStrip(
                                             activeSector = activeSector,
                                             destinationLabel = destinationLabel,
+                                            highContrast = highContrast,
                                             modifier = Modifier
                                                 .widthIn(max = chevronLayout.stripWidth)
                                                 .fillMaxWidth()
@@ -339,6 +355,7 @@ internal fun StargateCommandShell(
                                         StargateChevronStrip(
                                             activeSector = activeSector,
                                             destinationLabel = destinationLabel,
+                                            highContrast = highContrast,
                                             modifier = Modifier
                                                 .widthIn(max = chevronLayout.stripWidth)
                                                 .fillMaxWidth()
@@ -406,6 +423,7 @@ internal fun StargateCommandShell(
                                     StargateChevronStrip(
                                         activeSector = activeSector,
                                         destinationLabel = destinationLabel,
+                                        highContrast = highContrast,
                                         modifier = Modifier
                                             .width(chevronLayout.stripWidth)
                                             .height(chevronLayout.stripHeight),
@@ -479,6 +497,7 @@ internal fun StargateCommandShell(
                             activeSurface = activeTabColors.container,
                             inactiveSurface = cs.surfaceContainerLow,
                             outerSurface = cs.surfaceContainerLow,
+                            highContrast = highContrast,
                         )
                         Box(
                             modifier = itemModifier
@@ -552,51 +571,68 @@ internal fun resolveStargateTabChromeColors(
     activeSurface: Color,
     inactiveSurface: Color,
     outerSurface: Color = colorScheme.surfaceContainerLow,
+    highContrast: Boolean,
 ): StargateTabChromeColors {
     val activeBg = activeSurface.copy(alpha = 1f)
     val outerBg = outerSurface.copy(alpha = 1f)
     val inactiveBg = inactiveSurface.copy(alpha = 1f)
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val textFloor = ColorContrast.textFloor(highContrast)
     val defaultActiveContent = colorScheme.onPrimaryContainer.copy(alpha = 1f)
+    val baseContent = if (highContrast) {
+        ColorContrast.bestOnColor(
+            container = activeBg,
+            preferred = defaultActiveContent,
+            alternate = colorScheme.onSurface,
+            minRatio = textFloor,
+        )
+    } else {
+        defaultActiveContent
+    }
+    val baseContentMeetsFloor = ColorContrast.contrastRatio(baseContent, activeBg) >= textFloor
     val singleSurfaceBorder = ColorContrast.ensureMinContrast(
         fg = colorScheme.primary,
         bg = activeBg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val (activeBorder, activeContainer, activeContent) = if (
-        ColorContrast.contrastRatio(singleSurfaceBorder, activeBg) >= ColorContrast.WCAG_AA_CHROME &&
-        ColorContrast.contrastRatio(singleSurfaceBorder, outerBg) >= ColorContrast.WCAG_AA_CHROME
+        baseContentMeetsFloor &&
+        ColorContrast.contrastRatio(singleSurfaceBorder, activeBg) >= chromeFloor &&
+        ColorContrast.contrastRatio(singleSurfaceBorder, outerBg) >= chromeFloor
     ) {
-        Triple(singleSurfaceBorder, activeBg, defaultActiveContent)
+        Triple(singleSurfaceBorder, activeBg, baseContent)
     } else {
         val dualSurfaceBorder = ColorContrast.ensureMinContrastAgainstBoth(
             fg = colorScheme.primary,
             bg1 = activeBg,
             bg2 = outerBg,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
         if (
-            ColorContrast.contrastRatio(dualSurfaceBorder, activeBg) >= ColorContrast.WCAG_AA_CHROME &&
-            ColorContrast.contrastRatio(dualSurfaceBorder, outerBg) >= ColorContrast.WCAG_AA_CHROME
+            baseContentMeetsFloor &&
+            ColorContrast.contrastRatio(dualSurfaceBorder, activeBg) >= chromeFloor &&
+            ColorContrast.contrastRatio(dualSurfaceBorder, outerBg) >= chromeFloor
         ) {
-            Triple(dualSurfaceBorder, activeBg, defaultActiveContent)
+            Triple(dualSurfaceBorder, activeBg, baseContent)
         } else {
             val borderAnchor = ColorContrast.highestContrastAnchor(outerBg)
+            val containerFloor = if (highContrast) maxOf(chromeFloor, textFloor) else chromeFloor
             val adjustedContainer = ColorContrast.ensureMinContrast(
                 fg = activeBg,
                 bg = borderAnchor,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = containerFloor,
             )
             val adjustedBorder = ColorContrast.ensureMinContrastAgainstBoth(
                 fg = colorScheme.primary,
                 bg1 = adjustedContainer,
                 bg2 = outerBg,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = chromeFloor,
             )
             val adjustedContent = ColorContrast.bestOnColor(
                 container = adjustedContainer,
                 preferred = defaultActiveContent,
                 alternate = colorScheme.onSurface,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = textFloor,
             )
             Triple(adjustedBorder, adjustedContainer, adjustedContent)
         }
@@ -604,7 +640,7 @@ internal fun resolveStargateTabChromeColors(
     val inactiveStroke = ColorContrast.ensureMinContrast(
         fg = colorScheme.outlineVariant,
         bg = inactiveBg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     return StargateTabChromeColors(
         activeBorder = activeBorder,

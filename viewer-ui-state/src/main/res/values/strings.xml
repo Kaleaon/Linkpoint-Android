@@ -225,6 +225,7 @@
     <string name="tab_friends">Friends</string>
     <string name="tab_groups">Groups</string>
     <string name="tab_inventory">Inventory</string>
+    <string name="tab_inventory_compact">Items</string>
     <string name="tab_map">Map</string>
     <string name="tab_more">More</string>
     <string name="tab_mute_list">Mute List</string>

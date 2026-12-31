@@ -1034,8 +1034,11 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
             dividerThickness = 1.dp,
             fontScale = 2.0f,
         )
-        assertEquals(161.dp, scale15Standard.extraFixedHeight)
-        assertEquals(211.dp, scale20Standard.extraFixedHeight)
+        // Default 16dp labelSmall lineHeight, 20dp strip chrome:
+        // 1.5x => 20 + ceil(16 * 3 * 2 * 1.5) = 164dp strip => 3 + 164 + 8 = 175dp
+        // 2.0x => 20 + ceil(16 * 3 * 2 * 2.0) = 212dp strip => 3 + 212 + 8 = 223dp
+        assertEquals(175.dp, scale15Standard.extraFixedHeight)
+        assertEquals(223.dp, scale20Standard.extraFixedHeight)
 
         val scale15Merged = resolveCyberpunkRailChromeBudget(
             baseGap = 4.dp,
@@ -1049,8 +1052,28 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
             dividerThickness = 1.dp,
             fontScale = 2.0f,
         )
-        assertEquals(166.dp, scale15Merged.extraFixedHeight)
-        assertEquals(216.dp, scale20Merged.extraFixedHeight)
+        assertEquals(180.dp, scale15Merged.extraFixedHeight)
+        assertEquals(228.dp, scale20Merged.extraFixedHeight)
+
+        // Large Type (labelSmall.lineHeight = 22.sp) reserves >= 214dp at 1.5x and >= 280dp at 2.0x.
+        val largeType15 = resolveCyberpunkRailChromeBudget(
+            baseGap = 4.dp,
+            mergeHeaderIntoRail = false,
+            dividerThickness = 1.dp,
+            fontScale = 1.5f,
+            labelLineHeight = 22.dp,
+            stripChromeHeight = 16.dp,
+        )
+        val largeType20 = resolveCyberpunkRailChromeBudget(
+            baseGap = 4.dp,
+            mergeHeaderIntoRail = false,
+            dividerThickness = 1.dp,
+            fontScale = 2.0f,
+            labelLineHeight = 22.dp,
+            stripChromeHeight = 16.dp,
+        )
+        assertEquals(214.dp, largeType15.extraFixedHeight - 11.dp)
+        assertEquals(280.dp, largeType20.extraFixedHeight - 11.dp)
 
         // At an intermediate available height where 1.0x fits without compression,
         // 1.5x and 2.0x scaled budgets trigger compression / scrolling earlier.
@@ -2459,5 +2482,178 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(THEMED_DIALOG_CYBERPUNK_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun cyberpunkRailTelemetryStrip_largeTypeAt15xAnd20xFitsWithoutVerticalClippingOnTablets() {
+        var viewportWidth by mutableStateOf(1024.dp)
+        var viewportHeight by mutableStateOf(768.dp)
+        var activeFontScale by mutableFloatStateOf(1.5f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.requireByKey("cyber_ice"),
+                    layout = LayoutPacks.CYBERPUNK,
+                    largeTypeEnabled = true,
+                ) {
+                    Box(modifier = Modifier.size(viewportWidth, viewportHeight)) {
+                        CyberpunkShell(
+                            state = makeState(
+                                isWide = true,
+                                viewportWidthDp = viewportWidth,
+                                telemetry = ShellTelemetrySummary(
+                                    fps = 58,
+                                    simStatus = resolveShellSimStatus(
+                                        ConnectionState.CONNECTED,
+                                        SimTelemetry(simFps = 44.8f, timeDilation = 0.99f, updatedAtMs = 1_000L),
+                                    ),
+                                    regionName = "Welcome Island Sandbox",
+                                    connectionState = ConnectionState.CONNECTED,
+                                ),
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+
+        val viewports = listOf(1024.dp to 768.dp, 1280.dp to 800.dp)
+        val fontScales = listOf(1.5f, 2.0f)
+        for ((width, height) in viewports) {
+            for (scale in fontScales) {
+                composeRule.runOnIdle {
+                    viewportWidth = width
+                    viewportHeight = height
+                    activeFontScale = scale
+                }
+                composeRule.waitForIdle()
+                val _ = composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry").performScrollTo()
+                composeRule.waitForIdle()
+
+                val railBounds = composeRule.onNodeWithTag("shell_cyberpunk_rail").getUnclippedBoundsInRoot()
+                val telemetryBounds = composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry").getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Telemetry strip ($telemetryBounds) must stay inside rail bounds ($railBounds) at ${width}x$height ${scale}x Large Type",
+                    telemetryBounds.top >= railBounds.top - 0.5.dp &&
+                        telemetryBounds.bottom <= railBounds.bottom + 0.5.dp &&
+                        telemetryBounds.left >= railBounds.left - 0.5.dp &&
+                        telemetryBounds.right <= railBounds.right + 0.5.dp,
+                )
+
+                for (childTag in listOf(
+                    "shell_cyberpunk_telemetry_fps",
+                    "shell_cyberpunk_telemetry_status",
+                    "shell_cyberpunk_telemetry_region",
+                )) {
+                    val childBounds = composeRule.onNodeWithTag(childTag, useUnmergedTree = true).getUnclippedBoundsInRoot()
+                    assertTrue(
+                        "$childTag ($childBounds) must stay vertically inside telemetry strip ($telemetryBounds) at ${width}x$height ${scale}x Large Type",
+                        childBounds.top >= telemetryBounds.top - 0.5.dp &&
+                            childBounds.bottom <= telemetryBounds.bottom + 0.5.dp &&
+                            childBounds.bottom <= railBounds.bottom + 0.5.dp &&
+                            childBounds.height > 0.dp,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w768dp-h1024dp-port")
+    fun portraitTabletBadgedRailTabs_cyberpunkAndRuleAndRailDoNotClipAt15xLargeType() {
+        var useRuleAndRail by mutableStateOf(false)
+        val ruleAndRailPack = LayoutPacks.ALL.first { it.navChrome == NavChrome.LEFT_RAIL }
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            val activePack = if (useRuleAndRail) ruleAndRailPack else LayoutPacks.CYBERPUNK
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.5f),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.requireByKey("cyber_ice"),
+                    layout = activePack,
+                    largeTypeEnabled = true,
+                ) {
+                    Box(modifier = Modifier.size(768.dp, 1024.dp)) {
+                        val shellState = makeState(
+                            isWide = true,
+                            viewportWidthDp = 768.dp,
+                            telemetry = ShellTelemetrySummary(
+                                fps = 60,
+                                simStatus = resolveShellSimStatus(
+                                    ConnectionState.CONNECTED,
+                                    SimTelemetry(simFps = 45f, timeDilation = 1f, updatedAtMs = 1_000L),
+                                ),
+                                regionName = "Ahern",
+                                connectionState = ConnectionState.CONNECTED,
+                            ),
+                            destinationBadges = mapOf(
+                                NavDestination.CHAT to 12,
+                                NavDestination.FRIENDS to 3,
+                            ),
+                        )
+                        if (useRuleAndRail) {
+                            RuleAndRailShell(state = shellState) {
+                                Box(Modifier.fillMaxSize())
+                            }
+                        } else {
+                            CyberpunkShell(state = shellState) {
+                                Box(Modifier.fillMaxSize())
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        for (ruleMode in listOf(false, true)) {
+            composeRule.runOnIdle {
+                useRuleAndRail = ruleMode
+            }
+            composeRule.waitForIdle()
+            val shellName = if (ruleMode) "RuleAndRailShell" else "CyberpunkShell"
+
+            for (dest in listOf(NavDestination.CHAT, NavDestination.FRIENDS)) {
+                val _ = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").performScrollTo()
+                composeRule.waitForIdle()
+
+                val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+                val iconBounds = composeRule
+                    .onNodeWithTag("nav_tab_icon_glyph_${dest.testTagKey}", useUnmergedTree = true)
+                    .getUnclippedBoundsInRoot()
+                val badgeBounds = composeRule
+                    .onNodeWithTag("nav_tab_badge_${dest.testTagKey}", useUnmergedTree = true)
+                    .getUnclippedBoundsInRoot()
+                val labelBounds = composeRule
+                    .onNodeWithTag("nav_tab_label_${dest.testTagKey}", useUnmergedTree = true)
+                    .getUnclippedBoundsInRoot()
+
+                assertTrue(
+                    "$shellName ${dest.name} icon ($iconBounds) must fit vertically inside tab ($tabBounds) at 1.5x Large Type",
+                    iconBounds.top >= tabBounds.top - 0.5.dp && iconBounds.bottom <= tabBounds.bottom + 0.5.dp,
+                )
+                assertTrue(
+                    "$shellName ${dest.name} badge ($badgeBounds) must fit vertically inside tab ($tabBounds) at 1.5x Large Type",
+                    badgeBounds.top >= tabBounds.top - 0.5.dp && badgeBounds.bottom <= tabBounds.bottom + 0.5.dp,
+                )
+                assertTrue(
+                    "$shellName ${dest.name} label ($labelBounds) must fit vertically inside tab ($tabBounds) at 1.5x Large Type",
+                    labelBounds.top >= tabBounds.top - 0.5.dp &&
+                        labelBounds.bottom <= tabBounds.bottom + 0.5.dp &&
+                        labelBounds.height > 0.dp,
+                )
+                assertTrue(
+                    "$shellName ${dest.name} label top (${labelBounds.top}) must sit below icon bottom (${iconBounds.bottom})",
+                    labelBounds.top >= iconBounds.bottom - 0.5.dp,
+                )
+            }
+        }
     }
 }

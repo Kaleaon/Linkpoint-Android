@@ -80,6 +80,8 @@ fun resolveAvatarComplexityColors(
     isAboveLimit: Boolean,
     containerSurface: Color = colorScheme.surfaceContainer,
     brutalist: Boolean = false,
+    textFloor: Double = ColorContrast.WCAG_AA_TEXT,
+    chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
 ): AvatarComplexityColors {
     val badgeAccent = if (isAboveLimit) colorScheme.secondary else colorScheme.primary
     val preferredOnAccent = if (isAboveLimit) colorScheme.onSecondary else colorScheme.onPrimary
@@ -97,19 +99,19 @@ fun resolveAvatarComplexityColors(
     val badgeTextColor = ColorContrast.ensureMinContrast(
         fg = badgeAccent,
         bg = effectiveBadgeBackground,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = textFloor,
     )
     val badgeBorderColor = ColorContrast.ensureMinContrastAgainstBoth(
         fg = badgeAccent,
         bg1 = containerSurface,
         bg2 = effectiveBadgeBackground,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val ceilingMarkerColor = ColorContrast.bestOnColor(
         container = badgeAccent,
         preferred = preferredOnAccent,
         alternate = colorScheme.surface,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     return AvatarComplexityColors(
         badgeAccent = badgeAccent,
@@ -154,6 +156,8 @@ fun resolveAvatarComplexitySeverityColors(
     severity: AvatarComplexitySeverity,
     containerSurface: Color = colorScheme.surfaceContainer,
     brutalist: Boolean = false,
+    textFloor: Double = ColorContrast.WCAG_AA_TEXT,
+    chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
 ): AvatarComplexityColors {
     val badgeAccent = when (severity) {
         AvatarComplexitySeverity.LOW -> lpColors.ok
@@ -180,19 +184,19 @@ fun resolveAvatarComplexitySeverityColors(
     val badgeTextColor = ColorContrast.ensureMinContrast(
         fg = badgeAccent,
         bg = effectiveBadgeBackground,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = textFloor,
     )
     val badgeBorderColor = ColorContrast.ensureMinContrastAgainstBoth(
         fg = badgeAccent,
         bg1 = containerSurface,
         bg2 = effectiveBadgeBackground,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val ceilingMarkerColor = ColorContrast.bestOnColor(
         container = badgeAccent,
         preferred = preferredOnAccent,
         alternate = colorScheme.surface,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     return AvatarComplexityColors(
         badgeAccent = badgeAccent,
@@ -362,6 +366,8 @@ fun SelfAvatarComplexityMetricsContent(
         isAboveLimit = isAboveLimit,
         containerSurface = containerSurface,
         brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
+        textFloor = look.textFloor,
+        chromeFloor = look.chromeFloor,
     )
 
     val subtitle = when {
@@ -478,6 +484,8 @@ fun RadarAvatarArcBadge(
         severity = severity,
         containerSurface = containerSurface,
         brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
+        textFloor = look.textFloor,
+        chromeFloor = look.chromeFloor,
     )
     val activeLocale = LocalConfiguration.current.locales.get(0)
         ?: LocaleFormatters.defaultLocale()
@@ -529,6 +537,8 @@ fun AvatarComplexityTriageSection(
         severity = severity,
         containerSurface = cs.surfaceContainer,
         brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
+        textFloor = look.textFloor,
+        chromeFloor = look.chromeFloor,
     )
     val statusText = when (severity) {
         AvatarComplexitySeverity.JELLYDOLL -> stringResource(UiComponentsR.string.world_action_arc_triage_jellydoll_active)

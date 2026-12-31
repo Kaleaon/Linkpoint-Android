@@ -93,6 +93,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.themedBorderTint
+import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.CyberpunkTelemetryHeaderRule
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.PipBoyHeaderTelemetryRule
@@ -242,6 +243,7 @@ fun WorldTouchCockpit(
             colorScheme = cs,
             accentColor = cs.primary,
             surfaceBackground = cs.background,
+            highContrast = look.highContrast,
         )
     } else {
         null
@@ -357,7 +359,16 @@ fun WorldTouchCockpit(
                     }
                     .testTag("world_touch_cockpit_header"),
             )
-            ThemedHorizontalDivider(color = dividerColor)
+            if (isArtDeco) {
+                ArtDecoRuleHeaderDivider(
+                    fallbackAccent = cs.primary,
+                    showSteppedTicks = true,
+                    surfaceBackground = look.viewportOverlaySurface,
+                    modifier = Modifier.testTag("world_touch_cockpit_art_deco_header_divider"),
+                )
+            } else {
+                ThemedHorizontalDivider(color = dividerColor)
+            }
             TouchCockpitTabStrip(
                 selectedTab = activeTab,
                 onSelectTab = selectTab,
@@ -691,6 +702,7 @@ private fun TouchCockpitHeader(
     val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
     val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
     val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
+    val isArtDeco = pack.navChrome == NavChrome.LEFT_RAIL
     val pipBoyAccent = if (isPipBoy) {
         resolvePipBoyTacticalAccentColor(
             accentColor = cs.primary,
@@ -790,6 +802,13 @@ private fun TouchCockpitHeader(
                         .fillMaxWidth()
                         .height(4.dp)
                         .testTag("world_touch_cockpit_cyberpunk_telemetry_rule"),
+                )
+            } else if (isArtDeco) {
+                ArtDecoRuleHeaderDivider(
+                    fallbackAccent = contentCs.primary,
+                    showSteppedTicks = true,
+                    surfaceBackground = look.viewportOverlaySurface,
+                    modifier = Modifier.testTag("world_touch_cockpit_art_deco_header_rule"),
                 )
             }
             Row(
@@ -1036,6 +1055,19 @@ private fun CameraTrackpadPane(
                         onCapturedKeyEvent = { event ->
                             if (!driveState.inputEnabled || worldKeyboardFocusActive) return@linkpointDpadCapture false
                             if (event.type != KeyEventType.KeyDown) return@linkpointDpadCapture false
+                            when (classifyKeypadZoomKey(event.key, event.type)) {
+                                KeypadZoomAction.ZOOM_IN -> {
+                                    zoomIn()
+                                    return@linkpointDpadCapture true
+                                }
+
+                                KeypadZoomAction.ZOOM_OUT -> {
+                                    zoomOut()
+                                    return@linkpointDpadCapture true
+                                }
+
+                                null -> Unit
+                            }
                             when (event.key) {
                                 Key.DirectionLeft -> {
                                     orbitLeft()
@@ -1054,16 +1086,6 @@ private fun CameraTrackpadPane(
 
                                 Key.DirectionDown -> {
                                     orbitDown()
-                                    true
-                                }
-
-                                Key.Plus, Key.Equals -> {
-                                    zoomIn()
-                                    true
-                                }
-
-                                Key.Minus -> {
-                                    zoomOut()
                                     true
                                 }
 

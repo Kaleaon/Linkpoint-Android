@@ -1,34 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="automation_banner_fallback_parcel">地块</string>
-    <string name="automation_banner_fallback_region">区域</string>
-    <string name="automation_banner_trigger_app_background">应用切入后台时已运行 %1$s</string>
-    <string name="automation_banner_trigger_battery_saver">省电模式开启时已运行 %1$s</string>
-    <string name="automation_banner_trigger_bt_connected">蓝牙音频连接时已运行 %1$s</string>
-    <string name="automation_banner_trigger_bt_connected_device">蓝牙音频（%2$s）连接时已运行 %1$s</string>
-    <string name="automation_banner_trigger_bt_disconnected">蓝牙音频断开时已运行 %1$s</string>
-    <string name="automation_banner_trigger_car_connected">Android Auto 连接时已运行 %1$s</string>
-    <string name="automation_banner_trigger_car_disconnected">Android Auto 断开时已运行 %1$s</string>
-    <plurals name="automation_banner_trigger_crowd_count_high">
-        <item quantity="other">附近人群达到 %2$d 位化身时已运行 %1$s</item>
-    </plurals>
-    <plurals name="automation_banner_trigger_crowd_count_low">
-        <item quantity="other">附近人群降至 %2$d 位化身时已运行 %1$s</item>
-    </plurals>
-    <string name="automation_banner_trigger_friend_nearby">匹配的好友到达附近时已运行 %1$s</string>
-    <string name="automation_banner_trigger_friend_online">匹配的好友上线时已运行 %1$s</string>
-    <string name="automation_banner_trigger_network_cellular">切换至移动数据时已运行 %1$s</string>
-    <string name="automation_banner_trigger_network_wifi">连接至 Wi-Fi 时已运行 %1$s</string>
-    <string name="automation_banner_trigger_parcel_enter">进入 %2$s 时已运行 %1$s</string>
-    <string name="automation_banner_trigger_power_battery_saver">因省电模式已运行 %1$s</string>
-    <string name="automation_banner_trigger_power_thermal_throttle">因温控降频已运行 %1$s</string>
-    <string name="automation_banner_trigger_region_enter">抵达 %2$s 时已运行 %1$s</string>
-    <string name="automation_banner_trigger_region_maturity_enter">进入 %2$s 区域时已运行 %1$s</string>
-    <string name="automation_banner_trigger_schedule_window_start">在计划时段 %2$s 已运行 %1$s</string>
-    <string name="automation_banner_trigger_thermal_throttle">因温控降频已运行 %1$s</string>
-    <string name="automation_maturity_offline">离线</string>
-    <string name="automation_maturity_unknown">未知</string>
-    <string name="automation_maturity_water">水域</string>
     <string name="block_keypad_bounds_max_error">数值不能超过 %1$s</string>
     <string name="block_keypad_bounds_min_error">数值不能小于 %1$s</string>
     <string name="block_keypad_bounds_range_error">请输入 %1$s 至 %2$s 之间的数值</string>
@@ -253,9 +224,6 @@
     <string name="unpack_banner_working_title">正在解包 %1$s</string>
     <string name="unpack_move_confirm_body" tools:ignore="PluralsCandidate">不可复制物品：%1$d。它们将从物体中移除并移入您的物品栏。</string>
     <string name="unpack_move_confirm_cta">移动物品</string>
-    <string name="venue_profile_banner_applied">已为 %1$s 应用场地配置</string>
-    <string name="venue_profile_banner_keep">保留</string>
-    <string name="venue_profile_banner_reverted">离开 %1$s 后已恢复设置</string>
     <string name="world_a11y_distance_meters">%1$s 米</string>
     <string name="world_a11y_object_fallback">对象 #%1$d</string>
     <string name="world_a11y_resident_fallback">居民 #%1$d</string>
@@ -1765,8 +1733,6 @@
     <string name="world_parcel_flag_use_ban_list">执行封禁列表</string>
     <string name="world_parcel_highlight_banner_clear">清除</string>
     <string name="world_parcel_highlight_banner_clear_cd">清除地块物体 3D 高亮</string>
-    <string name="world_parcel_highlight_banner_default">已高亮 %1$d 个地块物体</string>
-    <string name="world_parcel_highlight_banner_label_objects">正在高亮 %1$s · %2$d 个物体</string>
     <string name="world_parcel_highlight_banner_label_only">正在高亮 %1$s</string>
     <plurals name="world_parcel_highlight_banner_label_prims">
         <item quantity="other">正在高亮 %1$s · %2$d 个图元</item>

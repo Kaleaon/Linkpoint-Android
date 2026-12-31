@@ -63,6 +63,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
@@ -71,6 +72,7 @@ import app.linkpoint.viewer.uicomponents.R as UiComponentsR
  * hinge policy, and SharedPreferences persistence).
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class HudToolbarCustomizerComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()

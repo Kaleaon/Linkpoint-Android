@@ -1370,7 +1370,10 @@
     <string name="settings_parcel_admin_highlight_group_label">Gruppe</string>
     <string name="settings_parcel_admin_highlight_others_label">Andere</string>
     <string name="settings_parcel_admin_highlight_selected">Ausgewählte hervorheben (%1$d)</string>
-    <string name="settings_parcel_admin_highlight_selected_label">%1$d Eigentümer</string>
+    <plurals name="settings_parcel_admin_highlight_selected_label">
+        <item quantity="one">%1$d Eigentümer</item>
+        <item quantity="other">%1$d Eigentümer</item>
+    </plurals>
     <string name="settings_parcel_admin_keep_editing">Weiter bearbeiten</string>
     <string name="settings_parcel_admin_keep_local_edits">Lokale Änderungen behalten</string>
     <string name="settings_parcel_admin_land_and_parcel">Land &amp; Parzelle</string>
@@ -1599,12 +1602,12 @@
     <string name="settings_voice_shortcuts_empty_synced">Es sind noch keine bevorzugten Landmarken oder geeigneten Schnellroutinen synchronisiert. Markieren Sie eine Landmarke oder erstellen Sie eine Schnellroutine und tippen Sie auf Kurzbefehle jetzt synchronisieren.</string>
     <string name="settings_voice_shortcuts_just_now">gerade eben</string>
     <string name="settings_voice_shortcuts_paused_synced">Aktivieren Sie Dynamische Kurzbefehle synchronisieren, um bevorzugte Landmarken und Schnellroutinen für Google Assistant bereitzustellen.</string>
-    <string name="settings_voice_shortcuts_phrase_landmark">"Hey Google, gehe zu %1$s in Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_mute_voice">"Hey Google, schalte Sprache in Linkpoint stumm"</string>
-    <string name="settings_voice_shortcuts_phrase_online_friends">"Hey Google, öffne Online-Freunde in Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_routine">"Hey Google, starte %1$s in Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_teleport_home">"Hey Google, teleportiere mich nach Hause in Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_upload_texture">"Hey Google, lade Textur in Linkpoint hoch"</string>
+    <string name="settings_voice_shortcuts_phrase_landmark">\"Hey Google, gehe zu %1$s in Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_mute_voice">\"Hey Google, schalte Sprache in Linkpoint stumm\"</string>
+    <string name="settings_voice_shortcuts_phrase_online_friends">\"Hey Google, öffne Online-Freunde in Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_routine">\"Hey Google, starte %1$s in Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_teleport_home">\"Hey Google, teleportiere mich nach Hause in Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_upload_texture">\"Hey Google, lade Textur in Linkpoint hoch\"</string>
     <string name="settings_voice_shortcuts_section_core">Wichtige Sprachbefehle</string>
     <string name="settings_voice_shortcuts_section_synced">Synchronisierte Routinen &amp; Landmarken</string>
     <string name="settings_voice_shortcuts_status_never">Noch nicht synchronisiert · %1$d statische Befehle bereit</string>

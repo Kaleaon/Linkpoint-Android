@@ -181,7 +181,7 @@ fun hasBlockingDesktopShortcutOverlay(
 
 /**
  * Live gating state controlling whether global desktop shortcuts and persistent pane cycling
- * (`Ctrl+K`) are suppressed.
+ * (`Ctrl+Shift+K`) are suppressed.
  */
 @Immutable
 data class DesktopShortcutGatingState(
@@ -202,7 +202,7 @@ data class DesktopShortcutGatingState(
 
 /**
  * Outcome of resolving a shell-level preview hardware key event across persistent pane cycling
- * (`Ctrl+K`) and global desktop shortcuts.
+ * (`Ctrl+Shift+K`) and global desktop shortcuts.
  */
 sealed interface ShellPreviewShortcutOutcome {
     data object CyclePersistentSidePane : ShellPreviewShortcutOutcome
@@ -1032,7 +1032,7 @@ fun shouldReleaseMenuFocusAfterAction(
 
 /**
  * Single blocking predicate combining shell modal state and active world overlay state
- * (`host.worldInput.overlayOpen`) for global desktop shortcuts and `Ctrl+K` side-pane cycling.
+ * (`host.worldInput.overlayOpen`) for global desktop shortcuts and `Ctrl+Shift+K` side-pane cycling.
  */
 fun hasBlockingShortcutOverlay(
     hasOpenShellModal: Boolean,
@@ -1136,7 +1136,7 @@ fun dispatchRootBubbleKeyEvent(
 
 /**
  * Unified shell preview key-event resolver shared by `Root.kt` for persistent pane cycling
- * (`Ctrl+K`) and global desktop shortcuts, gated on combined shell modal, world overlay, and
+ * (`Ctrl+Shift+K`) and global desktop shortcuts, gated on combined shell modal, world overlay, and
  * text-input focus state in [gating].
  */
 fun resolveShellPreviewShortcut(
@@ -1154,6 +1154,8 @@ fun resolveShellPreviewShortcut(
             key = key,
             type = type,
             isCtrlPressed = isCtrlPressed,
+            isShiftPressed = isShiftPressed,
+            isAltPressed = isAltPressed,
             textInputFocused = gating.textInputFocused,
             hasOpenModal = hasBlockingOverlay,
             isPersistentRadarMapVisible = isPersistentRadarMapVisible,

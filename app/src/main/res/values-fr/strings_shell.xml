@@ -605,6 +605,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_desktop_panel_text_mode">Mode texte</string>
     <string name="shell_desktop_say_button">DIRE</string>
     <string name="shell_desktop_send_nearby_chat_cd">Envoyer dans la discussion locale</string>
+    <string name="shell_desktop_shortcut_cycle_persistent_side_pane">Basculer le panneau latéral</string>
     <string name="shell_desktop_window_state_active">Fenêtre active</string>
     <string name="shell_desktop_window_state_minimized">Réduite</string>
     <string name="shell_desktop_window_state_open">Ouverte</string>

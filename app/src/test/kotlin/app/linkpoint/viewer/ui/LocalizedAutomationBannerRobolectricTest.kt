@@ -281,9 +281,9 @@ class LocalizedAutomationBannerRobolectricTest {
             }
         }
 
-        val expectedEn = activeContext.getString(R.string.venue_profile_banner_reverted, "Neon Pulse Club")
+        val expectedEn = activeContext.getString(UiComponentsR.string.venue_profile_banner_reverted, "Neon Pulse Club")
         val _ = composeRule.onNodeWithText(expectedEn).assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(activeContext.getString(R.string.venue_profile_banner_keep)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(activeContext.getString(UiComponentsR.string.venue_profile_banner_keep)).assertIsDisplayed()
 
         // Switch locale live to Spanish without recreating the banner state.
         val esContext = contextForLocale(Locale.forLanguageTag("es"))
@@ -292,8 +292,8 @@ class LocalizedAutomationBannerRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val expectedEs = esContext.getString(R.string.venue_profile_banner_reverted, "Neon Pulse Club")
-        val expectedEsKeep = esContext.getString(R.string.venue_profile_banner_keep)
+        val expectedEs = esContext.getString(UiComponentsR.string.venue_profile_banner_reverted, "Neon Pulse Club")
+        val expectedEsKeep = esContext.getString(UiComponentsR.string.venue_profile_banner_keep)
         val _ = composeRule.onNodeWithText(expectedEs).assertIsDisplayed()
         val _ = composeRule.onNodeWithText(expectedEsKeep).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("routines_studio_undo_banner").assert(

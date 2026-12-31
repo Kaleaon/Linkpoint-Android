@@ -458,7 +458,7 @@ internal fun ContactSetsManagerContent(
                                         Icon(
                                             imageVector = LinkpointIcons.Status.Confirm,
                                             contentDescription = null,
-                                            tint = contactSetSwatchCheckTint(swatchColor, cs.onPrimary, cs.onSurface),
+                                            tint = contactSetSwatchCheckTint(swatchColor, cs.onPrimary, cs.onSurface, textFloor = look.textFloor),
                                             modifier = Modifier.size(18.dp),
                                         )
                                     }

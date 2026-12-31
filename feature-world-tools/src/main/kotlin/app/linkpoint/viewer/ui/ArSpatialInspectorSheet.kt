@@ -547,6 +547,19 @@ fun ArSpatialInspectorContent(
                         if (event.type != KeyEventType.KeyDown) {
                             false
                         } else {
+                            when (classifyKeypadZoomKey(event.key, event.type)) {
+                                KeypadZoomAction.ZOOM_IN -> {
+                                    onPinchScale(AR_INSPECTOR_DPAD_ZOOM_IN_FACTOR)
+                                    return@linkpointDpadCapture true
+                                }
+
+                                KeypadZoomAction.ZOOM_OUT -> {
+                                    onPinchScale(AR_INSPECTOR_DPAD_ZOOM_OUT_FACTOR)
+                                    return@linkpointDpadCapture true
+                                }
+
+                                null -> Unit
+                            }
                             when (event.key) {
                                 Key.DirectionLeft -> {
                                     onDragRotate(-AR_INSPECTOR_DPAD_ORBIT_STEP_PX, 0f)
@@ -565,16 +578,6 @@ fun ArSpatialInspectorContent(
 
                                 Key.DirectionDown -> {
                                     onDragRotate(0f, AR_INSPECTOR_DPAD_ORBIT_STEP_PX)
-                                    true
-                                }
-
-                                Key.Plus, Key.Equals, Key.Two, Key.VolumeUp -> {
-                                    onPinchScale(AR_INSPECTOR_DPAD_ZOOM_IN_FACTOR)
-                                    true
-                                }
-
-                                Key.Minus, Key.Eight, Key.VolumeDown -> {
-                                    onPinchScale(AR_INSPECTOR_DPAD_ZOOM_OUT_FACTOR)
                                     true
                                 }
 

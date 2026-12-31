@@ -91,6 +91,7 @@
     <string name="core_avatar_health_character_test_in_progress_male">Сброс на мужской аватар по умолчанию…</string>
     <string name="core_avatar_health_character_test_missing_female">Не удалось найти стандартный женский стартовый аватар в Library/Clothing/Initial Outfits.</string>
     <string name="core_avatar_health_character_test_missing_male">Не удалось найти стандартный мужской стартовый аватар в Library/Clothing/Initial Outfits.</string>
+    <string name="core_error_insufficient_permissions">Доступ запрещён (недостаточно прав).</string>
     <string name="desktop_camera_hud_close_cd">Закрыть панель управления камерой</string>
     <string name="desktop_camera_hud_mode_look">ОБЗОР</string>
     <string name="desktop_camera_hud_mode_orb">ОРБИТА</string>

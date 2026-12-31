@@ -620,6 +620,7 @@
     <string name="shell_desktop_panel_text_mode">Текстовый режим</string>
     <string name="shell_desktop_say_button">СКАЗАТЬ</string>
     <string name="shell_desktop_send_nearby_chat_cd">Отправить в ближайший чат</string>
+    <string name="shell_desktop_shortcut_cycle_persistent_side_pane">Переключить боковую панель</string>
     <string name="shell_desktop_window_state_active">Активное окно</string>
     <string name="shell_desktop_window_state_minimized">Свёрнуто</string>
     <string name="shell_desktop_window_state_open">Открыто</string>

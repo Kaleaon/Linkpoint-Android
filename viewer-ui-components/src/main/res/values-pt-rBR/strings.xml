@@ -318,6 +318,36 @@
     <string name="automation_add_step_button">Adicionar etapa à rotina</string>
     <string name="automation_add_step_section_title">Adicionar etapa</string>
     <string name="automation_back_cd">Voltar</string>
+    <string name="automation_banner_fallback_parcel">parcela</string>
+    <string name="automation_banner_fallback_region">região</string>
+    <string name="automation_banner_trigger_app_background">%1$s foi executado quando o app foi para segundo plano</string>
+    <string name="automation_banner_trigger_battery_saver">%1$s foi executado quando a economia de bateria foi ativada</string>
+    <string name="automation_banner_trigger_bt_connected">%1$s foi executado quando o áudio Bluetooth conectou</string>
+    <string name="automation_banner_trigger_bt_connected_device">%1$s foi executado quando o áudio Bluetooth conectou (%2$s)</string>
+    <string name="automation_banner_trigger_bt_disconnected">%1$s foi executado quando o áudio Bluetooth desconectou</string>
+    <string name="automation_banner_trigger_car_connected">%1$s foi executado quando o Android Auto conectou</string>
+    <string name="automation_banner_trigger_car_disconnected">%1$s foi executado quando o Android Auto desconectou</string>
+    <plurals name="automation_banner_trigger_crowd_count_high">
+        <item quantity="one">%1$s foi executado quando a multidão próxima atingiu %2$d avatar</item>
+        <item quantity="many">%1$s foi executado quando a multidão próxima atingiu %2$d avatares</item>
+        <item quantity="other">%1$s foi executado quando a multidão próxima atingiu %2$d avatares</item>
+    </plurals>
+    <plurals name="automation_banner_trigger_crowd_count_low">
+        <item quantity="one">%1$s foi executado quando a multidão próxima caiu para %2$d avatar</item>
+        <item quantity="many">%1$s foi executado quando a multidão próxima caiu para %2$d avatares</item>
+        <item quantity="other">%1$s foi executado quando a multidão próxima caiu para %2$d avatares</item>
+    </plurals>
+    <string name="automation_banner_trigger_friend_nearby">%1$s foi executado quando um amigo correspondente chegou por perto</string>
+    <string name="automation_banner_trigger_friend_online">%1$s foi executado quando um amigo correspondente ficou online</string>
+    <string name="automation_banner_trigger_network_cellular">%1$s foi executado ao mudar para dados móveis</string>
+    <string name="automation_banner_trigger_network_wifi">%1$s foi executado ao conectar ao Wi-Fi</string>
+    <string name="automation_banner_trigger_parcel_enter">%1$s foi executado ao entrar em %2$s</string>
+    <string name="automation_banner_trigger_power_battery_saver">%1$s foi executado por economia de bateria</string>
+    <string name="automation_banner_trigger_power_thermal_throttle">%1$s foi executado por limitação térmica</string>
+    <string name="automation_banner_trigger_region_enter">%1$s foi executado ao chegar em %2$s</string>
+    <string name="automation_banner_trigger_region_maturity_enter">%1$s foi executado ao entrar em uma região %2$s</string>
+    <string name="automation_banner_trigger_schedule_window_start">%1$s foi executado na janela agendada %2$s</string>
+    <string name="automation_banner_trigger_thermal_throttle">%1$s foi executado por limitação térmica</string>
     <string name="automation_builder_edit_title">Editar rotina</string>
     <string name="automation_builder_new_title">Nova rotina</string>
     <string name="automation_builtin_routines_heading">Rotinas integradas</string>
@@ -408,7 +438,10 @@
     <string name="automation_maturity_any">Qualquer classificação</string>
     <string name="automation_maturity_general">Geral</string>
     <string name="automation_maturity_moderate">Moderado</string>
+    <string name="automation_maturity_offline">Desconectado</string>
     <string name="automation_maturity_tiers_label">Níveis de classificação</string>
+    <string name="automation_maturity_unknown">Desconhecida</string>
+    <string name="automation_maturity_water">Água</string>
     <string name="automation_move_down_cd">Mover para baixo</string>
     <string name="automation_move_up_cd">Mover para cima</string>
     <string name="automation_new_button">Novo</string>
@@ -3758,6 +3791,9 @@
     <string name="uri_label_pay_resident_named">Pagar %1$s</string>
     <string name="uri_label_remove_friend_named">Remover %1$s dos amigos</string>
     <string name="uri_label_unblock_resident_named">Desbloquear %1$s</string>
+    <string name="venue_profile_banner_applied">Perfil do local aplicado para %1$s</string>
+    <string name="venue_profile_banner_keep">Manter</string>
+    <string name="venue_profile_banner_reverted">Configurações restauradas após sair de %1$s</string>
     <string name="visual_lens_action_share">Compartilhar</string>
     <string name="visual_lens_no_qr_ocr_unavailable">Nenhum código QR encontrado.</string>
     <string name="visual_lens_ocr_unavailable">O reconhecimento de texto está indisponível. Verifique o Google Play Services e tente novamente quando o modelo de OCR estiver pronto. A leitura de QR continua funcionando.</string>

@@ -28,6 +28,12 @@ class ScreenSubViewRegistry(
     private val _outfitsGridModes = MutableStateFlow<Map<String, Boolean>>(emptyMap())
     val outfitsGridModes: StateFlow<Map<String, Boolean>> = _outfitsGridModes.asStateFlow()
 
+    private val _radarTwoPaneActive = MutableStateFlow(false)
+    val radarTwoPaneActive: StateFlow<Boolean> = _radarTwoPaneActive.asStateFlow()
+
+    private val _friendsTwoPaneActive = MutableStateFlow(false)
+    val friendsTwoPaneActive: StateFlow<Boolean> = _friendsTwoPaneActive.asStateFlow()
+
     fun setParcelTerraformBoundsActive(active: Boolean) {
         _parcelTerraformBoundsActive.value = active
     }
@@ -36,6 +42,14 @@ class ScreenSubViewRegistry(
         _outfitsGridModes.update { current ->
             if (current[subViewId] == gridMode) current else current + (subViewId to gridMode)
         }
+    }
+
+    fun setRadarTwoPaneActive(active: Boolean) {
+        _radarTwoPaneActive.value = active
+    }
+
+    fun setFriendsTwoPaneActive(active: Boolean) {
+        _friendsTwoPaneActive.value = active
     }
 
     fun entriesFor(screenKey: String): List<SubViewEntry> = definitions[screenKey.uppercase()].orEmpty()
@@ -78,6 +92,8 @@ class ScreenSubViewRegistry(
         _activeSubViews.value = defaultSelections(definitions)
         _parcelTerraformBoundsActive.value = false
         _outfitsGridModes.value = emptyMap()
+        _radarTwoPaneActive.value = false
+        _friendsTwoPaneActive.value = false
     }
 
     companion object {

@@ -135,6 +135,9 @@
   "canonical_theme_registry_files": [
     "GeneratedCanonicalLayoutPacks.kt",
     "GeneratedCanonicalPalettes.kt",
+    "LayoutPackDesktopAdaptations.kt",
+    "LayoutPackModels.kt",
+    "LayoutPackTypographyAndShapes.kt",
     "LayoutPacks.kt",
     "Palettes.kt"
   ],

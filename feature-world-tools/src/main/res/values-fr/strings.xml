@@ -808,7 +808,7 @@
     <string name="region_debug_console_unavailable_disconnected">Connectez-vous à un simulateur pour utiliser la console de débogage de région.</string>
     <string name="region_debug_console_unavailable_permissions">Des autorisations de gestionnaire de domaine ou de propriétaire de région sont requises pour exécuter des commandes de console du simulateur.</string>
     <string name="region_debug_console_unknown_region">—</string>
-    <string name="render_fallback_dismiss_cd">Avis de rejet</string>
+    <string name="render_fallback_dismiss_cd">Fermer l\'avis de rendu de secours</string>
     <string name="render_fallback_settings_action">Paramètres graphiques</string>
     <string name="render_fallback_title">Passé à OpenGL ES</string>
     <string name="script_dialog_history_empty">Aucune boîte de dialogue de script enregistrée dans cette session pour le moment.</string>
@@ -2223,6 +2223,16 @@
     <string name="world_parcel_budget_unit_prim">%1$s prims</string>
     <string name="world_parcel_budget_unnamed_object">Objet sans nom</string>
     <string name="world_parcel_budget_xray_toggle">Rayons X du budget 3D</string>
+    <plurals name="world_parcel_highlight_banner_default">
+        <item quantity="one">%1$d objets de parcelle en surbrillance</item>
+        <item quantity="many">%1$d objets de parcelle en surbrillance</item>
+        <item quantity="other">%1$d objets de parcelle en surbrillance</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_label_objects">
+        <item quantity="one">Surbrillance : %1$s · %2$d objets</item>
+        <item quantity="many">Surbrillance : %1$s · %2$d objets</item>
+        <item quantity="other">Surbrillance : %1$s · %2$d objets</item>
+    </plurals>
     <string name="world_perf_overlay_asset_cache">Cache : RAM %1$s · Disque %2$s · Raté %3$s · Fusion %4$s · Err %5$s (%6$s act)</string>
     <string name="world_perf_overlay_asset_decode">Décod. : tex %1$s · mesh %2$s · mat %3$s</string>
     <string name="world_perf_overlay_asset_http">HTTP : text. %1$s · maillage %2$s · mat. %3$s · sculpt %4$s</string>

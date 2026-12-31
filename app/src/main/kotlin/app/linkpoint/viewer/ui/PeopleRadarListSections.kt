@@ -109,7 +109,7 @@ internal fun resolveRadarCardBorderStyle(
                 fg = selectedColor,
                 bg1 = colorScheme.background,
                 bg2 = ColorContrast.compositeOver(look.cardSurface, colorScheme.background),
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = look.chromeFloor,
             )
         } else {
             Color.Transparent
@@ -879,13 +879,13 @@ private fun RadarAvatarCard(
             activeMarkColor != null -> rememberContrastSafeContactColor(
                 colorArgb = activeMarkColor.argb,
                 surface = cs.surfaceContainerHigh,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = LocalLinkpointLook.current.chromeFloor,
             )
 
             resolvedSet.colorArgb != null -> rememberContrastSafeContactColor(
                 colorArgb = resolvedSet.colorArgb!!,
                 surface = cs.surfaceContainerHigh,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = LocalLinkpointLook.current.chromeFloor,
             )
 
             else -> bandColor

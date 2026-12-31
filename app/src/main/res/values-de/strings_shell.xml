@@ -590,6 +590,7 @@ Region: %4$s · Design: %5$s/%6$s · Materialien: %7$d</string>
     <string name="shell_desktop_panel_text_mode">Textmodus</string>
     <string name="shell_desktop_say_button">SAGEN</string>
     <string name="shell_desktop_send_nearby_chat_cd">Umgebungs-Chat senden</string>
+    <string name="shell_desktop_shortcut_cycle_persistent_side_pane">Seitenleiste wechseln</string>
     <string name="shell_desktop_window_state_active">Aktives Fenster</string>
     <string name="shell_desktop_window_state_minimized">Minimiert</string>
     <string name="shell_desktop_window_state_open">Geöffnet</string>

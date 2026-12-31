@@ -249,6 +249,7 @@
     <string name="tab_friends">الأصدقاء</string>
     <string name="tab_groups">المجموعات</string>
     <string name="tab_inventory">المخزون</string>
+    <string name="tab_inventory_compact">عناصر</string>
     <string name="tab_map">الخريطة</string>
     <string name="tab_more">المزيد</string>
     <string name="tab_mute_list">قائمة الكتم</string>

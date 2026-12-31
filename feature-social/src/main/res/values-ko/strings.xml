@@ -960,7 +960,7 @@
     <string name="social_voice_head_tracking_title">헤드 트래킹</string>
     <string name="social_voice_incoming_call_from">%1$s에서</string>
     <string name="social_voice_incoming_call_title">다가오는 목소리 통화</string>
-    <string name="social_voice_incoming_group_call_title">Incoming Group 음성 통화</string>
+    <string name="social_voice_incoming_group_call_title">수신 그룹 음성 통화</string>
     <string name="social_voice_incoming_ringing_status">기기 벨소리로 울리는 중</string>
     <string name="social_voice_mic_agc_helper_note">AGC가 활성화되어 입력 레벨이 자동 조정될 수 있습니다. 고정 수동 게인을 사용하려면 오디오 처리에서 AGC를 끄세요.</string>
     <string name="social_voice_mic_check_start">마이크 테스트 시작</string>

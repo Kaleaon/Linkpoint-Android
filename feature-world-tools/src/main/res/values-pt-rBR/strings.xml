@@ -2223,6 +2223,16 @@
     <string name="world_parcel_budget_unit_prim">%1$s prims</string>
     <string name="world_parcel_budget_unnamed_object">Objeto sem nome</string>
     <string name="world_parcel_budget_xray_toggle">Raio-X do orçamento 3D</string>
+    <plurals name="world_parcel_highlight_banner_default">
+        <item quantity="one">Destacando %1$d objetos do terreno</item>
+        <item quantity="many">Destacando %1$d objetos do terreno</item>
+        <item quantity="other">Destacando %1$d objetos do terreno</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_label_objects">
+        <item quantity="one">Destacando %1$s · %2$d objetos</item>
+        <item quantity="many">Destacando %1$s · %2$d objetos</item>
+        <item quantity="other">Destacando %1$s · %2$d objetos</item>
+    </plurals>
     <string name="world_perf_overlay_asset_cache">Cache: RAM %1$s · Disco %2$s · Miss %3$s · Junção %4$s · Err %5$s (%6$s atv)</string>
     <string name="world_perf_overlay_asset_decode">Decod.: tex %1$s · malha %2$s · mat %3$s</string>
     <string name="world_perf_overlay_asset_http">HTTP: tex %1$s · malha %2$s · mat %3$s · esc %4$s</string>

@@ -160,6 +160,8 @@ fun DrawScope.drawProjectedLabelFrame(
                 width = width,
                 height = height,
                 cutPx = chamferCutPx,
+                chamferMode = frameStyle.chamferMode,
+                layoutDirection = layoutDirection,
             )
             drawPath(path = framePath, color = fillColor)
             drawPath(

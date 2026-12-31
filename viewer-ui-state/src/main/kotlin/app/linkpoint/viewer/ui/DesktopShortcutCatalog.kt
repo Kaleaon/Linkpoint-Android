@@ -315,6 +315,15 @@ object DesktopShortcutCatalog {
             sheetLabelRes = UiStateR.string.shell_desktop_shortcut_diagnostics_stats,
         ),
         DesktopShortcutEntry(
+            action = null,
+            labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_CYCLE_PERSISTENT_SIDE_PANE),
+            chord = KeyChord(KeyEvent.KEYCODE_K, shift = true, ctrl = true),
+            sheetGroup = DesktopShortcutSheetGroup.FLOATERS_AND_WINDOWS,
+            sheetLabelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_CYCLE_PERSISTENT_SIDE_PANE),
+            dispatchInCompose = false,
+            reservesChord = true,
+        ),
+        DesktopShortcutEntry(
             action = DesktopMenuAction.CycleWindowOrPaneForward,
             labelRes = UiStateR.string.shell_desktop_shortcut_cycle_side_pane,
             chord = KeyChord(KeyEvent.KEYCODE_TAB, ctrl = true),

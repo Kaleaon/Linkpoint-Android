@@ -50,6 +50,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import app.linkpoint.feature.worldtools.R as WorldToolsR
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
@@ -59,6 +60,7 @@ import app.linkpoint.viewer.uicomponents.R as UiComponentsR
  * expand/collapse content descriptions, and toggle callbacks.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ThemedToolPanelCollapseButtonRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()

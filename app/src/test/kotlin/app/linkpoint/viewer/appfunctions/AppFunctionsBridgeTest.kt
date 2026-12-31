@@ -124,6 +124,7 @@ class AppFunctionsBridgeTest {
         assertFalse(xml.contains("rez_prim"))
         assertFalse(xml.contains("rename_object"))
         assertFalse(xml.contains("run_app_test_suite"))
+        assertFalse(xml.contains("manage_session"))
     }
 
     @Test

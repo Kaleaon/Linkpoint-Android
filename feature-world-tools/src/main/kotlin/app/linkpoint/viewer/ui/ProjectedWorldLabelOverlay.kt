@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -34,6 +35,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -976,136 +978,171 @@ fun ProjectedWorldLabelOverlay(
     if (interactiveTargets.isEmpty()) {
         canvasComposable(modifier)
     } else {
-        BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-            if (compositionMetrics != null) {
-                compositionMetrics.hitTargetScopeCompositions++
-            }
-            canvasComposable(Modifier)
-            val maxWidthPx = with(density) { maxWidth.toPx() }
-            val maxHeightPx = with(density) { maxHeight.toPx() }
-            val touchSizePx = with(density) { 48.dp.toPx() }
-            val halfTouchPx = touchSizePx * 0.5f
-            val edgeInsetPx = with(density) { 8.dp.toPx() }
-            val stemHeightPx = with(density) { 16.dp.toPx() }
-            val minLeft = safeLeftPx + edgeInsetPx
-            val maxLeft = (maxWidthPx - safeRightPx - edgeInsetPx - touchSizePx).coerceAtLeast(minLeft)
-            val minTop = safeTopPx + edgeInsetPx
-            val maxTop = (maxHeightPx - safeBottomPx - edgeInsetPx - touchSizePx).coerceAtLeast(minTop)
+        ProjectedWorldLabelInteractiveTargetsOverlay(
+            interactiveTargets = interactiveTargets,
+            labelsState = labelsState,
+            modifier = modifier,
+            density = density,
+            safeLeftPx = safeLeftPx,
+            safeTopPx = safeTopPx,
+            safeRightPx = safeRightPx,
+            safeBottomPx = safeBottomPx,
+            compositionMetrics = compositionMetrics,
+            budgetOverlayStrings = budgetOverlayStrings,
+            onSelectXRayAvatar = onSelectXRayAvatar,
+            onSelectBudgetObject = onSelectBudgetObject,
+            onSelectSpatialPin = onSelectSpatialPin,
+            canvasComposable = canvasComposable,
+        )
+    }
+}
 
-            for (target in interactiveTargets) {
-                key(target.stableKey) {
-                    when (target) {
-                        is InteractiveOverlayTarget.XRayAvatar -> {
-                            val badgeCd = when {
-                                target.displayName.isNotEmpty() && target.isJellyDoll ->
-                                    stringResource(
-                                        WorldToolsR.string.world_xray_badge_arc_jellydoll_cd,
-                                        target.displayName,
-                                        target.compactArcScore,
-                                    )
+@Composable
+private fun ProjectedWorldLabelInteractiveTargetsOverlay(
+    interactiveTargets: List<InteractiveOverlayTarget>,
+    labelsState: State<List<ProjectedWorldLabel>>,
+    modifier: Modifier,
+    density: Density,
+    safeLeftPx: Float,
+    safeTopPx: Float,
+    safeRightPx: Float,
+    safeBottomPx: Float,
+    compositionMetrics: ProjectedWorldLabelCompositionMetrics?,
+    budgetOverlayStrings: ParcelBudgetOverlayStrings,
+    onSelectXRayAvatar: ((ProjectedWorldLabel) -> Unit)?,
+    onSelectBudgetObject: ((ProjectedWorldLabel) -> Unit)?,
+    onSelectSpatialPin: ((UUID) -> Unit)?,
+    canvasComposable: @Composable (Modifier) -> Unit,
+) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        if (compositionMetrics != null) {
+            compositionMetrics.hitTargetScopeCompositions++
+        }
+        canvasComposable(Modifier)
+        val maxWidthPx = with(density) { maxWidth.toPx() }
+        val maxHeightPx = with(density) { maxHeight.toPx() }
+        val touchSizePx = with(density) { 48.dp.toPx() }
+        val halfTouchPx = touchSizePx * 0.5f
+        val edgeInsetPx = with(density) { 8.dp.toPx() }
+        val stemHeightPx = with(density) { 16.dp.toPx() }
+        val minLeft = safeLeftPx + edgeInsetPx
+        val maxLeft = (maxWidthPx - safeRightPx - edgeInsetPx - touchSizePx).coerceAtLeast(minLeft)
+        val minTop = safeTopPx + edgeInsetPx
+        val maxTop = (maxHeightPx - safeBottomPx - edgeInsetPx - touchSizePx).coerceAtLeast(minTop)
 
-                                target.displayName.isNotEmpty() ->
-                                    stringResource(
-                                        WorldToolsR.string.world_xray_badge_arc_cd,
-                                        target.displayName,
-                                        target.compactArcScore,
-                                    )
+        for (target in interactiveTargets) {
+            key(target.stableKey) {
+                when (target) {
+                    is InteractiveOverlayTarget.XRayAvatar -> {
+                        val badgeCd = when {
+                            target.displayName.isNotEmpty() && target.isJellyDoll ->
+                                stringResource(
+                                    WorldToolsR.string.world_xray_badge_arc_jellydoll_cd,
+                                    target.displayName,
+                                    target.compactArcScore,
+                                )
 
-                                target.isJellyDoll ->
-                                    stringResource(
-                                        WorldToolsR.string.world_xray_badge_arc_anon_jellydoll_cd,
-                                        target.compactArcScore,
-                                    )
+                            target.displayName.isNotEmpty() ->
+                                stringResource(
+                                    WorldToolsR.string.world_xray_badge_arc_cd,
+                                    target.displayName,
+                                    target.compactArcScore,
+                                )
 
-                                else ->
-                                    stringResource(
-                                        WorldToolsR.string.world_xray_badge_arc_anon_cd,
-                                        target.compactArcScore,
-                                    )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .offset {
-                                        val label = findProjectedLabelForTarget(labelsState.value, target)
-                                        if (label == null) {
-                                            IntOffset(minLeft.roundToInt(), minTop.roundToInt())
-                                        } else {
-                                            val targetX = (label.screenX - halfTouchPx).coerceIn(minLeft, maxLeft)
-                                            val targetY = (label.screenY - touchSizePx).coerceIn(minTop, maxTop)
-                                            IntOffset(targetX.roundToInt(), targetY.roundToInt())
-                                        }
-                                    }
-                                    .size(48.dp)
-                                    .semantics { contentDescription = badgeCd }
-                                    .audioClickable(role = Role.Button) {
-                                        findProjectedLabelForTarget(labelsState.value, target)?.let { currentLabel ->
-                                            onSelectXRayAvatar?.invoke(currentLabel)
-                                        }
-                                    }
-                                    .testTag(target.testTag),
-                            )
+                            target.isJellyDoll ->
+                                stringResource(
+                                    WorldToolsR.string.world_xray_badge_arc_anon_jellydoll_cd,
+                                    target.compactArcScore,
+                                )
+
+                            else ->
+                                stringResource(
+                                    WorldToolsR.string.world_xray_badge_arc_anon_cd,
+                                    target.compactArcScore,
+                                )
                         }
+                        Box(
+                            modifier = Modifier
+                                .offset {
+                                    val label = findProjectedLabelForTarget(labelsState.value, target)
+                                    if (label == null) {
+                                        IntOffset(minLeft.roundToInt(), minTop.roundToInt())
+                                    } else {
+                                        val targetX = (label.screenX - halfTouchPx).coerceIn(minLeft, maxLeft)
+                                        val targetY = (label.screenY - touchSizePx).coerceIn(minTop, maxTop)
+                                        IntOffset(targetX.roundToInt(), targetY.roundToInt())
+                                    }
+                                }
+                                .size(48.dp)
+                                .semantics { contentDescription = badgeCd }
+                                .audioClickable(role = Role.Button) {
+                                    findProjectedLabelForTarget(labelsState.value, target)?.let { currentLabel ->
+                                        onSelectXRayAvatar?.invoke(currentLabel)
+                                    }
+                                }
+                                .testTag(target.testTag),
+                        )
+                    }
 
-                        is InteractiveOverlayTarget.ObjectBudget -> {
-                            val displayName = target.displayName.ifBlank { budgetOverlayStrings.unnamedObjectLabel }
-                            val budgetCd = stringResource(
-                                WorldToolsR.string.world_parcel_budget_badge_cd,
-                                displayName,
-                                target.metricText,
-                                stringResource(target.severity.labelRes()),
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .offset {
-                                        val label = findProjectedLabelForTarget(labelsState.value, target)
-                                        if (label == null) {
-                                            IntOffset(minLeft.roundToInt(), minTop.roundToInt())
-                                        } else {
-                                            val targetX = (label.screenX - halfTouchPx).coerceIn(minLeft, maxLeft)
-                                            val targetY = (label.screenY - touchSizePx).coerceIn(minTop, maxTop)
-                                            IntOffset(targetX.roundToInt(), targetY.roundToInt())
-                                        }
+                    is InteractiveOverlayTarget.ObjectBudget -> {
+                        val displayName = target.displayName.ifBlank { budgetOverlayStrings.unnamedObjectLabel }
+                        val budgetCd = stringResource(
+                            WorldToolsR.string.world_parcel_budget_badge_cd,
+                            displayName,
+                            target.metricText,
+                            stringResource(target.severity.labelRes()),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .offset {
+                                    val label = findProjectedLabelForTarget(labelsState.value, target)
+                                    if (label == null) {
+                                        IntOffset(minLeft.roundToInt(), minTop.roundToInt())
+                                    } else {
+                                        val targetX = (label.screenX - halfTouchPx).coerceIn(minLeft, maxLeft)
+                                        val targetY = (label.screenY - touchSizePx).coerceIn(minTop, maxTop)
+                                        IntOffset(targetX.roundToInt(), targetY.roundToInt())
                                     }
-                                    .size(48.dp)
-                                    .semantics { contentDescription = budgetCd }
-                                    .audioClickable(role = Role.Button) {
-                                        findProjectedLabelForTarget(labelsState.value, target)?.let { currentLabel ->
-                                            onSelectBudgetObject?.invoke(currentLabel)
-                                        }
+                                }
+                                .size(48.dp)
+                                .semantics { contentDescription = budgetCd }
+                                .audioClickable(role = Role.Button) {
+                                    findProjectedLabelForTarget(labelsState.value, target)?.let { currentLabel ->
+                                        onSelectBudgetObject?.invoke(currentLabel)
                                     }
-                                    .testTag(target.testTag),
-                            )
-                        }
+                                }
+                                .testTag(target.testTag),
+                        )
+                    }
 
-                        is InteractiveOverlayTarget.SpatialPin -> {
-                            val categoryName = spatialPinCategoryLabel(target.category)
-                            val pinCd = stringResource(
-                                WorldToolsR.string.spatial_pin_badge_cd,
-                                target.title,
-                                categoryName,
-                                target.distanceText,
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .offset {
-                                        val label = findProjectedLabelForTarget(labelsState.value, target)
-                                        if (label == null) {
-                                            IntOffset(minLeft.roundToInt(), minTop.roundToInt())
-                                        } else {
-                                            val targetX = (label.screenX - halfTouchPx).coerceIn(minLeft, maxLeft)
-                                            val targetY = (label.screenY - stemHeightPx - touchSizePx * 0.75f)
-                                                .coerceIn(minTop, maxTop)
-                                            IntOffset(targetX.roundToInt(), targetY.roundToInt())
-                                        }
+                    is InteractiveOverlayTarget.SpatialPin -> {
+                        val categoryName = spatialPinCategoryLabel(target.category)
+                        val pinCd = stringResource(
+                            WorldToolsR.string.spatial_pin_badge_cd,
+                            target.title,
+                            categoryName,
+                            target.distanceText,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .offset {
+                                    val label = findProjectedLabelForTarget(labelsState.value, target)
+                                    if (label == null) {
+                                        IntOffset(minLeft.roundToInt(), minTop.roundToInt())
+                                    } else {
+                                        val targetX = (label.screenX - halfTouchPx).coerceIn(minLeft, maxLeft)
+                                        val targetY = (label.screenY - stemHeightPx - touchSizePx * 0.75f)
+                                            .coerceIn(minTop, maxTop)
+                                        IntOffset(targetX.roundToInt(), targetY.roundToInt())
                                     }
-                                    .size(48.dp)
-                                    .semantics { contentDescription = pinCd }
-                                    .audioClickable(role = Role.Button) {
-                                        onSelectSpatialPin?.invoke(target.pinId)
-                                    }
-                                    .testTag(target.testTag),
-                            )
-                        }
+                                }
+                                .size(48.dp)
+                                .semantics { contentDescription = pinCd }
+                                .audioClickable(role = Role.Button) {
+                                    onSelectSpatialPin?.invoke(target.pinId)
+                                }
+                                .testTag(target.testTag),
+                        )
                     }
                 }
             }

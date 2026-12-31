@@ -21,17 +21,20 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChamferMode
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 
 const val HUD_SAFE_RECT_HALO_ALPHA: Float = 0.94f
 
 data class SafeRectGuideGeometry(
     val cornerStyle: HudOverlayCornerStyle,
     val cornerSizeDp: Dp,
+    val chamferMode: ChamferMode = ChamferMode.NONE,
 )
 
 /** Resolved dual-layer foreground and halo colors for [World3dHudSafeRectGuide]. */
@@ -50,17 +53,18 @@ data class World3dHudSafeRectGuideColors(
 fun resolveWorld3dHudSafeRectGuideColors(
     colorScheme: ColorScheme,
     extra: LinkpointColors,
+    chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
 ): World3dHudSafeRectGuideColors {
     val halo = ColorContrast.bestOnColor(
         container = colorScheme.primary,
         preferred = extra.reticleHalo,
         alternate = colorScheme.surface,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     ).copy(alpha = HUD_SAFE_RECT_HALO_ALPHA)
     val foreground = ColorContrast.ensureMinContrast(
         fg = colorScheme.primary,
         bg = halo,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     return World3dHudSafeRectGuideColors(
         guideFrame = foreground,
@@ -74,6 +78,7 @@ fun resolveSafeRectGuideGeometry(layout: LayoutPack): SafeRectGuideGeometry = wh
     layout.look.card == CardStyle.CHAMFER -> SafeRectGuideGeometry(
         cornerStyle = HudOverlayCornerStyle.CHAMFER,
         cornerSizeDp = layout.cornerMedium.coerceAtLeast(8.dp),
+        chamferMode = layout.chamferMode,
     )
 
     layout.collapsesToZeroCornerRadius -> SafeRectGuideGeometry(
@@ -94,8 +99,11 @@ fun World3dHudSafeRectGuide(
     val cs = MaterialTheme.colorScheme
     val extra = LocalLinkpoint.current
     val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
     val guideGeometry = remember(layout) { resolveSafeRectGuideGeometry(layout) }
-    val colors = remember(cs, extra) { resolveWorld3dHudSafeRectGuideColors(cs, extra) }
+    val colors = remember(cs, extra, look.chromeFloor) {
+        resolveWorld3dHudSafeRectGuideColors(cs, extra, chromeFloor = look.chromeFloor)
+    }
     val framePath = remember { Path() }
     Canvas(
         modifier = Modifier
@@ -139,11 +147,13 @@ fun World3dHudSafeRectGuide(
                     width = rectW,
                     height = rectH,
                     cutPx = cutPx,
+                    chamferMode = guideGeometry.chamferMode,
+                    layoutDirection = layoutDirection,
                 )
                 drawPath(path = framePath, color = colors.guideFrameHalo, style = dashedHaloStroke)
                 drawPath(path = framePath, color = colors.guideFrame, style = dashedStroke)
                 val armEnd = maxOf(tickLen, cutPx + 6.dp.toPx()).coerceAtMost(minOf(rectW, rectH) * 0.5f)
-                drawSafeRectChamferTicks(
+                drawChamferedCornerTicks(
                     color = colors.cornerTickHalo,
                     strokeWidth = tickHaloStroke,
                     left = left,
@@ -152,8 +162,10 @@ fun World3dHudSafeRectGuide(
                     bottom = bottom,
                     cutPx = cutPx,
                     armEnd = armEnd,
+                    chamferMode = guideGeometry.chamferMode,
+                    layoutDirection = layoutDirection,
                 )
-                drawSafeRectChamferTicks(
+                drawChamferedCornerTicks(
                     color = colors.cornerTick,
                     strokeWidth = tickStroke,
                     left = left,
@@ -162,6 +174,8 @@ fun World3dHudSafeRectGuide(
                     bottom = bottom,
                     cutPx = cutPx,
                     armEnd = armEnd,
+                    chamferMode = guideGeometry.chamferMode,
+                    layoutDirection = layoutDirection,
                 )
             }
 
@@ -240,34 +254,6 @@ fun World3dHudSafeRectGuide(
             }
         }
     }
-}
-
-private fun DrawScope.drawSafeRectChamferTicks(
-    color: Color,
-    strokeWidth: Float,
-    left: Float,
-    top: Float,
-    right: Float,
-    bottom: Float,
-    cutPx: Float,
-    armEnd: Float,
-) {
-    // Top-left chamfer bevel + aligned ticks
-    drawLine(color, Offset(left, top + cutPx), Offset(left + cutPx, top), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(left, top + cutPx), Offset(left, top + armEnd), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(left + cutPx, top), Offset(left + armEnd, top), strokeWidth, cap = StrokeCap.Square)
-    // Top-right chamfer bevel + aligned ticks
-    drawLine(color, Offset(right - cutPx, top), Offset(right, top + cutPx), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(right - armEnd, top), Offset(right - cutPx, top), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(right, top + cutPx), Offset(right, top + armEnd), strokeWidth, cap = StrokeCap.Square)
-    // Bottom-left chamfer bevel + aligned ticks
-    drawLine(color, Offset(left, bottom - cutPx), Offset(left + cutPx, bottom), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(left, bottom - armEnd), Offset(left, bottom - cutPx), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(left + cutPx, bottom), Offset(left + armEnd, bottom), strokeWidth, cap = StrokeCap.Square)
-    // Bottom-right chamfer bevel + aligned ticks
-    drawLine(color, Offset(right - cutPx, bottom), Offset(right, bottom - cutPx), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(right - armEnd, bottom), Offset(right - cutPx, bottom), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(right, bottom - armEnd), Offset(right, bottom - cutPx), strokeWidth, cap = StrokeCap.Square)
 }
 
 private fun DrawScope.drawSafeRectStandardTicks(

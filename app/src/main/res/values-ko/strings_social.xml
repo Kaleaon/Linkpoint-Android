@@ -520,7 +520,7 @@
     <string name="social_profile_extras_delete_classified_cd">광고 삭제</string>
     <string name="social_profile_extras_delete_pick_cd">추천 장소 삭제</string>
     <string name="social_profile_extras_description">의 특징</string>
-    <string name="social_profile_extras_edit_own_profile">편집 Own Profile</string>
+    <string name="social_profile_extras_edit_own_profile">내 프로필 편집</string>
     <string name="social_profile_extras_first_life_bio_254">현실 자기소개 (%1$s/254)</string>
     <string name="social_profile_extras_first_life_photo_cd">퍼스트 라이프 사진</string>
     <string name="social_profile_extras_first_life_photo_uuid_optional">(선택) 첫번째 생활 사진 UUID</string>
@@ -723,8 +723,8 @@
     <string name="system_dialog_lure_rlva_blocked">활성 RLVa @tplure 제한에 의해 차단.</string>
     <string name="system_dialog_offer_block">팟캐스트</string>
     <string name="system_dialog_offer_decline">팟캐스트</string>
-    <string name="system_dialog_offer_from">부터: %1$s</string>
-    <string name="system_dialog_offer_from_task">부터: %1$s (scripted object)</string>
+    <string name="system_dialog_offer_from">보낸 사람: %1$s</string>
+    <string name="system_dialog_offer_from_task">보낸 사람: %1$s (스크립트 오브젝트)</string>
     <string name="system_dialog_offer_sender_action">%1$s %2$s</string>
     <string name="system_dialog_queue_counter">%1$d의 1</string>
     <string name="system_dialog_script_owner">소유자: %1$s</string>

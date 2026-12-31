@@ -47,11 +47,17 @@ import app.linkpoint.core.model.PathfindingState
 import app.linkpoint.core.model.PathfindingWalkability
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.net.Caps
+import app.linkpoint.core.net.Circuit
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -64,10 +70,15 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.util.UUID
 import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class EstatePathfindingComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -75,8 +86,17 @@ class EstatePathfindingComposeRobolectricTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    private var activeCircuit: Circuit? = null
+    private var receiverSocket: DatagramSocket? = null
+
     @After
     fun resetFontScale() {
+        activeCircuit?.close()
+        activeCircuit = null
+        receiverSocket?.close()
+        receiverSocket = null
+        testScope.cancel()
         RuntimeEnvironment.setFontScale(1.0f)
     }
 
@@ -194,10 +214,42 @@ class EstatePathfindingComposeRobolectricTest {
             (field.get(session) as MutableStateFlow<Any?>).value = value
         }
         setFlow("_state", if (connected) ConnectionState.CONNECTED else ConnectionState.DISCONNECTED)
+        val agentField = ViewerSession::class.java.getDeclaredField("agentIdBacking")
+        agentField.isAccessible = true
+        agentField.set(session, if (connected) ownerId else null)
+        val sessionIdField = ViewerSession::class.java.getDeclaredField("sessionIdBacking")
+        sessionIdField.isAccessible = true
+        sessionIdField.set(
+            session,
+            if (connected) UUID.fromString("99999999-9999-9999-9999-999999999999") else null,
+        )
         setFlow("_region", RegionInfo(name = "Emerald Haven", access = 13, handle = 1L))
         setFlow("_capabilities", capabilities)
         setFlow("_pathfindingState", pathfindingState)
         setFlow("_knownNames", knownNames)
+
+        val circuitField = ViewerSession::class.java.getDeclaredField("circuit")
+        circuitField.isAccessible = true
+        activeCircuit?.close()
+        receiverSocket?.close()
+        val sock = if (connected) {
+            DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply {
+                soTimeout = 2_000
+            }
+        } else {
+            null
+        }
+        receiverSocket = sock
+        activeCircuit = if (sock != null) {
+            Circuit(
+                scope = testScope,
+                remote = InetSocketAddress("127.0.0.1", sock.localPort),
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            ).apply { start() }
+        } else {
+            null
+        }
+        circuitField.set(session, activeCircuit)
     }
 
     @Test

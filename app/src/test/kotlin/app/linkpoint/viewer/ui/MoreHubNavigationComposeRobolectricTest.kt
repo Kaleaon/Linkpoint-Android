@@ -166,11 +166,12 @@ class MoreHubNavigationComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("more_item_my_profile").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         composeRule.onNodeWithTag("more_quick_tiles").assertDoesNotExist()
-        composeRule.onNodeWithTag("more_item_places").assertDoesNotExist()
+        composeRule.onNodeWithTag("more_item_teleport").assertDoesNotExist()
+        composeRule.onNodeWithTag("more_item_destinations").assertDoesNotExist()
 
         // Canonical taxonomy section headers rendered in order, with count badges and legacy headers removed.
         val canonicalHeaders = listOf(
-            Triple("World and Assets", "more_section_count_world_and_assets", "13"),
+            Triple("World and Assets", "more_section_count_world_and_assets", "12"),
             Triple("Social and Grid", "more_section_count_social_and_grid", "9"),
             Triple("System and Account", "more_section_count_system_and_account", "8"),
         )
@@ -192,17 +193,16 @@ class MoreHubNavigationComposeRobolectricTest {
 
         // World and Assets + Social and Grid start expanded; System and Account starts collapsed.
         val defaultExpandedSectionTags = listOf(
-            // World and Assets (13)
+            // World and Assets (12; Inventory deduplicated, Teleport/Destinations folded into Places)
             "more_item_outfits",
             "more_item_avatar_render_settings",
-            "more_item_teleport",
+            "more_item_places",
             "more_item_area_search",
             "more_item_parcel",
             "more_item_my_land",
             "more_item_gestures",
             "more_item_asset_upload",
             "more_item_controls",
-            "more_item_destinations",
             "more_item_sound",
             "more_item_performance_deck",
             "more_item_asset_blacklist",
@@ -293,7 +293,7 @@ class MoreHubNavigationComposeRobolectricTest {
 
         val firstRowTags = listOf(
             "more_item_outfits",
-            "more_item_teleport",
+            "more_item_places",
             "more_item_area_search",
             "more_item_parcel",
         )
@@ -330,7 +330,7 @@ class MoreHubNavigationComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val firstRowTags = listOf("more_item_outfits", "more_item_teleport", "more_item_area_search")
+        val firstRowTags = listOf("more_item_outfits", "more_item_places", "more_item_area_search")
         val bounds = firstRowTags.map { tag ->
             composeRule.onNodeWithTag(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
         }
@@ -394,20 +394,12 @@ class MoreHubNavigationComposeRobolectricTest {
             composeRule.waitForIdle()
         }
 
-        val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_teleport"))
-        val _ = composeRule.onNodeWithTag("more_item_teleport").performClick()
+        val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_places"))
+        val _ = composeRule.onNodeWithTag("more_item_places").performClick()
         composeRule.waitForIdle()
-        assertEquals("Expected tapping more_item_teleport to open TELEPORT", "TELEPORT", host.activeMoreSubscreen.value)
-        assertFalse("Expected tapping more_item_teleport not to open PlacesDrawer", host.placesDrawerOpen.value)
-        val _ = composeRule.onNodeWithTag("teleport_screen").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("more_back_button").assertIsDisplayed().performClick()
-        composeRule.waitForIdle()
-
-        val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_destinations"))
-        val _ = composeRule.onNodeWithTag("more_item_destinations").performClick()
-        composeRule.waitForIdle()
-        assertTrue("Expected tapping more_item_destinations to open PlacesDrawer", host.placesDrawerOpen.value)
-        assertEquals(PlacesTab.DESTINATIONS, host.placesDrawerTab.value)
+        assertTrue("Expected tapping more_item_places to open PlacesDrawer", host.placesDrawerOpen.value)
+        assertEquals(PlacesTab.FAVORITES, host.placesDrawerTab.value)
+        val _ = composeRule.onNodeWithTag("places_drawer").assertIsDisplayed()
     }
 
     @Test
@@ -754,7 +746,7 @@ class MoreHubNavigationComposeRobolectricTest {
         expandSystemAndAccountSection()
         val canonicalTileTags = listOf(
             "more_item_outfits",
-            "more_item_teleport",
+            "more_item_places",
             "more_item_grid_search",
             "more_item_settings",
         )
@@ -776,10 +768,10 @@ class MoreHubNavigationComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("more_back_button").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("more_item_teleport").performClick()
+        val _ = composeRule.onNodeWithTag("more_item_places").performClick()
         composeRule.waitForIdle()
-        assertEquals("Expected tapping MAC_AQUA teleport tile to open TELEPORT", "TELEPORT", host.activeMoreSubscreen.value)
-        assertFalse("Expected tapping MAC_AQUA teleport tile not to open PlacesDrawer", host.placesDrawerOpen.value)
+        assertTrue("Expected tapping MAC_AQUA places tile to open PlacesDrawer", host.placesDrawerOpen.value)
+        assertEquals(PlacesTab.FAVORITES, host.placesDrawerTab.value)
     }
 
     @Test

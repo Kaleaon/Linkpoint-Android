@@ -1412,7 +1412,11 @@
     <string name="settings_parcel_admin_highlight_group_label">Grupo</string>
     <string name="settings_parcel_admin_highlight_others_label">Outros</string>
     <string name="settings_parcel_admin_highlight_selected">Destacar selecionados (%1$d)</string>
-    <string name="settings_parcel_admin_highlight_selected_label">%1$d proprietários</string>
+    <plurals name="settings_parcel_admin_highlight_selected_label">
+        <item quantity="one">%1$d proprietários</item>
+        <item quantity="many">%1$d proprietários</item>
+        <item quantity="other">%1$d proprietários</item>
+    </plurals>
     <string name="settings_parcel_admin_keep_editing">Continuar editando</string>
     <string name="settings_parcel_admin_keep_local_edits">Manter edições locais</string>
     <string name="settings_parcel_admin_land_and_parcel">Terreno e parcela</string>
@@ -1644,12 +1648,12 @@
     <string name="settings_voice_shortcuts_empty_synced">Nenhum marco favorito ou rotina rápida elegível foi sincronizado ainda. Favorite um marco ou adicione uma rotina rápida e toque em Sincronizar atalhos agora.</string>
     <string name="settings_voice_shortcuts_just_now">agora mesmo</string>
     <string name="settings_voice_shortcuts_paused_synced">Ative Sincronizar atalhos dinâmicos para disponibilizar marcos favoritos e rotinas rápidas ao Google Assistente.</string>
-    <string name="settings_voice_shortcuts_phrase_landmark">"Ok Google, ir para %1$s no Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_mute_voice">"Ok Google, silenciar voz no Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_online_friends">"Ok Google, abrir amigos online no Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_routine">"Ok Google, executar %1$s no Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_teleport_home">"Ok Google, teletransportar para casa no Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_upload_texture">"Ok Google, enviar textura no Linkpoint"</string>
+    <string name="settings_voice_shortcuts_phrase_landmark">\"Ok Google, ir para %1$s no Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_mute_voice">\"Ok Google, silenciar voz no Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_online_friends">\"Ok Google, abrir amigos online no Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_routine">\"Ok Google, executar %1$s no Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_teleport_home">\"Ok Google, teletransportar para casa no Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_upload_texture">\"Ok Google, enviar textura no Linkpoint\"</string>
     <string name="settings_voice_shortcuts_section_core">Comandos de voz principais</string>
     <string name="settings_voice_shortcuts_section_synced">Rotinas e marcos sincronizados</string>
     <string name="settings_voice_shortcuts_status_never">Ainda não sincronizado · %1$d comandos estáticos prontos</string>
