@@ -755,6 +755,9 @@
     <string name="settings_graphics_battery_saver_summary_active" formatted="false">オン — 3D解像度を縮小 (50%–72%) し、30 FPS上限でモバイルバッテリーを節約します</string>
     <string name="settings_graphics_battery_saver_summary_off">オフ — 3D描画解像度を下げ、30 FPSに制限して消費電力を抑えます</string>
     <string name="settings_graphics_bloom_strength_label">ブルーム発光の強さ</string>
+    <string name="settings_graphics_confirm_delete_preset_action">削除</string>
+    <string name="settings_graphics_confirm_delete_preset_message">保存済みグラフィックプリセット「%1$s」を完全に削除します。</string>
+    <string name="settings_graphics_confirm_delete_preset_title">グラフィックプリセットを削除しますか？</string>
     <string name="settings_graphics_delete_preset_cd">保存済みプリセット「%1$s」を削除</string>
     <string name="settings_graphics_draw_distance_summary">プリム・メッシュ・住人の可視距離 (32m–512m、SL標準)</string>
     <string name="settings_graphics_dynamic_res_scaling">動的解像度スケーリング</string>

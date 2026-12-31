@@ -2116,6 +2116,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_shared_media_state_playing">Reproduzindo</string>
     <string name="world_shared_media_state_stopped">Parado</string>
     <string name="world_shared_media_url_placeholder">Digite a URL de mídia</string>
+    <string name="world_sound_bookmark_confirm_delete_message">Remove permanentemente o favorito de transmissão salvo \"%1$s\".</string>
+    <string name="world_sound_bookmark_confirm_delete_title">Excluir favorito de transmissão?</string>
     <string name="world_sound_bookmark_dialog_add_title">Salvar transmissão</string>
     <string name="world_sound_bookmark_dialog_rename_title">Renomear favorito</string>
     <string name="world_sound_bookmark_label_field">Nome do favorito</string>

@@ -755,6 +755,9 @@
     <string name="settings_graphics_battery_saver_summary_active" formatted="false">Attivo — risoluzione 3D ridotta (scala 50%–72%) e framerate limitato a 30 FPS per prolungare la batteria</string>
     <string name="settings_graphics_battery_saver_summary_off">Disattivato — riduce la risoluzione 3D e limita a 30 FPS per il risparmio energetico mobile</string>
     <string name="settings_graphics_bloom_strength_label">Intensità bagliore Bloom</string>
+    <string name="settings_graphics_confirm_delete_preset_action">Elimina</string>
+    <string name="settings_graphics_confirm_delete_preset_message">Rimuove definitivamente il preset grafico salvato \"%1$s\".</string>
+    <string name="settings_graphics_confirm_delete_preset_title">Eliminare il preset grafico?</string>
     <string name="settings_graphics_delete_preset_cd">Elimina preset salvato %1$s</string>
     <string name="settings_graphics_draw_distance_summary">Orizzonte di visibilità per prim, mesh e residenti (32m–512m, standard SL)</string>
     <string name="settings_graphics_dynamic_res_scaling">Ridimensionamento dinamico della risoluzione</string>

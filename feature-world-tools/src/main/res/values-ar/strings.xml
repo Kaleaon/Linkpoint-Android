@@ -2269,6 +2269,8 @@
     <string name="world_shared_media_state_playing">قيد التشغيل</string>
     <string name="world_shared_media_state_stopped">متوقف</string>
     <string name="world_shared_media_url_placeholder">أدخل رابط الوسائط</string>
+    <string name="world_sound_bookmark_confirm_delete_message">يزيل نهائياً إشارة البث المرجعية المحفوظة \"%1$s\".</string>
+    <string name="world_sound_bookmark_confirm_delete_title">حذف إشارة البث المرجعية؟</string>
     <string name="world_sound_bookmark_dialog_add_title">حفظ البث</string>
     <string name="world_sound_bookmark_dialog_rename_title">إعادة تسمية الإشارة</string>
     <string name="world_sound_bookmark_label_field">اسم الإشارة</string>

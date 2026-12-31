@@ -2014,6 +2014,8 @@
     <string name="world_shared_media_state_playing">再生中</string>
     <string name="world_shared_media_state_stopped">停止済み</string>
     <string name="world_shared_media_url_placeholder">メディアURLを入力</string>
+    <string name="world_sound_bookmark_confirm_delete_message">保存済みストリームブックマーク「%1$s」を完全に削除します。</string>
+    <string name="world_sound_bookmark_confirm_delete_title">ストリームブックマークを削除しますか？</string>
     <string name="world_sound_bookmark_dialog_add_title">ストリームを保存</string>
     <string name="world_sound_bookmark_dialog_rename_title">ブックマーク名を変更</string>
     <string name="world_sound_bookmark_label_field">ブックマーク名</string>

@@ -2084,6 +2084,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_shared_media_state_playing">Playing</string>
     <string name="world_shared_media_state_stopped">Stopped</string>
     <string name="world_shared_media_url_placeholder">Enter media URL</string>
+    <string name="world_sound_bookmark_confirm_delete_message">Permanently removes the saved stream bookmark \"%1$s\".</string>
+    <string name="world_sound_bookmark_confirm_delete_title">Delete Stream Bookmark?</string>
     <string name="world_sound_bookmark_dialog_add_title">Bookmark Stream</string>
     <string name="world_sound_bookmark_dialog_rename_title">Rename Bookmark</string>
     <string name="world_sound_bookmark_label_field">Bookmark name</string>

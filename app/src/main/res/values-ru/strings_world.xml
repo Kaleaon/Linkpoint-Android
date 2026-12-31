@@ -2364,6 +2364,12 @@
     <string name="world_phototools_camera_preset_name">Название пресета камеры</string>
     <string name="world_phototools_camera_roll">Крен камеры</string>
     <string name="world_phototools_cinematic_look_studio">Кинообраз и студия</string>
+    <string name="world_phototools_confirm_delete_bookmark_message">Безвозвратно удаляет сохранённый пресет камеры «%1$s».</string>
+    <string name="world_phototools_confirm_delete_bookmark_title">Удалить пресет камеры?</string>
+    <string name="world_phototools_confirm_delete_look_message">Безвозвратно удаляет сохранённый стиль «%1$s».</string>
+    <string name="world_phototools_confirm_delete_look_title">Удалить сохранённый стиль?</string>
+    <string name="world_phototools_confirm_delete_rail_message">Безвозвратно удаляет сохранённую траекторию камеры «%1$s».</string>
+    <string name="world_phototools_confirm_delete_rail_title">Удалить траекторию камеры?</string>
     <string name="world_phototools_contrast_label">Контрастность</string>
     <string name="world_phototools_delete_look">Удалить образ</string>
     <string name="world_phototools_delete_preset">Удалить пресет</string>
@@ -2392,6 +2398,7 @@
     <string name="world_phototools_lightning_activity">Активность молний</string>
     <string name="world_phototools_look_name">Название образа</string>
     <string name="world_phototools_midtones">Средние тона</string>
+    <string name="world_phototools_overwrite_bookmark_undo">Пресет камеры «%1$s» обновлён</string>
     <string name="world_phototools_overwrite_preset">Перезаписать пресет</string>
     <string name="world_phototools_panel_subtitle">Освещение EEP · Камера · Снимки 2D и 360°</string>
     <string name="world_phototools_panel_title">Фотостудия</string>
@@ -2418,7 +2425,9 @@
     <string name="world_phototools_quality_thermal_note">SSAO, TAA и SSR приостановлены при активной тепловой защите.</string>
     <string name="world_phototools_reset_cam">Сбросить камеру</string>
     <string name="world_phototools_reset_cam_feedback">Камера сброшена к стандартному кадрированию (FOV 60°, крен 0°).</string>
+    <string name="world_phototools_reset_cam_undo">Камера сброшена к стандартному кадрированию</string>
     <string name="world_phototools_reset_look">Сбросить образ</string>
+    <string name="world_phototools_reset_look_undo">Стиль сброшен к значениям по умолчанию</string>
     <string name="world_phototools_saturation_label">Насыщенность</string>
     <string name="world_phototools_save_look">Сохранить образ</string>
     <string name="world_phototools_save_preset">Сохранить пресет</string>
