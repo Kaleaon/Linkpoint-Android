@@ -8,14 +8,18 @@ import app.linkpoint.core.model.TerrainInfo
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.ResolvedPbr
+import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.parseOverridePayload
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainComposition
 import app.linkpoint.core.terrain.TerrainPatch
 import app.linkpoint.core.terrain.TerrainRebuildThrottle
 import app.linkpoint.viewer.world.gles.GlesTerrainChunkSink
 import app.linkpoint.viewer.world.gles.GlesTerrainChunkUpdater
+import app.linkpoint.viewer.world.gles.syncNeighborSceneStructuralVersions
 import app.linkpoint.viewer.world.shared.MultiRegionRenderPolicy
 import app.linkpoint.viewer.world.shared.RegionObjectKey
 import org.junit.Assert.assertEquals
@@ -303,5 +307,105 @@ class MultiRegionRenderTest {
         assertEquals("Must enforce maxNeighborObjects cap", 5, candidates.size)
         assertFalse("Self avatar must be excluded from neighbor candidates", candidates.any { it.obj.fullId == selfId })
         assertEquals("Nearest neighbor prim must be at offset 256 + 1 = 257", 257f, candidates[0].worldPos.x, 0.01f)
+    }
+
+    @Test
+    fun collidingLocalIdOverridesStayIsolatedBetweenRootAndNeighborScenes() {
+        val sharedLocalId = 42L
+        val rootScene = SceneStore()
+        val neighborScene = SceneStore()
+        val prim = SimObject(
+            localId = sharedLocalId,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = Vec3(10f, 10f, 25f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+        )
+        rootScene.putObject(prim)
+        neighborScene.putObject(prim.copy(fullId = UUID.randomUUID()))
+
+        rootScene.applyOverride(
+            parseOverridePayload("{'id':i42,'te':[i0],'od':[{'rf':r0.15}]}".toByteArray(Charsets.UTF_8)),
+        )
+        neighborScene.applyOverride(
+            parseOverridePayload("{'id':i42,'te':[i0],'od':[{'rf':r0.9}]}".toByteArray(Charsets.UTF_8)),
+        )
+
+        val rootSig = computeWorldObjectSignature(
+            o = prim,
+            meshLod = null,
+            ownerKey = 0L,
+            attachmentPoint = 0,
+            gpuSkinningEnabled = false,
+            cpuSkinRequired = false,
+            pbrOverridesHash = rootScene.overridesFor(sharedLocalId)?.hashCode() ?: 0,
+            animeshRootLocalId = 0L,
+            foliageTerrainKey = 0L,
+            isJellyDolled = false,
+        )
+        val neighborSigBefore = computeWorldObjectSignature(
+            o = prim,
+            meshLod = null,
+            ownerKey = 0L,
+            attachmentPoint = 0,
+            gpuSkinningEnabled = false,
+            cpuSkinRequired = false,
+            pbrOverridesHash = neighborScene.overridesFor(sharedLocalId)?.hashCode() ?: 0,
+            animeshRootLocalId = 0L,
+            foliageTerrainKey = 0L,
+            isJellyDolled = false,
+        )
+        assertNotEquals("Root and neighbor signatures must reflect their own SceneStore overrides", rootSig, neighborSigBefore)
+
+        val rootResolved = ResolvedPbr.resolve(null, rootScene.overridesFor(sharedLocalId)?.get(0))
+        val neighborResolved = ResolvedPbr.resolve(null, neighborScene.overridesFor(sharedLocalId)?.get(0))
+        assertEquals(0.15f, rootResolved.roughness, 0.001f)
+        assertEquals(0.9f, neighborResolved.roughness, 0.001f)
+
+        // Updating neighbor override changes neighbor signature without disturbing root signature.
+        neighborScene.applyOverride(
+            parseOverridePayload("{'id':i42,'te':[i0],'od':[{'rf':r0.5}]}".toByteArray(Charsets.UTF_8)),
+        )
+        val neighborSigAfter = computeWorldObjectSignature(
+            o = prim,
+            meshLod = null,
+            ownerKey = 0L,
+            attachmentPoint = 0,
+            gpuSkinningEnabled = false,
+            cpuSkinRequired = false,
+            pbrOverridesHash = neighborScene.overridesFor(sharedLocalId)?.hashCode() ?: 0,
+            animeshRootLocalId = 0L,
+            foliageTerrainKey = 0L,
+            isJellyDolled = false,
+        )
+        assertNotEquals("Neighbor override update must change neighbor object signature", neighborSigBefore, neighborSigAfter)
+    }
+
+    @Test
+    fun glesNeighborStructuralVersionTrackerDetectsOverrideUpdatesAndEviction() {
+        val eastHandle = handleOf(1001, 1000)
+        val eastScene = SceneStore()
+        val tracked = HashMap<Long, Long>()
+
+        // Initial registration marks dirty so initial neighbor draw items are built.
+        assertTrue(syncNeighborSceneStructuralVersions(tracked, mapOf(eastHandle to eastScene)))
+        // Steady state with unchanged structuralVersion must not trigger redundant invalidations.
+        assertFalse(syncNeighborSceneStructuralVersions(tracked, mapOf(eastHandle to eastScene)))
+
+        // Applying a 0x4175 override bumps eastScene.structuralVersion and triggers invalidation.
+        eastScene.applyOverride(
+            parseOverridePayload("{'id':i42,'te':[i0],'od':[{'rf':r0.65}]}".toByteArray(Charsets.UTF_8)),
+        )
+        assertTrue(
+            "Neighbor 0x4175 override must trigger GLES retainedDrawCache invalidation",
+            syncNeighborSceneStructuralVersions(tracked, mapOf(eastHandle to eastScene)),
+        )
+        assertFalse(syncNeighborSceneStructuralVersions(tracked, mapOf(eastHandle to eastScene)))
+
+        // Removing the neighbor region clears its tracked entry and reports change.
+        assertTrue(syncNeighborSceneStructuralVersions(tracked, emptyMap()))
+        assertTrue(tracked.isEmpty())
+        assertFalse(syncNeighborSceneStructuralVersions(tracked, emptyMap()))
     }
 }
