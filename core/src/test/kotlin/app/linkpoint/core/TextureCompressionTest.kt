@@ -539,4 +539,128 @@ class TextureCompressionTest {
         assertEquals(64, second.height)
         assertEquals("Full-res texture must not re-run compressMipChain on higher targetDim", 1, compressCalls.get())
     }
+
+    @Test
+    fun codecRoundTripPreservesAstc6x6AndAstc8x8Formats() {
+        for (format in listOf(TexturePixelFormat.ASTC_6X6, TexturePixelFormat.ASTC_8X8)) {
+            val levels = fakeCompressor.compressMipChain(ByteArray(24 * 24 * 4), 24, 24, format, TextureUsage.SRGB_COLOR)!!
+            val original = TextureData(
+                width = 24,
+                height = 24,
+                hasAlpha = true,
+                levels = levels,
+                pixelFormat = format,
+                usage = TextureUsage.SRGB_COLOR,
+                isTopDown = true,
+            )
+            val encoded = CompressedTextureCacheCodec.encode(original)
+            assertNotNull("Expected codec to encode $format", encoded)
+            val decoded = CompressedTextureCacheCodec.decode(encoded!!, targetMaxDimension = 24)
+            assertNotNull("Expected codec to decode $format", decoded)
+            assertEquals(format, decoded!!.pixelFormat)
+            assertEquals(levels.size, decoded.levels.size)
+            for (i in levels.indices) {
+                assertArrayEquals(levels[i], decoded.levels[i])
+            }
+        }
+    }
+
+    @Test
+    fun adaptiveAstcRoutesByUsagePriorityDistanceAndVramPressure() = runBlocking {
+        val adaptiveProfile = TextureCompressionProfile(
+            opaqueFormat = TexturePixelFormat.ASTC_4X4,
+            alphaFormat = TexturePixelFormat.ASTC_4X4,
+            worldDiffuseOpaqueFormat = TexturePixelFormat.ASTC_6X6,
+            worldDiffuseAlphaFormat = TexturePixelFormat.ASTC_6X6,
+            pressureDiffuseOpaqueFormat = TexturePixelFormat.ASTC_8X8,
+            pressureDiffuseAlphaFormat = TexturePixelFormat.ASTC_8X8,
+        )
+        assertTrue(adaptiveProfile.hasAdaptiveDiffuseTiers)
+        assertTrue(adaptiveProfile.supportsCompressedFormat(TexturePixelFormat.ASTC_4X4))
+        assertTrue(adaptiveProfile.supportsCompressedFormat(TexturePixelFormat.ASTC_6X6))
+        assertTrue(adaptiveProfile.supportsCompressedFormat(TexturePixelFormat.ASTC_8X8))
+        assertFalse(adaptiveProfile.supportsCompressedFormat(TexturePixelFormat.ETC2_RGB8))
+
+        // Direct profile routing checks:
+        assertEquals(
+            TexturePixelFormat.ASTC_4X4,
+            adaptiveProfile.formatFor(hasAlpha = false, usage = TextureUsage.SRGB_COLOR, highPriority = true),
+        )
+        assertEquals(
+            TexturePixelFormat.ASTC_4X4,
+            adaptiveProfile.formatFor(hasAlpha = false, usage = TextureUsage.LINEAR_DATA, highPriority = false, distantOrPressured = true),
+        )
+        assertEquals(
+            TexturePixelFormat.ASTC_6X6,
+            adaptiveProfile.formatFor(hasAlpha = false, usage = TextureUsage.SRGB_COLOR, highPriority = false, distantOrPressured = false),
+        )
+        assertEquals(
+            TexturePixelFormat.ASTC_8X8,
+            adaptiveProfile.formatFor(hasAlpha = true, usage = TextureUsage.SRGB_COLOR, highPriority = false, distantOrPressured = true),
+        )
+
+        // End-to-end TextureFetcher routing checks:
+        val j2kBytes = J2kEncoder.encodeCodestream(
+            pixels = ByteArray(16 * 16 * 4) { i -> if (i % 4 == 3) 255.toByte() else (i and 0xFF).toByte() },
+            width = 16,
+            height = 16,
+            components = 4,
+        )
+        val fetcher = TextureFetcher(
+            http = FakeHttp { _, _ -> HttpResponse(200, j2kBytes) },
+            scope = this,
+            capability = { "https://sim.test/GetTexture" },
+            maxDimension = 512,
+            diskCache = null,
+            generateCpuMipChain = false,
+            blockCompressor = fakeCompressor,
+            initialCompressionProfile = adaptiveProfile,
+        )
+
+        suspend fun fetch(
+            id: UUID,
+            targetMaxDimension: Int = 512,
+            usage: TextureUsage = TextureUsage.SRGB_COLOR,
+            highPriority: Boolean = false,
+            isDistant: Boolean = false,
+        ): TextureData {
+            val ready = CompletableDeferred<TextureData>()
+            assertTrue(
+                fetcher.observeFullAsync(
+                    id = id,
+                    targetMaxDimension = targetMaxDimension,
+                    usage = usage,
+                    highPriority = highPriority,
+                    isDistant = isDistant,
+                    onReady = { val _ = ready.complete(it) },
+                    onFailed = { val _ = ready.completeExceptionally(it) },
+                ),
+            )
+            return ready.awaitObserved(fetcher, id, "adaptive fetch $usage hp=$highPriority dist=$isDistant")
+        }
+
+        // Avatar / HUD (highPriority = true) stays on ASTC 4x4.
+        val avatarTex = fetch(UUID.randomUUID(), highPriority = true)
+        assertEquals(TexturePixelFormat.ASTC_4X4, avatarTex.pixelFormat)
+
+        // Linear/PBR metallic-roughness data map stays on ASTC 4x4 even when distant.
+        val linearTex = fetch(UUID.randomUUID(), usage = TextureUsage.LINEAR_DATA, isDistant = true)
+        assertEquals(TexturePixelFormat.ASTC_4X4, linearTex.pixelFormat)
+
+        // Standard close/medium world diffuse uses ASTC 6x6.
+        val worldDiffuseTex = fetch(UUID.randomUUID(), targetMaxDimension = 512, isDistant = false)
+        assertEquals(TexturePixelFormat.ASTC_6X6, worldDiffuseTex.pixelFormat)
+
+        // Distant world diffuse uses ASTC 8x8.
+        val distantTex = fetch(UUID.randomUUID(), targetMaxDimension = 256, isDistant = true)
+        assertEquals(TexturePixelFormat.ASTC_8X8, distantTex.pixelFormat)
+
+        // Under elevated VRAM/thermal pressure, even close world diffuse steps down to ASTC 8x8,
+        // while high-priority avatar/HUD textures remain on ASTC 4x4.
+        fetcher.compressionPressureElevated = true
+        val pressuredWorldTex = fetch(UUID.randomUUID(), targetMaxDimension = 512, isDistant = false)
+        assertEquals(TexturePixelFormat.ASTC_8X8, pressuredWorldTex.pixelFormat)
+        val pressuredAvatarTex = fetch(UUID.randomUUID(), targetMaxDimension = 512, highPriority = true)
+        assertEquals(TexturePixelFormat.ASTC_4X4, pressuredAvatarTex.pixelFormat)
+    }
 }

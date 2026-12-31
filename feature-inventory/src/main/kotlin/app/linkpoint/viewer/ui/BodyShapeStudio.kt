@@ -233,11 +233,14 @@ fun BodyShapeStudioContent(
 
     fun handleRevert() {
         val current = host.appearanceDraft.state.value
+        val settled = current.onSliderDragFinished()
         val shapeItemId = wornShapeItem?.id ?: wornWearables[WearableType.SHAPE]?.lastOrNull()?.itemId
         val previousWearable = current.activeWearableFor(WearableType.SHAPE, shapeItemId)
             ?: current.activeWearableFor(WearableType.SHAPE)
         val previousParams = current.params.copyOf()
         val wasSlotDirty = current.hasDirtyLayerInSlot(WearableType.SHAPE)
+        val previousUndoStack = settled.undoStack
+        val previousRedoStack = settled.redoStack
         val nextState = host.appearanceDraft.onRevert()
         val revertedAnyChange = !nextState.params.contentEquals(previousParams) ||
             nextState.draftWearables != current.draftWearables ||
@@ -248,6 +251,7 @@ fun BodyShapeStudioContent(
             }
             return
         }
+        val expectedSlotRevision = nextState.slotRevisionFor(WearableType.SHAPE, shapeItemId)
         applyParamsToScene(nextState.previewParams)
         syncError = null
         localStatus = revertedMessage
@@ -255,13 +259,18 @@ fun BodyShapeStudioContent(
         val undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo"))
         scope.launch {
             val _ = showUndoSnackbar(snack, msg, undoLabel) {
+                val beforeRestore = host.appearanceDraft.state.value
                 val restored = host.appearanceDraft.restoreSlotSnapshot(
                     slot = WearableType.SHAPE,
                     previousWearable = previousWearable,
                     previousParams = previousParams,
                     wasSlotDirty = wasSlotDirty,
                     itemId = shapeItemId,
+                    expectedSlotRevision = expectedSlotRevision,
+                    previousUndoStack = previousUndoStack,
+                    previousRedoStack = previousRedoStack,
                 )
+                if (restored === beforeRestore) return@showUndoSnackbar
                 applyParamsToScene(restored.params)
                 localStatus = restoredMessage
             }
@@ -270,12 +279,16 @@ fun BodyShapeStudioContent(
 
     fun handleResetNeutral() {
         val current = host.appearanceDraft.state.value
+        val settled = current.onSliderDragFinished()
         val shapeItemId = wornShapeItem?.id ?: wornWearables[WearableType.SHAPE]?.lastOrNull()?.itemId
         val previousWearable = current.activeWearableFor(WearableType.SHAPE, shapeItemId)
             ?: current.activeWearableFor(WearableType.SHAPE)
         val previousParams = current.params.copyOf()
         val wasSlotDirty = current.hasDirtyLayerInSlot(WearableType.SHAPE)
+        val previousUndoStack = settled.undoStack
+        val previousRedoStack = settled.redoStack
         val nextState = host.appearanceDraft.onResetNeutral(itemId = shapeItemId)
+        val expectedSlotRevision = nextState.slotRevisionFor(WearableType.SHAPE, shapeItemId)
         applyParamsToScene(nextState.previewParams)
         syncError = null
         localStatus = resetMessage
@@ -283,15 +296,20 @@ fun BodyShapeStudioContent(
         val undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo"))
         scope.launch {
             val _ = showUndoSnackbar(snack, msg, undoLabel) {
+                val beforeRestore = host.appearanceDraft.state.value
                 val restored = host.appearanceDraft.restoreSlotSnapshot(
                     slot = WearableType.SHAPE,
                     previousWearable = previousWearable,
                     previousParams = previousParams,
                     wasSlotDirty = wasSlotDirty,
                     itemId = shapeItemId,
+                    expectedSlotRevision = expectedSlotRevision,
+                    previousUndoStack = previousUndoStack,
+                    previousRedoStack = previousRedoStack,
                 )
+                if (restored === beforeRestore) return@showUndoSnackbar
                 applyParamsToScene(restored.params)
-                localStatus = revertedMessage
+                localStatus = restoredMessage
             }
         }
     }

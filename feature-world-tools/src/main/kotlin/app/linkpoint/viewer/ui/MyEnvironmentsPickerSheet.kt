@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -21,7 +19,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -49,6 +46,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -497,29 +495,14 @@ private fun ColumnScope.MyEnvironmentsInventorySection(
             )
         }
 
-        if (unifiedScroll) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("my_environments_list"),
-            ) {
-                for (item in visibleItems) {
-                    key(item.id.toString()) {
-                        renderEnvironmentItem(item)
-                    }
-                }
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .testTag("my_environments_list"),
-            ) {
-                items(visibleItems, key = { it.id.toString() }) { item ->
-                    renderEnvironmentItem(item)
-                }
-            }
-        }
+        CompactChromeAdaptiveList(
+            items = visibleItems,
+            key = { it.id.toString() },
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (unifiedScroll) Modifier else Modifier.weight(1f, fill = false))
+                .testTag("my_environments_list"),
+            itemContent = renderEnvironmentItem,
+        )
     }
 }

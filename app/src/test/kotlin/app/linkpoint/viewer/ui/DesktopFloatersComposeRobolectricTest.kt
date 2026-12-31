@@ -2020,20 +2020,22 @@ class DesktopFloatersComposeRobolectricTest {
         assertEquals(156f, topBounds.top.value, 1f)
         assertEquals(162f, topBounds.bottom.value, 1f)
 
-        // All four corners span 16dp along the straddling perimeter.
+        // Secondary corners span 16dp along the straddling perimeter; Polished (16dp bottom radius)
+        // expands the primary bottom-right corner to keep the 12dp grip inside the rounded arc.
+        val expectedBottomRightSize = floaterPrimaryResizeCornerSize(16.dp).value
         assertEquals(16f, topLeftBounds.width.value, 1f)
         assertEquals(6f, topLeftBounds.height.value, 1f)
         assertEquals(16f, topRightBounds.width.value, 1f)
         assertEquals(6f, topRightBounds.height.value, 1f)
         assertEquals(16f, bottomLeftBounds.width.value, 1f)
         assertEquals(16f, bottomLeftBounds.height.value, 1f)
-        assertEquals(16f, bottomRightBounds.width.value, 1f)
-        assertEquals(16f, bottomRightBounds.height.value, 1f)
+        assertEquals(expectedBottomRightSize, bottomRightBounds.width.value, 1f)
+        assertEquals(expectedBottomRightSize, bottomRightBounds.height.value, 1f)
 
         // Unified BOTTOM_RIGHT handle extends 4dp outside the inner frame (560, 440) -> (564, 444).
-        assertEquals(548f, bottomRightBounds.left.value, 1f)
+        assertEquals(564f - expectedBottomRightSize, bottomRightBounds.left.value, 1f)
         assertEquals(564f, bottomRightBounds.right.value, 1f)
-        assertEquals(428f, bottomRightBounds.top.value, 1f)
+        assertEquals(444f - expectedBottomRightSize, bottomRightBounds.top.value, 1f)
         assertEquals(444f, bottomRightBounds.bottom.value, 1f)
 
         // Dragging from the outer 4dp corner (562dp, 442dp — 2dp outside the inner frame) must resize with no dead zone.
@@ -3428,6 +3430,107 @@ class DesktopFloatersComposeRobolectricTest {
             "RTL left-edge resize must keep physical right edge anchored",
             anchoredRightEdge,
             afterLeftResize.xDp + afterLeftResize.widthDp,
+        )
+    }
+
+    @Test
+    fun orbitalHudFloaterResizeGripStaysInsideRoundedCornerArcWhileOuterCornerStillResizes() {
+        assertEquals(0.dp, floaterResizeGripCornerInset(10.dp))
+        assertEquals(FLOATER_RESIZE_CORNER_SIZE, floaterPrimaryResizeCornerSize(10.dp))
+
+        val expectedInset = floaterResizeGripCornerInset(26.dp)
+        val expectedCornerSize = floaterPrimaryResizeCornerSize(26.dp)
+        assertEquals(7.615f, expectedInset.value, 0.05f)
+        assertEquals(23.615f, expectedCornerSize.value, 0.05f)
+
+        val viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP)
+        val initialRect = LpRect(xDp = 200, yDp = 160, widthDp = 360, heightDp = 280)
+        var currentRect by mutableStateOf(initialRect)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.ORBITAL,
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "orbital_grip",
+                        title = "Orbital",
+                        rect = currentRect,
+                        viewport = viewport,
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = { currentRect = it },
+                        onTransientRectChange = { currentRect = it },
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text("Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val bottomBounds = composeRule.onNodeWithTag("floater_resize_bottom_orbital_grip").getUnclippedBoundsInRoot()
+        val rightBounds = composeRule.onNodeWithTag("floater_resize_right_orbital_grip").getUnclippedBoundsInRoot()
+        val bottomRightBounds = composeRule.onNodeWithTag("floater_resize_orbital_grip").getUnclippedBoundsInRoot()
+        val gripBounds = composeRule.onNodeWithTag("floater_resize_grip_orbital_grip").getUnclippedBoundsInRoot()
+
+        // Primary corner handle expands to accommodate the radius-aware inset without shrinking below 16dp.
+        assertEquals(expectedCornerSize.value, bottomRightBounds.width.value, 1f)
+        assertEquals(expectedCornerSize.value, bottomRightBounds.height.value, 1f)
+        assertEquals(564f, bottomRightBounds.right.value, 1f)
+        assertEquals(444f, bottomRightBounds.bottom.value, 1f)
+
+        // Adjacent BOTTOM and RIGHT edge handles do not overlap the expanded bottom-right corner handle.
+        assertTrue(
+            "BOTTOM handle right (${bottomBounds.right}) must not overlap primary corner left (${bottomRightBounds.left})",
+            bottomBounds.right <= bottomRightBounds.left + 0.5.dp,
+        )
+        assertTrue(
+            "RIGHT handle bottom (${rightBounds.bottom}) must not overlap primary corner top (${bottomRightBounds.top})",
+            rightBounds.bottom <= bottomRightBounds.top + 0.5.dp,
+        )
+
+        // Grip icon (12dp x 12dp) must sit inside the 26dp bottom-right quarter-circle arc of frame (560, 440).
+        val arcRadiusDp = 26f
+        val arcCenterX = 560f - arcRadiusDp
+        val arcCenterY = 440f - arcRadiusDp
+        val dx = (gripBounds.right.value - arcCenterX).coerceAtLeast(0f)
+        val dy = (gripBounds.bottom.value - arcCenterY).coerceAtLeast(0f)
+        val distanceFromArcCenter = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+        assertTrue(
+            "Orbital HUD resize grip bottom-right (${gripBounds.right}, ${gripBounds.bottom}) must stay inside 26dp corner arc (dist=$distanceFromArcCenter)",
+            distanceFromArcCenter <= arcRadiusDp + 0.5f,
+        )
+        assertTrue(
+            "Orbital HUD resize grip must be inset from frame bottom-right (560, 440), was (${gripBounds.right}, ${gripBounds.bottom})",
+            gripBounds.right.value <= 560f - expectedInset.value + 0.5f &&
+                gripBounds.bottom.value <= 440f - expectedInset.value + 0.5f,
+        )
+
+        // Dragging from the outer 4dp corner (562dp, 442dp — 2dp outside the inner frame) must still resize.
+        val density = composeRule.density.density
+        val _ = composeRule.onRoot().performTouchInput {
+            down(Offset(562f * density, 442f * density))
+            moveBy(Offset(24f * density, 24f * density))
+            moveBy(Offset(32f * density, 32f * density))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            "Orbital HUD outer 4dp corner drag must still resize width (was ${initialRect.widthDp}, now ${currentRect.widthDp})",
+            currentRect.widthDp > initialRect.widthDp,
+        )
+        assertTrue(
+            "Orbital HUD outer 4dp corner drag must still resize height (was ${initialRect.heightDp}, now ${currentRect.heightDp})",
+            currentRect.heightDp > initialRect.heightDp,
         )
     }
 

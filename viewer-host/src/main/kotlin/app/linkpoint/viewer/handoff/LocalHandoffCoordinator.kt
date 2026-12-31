@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.handoff
 
+import android.annotation.SuppressLint
+import app.linkpoint.core.mcp.McpSelfSignedTls
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -10,6 +13,13 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketTimeoutException
+import java.security.SecureRandom
+import java.security.cert.CertificateException
+import java.security.cert.X509Certificate
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.TrustManager
+import javax.net.ssl.X509TrustManager
 
 data class ResolvedLocalHandoffEndpoint(
     val host: InetAddress,
@@ -42,8 +52,9 @@ sealed class LocalHandoffReleaseResult {
 
 /**
  * Receiving-device coordinator that discovers the source Linkpoint instance over local mDNS/NSD,
- * transmits the single-use handoff nonce over TCP, and awaits graceful logout acknowledgment
- * within strict timeout bounds before target login proceeds.
+ * validates that the resolved host is on a private RFC 1918 LAN, transmits the single-use handoff
+ * nonce over pinned TLS 1.2/1.3, and awaits graceful logout acknowledgment within strict timeout
+ * bounds before target login proceeds.
  */
 class LocalHandoffCoordinator(
     private val discoverer: LocalHandoffServiceDiscoverer,
@@ -51,14 +62,17 @@ class LocalHandoffCoordinator(
     private val connectTimeoutMs: Int = DEFAULT_CONNECT_TIMEOUT_MS,
     private val releaseAckTimeoutMs: Int = DEFAULT_RELEASE_ACK_TIMEOUT_MS,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val allowLoopback: Boolean = false,
 ) {
     suspend fun requestSessionRelease(
         serviceId: String?,
         nonce: String?,
+        certPin: String?,
     ): LocalHandoffReleaseResult {
         val cleanServiceId = serviceId?.trim().orEmpty()
         val cleanNonce = nonce?.trim().orEmpty()
-        if (cleanServiceId.isEmpty() || cleanNonce.isEmpty()) {
+        val cleanCertPin = certPin?.trim().orEmpty()
+        if (cleanServiceId.isEmpty() || cleanNonce.isEmpty() || cleanCertPin.isEmpty()) {
             return LocalHandoffReleaseResult.Skipped
         }
 
@@ -70,8 +84,37 @@ class LocalHandoffCoordinator(
             )
         } ?: return LocalHandoffReleaseResult.TimedOut
 
+        if (!LocalHandoffSourceServer.isAllowedAddress(endpoint.host, allowLoopback)) {
+            return LocalHandoffReleaseResult.Rejected(REJECT_REASON_NON_LAN_HOST)
+        }
+
         return withContext(ioDispatcher) {
-            sendReleaseRequest(endpoint, cleanServiceId, cleanNonce)
+            sendReleaseRequest(endpoint, cleanServiceId, cleanNonce, cleanCertPin)
+        }
+    }
+
+    // Lint: pinned manager rejects unless the leaf certificate is valid and its SHA-256
+    // fingerprint matches the handoff certPin in constant time; no CA fallback.
+    @SuppressLint("CustomX509TrustManager")
+    private fun createPinnedSslContext(expectedCertPin: String): SSLContext {
+        @SuppressLint("CustomX509TrustManager")
+        val pinnedTrustManager = object : X509TrustManager {
+            override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?): Unit = throw CertificateException("Client certificates are not supported")
+
+            override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
+                val leaf = chain?.firstOrNull()
+                    ?: throw CertificateException("Server presented an empty certificate chain")
+                leaf.checkValidity()
+                val actualPin = McpSelfSignedTls.sha256Fingerprint(leaf)
+                if (!HandoffNonceUtil.constantTimeEquals(expectedCertPin, actualPin)) {
+                    throw CertificateException("Server TLS certificate SHA-256 fingerprint mismatch")
+                }
+            }
+
+            override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+        }
+        return SSLContext.getInstance("TLS").apply {
+            init(null, arrayOf<TrustManager>(pinnedTrustManager), SecureRandom())
         }
     }
 
@@ -79,17 +122,27 @@ class LocalHandoffCoordinator(
         endpoint: ResolvedLocalHandoffEndpoint,
         serviceId: String,
         nonce: String,
+        certPin: String,
     ): LocalHandoffReleaseResult {
-        val socket = Socket()
+        var socket: SSLSocket? = null
         return try {
-            socket.connect(InetSocketAddress(endpoint.host, endpoint.port), connectTimeoutMs)
-            socket.soTimeout = releaseAckTimeoutMs
-            val out = socket.getOutputStream()
+            val sslContext = createPinnedSslContext(certPin)
+            val tlsSocket = sslContext.socketFactory.createSocket() as SSLSocket
+            socket = tlsSocket
+            val allowedProtocols = tlsSocket.supportedProtocols.filter { it == "TLSv1.3" || it == "TLSv1.2" }
+            if (allowedProtocols.isNotEmpty()) {
+                tlsSocket.enabledProtocols = allowedProtocols.toTypedArray()
+            }
+            tlsSocket.connect(InetSocketAddress(endpoint.host, endpoint.port), connectTimeoutMs)
+            tlsSocket.soTimeout = releaseAckTimeoutMs
+            tlsSocket.startHandshake()
+
+            val out = tlsSocket.getOutputStream()
             val payload = "${LocalHandoffSourceServer.COMMAND_RELEASE} $serviceId $nonce\n"
             out.write(payload.toByteArray(Charsets.UTF_8))
             out.flush()
 
-            val response = readBoundedLine(socket)
+            val response = readBoundedLine(tlsSocket)
             when {
                 response == LocalHandoffSourceServer.RESPONSE_OK_RELEASED ->
                     LocalHandoffReleaseResult.Released
@@ -103,12 +156,14 @@ class LocalHandoffCoordinator(
                 else ->
                     LocalHandoffReleaseResult.Failed("Unexpected response: $response")
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: SocketTimeoutException) {
             LocalHandoffReleaseResult.TimedOut
         } catch (e: Exception) {
             LocalHandoffReleaseResult.Failed(e.message ?: e::class.simpleName ?: "Network error")
         } finally {
-            val _ = runCatching { socket.close() }
+            val _ = runCatching { socket?.close() }
         }
     }
 
@@ -130,5 +185,6 @@ class LocalHandoffCoordinator(
         const val DEFAULT_CONNECT_TIMEOUT_MS = 1_500
         const val DEFAULT_RELEASE_ACK_TIMEOUT_MS = 5_000
         const val MAX_RESPONSE_LINE_BYTES = LocalHandoffSourceServer.MAX_REQUEST_LINE_BYTES
+        const val REJECT_REASON_NON_LAN_HOST = "NON_LAN_HOST"
     }
 }

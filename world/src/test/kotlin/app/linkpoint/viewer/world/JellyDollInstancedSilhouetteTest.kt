@@ -8,6 +8,10 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
+import app.linkpoint.viewer.world.gles.GlesOpaqueBatchScratch
+import app.linkpoint.viewer.world.gles.GlesShaderCatalog
+import app.linkpoint.viewer.world.gles.GlesShaderProgramId
+import app.linkpoint.viewer.world.gles.GlesUniformBuffers
 import app.linkpoint.viewer.world.gles.computeGlesObjectSignature
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import org.junit.Assert.assertEquals
@@ -343,5 +347,80 @@ class JellyDollInstancedSilhouetteTest {
         )
         assertFalse("Rigged avatar body must remain ineligible", GlesDrawListPlanner.isEligibleForStaticInstancing(riggedItem))
         assertFalse("Loading reveal silhouette must remain ineligible", GlesDrawListPlanner.isEligibleForStaticInstancing(loadingSilhouetteItem))
+    }
+
+    @Test
+    fun glesDrawListPlannerBatchesMultiAvatarDistinctColorJellyDollsAndPacksColors() {
+        fun jellyItemForAvatar(
+            localId: Long,
+            distSq: Float,
+        ): GlesDrawItem<String> {
+            val uuid = UUID(0x1234_5678_9ABC_DEF0L + localId * 31L, localId * 0x9E37_79B9L)
+            val rgba = AvatarComplexity.jellyDollColor(uuid)
+            return GlesDrawItem(
+                localId = localId,
+                mesh = "jelly_silhouette",
+                modelMatrix = floatArrayOf(
+                    1f, 0f, 0f, 0f,
+                    0f, 1f, 0f, 0f,
+                    0f, 0f, 1f, 0f,
+                    localId.toFloat(), 0f, 25f, 1f,
+                ),
+                textureGlId = 1,
+                colorR = rgba[0],
+                colorG = rgba[1],
+                colorB = rgba[2],
+                colorA = rgba[3],
+                distSq = distSq,
+                isTransparent = false,
+                isRigged = false,
+                boneMatrices = null,
+                boneCount = 0,
+                isSilhouette = false,
+            )
+        }
+
+        // 70 distinct-color JellyDoll avatars in the same depth bucket must group into 64 + 6 instanced batches.
+        val crowd = (1L..70L).map { idx -> jellyItemForAvatar(idx, distSq = 25f) }
+        val distinctColors = crowd.map { Triple(it.colorR, it.colorG, it.colorB) }.toSet()
+        assertTrue("JellyDoll avatars must have distinct per-avatar RGB tints", distinctColors.size >= 60)
+
+        val batches = GlesDrawListPlanner.planOpaqueInstanceBatches(crowd)
+        assertEquals(2, batches.size)
+        assertTrue(batches.all { it.isInstanced })
+        assertEquals(listOf(64, 6), batches.map { it.instanceCount })
+        assertEquals(listOf(GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.PRIM_LIT), batches.map { it.programId })
+
+        // Allocation-reusing planOpaqueInstanceBatchesInto must produce the same instanced batches.
+        val scratch = GlesOpaqueBatchScratch<String>()
+        val scratchBatches = GlesDrawListPlanner.planOpaqueInstanceBatchesInto(crowd, scratch)
+        assertEquals(2, scratchBatches.size)
+        assertTrue(scratchBatches.all { it.isInstanced })
+        assertEquals(listOf(64, 6), scratchBatches.map { it.instanceCount })
+
+        // Packing both batches preserves each avatar's exact AvatarComplexity.jellyDollColor tint in InstanceUniforms.
+        val uboOut = FloatArray(GlesShaderCatalog.INSTANCE_UBO_FLOATS)
+        val colorBase = GlesShaderCatalog.INSTANCE_MODEL_FLOATS
+        val firstPacked = GlesUniformBuffers.packInstances(batches[0].items, out = uboOut)
+        assertEquals(64, firstPacked)
+        for (i in 0 until firstPacked) {
+            val item = batches[0].items[i]
+            assertEquals(item.localId.toFloat(), uboOut[i * 16 + 12], 0f)
+            assertEquals(item.colorR, uboOut[colorBase + i * 4], 0f)
+            assertEquals(item.colorG, uboOut[colorBase + i * 4 + 1], 0f)
+            assertEquals(item.colorB, uboOut[colorBase + i * 4 + 2], 0f)
+            assertEquals(item.colorA, uboOut[colorBase + i * 4 + 3], 0f)
+        }
+
+        val secondPacked = GlesUniformBuffers.packInstances(batches[1].items, out = uboOut)
+        assertEquals(6, secondPacked)
+        for (i in 0 until secondPacked) {
+            val item = batches[1].items[i]
+            assertEquals(item.localId.toFloat(), uboOut[i * 16 + 12], 0f)
+            assertEquals(item.colorR, uboOut[colorBase + i * 4], 0f)
+            assertEquals(item.colorG, uboOut[colorBase + i * 4 + 1], 0f)
+            assertEquals(item.colorB, uboOut[colorBase + i * 4 + 2], 0f)
+            assertEquals(item.colorA, uboOut[colorBase + i * 4 + 3], 0f)
+        }
     }
 }

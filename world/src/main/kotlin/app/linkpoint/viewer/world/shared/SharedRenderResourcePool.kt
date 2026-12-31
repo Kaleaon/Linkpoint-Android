@@ -449,14 +449,6 @@ class SharedRenderResourcePool(
             newMaxEntries = profile.splitSpecularPackCacheEntries,
             newMaxBytes = profile.splitSpecularPackCacheBytes,
         )
-        splitClearcoatPackCache.resize(
-            newMaxEntries = profile.splitSpecularPackCacheEntries,
-            newMaxBytes = profile.splitSpecularPackCacheBytes,
-        )
-        splitSheenPackCache.resize(
-            newMaxEntries = profile.splitSpecularPackCacheEntries,
-            newMaxBytes = profile.splitSpecularPackCacheBytes,
-        )
         splitTransmissionThicknessPackCache.resize(
             newMaxEntries = profile.splitTransmissionThicknessPackCacheEntries,
             newMaxBytes = profile.splitTransmissionThicknessPackCacheBytes,
@@ -464,6 +456,14 @@ class SharedRenderResourcePool(
         ormRepackPackCache.resize(
             newMaxEntries = profile.ormRepackPackCacheEntries,
             newMaxBytes = profile.ormRepackPackCacheBytes,
+        )
+        splitClearcoatPackCache.resize(
+            newMaxEntries = profile.splitClearcoatPackCacheEntries,
+            newMaxBytes = profile.splitClearcoatPackCacheBytes,
+        )
+        splitSheenPackCache.resize(
+            newMaxEntries = profile.splitSheenPackCacheEntries,
+            newMaxBytes = profile.splitSheenPackCacheBytes,
         )
         clearcoatIridescencePackCache.resize(
             newMaxEntries = profile.ormRepackPackCacheEntries,
@@ -976,6 +976,16 @@ class SharedRenderResourcePool(
         }
     }
 
+    /** Clear all CPU-packed PBR material texture caches and cancel any in-flight pack jobs. */
+    fun clearPbrMaterialPackCaches() {
+        splitSpecularPackCache.clear()
+        splitClearcoatPackCache.clear()
+        splitSheenPackCache.clear()
+        splitTransmissionThicknessPackCache.clear()
+        ormRepackPackCache.clear()
+        clearcoatIridescencePackCache.clear()
+    }
+
     /** Clear all cached textures, geometry, packed buffers, streaming queues, and scratch pools (e.g., on disconnect). */
     fun clear() {
         synchronized(textureLock) {
@@ -983,12 +993,7 @@ class SharedRenderResourcePool(
             textureLru.clear()
             _texturePoolBytes = 0L
         }
-        splitSpecularPackCache.clear()
-        splitClearcoatPackCache.clear()
-        splitSheenPackCache.clear()
-        splitTransmissionThicknessPackCache.clear()
-        ormRepackPackCache.clear()
-        clearcoatIridescencePackCache.clear()
+        clearPbrMaterialPackCaches()
         textureStreamer.clear()
         textureStagingPool.clear()
         geometryScratchPool.clear()

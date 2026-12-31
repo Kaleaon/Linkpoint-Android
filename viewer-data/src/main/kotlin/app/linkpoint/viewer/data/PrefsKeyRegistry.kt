@@ -167,6 +167,7 @@ object PrefsKeyRegistry {
         "device",
         Prefs.KEY_CACHED_GPU_RENDERER,
         Prefs.KEY_CACHED_GPU_RENDERER_FINGERPRINT,
+        Prefs.KEY_CACHED_GPU_MAX_TEXTURE_SIZE,
         Prefs.KEY_VULKAN_AUTO_FALLBACK_FINGERPRINT,
         KEY_VULKAN_AUTO_FALLBACK_APP_VERSION,
         KEY_VULKAN_AUTO_FALLBACK_REASON,
@@ -207,6 +208,9 @@ object PrefsKeyRegistry {
         Prefs.KEY_NOTIFY_REVISION_PREFIX,
         Prefs.KEY_LAST_LOGOFF_EPOCH_SEC_V1_PREFIX,
         Prefs.KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX,
+        Prefs.KEY_RLVA_ENABLED_V1_PREFIX,
+        Prefs.KEY_RLVA_OWNER_VERIFICATION_MODE_V1_PREFIX,
+        Prefs.KEY_RLVA_TRUSTED_OWNERS_V3_PREFIX,
         Prefs.KEY_RLVA_TRUST_POLICY_V1_PREFIX,
         Prefs.KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX,
         Prefs.KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX,
@@ -238,6 +242,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_CHAT_FONT_SIZE, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_SHOW_CHAT_TIMESTAMPS, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_SHOW_CHAT_TIMESTAMP_SECONDS, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_CLOCK_DISPLAY_MODE, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_SHOW_IMS_IN_LOCAL_CHAT, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_SHOW_GROUP_CHAT_IN_LOCAL_CHAT, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         for (source in ChatColorSource.entries) {
@@ -372,6 +377,8 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("effects_budget_tier", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("bounce_light_level", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))
         add(ExactPrefKeySpec("adaptive_exposure", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("render_attached_lights", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("max_local_lights", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))
         add(ExactPrefKeySpec("vram_budget_mb", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))
         add(ExactPrefKeySpec("max_texture_dimension", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))
         add(ExactPrefKeySpec("max_avatar_complexity", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))
@@ -543,6 +550,8 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_CELLULAR_DATA_SAVER_MODE, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_CELLULAR_DATA_SAVER_PRESET, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_CELLULAR_DATA_BUDGET_MB, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.INT))
+        add(ExactPrefKeySpec(Prefs.KEY_CELLULAR_HOURLY_DATA_BUDGET_MB, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.INT))
+        add(ExactPrefKeySpec(Prefs.KEY_CELLULAR_THERMAL_COORDINATION_ENABLED, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(ProxyPrefs.KEY_PROXY_HTTP_ENABLED, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(ProxyPrefs.KEY_PROXY_HTTP_HOST, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING))
         add(ExactPrefKeySpec(ProxyPrefs.KEY_PROXY_HTTP_PORT, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.INT))
@@ -663,6 +672,8 @@ object PrefsKeyRegistry {
         PrefixPrefKeySpec(Prefs.KEY_HUD_TAP_MACROS_PREFIX, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_MEDIA_FILTER_V1_PREFIX, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_UI_SOUND_CUSTOM_UUIDS_V2_PREFIX, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING),
+        PrefixPrefKeySpec(Prefs.KEY_CHAT_AUTO_REPLACE_ENABLED_V1_PREFIX, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN),
+        PrefixPrefKeySpec(Prefs.KEY_CHAT_AUTO_REPLACE_LISTS_XML_V1_PREFIX, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING),
         PrefixPrefKeySpec("recent_teleports_", SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_FAVORITES_ORDER_V1_PREFIX, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING),
@@ -682,6 +693,31 @@ object PrefsKeyRegistry {
         PrefixPrefKeySpec(Prefs.KEY_VIP_FRIENDS_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_RECENT_PEOPLE_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_ROLEPLAY_PERSONAS_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
+        PrefixPrefKeySpec(Prefs.KEY_KEYWORD_ALERTS_ENABLED_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN),
+        PrefixPrefKeySpec(Prefs.KEY_KEYWORD_ALERTS_LIST_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
+        PrefixPrefKeySpec(Prefs.KEY_KEYWORD_ALERTS_NEGATIVE_LIST_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
+        PrefixPrefKeySpec(Prefs.KEY_KEYWORD_ALERTS_INCLUDE_AVATAR_NAME_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN),
+        PrefixPrefKeySpec(Prefs.KEY_KEYWORD_ALERTS_WHOLE_WORDS_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN),
+        PrefixPrefKeySpec(Prefs.KEY_KEYWORD_ALERTS_WATCH_LOCAL_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN),
+        PrefixPrefKeySpec(Prefs.KEY_KEYWORD_ALERTS_WATCH_PRIVATE_IM_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN),
+        PrefixPrefKeySpec(Prefs.KEY_KEYWORD_ALERTS_WATCH_GROUP_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN),
+        PrefixPrefKeySpec(Prefs.KEY_KEYWORD_ALERTS_HIGHLIGHT_STYLE_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
+        PrefixPrefKeySpec(Prefs.KEY_PRESENCE_AWAY_MESSAGE_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
+        PrefixPrefKeySpec(Prefs.KEY_PRESENCE_BUSY_MESSAGE_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
+        PrefixPrefKeySpec(Prefs.KEY_PRESENCE_BUSY_AUTO_DECLINE_TP_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN),
+        PrefixPrefKeySpec(Prefs.KEY_PRESENCE_AUTO_ACCEPT_FRIEND_TP_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN),
+        PrefixPrefKeySpec(Prefs.KEY_PRESENCE_BUSY_EXEMPT_FRIENDS_TP_DECLINE_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN),
+        PrefixPrefKeySpec(Prefs.KEY_PRESENCE_BUSY_AUTO_DECLINE_INVENTORY_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN),
+        PrefixPrefKeySpec(Prefs.KEY_PRESENCE_AUTO_AWAY_TIMEOUT_SECONDS_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.INT),
+        PrefixPrefKeySpec(Prefs.KEY_PRESENCE_AUTO_AWAY_ON_BACKGROUND_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN),
+        PrefixPrefKeySpec(Prefs.KEY_PRESENCE_SYNC_ANDROID_DND_TO_BUSY_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN),
+        PrefixPrefKeySpec(Prefs.KEY_PRESENCE_VIP_FRIENDS_SKIP_AUTO_REPLY_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN),
+        PrefixPrefKeySpec(Prefs.KEY_PRESENCE_AUTO_RESPONSE_ENABLED_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN),
+        PrefixPrefKeySpec(Prefs.KEY_PRESENCE_AUTO_RESPONSE_MESSAGE_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
+        PrefixPrefKeySpec(Prefs.KEY_PRESENCE_AUTO_RESPONSE_NON_FRIENDS_ENABLED_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN),
+        PrefixPrefKeySpec(Prefs.KEY_PRESENCE_AUTO_RESPONSE_NON_FRIENDS_MESSAGE_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
+        PrefixPrefKeySpec(Prefs.KEY_PRESENCE_AUTO_RESPONSE_MUTED_ENABLED_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN),
+        PrefixPrefKeySpec(Prefs.KEY_PRESENCE_AUTO_RESPONSE_MUTED_MESSAGE_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec("avatar_hover_z_", SettingsCategory.SOCIAL_AO, PrefValueType.FLOAT),
         PrefixPrefKeySpec(Prefs.KEY_NOTIFY_TONE_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
     )

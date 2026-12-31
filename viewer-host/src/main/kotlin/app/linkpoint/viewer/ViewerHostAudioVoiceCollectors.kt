@@ -185,13 +185,23 @@ internal fun ViewerHost.wireAudioAndVoiceCollectors() {
                 } else {
                     snap
                 }
+            val mediaActive = resolveForegroundServiceMediaActive(
+                mediaActive = effectiveSnap.mediaActive,
+                mediaContinuityActive = effectiveSnap.mediaContinuityActive,
+            )
+            val sessionActive = isEffectiveSessionActive(
+                connectionState = session.state.value,
+                loginInProgress = loginUi.value is LoginUi.Working,
+                autoReconnectActive = isAutoReconnectActive(),
+                companionState = companionSessionManager.effectiveConnectionState(),
+            )
             val _ = syncVoiceAndMediaForegroundService(
                 snapshot = effectiveSnap,
                 foregroundEligible = appInForeground.value,
                 allowBackgroundMicrophonePromotion = telecomPromotionPending &&
                     !voiceEndedAfterTelecomAccept &&
                     !appInForeground.value,
-                startIfNotRunning = false,
+                startIfNotRunning = !sessionActive && mediaActive,
             )
             if (snap.voiceState == VoiceSessionState.CONNECTED) {
                 clearBackgroundTelecomPromotion()

@@ -1,0 +1,218 @@
+package app.linkpoint.viewer.host
+
+import androidx.annotation.StringRes
+import app.linkpoint.viewer.R
+import app.linkpoint.feature.buildstudio.R as FeatureBuildStudioR
+import app.linkpoint.feature.settings.R as FeatureSettingsR
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as ViewerUiComponentsR
+
+/**
+ * Named-resource lookup chunks 39-40: every remaining static
+ * `ViewerResourceBridge.stringResByName(...)` / `viewerStringResource(...)` name in the
+ * tree that was absent from chunks 0-38. Decentralization moved these strings out of
+ * `:app` into feature/viewer module `res/` catalogs, and with
+ * `android.nonTransitiveRClass=true` the app `R` class no longer carries them, so each
+ * name resolves against the `R` class of the module that defines it (alias imports,
+ * mirroring `AppViewerHostResources`). An absent entry returns 0, which crashes
+ * `stringResource(0)` at runtime; never substitute a synthetic fallback ID here.
+ */
+@StringRes
+internal fun resolveStringResChunk39(name: String): Int = when (name) {
+    "enum_graphics_settings_tab_lighting" -> FeatureSettingsR.string.enum_graphics_settings_tab_lighting
+    "enum_graphics_settings_tab_mesh_avatars" -> FeatureSettingsR.string.enum_graphics_settings_tab_mesh_avatars
+    "filament_api_section_title" -> FeatureSettingsR.string.filament_api_section_title
+    "frame_rate_cap_summary" -> FeatureSettingsR.string.frame_rate_cap_summary
+    "group_notice_attachment_blocked_current_outfit_item" -> R.string.group_notice_attachment_blocked_current_outfit_item
+    "group_notice_attachment_blocked_library_item" -> R.string.group_notice_attachment_blocked_library_item
+    "group_notice_attachment_blocked_link_item" -> R.string.group_notice_attachment_blocked_link_item
+    "group_notice_attachment_blocked_trash_item" -> R.string.group_notice_attachment_blocked_trash_item
+    "inventory_share_blocked_rlva" -> ViewerHostR.string.inventory_share_blocked_rlva
+    "lsl_bridge_section_title" -> FeatureSettingsR.string.lsl_bridge_section_title
+    "offline_dressing_room_zoom_in_cd" -> R.string.offline_dressing_room_zoom_in_cd
+    "offline_dressing_room_zoom_out_cd" -> R.string.offline_dressing_room_zoom_out_cd
+    "pocket_mode_resume_action" -> FeatureSocialR.string.pocket_mode_resume_action
+    "privacy_shield_topbar_recording_locked_snackbar" -> R.string.privacy_shield_topbar_recording_locked_snackbar
+    "settings_advanced_rlva_panel_title" -> FeatureSettingsR.string.settings_advanced_rlva_panel_title
+    "settings_compact_density_summary_off" -> FeatureSettingsR.string.settings_compact_density_summary_off
+    "settings_compact_density_summary_on" -> FeatureSettingsR.string.settings_compact_density_summary_on
+    "settings_compact_density_title" -> FeatureSettingsR.string.settings_compact_density_title
+    "settings_controls_panel_title" -> FeatureSettingsR.string.settings_controls_panel_title
+    "settings_controls_subtitle_gamepad" -> FeatureSettingsR.string.settings_controls_subtitle_gamepad
+    "settings_controls_subtitle_haptics_active" -> FeatureSettingsR.string.settings_controls_subtitle_haptics_active
+    "settings_controls_subtitle_haptics_off" -> FeatureSettingsR.string.settings_controls_subtitle_haptics_off
+    "settings_desktop_floaters_summary_off" -> FeatureSettingsR.string.settings_desktop_floaters_summary_off
+    "settings_desktop_floaters_summary_on" -> FeatureSettingsR.string.settings_desktop_floaters_summary_on
+    "settings_desktop_floaters_title" -> FeatureSettingsR.string.settings_desktop_floaters_title
+    "settings_display_accessibility_panel_title" -> FeatureSettingsR.string.settings_display_accessibility_panel_title
+    "settings_enable_rlva_title" -> FeatureSettingsR.string.settings_enable_rlva_title
+    "settings_graphics_adaptive_exposure_title" -> FeatureSettingsR.string.settings_graphics_adaptive_exposure_title
+    "settings_graphics_atmospheric_sky" -> FeatureSettingsR.string.settings_graphics_atmospheric_sky
+    "settings_graphics_avatar_differs_from_tier" -> FeatureSettingsR.string.settings_graphics_avatar_differs_from_tier
+    "settings_graphics_avatar_physics_label" -> FeatureSettingsR.string.settings_graphics_avatar_physics_label
+    "settings_graphics_avatar_physics_summary" -> FeatureSettingsR.string.settings_graphics_avatar_physics_summary
+    "settings_graphics_avatar_physics_summary_off" -> FeatureSettingsR.string.settings_graphics_avatar_physics_summary_off
+    "settings_graphics_avatar_physics_summary_scaled" -> FeatureSettingsR.string.settings_graphics_avatar_physics_summary_scaled
+    "settings_graphics_avatar_silhouette_fresnel_summary" -> FeatureSettingsR.string.settings_graphics_avatar_silhouette_fresnel_summary
+    "settings_graphics_avatar_silhouette_fresnel_title" -> FeatureSettingsR.string.settings_graphics_avatar_silhouette_fresnel_title
+    "settings_graphics_avatar_silhouette_off_summary" -> FeatureSettingsR.string.settings_graphics_avatar_silhouette_off_summary
+    "settings_graphics_avatar_silhouette_off_title" -> FeatureSettingsR.string.settings_graphics_avatar_silhouette_off_title
+    "settings_graphics_avatar_silhouette_simple_summary" -> FeatureSettingsR.string.settings_graphics_avatar_silhouette_simple_summary
+    "settings_graphics_avatar_silhouette_simple_title" -> FeatureSettingsR.string.settings_graphics_avatar_silhouette_simple_title
+    "settings_graphics_avatar_silhouette_title" -> FeatureSettingsR.string.settings_graphics_avatar_silhouette_title
+    "settings_graphics_battery_saver_summary_active" -> FeatureSettingsR.string.settings_graphics_battery_saver_summary_active
+    "settings_graphics_battery_saver_summary_off" -> FeatureSettingsR.string.settings_graphics_battery_saver_summary_off
+    "settings_graphics_bloom_strength_label" -> FeatureSettingsR.string.settings_graphics_bloom_strength_label
+    "settings_graphics_delete_preset_cd" -> FeatureSettingsR.string.settings_graphics_delete_preset_cd
+    "settings_graphics_draw_distance_summary" -> FeatureSettingsR.string.settings_graphics_draw_distance_summary
+    "settings_graphics_dynamic_res_scaling" -> FeatureSettingsR.string.settings_graphics_dynamic_res_scaling
+    "settings_graphics_fog_density_label" -> FeatureSettingsR.string.settings_graphics_fog_density_label
+    "settings_graphics_fog_density_summary" -> FeatureSettingsR.string.settings_graphics_fog_density_summary
+    "settings_graphics_game_mode_custom" -> FeatureSettingsR.string.settings_graphics_game_mode_custom
+    "settings_graphics_game_mode_performance" -> FeatureSettingsR.string.settings_graphics_game_mode_performance
+    "settings_graphics_god_rays" -> FeatureSettingsR.string.settings_graphics_god_rays
+    "settings_graphics_god_rays_intensity_label" -> FeatureSettingsR.string.settings_graphics_god_rays_intensity_label
+    "settings_graphics_hw_bone_skinning" -> FeatureSettingsR.string.settings_graphics_hw_bone_skinning
+    "settings_graphics_hw_bone_skinning_summary_active" -> FeatureSettingsR.string.settings_graphics_hw_bone_skinning_summary_active
+    "settings_graphics_hw_bone_skinning_summary_off" -> FeatureSettingsR.string.settings_graphics_hw_bone_skinning_summary_off
+    "settings_graphics_imu_head_tracking" -> FeatureSettingsR.string.settings_graphics_imu_head_tracking
+    "settings_graphics_imu_head_tracking_summary_available" -> FeatureSettingsR.string.settings_graphics_imu_head_tracking_summary_available
+    "settings_graphics_imu_head_tracking_summary_unavailable" -> FeatureSettingsR.string.settings_graphics_imu_head_tracking_summary_unavailable
+    "settings_graphics_ipd_label" -> FeatureSettingsR.string.settings_graphics_ipd_label
+    "settings_graphics_keep_world_bg" -> FeatureSettingsR.string.settings_graphics_keep_world_bg
+    "settings_graphics_keep_world_bg_summary_active" -> FeatureSettingsR.string.settings_graphics_keep_world_bg_summary_active
+    "settings_graphics_keep_world_bg_summary_off" -> FeatureSettingsR.string.settings_graphics_keep_world_bg_summary_off
+    "settings_graphics_lod_factor_label" -> FeatureSettingsR.string.settings_graphics_lod_factor_label
+    "settings_graphics_lod_factor_summary" -> FeatureSettingsR.string.settings_graphics_lod_factor_summary
+    "settings_graphics_max_arc_label" -> FeatureSettingsR.string.settings_graphics_max_arc_label
+    "settings_graphics_max_arc_summary" -> FeatureSettingsR.string.settings_graphics_max_arc_summary
+    "settings_graphics_max_objects_label" -> FeatureSettingsR.string.settings_graphics_max_objects_label
+    "settings_graphics_max_objects_summary" -> FeatureSettingsR.string.settings_graphics_max_objects_summary
+    "settings_graphics_max_texture_res_title" -> FeatureSettingsR.string.settings_graphics_max_texture_res_title
+    "settings_graphics_openxr_stereo" -> FeatureSettingsR.string.settings_graphics_openxr_stereo
+    "settings_graphics_openxr_stereo_summary_active" -> FeatureSettingsR.string.settings_graphics_openxr_stereo_summary_active
+    "settings_graphics_openxr_stereo_summary_battery_saver" -> FeatureSettingsR.string.settings_graphics_openxr_stereo_summary_battery_saver
+    "settings_graphics_openxr_stereo_summary_constrained" -> FeatureSettingsR.string.settings_graphics_openxr_stereo_summary_constrained
+    "settings_graphics_openxr_stereo_summary_off" -> FeatureSettingsR.string.settings_graphics_openxr_stereo_summary_off
+    "settings_graphics_openxr_stereo_summary_thermal" -> FeatureSettingsR.string.settings_graphics_openxr_stereo_summary_thermal
+    "settings_graphics_pbr_materials_title" -> FeatureSettingsR.string.settings_graphics_pbr_materials_title
+    "settings_graphics_predictive_preload" -> FeatureSettingsR.string.settings_graphics_predictive_preload
+    "settings_graphics_predictive_preload_summary_active" -> FeatureSettingsR.string.settings_graphics_predictive_preload_summary_active
+    "settings_graphics_predictive_preload_summary_battery_saver" -> FeatureSettingsR.string.settings_graphics_predictive_preload_summary_battery_saver
+    "settings_graphics_predictive_preload_summary_constrained" -> FeatureSettingsR.string.settings_graphics_predictive_preload_summary_constrained
+    "settings_graphics_predictive_preload_summary_off" -> FeatureSettingsR.string.settings_graphics_predictive_preload_summary_off
+    "settings_graphics_predictive_preload_summary_thermal" -> FeatureSettingsR.string.settings_graphics_predictive_preload_summary_thermal
+    "settings_graphics_preserve_avatar_summary_off" -> FeatureSettingsR.string.settings_graphics_preserve_avatar_summary_off
+    "settings_graphics_preserve_avatar_summary_on" -> FeatureSettingsR.string.settings_graphics_preserve_avatar_summary_on
+    "settings_graphics_preserve_avatar_title" -> FeatureSettingsR.string.settings_graphics_preserve_avatar_title
+    "settings_graphics_progressive_avatar_summary" -> FeatureSettingsR.string.settings_graphics_progressive_avatar_summary
+    "settings_graphics_progressive_avatar_title" -> FeatureSettingsR.string.settings_graphics_progressive_avatar_title
+    "settings_graphics_progressive_draw_distance_interval_label" -> FeatureSettingsR.string.settings_graphics_progressive_draw_distance_interval_label
+    "settings_graphics_progressive_draw_distance_interval_summary" -> FeatureSettingsR.string.settings_graphics_progressive_draw_distance_interval_summary
+    "settings_graphics_progressive_draw_distance_interval_value" -> FeatureSettingsR.string.settings_graphics_progressive_draw_distance_interval_value
+    "settings_graphics_progressive_draw_distance_summary" -> FeatureSettingsR.string.settings_graphics_progressive_draw_distance_summary
+    "settings_graphics_progressive_draw_distance_title" -> FeatureSettingsR.string.settings_graphics_progressive_draw_distance_title
+    "settings_graphics_section_aurora_shaders" -> FeatureSettingsR.string.settings_graphics_section_aurora_shaders
+    "settings_graphics_section_quality_speed" -> FeatureSettingsR.string.settings_graphics_section_quality_speed
+    else -> 0
+}
+
+@StringRes
+internal fun resolveStringResChunk40(name: String): Int = when (name) {
+    "settings_graphics_section_render_engine" -> FeatureSettingsR.string.settings_graphics_section_render_engine
+    "settings_graphics_section_saved_presets" -> FeatureSettingsR.string.settings_graphics_section_saved_presets
+    "settings_graphics_section_vsync" -> FeatureSettingsR.string.settings_graphics_section_vsync
+    "settings_graphics_settings_detected_tier" -> FeatureSettingsR.string.settings_graphics_settings_detected_tier
+    "settings_graphics_settings_live_target" -> FeatureSettingsR.string.settings_graphics_settings_live_target
+    "settings_graphics_settings_preset_name_e_g_clubbing" -> FeatureSettingsR.string.settings_graphics_settings_preset_name_e_g_clubbing
+    "settings_graphics_settings_save" -> FeatureSettingsR.string.settings_graphics_settings_save
+    "settings_graphics_settings_save_custom_graphics_profiles_e" -> FeatureSettingsR.string.settings_graphics_settings_save_custom_graphics_profiles_e
+    "settings_graphics_settings_save_graphics_preset" -> FeatureSettingsR.string.settings_graphics_settings_save_graphics_preset
+    "settings_graphics_settings_store_your_current_draw_distance" -> FeatureSettingsR.string.settings_graphics_settings_store_your_current_draw_distance
+    "settings_graphics_settings_switch_between_filament_pbr_and" -> FeatureSettingsR.string.settings_graphics_settings_switch_between_filament_pbr_and
+    "settings_graphics_sky_aurora" -> FeatureSettingsR.string.settings_graphics_sky_aurora
+    "settings_graphics_sky_aurora_intensity_label" -> FeatureSettingsR.string.settings_graphics_sky_aurora_intensity_label
+    "settings_graphics_ssao_title" -> FeatureSettingsR.string.settings_graphics_ssao_title
+    "settings_graphics_ssr_title" -> FeatureSettingsR.string.settings_graphics_ssr_title
+    "settings_graphics_vram_budget_label" -> FeatureSettingsR.string.settings_graphics_vram_budget_label
+    "settings_graphics_vram_budget_summary" -> FeatureSettingsR.string.settings_graphics_vram_budget_summary
+    "settings_language_change_action" -> FeatureSettingsR.string.settings_language_change_action
+    "settings_language_share_with_objects_summary" -> FeatureSettingsR.string.settings_language_share_with_objects_summary
+    "settings_language_share_with_objects_title" -> FeatureSettingsR.string.settings_language_share_with_objects_title
+    "settings_language_system_default_summary" -> FeatureSettingsR.string.settings_language_system_default_summary
+    "settings_language_title" -> FeatureSettingsR.string.settings_language_title
+    "settings_large_type_summary_off" -> FeatureSettingsR.string.settings_large_type_summary_off
+    "settings_large_type_summary_on" -> FeatureSettingsR.string.settings_large_type_summary_on
+    "settings_large_type_title" -> FeatureSettingsR.string.settings_large_type_title
+    "settings_lovense_connected_no_toys" -> FeatureSettingsR.string.settings_lovense_connected_no_toys
+    "settings_lovense_discover_toys" -> FeatureSettingsR.string.settings_lovense_discover_toys
+    "settings_lovense_discovered_toys_header" -> FeatureSettingsR.string.settings_lovense_discovered_toys_header
+    "settings_lovense_discovering" -> FeatureSettingsR.string.settings_lovense_discovering
+    "settings_lovense_discovery_error" -> FeatureSettingsR.string.settings_lovense_discovery_error
+    "settings_lovense_discovery_failed" -> FeatureSettingsR.string.settings_lovense_discovery_failed
+    "settings_lovense_enable_summary_off" -> FeatureSettingsR.string.settings_lovense_enable_summary_off
+    "settings_lovense_enable_summary_on" -> FeatureSettingsR.string.settings_lovense_enable_summary_on
+    "settings_lovense_enable_title" -> FeatureSettingsR.string.settings_lovense_enable_title
+    "settings_lovense_endpoint_host_invalid" -> FeatureSettingsR.string.settings_lovense_endpoint_host_invalid
+    "settings_lovense_endpoint_saved" -> FeatureSettingsR.string.settings_lovense_endpoint_saved
+    "settings_lovense_hide_control_sheet" -> FeatureSettingsR.string.settings_lovense_hide_control_sheet
+    "settings_lovense_host_label" -> FeatureSettingsR.string.settings_lovense_host_label
+    "settings_lovense_http_port_label" -> FeatureSettingsR.string.settings_lovense_http_port_label
+    "settings_lovense_https_port_label" -> FeatureSettingsR.string.settings_lovense_https_port_label
+    "settings_lovense_https_summary" -> FeatureSettingsR.string.settings_lovense_https_summary
+    "settings_lovense_https_title" -> FeatureSettingsR.string.settings_lovense_https_title
+    "settings_lovense_intensity_cap_label" -> FeatureSettingsR.string.settings_lovense_intensity_cap_label
+    "settings_lovense_intensity_cap_summary" -> FeatureSettingsR.string.settings_lovense_intensity_cap_summary
+    "settings_lovense_open_control_sheet" -> FeatureSettingsR.string.settings_lovense_open_control_sheet
+    "settings_lovense_panel_title" -> FeatureSettingsR.string.settings_lovense_panel_title
+    "settings_lovense_pulse_error" -> FeatureSettingsR.string.settings_lovense_pulse_error
+    "settings_lovense_save_endpoint" -> FeatureSettingsR.string.settings_lovense_save_endpoint
+    "settings_lovense_sending_pulse" -> FeatureSettingsR.string.settings_lovense_sending_pulse
+    "settings_lovense_test_pulse" -> FeatureSettingsR.string.settings_lovense_test_pulse
+    "settings_lovense_test_pulse_failed" -> FeatureSettingsR.string.settings_lovense_test_pulse_failed
+    "settings_lovense_test_pulse_sent" -> FeatureSettingsR.string.settings_lovense_test_pulse_sent
+    "settings_lovense_toy_item" -> FeatureSettingsR.string.settings_lovense_toy_item
+    "settings_lovense_trusted_owners_header" -> FeatureSettingsR.string.settings_lovense_trusted_owners_header
+    "settings_lovense_unreachable" -> FeatureSettingsR.string.settings_lovense_unreachable
+    "settings_parcel_admin_show_owner" -> R.string.settings_parcel_admin_show_owner
+    "settings_reduce_motion_disabled_summary" -> FeatureSettingsR.string.settings_reduce_motion_disabled_summary
+    "settings_reduce_motion_enabled_summary" -> FeatureSettingsR.string.settings_reduce_motion_enabled_summary
+    "settings_rlva_disabled_summary" -> FeatureSettingsR.string.settings_rlva_disabled_summary
+    "settings_rlva_hide_safety_hub" -> FeatureSettingsR.string.settings_rlva_hide_safety_hub
+    "settings_rlva_mode_allow_all_desc" -> FeatureSettingsR.string.settings_rlva_mode_allow_all_desc
+    "settings_rlva_mode_owner_only_desc" -> FeatureSettingsR.string.settings_rlva_mode_owner_only_desc
+    "settings_rlva_mode_trusted_owners_desc" -> FeatureSettingsR.string.settings_rlva_mode_trusted_owners_desc
+    "settings_rlva_owner_verification_title" -> FeatureSettingsR.string.settings_rlva_owner_verification_title
+    "settings_rlva_remove_trusted_owner_cd" -> FeatureSettingsR.string.settings_rlva_remove_trusted_owner_cd
+    "settings_rlva_trusted_owner_empty" -> FeatureSettingsR.string.settings_rlva_trusted_owner_empty
+    "settings_rlva_trusted_owner_invalid" -> FeatureSettingsR.string.settings_rlva_trusted_owner_invalid
+    "settings_rlva_trusted_owner_uuid_label" -> FeatureSettingsR.string.settings_rlva_trusted_owner_uuid_label
+    "settings_rlva_trusted_owners_header" -> FeatureSettingsR.string.settings_rlva_trusted_owners_header
+    "settings_tactile_haptic_feedback" -> FeatureSettingsR.string.settings_tactile_haptic_feedback
+    "settings_tactile_haptics_disabled_summary" -> FeatureSettingsR.string.settings_tactile_haptics_disabled_summary
+    "settings_tactile_haptics_enabled_summary" -> FeatureSettingsR.string.settings_tactile_haptics_enabled_summary
+    "settings_world_haptics_summary_off" -> FeatureSettingsR.string.settings_world_haptics_summary_off
+    "settings_world_haptics_summary_on" -> FeatureSettingsR.string.settings_world_haptics_summary_on
+    "settings_world_haptics_title" -> FeatureSettingsR.string.settings_world_haptics_title
+    "shell_more_controller_l_stick_move_r" -> FeatureSettingsR.string.shell_more_controller_l_stick_move_r
+    "shell_more_visual_game_controller_key_mapping" -> FeatureSettingsR.string.shell_more_visual_game_controller_key_mapping
+    "shell_root_account_menu" -> R.string.shell_root_account_menu
+    "shell_stargate_sector_armory" -> ViewerUiComponentsR.string.shell_stargate_sector_armory
+    "shell_stargate_sector_comms" -> ViewerUiComponentsR.string.shell_stargate_sector_comms
+    "shell_stargate_sector_contacts" -> ViewerUiComponentsR.string.shell_stargate_sector_contacts
+    "shell_stargate_sector_gate_room" -> ViewerUiComponentsR.string.shell_stargate_sector_gate_room
+    "social_display_name_format_display_and_username" -> FeatureSettingsR.string.social_display_name_format_display_and_username
+    "social_display_name_format_display_only" -> FeatureSettingsR.string.social_display_name_format_display_only
+    "social_display_name_format_legacy_only" -> FeatureSettingsR.string.social_display_name_format_legacy_only
+    "social_display_name_format_title" -> FeatureSettingsR.string.social_display_name_format_title
+    "social_recent_time_days_ago" -> ViewerUiComponentsR.string.social_recent_time_days_ago
+    "social_recent_time_hours_ago" -> ViewerUiComponentsR.string.social_recent_time_hours_ago
+    "social_recent_time_just_now" -> ViewerUiComponentsR.string.social_recent_time_just_now
+    "social_recent_time_minutes_ago" -> ViewerUiComponentsR.string.social_recent_time_minutes_ago
+    "try_on_notice_crowd_diet_active" -> R.string.try_on_notice_crowd_diet_active
+    "world_build_rez_studio_plan_warning_retry_reconcile" -> FeatureBuildStudioR.string.world_build_rez_studio_plan_warning_retry_reconcile
+    "world_build_studio_notecard_load_failed" -> FeatureBuildStudioR.string.world_build_studio_notecard_load_failed
+    "world_build_studio_notecard_object_id_unavailable" -> FeatureBuildStudioR.string.world_build_studio_notecard_object_id_unavailable
+    else -> 0
+}

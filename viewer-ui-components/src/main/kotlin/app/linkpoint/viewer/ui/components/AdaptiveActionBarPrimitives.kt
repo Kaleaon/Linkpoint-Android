@@ -998,3 +998,56 @@ fun AdaptiveActionButtonGroup(
         }
     }
 }
+
+/**
+ * Pure predicate determining when a key-value detail row should stack its label above its value
+ * rather than splitting horizontal width into side-by-side columns.
+ */
+fun shouldStackAdaptiveKeyValueRow(
+    effectiveFontScale: Float,
+    stackFontScaleThreshold: Float = 1.5f,
+): Boolean {
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
+    return safeScale >= stackFontScaleThreshold
+}
+
+/**
+ * Shared adaptive key-value row that pairs [label] and [value] side-by-side at standard font
+ * scales and stacks [label] above [value] when `currentEffectiveFontScale() >= stackFontScaleThreshold`
+ * (`1.5f` by default) so labels and values never suffer mid-word wrapping or collapse.
+ */
+@Composable
+fun ThemedAdaptiveKeyValueRow(
+    label: @Composable (Modifier) -> Unit,
+    value: @Composable (Modifier) -> Unit,
+    modifier: Modifier = Modifier,
+    labelWeight: Float? = 0.34f,
+    valueWeight: Float = 0.66f,
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    verticalSpacing: Dp = LocalLinkpointLook.current.densityTokens.microSpacing,
+    rowVerticalAlignment: Alignment.Vertical = Alignment.Top,
+    stackFontScaleThreshold: Float = 1.5f,
+) {
+    val stacked = shouldStackAdaptiveKeyValueRow(
+        effectiveFontScale = currentEffectiveFontScale(),
+        stackFontScaleThreshold = stackFontScaleThreshold,
+    )
+    if (stacked) {
+        Column(
+            modifier = modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(verticalSpacing),
+        ) {
+            label(Modifier.fillMaxWidth())
+            value(Modifier.fillMaxWidth())
+        }
+    } else {
+        Row(
+            modifier = modifier.fillMaxWidth(),
+            horizontalArrangement = horizontalArrangement,
+            verticalAlignment = rowVerticalAlignment,
+        ) {
+            label(if (labelWeight != null) Modifier.weight(labelWeight) else Modifier)
+            value(Modifier.weight(valueWeight))
+        }
+    }
+}

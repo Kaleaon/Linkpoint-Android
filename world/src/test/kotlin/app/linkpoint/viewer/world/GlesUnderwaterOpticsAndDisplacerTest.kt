@@ -122,7 +122,7 @@ class GlesUnderwaterOpticsAndDisplacerTest {
             assertTrue("WATER fixture must require $uniform", uniform in requiredBase)
         }
 
-        val samplerRegex = Regex("""uniform\s+(?:(?:highp|mediump|lowp)\s+)?sampler(?:2D|Cube)\s+\w+\s*;""")
+        val samplerRegex = Regex("""uniform\s+(?:(?:highp|mediump|lowp)\s+)?sampler(?:2D(?:Shadow)?|Cube)\s+\w+\s*;""")
         for (useEs3 in listOf(true, false)) {
             val label = if (useEs3) "ES 3.0" else "ES 2.0"
             val fs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.WATER, useEs3 = useEs3).fragmentSource

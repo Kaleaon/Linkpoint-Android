@@ -3567,6 +3567,77 @@ class VoiceSessionTest {
         modMutedSession.leave()
         sc.cancel()
     }
+
+    @Test fun multiPeerInboundBatchEmitsParticipantsOnceAndPreservesModeratorMute() = runBlocking {
+        val http = http()
+        val engine = FakeEngine()
+        val sc = scope()
+        val localId = UUID(91, 92)
+        val s = modSession(http, engine, sc, local = localId)
+        s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
+        val peer = engine.peers.single()
+        val channel = peer.channel
+        channel.open()
+
+        val p1 = UUID(101, 1)
+        val p2 = UUID(102, 2)
+        val p3 = UUID(103, 3)
+        val p4 = UUID(104, 4)
+
+        val emissions = CopyOnWriteArrayList<Map<UUID, VoiceParticipant>>()
+        val collector = sc.launch(start = CoroutineStart.UNDISPATCHED) {
+            s.participants.collect { emissions += it }
+        }
+        try {
+            // Initial emptyMap emission
+            assertEquals(1, emissions.size)
+
+            // Feed one SLData frame with 4 PeerLevel entries: must emit once with all 4 updated.
+            val batchFrame = """{
+                "$p1":{"p":40.0,"V":true},
+                "$p2":{"p":0.0,"V":false},
+                "$p3":{"p":50.0,"V":true},
+                "$p4":{"p":0.0,"V":false}
+            }"""
+            channel.incoming(batchFrame)
+            val batchState = s.participants.awaitState(what = "all 4 peers updated") { it.size == 4 }
+            assertEquals(2, emissions.size)
+            assertTrue(batchState[p1]?.speaking == true)
+            assertFalse(batchState[p2]?.speaking == true)
+            assertTrue(batchState[p3]?.speaking == true)
+            assertFalse(batchState[p4]?.speaking == true)
+            assertEquals(0.38f, batchState[p1]!!.level, 0.001f)
+
+            // Second multi-peer level update frame: still exactly one additional emission.
+            val secondBatch = """{
+                "$p1":{"p":55.0,"V":true},
+                "$p2":{"p":0.0,"V":false},
+                "$p3":{"p":65.0,"V":true},
+                "$p4":{"p":0.0,"V":false}
+            }"""
+            channel.incoming(secondBatch)
+            val updatedState = s.participants.awaitState(what = "second batch levels") {
+                it[p1]?.level != batchState[p1]?.level
+            }
+            assertEquals(3, emissions.size)
+            assertTrue(updatedState[p1]!!.level > batchState[p1]!!.level)
+            assertTrue(updatedState[p3]!!.level > batchState[p3]!!.level)
+
+            // Moderator mute arriving before join in one frame, then join in the next, cuts mic immediately.
+            channel.incoming("""{"m":{"$localId":true}}""")
+            assertEquals(3, emissions.size)
+            channel.incoming("""{"$localId":{"j":{"p":true}}}""")
+            val _ = s.participants.awaitState(what = "local joined with pending mute") { it[localId]?.muted == true }
+            assertEquals(4, emissions.size)
+            assertTrue(s.moderatorMuted.value)
+            assertEquals(false, peer.micEnabled)
+        } finally {
+            collector.cancel()
+            s.leave()
+            sc.cancel()
+        }
+    }
+
     companion object {
         private const val ANSWER_SDP = "v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=rtpmap:111 opus/48000/2\r\n"
         private const val REOFFER_ANSWER_SDP = "v=0\r\no=- 3 3 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=rtpmap:111 opus/48000/2\r\na=ice-ufrag:newufrag\r\n"

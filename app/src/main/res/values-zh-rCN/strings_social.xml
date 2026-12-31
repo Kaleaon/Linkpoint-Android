@@ -604,8 +604,8 @@
     <string name="social_info_empty_lost_and_found">清空失物招领文件夹吗？</string>
     <string name="social_info_empty_lost_and_found_2">清空失物招领</string>
     <string name="social_info_empty_trash">空回收站吗 ?</string>
-    <string name="social_info_empty_trash_2">空回收站( E)</string>
-    <string name="social_info_filter_all">全部( A)</string>
+    <string name="social_info_empty_trash_2">清空回收站</string>
+    <string name="social_info_filter_all">全部</string>
     <string name="social_info_folder_actions">文件夹操作</string>
     <string name="social_info_folder_fallback">文件夹</string>
     <string name="social_info_folder_name">文件夹名称</string>
@@ -669,7 +669,7 @@
     <string name="social_info_required_body_part_cannot_be">没有替换就无法去除必需的机体部件</string>
     <string name="social_info_save">保存</string>
     <string name="social_info_save_attachment">保存附件</string>
-    <string name="social_info_search_loaded_folders_items">搜索已装入的文件夹项目( R)…</string>
+    <string name="social_info_search_loaded_folders_items">搜索已加载的文件夹与物品…</string>
     <string name="social_info_search_results">搜索结果</string>
     <string name="social_info_take_box">收回盒子</string>
     <string name="social_info_teleport">远程传送</string>
