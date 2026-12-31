@@ -214,11 +214,15 @@ internal fun RootMainActiveContent(
                 )
                 if (useDesktopFloaters) {
                     val showDesktopMoreModal = shouldShowDesktopMoreModal(desktopMoreModalOpen, isZen)
-                    val desktopMoreModalTitle = if (showDesktopMoreModal) {
-                        val activeScreen = shellActiveMoreState.value?.let { name ->
+                    val activeMoreScreen = if (showDesktopMoreModal) {
+                        shellActiveMoreState.value?.let { name ->
                             MoreScreen.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
                         }
-                        stringResource(activeScreen?.labelRes ?: NavDestination.MORE.labelRes)
+                    } else {
+                        null
+                    }
+                    val desktopMoreModalTitle = if (showDesktopMoreModal) {
+                        stringResource(activeMoreScreen?.labelRes ?: NavDestination.MORE.labelRes)
                     } else {
                         null
                     }
@@ -243,6 +247,7 @@ internal fun RootMainActiveContent(
                         } else {
                             null
                         },
+                        modalApplyReadingMeasure = resolveDesktopMoreModalApplyReadingMeasure(activeMoreScreen),
                         desktopCameraHudOverlay = { HoistedDesktopCameraHudOverlay(camHudBridge) },
                         desktopDockedToolOverlay = { HoistedDesktopDockedToolOverlay(dockedToolBridge) },
                         hasHoistedDockedTool = dockedToolBridge.visible,
@@ -296,6 +301,12 @@ internal fun RootMainActiveContent(
                     val currentToggleZenState = rememberUpdatedState(toggleZen)
                     val currentWorldViewportState = rememberUpdatedState(worldViewport)
                     val currentVisibleNavDestinationsState = rememberUpdatedState(activeVisibleNavDestinations)
+                    val currentWorldViewportExitDestinationState = rememberUpdatedState(
+                        resolveWorldViewportExitDestination(
+                            navLayout = currentNavLayoutState.value,
+                            chromeMode = LocalRenderedNavChromeMode.current,
+                        ),
+                    )
                     val destinationBody = remember(host) {
                         movableContentOf {
                             RootDestinationBody(
@@ -316,12 +327,18 @@ internal fun RootMainActiveContent(
                                     onSetReturnDestination(null)
                                 },
                                 visibleNavDestinations = currentVisibleNavDestinationsState.value,
+                                worldViewportExitDestination = currentWorldViewportExitDestinationState.value,
                                 destinationBadges = currentDestinationBadgesState.value,
                                 worldViewport = currentWorldViewportState.value,
                             )
                         }
                     }
                     if (nonWorldSplitMode != SplitCockpitMode.NONE) {
+                        val effectiveSplitDestination = resolveEffectiveSplitDestination(
+                            destination = currentDestination,
+                            activeMoreSubscreen = shellActiveMoreState.value,
+                            activePeopleHubTab = shellActivePeopleHubTab,
+                        )
                         NonWorldSplitHost(
                             host = host,
                             destination = currentDestination,
@@ -332,33 +349,32 @@ internal fun RootMainActiveContent(
                             containerHeightPx = constraints.maxHeight.toFloat(),
                             paneMode = persistentSidePaneMode,
                             onCyclePaneMode = {
-                                if (allowedSidePaneModesFor(currentDestination).size > 1) {
-                                    val currentEffectiveMode = resolveEffectiveSidePaneMode(
+                                if (allowedSidePaneModesFor(effectiveSplitDestination).size > 1) {
+                                    val next = cyclePersistentSidePane(
                                         destination = currentDestination,
                                         paneMode = persistentSidePaneMode,
-                                        hasExplicitModeForDestination =
-                                        explicitSidePaneModeDestination == currentDestination,
+                                        explicitSidePaneModeDestination = explicitSidePaneModeDestination,
+                                        reverse = false,
+                                        activeMoreSubscreen = shellActiveMoreState.value,
+                                        activePeopleHubTab = shellActivePeopleHubTab,
                                     )
-                                    onSetPersistentSidePaneMode(
-                                        nextAllowedSidePaneMode(
-                                            destination = currentDestination,
-                                            currentMode = currentEffectiveMode,
-                                        ),
-                                    )
-                                    onSetExplicitSidePaneModeDestination(currentDestination)
+                                    onSetPersistentSidePaneMode(next.paneMode)
+                                    onSetExplicitSidePaneModeDestination(next.explicitSidePaneModeDestination)
                                 }
                             },
                             onSelectPaneMode = {
-                                if (it in allowedSidePaneModesFor(currentDestination)) {
+                                val allowed = allowedSidePaneModesFor(effectiveSplitDestination)
+                                if (allowed.size > 1 && it in allowed) {
                                     onSetPersistentSidePaneMode(it)
-                                    onSetExplicitSidePaneModeDestination(currentDestination)
+                                    onSetExplicitSidePaneModeDestination(effectiveSplitDestination)
                                 }
                             },
                             sidePaneVisible = sidePaneVisible,
                             onToggleSidePaneVisible = onToggleSidePaneVisible,
                             selectionState = splitSelectionState,
-                            hasExplicitPaneMode = explicitSidePaneModeDestination == currentDestination,
+                            hasExplicitPaneMode = explicitSidePaneModeDestination == effectiveSplitDestination,
                             activeMoreSubscreen = shellActiveMoreState.value,
+                            activePeopleHubTab = shellActivePeopleHubTab,
                             primaryContent = destinationBody,
                         )
                     } else {
@@ -381,9 +397,14 @@ internal fun RootMainActiveContent(
                     SubViewBarHost(host = host, screenKey = shellSubViewKey, bookMaxWidthDp = subViewBookMaxWidthDp)
                 }
             }
+            val safeHomeDestination = resolveHomeDestination(
+                navLayout = currentNavLayoutState.value,
+                chromeMode = LocalRenderedNavChromeMode.current,
+            )
             ErrorRecoveryModal(
-                host,
+                host = host,
                 onNavigateFallback = { target -> onApplyProgrammaticNavigation(target, null) },
+                safeHomeDestination = safeHomeDestination,
             )
         }
         RootModalAndStatusOverlays(
@@ -394,4 +415,19 @@ internal fun RootMainActiveContent(
             onOpenSettings = { targetKey -> onOpenSettingsDestination(targetKey, false) },
         )
     }
+}
+
+/**
+ * Resolves whether the desktop More modal overlay should enforce the active layout pack's reading
+ * measure (such as Press's `520.dp`). Reading-mode screens and the More hub clamp to the reading
+ * measure; explicit wide-grid or multi-column tools opt out so they can use the full `720.dp`
+ * desktop modal width.
+ */
+internal fun resolveDesktopMoreModalApplyReadingMeasure(activeScreen: MoreScreen?): Boolean = when (activeScreen) {
+    MoreScreen.INVENTORY,
+    MoreScreen.OUTFITS,
+    MoreScreen.PERFORMANCE_DECK,
+    -> false
+
+    else -> true
 }

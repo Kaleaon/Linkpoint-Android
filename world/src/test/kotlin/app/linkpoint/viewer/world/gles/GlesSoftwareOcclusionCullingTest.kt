@@ -38,6 +38,7 @@ import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.KotlinSoftwareOcclusionRasterizer
 import app.linkpoint.viewer.world.shared.OcclusionViewProj
+import app.linkpoint.viewer.world.shared.RegionObjectKey
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import kotlinx.coroutines.CoroutineScope
@@ -477,15 +478,16 @@ class GlesSoftwareOcclusionCullingTest {
                 "buildDrawItems must skip hiddenByOcclusion objects",
                 renderer.scratchDrawItems.any { it.localId == 101L },
             )
-            val committed = mutableMapOf<Long, Int>()
+            val occludedKey = RegionObjectKey(0L, 101L)
+            val committed = mutableMapOf<RegionObjectKey, Int>()
             renderer.rebuildAffectedObjects(
                 tex = texCache,
-                affectedIds = setOf(101L),
+                affectedKeys = setOf(occludedKey),
                 abortWhenCacheDirty = false,
-            ) { id, items ->
-                committed[id] = items.size
+            ) { key, items ->
+                committed[key] = items.size
             }
-            assertEquals(0, committed[101L])
+            assertEquals(0, committed[occludedKey])
 
             // Retaining past OCCLUSION_BUFFER_RETENTION_FRAMES evicts the entry.
             hiddenDrawn.occludedFramesRetained = WorldRenderer.OCCLUSION_BUFFER_RETENTION_FRAMES

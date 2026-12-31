@@ -307,6 +307,42 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             .semantics(mergeDescendants = true) { stateDescription = if (config.gamepadEnabled) onOffState.first else onOffState.second }
                             .testTag("controls_gamepad_toggle"),
                     )
+
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+
+                    ThemedSwitchRow(
+                        title = viewerStringResource("settings_controls_automatic_fly_title", "Hold jump or crouch to fly"),
+                        summary = viewerStringResource(
+                            "settings_controls_automatic_fly_summary",
+                            "Hold Jump while grounded to start flying, or hold Crouch while flying to land",
+                        ),
+                        checked = config.automaticFly,
+                        onCheckedChange = { host.updateInputConfig(config.copy(automaticFly = it)) },
+                        leadingContent = {
+                            Icon(LinkpointIcons.Avatar.Fly, contentDescription = null, tint = cs.primary)
+                        },
+                        modifier = Modifier
+                            .semantics(mergeDescendants = true) { stateDescription = if (config.automaticFly) onOffState.first else onOffState.second }
+                            .testTag("controls_automatic_fly_toggle"),
+                    )
+
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+
+                    ThemedSwitchRow(
+                        title = viewerStringResource("settings_controls_tap_tap_hold_run_title", "Tap-tap-hold to run"),
+                        summary = viewerStringResource(
+                            "settings_controls_tap_tap_hold_run_summary",
+                            "Double-tap and hold Forward on keyboard or controller to sprint temporarily",
+                        ),
+                        checked = config.tapTapHoldRun,
+                        onCheckedChange = { host.updateInputConfig(config.copy(tapTapHoldRun = it)) },
+                        leadingContent = {
+                            Icon(LinkpointIcons.Avatar.Walk, contentDescription = null, tint = cs.secondary)
+                        },
+                        modifier = Modifier
+                            .semantics(mergeDescendants = true) { stateDescription = if (config.tapTapHoldRun) onOffState.first else onOffState.second }
+                            .testTag("controls_tap_tap_hold_run_toggle"),
+                    )
                 }
             }
 
@@ -511,7 +547,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(viewerStringResource("settings_controls_settings_reset_sl_defaults", "Reset SL Defaults"))
                         }
                     }
@@ -519,7 +555,10 @@ fun ControlsSettingsScreen(host: ViewerHost) {
 
                 for (cat in ActionCategory.entries) {
                     item(key = "cat_${cat.name}") {
-                        ThemedSectionTitle(stringResource(cat.labelRes), modifier = Modifier.padding(top = 6.dp))
+                        ThemedSectionTitle(
+                            stringResource(cat.labelRes),
+                            modifier = Modifier.padding(top = LocalLinkpointDensity.current.compactSpacing),
+                        )
                     }
                     val actionsInCat = WorldAction.entries.filter { it.category == cat }
                     items(actionsInCat, key = { it.name }) { action ->

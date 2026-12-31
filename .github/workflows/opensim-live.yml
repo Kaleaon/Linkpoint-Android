@@ -26,15 +26,14 @@ name: OpenSim Live Tests
 #   `tools/ci/detect_ci_changes.py`, Gradle build configs, or this workflow file).
 # - Qualifying non-draft pull requests (when `run_opensim` is `true` or the
 #   `run-opensim-benchmarks` label is applied) and `merge_group` runs execute
-#   all four deterministic OAR workload profiles (`sparse-baseline`, `dense-pbr`,
-#   `crowded-avatars`, `teleport-churn`) with multi-sample aggregation via
-#   `opensim-workload-benchmarks`.
+#   all canonical OAR workload profiles defined in `tools/ci/canonical_workloads.json`
+#   with multi-sample aggregation via `opensim-workload-benchmarks`.
 # - Multi-sample OpenSim workload baseline refreshes are owned solely by
 #   `.github/workflows/opensim-workload-baseline-refresh.yml`.
-# - Mon/Wed/Fri schedules and manual dispatches run all four deterministic self-contained
-#   OAR reference workload profiles (`sparse-baseline`, `dense-pbr`, `crowded-avatars`,
-#   `teleport-churn`) via `opensim-workload-benchmarks` without multi-GB downloads,
-#   publishing machine-readable JSON benchmark reports as workflow artifacts.
+# - Mon/Wed/Fri schedules and manual dispatches run all canonical self-contained
+#   OAR reference workload profiles from `tools/ci/canonical_workloads.json` via
+#   `opensim-workload-benchmarks` without multi-GB downloads, publishing
+#   machine-readable JSON benchmark reports as workflow artifacts.
 # - Manual dispatches with big_oar=true still support running
 #   `tools/opensim/live.py --big` against the cached 6.84 GB real-world OAR.
 # - SecondLifeLiveTest is intentionally excluded so untrusted forks can never
@@ -58,6 +57,8 @@ on:
           - 'dense-pbr'
           - 'crowded-avatars'
           - 'teleport-churn'
+          - 'heavy-combined'
+          - 'region-crossing'
           - 'none'
       big_oar:
         description: 'Run --big against the cached 6.84 GB real-world OAR (Furniture Vault)'

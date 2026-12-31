@@ -34,6 +34,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
@@ -48,6 +49,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -188,7 +190,7 @@ fun EstateTopObjectsSheet(
         },
         modifier = Modifier.testTag("estate_top_objects_sheet"),
         scrollableBody = false,
-        compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP + 260.dp,
+        compactMinBodyHeight = resolveEstateTopObjectsCompactMinBodyHeight(currentEffectiveFontScale()),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         EstateTopObjectsContent(
@@ -278,6 +280,16 @@ fun EstateTopObjectsSheet(
             dismissTestTag = "estate_top_objects_return_dismiss_btn",
         )
     }
+}
+
+/**
+ * Computes the minimum remaining body height below which [EstateTopObjectsSheet] unpins its
+ * header into unified vertical scrolling, scaling the fixed body-header reserve with
+ * [effectiveFontScale] so empty/filtered states are not clipped at 1.5x/2.0x text scale.
+ */
+internal fun resolveEstateTopObjectsCompactMinBodyHeight(effectiveFontScale: Float): Dp {
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(1f) else 1f
+    return COMPACT_CHROME_MIN_BODY_HEIGHT_DP + 260.dp * safeScale
 }
 
 /**
@@ -461,9 +473,10 @@ internal fun EstateTopObjectsContent(
 
             else -> {
                 val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+                val cardStackSpacing = LocalLinkpointLook.current.cardStackSpacing
                 if (unifiedScroll) {
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(cardStackSpacing),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("estate_top_objects_list"),
@@ -484,7 +497,7 @@ internal fun EstateTopObjectsContent(
                     }
                 } else {
                     LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(cardStackSpacing),
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f, fill = false)

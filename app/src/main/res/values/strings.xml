@@ -123,6 +123,7 @@
     <string name="bedtime_wind_down_preset_minutes">%1$dm</string>
     <string name="bedtime_wind_down_title">Bedtime Wind-Down</string>
     <string name="bedtime_wind_down_when_ends_label">When timer ends</string>
+    <string name="camera_mode_flycam">Flycam</string>
     <string name="camera_mode_follow">Follow</string>
     <string name="camera_mode_free_orbit">Free Orbit</string>
     <string name="camera_mode_mouselook">Mouselook</string>
@@ -261,6 +262,16 @@
     <string name="core_appearance_success_synced_to_grid">Appearance synced to grid</string>
     <string name="core_appearance_upload_shape">Uploading shape to grid…</string>
     <string name="core_appearance_upload_wearable">Uploading %1$s…</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">Character Test blocked by active RLVa restrictions.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">Character Test blocked by RLVa: %1$s</string>
+    <string name="core_avatar_health_character_test_complete">Character Test complete: applied %1$s and rebaked appearance.</string>
+    <string name="core_avatar_health_character_test_complete_with_backup">Character Test complete: saved backup \"%2$s\", applied %1$s, and rebaked appearance.</string>
+    <string name="core_avatar_health_character_test_failed">Character Test failed without replacing your current outfit.</string>
+    <string name="core_avatar_health_character_test_failed_detail">Character Test failed: %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">Resetting to default female avatar…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">Resetting to default male avatar…</string>
+    <string name="core_avatar_health_character_test_missing_female">Could not find a default female starter avatar in Library/Clothing/Initial Outfits.</string>
+    <string name="core_avatar_health_character_test_missing_male">Could not find a default male starter avatar in Library/Clothing/Initial Outfits.</string>
     <string name="core_avatar_health_full_reset_complete">Full avatar reset complete.</string>
     <string name="core_avatar_health_no_animation_selected">No animation selected.</string>
     <string name="core_avatar_health_offline">Offline — connect to a region first.</string>
@@ -305,6 +316,7 @@
     <string name="core_disconnect_simulator_unresponsive">Lost connection to simulator (no response)</string>
     <string name="core_error_capability_unavailable">This feature is currently unavailable in this region.</string>
     <string name="core_error_generic">Something went wrong. Please try again.</string>
+    <string name="core_error_insufficient_permissions">Access denied (insufficient permissions).</string>
     <string name="core_error_offline">Unable to reach the server. Check your internet connection and try again.</string>
     <string name="core_error_server_request_failed">The server could not complete this request. Please try again.</string>
     <string name="core_error_timeout">The request timed out. Please try again.</string>
@@ -1003,6 +1015,10 @@
         <item quantity="other">Snoozed %1$dm</item>
     </plurals>
     <string name="group_mute_status_until_relog">Until relog</string>
+    <string name="group_notice_attachment_blocked_current_outfit_item">Items in Current Outfit cannot be attached to group notices.</string>
+    <string name="group_notice_attachment_blocked_library_item">Library items cannot be attached to group notices. Copy the item to your inventory first.</string>
+    <string name="group_notice_attachment_blocked_link_item">Inventory links cannot be attached to group notices.</string>
+    <string name="group_notice_attachment_blocked_trash_item">Move this item out of Trash before attaching it to a group notice.</string>
     <string name="group_notice_attachment_picker_close_cd">Close attachment picker</string>
     <string name="group_notice_attachment_picker_title">Attach Inventory Item</string>
     <string name="group_notice_load_failed">Could not load notice body.</string>
@@ -1133,6 +1149,10 @@
     <string name="group_roles_panel_subtitle">Manage role titles, descriptions, and member abilities</string>
     <string name="group_roles_panel_title">Group Roles</string>
     <string name="group_roles_this_group">this group</string>
+    <string name="group_scheduled_notice_error_attachment_unavailable">Attached inventory item is no longer available.</string>
+    <string name="group_scheduled_notice_error_invalid_attachment">Invalid attachment ID.</string>
+    <string name="group_scheduled_notice_error_invalid_group">Invalid group ID.</string>
+    <string name="group_scheduled_notice_error_send_failed">Could not send group notice.</string>
     <string name="group_search_clear_cd">Clear group search</string>
     <string name="group_search_empty_title">No groups match “%1$s”.</string>
     <string name="group_search_members_generic">Search members…</string>
@@ -2126,6 +2146,11 @@
     <string name="notecard_asset_type_settings">Settings</string>
     <string name="notecard_asset_type_sound">Sound</string>
     <string name="notecard_asset_type_texture">Texture</string>
+    <string name="notecard_attach_blocked_library_item">Library items cannot be embedded in notecards.</string>
+    <string name="notecard_attach_blocked_link_item">Inventory links cannot be embedded in notecards.</string>
+    <string name="notecard_attach_blocked_no_copy">No-copy items cannot be embedded in notecards.</string>
+    <string name="notecard_attach_blocked_no_transfer">No-transfer items cannot be embedded in notecards.</string>
+    <string name="notecard_attach_blocked_trash_item">Items in Trash cannot be embedded in notecards.</string>
     <string name="notecard_attach_picker_attach">Attach</string>
     <string name="notecard_attach_picker_back_cd">Up to parent folder</string>
     <string name="notecard_attach_picker_empty">No items in this folder.</string>
@@ -2522,6 +2547,7 @@
         <item quantity="other">%1$d / %2$d tags</item>
     </plurals>
     <string name="outfits_tag_editor_empty">No tags yet. Choose a facet and add a tag above.</string>
+    <string name="outfits_tag_editor_facet_label">Tag category</string>
     <string name="outfits_tag_editor_placeholder">e.g. Maitreya, EvoX, Addams, Casual</string>
     <string name="outfits_tag_editor_remove_cd">Remove tag %1$s</string>
     <string name="outfits_tag_editor_title">Tags for %1$s</string>
@@ -2530,6 +2556,11 @@
     <string name="outfits_tag_facet_head">Head</string>
     <string name="outfits_tag_facet_style">Style</string>
     <string name="outfits_tag_filter_all">All tags</string>
+    <string name="outfits_tag_filter_group_cd">Filter outfits by tag</string>
+    <plurals name="outfits_tags_overflow_cd">
+        <item quantity="one">%1$d more tag</item>
+        <item quantity="other">%1$d more tags</item>
+    </plurals>
     <string name="outfits_update_in_place_fallback_success">Updated active outfit</string>
     <string name="outfits_updating_folder_status">Updating %1$s…</string>
     <string name="pay_price_load_failed">The region did not report pay options for this object.</string>

@@ -28,6 +28,7 @@ _CI_DIR = os.path.dirname(os.path.abspath(__file__))
 if _CI_DIR not in sys.path:
     sys.path.insert(0, _CI_DIR)
 from baseline_common import (
+    CANONICAL_WORKLOADS_PATH,
     DEFAULT_DEVICE_PROFILE,
     DEFAULT_GPU_MODE,
     EMULATOR_FUNCTIONAL_CLASSIFICATION,
@@ -72,6 +73,7 @@ EXPECTED_LIVE_SOAK_WORKLOAD_TIER_ID = "dense-pbr"
 REQUIRED_BASELINE_WORKLOAD_TIERS = (
     EXPECTED_STABILITY_WORKLOAD_TIER_ID,
     EXPECTED_LIVE_SOAK_WORKLOAD_TIER_ID,
+    EXPECTED_REGION_CROSSING_WORKLOAD_TIER_ID,
 )
 HARDWARE_MIN_PHASE_SAMPLE_COUNT = 24
 HARDWARE_MIN_PHASE_SAMPLE_INTERVAL_MS = 500
@@ -135,6 +137,21 @@ REQUIRED_LIVE_RAMP_TRUE_FLAGS = (
     "sawPreferPowerEfficiencyTrue",
     "sawPreferPowerEfficiencyFalseAfterRecovery",
 )
+
+
+def _baseline_key_for_report(backend: str, workload_tier_id: str) -> str:
+    if workload_tier_id == EXPECTED_REGION_CROSSING_WORKLOAD_TIER_ID:
+        return f"{backend}::{EXPECTED_REGION_CROSSING_WORKLOAD_TIER_ID}"
+    return backend
+
+
+def _summary_baseline_key(summary: dict[str, Any]) -> str:
+    explicit = str(summary.get("baselineKey") or "").strip()
+    if explicit:
+        return explicit
+    backend = str(summary.get("backend") or "").strip()
+    tier_id = str(summary.get("workloadTierId") or "").strip()
+    return _baseline_key_for_report(backend, tier_id)
 
 
 def _discover_files(results_dir: str, pattern: str) -> list[str]:
@@ -315,6 +332,59 @@ def _extract_phase_metrics(entry: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _canonical_tier_texture_dimensions(tier_id: str) -> list[int]:
+    data = load_json_strict(CANONICAL_WORKLOADS_PATH)
+    for tier in data.get("tiers", []):
+        if isinstance(tier, dict) and tier.get("id") == tier_id:
+            dims = tier.get("textureDimensions")
+            if isinstance(dims, list) and dims and all(_is_non_negative_int(d) and int(d) > 0 for d in dims):
+                return [int(d) for d in dims]
+            break
+    raise ValueError(f"Canonical workload tier {tier_id!r} missing valid 'textureDimensions'")
+
+
+def _validate_texture_dimensions(
+    container: dict[str, Any],
+    context: str,
+    *,
+    expected_tier_id: str,
+    require_hardware_soak: bool,
+    validate_texture_size_field: bool = False,
+) -> list[str]:
+    errors: list[str] = []
+    has_tex_size = "textureSizePx" in container
+    tex_size = container.get("textureSizePx")
+    tex_size_valid = _is_non_negative_int(tex_size) and int(tex_size) > 0
+    if validate_texture_size_field and has_tex_size and not tex_size_valid:
+        errors.append(f"{context}: invalid 'textureSizePx' {tex_size!r}")
+
+    if "textureDimensionsPx" not in container:
+        return errors
+
+    dims = container.get("textureDimensionsPx")
+    if not isinstance(dims, list) or not dims or any(not _is_non_negative_int(d) or int(d) <= 0 for d in dims):
+        errors.append(
+            f"{context}: invalid 'textureDimensionsPx' {dims!r} (expected non-empty list of positive integers)"
+        )
+        return errors
+
+    normalized_dims = [int(d) for d in dims]
+    if has_tex_size and tex_size_valid and int(tex_size) not in normalized_dims:
+        errors.append(
+            f"{context}: textureDimensionsPx {normalized_dims!r} must contain textureSizePx {int(tex_size)}"
+        )
+
+    if require_hardware_soak:
+        expected_dims = _canonical_tier_texture_dimensions(expected_tier_id)
+        if normalized_dims != expected_dims:
+            errors.append(
+                f"{context}: hardware soak required, expected textureDimensionsPx={expected_dims!r} "
+                f"for tier {expected_tier_id!r}, got {normalized_dims!r}"
+            )
+
+    return errors
+
+
 def validate_report_payload(
     payload: Any,
     path: str,
@@ -345,11 +415,21 @@ def validate_report_payload(
         if os.path.basename(path).startswith("thermal-stability-region-crossing-report-")
         else EXPECTED_STABILITY_WORKLOAD_TIER_ID
     )
+    baseline_key = _baseline_key_for_report(backend, expected_tier_id)
     errors.extend(
         validate_report_workload_contract(
             payload,
             f"{path} ({backend})",
             expected_tier_id=expected_tier_id,
+        )
+    )
+    errors.extend(
+        _validate_texture_dimensions(
+            payload,
+            f"{path} ({backend})",
+            expected_tier_id=expected_tier_id,
+            require_hardware_soak=require_hardware_soak,
+            validate_texture_size_field=True,
         )
     )
 
@@ -447,7 +527,7 @@ def validate_report_payload(
 
     baseline_phases: dict[str, Any] = {}
     if isinstance(baseline, dict):
-        base_backend = baseline.get("backends", {}).get(backend, {})
+        base_backend = baseline.get("backends", {}).get(baseline_key, {})
         if isinstance(base_backend, dict) and isinstance(base_backend.get("phases"), dict):
             baseline_phases = base_backend["phases"]
 
@@ -570,6 +650,8 @@ def validate_report_payload(
 
     summary = {
         "backend": backend,
+        "workloadTierId": expected_tier_id,
+        "baselineKey": baseline_key,
         "oscillationCount": osc,
         "maxAllowedOscillations": max_osc,
         "phaseCount": len(phases),
@@ -685,6 +767,14 @@ def validate_live_soak_report_payload(
                 f"{path} ({backend}).workload: invalid 'extraAvatarsPerRegion' "
                 f"{workload.get('extraAvatarsPerRegion')!r}"
             )
+        errors.extend(
+            _validate_texture_dimensions(
+                workload,
+                f"{path} ({backend}).workload",
+                expected_tier_id=EXPECTED_LIVE_SOAK_WORKLOAD_TIER_ID,
+                require_hardware_soak=require_hardware_soak,
+            )
+        )
 
     thermal = payload.get("thermalTelemetry")
     initial_headroom: float | None = None
@@ -1075,7 +1165,7 @@ def compare_against_baseline(
     regression_failures: list[str] = []
     unbaselined_failures: list[str] = []
 
-    present_backends = {summary["backend"] for summary in summaries}
+    present_backends = {_summary_baseline_key(summary) for summary in summaries}
 
     if isinstance(baseline_backends, dict):
         for expected_backend in sorted(baseline_backends.keys()):
@@ -1109,8 +1199,8 @@ def compare_against_baseline(
                         "status": STATUS_MISSING,
                     })
 
-    for summary in sorted(summaries, key=lambda item: item["backend"]):
-        backend = summary["backend"]
+    for summary in sorted(summaries, key=_summary_baseline_key):
+        backend = _summary_baseline_key(summary)
         base_backend = baseline_backends.get(backend) if isinstance(baseline_backends, dict) else None
         base_phases = base_backend.get("phases", {}) if isinstance(base_backend, dict) else {}
 
@@ -1306,8 +1396,8 @@ def build_baseline_document(
                     }
                 }
 
-    for summary in sorted(summaries, key=lambda item: item["backend"]):
-        backend = summary["backend"]
+    for summary in sorted(summaries, key=_summary_baseline_key):
+        backend = _summary_baseline_key(summary)
         existing_phases = backends.get(backend, {}).get("phases", {})
         phases_out: dict[str, dict[str, float]] = dict(existing_phases)
         for phase_name in EXPECTED_PHASES:
@@ -1499,7 +1589,7 @@ def verify_directory_with_baseline(
             row["backend"] for row in comparison["rows"] if row["status"] == STATUS_MISSING
         }
         for summary in summaries:
-            if summary["backend"] in missing_backends:
+            if _summary_baseline_key(summary) in missing_backends:
                 summary["passed"] = False
     if unbaselined_failures:
         errors.extend(unbaselined_failures)
@@ -1507,7 +1597,7 @@ def verify_directory_with_baseline(
             row["backend"] for row in comparison["rows"] if row["status"] == STATUS_FAIL
         }
         for summary in summaries:
-            if summary["backend"] in failed_backends:
+            if _summary_baseline_key(summary) in failed_backends:
                 summary["passed"] = False
     if regression_failures:
         if fail_on_regression:
@@ -1516,7 +1606,7 @@ def verify_directory_with_baseline(
                 row["backend"] for row in comparison["rows"] if row["status"] == STATUS_FAIL
             }
             for summary in summaries:
-                if summary["backend"] in failed_backends:
+                if _summary_baseline_key(summary) in failed_backends:
                     summary["passed"] = False
         else:
             warnings.extend(regression_failures)
@@ -1606,11 +1696,11 @@ def render_markdown_summary(
             "| Backend | Provenance | Phases | Oscillations | Limit | Status |",
             "| --- | --- | ---: | ---: | ---: | --- |",
         ])
-        for item in summaries:
+        for item in sorted(summaries, key=_summary_baseline_key):
             status = "PASS" if item["passed"] else "FAIL"
             provenance = item.get("provenance") or "—"
             lines.append(
-                f"| `{item['backend']}` | `{provenance}` | {item['phaseCount']} | {item['oscillationCount']} "
+                f"| `{_summary_baseline_key(item)}` | `{provenance}` | {item['phaseCount']} | {item['oscillationCount']} "
                 f"| {item['maxAllowedOscillations']} | {status} |"
             )
         lines.append("")

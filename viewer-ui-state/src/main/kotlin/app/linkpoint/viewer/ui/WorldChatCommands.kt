@@ -53,5 +53,6 @@ sealed class SlashCommandAction {
         val spec: DiceRollSpec,
         val isPrivate: Boolean = false,
     ) : SlashCommandAction()
+    data class RezPlatform(val widthMeters: Float?) : SlashCommandAction()
     data class SendChat(val message: String, val chatType: Int, val channel: Int) : SlashCommandAction()
 }

@@ -416,6 +416,7 @@ class RlvaSharedFolderParityAndHardeningTest {
         val detachRequests = MutableStateFlow<List<UUID>>(emptyList())
 
         val grid = MockGrid().apply {
+            suppressAgentWearablesUpdate = true
             onUdpPacket = { pkt ->
                 when (pkt.messageId) {
                     Msg.ChatFromViewer -> {
@@ -968,6 +969,121 @@ class RlvaSharedFolderParityAndHardeningTest {
                 assertTrue(
                     "Expected COF link removal after unlocking LockedOutfit",
                     removedInventoryPackets.value.isNotEmpty(),
+                )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `async detachthis folder lock and unlock dispatch notify only when restriction state changes`(): Unit = runBlocking {
+        val chatReplies = MutableStateFlow<List<Pair<Int, String>>>(emptyList())
+        val rlvRootId = UUID(0, 601)
+        val outfitsId = UUID(0, 602)
+        val collarFolderId = UUID(0, 603)
+        val cofId = UUID(0, 600)
+        val collarItemId = UUID(501, 1)
+        val collarSceneId = UUID(501, 2)
+        val relayId = UUID(501, 3)
+
+        val grid = MockGrid().apply {
+            onUdpPacket = { pkt ->
+                if (pkt.messageId == Msg.ChatFromViewer) {
+                    chatReplies.update { it + decodeChatFromViewer(pkt.body) }
+                }
+            }
+            extraSkeletonFolders += listOf(
+                MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46),
+                MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(outfitsId, rlvRootId, "Outfits", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(collarFolderId, outfitsId, "Collar", typeDefault = -1),
+            )
+            extraFolderItems[collarFolderId] = listOf(
+                MockGrid.MockInventoryItemSpec(
+                    id = collarItemId,
+                    parentId = collarFolderId,
+                    name = "Collar",
+                    assetType = 6,
+                    invType = 6,
+                    assetId = UUID(502, 1),
+                ),
+            )
+            extraFolderItems[cofId] = emptyList()
+        }
+
+        grid.start().use {
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob())
+            val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-this-lock-notify"),
+                )
+                session.connect(login)
+                val _ = session.agentPosition.awaitStateValue(timeoutMs = 5_000L, what = "agent position") { it }
+                val selfLocalId = 100L
+                session.scene.putForTest(
+                    SimObject(
+                        localId = selfLocalId,
+                        fullId = session.selfId!!,
+                        parentId = 0L,
+                        pcode = app.linkpoint.core.scene.PCode.AVATAR,
+                        attachmentPoint = 0,
+                    ),
+                )
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 101L,
+                        fullId = collarSceneId,
+                        parentId = selfLocalId,
+                        pcode = app.linkpoint.core.scene.PCode.PRIM,
+                        attachmentPoint = 1,
+                        attachItemId = collarItemId,
+                    ),
+                )
+                session.setRlvaEnabled(true)
+
+                val _ = session.rlva.processCommand(relayId, "Relay", "@notify:6200=add")
+
+                // First @detachthis=n locks outfits/collar and dispatches /detach:outfits/collar=n.
+                val lockEffects = session.rlva.processCommand(collarSceneId, "Collar", "@detachthis=n")
+                session.dispatchRlvaEffects(lockEffects)
+                val _ = chatReplies.awaitStateValue(timeoutMs = 5_000L, what = "notify /detach:outfits/collar=n") { list ->
+                    list.firstOrNull { it == (6200 to "/detach:outfits/collar=n") }
+                }
+
+                // Duplicate @detachthis=n must not emit a second /detach:outfits/collar=n.
+                val dupLockEffects = session.rlva.processCommand(collarSceneId, "Collar", "@detachthis=n,getinv=6201")
+                session.dispatchRlvaEffects(dupLockEffects)
+                val _ = chatReplies.awaitStateValue(timeoutMs = 5_000L, what = "barrier getinv=6201") { list ->
+                    list.firstOrNull { it.first == 6201 }
+                }
+                assertEquals(
+                    "Duplicate @detachthis=n must not emit duplicate @notify",
+                    1,
+                    chatReplies.value.count { it == (6200 to "/detach:outfits/collar=n") },
+                )
+
+                // @detachthis=y unlocks outfits/collar and dispatches /detach:outfits/collar=y.
+                val unlockEffects = session.rlva.processCommand(collarSceneId, "Collar", "@detachthis=y")
+                session.dispatchRlvaEffects(unlockEffects)
+                val _ = chatReplies.awaitStateValue(timeoutMs = 5_000L, what = "notify /detach:outfits/collar=y") { list ->
+                    list.firstOrNull { it == (6200 to "/detach:outfits/collar=y") }
+                }
+
+                // Duplicate @detachthis=y must not emit a second /detach:outfits/collar=y.
+                val dupUnlockEffects = session.rlva.processCommand(collarSceneId, "Collar", "@detachthis=y,getinv=6202")
+                session.dispatchRlvaEffects(dupUnlockEffects)
+                val _ = chatReplies.awaitStateValue(timeoutMs = 5_000L, what = "barrier getinv=6202") { list ->
+                    list.firstOrNull { it.first == 6202 }
+                }
+                assertEquals(
+                    "Duplicate @detachthis=y must not emit duplicate @notify",
+                    1,
+                    chatReplies.value.count { it == (6200 to "/detach:outfits/collar=y") },
                 )
             } finally {
                 session.logout()

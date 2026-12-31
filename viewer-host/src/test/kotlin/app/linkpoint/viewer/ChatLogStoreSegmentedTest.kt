@@ -4,8 +4,8 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
-import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore

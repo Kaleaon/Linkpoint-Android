@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import androidx.annotation.StringRes
+import app.linkpoint.core.EffectsQualityTier
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -161,6 +162,13 @@ enum class EffectsBudgetTier(
         maxWeatherDrops = 1024,
     ),
     ;
+
+    fun toCoreQualityTier(): EffectsQualityTier = when (this) {
+        LOW -> EffectsQualityTier.LOW
+        MEDIUM -> EffectsQualityTier.MEDIUM
+        HIGH -> EffectsQualityTier.HIGH
+        ULTRA -> EffectsQualityTier.ULTRA
+    }
 
     companion object {
         val DEFAULT: EffectsBudgetTier = MEDIUM

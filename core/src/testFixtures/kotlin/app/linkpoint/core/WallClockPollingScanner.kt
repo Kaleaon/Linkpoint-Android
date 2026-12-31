@@ -25,8 +25,6 @@ object WallClockPollingScanner {
         override fun toString(): String = "$filePath:$lineNumber: $reason -> ${line.trim()}"
     }
 
-    const val DEFAULT_BASELINE_PATH: String = "tools/ci/wall_clock_polling_baseline.txt"
-
     const val DEFAULT_REAL_DISPATCHER_BASELINE_PATH: String = "tools/ci/real_dispatcher_test_baseline.txt"
 
     const val SHORT_REAL_DISPATCHER_DELAY_MAX_MS: Long = 300L
@@ -167,7 +165,7 @@ object WallClockPollingScanner {
             ?: error("Could not locate $moduleName/src/test/kotlin from ${File(".").absolutePath}")
     }
 
-    fun resolveBaselineFile(relativePath: String = DEFAULT_BASELINE_PATH): File {
+    fun resolveBaselineFile(relativePath: String = DEFAULT_REAL_DISPATCHER_BASELINE_PATH): File {
         val candidates =
             listOf(
                 File(relativePath),
@@ -219,21 +217,13 @@ object WallClockPollingScanner {
         return entries to errors
     }
 
-    fun verifyModuleAgainstBaseline(
+    fun verifyNoWallClockPolling(
         moduleName: String,
         testRoot: File,
-        baselineFile: File = resolveBaselineFile(),
         exemptFiles: Set<String> = DEFAULT_EXEMPT_FILES,
     ): List<String> {
-        val (baseline, formatErrors) = parseBaseline(baselineFile)
-        val errors = formatErrors.toMutableList()
-        if (formatErrors.isNotEmpty() && baseline.isEmpty()) {
-            return errors
-        }
-
         val modulePrefix = "$moduleName/src/test/kotlin/"
-        val moduleBaseline = baseline.filterKeys { it.startsWith(modulePrefix) }
-        val violationsByFile = linkedMapOf<String, List<Violation>>()
+        val errors = mutableListOf<String>()
 
         testRoot.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
@@ -244,42 +234,14 @@ object WallClockPollingScanner {
                 val repoPath = "$modulePrefix$relativePath"
                 val fileViolations = scanSource(repoPath, file.readText(Charsets.UTF_8))
                 if (fileViolations.isNotEmpty()) {
-                    violationsByFile[repoPath] = fileViolations
+                    errors +=
+                        "File '$repoPath' has ${fileViolations.size} wall-clock polling violation(s). " +
+                        "Use EventDrivenTestHarness helpers (TestSignal, awaitState, awaitIdle), " +
+                        "CountDownLatch, or kotlinx-coroutines-test runTest virtual time, or move " +
+                        "wall-clock microbenchmarks to benchmarkTest:\n" +
+                        fileViolations.joinToString("\n") { "  $it" }
                 }
             }
-
-        for ((repoPath, fileViolations) in violationsByFile) {
-            val ceiling = moduleBaseline[repoPath]
-            if (ceiling == null) {
-                errors +=
-                    "Unlisted file '$repoPath' has ${fileViolations.size} violation(s). " +
-                    "Use EventDrivenTestHarness helpers (TestSignal, awaitState, awaitIdle), " +
-                    "CountDownLatch, or kotlinx-coroutines-test runTest virtual time, or move " +
-                    "wall-clock microbenchmarks to benchmarkTest:\n" +
-                    fileViolations.joinToString("\n") { "  $it" }
-            } else if (fileViolations.size > ceiling) {
-                errors +=
-                    "Baselined file '$repoPath' increased violations from ceiling $ceiling to ${fileViolations.size}. " +
-                    "Do not add new polling loops, standalone Thread.sleep() calls, or tight System.nanoTime() benchmark assertions; " +
-                    "use EventDrivenTestHarness helpers (TestSignal, awaitState, awaitIdle), CountDownLatch, " +
-                    "or kotlinx-coroutines-test runTest virtual time instead:\n" +
-                    fileViolations.joinToString("\n") { "  $it" }
-            } else if (fileViolations.size < ceiling) {
-                errors +=
-                    "Stale baseline entry for '$repoPath' in $DEFAULT_BASELINE_PATH: " +
-                    "ceiling is $ceiling but file now has ${fileViolations.size} violation(s). " +
-                    "Lower this entry to ${fileViolations.size} so polling debt only shrinks."
-            }
-        }
-
-        for ((repoPath, ceiling) in moduleBaseline) {
-            if (repoPath !in violationsByFile) {
-                errors +=
-                    "Stale baseline entry for '$repoPath' (ceiling $ceiling) in $DEFAULT_BASELINE_PATH: " +
-                    "file now has 0 violations or was removed. " +
-                    "Remove this entry so polling debt only shrinks."
-            }
-        }
 
         return errors
     }

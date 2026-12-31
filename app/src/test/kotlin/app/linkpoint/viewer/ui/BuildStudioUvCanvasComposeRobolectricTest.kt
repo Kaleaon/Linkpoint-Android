@@ -18,6 +18,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -25,6 +27,8 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipeRight
@@ -33,7 +37,11 @@ import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -587,5 +595,201 @@ class BuildStudioUvCanvasComposeRobolectricTest {
             "Dismissed UV canvas must clear systemGestureExclusion rects, found ${view.systemGestureExclusionRects}",
             view.systemGestureExclusionRects.isEmpty(),
         )
+    }
+
+    @Test
+    fun flipTogglesNegateRepeatsUpdateActiveStateAndSyncAcrossLegacyChannels() {
+        val state = OfflineBuildStudioState()
+        val _ = state.createPrim()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(state = state)
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("offline_build_tab_texture").performScrollTo().performClick()
+
+        // Diffuse Flip H & Flip V meet 48dp minimum height and start off
+        val diffuseFlipH = composeRule.onNodeWithTag("build_diffuse_flip_h")
+        val diffuseFlipV = composeRule.onNodeWithTag("build_diffuse_flip_v")
+        val _ = diffuseFlipH.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertIsOff()
+        val _ = diffuseFlipV.assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertIsOff()
+
+        // Tapping Flip H negates Repeat U and marks Flip H active
+        val _ = diffuseFlipH.performClick()
+        composeRule.waitForIdle()
+        val _ = diffuseFlipH.assertIsOn()
+        val _ = composeRule.onNodeWithTag("build_repeat_u").performScrollTo().assertTextContains("-1.00", substring = true)
+
+        // Tapping Flip V negates Repeat V and marks Flip V active
+        val _ = diffuseFlipV.performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = diffuseFlipV.assertIsOn()
+        val _ = composeRule.onNodeWithTag("build_repeat_v").performScrollTo().assertTextContains("-1.00", substring = true)
+
+        // Tapping Flip H again restores positive Repeat U and clears active state
+        val _ = diffuseFlipH.performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = diffuseFlipH.assertIsOff()
+        val _ = composeRule.onNodeWithTag("build_repeat_u").performScrollTo().assertTextContains("1.00", substring = true)
+
+        // Normal channel Flip H/V and Sync with Diffuse UV preserve signed repeats
+        val _ = composeRule.onNodeWithTag("build_legacy_channel_bumpiness").performScrollTo().performClick()
+        val normalFlipH = composeRule.onNodeWithTag("build_legacy_normal_flip_h")
+        val normalFlipV = composeRule.onNodeWithTag("build_legacy_normal_flip_v")
+        val _ = normalFlipH.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertIsOff()
+        val _ = normalFlipV.assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertIsOff()
+
+        val _ = normalFlipH.performClick()
+        composeRule.waitForIdle()
+        val _ = normalFlipH.assertIsOn()
+        val _ = composeRule.onNodeWithTag("build_legacy_normal_repeat_u").performScrollTo().assertTextContains("-1.00", substring = true)
+
+        val _ = composeRule.onNodeWithTag("build_legacy_normal_sync_uv").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = normalFlipH.performScrollTo().assertIsOff()
+        val _ = normalFlipV.assertIsOn()
+        val _ = composeRule.onNodeWithTag("build_legacy_normal_repeat_v").performScrollTo().assertTextContains("-1.00", substring = true)
+
+        // Specular channel Flip V negates Repeat V and updates active state
+        val _ = composeRule.onNodeWithTag("build_legacy_channel_shininess").performScrollTo().performClick()
+        val specularFlipV = composeRule.onNodeWithTag("build_legacy_specular_flip_v")
+        val _ = specularFlipV.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertIsOff()
+        val _ = specularFlipV.performClick()
+        composeRule.waitForIdle()
+        val _ = specularFlipV.assertIsOn()
+        val _ = composeRule.onNodeWithTag("build_legacy_specular_repeat_v").performScrollTo().assertTextContains("-1.00", substring = true)
+    }
+
+    @Test
+    fun repeatsPerMeterAppliesPerFaceOnAllFacesRejectsInvalidInputAndUpdatesNormalAndPbr() {
+        val state = OfflineBuildStudioState()
+        val created = state.createPrim()
+        val materialId = UUID.fromString("a4f8c210-9b3e-41d2-8f7a-2c1e90b4d312")
+        val baseTexId = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val targetObj = created.copy(
+            scale = Vec3(4f, 2f, 1f),
+            materialIds = listOf(materialId),
+        )
+        state.scene.putObject(targetObj)
+        val delegate = OfflineSceneBuildBackend(state)
+        var committedPbrDoc: GltfMaterial? = null
+        var recordedUndoSnapshots = 0
+        val backend = object : BuildMutationBackend by delegate {
+            override suspend fun commitFacesMaterialEdit(
+                localId: Long,
+                objectId: UUID,
+                faceIndices: Collection<Int>,
+                material: GltfMaterial,
+                onError: (String) -> Unit,
+            ): Boolean {
+                committedPbrDoc = material
+                return true
+            }
+        }
+        val baseMat = GltfMaterial(
+            textures = mapOf(TextureSlot.BASE_COLOR to baseTexId),
+            transforms = mapOf(
+                TextureSlot.BASE_COLOR to TextureTransform(
+                    offsetU = 0.25f,
+                    offsetV = 0.1f,
+                    scaleU = 1f,
+                    scaleV = 1f,
+                    rotation = 0.5f,
+                ),
+            ),
+        )
+        val materialEnv = BuildMaterialEnvironment.Offline(
+            projectBaseMaterialProvider = { baseMat },
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                val extendedFields = remember {
+                    BuildStudioExtendedFields(
+                        initialFlags = BuildObjectFlagsSnapshot(false, false, false, false),
+                        initialSaleType = 0,
+                        initialSalePrice = 0,
+                        initialTexture = BuildTextureSnapshot.from(targetObj.textures),
+                        initialFeatures = BuildFeaturesSnapshot.from(targetObj),
+                        initialSnapshot = null,
+                    )
+                }
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    BuildStudioTextureTab(
+                        backend = backend,
+                        selectedObject = targetObj,
+                        effectiveSelectedIds = listOf(targetObj.localId),
+                        isTextureTabActive = true,
+                        initialFaceIndex = -1,
+                        extendedFields = extendedFields,
+                        historyRevision = 0,
+                        copiedFace = null,
+                        onCopiedFaceChange = {},
+                        capabilities = mapOf(BuildStudioTextureLogic.MODIFY_MATERIAL_PARAMS_CAP to "https://sim/cap"),
+                        assetDisplayNames = emptyMap(),
+                        canModifyObject = true,
+                        readOnlyMsg = "Read only",
+                        onOpenAssetPicker = { _, _, _ -> },
+                        onRecordTextureEdit = { _, _ -> recordedUndoSnapshots += 1 },
+                        onStatus = { _, _ -> },
+                        onClose = {},
+                        materialEnv = materialEnv,
+                    )
+                }
+            }
+        }
+
+        // 1. Invalid Repeats per meter input does not mutate object
+        val diffuseRpm = composeRule.onNodeWithTag("build_diffuse_repeats_per_meter")
+        val diffuseApply = composeRule.onNodeWithTag("build_diffuse_repeats_per_meter_apply")
+        val _ = diffuseApply.performScrollTo().assertHeightIsAtLeast(48.dp)
+        diffuseRpm.performScrollTo().performTextClearance()
+        diffuseRpm.performTextInput("0")
+        val _ = diffuseApply.performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, recordedUndoSnapshots)
+        assertEquals(1f, state.scene.get(targetObj.localId)!!.textures!!.face(0).repeatU, 1e-4f)
+
+        // 2. Valid Repeats per meter (2.00) with All Faces computes distinct per-face repeats
+        diffuseRpm.performScrollTo().performTextClearance()
+        diffuseRpm.performTextInput("2.00")
+        val _ = diffuseApply.performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, recordedUndoSnapshots)
+        val updatedTe = state.scene.get(targetObj.localId)!!.textures!!
+        assertEquals(8f, updatedTe.face(0).repeatU, 1e-4f)
+        assertEquals(4f, updatedTe.face(0).repeatV, 1e-4f)
+        assertEquals(8f, updatedTe.face(1).repeatU, 1e-4f)
+        assertEquals(2f, updatedTe.face(1).repeatV, 1e-4f)
+        assertEquals(4f, updatedTe.face(2).repeatU, 1e-4f)
+        assertEquals(2f, updatedTe.face(2).repeatV, 1e-4f)
+
+        // 3. Normal UV card Repeats per meter updates Normal Repeat U/V
+        val _ = composeRule.onNodeWithTag("build_legacy_channel_bumpiness").performScrollTo().performClick()
+        val normRpm = composeRule.onNodeWithTag("build_legacy_normal_repeats_per_meter")
+        normRpm.performScrollTo().performTextClearance()
+        normRpm.performTextInput("3.00")
+        val _ = composeRule.onNodeWithTag("build_legacy_normal_repeats_per_meter_apply").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("build_legacy_normal_repeat_u").performScrollTo().assertTextContains("12.00")
+        val _ = composeRule.onNodeWithTag("build_legacy_normal_repeat_v").performScrollTo().assertTextContains("6.00")
+
+        // 4. PBR Repeats per meter commits MaterialEdit.TextureScale while preserving offset and rotation
+        val _ = composeRule.onNodeWithTag("build_texture_mode_pbr").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val pbrRpm = composeRule.onNodeWithTag("build_pbr_repeats_per_meter")
+        pbrRpm.performScrollTo().performTextClearance()
+        pbrRpm.performTextInput("2.00")
+        val _ = composeRule.onNodeWithTag("build_pbr_repeats_per_meter_apply").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertNotNull("Expected PBR TextureScale edit to commit", committedPbrDoc)
+        val pbrTf = committedPbrDoc!!.transforms[TextureSlot.BASE_COLOR]!!
+        assertEquals(8f, pbrTf.scaleU, 1e-4f)
+        assertEquals(4f, pbrTf.scaleV, 1e-4f)
+        assertEquals(0.25f, pbrTf.offsetU, 1e-4f)
+        assertEquals(0.1f, pbrTf.offsetV, 1e-4f)
+        assertEquals(0.5f, pbrTf.rotation, 1e-4f)
     }
 }

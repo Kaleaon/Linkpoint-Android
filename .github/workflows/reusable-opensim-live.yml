@@ -25,6 +25,7 @@ jobs:
     outputs:
       run_opensim: ${{ steps.decision.outputs.run_opensim }}
       live_tests_passed: ${{ steps.run-opensim-live.outcome == 'success' }}
+      workload_profiles: ${{ steps.decision.outputs.workload_profiles }}
     steps:
       - name: Fail closed on duplicate-pr label
         if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'duplicate-pr')
@@ -80,8 +81,10 @@ jobs:
             BIG_OAR="false"
           fi
 
+          WORKLOAD_PROFILES_JSON="$(python3 tools/ci/canonical_workload_matrix.py)"
           echo "run_opensim=${RUN_OPENSIM}" >> "$GITHUB_OUTPUT"
           echo "big_oar=${BIG_OAR}" >> "$GITHUB_OUTPUT"
+          echo "workload_profiles=${WORKLOAD_PROFILES_JSON}" >> "$GITHUB_OUTPUT"
           if [ "$RUN_OPENSIM" = "false" ]; then
             echo "OpenSim Live Gate passed: no OpenSim-relevant paths changed; skipping simulator setup and execution."
           else
@@ -271,11 +274,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile:
-          - sparse-baseline
-          - dense-pbr
-          - crowded-avatars
-          - teleport-churn
+        profile: ${{ fromJson(needs.opensim-live-gate.outputs.workload_profiles) }}
     steps:
       - name: Check whether this profile is selected
         id: select

@@ -4,8 +4,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -21,7 +24,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -29,6 +34,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -39,10 +45,13 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.CheckboxControlStyle
 import app.linkpoint.viewer.theme.ChromeProfile
@@ -51,6 +60,7 @@ import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -82,6 +92,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.resolveTerminalCheckboxForegroundColor
 import app.linkpoint.viewer.ui.components.resolveTerminalSliderThumbBorderColor
@@ -484,6 +495,18 @@ class TerminalShellAndControlsComposeRobolectricTest {
                                 .testTag("wireframe_terminal_high_density"),
                         )
                     }
+                    CompositionLocalProvider(
+                        LocalDensity provides Density(density = 3.0f, fontScale = 1.0f),
+                        LocalHighContrastEnabled provides true,
+                    ) {
+                        LayoutWireframePreview(
+                            chrome = NavChrome.BOTTOM_TERMINAL,
+                            selected = true,
+                            modifier = Modifier
+                                .size(width = 72.dp, height = 52.dp)
+                                .testTag("wireframe_terminal_high_contrast"),
+                        )
+                    }
                 }
             }
         }
@@ -493,6 +516,10 @@ class TerminalShellAndControlsComposeRobolectricTest {
             .assertWidthIsAtLeast(70.dp)
             .assertHeightIsAtLeast(50.dp)
         composeRule.onNodeWithTag("wireframe_terminal_high_density")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(70.dp)
+            .assertHeightIsAtLeast(50.dp)
+        composeRule.onNodeWithTag("wireframe_terminal_high_contrast")
             .assertIsDisplayed()
             .assertWidthIsAtLeast(70.dp)
             .assertHeightIsAtLeast(50.dp)
@@ -1244,5 +1271,197 @@ class TerminalShellAndControlsComposeRobolectricTest {
 
         assertTrue("Expected Terminal label borders to differ from trackOutline", verifiedDistinctFromTrackOutline > 0)
         assertTrue("Expected Terminal tooltip borders to differ from outlineVariant fallback", verifiedDistinctFromOutlineVariant > 0)
+    }
+
+    @Test
+    fun terminalSubtleAndDoubleEditorialDividersPreserveWireframeThicknessAndContrastAcrossAllPalettes() {
+        for (palette in Palettes.ALL) {
+            val stdCs = buildLinkpointColorScheme(palette, LayoutPacks.TERMINAL, highContrast = false)
+            val stdExtra = buildLinkpointExtraColors(palette, LayoutPacks.TERMINAL, stdCs, highContrast = false)
+            val stdLook = LookResolver.resolve(LayoutPacks.TERMINAL, stdCs, stdExtra, highContrast = false)
+            val stdBgRef = stdLook.cardContrastSurface.copy(alpha = 1f)
+
+            val stdSubtle = resolveThemedDividerStyle(stdLook, style = ThemedDividerStyle.SUBTLE)
+            assertEquals(
+                "${palette.key}: Terminal SUBTLE divider must preserve 1.dp floor in standard contrast",
+                1.dp,
+                stdSubtle.thickness,
+            )
+            assertEquals(
+                "${palette.key}: Terminal SUBTLE secondaryThickness must preserve 1.dp floor in standard contrast",
+                1.dp,
+                stdSubtle.secondaryThickness,
+            )
+            val stdSubtleContrast = ColorContrast.contrastRatio(stdSubtle.color, stdBgRef)
+            assertTrue(
+                "${palette.key}: Terminal SUBTLE divider must meet WCAG AA chrome contrast >= 3.0:1, got $stdSubtleContrast",
+                stdSubtleContrast >= ColorContrast.WCAG_AA_CHROME - 0.01,
+            )
+
+            val stdEditorial = resolveThemedDividerStyle(stdLook, style = ThemedDividerStyle.DOUBLE_EDITORIAL)
+            assertEquals(
+                "${palette.key}: Terminal DOUBLE_EDITORIAL secondaryThickness must preserve 1.dp floor in standard contrast",
+                1.dp,
+                stdEditorial.secondaryThickness,
+            )
+            assertEquals(
+                "${palette.key}: Terminal DOUBLE_EDITORIAL gap must stay 2.dp",
+                2.dp,
+                stdEditorial.doubleRuleGap,
+            )
+
+            val hcCs = buildLinkpointColorScheme(palette, LayoutPacks.TERMINAL, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, LayoutPacks.TERMINAL, hcCs, highContrast = true)
+            val hcLook = LookResolver.resolve(LayoutPacks.TERMINAL, hcCs, hcExtra, highContrast = true)
+            val hcBgRef = hcLook.cardContrastSurface.copy(alpha = 1f)
+
+            val hcSubtle = resolveThemedDividerStyle(
+                look = hcLook,
+                style = ThemedDividerStyle.SUBTLE,
+                highContrast = true,
+            )
+            assertTrue(
+                "${palette.key}: High-contrast Terminal SUBTLE divider must be >= 2.dp, got ${hcSubtle.thickness}",
+                hcSubtle.thickness >= 2.dp,
+            )
+            assertTrue(
+                "${palette.key}: High-contrast Terminal SUBTLE secondaryThickness must be >= 2.dp, got ${hcSubtle.secondaryThickness}",
+                hcSubtle.secondaryThickness >= 2.dp,
+            )
+            val hcSubtleContrast = ColorContrast.contrastRatio(hcSubtle.color, hcBgRef)
+            assertTrue(
+                "${palette.key}: High-contrast Terminal SUBTLE divider must meet 4.5:1 contrast, got $hcSubtleContrast",
+                hcSubtleContrast >= 4.5 - 0.01,
+            )
+
+            val hcEditorial = resolveThemedDividerStyle(
+                look = hcLook,
+                style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                highContrast = true,
+            )
+            assertTrue(
+                "${palette.key}: High-contrast Terminal DOUBLE_EDITORIAL secondaryThickness must be >= 2.dp, got ${hcEditorial.secondaryThickness}",
+                hcEditorial.secondaryThickness >= 2.dp,
+            )
+        }
+    }
+
+    @Test
+    fun terminalVerticalDividerAndAdaptivePreviewCardHonorPrimaryColorAndHighContrastThickness() {
+        var highContrast by mutableStateOf(false)
+        var stacked by mutableStateOf(false)
+        var observedLook: app.linkpoint.viewer.theme.ResolvedLook? = null
+        var observedOutlineVariant: Color? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = darkPalette,
+                layout = LayoutPacks.TERMINAL,
+                highContrastOverride = highContrast,
+            ) {
+                val look = LocalLinkpointLook.current
+                observedLook = look
+                observedOutlineVariant = MaterialTheme.colorScheme.outlineVariant
+                val dividerStyle = resolveThemedDividerStyle(
+                    look = look,
+                    highContrast = highContrast,
+                )
+                Column {
+                    ThemedVerticalDivider(
+                        modifier = Modifier
+                            .height(20.dp)
+                            .testTag("terminal_vertical_divider_probe"),
+                    )
+                    Layout(
+                        modifier = Modifier.width(if (stacked) 300.dp else 400.dp),
+                        content = {
+                            Box(modifier = Modifier.testTag("adaptive_probe_preview"))
+                            Box(modifier = Modifier.testTag("adaptive_probe_divider"))
+                            Box(modifier = Modifier.testTag("adaptive_probe_content")) {
+                                Text("Content")
+                            }
+                        },
+                    ) { measurables, constraints ->
+                        measureAdaptivePreviewCard(
+                            measurables = measurables,
+                            constraints = constraints,
+                            fontScale = if (stacked) 1.6f else 1.0f,
+                            dividerThickness = dividerStyle.thickness,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val stdLook = requireNotNull(observedLook)
+        assertEquals(ChromeProfile.TERMINAL_CRT, stdLook.chromeProfile)
+        val stdStyle = resolveThemedDividerStyle(look = stdLook, highContrast = false)
+        assertNotEquals(
+            "Terminal divider color must use primary headerDividerColor rather than outlineVariant",
+            observedOutlineVariant,
+            stdStyle.color,
+        )
+        assertEquals(1.dp, stdStyle.thickness)
+        val stdVertBounds = composeRule.onNodeWithTag("terminal_vertical_divider_probe").getUnclippedBoundsInRoot()
+        assertTrue("Expected 1dp ThemedVerticalDivider width, got ${stdVertBounds.width}", stdVertBounds.width in 0.75.dp..1.25.dp)
+        val stdHorizDividerBounds = composeRule.onNodeWithTag("adaptive_probe_divider").getUnclippedBoundsInRoot()
+        assertTrue("Expected 1dp horizontal adaptive divider width, got ${stdHorizDividerBounds.width}", stdHorizDividerBounds.width in 0.75.dp..1.25.dp)
+
+        composeRule.runOnUiThread { highContrast = true }
+        composeRule.waitForIdle()
+
+        val hcLook = requireNotNull(observedLook)
+        val hcStyle = resolveThemedDividerStyle(look = hcLook, highContrast = true)
+        assertEquals(2.dp, hcStyle.thickness)
+        assertTrue(
+            "High Contrast Terminal divider must meet 4.5:1 contrast",
+            ColorContrast.contrastRatio(hcStyle.color, hcLook.cardSurface) >= 4.5 - 0.01,
+        )
+        val hcVertBounds = composeRule.onNodeWithTag("terminal_vertical_divider_probe").getUnclippedBoundsInRoot()
+        assertTrue("Expected 2dp High Contrast ThemedVerticalDivider width, got ${hcVertBounds.width}", hcVertBounds.width in 1.75.dp..2.25.dp)
+        val hcHorizDividerBounds = composeRule.onNodeWithTag("adaptive_probe_divider").getUnclippedBoundsInRoot()
+        assertTrue("Expected 2dp High Contrast horizontal adaptive divider width, got ${hcHorizDividerBounds.width}", hcHorizDividerBounds.width in 1.75.dp..2.25.dp)
+
+        composeRule.runOnUiThread { stacked = true }
+        composeRule.waitForIdle()
+
+        val hcStackedDividerBounds = composeRule.onNodeWithTag("adaptive_probe_divider").getUnclippedBoundsInRoot()
+        assertTrue("Expected full-width stacked divider (> 200dp), got ${hcStackedDividerBounds.width}", hcStackedDividerBounds.width > 200.dp)
+        assertTrue("Expected 2dp High Contrast stacked adaptive divider height, got ${hcStackedDividerBounds.height}", hcStackedDividerBounds.height in 1.75.dp..2.25.dp)
+    }
+
+    @Test
+    fun virtualTouchJoystickRendersAndUsesButtonShapeCaptureRingUnderTerminal() {
+        var observedCaptureShape: Shape? = null
+        var observedButtonShape: Shape? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = darkPalette,
+                layout = LayoutPacks.TERMINAL,
+            ) {
+                val look = LocalLinkpointLook.current
+                observedCaptureShape = resolveJoystickCaptureShape(look)
+                observedButtonShape = look.buttonShape
+                VirtualTouchJoystick(
+                    horizontalMode = JoystickHorizontalMode.STRAFE,
+                    onStateChanged = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_touch_joystick").assertIsDisplayed()
+        assertNotNull(observedButtonShape)
+        assertEquals(
+            "Terminal joystick capture shape must match look.buttonShape",
+            observedButtonShape,
+            observedCaptureShape,
+        )
+        assertNotEquals(
+            "Terminal joystick capture shape must not fall back to CircleShape",
+            CircleShape,
+            observedCaptureShape,
+        )
     }
 }

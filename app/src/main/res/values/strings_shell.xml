@@ -357,6 +357,8 @@
         <item quantity="other">+%1$d queued</item>
     </plurals>
     <string name="mcp_bridge_action_kill_switch">Kill Switch</string>
+    <string name="mcp_bridge_error_background_start">Unable to start MCP bridge from the background; open Linkpoint and retry.</string>
+    <string name="mcp_bridge_error_foreground_service_failed">Unable to start MCP bridge foreground service.</string>
     <string name="mcp_bridge_error_no_wifi_ipv4">No Wi-Fi IPv4 address found. Connect to Wi-Fi or use Device Only / WSS Relay mode.</string>
     <string name="mcp_bridge_error_session_not_initialized">Viewer session is not initialized yet.</string>
     <string name="mcp_bridge_error_start_failed">Could not start MCP server</string>
@@ -1498,6 +1500,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_build_rotate">Rotate</string>
     <string name="shell_desktop_shortcut_build_stretch">Stretch</string>
     <string name="shell_desktop_shortcut_command_palette">Command Palette</string>
+    <string name="shell_desktop_shortcut_cycle_persistent_side_pane">Cycle Side Pane</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Cycle Windows &amp; Panes</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Cycle Windows &amp; Panes (Reverse)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnostics &amp; Stats</string>
@@ -2305,6 +2308,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_friends">Friends</string>
     <string name="tab_groups">Groups</string>
     <string name="tab_inventory">Inventory</string>
+    <string name="tab_inventory_compact">Items</string>
     <string name="tab_map">Map</string>
     <string name="tab_more">More</string>
     <string name="tab_mute_list">Mute List</string>

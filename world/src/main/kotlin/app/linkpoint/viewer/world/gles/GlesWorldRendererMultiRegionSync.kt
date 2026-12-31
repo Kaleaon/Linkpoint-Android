@@ -4,6 +4,7 @@ import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.MeshLod
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.RenderTierPolicy
+import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.StaticInstancingPolicy
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
@@ -29,7 +30,7 @@ internal fun GlesWorldRenderer.syncNeighborObjects(
 ): Boolean {
     val region = session.region.value
     if (region == null || region.handle == 0L || filter.isolatedLocalId != null) {
-        if (neighborDrawn.isNotEmpty()) {
+        if (neighborDrawn.isNotEmpty() || neighborSceneStructuralVersions.isNotEmpty()) {
             destroyAllNeighborDrawnObjects()
             return true
         }
@@ -40,6 +41,9 @@ internal fun GlesWorldRenderer.syncNeighborObjects(
         deviceTier = deviceTier,
         budgetTier = currentBudget.tier,
         batterySaverEnabled = effectiveBatterySaver,
+        thermalThrottling = effectiveThermalThrottling,
+        gpuOverloaded = framePacing.isGpuOverloaded,
+        memoryTrimSuppressed = neighborTrimCooldown.isSuppressed(nowNanos),
     )
     val candidates = MultiRegionRenderPolicy.collectVisibleNeighborCandidates(
         rootHandle = region.handle,
@@ -56,6 +60,7 @@ internal fun GlesWorldRenderer.syncNeighborObjects(
     )
 
     val keep = HashSet<RegionObjectKey>(candidates.size * 2)
+    val activeNeighborScenes = HashMap<Long, SceneStore>(4)
     var created = 0
     var mutated = false
     val maxCreatePerSync = (currentBudget.maxCreatePerSync / 2).coerceAtLeast(2)
@@ -116,6 +121,7 @@ internal fun GlesWorldRenderer.syncNeighborObjects(
         }
         if (d == null) continue
         keep += key
+        activeNeighborScenes[key.regionHandle] = candidate.regionScene
         if (o.isAvatar) {
             val yawRot = StaticInstancingPolicy.resolveJellyDollSilhouetteYaw(candidate.worldRot)
             val hScale = StaticInstancingPolicy.resolveJellyDollSilhouetteHeightScale(o.scale.z)
@@ -133,8 +139,10 @@ internal fun GlesWorldRenderer.syncNeighborObjects(
         while (it.hasNext()) {
             val e = it.next()
             if (e.key !in keep) {
+                val removedKey = e.key
                 val removed = e.value
                 it.remove()
+                pendingTextureIndex.clearObject(removedKey)
                 ownedDrawnGeometryTracker.onRemove(removed)
                 touchDrawnTextures(removed)
                 removed.destroy()
@@ -142,7 +150,40 @@ internal fun GlesWorldRenderer.syncNeighborObjects(
             }
         }
     }
+    if (syncNeighborSceneStructuralVersions(neighborSceneStructuralVersions, activeNeighborScenes)) {
+        mutated = true
+    }
     return mutated
+}
+
+/**
+ * Reconciles [trackedVersions] against [activeScenes]'s current [SceneStore.structuralVersion].
+ * Returns `true` when any active neighbor region's structural version changed (for example,
+ * from a `0x4175` glTF material override or local legacy material update) or when a previously
+ * tracked neighbor region was removed, so the caller invalidates `retainedDrawCache`.
+ */
+internal fun syncNeighborSceneStructuralVersions(
+    trackedVersions: MutableMap<Long, Long>,
+    activeScenes: Map<Long, SceneStore>,
+): Boolean {
+    var changed = false
+    for ((handle, scene) in activeScenes.entries) {
+        val currentVersion = scene.structuralVersion
+        val prevVersion = trackedVersions.put(handle, currentVersion)
+        if (prevVersion != currentVersion) {
+            changed = true
+        }
+    }
+    if (trackedVersions.size != activeScenes.size) {
+        val it = trackedVersions.entries.iterator()
+        while (it.hasNext()) {
+            if (it.next().key !in activeScenes) {
+                it.remove()
+                changed = true
+            }
+        }
+    }
+    return changed
 }
 
 internal fun GlesWorldRenderer.appendNeighborDrawItems(
@@ -159,7 +200,8 @@ internal fun GlesWorldRenderer.appendNeighborDrawItems(
     var anyPending = false
     for ((key, d) in neighborDrawn.entries) {
         val entry = session.worldRegions.get(key.regionHandle) ?: continue
-        val o = entry.scene.get(key.localId) ?: continue
+        val regionScene = entry.sceneOrNull ?: continue
+        val o = regionScene.get(key.localId) ?: continue
         val startIdx = outItems.size
         if (buildDrawItemsForObject(
                 tex = tex,
@@ -173,6 +215,8 @@ internal fun GlesWorldRenderer.appendNeighborDrawItems(
                 maxDim = maxDim,
                 highlightTransparent = highlightTransparent,
                 outItems = outItems,
+                regionHandle = key.regionHandle,
+                sourceScene = regionScene,
             )
         ) {
             anyPending = true
@@ -187,10 +231,12 @@ internal fun GlesWorldRenderer.appendNeighborDrawItems(
 }
 
 internal fun GlesWorldRenderer.destroyAllNeighborDrawnObjects() {
-    for (d in neighborDrawn.values) {
+    for ((key, d) in neighborDrawn.entries) {
+        pendingTextureIndex.clearObject(key)
         ownedDrawnGeometryTracker.onRemove(d)
         touchDrawnTextures(d)
         d.destroy()
     }
     neighborDrawn.clear()
+    neighborSceneStructuralVersions.clear()
 }

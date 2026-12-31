@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
@@ -42,6 +43,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
@@ -53,6 +55,8 @@ import app.linkpoint.core.RecentPerson
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.mcp.BuiltInRoutines
+import app.linkpoint.core.mcp.McpExecutionResult
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.FavoriteWearablesSnapshot
 import app.linkpoint.core.model.Friend
@@ -74,6 +78,7 @@ import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.TurnaroundCapture
 import app.linkpoint.core.scene.TurnaroundPreset
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.QuickRoutineStartResult
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
@@ -88,6 +93,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AdaptiveCoordinateInputGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetPresentation
 import app.linkpoint.viewer.ui.components.AdaptiveSheetSpec
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.MovableListDetailContainer
 import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
@@ -1472,5 +1478,257 @@ class ResponsiveTwoPaneStatePreservationComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("contact_sheet_tile_1").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("contact_sheet_save_sheet").assertIsDisplayed()
+    }
+
+    @Test
+    fun offlineCompanionHubScreen_inventoryTab_preservesSearchFocusAndAnchorsFoldedHeaderAtTop() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val account = SavedAccountProfile(
+            gridKey = Grid.AGNI.key,
+            gridLabel = Grid.AGNI.label,
+            residentName = "Foldable InventoryTester",
+            lastLoginMs = 600L,
+        )
+        val _ = host.prefs.upsertSavedAccount(account)
+        host.savedAccounts.value = host.prefs.loadSavedAccounts()
+        val scopeKey = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Foldable InventoryTester")
+        val rootId = UUID.randomUUID()
+        val folderId = UUID.randomUUID()
+        val items = (0 until 20).map { idx ->
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = folderId,
+                name = "Foldable Artifact ${idx.toString().padStart(2, '0')}",
+                assetType = 7,
+                invType = 7,
+                description = "Offline inventory item $idx",
+                assetId = UUID.randomUUID(),
+            )
+        }
+        val snapshot = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                folderId to InventoryFolder(folderId, rootId, "Artifacts", -1, 1),
+            ),
+            items = mapOf(folderId to items),
+            loaded = setOf(rootId, folderId),
+        )
+        assertTrue(host.offlineInventorySnapshotStore.saveSnapshot(scopeKey, snapshot, savedAtMs = 1_700_000_000_000L))
+
+        val regularLayout = classifyWindowLayout(widthDp = 412f, heightDp = 800f, posture = WindowPostureState.FLAT)
+        val compactLayout = classifyWindowLayout(
+            widthDp = 412f,
+            heightDp = 420f,
+            posture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(0, 400, 412, 420),
+                isSeparating = true,
+            ),
+        )
+        var layoutClass by mutableStateOf(regularLayout)
+
+        val mainLooper = shadowOf(app.mainLooper)
+        fun awaitCondition(predicate: () -> Boolean) {
+            val prevAutoAdvance = composeRule.mainClock.autoAdvance
+            composeRule.mainClock.autoAdvance = false
+            try {
+                composeRule.waitUntil(timeoutMillis = 10_000L) {
+                    mainLooper.idle()
+                    composeRule.mainClock.advanceTimeByFrame()
+                    composeRule.waitForIdle()
+                    predicate()
+                }
+            } finally {
+                composeRule.mainClock.autoAdvance = prevAutoAdvance
+            }
+        }
+
+        fun settleFrames(frames: Int = 5) {
+            repeat(frames) {
+                mainLooper.idle()
+                composeRule.mainClock.advanceTimeByFrame()
+                composeRule.waitForIdle()
+            }
+        }
+
+        val prevAutoAdvance = composeRule.mainClock.autoAdvance
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalWindowLayoutClass provides layoutClass) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                        Box(Modifier.width(412.dp).height(if (layoutClass.isCompactHeight) 420.dp else 800.dp)) {
+                            OfflineCompanionHubScreen(
+                                host = host,
+                                currentGridKey = Grid.AGNI.key,
+                                currentResidentName = "Foldable InventoryTester",
+                                onConnectAndTeleport = { _, _ -> },
+                            )
+                        }
+                    }
+                }
+            }
+
+            awaitCondition {
+                composeRule.onAllNodesWithTag("offline_hub_tab_inventory").fetchSemanticsNodes().isNotEmpty()
+            }
+            val _ = composeRule.onNodeWithTag("offline_hub_tab_inventory").performClick()
+            awaitCondition {
+                composeRule.onAllNodesWithTag("offline_hub_inventory_freshness").fetchSemanticsNodes().isNotEmpty()
+            }
+
+            val _ = composeRule.onNodeWithTag("offline_hub_inventory_search_input").performClick()
+            composeRule.onNodeWithTag("offline_hub_inventory_search_input").performTextInput("Artifact")
+            composeRule.mainClock.advanceTimeBy(250L)
+            awaitCondition {
+                composeRule.onAllNodesWithText("Foldable Artifact 00").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.mainClock.autoAdvance = false
+            val _ = composeRule.onNodeWithTag("offline_hub_inventory_search_input").assertIsFocused()
+            val _ = composeRule.onNodeWithTag("offline_hub_inventory_search_input").assertTextContains("Artifact")
+
+            // Fold into compact-height tabletop unified scroll while list is anchored at index 0.
+            composeRule.runOnUiThread { layoutClass = compactLayout }
+            settleFrames()
+            val _ = composeRule.onNodeWithTag("offline_hub_status_badge").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("offline_hub_inventory_search_input").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("offline_hub_inventory_search_input").assertIsFocused()
+            val _ = composeRule.onNodeWithTag("offline_hub_inventory_search_input").assertTextContains("Artifact")
+
+            // Unfold back to standard height.
+            composeRule.runOnUiThread { layoutClass = regularLayout }
+            settleFrames()
+            val _ = composeRule.onNodeWithTag("offline_hub_inventory_search_input").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("offline_hub_inventory_search_input").assertIsFocused()
+            val _ = composeRule.onNodeWithTag("offline_hub_inventory_search_input").assertTextContains("Artifact")
+        } finally {
+            composeRule.mainClock.autoAdvance = prevAutoAdvance
+            host.removeSavedAccount(account)
+            host.savedAccounts.value = emptyList()
+        }
+    }
+
+    @Test
+    fun commandPaletteSheetContent_preservesSearchAndBestMatchSlotFocusAcrossUnifiedScrollToggle() {
+        var unifiedScroll by mutableStateOf(false)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalCompactChromeUnifiedScroll provides unifiedScroll) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    Box(Modifier.width(412.dp).height(640.dp)) {
+                        CommandPaletteSheetContent(
+                            routines = BuiltInRoutines.ALL,
+                            toolPermissions = emptyMap(),
+                            killSwitchEngaged = false,
+                            pendingApprovals = emptyList(),
+                            recentIds = emptyList(),
+                            canUndo = false,
+                            dictationController = null,
+                            onExecuteTool = { _, _ -> McpExecutionResult(isError = false, text = "ok") },
+                            onStartRoutine = { QuickRoutineStartResult.Started },
+                            onDispatchShortcut = {},
+                            onRecordRecent = {},
+                            onResolveApproval = { _, _ -> },
+                            onUndo = {},
+                            onDismissSheet = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Focus search bar and toggle unifiedScroll false -> true -> false.
+        val _ = composeRule.onNodeWithTag("command_palette_search_input").performClick()
+        composeRule.onNodeWithTag("command_palette_search_input").performTextInput("teleport to slurl")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("command_palette_search_input").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("command_palette_search_input").assertTextContains("teleport to slurl")
+
+        composeRule.runOnUiThread { unifiedScroll = true }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("command_palette_search_input").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("command_palette_search_input").assertTextContains("teleport to slurl")
+
+        composeRule.runOnUiThread { unifiedScroll = false }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("command_palette_search_input").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("command_palette_search_input").assertTextContains("teleport to slurl")
+
+        // 2. Focus BestMatchCard slot input and toggle unifiedScroll false -> true -> false.
+        val slotTag = "command_palette_slot_input_tool:teleport_to_slurl_destination"
+        val _ = composeRule.onNodeWithTag(slotTag).assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag(slotTag).performTextInput("Ahern")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(slotTag).assertIsFocused()
+        val _ = composeRule.onNodeWithTag(slotTag).assertTextContains("Ahern", substring = true)
+
+        composeRule.runOnUiThread { unifiedScroll = true }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(slotTag).assertIsFocused()
+        val _ = composeRule.onNodeWithTag(slotTag).assertTextContains("Ahern", substring = true)
+
+        composeRule.runOnUiThread { unifiedScroll = false }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(slotTag).assertIsFocused()
+        val _ = composeRule.onNodeWithTag(slotTag).assertTextContains("Ahern", substring = true)
+    }
+
+    @Test
+    fun appearanceBottomSheet_twoPaneTab_preservesFocusWhenUnifiedScrollTogglesWithConstantTwoColumn() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val expandedFlatLayout = classifyWindowLayout(
+            widthDp = 960f,
+            heightDp = 800f,
+            posture = WindowPostureState.FLAT,
+        )
+        val expandedTabletopLayout = classifyWindowLayout(
+            widthDp = 960f,
+            heightDp = 420f,
+            posture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(0, 400, 960, 420),
+                isSeparating = true,
+            ),
+        )
+        var layoutClass by mutableStateOf(expandedFlatLayout)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowLayoutClass provides layoutClass) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    Box(Modifier.width(960.dp).height(if (layoutClass.isCompactHeight) 420.dp else 800.dp)) {
+                        AppearanceBottomSheet(
+                            host = host,
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Switch to Palettes tab which uses AppearanceStudioTwoPaneTab.
+        val _ = composeRule.onNodeWithTag("appearance_tab_palettes").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("appearance_palettes_two_column_row").assertIsDisplayed()
+
+        val paletteTag = "palette_${Palettes.MATERIAL_YOU_KEY}"
+        val _ = composeRule.onNodeWithTag(paletteTag).performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(paletteTag).assertIsFocused()
+
+        // Toggle TABLETOP compact-height so unifiedScroll flips true while twoColumn stays true.
+        composeRule.runOnUiThread { layoutClass = expandedTabletopLayout }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("appearance_palettes_two_column_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(paletteTag).assertIsFocused()
+
+        // Unfold back to standard height FLAT so unifiedScroll flips false while twoColumn stays true.
+        composeRule.runOnUiThread { layoutClass = expandedFlatLayout }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("appearance_palettes_two_column_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(paletteTag).assertIsFocused()
     }
 }

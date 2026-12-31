@@ -109,6 +109,7 @@ object ControllerMappingLabels {
         WorldAction.TOGGLE_FLY -> "Toggle Fly"
         WorldAction.TOGGLE_RUN -> "Always Run"
         WorldAction.TOGGLE_MOUSELOOK -> "Mouselook"
+        WorldAction.TOGGLE_FLYCAM -> "Flycam"
         WorldAction.RESET_CAMERA -> "Reset Cam"
         WorldAction.ZOOM_IN -> "Zoom In"
         WorldAction.ZOOM_OUT -> "Zoom Out"
@@ -143,6 +144,7 @@ object ControllerMappingLabels {
         WorldAction.TOGGLE_FLY -> ViewerResourceBridge.stringResByName("settings_controller_action_short_toggle_fly", "Toggle Fly")
         WorldAction.TOGGLE_RUN -> ViewerResourceBridge.stringResByName("settings_controller_action_short_toggle_run", "Always Run")
         WorldAction.TOGGLE_MOUSELOOK -> ViewerResourceBridge.stringResByName("settings_controller_action_short_toggle_mouselook", "Mouselook")
+        WorldAction.TOGGLE_FLYCAM -> ViewerResourceBridge.stringResByName("settings_controller_action_short_toggle_flycam", "Flycam")
         WorldAction.RESET_CAMERA -> ViewerResourceBridge.stringResByName("settings_controller_action_short_reset_camera", "Reset Cam")
         WorldAction.ZOOM_IN -> ViewerResourceBridge.stringResByName("settings_controller_action_short_zoom_in", "Zoom In")
         WorldAction.ZOOM_OUT -> ViewerResourceBridge.stringResByName("settings_controller_action_short_zoom_out", "Zoom Out")
@@ -404,7 +406,7 @@ fun VisualGameControllerPanel(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(LinkpointIcons.Action.Close, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(viewerStringResource("settings_controller_mapping_dia_clear_pad", "Clear Pad"))
             }
         }
@@ -546,7 +548,7 @@ fun VisualGameControllerPanel(
                                         liveState = liveState,
                                         selectedButtonCode = selectedButtonCode,
                                         onSelectButton = onSelectButton,
-                                        modifier = Modifier.padding(horizontal = 4.dp),
+                                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.microSpacing),
                                     )
 
                                     FaceDiamondCluster(
@@ -823,7 +825,7 @@ private fun ShoulderButtonHotspot(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 6.dp)
+                    .padding(LocalLinkpointDensity.current.compactSpacing)
                     .clearAndSetSemantics {},
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -1090,7 +1092,10 @@ private fun PadNodeButton(
     ) {
         Column(
             modifier = Modifier
-                .padding(horizontal = 6.dp, vertical = 4.dp)
+                .padding(
+                    horizontal = LocalLinkpointDensity.current.compactSpacing,
+                    vertical = LocalLinkpointDensity.current.microSpacing,
+                )
                 .clearAndSetSemantics {},
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
@@ -1303,7 +1308,7 @@ fun AssignGamepadButtonDialog(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(viewerStringResource("settings_controller_mapping_dia_sl_default", "SL Default"))
             }
         },
@@ -1322,7 +1327,7 @@ fun AssignGamepadButtonDialog(
                 ThemedFlowActionRow(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 4.dp)
+                        .padding(bottom = LocalLinkpointDensity.current.microSpacing)
                         .selectableGroup(),
                     horizontalSpacing = 6.dp,
                 ) {

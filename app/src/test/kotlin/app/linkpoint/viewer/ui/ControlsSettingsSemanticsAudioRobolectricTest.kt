@@ -16,10 +16,13 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
@@ -132,6 +135,8 @@ class ControlsSettingsSemanticsAudioRobolectricTest {
         for ((tag, expectedCd, stateAndLabel) in chipCases) {
             val (expectedState, expectedActionLabel) = stateAndLabel
             capturedSounds.clear()
+            val _ = composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag(tag))
+            composeRule.waitForIdle()
             val node = composeRule.onNodeWithTag(tag)
             val _ = node
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
@@ -281,5 +286,85 @@ class ControlsSettingsSemanticsAudioRobolectricTest {
                 recordingView.performedConstants,
             )
         }
+    }
+
+    @Test
+    fun hardwareInputAutomaticFlyAndTapTapHoldRunTogglesUpdateConfigAndSemantics() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.updateInputConfig(InputConfig.DEFAULT)
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                    ControlsSettingsScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val onLabel = app.getString(R.string.world_always_run_state_on)
+        val offLabel = app.getString(R.string.world_always_run_state_off)
+
+        // Automatic fly toggle starts On and toggles Off -> On.
+        val autoFlyNode = composeRule.onNodeWithTag("controls_automatic_fly_toggle")
+        assertEquals(
+            onLabel,
+            autoFlyNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        assertTrue(host.worldInput.config.value.automaticFly)
+
+        capturedSounds.clear()
+        val _ = autoFlyNode.performClick()
+        composeRule.waitForIdle()
+        assertEquals(false, host.worldInput.config.value.automaticFly)
+        assertEquals(
+            offLabel,
+            composeRule.onNodeWithTag("controls_automatic_fly_toggle")
+                .fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), capturedSounds)
+
+        capturedSounds.clear()
+        val _ = composeRule.onNodeWithTag("controls_automatic_fly_toggle").performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.worldInput.config.value.automaticFly)
+        assertEquals(
+            onLabel,
+            composeRule.onNodeWithTag("controls_automatic_fly_toggle")
+                .fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON), capturedSounds)
+
+        // Tap-tap-hold run toggle starts On and toggles Off -> On.
+        val tapRunNode = composeRule.onNodeWithTag("controls_tap_tap_hold_run_toggle")
+        assertEquals(
+            onLabel,
+            tapRunNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        assertTrue(host.worldInput.config.value.tapTapHoldRun)
+
+        capturedSounds.clear()
+        val _ = tapRunNode.performClick()
+        composeRule.waitForIdle()
+        assertEquals(false, host.worldInput.config.value.tapTapHoldRun)
+        assertEquals(
+            offLabel,
+            composeRule.onNodeWithTag("controls_tap_tap_hold_run_toggle")
+                .fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), capturedSounds)
+
+        capturedSounds.clear()
+        val _ = composeRule.onNodeWithTag("controls_tap_tap_hold_run_toggle").performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.worldInput.config.value.tapTapHoldRun)
+        assertEquals(
+            onLabel,
+            composeRule.onNodeWithTag("controls_tap_tap_hold_run_toggle")
+                .fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON), capturedSounds)
     }
 }

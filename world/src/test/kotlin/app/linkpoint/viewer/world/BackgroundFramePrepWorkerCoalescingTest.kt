@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FrustumCuller
@@ -17,6 +18,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.KotlinSoftwareOcclusionRasterizer
 import app.linkpoint.viewer.world.shared.OcclusionCullingConfig
+import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -735,6 +737,154 @@ class BackgroundFramePrepWorkerCoalescingTest {
             assertTrue("Preload must not be starved behind coalesced cull-2: $events", preloadIdx < cull2Idx)
         } finally {
             releaseJob1.countDown()
+            worker.shutdown()
+        }
+    }
+
+    @Test
+    fun `changing avatarOverrides invalidates cached cull key without jellyDollStateVersion flip`() {
+        val remoteId = UUID.randomUUID()
+        val remoteLocalId = 2L
+        val scene = buildSceneWithSelfMesh().apply {
+            putForTest(
+                SimObject(
+                    localId = remoteLocalId,
+                    fullId = remoteId,
+                    pcode = PCode.AVATAR,
+                    position = Vec3(128f, 134f, 25f),
+                    rotation = Quat.IDENTITY,
+                    scale = Vec3(0.5f, 0.5f, 1.8f),
+                    params = PrimParams(),
+                ),
+            )
+            for (i in 0 until 3) {
+                putForTest(
+                    SimObject(
+                        localId = 30L + i,
+                        fullId = UUID(0L, 30L + i),
+                        parentId = remoteLocalId,
+                        pcode = PCode.PRIM,
+                        position = Vec3.ZERO,
+                        rotation = Quat.IDENTITY,
+                        scale = Vec3(0.3f, 0.3f, 0.3f),
+                        params = PrimParams(),
+                        attachmentPoint = 2 + i,
+                    ),
+                )
+            }
+        }
+        val coordinator = SharedAvatarPoseCoordinator()
+        val initialOverrideVer = coordinator.avatarOverridesVersion
+        val initialJellyVer = coordinator.jellyDollStateVersion
+
+        val worker = BackgroundFramePrepWorker("test-avatar-overrides-invalidation")
+        val camPos = Vec3(128f, 126f, 25f)
+        val filter = RenderDebugFilter()
+        val sceneVer = scene.structuralVersion
+        try {
+            // Initial pass with empty overrides and cap = 1 drops 2 of remote's 3 attachments.
+            worker.schedule(
+                scene = scene,
+                camPos = camPos,
+                drawDistanceMeters = 128f,
+                culler = null,
+                filter = filter,
+                selfLocalId = selfLocalId,
+                isMouselook = false,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolledSnapshot = emptySet(),
+                jellyDollStateVersion = initialJellyVer,
+                maxAttachmentsPerAvatar = 1,
+                avatarOverrides = coordinator.avatarOverrides,
+                avatarOverridesVersion = initialOverrideVer,
+            )
+            assertTrue(worker.awaitIdleForTest(3_000L))
+            assertTrue(
+                "Cached result must match initial override version",
+                worker.hasFreshOrInFlight(
+                    sceneVersion = sceneVer,
+                    camPos = camPos,
+                    drawDistanceMeters = 128f,
+                    isMouselook = false,
+                    filter = filter,
+                    selfLocalId = selfLocalId,
+                    jellyDollStateVersion = initialJellyVer,
+                    maxAttachmentsPerAvatar = 1,
+                    avatarOverridesVersion = initialOverrideVer,
+                ),
+            )
+
+            // Flip remote resident to ALWAYS_RENDER without changing jellyDollStateVersion.
+            coordinator.avatarOverrides = mapOf(remoteId to AvatarRenderOverride.ALWAYS_RENDER)
+            val updatedOverrideVer = coordinator.avatarOverridesVersion
+            assertTrue("avatarOverridesVersion must increment when overrides change", updatedOverrideVer > initialOverrideVer)
+            assertEquals("jellyDollStateVersion must remain unchanged", initialJellyVer, coordinator.jellyDollStateVersion)
+
+            assertFalse(
+                "Cached cull key must invalidate on avatarOverridesVersion change",
+                worker.hasFreshOrInFlight(
+                    sceneVersion = sceneVer,
+                    camPos = camPos,
+                    drawDistanceMeters = 128f,
+                    isMouselook = false,
+                    filter = filter,
+                    selfLocalId = selfLocalId,
+                    jellyDollStateVersion = initialJellyVer,
+                    maxAttachmentsPerAvatar = 1,
+                    avatarOverridesVersion = updatedOverrideVer,
+                ),
+            )
+            assertNull(
+                "consumeIfFresh must miss when avatarOverridesVersion changes",
+                worker.consumeIfFresh(
+                    sceneVersion = sceneVer,
+                    camPos = camPos,
+                    drawDistanceMeters = 128f,
+                    isMouselook = false,
+                    filter = filter,
+                    selfLocalId = selfLocalId,
+                    jellyDollStateVersion = initialJellyVer,
+                    maxAttachmentsPerAvatar = 1,
+                    avatarOverridesVersion = updatedOverrideVer,
+                ),
+            )
+
+            // Re-schedule with updated overrides -> all 3 remote attachments are kept despite cap = 1.
+            worker.schedule(
+                scene = scene,
+                camPos = camPos,
+                drawDistanceMeters = 128f,
+                culler = null,
+                filter = filter,
+                selfLocalId = selfLocalId,
+                isMouselook = false,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolledSnapshot = emptySet(),
+                jellyDollStateVersion = initialJellyVer,
+                maxAttachmentsPerAvatar = 1,
+                avatarOverrides = coordinator.avatarOverrides,
+                avatarOverridesVersion = updatedOverrideVer,
+            )
+            assertTrue(worker.awaitIdleForTest(3_000L))
+            val result = worker.consumeIfFresh(
+                sceneVersion = sceneVer,
+                camPos = camPos,
+                drawDistanceMeters = 128f,
+                isMouselook = false,
+                filter = filter,
+                selfLocalId = selfLocalId,
+                jellyDollStateVersion = initialJellyVer,
+                maxAttachmentsPerAvatar = 1,
+                avatarOverridesVersion = updatedOverrideVer,
+            )
+            assertNotNull("Fresh result must be returned for updated override version", result)
+            val drawnIds = result!!.candidates.map { it.obj.localId }.toSet()
+            assertEquals(
+                "ALWAYS_RENDER resident must keep all 3 attachments after background re-cull",
+                setOf(30L, 31L, 32L),
+                setOf(30L, 31L, 32L).filter { it in drawnIds }.toSet(),
+            )
+        } finally {
             worker.shutdown()
         }
     }

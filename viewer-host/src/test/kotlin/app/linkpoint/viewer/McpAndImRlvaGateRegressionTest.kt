@@ -7,7 +7,10 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.ChatEntry
+import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -15,12 +18,15 @@ import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.model.SessionActionResult
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryState
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.PhotoLookFilter
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.data.OfflineOutboxItemStatus
 import app.linkpoint.viewer.data.OfflineOutboxResult
@@ -170,6 +176,45 @@ class McpAndImRlvaGateRegressionTest {
 
         assertTrue("Expected isError=true for set_weather under @setenv=n", result.isError)
         assertEquals("Weather settings must remain unchanged under @setenv=n", before, host.auroraWeather.weatherSettings.value)
+    }
+
+    @Test
+    fun mcpSetCinematicLookEnforcesSetEnvRestriction() = runTest {
+        val host = newHost("set_cinematic_look")
+        host.setRlvaEnabled(true)
+        val collarId = UUID.randomUUID()
+        val _ = host.session.rlva.processCommand(collarId, "Collar", "@setenv=n")
+        val before = host.cinematicLook.value
+        val bridge = McpSessionBridgeImpl(host)
+
+        val blocked = bridge.executeTool(
+            "set_cinematic_look",
+            buildJsonObject {
+                put("filter", PhotoLookFilter.NOIR.name)
+                put("backdrop", StudioBackdropMode.STUDIO_BLACK.name)
+                put("dofEnabled", true)
+            },
+        )
+
+        assertTrue("Expected isError=true for set_cinematic_look under @setenv=n", blocked.isError)
+        assertTrue(
+            "Expected @setenv explanation in error text, got: ${blocked.text}",
+            blocked.text.contains("@setenv"),
+        )
+        assertEquals("Cinematic look must remain unchanged under @setenv=n", before, host.cinematicLook.value)
+
+        // Lifting @setenv=n re-enables set_cinematic_look.
+        val _ = host.session.rlva.processCommand(collarId, "Collar", "@setenv=y")
+        val allowed = bridge.executeTool(
+            "set_cinematic_look",
+            buildJsonObject {
+                put("filter", PhotoLookFilter.NOIR.name)
+                put("backdrop", StudioBackdropMode.STUDIO_BLACK.name)
+            },
+        )
+        assertFalse("Expected set_cinematic_look to succeed after @setenv=y, got ${allowed.text}", allowed.isError)
+        assertEquals(PhotoLookFilter.NOIR, host.cinematicLook.value.lookFilter)
+        assertEquals(StudioBackdropMode.STUDIO_BLACK, host.cinematicLook.value.studioBackdrop)
     }
 
     @Test
@@ -1048,21 +1093,384 @@ class McpAndImRlvaGateRegressionTest {
             handleWearRespondToOffer(app, host, lure.id.toString(), accept = true),
         )
 
-        // 3. handleWearTeleportHome while seated under @unsit=n returns false; allowed when unseated/cleared.
+        // 3. handleWearTeleportHome while seated under @unsit=n returns BlockedByRlva; Executed when unseated/cleared.
         val _ = host.session.rlva.processCommand(collar, "Collar", "@unsit=n")
         val seatedField = ViewerSession::class.java.getDeclaredField("_isSeated")
         seatedField.isAccessible = true
         (seatedField.get(host.session) as MutableStateFlow<Boolean>).value = true
-        assertFalse(
-            "Wear teleport home while seated under @unsit=n must return false",
-            handleWearTeleportHome(host),
+        val blockedTeleportResult = handleWearTeleportHome(host)
+        assertTrue(
+            "Wear teleport home while seated under @unsit=n must return BlockedByRlva",
+            blockedTeleportResult is SessionActionResult.BlockedByRlva,
         )
 
         (seatedField.get(host.session) as MutableStateFlow<Boolean>).value = false
         val _ = host.session.rlva.processCommand(collar, "Collar", "@clear")
-        assertTrue(
-            "Wear teleport home must return true when RLVa permits it",
+        assertEquals(
+            "Wear teleport home must return Executed when RLVa permits it",
+            SessionActionResult.Executed,
             handleWearTeleportHome(host),
         )
+    }
+
+    @Test
+    fun mcpRecentChatToolAndResourceRedactNamesAndLocationsUnderRlvaAndRestoreOnLift() = runTest {
+        val host = newHost("mcp_recent_chat_rlva")
+        markSessionConnected(host)
+
+        val secretRegion = "Secret Sanctuary"
+        val aliceId = UUID(0L, 4101L)
+        setSessionStateFlow(
+            host.session,
+            "_region",
+            RegionInfo(name = secretRegion, access = 21, handle = 1_000L, waterHeight = 20f),
+        )
+        val rawEntries = listOf(
+            ChatEntry(
+                id = 1L,
+                kind = ChatKind.LOCAL,
+                fromId = aliceId,
+                fromName = "Alice Secret",
+                text = "Come to secondlife://Secret%20Sanctuary/128/128/30 in Secret Sanctuary",
+                timestampMs = 10_000L,
+            ),
+            ChatEntry(
+                id = 2L,
+                kind = ChatKind.SYSTEM,
+                fromId = null,
+                fromName = "System",
+                text = "Teleporting to Secret Sanctuary (128, 128, 30)",
+                timestampMs = 10_001L,
+            ),
+        )
+        setSessionStateFlow(host.session, "_chat", rawEntries)
+
+        host.setRlvaEnabled(true)
+        val collar = UUID.randomUUID()
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@shownames=n,showloc=n")
+        val bridge = McpSessionBridgeImpl(host)
+
+        for (res in listOf(
+            bridge.executeTool("get_recent_chat", buildJsonObject { put("limit", 10) }),
+            bridge.readResource("linkpoint://chat/recent"),
+        )) {
+            assertFalse(res.isError)
+            val json = Json.parseToJsonElement(res.text).jsonObject
+            assertEquals(2, json["count"]?.jsonPrimitive?.int)
+            val messages = json["messages"]?.jsonArray ?: error("Expected messages array")
+            assertEquals(RlvaPrivacyRedactor.REDACTED_RESIDENT_NAME, messages[0].jsonObject["from"]?.jsonPrimitive?.content)
+            assertFalse(res.text.contains("Alice Secret"))
+            assertFalse(res.text.contains(secretRegion))
+            assertFalse(res.text.contains("secondlife://"))
+            assertTrue(messages[0].jsonObject["text"]?.jsonPrimitive?.content.orEmpty().contains(RlvaPrivacyRedactor.REDACTED_LOCATION))
+            assertEquals(RlvaPrivacyRedactor.REDACTED_LOCATION, messages[1].jsonObject["text"]?.jsonPrimitive?.content)
+        }
+
+        // Raw session.chat remains untouched.
+        assertEquals("Alice Secret", host.session.chat.value[0].fromName)
+        assertTrue(host.session.chat.value[0].text.contains("secondlife://"))
+
+        // Disabling rlvaEnabled bypasses redaction.
+        host.setRlvaEnabled(false)
+        val disabledRes = bridge.executeTool("get_recent_chat", buildJsonObject { put("limit", 10) })
+        assertFalse(disabledRes.isError)
+        assertTrue(disabledRes.text.contains("Alice Secret"))
+        assertTrue(disabledRes.text.contains(secretRegion))
+
+        // Re-enabling and lifting locks restores unredacted chat.
+        host.setRlvaEnabled(true)
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@clear")
+        val restoredRes = bridge.readResource("linkpoint://chat/recent")
+        assertFalse(restoredRes.isError)
+        assertTrue(restoredRes.text.contains("Alice Secret"))
+        assertTrue(restoredRes.text.contains(secretRegion))
+    }
+
+    @Test
+    fun mcpSendSocialMessageImPreventsPresenceOracleAndOmitsUuidUnderShowNames() = runTest {
+        val host = newHost("mcp_im_privacy_guards")
+        markSessionConnected(host)
+
+        val nearbyAliceId = UUID(0L, 5101L)
+        val friendBobId = UUID(0L, 5102L)
+        setSessionStateFlow(
+            host.session,
+            "_nearby",
+            listOf(
+                NearbyAvatar(id = nearbyAliceId, name = "Alice Nearby", x = 128, y = 128, z = 30, distance = 5.0),
+            ),
+        )
+        setSessionStateFlow(
+            host.session,
+            "_friends",
+            listOf(Friend(id = friendBobId, name = "Bob Friend", online = true, rightsGiven = 0, rightsHas = 0)),
+        )
+
+        host.setRlvaEnabled(true)
+        val collar = UUID.randomUUID()
+        val bridge = McpSessionBridgeImpl(host)
+
+        // 1. Under @shownearby=n, nearby non-friend cannot be resolved and error matches absent resident.
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@shownearby=n")
+        setSessionStateFlow(host.session, "_rlvaRestrictions", host.session.rlva.activeRestrictions())
+        val nearbyBlocked = bridge.executeTool(
+            "send_social_message",
+            buildJsonObject {
+                put("mode", "im")
+                put("recipientName", "Alice Nearby")
+                put("message", "Are you here?")
+            },
+        )
+        val absentBlocked = bridge.executeTool(
+            "send_social_message",
+            buildJsonObject {
+                put("mode", "im")
+                put("recipientName", "Ghost Resident")
+                put("message", "Are you here?")
+            },
+        )
+        assertTrue(nearbyBlocked.isError)
+        assertTrue(absentBlocked.isError)
+        assertEquals(
+            "Error text must be identical for present vs absent resident under @shownearby=n",
+            nearbyBlocked.text,
+            absentBlocked.text,
+        )
+        assertFalse(nearbyBlocked.text.contains(nearbyAliceId.toString()))
+
+        // Friend resolution still works under @shownearby=n when @shownames and @sendim are allowed.
+        val friendAllowed = bridge.executeTool(
+            "send_social_message",
+            buildJsonObject {
+                put("mode", "im")
+                put("recipientName", "Bob Friend")
+                put("message", "Hi friend")
+            },
+        )
+        assertFalse("Expected friend IM to succeed under @shownearby=n, got ${friendAllowed.text}", friendAllowed.isError)
+
+        // 2. Under @shownames=n, name-based IM resolution is blocked uniformly (even for friends),
+        //    and explicit targetUuid IM omits raw targetId from success text.
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@clear,shownames=n")
+        setSessionStateFlow(host.session, "_rlvaRestrictions", host.session.rlva.activeRestrictions())
+        val nameBlockedNearby = bridge.executeTool(
+            "send_social_message",
+            buildJsonObject {
+                put("mode", "im")
+                put("recipientName", "Alice Nearby")
+                put("message", "Hello")
+            },
+        )
+        val nameBlockedFriend = bridge.executeTool(
+            "send_social_message",
+            buildJsonObject {
+                put("mode", "im")
+                put("recipientName", "Bob Friend")
+                put("message", "Hello")
+            },
+        )
+        assertTrue(nameBlockedNearby.isError)
+        assertTrue(nameBlockedFriend.isError)
+        assertEquals(nearbyBlocked.text, nameBlockedNearby.text)
+        assertEquals(nameBlockedNearby.text, nameBlockedFriend.text)
+
+        val uuidAllowedUnderShowNames = bridge.executeTool(
+            "send_social_message",
+            buildJsonObject {
+                put("mode", "im")
+                put("targetUuid", nearbyAliceId.toString())
+                put("message", "Direct by UUID")
+            },
+        )
+        assertFalse("Expected explicit targetUuid IM to succeed under @shownames=n, got ${uuidAllowedUnderShowNames.text}", uuidAllowedUnderShowNames.isError)
+        assertFalse("Success text must not echo raw targetId under @shownames=n", uuidAllowedUnderShowNames.text.contains(nearbyAliceId.toString()))
+        assertTrue(uuidAllowedUnderShowNames.text.contains(RlvaPrivacyRedactor.REDACTED_RESIDENT_NAME))
+
+        // 3. Under @sendim=n, nearby vs absent resident by name returns the same uniform restriction error.
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@clear,sendim=n")
+        val sendImNearby = bridge.executeTool(
+            "send_social_message",
+            buildJsonObject {
+                put("mode", "im")
+                put("recipientName", "Alice Nearby")
+                put("message", "Blocked")
+            },
+        )
+        val sendImAbsent = bridge.executeTool(
+            "send_social_message",
+            buildJsonObject {
+                put("mode", "im")
+                put("recipientName", "Ghost Resident")
+                put("message", "Blocked")
+            },
+        )
+        assertTrue(sendImNearby.isError)
+        assertTrue(sendImAbsent.isError)
+        assertEquals(sendImNearby.text, sendImAbsent.text)
+        assertEquals(nearbyBlocked.text, sendImNearby.text)
+
+        // 4. Disabling rlvaEnabled restores normal nearby name resolution and UUID echo.
+        host.setRlvaEnabled(false)
+        val unlockedNearby = bridge.executeTool(
+            "send_social_message",
+            buildJsonObject {
+                put("mode", "im")
+                put("recipientName", "Alice Nearby")
+                put("message", "Now allowed")
+            },
+        )
+        assertFalse("Expected nearby IM to succeed when rlvaEnabled=false, got ${unlockedNearby.text}", unlockedNearby.isError)
+        assertTrue(unlockedNearby.text.contains(nearbyAliceId.toString()))
+    }
+
+    @Test
+    fun mcpTeleportRecentIgnoresRegionQueryAndRedactsLabelUnderShowLoc() = runTest {
+        val host = newHost("mcp_tp_recent_showloc")
+        markSessionConnected(host)
+
+        val entries = listOf(
+            TeleportHistoryEntry(
+                regionName = "Ahern",
+                regionHandle = ((1000L * 256L) shl 32) or (1000L * 256L),
+                x = 128f,
+                y = 128f,
+                z = 30f,
+                timestampMs = 1_000L,
+            ),
+            TeleportHistoryEntry(
+                regionName = "Secret Vault",
+                regionHandle = ((1001L * 256L) shl 32) or (1001L * 256L),
+                x = 64f,
+                y = 77f,
+                z = 52f,
+                timestampMs = 2_000L,
+            ),
+        )
+        host.recentTeleportLocations.value = entries
+
+        host.setRlvaEnabled(true)
+        val collar = UUID.randomUUID()
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@showloc=n")
+        val bridge = McpSessionBridgeImpl(host)
+
+        // Matching query and non-matching query both ignore regionQuery and return identical redacted text.
+        val matchQuery = bridge.executeTool(
+            "teleport_history_action",
+            buildJsonObject {
+                put("action", "teleport_recent")
+                put("regionName", "Secret Vault")
+            },
+        )
+        val missQuery = bridge.executeTool(
+            "teleport_history_action",
+            buildJsonObject {
+                put("action", "teleport_recent")
+                put("query", "NonExistentRegion")
+            },
+        )
+        assertFalse("Expected teleport_recent to succeed under @showloc=n, got ${matchQuery.text}", matchQuery.isError)
+        assertFalse("Expected teleport_recent with non-matching query to ignore query under @showloc=n, got ${missQuery.text}", missQuery.isError)
+        assertEquals(matchQuery.text, missQuery.text)
+        assertTrue(matchQuery.text.contains(RlvaPrivacyRedactor.REDACTED_LOCATION))
+        assertFalse(matchQuery.text.contains("Ahern"))
+        assertFalse(matchQuery.text.contains("Secret Vault"))
+
+        // Lifting @showloc=y restores query matching and displayLabel.
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@showloc=y")
+        val restored = bridge.executeTool(
+            "teleport_history_action",
+            buildJsonObject {
+                put("action", "teleport_recent")
+                put("regionName", "Secret Vault")
+            },
+        )
+        assertFalse("Expected teleport_recent to succeed after @showloc=y, got ${restored.text}", restored.isError)
+        assertTrue("Expected Secret Vault in unlocked response, got ${restored.text}", restored.text.contains("Secret Vault"))
+    }
+
+    @Test
+    @Suppress("UNCHECKED_CAST")
+    fun mcpSetEepEnvironmentInventoryModeEnforcesShowInvWhileKeepingOtherModesWorking() = runTest {
+        val host = newHost("mcp_eep_showinv")
+        val rootId = UUID.randomUUID()
+        val settingsFolderId = UUID.randomUUID()
+        val eepItemId = UUID.randomUUID()
+        val secretEepItem = InventoryItem(
+            id = eepItemId,
+            parentId = settingsFolderId,
+            name = "ClassifiedMidnightSky",
+            assetType = 56,
+            invType = 25,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val invField = ViewerSession::class.java.getDeclaredField("_inventory").apply { isAccessible = true }
+        (invField.get(host.session) as MutableStateFlow<InventoryState>).value = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                settingsFolderId to InventoryFolder(settingsFolderId, rootId, "Settings", 56, 1),
+            ),
+            items = mapOf(settingsFolderId to listOf(secretEepItem)),
+            loaded = setOf(rootId, settingsFolderId),
+        )
+
+        host.setRlvaEnabled(true)
+        val collar = UUID.randomUUID()
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@showinv=n")
+        val bridge = McpSessionBridgeImpl(host)
+
+        // mode=inventory must fail before scanning inventory and never leak targetItem.name.
+        val blockedByName = bridge.executeTool(
+            "set_eep_environment",
+            buildJsonObject {
+                put("mode", "inventory")
+                put("preset", "ClassifiedMidnight")
+            },
+        )
+        val blockedByUuid = bridge.executeTool(
+            "set_eep_environment",
+            buildJsonObject {
+                put("mode", "inventory")
+                put("itemUuid", eepItemId.toString())
+            },
+        )
+        assertTrue("Expected isError=true for set_eep_environment(inventory) under @showinv=n", blockedByName.isError)
+        assertTrue("Expected isError=true for set_eep_environment(inventory, itemUuid) under @showinv=n", blockedByUuid.isError)
+        assertTrue(blockedByName.text.contains("@showinv"))
+        assertFalse(blockedByName.text.contains("ClassifiedMidnightSky"))
+        assertFalse(blockedByUuid.text.contains("ClassifiedMidnightSky"))
+
+        // preset, shared, and region modes remain usable under @showinv=n (when @setenv is not locked).
+        val presetRes = bridge.executeTool(
+            "set_eep_environment",
+            buildJsonObject {
+                put("mode", "preset")
+                put("preset", "Sunset")
+            },
+        )
+        val sharedRes = bridge.executeTool(
+            "set_eep_environment",
+            buildJsonObject { put("mode", "shared") },
+        )
+        val regionRes = bridge.executeTool(
+            "set_eep_environment",
+            buildJsonObject { put("mode", "region") },
+        )
+        assertFalse("Expected preset mode to work under @showinv=n, got ${presetRes.text}", presetRes.isError)
+        assertFalse("Expected shared mode to work under @showinv=n, got ${sharedRes.text}", sharedRes.isError)
+        assertFalse("Expected region mode to work under @showinv=n, got ${regionRes.text}", regionRes.isError)
+
+        // Disabling rlvaEnabled bypasses @showinv=n so inventory lookup runs (reaches item name).
+        host.setRlvaEnabled(false)
+        val disabledRlvaRes = bridge.executeTool(
+            "set_eep_environment",
+            buildJsonObject {
+                put("mode", "inventory")
+                put("preset", "ClassifiedMidnight")
+            },
+        )
+        assertFalse("Should not be blocked by @showinv when rlvaEnabled=false", disabledRlvaRes.text.contains("@showinv"))
+        assertTrue("Expected lookup to find ClassifiedMidnightSky when rlvaEnabled=false, got ${disabledRlvaRes.text}", disabledRlvaRes.text.contains("ClassifiedMidnightSky"))
     }
 }

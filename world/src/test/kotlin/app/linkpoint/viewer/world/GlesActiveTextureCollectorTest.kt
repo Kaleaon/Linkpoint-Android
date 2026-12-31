@@ -32,6 +32,7 @@ import app.linkpoint.viewer.world.gles.GlesTexture
 import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.gles.RetainedGlesDrawCache
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
+import app.linkpoint.viewer.world.shared.RegionObjectKey
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import kotlinx.coroutines.CoroutineScope
@@ -129,8 +130,10 @@ class GlesActiveTextureCollectorTest {
             val attachment = UUID.randomUUID()
             val unrelated = UUID.randomUUID()
             val index = GlesPendingTextureIndex()
-            index.record(baked, 10L)
-            index.record(attachment, 11L)
+            val avatarKey = RegionObjectKey(0L, 10L)
+            val attachmentKey = RegionObjectKey(0L, 11L)
+            index.record(baked, avatarKey)
+            index.record(attachment, attachmentKey)
             harness.cache.onAssetTextureUploaded = index::recordUploadedTexture
             val data = sampleRgbaTexture()
             for (id in listOf(baked, attachment, unrelated)) {
@@ -142,9 +145,9 @@ class GlesActiveTextureCollectorTest {
             harness.cache.beginFrame()
             assertNotNull(harness.cache.get(baked, colorSpace = TextureColorSpace.SRGB))
             assertNotNull(harness.cache.get(unrelated, colorSpace = TextureColorSpace.SRGB))
-            val affected = HashSet<Long>()
+            val affected = HashSet<RegionObjectKey>()
             assertTrue(index.collectRecordedUploads(affected))
-            assertEquals(setOf(10L), affected)
+            assertEquals(setOf(avatarKey), affected)
             affected.clear()
 
             // A cached read is not a new GPU upload.
@@ -163,7 +166,7 @@ class GlesActiveTextureCollectorTest {
             val _ = harness.cache.drainPriorityQueueAndCollectUploaded(maxItems = 4)
             assertNotNull(harness.cache.peekResident(attachment, colorSpace = TextureColorSpace.SRGB))
             assertTrue(index.collectRecordedUploads(affected))
-            assertEquals(setOf(11L), affected)
+            assertEquals(setOf(attachmentKey), affected)
             affected.clear()
             assertFalse(index.collectRecordedUploads(affected))
 

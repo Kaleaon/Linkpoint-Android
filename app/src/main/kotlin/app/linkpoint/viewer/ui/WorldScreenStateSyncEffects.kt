@@ -20,6 +20,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.scene.CameraLookPreferences
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CameraSnapPreset
@@ -390,14 +391,16 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
             clearHudLoupeSession()
         }
     }
-    DisposableEffect(ctx) {
+    DisposableEffect(ctx, host) {
         val trimCallbacks = object : ComponentCallbacks2 {
             override fun onTrimMemory(level: Int) {
-                if (mapTrimMemoryLevel(level, deviceTier) != null) {
+                val trimTier = mapTrimMemoryLevel(level, deviceTier)
+                if (trimTier != null) {
                     clearHudLoupeSession()
                     if (cameraPassthroughState.isCameraXActive) {
                         passthroughMemoryTrimPaused = true
                     }
+                    host.emitSharedMediaTrim(trimTier)
                 }
             }
 
@@ -409,6 +412,7 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
                 if (cameraPassthroughState.isCameraXActive) {
                     passthroughMemoryTrimPaused = true
                 }
+                host.emitSharedMediaTrim(MemoryTrimTier.AGGRESSIVE)
             }
         }
         ctx.registerComponentCallbacks(trimCallbacks)
@@ -594,6 +598,7 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
     }
     DisposableEffect(renderer, cameraPassthroughState.active) {
         if (cameraPassthroughState.active) {
+            selectedPick = null
             renderer.onCameraPassthroughRecenter = {
                 gyroViewfinder.recenter()
             }

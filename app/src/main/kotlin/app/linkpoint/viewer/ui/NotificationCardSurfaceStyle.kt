@@ -22,6 +22,7 @@ internal data class NotificationCardSurfaceStyle(
 private fun resolveSubtleSuccessCardBg(
     colorScheme: ColorScheme,
     successColor: Color,
+    textFloor: Double = ColorContrast.WCAG_AA_TEXT,
 ): Color {
     val baseSuccess = successColor.copy(alpha = 1f)
     val backdrops = listOf(colorScheme.surface, colorScheme.surfaceContainerHigh)
@@ -35,7 +36,7 @@ private fun resolveSubtleSuccessCardBg(
         val tint = baseSuccess.copy(alpha = candidateAlpha)
         val meetsAa = backdrops.all { bg ->
             val composited = ColorContrast.compositeOver(tint, bg)
-            foregrounds.all { fg -> ColorContrast.contrastRatio(fg, composited) >= ColorContrast.WCAG_AA_TEXT }
+            foregrounds.all { fg -> ColorContrast.contrastRatio(fg, composited) >= textFloor }
         }
         if (meetsAa) {
             return ColorContrast.compositeOver(tint, colorScheme.surfaceContainerHigh)
@@ -84,7 +85,7 @@ internal fun resolveNotificationCardSurfaceStyle(
         }
 
         alertSeverity == NotificationAlertSeverity.SUCCESS && isActive -> {
-            resolveSubtleSuccessCardBg(colorScheme, successColor)
+            resolveSubtleSuccessCardBg(colorScheme, successColor, textFloor = look.textFloor)
         }
 
         alertSeverity == NotificationAlertSeverity.INFO && isActive -> {
@@ -115,7 +116,7 @@ internal fun resolveNotificationCardSurfaceStyle(
                 fg = raw,
                 bg1 = colorScheme.background,
                 bg2 = effectiveCardBg,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = look.chromeFloor,
             )
         } ?: Color.Transparent
         return NotificationCardSurfaceStyle(

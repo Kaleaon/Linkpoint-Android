@@ -48,7 +48,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import java.io.File
@@ -66,12 +65,14 @@ class ViewerHost private constructor(
     private val graphicsCameraDomain: ViewerHostGraphicsCameraDomainImpl,
     private val audioVoiceDomain: ViewerHostAudioVoiceDomainImpl,
     private val chatDomain: ViewerHostChatDomainImpl,
+    // Initialize HUD/quick prefs before social presence so prefs.navigationLayoutSettings completes
+    // one-shot legacy compactGroupsSlot migration before compactGroupsSlot is read into memory.
+    private val hudQuickPrefsDomain: ViewerHostHudQuickPrefsDomainImpl,
     private val socialPresenceDomain: ViewerHostSocialPresenceDomainImpl,
     private val notificationsDomain: ViewerHostNotificationsDomainImpl,
     private val worldNavigationDomain: ViewerHostWorldNavigationDomainImpl,
-    private val inventoryAppearanceDomain: ViewerHostInventoryAppearanceDomainImpl,
+    internal val inventoryAppearanceDomain: ViewerHostInventoryAppearanceDomainImpl,
     private val accountGridDomain: ViewerHostAccountGridDomainImpl,
-    private val hudQuickPrefsDomain: ViewerHostHudQuickPrefsDomainImpl,
     private val settingsDiagnosticsDomain: ViewerHostSettingsDiagnosticsDomainImpl,
 ) : ViewerHostRuntimeApi by runtime,
     ViewerHostCacheLifecycleDomain by cacheLifecycleDomain,
@@ -79,12 +80,12 @@ class ViewerHost private constructor(
     ViewerHostGraphicsCameraDomain by graphicsCameraDomain,
     ViewerHostAudioVoiceDomain by audioVoiceDomain,
     ViewerHostChatDomain by chatDomain,
+    ViewerHostHudQuickPrefsDomain by hudQuickPrefsDomain,
     ViewerHostSocialPresenceDomain by socialPresenceDomain,
     ViewerHostNotificationsDomain by notificationsDomain,
     ViewerHostWorldNavigationDomain by worldNavigationDomain,
     ViewerHostInventoryAppearanceDomain by inventoryAppearanceDomain,
     ViewerHostAccountGridDomain by accountGridDomain,
-    ViewerHostHudQuickPrefsDomain by hudQuickPrefsDomain,
     ViewerHostSettingsDiagnosticsDomain by settingsDiagnosticsDomain {
     private constructor(runtime: ViewerHostRuntime) : this(
         runtime,
@@ -93,12 +94,12 @@ class ViewerHost private constructor(
         ViewerHostGraphicsCameraDomainImpl(runtime),
         ViewerHostAudioVoiceDomainImpl(runtime),
         ViewerHostChatDomainImpl(runtime),
+        ViewerHostHudQuickPrefsDomainImpl(runtime),
         ViewerHostSocialPresenceDomainImpl(runtime),
         ViewerHostNotificationsDomainImpl(runtime),
         ViewerHostWorldNavigationDomainImpl(runtime),
         ViewerHostInventoryAppearanceDomainImpl(runtime),
         ViewerHostAccountGridDomainImpl(runtime),
-        ViewerHostHudQuickPrefsDomainImpl(runtime),
         ViewerHostSettingsDiagnosticsDomainImpl(runtime),
     )
 
@@ -114,6 +115,7 @@ class ViewerHost private constructor(
         networkMonitorOverride: NetworkMonitor? = null,
         notificationIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
         persistenceIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        freeSpaceProviderOverride: ((File) -> Long)? = null,
     ) : this(
         ViewerHostRuntime(
             app = app,
@@ -127,6 +129,7 @@ class ViewerHost private constructor(
             networkMonitorOverride = networkMonitorOverride,
             notificationIoDispatcher = notificationIoDispatcher,
             persistenceIoDispatcher = persistenceIoDispatcher,
+            freeSpaceProviderOverride = freeSpaceProviderOverride,
         ),
     )
 
@@ -230,8 +233,8 @@ class ViewerHost private constructor(
         scope = scope,
         rulesProvider = { automationRulesState.value },
         routinesProvider = { allRoutinesState.value },
-        onBeforeExecute = { rule, routine, reason ->
-            mcpController.onBeforeAutomaticRuleExecute(rule, routine, reason)
+        onBeforeExecute = { rule, routine, triggerPayload ->
+            mcpController.onBeforeAutomaticRuleExecute(rule, routine, triggerPayload)
         },
     )
 

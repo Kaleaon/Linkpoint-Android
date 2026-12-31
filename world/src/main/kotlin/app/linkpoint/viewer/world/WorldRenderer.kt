@@ -243,6 +243,7 @@ class WorldRenderer(
 
     internal val drawn = HashMap<Long, Drawn>()
     internal val neighborDrawn = HashMap<app.linkpoint.viewer.world.shared.RegionObjectKey, Drawn>()
+    internal val neighborTrimCooldown = app.linkpoint.viewer.world.shared.NeighborTrimCooldown()
     internal val ownedDrawnGeometryTracker = OwnedDrawnGeometryTracker()
     internal val staticInstancePool = StaticInstancePool(this)
     internal val preparedStaticCandidateCache = PreparedStaticCandidateCache<CachedPreparedStaticCandidate>()
@@ -690,29 +691,9 @@ class WorldRenderer(
     internal var appliedViewFogPlan: FilamentViewFogPlan? = null
     internal var latestEnvSample: EnvSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
     internal var latestAuroraFrame: AuroraAtmosphereFrame? = null
+    internal val sharedTerrainPbrResources = createSharedTerrainPbrResources()
     internal val terrain = createTerrainRenderer()
-    private val neighborTerrains = HashMap<Long, TerrainRenderer>()
-    internal val terrainCoordinator = FilamentTerrainCoordinator(
-        root = terrain,
-        neighbors = neighborTerrains,
-        createNeighbor = ::createTerrainRenderer,
-    )
-
-    internal fun forEachNeighborTerrainForAccounting(action: (TerrainRenderer) -> Unit) {
-        val coord: FilamentTerrainCoordinator<TerrainRenderer>? = terrainCoordinator
-        if (coord != null) {
-            for (i in 0 until coord.neighborCount) {
-                action(coord.neighborAt(i))
-            }
-            return
-        }
-        val neighbors: HashMap<Long, TerrainRenderer>? = neighborTerrains
-        if (neighbors != null && neighbors.isNotEmpty()) {
-            for (neighbor in neighbors.values) {
-                action(neighbor)
-            }
-        }
-    }
+    internal val terrainCoordinator = MultiRegionTerrainCoordinator(root = terrain)
 
     internal fun effectiveTerrainMaxTextureDimension(): Int = if (gpuMipmapGenerationSupported) {
         textureFetcherRef.maxDimension
@@ -766,7 +747,10 @@ class WorldRenderer(
                 labels?.renderMetadataRangeMeters = value.renderMetadataRangeMeters
                 dynamicResDirty = true
                 forceSync = true
-                terrainCoordinator.applyRenderDebugFilter(value)
+                terrainCoordinator.setVisibility(
+                    showRoot = value.showTerrain,
+                    showNeighbors = value.showTerrain && value.isolatedLocalId == null,
+                )
                 environmentRenderer.setLayerVisibility(
                     showSky = value.showSky,
                     showWater = value.showWater,
@@ -785,6 +769,15 @@ class WorldRenderer(
             }
         }
 
+    /** Currently highlighted parcel object local IDs from `ParcelSelectObjects` / `ForceObjectSelect`. */
+    @Volatile override var parcelHighlightedLocalIds: Set<Long> = emptySet()
+        set(value) {
+            if (field != value) {
+                field = if (value.isEmpty()) emptySet() else HashSet(value)
+                forceSync = true
+            }
+        }
+
     internal val lastVisibleCandidateIds = HashSet<Long>()
 
     override fun residentBytesForTexture(id: UUID): Long? = gpuTextures.residentBytesForTexture(id)
@@ -793,6 +786,7 @@ class WorldRenderer(
 
     internal val physicsOverlayRenderer = FilamentPhysicsOverlayRenderer(session, meshes)
     internal val arrayGhostOverlayRenderer = FilamentArrayGhostOverlayRenderer()
+    internal val parcelHighlightOverlayRenderer = FilamentParcelHighlightOverlayRenderer(session)
     internal val renderMetadataOverlayRenderer = FilamentRenderMetadataOverlayRenderer(session)
     internal var lastAppliedWireframeMode: Boolean = false
 
@@ -1256,7 +1250,7 @@ class WorldRenderer(
         userAvatarLodFactor = avatarLodFactor,
         worldPbrMaterialsEnabled = pbrMaterialsEnabled,
         userAvatarPbrMaterialsMode = avatarPbrMaterialsMode,
-        worldDrawDistanceMeters = effectiveDrawDistanceMeters(),
+        worldDrawDistanceMeters = drawDistanceMeters,
         userAvatarDrawDistanceMeters = avatarDrawDistanceMeters,
         rlvaMaxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
         userMaxAttachmentsPerAvatar = maxAttachmentsPerAvatar,

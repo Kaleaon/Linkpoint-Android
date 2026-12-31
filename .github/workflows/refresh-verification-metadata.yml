@@ -98,6 +98,8 @@ jobs:
       - name: Set up Android SDK 37
         if: steps.validate.outputs.should_run == 'true'
         uses: ./.github/actions/setup-android-sdk
+        with:
+          include-ndk: false
 
       - name: Set up Gradle
         if: steps.validate.outputs.should_run == 'true'
@@ -205,14 +207,16 @@ jobs:
             :viewer-theme:compileDebugUnitTestKotlin \
             :viewer-theme:compileReleaseKotlin \
             :viewer-ui-state:compileDebugUnitTestKotlin \
+            :viewer-ui-state:compileDebugTestFixturesKotlin \
             :viewer-ui-components:compileDebugUnitTestKotlin \
+            :viewer-host-ui:compileDebugUnitTestKotlin \
             :feature-build-studio:compileDebugUnitTestKotlin \
             :feature-settings:compileDebugUnitTestKotlin \
             :viewer-ui-state:compileReleaseKotlin \
             :viewer-ui-components:compileReleaseKotlin \
+            :viewer-host-ui:compileReleaseKotlin \
             :feature-build-studio:compileReleaseKotlin \
             :feature-settings:compileReleaseKotlin \
-            :app:verifyDesignTokensParity \
             :app:checkDebugAarMetadata \
             :app:checkReleaseAarMetadata \
             :app:compileDebugUnitTestKotlin \
@@ -281,14 +285,16 @@ jobs:
             :viewer-theme:compileDebugUnitTestKotlin \
             :viewer-theme:compileReleaseKotlin \
             :viewer-ui-state:compileDebugUnitTestKotlin \
+            :viewer-ui-state:compileDebugTestFixturesKotlin \
             :viewer-ui-components:compileDebugUnitTestKotlin \
+            :viewer-host-ui:compileDebugUnitTestKotlin \
             :feature-build-studio:compileDebugUnitTestKotlin \
             :feature-settings:compileDebugUnitTestKotlin \
             :viewer-ui-state:compileReleaseKotlin \
             :viewer-ui-components:compileReleaseKotlin \
+            :viewer-host-ui:compileReleaseKotlin \
             :feature-build-studio:compileReleaseKotlin \
             :feature-settings:compileReleaseKotlin \
-            :app:verifyDesignTokensParity \
             :app:checkDebugAarMetadata \
             :app:checkReleaseAarMetadata \
             :app:compileDebugUnitTestKotlin \

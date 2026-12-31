@@ -1,6 +1,7 @@
 package app.linkpoint.buildlogic
 
 import com.android.build.api.dsl.CommonExtension
+import com.android.build.api.dsl.LibraryBuildFeatures
 import com.android.build.api.dsl.LibraryDefaultConfig
 import com.android.build.api.dsl.LibraryExtension
 import com.android.build.api.dsl.Lint
@@ -13,6 +14,7 @@ import org.gradle.api.artifacts.VersionCatalog
 import org.gradle.api.artifacts.VersionCatalogsExtension
 import org.gradle.api.artifacts.VersionConstraint
 import org.gradle.testkit.runner.GradleRunner
+import org.jetbrains.kotlin.compose.compiler.gradle.ComposeCompilerGradlePluginExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinAndroidExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinJvmCompilerOptions
 import org.junit.Assert.assertEquals
@@ -55,6 +57,44 @@ class AndroidLibraryConventionPluginTest {
         assertEquals("true", robolectric["hasRobolectricOfflineProvider"])
         assertEquals("true", robolectric["hasSharedRobolectricConfig"])
         assertEquals("true", robolectric["hasRobolectricLimiterPlugin"])
+
+        val pureJvmCompose = parseReport(File(fixture, "pure-jvm-compose-lib/build/probe.txt"))
+        assertEquals("true", pureJvmCompose["composeEnabled"])
+        assertEquals("true", pureJvmCompose["hasComposePlugin"])
+        assertEquals("true", pureJvmCompose["hasKotlinCompileLimiterPlugin"])
+        assertEquals("false", pureJvmCompose["includeAndroidResources"])
+        assertEquals("512m", pureJvmCompose["maxHeapSize"])
+        assertEquals("150", pureJvmCompose["forkEvery"])
+        assertTrue(
+            "Expected 512m metaspace in ${pureJvmCompose["jvmArgs"]}",
+            pureJvmCompose["jvmArgs"].orEmpty().contains("-XX:MaxMetaspaceSize=512m"),
+        )
+        assertFalse(
+            "Unexpected 1024m metaspace in ${pureJvmCompose["jvmArgs"]}",
+            pureJvmCompose["jvmArgs"].orEmpty().contains("-XX:MaxMetaspaceSize=1024m"),
+        )
+        assertEquals("false", pureJvmCompose["hasRobolectricOfflineProvider"])
+        assertEquals("false", pureJvmCompose["hasSharedRobolectricConfig"])
+        assertEquals("false", pureJvmCompose["hasRobolectricLimiterPlugin"])
+
+        val robolectricCompose = parseReport(File(fixture, "robolectric-compose-lib/build/probe.txt"))
+        assertEquals("true", robolectricCompose["composeEnabled"])
+        assertEquals("true", robolectricCompose["hasComposePlugin"])
+        assertEquals("true", robolectricCompose["hasKotlinCompileLimiterPlugin"])
+        assertEquals("true", robolectricCompose["includeAndroidResources"])
+        assertEquals("1536m", robolectricCompose["maxHeapSize"])
+        assertEquals("300", robolectricCompose["forkEvery"])
+        assertTrue(
+            "Expected 1024m metaspace in ${robolectricCompose["jvmArgs"]}",
+            robolectricCompose["jvmArgs"].orEmpty().contains("-XX:MaxMetaspaceSize=1024m"),
+        )
+        assertFalse(
+            "Unexpected leftover 512m metaspace in ${robolectricCompose["jvmArgs"]}",
+            robolectricCompose["jvmArgs"].orEmpty().contains("-XX:MaxMetaspaceSize=512m"),
+        )
+        assertEquals("true", robolectricCompose["hasRobolectricOfflineProvider"])
+        assertEquals("true", robolectricCompose["hasSharedRobolectricConfig"])
+        assertEquals("true", robolectricCompose["hasRobolectricLimiterPlugin"])
     }
 
     @Test
@@ -67,6 +107,7 @@ class AndroidLibraryConventionPluginTest {
                 listOf(
                     "-Plinkpoint.appTestMaxHeapSize=1280m",
                     "-Plinkpoint.pureJvmLibTestMaxHeapSize=768m",
+                    "-Plinkpoint.pureJvmComposeLibTestMaxHeapSize=640m",
                 ),
             )
         assertTrue(result.output, result.output.contains("BUILD SUCCESSFUL"))
@@ -76,6 +117,12 @@ class AndroidLibraryConventionPluginTest {
 
         val robolectric = parseReport(File(fixture, "robolectric-lib/build/probe.txt"))
         assertEquals("1280m", robolectric["maxHeapSize"])
+
+        val pureJvmCompose = parseReport(File(fixture, "pure-jvm-compose-lib/build/probe.txt"))
+        assertEquals("640m", pureJvmCompose["maxHeapSize"])
+
+        val robolectricCompose = parseReport(File(fixture, "robolectric-compose-lib/build/probe.txt"))
+        assertEquals("1280m", robolectricCompose["maxHeapSize"])
     }
 
     private fun createFixture(extraArgs: List<String>): File {
@@ -88,13 +135,16 @@ class AndroidLibraryConventionPluginTest {
             }
         mapOf(
             "com.android.library" to FakeAndroidLibraryPlugin::class.java,
+            "org.jetbrains.kotlin.plugin.compose" to FakeComposeCompilerPlugin::class.java,
             "linkpoint.build-logic" to LinkpointBuildLogicPlugin::class.java,
             "linkpoint.lint-limiter" to LintLimiterPlugin::class.java,
+            "linkpoint.kotlin-compile-limiter" to KotlinCompileLimiterPlugin::class.java,
             "linkpoint.robolectric-test-limiter" to RobolectricTestLimiterPlugin::class.java,
             "linkpoint.verification-dependencies" to NoOpPlugin::class.java,
             "linkpoint.git-hooks" to NoOpPlugin::class.java,
             "linkpoint.spotless" to NoOpPlugin::class.java,
             "linkpoint.android-library" to AndroidLibraryConventionPlugin::class.java,
+            "linkpoint.android-compose-library" to AndroidComposeLibraryConventionPlugin::class.java,
             "linkpoint.android-library-robolectric" to AndroidLibraryRobolectricConventionPlugin::class.java,
         ).forEach { (id, type) ->
             File(pluginDescriptors, "$id.properties").writeText("implementation-class=${type.name}\n")
@@ -110,12 +160,13 @@ class AndroidLibraryConventionPluginTest {
             lifecycle = "2.9.0"
             """.trimIndent() + "\n",
         )
+        File(fixture, "compose_stability.conf").writeText("// Empty stability config for TestKit fixture.\n")
         val robolectricCacheDir = File(fixture, "build/shared-robolectric").apply { check(mkdirs()) }
 
         File(fixture, "settings.gradle").writeText(
             """
             rootProject.name = 'android-library-convention-test'
-            include ':pure-jvm-lib', ':robolectric-lib'
+            include ':pure-jvm-lib', ':robolectric-lib', ':pure-jvm-compose-lib', ':robolectric-compose-lib'
             """.trimIndent() + "\n",
         )
         File(fixture, "build.gradle").writeText(
@@ -130,23 +181,37 @@ class AndroidLibraryConventionPluginTest {
                 sharedRobolectricDependenciesElements file('${robolectricCacheDir.absolutePath.replace("\\", "/")}')
             }
             tasks.register('probeAll') {
-                dependsOn ':pure-jvm-lib:probeConfig', ':robolectric-lib:probeConfig'
+                dependsOn(
+                    ':pure-jvm-lib:probeConfig',
+                    ':robolectric-lib:probeConfig',
+                    ':pure-jvm-compose-lib:probeConfig',
+                    ':robolectric-compose-lib:probeConfig',
+                )
             }
             """.trimIndent() + "\n",
         )
 
-        writeModule(fixture, "pure-jvm-lib", applyRobolectric = false)
-        writeModule(fixture, "robolectric-lib", applyRobolectric = true)
+        writeModule(fixture, "pure-jvm-lib", applyCompose = false, applyRobolectric = false)
+        writeModule(fixture, "robolectric-lib", applyCompose = false, applyRobolectric = true)
+        writeModule(fixture, "pure-jvm-compose-lib", applyCompose = true, applyRobolectric = false)
+        writeModule(fixture, "robolectric-compose-lib", applyCompose = true, applyRobolectric = true)
         return fixture
     }
 
     private fun writeModule(
         root: File,
         name: String,
+        applyCompose: Boolean,
         applyRobolectric: Boolean,
     ) {
         val moduleDir = File(root, name).apply { check(mkdirs()) }
         check(File(moduleDir, "src/test/kotlin").mkdirs())
+        val basePlugin =
+            if (applyCompose) {
+                "    id 'linkpoint.android-compose-library'\n"
+            } else {
+                "    id 'linkpoint.android-library'\n"
+            }
         val robolectricLine =
             if (applyRobolectric) {
                 "    id 'linkpoint.android-library-robolectric'\n"
@@ -156,19 +221,25 @@ class AndroidLibraryConventionPluginTest {
         File(moduleDir, "build.gradle").writeText(
             """
             plugins {
-                id 'linkpoint.android-library'
-            $robolectricLine}
+            $basePlugin$robolectricLine}
             tasks.register('probeConfig') {
                 def outFile = layout.buildDirectory.file('probe.txt')
                 def testTask = tasks.named('testDebugUnitTest', Test)
-                def includeRes = project.extensions.getByName('fakeAndroidLibraryState').includeAndroidResources
+                def fakeState = project.extensions.getByName('fakeAndroidLibraryState')
+                def includeRes = fakeState.includeAndroidResources
+                def composeEnabled = fakeState.composeEnabled
                 def hasSharedConfig = configurations.findByName('sharedRobolectricDependencies') != null
                 def hasLimiterPlugin = pluginManager.hasPlugin('linkpoint.robolectric-test-limiter')
+                def hasComposePlugin = pluginManager.hasPlugin('org.jetbrains.kotlin.plugin.compose')
+                def hasKotlinCompileLimiterPlugin = pluginManager.hasPlugin('linkpoint.kotlin-compile-limiter')
                 outputs.file(outFile)
                 doLast {
                     def t = testTask.get()
                     def providers = t.jvmArgumentProviders.collect { it.class.simpleName }
                     def lines = [
+                        "composeEnabled=" + composeEnabled.get(),
+                        "hasComposePlugin=" + hasComposePlugin,
+                        "hasKotlinCompileLimiterPlugin=" + hasKotlinCompileLimiterPlugin,
                         "includeAndroidResources=" + includeRes.get(),
                         "maxHeapSize=" + t.maxHeapSize,
                         "forkEvery=" + t.forkEvery,
@@ -227,10 +298,21 @@ class NoOpPlugin : Plugin<Project> {
     }
 }
 
+class FakeComposeCompilerPlugin : Plugin<Project> {
+    override fun apply(target: Project) {
+        val _ =
+            target.extensions.create(
+                "composeCompiler",
+                ComposeCompilerGradlePluginExtension::class.java,
+            )
+    }
+}
+
 class FakeAndroidLibraryState(
     project: Project,
 ) {
     val includeAndroidResources = project.objects.property(Boolean::class.java).convention(false)
+    val composeEnabled = project.objects.property(Boolean::class.java).convention(false)
 }
 
 class FakeAndroidLibraryPlugin : Plugin<Project> {
@@ -300,6 +382,23 @@ class FakeAndroidLibraryPlugin : Plugin<Project> {
                 arrayOf(LibraryDefaultConfig::class.java),
             ) { _, method, _ -> defaultReturnValue(method.returnType) } as LibraryDefaultConfig
 
+        val buildFeaturesProxy =
+            Proxy.newProxyInstance(
+                LibraryBuildFeatures::class.java.classLoader,
+                arrayOf(LibraryBuildFeatures::class.java),
+            ) { _, method, args ->
+                when (method.name) {
+                    "setCompose" -> {
+                        state.composeEnabled.set((args!![0] as Boolean?) == true)
+                        null
+                    }
+
+                    "getCompose" -> state.composeEnabled.get()
+
+                    else -> defaultReturnValue(method.returnType)
+                }
+            } as LibraryBuildFeatures
+
         val libraryExtensionProxy =
             Proxy.newProxyInstance(
                 LibraryExtension::class.java.classLoader,
@@ -323,9 +422,12 @@ class FakeAndroidLibraryPlugin : Plugin<Project> {
                         null
                     }
 
-                    "compileOptions",
-                    "buildFeatures",
-                    -> null
+                    "buildFeatures" -> {
+                        invokeCallback(args!![0], buildFeaturesProxy)
+                        null
+                    }
+
+                    "compileOptions" -> null
 
                     else -> defaultReturnValue(method.returnType)
                 }

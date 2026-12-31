@@ -558,6 +558,14 @@ fun Modifier.retroInputWell(
     return if (testTag != null) styled.testTag(testTag) else styled
 }
 
+fun resolveCircularSunkenBevelStrokeWidth(
+    thickness: Dp,
+    highContrast: Boolean,
+): Dp = resolveBevel3DStrokeWidth(
+    baseStrokeWidth = thickness.coerceAtMost(1.5.dp),
+    highContrast = highContrast,
+)
+
 /**
  * Reusable circular 3D sunken-bevel modifier for Retro OS circular wells (such as Win95 radio
  * indicators). Draws dark top-left arcs (135°..315°) and bright bottom-right arcs (-45°..135°)
@@ -682,14 +690,18 @@ private class CircularSunkenBevelNode(
             darkEdge = darkEdge,
             innerLight = innerLight,
             innerDark = innerDark,
+            hostSurfaces = bevel3DHostSurfaceEnvelope(cs),
+            highContrast = highContrast,
         )
-        val stroke = strokeWidth.toPx()
+        val diameter = minOf(size.width, size.height)
+        val rawStroke = resolveBevel3DStrokeWidth(strokeWidth, highContrast).toPx()
+        if (diameter <= 0f || rawStroke <= 0f) return
+        val stroke = rawStroke.coerceAtMost(diameter / 2f)
         val topLeftOuter = if (sunken) resolved.outerDark else resolved.outerLight
         val bottomRightOuter = if (sunken) resolved.outerLight else resolved.outerDark
         val topLeftInner = if (sunken) resolved.innerDark else resolved.innerLight
         val bottomRightInner = if (sunken) resolved.innerLight else resolved.innerDark
 
-        val diameter = minOf(size.width, size.height)
         val outerInset = stroke / 2f
         val outerSize = Size(
             width = (size.width - stroke).coerceAtLeast(0f),
@@ -1133,8 +1145,15 @@ class ThemedLiquidGlassNode(
             null
         }
         val lp = currentValueOf(LocalLinkpoint)
-        val highlight = lp.specularHighlight
-        val isLight = isLightOverride ?: lp.isLight
+        val polarity = resolveLiquidGlassPolarity(
+            resolvedBaseColor = resolvedBaseColor,
+            isLightOverride = isLightOverride,
+            themeIsLight = lp.isLight,
+            themeSpecularHighlight = lp.specularHighlight,
+            onSurface = cs.onSurface,
+        )
+        val highlight = polarity.highlight
+        val isLight = polarity.isLight
         val tint = drawCache.resolvedLiquidGlassTint(
             baseTint = resolvedBaseColor,
             paletteOverlayEnabled = look.paletteOverlayEnabled,
@@ -1197,6 +1216,60 @@ class ThemedLiquidGlassNode(
         )
         drawContent()
     }
+}
+
+/**
+ * Effective container polarity (`isLight`) and specular `highlight` resolved for a Liquid Glass
+ * surface inside [ThemedLiquidGlassNode], `hudSurfaceColors`, and `frostedPanelCompositeEnvelope`.
+ */
+data class ResolvedLiquidGlassPolarity(
+    val isLight: Boolean,
+    val highlight: Color,
+)
+
+/**
+ * Pure, JVM-testable resolver for effective container polarity (`isLight`) and specular
+ * `highlight` inside [ThemedLiquidGlassNode.draw].
+ *
+ * Precedence for [ResolvedLiquidGlassPolarity.isLight]:
+ * 1. Explicit [isLightOverride] when non-null.
+ * 2. Luminance polarity derived via [ColorContrast.isLightSurface] from [resolvedBaseColor]
+ *    whenever [resolvedBaseColor] is neither [Color.Unspecified] nor [Color.Transparent].
+ * 3. Global theme polarity [themeIsLight] otherwise.
+ *
+ * Highlight selection preserves [themeSpecularHighlight] whenever effective `isLight` matches
+ * [themeIsLight] (and [themeSpecularHighlight] is non-null and specified), and derives
+ * [ColorContrast.defaultLiquidGlassHighlight] for `(onSurface, isLight)` when container polarity
+ * inverts from [themeIsLight].
+ */
+fun resolveLiquidGlassPolarity(
+    resolvedBaseColor: Color,
+    isLightOverride: Boolean?,
+    themeIsLight: Boolean,
+    themeSpecularHighlight: Color?,
+    onSurface: Color,
+): ResolvedLiquidGlassPolarity {
+    val effectiveIsLight = when {
+        isLightOverride != null -> isLightOverride
+
+        resolvedBaseColor != Color.Unspecified && resolvedBaseColor != Color.Transparent ->
+            ColorContrast.isLightSurface(resolvedBaseColor.copy(alpha = 1f))
+
+        else -> themeIsLight
+    }
+    val effectiveHighlight = if (
+        effectiveIsLight == themeIsLight &&
+        themeSpecularHighlight != null &&
+        themeSpecularHighlight != Color.Unspecified
+    ) {
+        themeSpecularHighlight
+    } else {
+        ColorContrast.defaultLiquidGlassHighlight(onSurface, effectiveIsLight)
+    }
+    return ResolvedLiquidGlassPolarity(
+        isLight = effectiveIsLight,
+        highlight = effectiveHighlight,
+    )
 }
 
 /**
@@ -1369,6 +1442,101 @@ fun resolveFrostedSurfaceTreatment(
     )
 }
 
+@Immutable
+data class GlossedSurfaceTreatmentSpec(
+    val highlight: Color,
+    val compositeEnvelope: List<Color>,
+    val contentColor: Color,
+    val onSurface: Color,
+    val onSurfaceVariant: Color,
+    val primary: Color,
+    val secondary: Color,
+    val tertiary: Color,
+    val error: Color,
+)
+
+/**
+ * Pure, JVM-testable resolver for Frutiger Aero glossed ([SurfaceTreatment.GLOSS]) containers.
+ * Builds the full specular gloss composite envelope via [ColorContrast.aeroGlossCompositeEnvelope]
+ * (covering both AGSL sRGB `mix()` and Compose Oklab compositing, plus `#000000`/`#FFFFFF`
+ * backdrop compositing when [containerAlpha] is below `1f`) and calibrates primary content,
+ * `onSurface`, `onSurfaceVariant`, `primary`, `secondary`, `tertiary`, and `error` colors to at
+ * least [minTextContrast], keeping `error` distinct from `primary` via
+ * [ColorContrast.ensureStatusDistinctFromAnchor].
+ */
+fun resolveGlossedSurfaceTreatment(
+    resolvedContainer: Color,
+    colorScheme: ColorScheme,
+    specularHighlight: Color = ColorContrast.specularHighlightFor(colorScheme),
+    rawContentColor: Color = colorScheme.onSurface,
+    containerAlpha: Float = resolvedContainer.alpha,
+    minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
+): GlossedSurfaceTreatmentSpec {
+    val isFallbackContainer = resolvedContainer == Color.Unspecified || resolvedContainer == Color.Transparent
+    val effectiveContainer = if (isFallbackContainer) {
+        colorScheme.surfaceContainerHigh
+    } else {
+        resolvedContainer
+    }
+    val effectiveAlpha = if (isFallbackContainer) {
+        containerAlpha.takeIf { it > 0f } ?: 1f
+    } else {
+        containerAlpha
+    }
+    val envelope = ColorContrast.aeroGlossCompositeEnvelope(
+        base = effectiveContainer,
+        highlight = specularHighlight,
+        alpha = effectiveAlpha,
+    )
+    val calibratedPrimary = ColorContrast.ensureMinContrastAgainstAll(
+        fg = colorScheme.primary,
+        backgrounds = envelope,
+        minRatio = minTextContrast,
+    )
+    val calibratedErrorRaw = ColorContrast.ensureMinContrastAgainstAll(
+        fg = colorScheme.error,
+        backgrounds = envelope,
+        minRatio = minTextContrast,
+    )
+    val calibratedError = ColorContrast.ensureStatusDistinctFromAnchor(
+        status = calibratedErrorRaw,
+        anchor = calibratedPrimary,
+        backgrounds = envelope,
+        minRatio = minTextContrast,
+    )
+    return GlossedSurfaceTreatmentSpec(
+        highlight = specularHighlight,
+        compositeEnvelope = envelope,
+        contentColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = rawContentColor,
+            backgrounds = envelope,
+            minRatio = minTextContrast,
+        ),
+        onSurface = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.onSurface,
+            backgrounds = envelope,
+            minRatio = minTextContrast,
+        ),
+        onSurfaceVariant = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.onSurfaceVariant,
+            backgrounds = envelope,
+            minRatio = minTextContrast,
+        ),
+        primary = calibratedPrimary,
+        secondary = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.secondary,
+            backgrounds = envelope,
+            minRatio = minTextContrast,
+        ),
+        tertiary = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.tertiary,
+            backgrounds = envelope,
+            minRatio = minTextContrast,
+        ),
+        error = calibratedError,
+    )
+}
+
 fun Modifier.themedSurfaceTreatment(
     surfaceTreatment: SurfaceTreatment,
     resolvedContainer: Color,
@@ -1404,7 +1572,12 @@ fun Modifier.themedSurfaceTreatment(
         resolvedContainer == Color.Transparent -> this
 
         surfaceTreatment == SurfaceTreatment.BEVEL && isSharpBevel ->
-            bevel3DFrame(raised = bevelRaised, thickness = bevelThickness, doubleBevel = doubleBevel)
+            bevel3DFrame(
+                raised = bevelRaised,
+                thickness = bevelThickness,
+                doubleBevel = doubleBevel,
+                isLightSurface = isLightBackdrop,
+            )
 
         surfaceTreatment == SurfaceTreatment.BEVEL ->
             roundedTactileBevel(

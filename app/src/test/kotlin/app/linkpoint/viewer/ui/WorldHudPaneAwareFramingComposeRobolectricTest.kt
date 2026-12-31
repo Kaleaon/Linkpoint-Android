@@ -30,6 +30,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.window.layout.FoldingFeature
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.mcp.McpKillSwitchSource
 import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
@@ -360,7 +361,7 @@ class WorldHudPaneAwareFramingComposeRobolectricTest {
 
         try {
             host.setHudTopEssentialsBarVisible(false)
-            host.triggerMcpKillSwitch("PaneAwareFramingTest")
+            host.triggerMcpKillSwitch(McpKillSwitchSource.WORLD_HUD)
 
             composeRule.setContent {
                 density = LocalDensity.current
@@ -453,7 +454,7 @@ class WorldHudPaneAwareFramingComposeRobolectricTest {
 
         try {
             host.setHudTopEssentialsBarVisible(false)
-            host.triggerMcpKillSwitch("TabletopPaneAwareFramingTest")
+            host.triggerMcpKillSwitch(McpKillSwitchSource.WORLD_HUD)
 
             composeRule.setContent {
                 density = LocalDensity.current

@@ -77,6 +77,14 @@ EXPECTED_BUILD_CACHE_SPECS = {
         "app-debug",
         ["app-debug-", "app-build-", "core-"],
     ),
+    "lib-unit-tests": (
+        "app-debug",
+        ["app-debug-", "app-build-", "core-"],
+    ),
+    "app-benchmark-dex-check": (
+        "app-build",
+        ["app-build-", "app-debug-", "core-"],
+    ),
     "app-unit-tests": (
         "app-debug",
         ["app-debug-", "app-build-", "core-"],
@@ -141,6 +149,7 @@ EXPECTED_MODE_SCOPED_CONFIG_CACHE_SCOPES = {
         "mockgrid-${{ needs.detect-changes.outputs.mockgrid }}-"
         "oar-${{ inputs.verify_mockgrid_oar }}"
     ),
+    "lib-unit-tests": "lib-unit-tests-shard-${{ matrix.shard_index }}-of-3",
     "app-unit-tests": "app-unit-tests-shard-${{ matrix.shard_index }}-of-4",
     "wear-test-and-lint": "wear-test-and-lint-${{ inputs.assemble_apks && 'debug-release' || 'debug' }}",
 }
@@ -167,6 +176,8 @@ EXPECTED_CONFIG_CACHE_SAVE_GATES = {
     "android-spotless": "steps.android-spotless.outputs.save_config_cache == 'true'",
     "app-compile-debug": "steps.app-compile-debug.outputs.save_config_cache == 'true'",
     "app-checks": "steps.app-checks.outputs.save_config_cache == 'true'",
+    "lib-unit-tests": "steps.lib-unit-tests.outputs.save_config_cache == 'true'",
+    "app-benchmark-dex-check": "steps.app-benchmark-dex-check.outputs.save_config_cache == 'true'",
     "app-unit-tests": "steps.app-unit-tests.outputs.save_config_cache == 'true'",
     "app-roborazzi": "steps.app-roborazzi.outputs.save_config_cache == 'true'",
     "app-lint-debug": "steps.app-lint-debug-gradle.outputs.save_config_cache == 'true'",
@@ -223,15 +234,20 @@ _BASH_ARRAY_ASSIGN_RE = re.compile(
 )
 
 
-def _arrays_with_skip_native_build(run_script: str) -> set[str]:
-    """Return bash array variable names in run_script that include -Plinkpoint.skipNativeBuild=true."""
+def _arrays_with_flag(run_script: str, flag: str) -> set[str]:
+    """Return bash array variable names in run_script that include the given flag."""
     arrays_with_flag: set[str] = set()
     for var_name, op, body in _BASH_ARRAY_ASSIGN_RE.findall(run_script):
         if op == "=":
             arrays_with_flag.discard(var_name)
-        if "-Plinkpoint.skipNativeBuild=true" in body:
+        if flag in body:
             arrays_with_flag.add(var_name)
     return arrays_with_flag
+
+
+def _arrays_with_skip_native_build(run_script: str) -> set[str]:
+    """Return bash array variable names in run_script that include -Plinkpoint.skipNativeBuild=true."""
+    return _arrays_with_flag(run_script, "-Plinkpoint.skipNativeBuild=true")
 
 
 def _find_slim_sdk_skip_native_build_violations(workflows: dict[str, dict]) -> list[str]:
@@ -264,11 +280,17 @@ def _find_slim_sdk_skip_native_build_violations(workflows: dict[str, dict]) -> l
                 build_lines = _extract_gradlew_build_lines(run_script)
                 gradlew_lines_found += len(build_lines)
                 arrays_with_flag = _arrays_with_skip_native_build(run_script)
+                arrays_with_jvm_only = _arrays_with_flag(run_script, "-Plinkpoint.jvmOnly=true")
                 step_label = str(step.get("name") or step.get("id") or f"step[{step_idx}]")
                 for line in build_lines:
+                    expanded_arrays = _BASH_ARRAY_EXPANSION_RE.findall(line)
+                    is_jvm_only = "-Plinkpoint.jvmOnly=true" in line or any(
+                        var_name in arrays_with_jvm_only for var_name in expanded_arrays
+                    )
+                    if is_jvm_only:
+                        continue
                     has_flag = "-Plinkpoint.skipNativeBuild=true" in line or any(
-                        var_name in arrays_with_flag
-                        for var_name in _BASH_ARRAY_EXPANSION_RE.findall(line)
+                        var_name in arrays_with_flag for var_name in expanded_arrays
                     )
                     if not has_flag:
                         violations.append(
@@ -1124,7 +1146,10 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}",
         )
         guardrails_conc = (ci_wf["jobs"]["main-static-guardrails"]).get("concurrency") or {}
-        self.assertIn("github.run_id", str(guardrails_conc.get("group") or ""))
+        guardrails_group = str(guardrails_conc.get("group") or "").strip()
+        self.assertEqual(guardrails_group, "ci-main-static-guardrails-${{ github.ref }}")
+        self.assertNotIn("github.run_id", guardrails_group)
+        self.assertNotEqual(guardrails_group, " ".join(str(ci_concurrency.get("group") or "").split()))
         self.assertIs(guardrails_conc.get("cancel-in-progress"), False)
         self.assertNotIn(
             "prune-superseded-caches",
@@ -1156,6 +1181,10 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "prune-actions-caches.yml must use non-cancelling concurrency",
         )
         prune_job = prune_wf["jobs"]["prune-superseded-caches"]
+        self.assertEqual(
+            " ".join(str(prune_job.get("if") or "").split()),
+            "github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled')",
+        )
         self.assertEqual(
             prune_job.get("permissions"),
             {"contents": "read", "actions": "write"},
@@ -1392,6 +1421,13 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             f"{job_label}: expected {expected_gradle_steps} ./gradlew step(s)",
         )
         primary_gradle_run = str(steps[gradle_indices[0]].get("run") or "")
+        effective_gradle_run = primary_gradle_run
+        if "tools/ci/run_gmd_slices.py" in primary_gradle_run:
+            effective_gradle_run = (
+                primary_gradle_run
+                + "\n"
+                + (REPO_ROOT / "tools" / "ci" / "run_gmd_slices.py").read_text(encoding="utf-8")
+            )
         if required_gradle_step_id is not None:
             self.assertEqual(
                 steps[gradle_indices[0]].get("id"),
@@ -1410,12 +1446,12 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 0,
                 f"{job_label}: GMD refresh job must not save Gradle configuration cache",
             )
-            self.assertNotIn("snapshot_config_cache()", primary_gradle_run)
-            self.assertNotIn("save_config_cache=", primary_gradle_run)
-            self.assertIn("--no-configuration-cache", primary_gradle_run)
-            self.assertIn("-Dorg.gradle.unsafe.isolated-projects=false", primary_gradle_run)
-            self.assertIn("--dependency-verification=strict", primary_gradle_run)
-            self.assertIn("--build-cache", primary_gradle_run)
+            self.assertNotIn("snapshot_config_cache()", effective_gradle_run)
+            self.assertNotIn("save_config_cache=", effective_gradle_run)
+            self.assertIn("--no-configuration-cache", effective_gradle_run)
+            self.assertIn("-Dorg.gradle.unsafe.isolated-projects=false", effective_gradle_run)
+            self.assertIn("--dependency-verification=strict", effective_gradle_run)
+            self.assertIn("--build-cache", effective_gradle_run)
             for gradle_idx in gradle_indices:
                 self.assertLess(build_restore_idx, gradle_idx)
             return
@@ -1633,9 +1669,10 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
     def test_opensim_workload_calibration_requires_strict_single_attempt_samples(self) -> None:
         jobs = _load_workflow(OPENSIM_WORKLOAD_BASELINE_REFRESH_YML)["jobs"]
-        steps = jobs["refresh-opensim-baseline"]["steps"]
-        capture = next(step["run"] for step in steps if step.get("name") == "Run multi-sample OpenSim workload profiles")
-        aggregate = next(step["run"] for step in steps if step.get("name") == "Aggregate multi-sample OpenSim workload baseline candidate")
+        capture_steps = jobs["capture-opensim-profile"]["steps"]
+        refresh_steps = jobs["refresh-opensim-baseline"]["steps"]
+        capture = next(step["run"] for step in capture_steps if step.get("name") == "Run multi-sample OpenSim workload profile")
+        aggregate = next(step["run"] for step in refresh_steps if step.get("name") == "Aggregate multi-sample OpenSim workload baseline candidate")
         self.assertIn("set -euo pipefail", capture)
         self.assertIn("--strict-budgets", capture)
         self.assertEqual(capture.count("python3 tools/opensim/live.py"), 1)
@@ -1778,11 +1815,17 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         checks_idx, checks_step = checks_by_id["app-checks"]
         checks_run = str(checks_step.get("run") or "")
         for task in (
-            ":app:verifyDesignTokensParity",
             ":app:testNativeTexcomp",
             ":app:testNativeOcclusion",
             ":app:testNativeJ2k",
             ":app:testNativeVorbis",
+            ":app:compileDebugKotlin",
+            ":core:compileKotlin",
+            ":app:compileDebugAndroidTestKotlin",
+            ":app:checkDebugAarMetadata",
+        ):
+            self.assertIn(task, checks_run)
+        for moved_task in (
             ":viewer-contracts:testDebugUnitTest",
             ":world:testDebugUnitTest",
             ":viewer-data:testDebugUnitTest",
@@ -1790,13 +1833,12 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":viewer-host:testDebugUnitTest",
             ":viewer-theme:testDebugUnitTest",
             ":viewer-ui-state:testDebugUnitTest",
-            ":app:compileDebugKotlin",
-            ":core:compileKotlin",
-            ":app:compileDebugAndroidTestKotlin",
-            ":app:checkDebugAarMetadata",
+            ":viewer-ui-components:testDebugUnitTest",
+            ":feature-build-studio:testDebugUnitTest",
+            ":feature-settings:testDebugUnitTest",
             ":app:mergeDexBenchmark",
         ):
-            self.assertIn(task, checks_run)
+            self.assertNotIn(moved_task, checks_run)
         for flag in (
             "-Plinkpoint.enableSpotless=false",
             "-Plinkpoint.skipNativeBuild=true",
@@ -1892,9 +1934,98 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         checks_junit_steps = [
             s for s in checks_steps if isinstance(s, dict) and "report_junit.py" in str(s.get("run") or "")
         ]
-        self.assertEqual(len(checks_junit_steps), 1)
-        self.assertIn("!cancelled()", str(checks_junit_steps[0].get("if") or ""))
-        self.assertIn("steps.app-checks.outcome != 'skipped'", str(checks_junit_steps[0].get("if") or ""))
+        self.assertEqual(len(checks_junit_steps), 0)
+
+        lib_unit_job = self._jobs["lib-unit-tests"]
+        self.assertEqual(lib_unit_job.get("name"), "Android Library Unit Tests (Shard ${{ matrix.shard_index }}/3)")
+        self.assertEqual(lib_unit_job.get("needs"), ["detect-changes", "app-compile-debug"])
+        self.assertEqual(lib_unit_job.get("if"), "needs.detect-changes.outputs.app == 'true'")
+        self.assertEqual(lib_unit_job.get("strategy", {}).get("fail-fast"), False)
+        self.assertEqual(lib_unit_job.get("strategy", {}).get("matrix", {}).get("shard_index"), [0, 1, 2])
+        lib_unit_steps = lib_unit_job["steps"]
+        lib_unit_by_id = {
+            s.get("id"): (idx, s) for idx, s in enumerate(lib_unit_steps) if isinstance(s, dict) and s.get("id")
+        }
+        self.assertIn("lib-unit-tests", lib_unit_by_id)
+        _, lib_unit_step = lib_unit_by_id["lib-unit-tests"]
+        lib_unit_run = str(lib_unit_step.get("run") or "")
+        expected_lib_shards = {
+            "0": (
+                ":world:testDebugUnitTest",
+                ":viewer-contracts:testDebugUnitTest",
+                ":viewer-theme:testDebugUnitTest",
+            ),
+            "1": (
+                ":viewer-host:testDebugUnitTest",
+                ":viewer-host-ui:testDebugUnitTest",
+                ":feature-build-studio:testDebugUnitTest",
+                ":feature-settings:testDebugUnitTest",
+            ),
+            "2": (
+                ":viewer-data:testDebugUnitTest",
+                ":media-audio:testDebugUnitTest",
+                ":viewer-ui-components:testDebugUnitTest",
+                ":viewer-ui-state:testDebugUnitTest",
+            ),
+        }
+        all_assigned_lib_tasks: list[str] = []
+        for shard_id, expected_tasks in expected_lib_shards.items():
+            case_match = re.search(
+                rf"{shard_id}\)\s+TASKS=\((.*?)\)\s+;;",
+                lib_unit_run,
+                re.DOTALL,
+            )
+            self.assertIsNotNone(case_match, f"lib-unit-tests missing shard {shard_id} TASKS case")
+            assert case_match is not None
+            shard_tasks = case_match.group(1).split()
+            self.assertEqual(tuple(shard_tasks), expected_tasks)
+            all_assigned_lib_tasks.extend(shard_tasks)
+        self.assertEqual(len(all_assigned_lib_tasks), 11)
+        self.assertEqual(len(set(all_assigned_lib_tasks)), 11)
+        for flag in (
+            "-Plinkpoint.enableSpotless=false",
+            "-Plinkpoint.skipNativeBuild=true",
+            "-Plinkpoint.skipFilamentMaterials=true",
+            "-Plinkpoint.maxConcurrentTestModules=2",
+            "--dependency-verification=strict",
+            "--continue",
+            "--build-cache",
+            "--no-daemon",
+        ):
+            self.assertIn(flag, lib_unit_run)
+        lib_junit_steps = [
+            s for s in lib_unit_steps if isinstance(s, dict) and "report_junit.py" in str(s.get("run") or "")
+        ]
+        self.assertEqual(len(lib_junit_steps), 1)
+        self.assertIn("!cancelled()", str(lib_junit_steps[0].get("if") or ""))
+        self.assertIn("steps.lib-unit-tests.outcome != 'skipped'", str(lib_junit_steps[0].get("if") or ""))
+        self.assertEqual(
+            len(_extract_junit_results_dirs(lib_unit_job)),
+            11,
+            "lib-unit-tests must report JUnit results for all 11 Android library modules",
+        )
+
+        dex_job = self._jobs["app-benchmark-dex-check"]
+        self.assertEqual(dex_job.get("needs"), ["detect-changes", "app-compile-debug"])
+        self.assertEqual(dex_job.get("if"), "needs.detect-changes.outputs.app == 'true'")
+        dex_steps = dex_job["steps"]
+        dex_by_id = {
+            s.get("id"): (idx, s) for idx, s in enumerate(dex_steps) if isinstance(s, dict) and s.get("id")
+        }
+        self.assertIn("app-benchmark-dex-check", dex_by_id)
+        _, dex_step = dex_by_id["app-benchmark-dex-check"]
+        dex_run = str(dex_step.get("run") or "")
+        for token in (
+            ":app:mergeDexBenchmark",
+            "-Plinkpoint.enableSpotless=false",
+            "-Plinkpoint.skipNativeBuild=true",
+            "-Plinkpoint.skipFilamentMaterials=true",
+            "--dependency-verification=strict",
+            "--continue",
+            "--build-cache",
+            "--no-daemon",
+        ):
+            self.assertIn(token, dex_run)
 
         unit_job = self._jobs["app-unit-tests"]
         self.assertEqual(unit_job.get("name"), "Android App Unit Tests (Shard ${{ matrix.shard_index }}/4)")
@@ -1929,13 +2060,18 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             s for s in unit_steps if isinstance(s, dict) and "report_junit.py" in str(s.get("run") or "")
         ]
         self.assertEqual(len(unit_junit_steps), 1)
+        self.assertEqual(unit_junit_steps[0].get("id"), "publish-app-junit")
         self.assertIn("!cancelled()", str(unit_junit_steps[0].get("if") or ""))
         self.assertIn("steps.app-unit-tests.outcome != 'skipped'", str(unit_junit_steps[0].get("if") or ""))
         unit_junit_run = str(unit_junit_steps[0].get("run") or "")
         self.assertIn("--write-shard-timings", unit_junit_run)
+        self.assertIn("--passing-classes-only", unit_junit_run)
         self.assertIn("--provenance-workflow", unit_junit_run)
         self.assertIn("--provenance-run-id", unit_junit_run)
         self.assertIn("--shard-count 4", unit_junit_run)
+        self.assertIn("-name '*.xml'", unit_junit_run)
+        self.assertIn("has_shard_timings=true", unit_junit_run)
+        self.assertNotIn('[ "${STEP_OUTCOME}" = "success" ]', unit_junit_run)
 
         unit_timing_upload_steps = [
             s
@@ -1945,8 +2081,11 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         ]
         self.assertEqual(len(unit_timing_upload_steps), 1)
         timing_upload_if = str(unit_timing_upload_steps[0].get("if") or "")
+        self.assertIn("!cancelled()", timing_upload_if)
         self.assertIn("refs/heads/main", timing_upload_if)
-        self.assertIn("steps.app-unit-tests.outcome == 'success'", timing_upload_if)
+        self.assertIn("steps.app-unit-tests.outcome != 'skipped'", timing_upload_if)
+        self.assertIn("steps.publish-app-junit.outputs.has_shard_timings == 'true'", timing_upload_if)
+        self.assertNotIn("steps.app-unit-tests.outcome == 'success'", timing_upload_if)
         self.assertEqual(
             (unit_timing_upload_steps[0].get("with") or {}).get("retention-days"),
             14,
@@ -2052,6 +2191,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 "android-spotless",
                 "app-compile-debug",
                 "app-checks",
+                "lib-unit-tests",
+                "app-benchmark-dex-check",
                 "app-unit-tests",
                 "app-roborazzi",
                 "app-lint-debug",
@@ -2067,6 +2208,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 "(needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && "
                 "(needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && "
                 "(needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && "
+                "(needs.lib-unit-tests.result == 'success' || needs.lib-unit-tests.result == 'skipped') && "
+                "(needs.app-benchmark-dex-check.result == 'success' || needs.app-benchmark-dex-check.result == 'skipped') && "
                 "(needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && "
                 "(needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && "
                 "(needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && "
@@ -2102,6 +2245,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "android-spotless",
             "app-compile-debug",
             "app-checks",
+            "lib-unit-tests",
+            "app-benchmark-dex-check",
             "app-unit-tests",
             "app-roborazzi",
             "app-lint-debug",
@@ -2123,6 +2268,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         for downstream_id in (
             "app-checks",
+            "lib-unit-tests",
+            "app-benchmark-dex-check",
             "app-unit-tests",
             "app-roborazzi",
             "app-lint-debug",
@@ -2219,6 +2366,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         for expected_job in (
             ("reusable-verify.yml", "app-compile-debug"),
             ("reusable-verify.yml", "app-checks"),
+            ("reusable-verify.yml", "lib-unit-tests"),
+            ("reusable-verify.yml", "app-benchmark-dex-check"),
             ("reusable-verify.yml", "app-unit-tests"),
             ("reusable-verify.yml", "app-roborazzi"),
             ("reusable-verify.yml", "app-lint-debug"),
@@ -2229,6 +2378,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ("benchmark-baseline-refresh.yml", "refresh-baseline"),
             ("publish.yml", "build-wear"),
             ("dependency-submission.yml", "submit-gradle-dependencies"),
+            ("refresh-verification-metadata.yml", "compute-refresh"),
         ):
             self.assertIn(expected_job, slim_sdk_jobs)
         self.assertEqual(
@@ -2357,6 +2507,21 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                             },
                         ]
                     },
+                    "compliant-jvm-only-and-android-job": {
+                        "steps": [
+                            {
+                                "uses": "./.github/actions/setup-android-sdk",
+                                "with": {"include-ndk": False},
+                            },
+                            {
+                                "name": "JVM-only and Android Gradle calls",
+                                "run": (
+                                    "./gradlew :core:compileTestKotlin -Plinkpoint.jvmOnly=true\n"
+                                    "./gradlew :app:compileDebugUnitTestKotlin -Plinkpoint.skipNativeBuild=true\n"
+                                ),
+                            },
+                        ]
+                    },
                 }
             }
         }
@@ -2367,6 +2532,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertTrue(any("missing-flag-array-job" in v for v in violations), violations)
         self.assertFalse(any("compliant-job" in v for v in violations), violations)
         self.assertFalse(any("compliant-array-job" in v for v in violations), violations)
+        self.assertFalse(any("compliant-jvm-only-and-android-job" in v for v in violations), violations)
 
     def test_non_shader_jobs_skip_filament_materials_and_matc_setup(self) -> None:
         all_workflows = {
@@ -2385,6 +2551,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         skip_materials_jobs = (
             ("reusable-verify.yml", "app-checks", True),
+            ("reusable-verify.yml", "lib-unit-tests", True),
+            ("reusable-verify.yml", "app-benchmark-dex-check", True),
             ("reusable-verify.yml", "app-lint-debug", True),
             ("reusable-verify.yml", "app-lint-release", True),
             ("reusable-verify.yml", "app-roborazzi", True),
@@ -2464,9 +2632,25 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 "app-unit-tests task-signature must not skip Filament materials",
             )
 
-        # refresh-verification-metadata.yml compute-refresh skips unused matc/ccache setup
-        # and passes skipNativeBuild/skipFilamentMaterials on its Android Gradle commands.
+        # refresh-verification-metadata.yml compute-refresh uses slim SDK (include-ndk: false),
+        # skips unused matc/ccache setup, and passes skipNativeBuild/skipFilamentMaterials on
+        # its Android Gradle commands.
         refresh_steps = all_workflows["refresh-verification-metadata.yml"]["jobs"]["compute-refresh"]["steps"]
+        refresh_sdk_steps = [
+            s
+            for s in refresh_steps
+            if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-android-sdk"
+        ]
+        self.assertEqual(
+            len(refresh_sdk_steps),
+            1,
+            "refresh-verification-metadata.yml:compute-refresh must have 1 setup-android-sdk step",
+        )
+        self.assertIs(
+            (refresh_sdk_steps[0].get("with") or {}).get("include-ndk"),
+            False,
+            "refresh-verification-metadata.yml:compute-refresh must set include-ndk: false on setup-android-sdk",
+        )
         refresh_uses = [str(s.get("uses") or "") for s in refresh_steps if isinstance(s, dict)]
         self.assertNotIn(
             "./.github/actions/setup-filament-matc",
@@ -2916,14 +3100,49 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         run_env = run_step.get("env", {})
         self.assertEqual(run_env.get("SHARD_INDEX"), "${{ matrix.shard_index }}")
         self.assertEqual(str(run_env.get("SHARD_COUNT")), str(len(shard_indices)))
+        self.assertEqual(
+            run_env.get("TIMINGS_MANIFEST_PATH"),
+            "${{ runner.temp }}/helper-test-timings-shard-${{ matrix.shard_index }}.json",
+        )
+        self.assertEqual(run_env.get("RUN_WORKFLOW"), "${{ github.workflow }}")
+        self.assertEqual(run_env.get("RUN_ID"), "${{ github.run_id }}")
+        self.assertEqual(run_env.get("RUN_SHA"), "${{ github.sha }}")
         helper_runs = str(run_step.get("run") or "")
         self.assertIn("python3 tools/ci/run_helper_tests.py", helper_runs)
         self.assertIn('--shard-index "${SHARD_INDEX}"', helper_runs)
         self.assertIn('--shard-count "${SHARD_COUNT}"', helper_runs)
+        self.assertIn('--write-timings-manifest "${TIMINGS_MANIFEST_PATH}"', helper_runs)
+        self.assertIn('--provenance-workflow "${RUN_WORKFLOW}"', helper_runs)
+        self.assertIn('--provenance-run-id "${RUN_ID}"', helper_runs)
+        self.assertIn('--commit-sha "${RUN_SHA}"', helper_runs)
         self.assertNotIn("${{", helper_runs, "ci-helper-tests run block must not interpolate expressions directly")
         self.assertIn("::stop-commands::", helper_runs)
         self.assertIn("trap cleanup EXIT", helper_runs)
         self.assertIn("::(error|warning|notice)", helper_runs)
+
+        upload_steps = [
+            step
+            for step in helper_steps
+            if isinstance(step, dict)
+            and str(step.get("uses") or "").startswith("actions/upload-artifact@")
+        ]
+        self.assertEqual(
+            len(upload_steps),
+            1,
+            "ci-helper-tests must upload per-shard timing manifests via actions/upload-artifact",
+        )
+        upload_step = upload_steps[0]
+        self.assertEqual(upload_step.get("if"), "success()")
+        upload_with = upload_step.get("with", {})
+        self.assertEqual(
+            upload_with.get("name"),
+            "helper-test-timings-shard-${{ matrix.shard_index }}-of-4-${{ github.run_attempt }}",
+        )
+        self.assertEqual(
+            upload_with.get("path"),
+            "${{ runner.temp }}/helper-test-timings-shard-${{ matrix.shard_index }}.json",
+        )
+        self.assertEqual(upload_with.get("if-no-files-found"), "error")
 
         verify_gate = self._jobs["verify-gate"]
         self.assertIn("ci-helper-tests", verify_gate.get("needs", []))
@@ -2947,7 +3166,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         preflight_outputs = self._jobs["detect-changes"]["outputs"]
         self.assertEqual(
             preflight_outputs.get("firestore_rules"),
-            "${{ steps.changes.outputs.firestore_rules }}",
+            "${{ steps.changes.outputs.firestore_rules || 'false' }}",
         )
 
         self.assertIn("firestore-rules-tests", self._jobs)
@@ -3080,7 +3299,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         preflight_outputs = self._jobs["detect-changes"]["outputs"]
         self.assertEqual(
             preflight_outputs.get("benchmarks"),
-            "${{ steps.changes.outputs.benchmarks }}",
+            "${{ steps.changes.outputs.benchmarks || 'false' }}",
         )
 
         benchmarks_job = self._jobs["benchmarks"]
@@ -3093,6 +3312,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 "android-spotless",
                 "app-compile-debug",
                 "app-checks",
+                "lib-unit-tests",
+                "app-benchmark-dex-check",
                 "app-unit-tests",
                 "app-roborazzi",
                 "app-lint-debug",
@@ -3108,6 +3329,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 "(needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && "
                 "(needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && "
                 "(needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && "
+                "(needs.lib-unit-tests.result == 'success' || needs.lib-unit-tests.result == 'skipped') && "
+                "(needs.app-benchmark-dex-check.result == 'success' || needs.app-benchmark-dex-check.result == 'skipped') && "
                 "(needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && "
                 "(needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && "
                 "(needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && "
@@ -3197,6 +3420,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 "android-spotless",
                 "app-compile-debug",
                 "app-checks",
+                "lib-unit-tests",
+                "app-benchmark-dex-check",
                 "app-unit-tests",
                 "app-roborazzi",
                 "app-lint-debug",
@@ -3211,6 +3436,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 "(needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && "
                 "(needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && "
                 "(needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && "
+                "(needs.lib-unit-tests.result == 'success' || needs.lib-unit-tests.result == 'skipped') && "
+                "(needs.app-benchmark-dex-check.result == 'success' || needs.app-benchmark-dex-check.result == 'skipped') && "
                 "(needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && "
                 "(needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && "
                 "(needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && "
@@ -4567,7 +4794,11 @@ fi
                 gradle_runs = [
                     str(s.get("run") or "")
                     for s in steps
-                    if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
+                    if isinstance(s, dict)
+                    and (
+                        "./gradlew" in str(s.get("run") or "")
+                        or "tools/ci/run_gmd_slices.py" in str(s.get("run") or "")
+                    )
                 ]
                 self.assertTrue(len(gradle_runs) >= 1)
                 self.assertTrue(all("-Plinkpoint.ccachePath=" not in r for r in gradle_runs))
@@ -4651,18 +4882,26 @@ fi
         gradle_run = next(
             str(s.get("run") or "")
             for s in steps
-            if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
+            if isinstance(s, dict) and s.get("id") == "pss-soak-tests"
         )
-        self.assertIn("--init-script tools/ci/gradle-cache-retention.init.gradle.kts", gradle_run)
+        self.assertIn("tools/ci/run_gmd_slices.py", gradle_run)
+        self.assertIn("--suite pss-soak", gradle_run)
+        self.assertIn(":app:pixel6Api34AtdSetup", gradle_run)
         self.assertIn(":app:pixel6Api34AtdDebugAndroidTest", gradle_run)
         self.assertIn("MultiTeleportPssSoakInstrumentationTest", gradle_run)
         self.assertIn("-Pandroid.testInstrumentationRunnerArguments.linkpoint.baselineCaptureMode=true", gradle_run)
-        self.assertIn("tee build/reports/pss-soak-gradle.log", gradle_run)
-        self.assertIn("-Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect", gradle_run)
-        self.assertIn("-Plinkpoint.enableSpotless=false", gradle_run)
-        self.assertIn("--dependency-verification=strict", gradle_run)
-        self.assertIn("--no-configuration-cache", gradle_run)
-        self.assertIn("-Dorg.gradle.unsafe.isolated-projects=false", gradle_run)
+        runner_text = (REPO_ROOT / "tools" / "ci" / "run_gmd_slices.py").read_text(encoding="utf-8")
+        for expected_flag in (
+            "tools/ci/gradle-cache-retention.init.gradle.kts",
+            "-Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect",
+            "-Plinkpoint.enableSpotless=false",
+            "--dependency-verification=strict",
+            "--build-cache",
+            "--no-configuration-cache",
+            "--no-daemon",
+            "-Dorg.gradle.unsafe.isolated-projects=false",
+        ):
+            self.assertIn(expected_flag, runner_text)
 
         report_run = next(
             str(s.get("run") or "")
@@ -4786,18 +5025,26 @@ fi
         gradle_run = next(
             str(s.get("run") or "")
             for s in steps
-            if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
+            if isinstance(s, dict) and s.get("id") == "thermal-stability-tests"
         )
-        self.assertIn("--init-script tools/ci/gradle-cache-retention.init.gradle.kts", gradle_run)
+        self.assertIn("tools/ci/run_gmd_slices.py", gradle_run)
+        self.assertIn("--suite thermal-stability", gradle_run)
+        self.assertIn(":app:pixel6Api34AtdSetup", gradle_run)
         self.assertIn(":app:pixel6Api34AtdDebugAndroidTest", gradle_run)
         self.assertIn("app.linkpoint.viewer.ThermalStabilityInstrumentationTest", gradle_run)
         self.assertIn("-Pandroid.testInstrumentationRunnerArguments.linkpoint.baselineCaptureMode=true", gradle_run)
-        self.assertIn("tee build/reports/thermal-stability-gradle.log", gradle_run)
-        self.assertIn("-Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect", gradle_run)
-        self.assertIn("-Plinkpoint.enableSpotless=false", gradle_run)
-        self.assertIn("--dependency-verification=strict", gradle_run)
-        self.assertIn("--no-configuration-cache", gradle_run)
-        self.assertIn("-Dorg.gradle.unsafe.isolated-projects=false", gradle_run)
+        runner_text = (REPO_ROOT / "tools" / "ci" / "run_gmd_slices.py").read_text(encoding="utf-8")
+        for expected_flag in (
+            "tools/ci/gradle-cache-retention.init.gradle.kts",
+            "-Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect",
+            "-Plinkpoint.enableSpotless=false",
+            "--dependency-verification=strict",
+            "--build-cache",
+            "--no-configuration-cache",
+            "--no-daemon",
+            "-Dorg.gradle.unsafe.isolated-projects=false",
+        ):
+            self.assertIn(expected_flag, runner_text)
 
         report_run = next(
             str(s.get("run") or "")
@@ -5260,14 +5507,22 @@ fi
 
         opensim_dispatch_refresh_inputs = opensim_refresh_triggers["workflow_dispatch"]["inputs"]
         self.assertEqual(opensim_dispatch_refresh_inputs["opensim_samples"]["default"], "5")
-        self.assertEqual(list(opensim_refresh_wf["jobs"].keys()), ["refresh-opensim-baseline"])
+        self.assertEqual(
+            list(opensim_refresh_wf["jobs"].keys()),
+            ["resolve-workload-profiles", "capture-opensim-profile", "refresh-opensim-baseline"],
+        )
+
+        opensim_capture_steps = opensim_refresh_wf["jobs"]["capture-opensim-profile"]["steps"]
+        opensim_capture_runs = "\n".join(
+            str(s.get("run") or "") for s in opensim_capture_steps if isinstance(s, dict)
+        )
+        self.assertIn("python3 tools/opensim/live.py", opensim_capture_runs)
+        self.assertIn("--strict-budgets", opensim_capture_runs)
 
         opensim_refresh_steps = opensim_refresh_wf["jobs"]["refresh-opensim-baseline"]["steps"]
         opensim_refresh_runs = "\n".join(
             str(s.get("run") or "") for s in opensim_refresh_steps if isinstance(s, dict)
         )
-        self.assertIn("python3 tools/opensim/live.py", opensim_refresh_runs)
-        self.assertIn("--strict-budgets", opensim_refresh_runs)
         self.assertIn("--write-baseline build/reports/opensim_workload_baseline_candidate.json", opensim_refresh_runs)
         self.assertIn("--validate-baseline build/reports/opensim_workload_baseline_candidate.json", opensim_refresh_runs)
         self.assertIn(
@@ -5289,7 +5544,7 @@ fi
     def test_verification_jobs_have_gradle_task_to_report_parity(self) -> None:
         checked_jobs = (
             "core-and-mockgrid",
-            "app-checks",
+            "lib-unit-tests",
             "app-unit-tests",
             "app-lint-debug",
             "lib-lint-debug",
@@ -5310,8 +5565,8 @@ fi
         # Explicit module coverage guards for :app and :world across split jobs and app-lint-release.
         app_unit_dirs = _extract_junit_results_dirs(self._jobs["app-unit-tests"])
         self.assertIn("app/build/test-results/testDebugUnitTest", app_unit_dirs)
-        app_checks_dirs = _extract_junit_results_dirs(self._jobs["app-checks"])
-        self.assertIn("world/build/test-results/testDebugUnitTest", app_checks_dirs)
+        lib_unit_dirs = _extract_junit_results_dirs(self._jobs["lib-unit-tests"])
+        self.assertIn("world/build/test-results/testDebugUnitTest", lib_unit_dirs)
 
         release_lint_job = self._jobs["app-lint-release"]
         release_upload_steps = [
@@ -5328,7 +5583,7 @@ fi
     def test_task_to_report_parity_detects_missing_app_or_world_reports(self) -> None:
         for job_id, removed_dir in (
             ("app-unit-tests", "app/build/test-results/testDebugUnitTest"),
-            ("app-checks", "world/build/test-results/testDebugUnitTest"),
+            ("lib-unit-tests", "world/build/test-results/testDebugUnitTest"),
         ):
             with self.subTest(job=job_id, removed_junit_dir=removed_dir):
                 mutated_job = copy.deepcopy(self._jobs[job_id])
@@ -5671,6 +5926,8 @@ fi
         non_spotless_jobs = (
             "app-compile-debug",
             "app-checks",
+            "lib-unit-tests",
+            "app-benchmark-dex-check",
             "app-unit-tests",
             "app-roborazzi",
             "app-lint-debug",
@@ -5864,6 +6121,8 @@ fi
             "ci-helper-tests",
             "android-spotless",
             "app-checks",
+            "lib-unit-tests",
+            "app-benchmark-dex-check",
             "app-unit-tests",
             "app-roborazzi",
             "app-lint-debug",
@@ -5892,6 +6151,8 @@ fi
             "android-spotless": "success",
             "app-compile-debug": "success",
             "app-checks": "success",
+            "lib-unit-tests": "success",
+            "app-benchmark-dex-check": "success",
             "app-unit-tests": "success",
             "app-roborazzi": "success",
             "app-lint-debug": "success",
@@ -5944,6 +6205,8 @@ fi
             "android-spotless": "skipped",
             "app-compile-debug": "skipped",
             "app-checks": "skipped",
+            "lib-unit-tests": "skipped",
+            "app-benchmark-dex-check": "skipped",
             "app-unit-tests": "skipped",
             "app-roborazzi": "skipped",
             "app-lint-debug": "skipped",
@@ -5973,7 +6236,7 @@ fi
 
         # 4. ci.yml verify job cancel-in-progress cancels superseded PR and merge-group
         # runs; main pushes and manual workflow_dispatch finish without cancellation,
-        # while main-static-guardrails runs in its own per-run concurrency group.
+        # while main-static-guardrails runs in its own ref-scoped concurrency group.
         ci_wf = _load_workflow(CI_YML)
         self.assertNotIn("concurrency", ci_wf)
         ci_cancel_expr = str((ci_wf["jobs"]["verify"].get("concurrency") or {}).get("cancel-in-progress") or "")
@@ -6052,6 +6315,8 @@ fi
             log_path,
             filament_method,
             gles_method,
+            filament_crossing_method,
+            gles_crossing_method,
         ) in (
             (
                 PSS_SOAK_BASELINE_REFRESH_YML,
@@ -6060,6 +6325,8 @@ fi
                 "build/reports/pss-soak-gradle.log",
                 "filamentMultiTeleportPssSoakAndTrimReclamation",
                 "glesMultiTeleportPssSoakAndTrimReclamation",
+                "filamentRegionCrossingPssSoakAndTrimReclamation",
+                "glesRegionCrossingPssSoakAndTrimReclamation",
             ),
             (
                 THERMAL_STABILITY_BASELINE_REFRESH_YML,
@@ -6068,22 +6335,28 @@ fi
                 "build/reports/thermal-stability-gradle.log",
                 "filamentThermalStabilityAndDiagnosticsExport",
                 "glesThermalStabilityAndDiagnosticsExport",
+                "filamentRegionCrossingThermalStabilityAndDiagnosticsExport",
+                "glesRegionCrossingThermalStabilityAndDiagnosticsExport",
             ),
         ):
             wf = _load_workflow(workflow_path)
             steps = next(iter(wf["jobs"].values()))["steps"]
             test_step = next(s for s in steps if isinstance(s, dict) and s.get("id") == step_id)
             run_script = str(test_step.get("run") or "")
+            self.assertIn("tools/ci/run_gmd_slices.py", run_script)
             self.assertIn(":app:pixel6Api34AtdSetup", run_script)
-            self.assertIn("wipe_and_reinstall_gmd", run_script)
+            self.assertIn(":app:pixel6Api34AtdDebugAndroidTest", run_script)
             self.assertIn(filament_method, run_script)
             self.assertIn(gles_method, run_script)
-            self.assertIn(slice_dir, run_script)
-            self.assertIn("preserve_slice_outputs", run_script)
-            if workflow_path == PSS_SOAK_BASELINE_REFRESH_YML:
-                self.assertIn("tools/ci/capture_gmd_logcat_diagnostics.py", run_script)
-                self.assertIn("--buffers crash,events", run_script)
-                self.assertIn("/diagnostics", run_script)
+            self.assertIn(filament_crossing_method, run_script)
+            self.assertIn(gles_crossing_method, run_script)
+
+            junit_step = next(
+                s
+                for s in steps
+                if isinstance(s, dict) and "tools/ci/report_junit.py" in str(s.get("run") or "")
+            )
+            self.assertIn(f"--slices-dir {slice_dir}", str(junit_step.get("run") or ""))
 
             stub_gradlew = (
                 "#!/usr/bin/env bash\n"
@@ -6097,6 +6370,10 @@ fi
                 '  slice="filament"\n'
                 'elif [[ "$*" == *"' + gles_method + '"* ]]; then\n'
                 '  slice="gles"\n'
+                'elif [[ "$*" == *"' + filament_crossing_method + '"* ]]; then\n'
+                '  slice="filament-region-crossing"\n'
+                'elif [[ "$*" == *"' + gles_crossing_method + '"* ]]; then\n'
+                '  slice="gles-region-crossing"\n'
                 "fi\n"
                 'junit_dir="app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd"\n'
                 'html_dir="app/build/reports/androidTests/managedDevice/debug/pixel6Api34Atd"\n'
@@ -6106,23 +6383,87 @@ fi
                 'printf "<testsuite name=\\"%s\\"/>\\n" "$slice" > "${junit_dir}/TEST-${slice}.xml"\n'
                 'printf "<html>%s</html>\\n" "$slice" > "${html_dir}/${slice}.html"\n'
                 'printf "{\\"slice\\":\\"%s\\"}\\n" "$slice" > "${addl_dir}/${slice}.json"\n'
-                'rc_var="STUB_${slice^^}_RC"\n'
+                'slice_env="${slice//-/_}"\n'
+                'rc_var="STUB_${slice_env^^}_RC"\n'
                 'rc="${!rc_var:-0}"\n'
                 'echo "STUB_SLICE=${slice} RC=${rc}"\n'
                 'exit "$rc"\n'
             )
 
             scenarios = (
-                ("all_pass", {"STUB_UNIT_RC": "0", "STUB_FILAMENT_RC": "0", "STUB_GLES_RC": "0"}, 0),
-                ("unit_fails", {"STUB_UNIT_RC": "1", "STUB_FILAMENT_RC": "0", "STUB_GLES_RC": "0"}, 1),
-                ("filament_fails", {"STUB_UNIT_RC": "0", "STUB_FILAMENT_RC": "137", "STUB_GLES_RC": "0"}, 137),
-                ("gles_fails", {"STUB_UNIT_RC": "0", "STUB_FILAMENT_RC": "0", "STUB_GLES_RC": "2"}, 2),
-                ("all_fail", {"STUB_UNIT_RC": "1", "STUB_FILAMENT_RC": "2", "STUB_GLES_RC": "137"}, 137),
+                (
+                    "all_pass",
+                    {
+                        "STUB_UNIT_RC": "0",
+                        "STUB_FILAMENT_RC": "0",
+                        "STUB_GLES_RC": "0",
+                        "STUB_FILAMENT_REGION_CROSSING_RC": "0",
+                        "STUB_GLES_REGION_CROSSING_RC": "0",
+                    },
+                    0,
+                ),
+                (
+                    "unit_fails",
+                    {
+                        "STUB_UNIT_RC": "1",
+                        "STUB_FILAMENT_RC": "0",
+                        "STUB_GLES_RC": "0",
+                        "STUB_FILAMENT_REGION_CROSSING_RC": "0",
+                        "STUB_GLES_REGION_CROSSING_RC": "0",
+                    },
+                    1,
+                ),
+                (
+                    "filament_fails",
+                    {
+                        "STUB_UNIT_RC": "0",
+                        "STUB_FILAMENT_RC": "137",
+                        "STUB_GLES_RC": "0",
+                        "STUB_FILAMENT_REGION_CROSSING_RC": "0",
+                        "STUB_GLES_REGION_CROSSING_RC": "0",
+                    },
+                    137,
+                ),
+                (
+                    "gles_fails",
+                    {
+                        "STUB_UNIT_RC": "0",
+                        "STUB_FILAMENT_RC": "0",
+                        "STUB_GLES_RC": "2",
+                        "STUB_FILAMENT_REGION_CROSSING_RC": "0",
+                        "STUB_GLES_REGION_CROSSING_RC": "0",
+                    },
+                    2,
+                ),
+                (
+                    "filament_region_crossing_fails",
+                    {
+                        "STUB_UNIT_RC": "0",
+                        "STUB_FILAMENT_RC": "0",
+                        "STUB_GLES_RC": "0",
+                        "STUB_FILAMENT_REGION_CROSSING_RC": "3",
+                        "STUB_GLES_REGION_CROSSING_RC": "0",
+                    },
+                    3,
+                ),
+                (
+                    "all_fail",
+                    {
+                        "STUB_UNIT_RC": "1",
+                        "STUB_FILAMENT_RC": "2",
+                        "STUB_GLES_RC": "3",
+                        "STUB_FILAMENT_REGION_CROSSING_RC": "4",
+                        "STUB_GLES_REGION_CROSSING_RC": "137",
+                    },
+                    137,
+                ),
             )
             for scenario_name, slice_rcs, expected_rc in scenarios:
                 with self.subTest(workflow=workflow_path.name, scenario=scenario_name):
                     with tempfile.TemporaryDirectory() as tmp:
                         tmp_path = Path(tmp)
+                        (tmp_path / "tools").mkdir(parents=True, exist_ok=True)
+                        (tmp_path / "tools" / "ci").symlink_to(REPO_ROOT / "tools" / "ci")
                         gradlew_path = tmp_path / "gradlew"
                         gradlew_path.write_text(stub_gradlew, encoding="utf-8")
                         gradlew_path.chmod(0o755)
@@ -6154,10 +6495,25 @@ fi
                             ("unit", "STUB_UNIT_RC"),
                             ("filament", "STUB_FILAMENT_RC"),
                             ("gles", "STUB_GLES_RC"),
+                            ("filament-region-crossing", "STUB_FILAMENT_REGION_CROSSING_RC"),
+                            ("gles-region-crossing", "STUB_GLES_REGION_CROSSING_RC"),
                         ):
                             expected_slice_rc = slice_rcs[rc_env_key]
                             self.assertIn(f"STUB_SLICE={slice_name} RC={expected_slice_rc}", log_text)
                             self.assertIn(f"Finished slice: {slice_name} (rc={expected_slice_rc})", log_text)
+                            slice_root = tmp_path / slice_dir / slice_name
+                            self.assertTrue(
+                                (slice_root / "diagnostics").is_dir(),
+                                msg=f"Missing diagnostics directory for slice {slice_name}",
+                            )
+                            self.assertTrue(
+                                (slice_root / "gradle.log").is_file(),
+                                msg=f"Missing per-slice gradle.log for slice {slice_name}",
+                            )
+                            self.assertIn(
+                                f"STUB_SLICE={slice_name} RC={expected_slice_rc}",
+                                (slice_root / "gradle.log").read_text(encoding="utf-8"),
+                            )
                             self.assertTrue(
                                 (
                                     tmp_path
@@ -6185,6 +6541,46 @@ fi
                                 ).is_file(),
                                 msg=f"Missing rehydrated additional output for slice {slice_name}",
                             )
+
+    def test_detect_changes_outputs_declare_fail_closed_fallbacks(self) -> None:
+        outputs = self._jobs["detect-changes"].get("outputs")
+        self.assertIsInstance(outputs, dict)
+        assert isinstance(outputs, dict)
+        self.assertIn("duplicate_pr", outputs)
+        self.assertIn("sensitive_categories", outputs)
+        self.assertGreater(len(outputs), 2)
+
+        for key, raw_value in outputs.items():
+            value = str(raw_value).strip()
+            with self.subTest(output=key):
+                self.assertTrue(
+                    value.startswith("${{") and value.endswith("}}"),
+                    f"detect-changes output {key!r} must be a GitHub Actions expression: {value!r}",
+                )
+                inner = value[3:-2].strip()
+                if key == "duplicate_pr":
+                    self.assertTrue(
+                        inner.endswith("|| 'false'"),
+                        f"detect-changes output 'duplicate_pr' must default to 'false': {value!r}",
+                    )
+                    self.assertEqual(
+                        value,
+                        "${{ steps.duplicate-guard.outputs.duplicate_pr || 'false' }}",
+                    )
+                elif key == "sensitive_categories":
+                    self.assertTrue(
+                        inner.endswith("|| ''"),
+                        f"detect-changes output 'sensitive_categories' must default to '': {value!r}",
+                    )
+                    self.assertEqual(
+                        value,
+                        "${{ steps.changes.outputs.sensitive_categories || '' }}",
+                    )
+                else:
+                    self.assertEqual(
+                        value,
+                        f"${{{{ steps.changes.outputs.{key} || 'false' }}}}",
+                    )
 
 
 if __name__ == "__main__":

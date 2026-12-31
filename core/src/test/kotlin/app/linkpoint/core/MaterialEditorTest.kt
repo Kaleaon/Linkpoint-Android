@@ -251,4 +251,46 @@ class MaterialEditorTest {
         assertEquals(dtTex, doc.textures[TextureSlot.DIFFUSE_TRANSMISSION])
         assertEquals(0.6f, doc.dispersion, 1e-5f)
     }
+
+    @Test fun textureScaleUpdatesActiveSlotsAndPreservesOffsetsAndRotation() {
+        val existingNormal = TextureTransform(
+            offsetU = 0.25f,
+            offsetV = -0.15f,
+            scaleU = 1f,
+            scaleV = 1f,
+            rotation = 0.4f,
+        )
+        val base = baseMaterial().copy(
+            transforms = mapOf(TextureSlot.NORMAL to existingNormal),
+        )
+        val state = resolveEditorState(base, null, materialId)
+        val edited = applyEdit(state, MaterialEdit.TextureScale(scaleU = 8f, scaleV = 4f))
+
+        assertEquals(setOf(EditorField.TEXTURE_TRANSFORMS), edited.dirty)
+        val doc = buildOverrideDocument(edited)
+        assertNotNull(doc)
+        val normalTf = doc!!.transforms[TextureSlot.NORMAL]
+        assertNotNull(normalTf)
+        assertEquals(8f, normalTf!!.scaleU, 1e-5f)
+        assertEquals(4f, normalTf.scaleV, 1e-5f)
+        assertEquals(0.25f, normalTf.offsetU, 1e-5f)
+        assertEquals(-0.15f, normalTf.offsetV, 1e-5f)
+        assertEquals(0.4f, normalTf.rotation, 1e-5f)
+
+        val baseColorTf = doc.transforms[TextureSlot.BASE_COLOR]
+        assertNotNull(baseColorTf)
+        assertEquals(8f, baseColorTf!!.scaleU, 1e-5f)
+        assertEquals(4f, baseColorTf.scaleV, 1e-5f)
+        assertEquals(0f, baseColorTf.offsetU, 1e-5f)
+        assertEquals(0f, baseColorTf.rotation, 1e-5f)
+    }
+
+    @Test fun textureScaleGuardsNonFiniteOrNonPositiveInputs() {
+        val state = resolveEditorState(GltfMaterial(), null, materialId)
+        val edited = applyEdit(state, MaterialEdit.TextureScale(scaleU = Float.NaN, scaleV = -2f))
+        val tf = edited.material.transforms[TextureSlot.BASE_COLOR]
+        assertNotNull(tf)
+        assertEquals(1f, tf!!.scaleU, 1e-5f)
+        assertEquals(1f, tf.scaleV, 1e-5f)
+    }
 }

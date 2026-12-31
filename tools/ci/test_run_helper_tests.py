@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -186,6 +187,51 @@ class RunHelperTestsTest(unittest.TestCase):
         self.assertIn("TIMEOUT", result.stderr)
         self.assertIn("test_waiting_guardrail", result.stderr)
         self.assertIn("test_ok", result.stderr)
+
+    def test_worker_stdin_closed_when_parent_has_open_non_tty_pipe(self) -> None:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self._write_module(
+            root / "tools/ci/test_reads_stdin.py",
+            (
+                "import sys, unittest\n"
+                "class StdinReader(unittest.TestCase):\n"
+                "    def test_reads_eof_without_blocking(self):\n"
+                "        self.assertEqual(sys.stdin.read(), '')\n"
+            ),
+        )
+
+        read_fd, write_fd = os.pipe()
+        try:
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(Path(__file__).resolve().parent / "run_helper_tests.py"),
+                    "--repo-root",
+                    str(root),
+                    "--suite",
+                    "tools/ci",
+                    "--workers",
+                    "1",
+                    "--timeout",
+                    "5",
+                ],
+                cwd=str(root),
+                stdin=read_fd,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=10,
+            )
+        finally:
+            os.close(read_fd)
+            os.close(write_fd)
+
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        self.assertIn("1 passed, 0 failed", result.stdout)
 
     def test_forwards_raw_workflow_commands_on_passing_module(self) -> None:
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -877,6 +923,613 @@ class RunHelperTestsTest(unittest.TestCase):
         self.assertEqual(exit_codes.count(0), 3)
         self.assertEqual(exit_codes.count(1), 1)
         self.assertTrue(any("sliced-boom" in err for err in stderrs))
+
+    def test_lpt_test_case_slicing_balances_skewed_durations_deterministically(self) -> None:
+        class SkewedCase(unittest.TestCase):
+            def test_00(self) -> None:
+                pass
+
+            def test_01(self) -> None:
+                pass
+
+            def test_02(self) -> None:
+                pass
+
+            def test_03(self) -> None:
+                pass
+
+            def test_04(self) -> None:
+                pass
+
+            def test_05(self) -> None:
+                pass
+
+            def test_06(self) -> None:
+                pass
+
+            def test_07(self) -> None:
+                pass
+
+            def test_08(self) -> None:
+                pass
+
+            def test_09(self) -> None:
+                pass
+
+            def test_10(self) -> None:
+                pass
+
+            def test_11(self) -> None:
+                pass
+
+        cases = [SkewedCase(f"test_{i:02d}") for i in range(12)]
+        rel_path = "tools/ci/test_skewed.py"
+        # Place all four heavy cases on indices 0, 4, 8 (which unweighted rank % 4
+        # would stack onto bucket 0) plus index 1, and leave test_11 unlisted to
+        # exercise median fallback weighting.
+        heavy_durations = {
+            f"{rel_path}::{cases[0].id()}": 40.0,
+            f"{rel_path}::{cases[4].id()}": 38.0,
+            f"{rel_path}::{cases[8].id()}": 36.0,
+            f"{rel_path}::{cases[1].id()}": 35.0,
+        }
+        fast_durations = {
+            f"{rel_path}::{cases[i].id()}": 1.0
+            for i in (2, 3, 5, 6, 7, 9, 10)
+        }
+        manifest = run_helper_tests.ShardTimingsManifest(
+            module_timings={rel_path: 156.0},
+            test_case_timings={**heavy_durations, **fast_durations},
+        )
+
+        buckets = run_helper_tests.partition_test_cases_lpt(
+            cases,
+            slice_count=4,
+            rel_path=rel_path,
+            timings_manifest=manifest,
+        )
+        buckets_repeat = run_helper_tests.partition_test_cases_lpt(
+            cases,
+            slice_count=4,
+            rel_path=rel_path,
+            timings_manifest=manifest,
+        )
+        self.assertEqual(
+            [[c.id() for c in b] for b in buckets],
+            [[c.id() for c in b] for b in buckets_repeat],
+        )
+
+        all_assigned = [c.id() for b in buckets for c in b]
+        self.assertEqual(sorted(all_assigned), sorted(c.id() for c in cases))
+        self.assertEqual(len(set(all_assigned)), len(cases))
+
+        # Every heavy case must land in a distinct bucket.
+        heavy_ids = {cases[i].id() for i in (0, 1, 4, 8)}
+        for bucket in buckets:
+            bucket_ids = {c.id() for c in bucket}
+            self.assertEqual(len(bucket_ids & heavy_ids), 1)
+
+        # Missing manifest falls back deterministically to positive constant weights.
+        fallback_buckets = run_helper_tests.partition_test_cases_lpt(
+            cases,
+            slice_count=4,
+            rel_path=rel_path,
+            timings_manifest=None,
+        )
+        self.assertEqual([len(b) for b in fallback_buckets], [3, 3, 3, 3])
+        self.assertEqual(
+            sorted(c.id() for b in fallback_buckets for c in b),
+            sorted(c.id() for c in cases),
+        )
+
+    def test_partition_modules_for_shard_uses_manifest_durations(self) -> None:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        modules = [
+            run_helper_tests.DiscoveredModule(
+                suite_dir=root / "tools/ci",
+                file_path=root / "tools/ci/test_split_a.py",
+                rel_path="tools/ci/test_split_a.py",
+                size_bytes=200_000,
+                self_parallel=True,
+                test_method_count=60,
+            ),
+            run_helper_tests.DiscoveredModule(
+                suite_dir=root / "tools/ci",
+                file_path=root / "tools/ci/test_tiny_slow.py",
+                rel_path="tools/ci/test_tiny_slow.py",
+                size_bytes=2_000,
+                self_parallel=False,
+                test_method_count=5,
+            ),
+            run_helper_tests.DiscoveredModule(
+                suite_dir=root / "tools/ci",
+                file_path=root / "tools/ci/test_huge_fast.py",
+                rel_path="tools/ci/test_huge_fast.py",
+                size_bytes=100_000,
+                self_parallel=False,
+                test_method_count=5,
+            ),
+            run_helper_tests.DiscoveredModule(
+                suite_dir=root / "tools/ci",
+                file_path=root / "tools/ci/test_medium_slow.py",
+                rel_path="tools/ci/test_medium_slow.py",
+                size_bytes=4_000,
+                self_parallel=False,
+                test_method_count=5,
+            ),
+        ]
+        manifest = run_helper_tests.ShardTimingsManifest(
+            module_timings={
+                "tools/ci/test_split_a.py": 80.0,
+                "tools/ci/test_tiny_slow.py": 30.0,
+                "tools/ci/test_medium_slow.py": 28.0,
+                "tools/ci/test_huge_fast.py": 0.5,
+            },
+            test_case_timings={
+                "tools/ci/test_split_a.py::S.test_0": 50.0,
+                "tools/ci/test_split_a.py::S.test_1": 10.0,
+                "tools/ci/test_split_a.py::S.test_2": 10.0,
+                "tools/ci/test_split_a.py::S.test_3": 10.0,
+            },
+        )
+
+        shards = [
+            run_helper_tests.partition_modules_for_shard(
+                modules,
+                shard_index=idx,
+                shard_count=4,
+                timings_manifest=manifest,
+            )
+            for idx in range(4)
+        ]
+
+        # Every shard gets one distinct slice of test_split_a.py with manifest-based estimated_seconds.
+        split_slices = []
+        shard_estimated_totals = []
+        for shard in shards:
+            self.assertTrue(all(mod.estimated_seconds is not None for mod in shard))
+            shard_estimated_totals.append(sum(mod.estimated_seconds or 0.0 for mod in shard))
+            for mod in shard:
+                if mod.rel_path == "tools/ci/test_split_a.py":
+                    split_slices.append(mod.slice_index)
+        self.assertEqual(sorted(split_slices), [0, 1, 2, 3])
+
+        # The two slow whole modules (30s and 28s) must NOT land on the same shard
+        # as the heavy 50s slice of test_split_a.py.
+        heavy_slice_shard = next(
+            idx
+            for idx, shard in enumerate(shards)
+            for mod in shard
+            if mod.rel_path == "tools/ci/test_split_a.py" and (mod.estimated_seconds or 0.0) > 40.0
+        )
+        heavy_shard_rels = {mod.rel_path for mod in shards[heavy_slice_shard]}
+        self.assertNotIn("tools/ci/test_tiny_slow.py", heavy_shard_rels)
+        self.assertNotIn("tools/ci/test_medium_slow.py", heavy_shard_rels)
+
+    def test_sharded_cli_with_full_partial_and_missing_manifest_preserves_coverage(self) -> None:
+        import json
+        import shutil
+
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (root / "tools/ci").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(
+            Path(__file__).resolve().parent / "parallel_unittest.py",
+            root / "tools/ci/parallel_unittest.py",
+        )
+
+        par_methods = "\n".join(
+            f"    def test_p_{i:02d}(self):\n"
+            f"        with Path('executed.log').open('a', encoding='utf-8') as f:\n"
+            f"            f.write(self.id() + '\\n')\n"
+            for i in range(12)
+        )
+        self._write_module(
+            root / "tools/ci/test_par.py",
+            (
+                "from pathlib import Path\n"
+                "import unittest\n"
+                "import parallel_unittest\n"
+                "class Par(unittest.TestCase):\n"
+                f"{par_methods}\n"
+                "def load_tests(loader, tests, pattern):\n"
+                "    del tests, pattern\n"
+                "    return parallel_unittest.load_parallel_tests(loader, Par)\n"
+            ),
+        )
+        std_methods = "\n".join(
+            f"    def test_s_{i:02d}(self):\n"
+            f"        with Path('executed.log').open('a', encoding='utf-8') as f:\n"
+            f"            f.write(self.id() + '\\n')\n"
+            for i in range(52)
+        )
+        self._write_module(
+            root / "tools/ci/test_std_big.py",
+            f"from pathlib import Path\nimport unittest\nclass StdBig(unittest.TestCase):\n{std_methods}\n",
+        )
+        for idx in range(4):
+            self._write_module(
+                root / f"tools/opensim/test_small_{idx}.py",
+                (
+                    "from pathlib import Path\n"
+                    "import unittest\n"
+                    f"class Small{idx}(unittest.TestCase):\n"
+                    "    def test_one(self):\n"
+                    "        with Path('executed.log').open('a', encoding='utf-8') as f:\n"
+                    "            f.write(self.id() + '\\n')\n"
+                ),
+            )
+
+        log_path = root / "executed.log"
+        full_manifest = root / "tools/ci/helper_test_shard_timings.json"
+        unsharded = self._run_cli(
+            root,
+            "--workers",
+            "2",
+            "--write-timings-manifest",
+            str(full_manifest),
+        )
+        self.assertEqual(unsharded.returncode, 0, msg=unsharded.stderr)
+        unsharded_ids = sorted(log_path.read_text(encoding="utf-8").splitlines())
+        self.assertEqual(len(unsharded_ids), 12 + 52 + 4)
+
+        # Build a partial manifest that omits half the test cases and two modules.
+        full_doc = json.loads(full_manifest.read_text(encoding="utf-8"))
+        partial_manifest = root / "partial_timings.json"
+        partial_cases = {
+            k: v for i, (k, v) in enumerate(sorted(full_doc["testCaseTimingsSeconds"].items())) if i % 2 == 0
+        }
+        partial_mods = {
+            k: v for k, v in full_doc["moduleTimingsSeconds"].items() if "small_0" not in k and "small_1" not in k
+        }
+        run_helper_tests.write_timings_manifest(
+            partial_manifest,
+            module_timings=partial_mods,
+            test_case_timings=partial_cases,
+        )
+
+        missing_manifest = root / "does_not_exist_timings.json"
+        for label, manifest_arg in (
+            ("full", str(full_manifest)),
+            ("partial", str(partial_manifest)),
+            ("missing", str(missing_manifest)),
+        ):
+            with self.subTest(manifest_mode=label):
+                collected: list[str] = []
+                for shard_idx in range(4):
+                    log_path.unlink(missing_ok=True)
+                    res = self._run_cli(
+                        root,
+                        "--workers",
+                        "2",
+                        "--shard-index",
+                        str(shard_idx),
+                        "--shard-count",
+                        "4",
+                        "--timings-manifest",
+                        manifest_arg,
+                    )
+                    self.assertEqual(res.returncode, 0, msg=f"{label} shard {shard_idx}: {res.stderr}")
+                    collected.extend(log_path.read_text(encoding="utf-8").splitlines())
+                self.assertEqual(len(collected), len(unsharded_ids))
+                self.assertEqual(len(set(collected)), len(unsharded_ids))
+                self.assertEqual(sorted(collected), unsharded_ids)
+
+    def test_sliced_self_parallel_overlaps_standard_slice_within_worker_budget(self) -> None:
+        import threading
+        import time
+        from unittest import mock
+
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        guardrails_slice = run_helper_tests.DiscoveredModule(
+            suite_dir=root / "tools/ci",
+            file_path=root / "tools/ci/test_check_repo_guardrails.py",
+            rel_path="tools/ci/test_check_repo_guardrails.py",
+            size_bytes=110_000,
+            self_parallel=True,
+            test_method_count=200,
+            slice_index=0,
+            slice_count=4,
+            estimated_seconds=100.0,
+        )
+        pr_audit_slice = run_helper_tests.DiscoveredModule(
+            suite_dir=root / "tools/ci",
+            file_path=root / "tools/ci/test_audit_open_prs.py",
+            rel_path="tools/ci/test_audit_open_prs.py",
+            size_bytes=120_000,
+            self_parallel=False,
+            test_method_count=190,
+            slice_index=0,
+            slice_count=4,
+            estimated_seconds=40.0,
+        )
+
+        workers = 4
+        self_parallel_inner = 3
+        both_started = threading.Barrier(2, timeout=5.0)
+        lock = threading.Lock()
+        active_slots = 0
+        peak_slots = 0
+        observed_overlap = False
+        recorded_inner: dict[str, int] = {}
+
+        def fake_run_module(mod, *, repo_root, inner_workers, timeout_seconds, python_executable, verbose=False, **kwargs):
+            nonlocal active_slots, peak_slots, observed_overlap
+            cost = min(workers, self_parallel_inner) if mod.self_parallel else 1
+            with lock:
+                active_slots += cost
+                peak_slots = max(peak_slots, active_slots)
+                recorded_inner[mod.rel_path] = inner_workers
+                if active_slots == workers:
+                    observed_overlap = True
+            both_started.wait()
+            time.sleep(0.02)
+            with lock:
+                active_slots -= cost
+            return run_helper_tests.ModuleResult(
+                module=mod,
+                returncode=0,
+                duration_seconds=0.02,
+                tests_run=1,
+                stdout="",
+                stderr="Ran 1 test in 0.02s\n\nOK\n",
+            )
+
+        with mock.patch.object(run_helper_tests, "run_module", side_effect=fake_run_module):
+            results = run_helper_tests.run_all_modules(
+                [guardrails_slice, pr_audit_slice],
+                repo_root=root,
+                workers=workers,
+                inner_workers=1,
+                self_parallel_inner_workers=self_parallel_inner,
+                prefer_full_pool_for_largest_self_parallel=True,
+            )
+
+        self.assertTrue(all(r.passed for r in results))
+        self.assertTrue(
+            observed_overlap,
+            "Sliced self-parallel and standard modules must overlap concurrently within workers budget",
+        )
+        self.assertLessEqual(peak_slots, workers)
+        self.assertEqual(recorded_inner["tools/ci/test_check_repo_guardrails.py"], 3)
+        self.assertEqual(recorded_inner["tools/ci/test_audit_open_prs.py"], 1)
+
+    def test_write_timings_manifest_cli_outputs_sorted_deterministic_json(self) -> None:
+        import json
+
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self._write_module(
+            root / "tools/ci/test_b.py",
+            (
+                "import unittest\n"
+                "class B(unittest.TestCase):\n"
+                "    def test_z(self): self.assertTrue(True)\n"
+                "    def test_a(self): self.assertTrue(True)\n"
+            ),
+        )
+        self._write_module(
+            root / "tools/opensim/test_a.py",
+            (
+                "import unittest\n"
+                "class A(unittest.TestCase):\n"
+                "    def test_only(self): self.assertTrue(True)\n"
+            ),
+        )
+        out_path = root / "out/helper_timings.json"
+        res = self._run_cli(
+            root,
+            "--workers",
+            "2",
+            "--write-timings-manifest",
+            str(out_path),
+        )
+        self.assertEqual(res.returncode, 0, msg=res.stderr)
+        self.assertTrue(out_path.is_file())
+        doc = json.loads(out_path.read_text(encoding="utf-8"))
+        self.assertEqual(doc["schemaVersion"], run_helper_tests.TIMINGS_MANIFEST_SCHEMA_VERSION)
+        mod_keys = list(doc["moduleTimingsSeconds"].keys())
+        case_keys = list(doc["testCaseTimingsSeconds"].keys())
+        self.assertEqual(mod_keys, sorted(mod_keys))
+        self.assertEqual(case_keys, sorted(case_keys))
+        self.assertEqual(doc["moduleCount"], 2)
+        self.assertEqual(doc["testCaseCount"], 3)
+        self.assertEqual(mod_keys, ["tools/ci/test_b.py", "tools/opensim/test_a.py"])
+        self.assertEqual(
+            case_keys,
+            [
+                "tools/ci/test_b.py::test_b.B.test_a",
+                "tools/ci/test_b.py::test_b.B.test_z",
+                "tools/opensim/test_a.py::test_a.A.test_only",
+            ],
+        )
+
+    def test_committed_helper_timings_manifest_balances_guardrails_and_pr_audit_within_15_pct(self) -> None:
+        import json
+
+        repo_root = Path(__file__).resolve().parents[2]
+        manifest_path = repo_root / run_helper_tests.DEFAULT_TIMINGS_MANIFEST_REL
+        self.assertTrue(
+            manifest_path.is_file(),
+            f"Committed timing manifest missing at {manifest_path}",
+        )
+        doc = json.loads(manifest_path.read_text(encoding="utf-8"))
+        self.assertEqual(doc.get("schemaVersion"), run_helper_tests.TIMINGS_MANIFEST_SCHEMA_VERSION)
+        mod_keys = list(doc["moduleTimingsSeconds"].keys())
+        case_keys = list(doc["testCaseTimingsSeconds"].keys())
+        self.assertEqual(mod_keys, sorted(mod_keys))
+        self.assertEqual(case_keys, sorted(case_keys))
+        self.assertEqual(doc["moduleCount"], len(mod_keys))
+        self.assertEqual(doc["testCaseCount"], len(case_keys))
+
+        manifest = run_helper_tests.load_timings_manifest(manifest_path)
+        for rel_path in (
+            "tools/ci/test_check_repo_guardrails.py",
+            "tools/ci/test_audit_open_prs.py",
+        ):
+            with self.subTest(module=rel_path):
+                mod_file = repo_root / rel_path
+                loader = unittest.TestLoader()
+                discovered = loader.discover(
+                    start_dir=str(mod_file.parent),
+                    pattern=mod_file.name,
+                    top_level_dir=str(repo_root / "tools/ci"),
+                )
+                cases = run_helper_tests._collect_test_cases(discovered)
+                buckets = run_helper_tests.partition_test_cases_lpt(
+                    cases,
+                    slice_count=4,
+                    rel_path=rel_path,
+                    timings_manifest=manifest,
+                )
+                assigned_ids = [c.id() for bucket in buckets for c in bucket]
+                self.assertEqual(len(assigned_ids), len(cases))
+                self.assertEqual(len(set(assigned_ids)), len(cases))
+
+                fallback = run_helper_tests._fallback_case_duration(manifest, rel_path)
+                predicted_loads = [
+                    sum(
+                        manifest.test_case_timings.get(f"{rel_path}::{c.id()}", fallback)
+                        for c in bucket
+                    )
+                    for bucket in buckets
+                ]
+                self.assertGreater(min(predicted_loads), 0.0)
+                ratio = max(predicted_loads) / min(predicted_loads)
+                self.assertLessEqual(
+                    ratio,
+                    1.15,
+                    msg=(
+                        f"{rel_path} predicted 4-shard LPT ratio {ratio:.3f} exceeds 1.15 "
+                        f"(loads={[round(v, 3) for v in predicted_loads]})"
+                    ),
+                )
+
+        import check_helper_test_shard_timings_manifest as helper_checker
+
+        drift_errors, drift_stats = helper_checker.check_manifest_drift(repo_root)
+        self.assertEqual(
+            drift_errors,
+            [],
+            msg=f"Committed helper timing manifest has drift errors: {drift_errors}",
+        )
+        self.assertEqual(drift_stats.get("stale_modules"), 0)
+        self.assertEqual(drift_stats.get("stale_cases"), 0)
+        self.assertLess(
+            float(drift_stats.get("unlisted_modules_pct", 100.0)),
+            helper_checker.DEFAULT_MAX_UNLISTED_PCT,
+        )
+        self.assertLess(
+            float(drift_stats.get("unlisted_cases_pct", 100.0)),
+            helper_checker.DEFAULT_MAX_UNLISTED_PCT,
+        )
+
+        all_modules = run_helper_tests.discover_test_modules(
+            repo_root,
+            run_helper_tests.DEFAULT_SUITES,
+        )
+        shard_loads = []
+        for shard_idx in range(4):
+            shard_mods = run_helper_tests.partition_modules_for_shard(
+                all_modules,
+                shard_index=shard_idx,
+                shard_count=4,
+                timings_manifest=manifest,
+            )
+            shard_loads.append(
+                sum(mod.estimated_seconds or 0.0 for mod in shard_mods)
+            )
+        self.assertGreater(min(shard_loads), 0.0)
+        overall_ratio = max(shard_loads) / min(shard_loads)
+        self.assertLessEqual(
+            overall_ratio,
+            1.15,
+            msg=(
+                f"Overall 4-shard predicted LPT ratio {overall_ratio:.3f} exceeds 1.15 "
+                f"(loads={[round(v, 3) for v in shard_loads]})"
+            ),
+        )
+
+    def test_write_and_merge_timings_manifests_with_provenance(self) -> None:
+        import json
+
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        sha = "a1b2c3d4" * 5
+        shard_paths: list[Path] = []
+        for idx in range(4):
+            shard_path = root / f"shards/shard_{idx}.json"
+            shard_prov = run_helper_tests.build_timings_provenance(
+                workflow="CI",
+                run_id="52900012345",
+                commit_sha=sha,
+                shard_index=idx,
+                shard_count=4,
+            )
+            run_helper_tests.write_timings_manifest(
+                shard_path,
+                module_timings={
+                    "tools/ci/test_check_repo_guardrails.py": 10.0 + idx,
+                    "tools/ci/test_audit_open_prs.py": 2.5,
+                    f"tools/ci/test_unique_{idx}.py": 1.25 + idx,
+                },
+                test_case_timings={
+                    f"tools/ci/test_check_repo_guardrails.py::test_check_repo_guardrails.T.test_s{idx}": 10.0 + idx,
+                    f"tools/ci/test_audit_open_prs.py::test_audit_open_prs.A.test_s{idx}": 2.5,
+                    f"tools/ci/test_unique_{idx}.py::test_unique_{idx}.U.test_only": 1.25 + idx,
+                },
+                provenance=shard_prov,
+            )
+            shard_paths.append(shard_path)
+
+        merged_path = root / "merged/helper_test_shard_timings.json"
+        res = self._run_cli(
+            root,
+            "--merge-timings-manifests",
+            *(str(p) for p in shard_paths),
+            "--write-timings-manifest",
+            str(merged_path),
+            "--provenance-workflow",
+            "CI",
+            "--provenance-run-id",
+            "52900012345",
+            "--commit-sha",
+            sha,
+        )
+        self.assertEqual(res.returncode, 0, msg=res.stderr)
+        self.assertTrue(merged_path.is_file())
+        doc = json.loads(merged_path.read_text(encoding="utf-8"))
+        self.assertEqual(doc["schemaVersion"], run_helper_tests.TIMINGS_MANIFEST_SCHEMA_VERSION)
+        self.assertEqual(
+            doc["provenance"],
+            {
+                "workflow": "CI",
+                "runId": "52900012345",
+                "commitSha": sha,
+                "shardCount": 4,
+            },
+        )
+        self.assertEqual(doc["moduleCount"], 6)
+        self.assertEqual(doc["testCaseCount"], 12)
+        self.assertEqual(list(doc["moduleTimingsSeconds"].keys()), sorted(doc["moduleTimingsSeconds"].keys()))
+        self.assertEqual(list(doc["testCaseTimingsSeconds"].keys()), sorted(doc["testCaseTimingsSeconds"].keys()))
+        # Sliced modules must have their per-shard durations summed.
+        self.assertAlmostEqual(doc["moduleTimingsSeconds"]["tools/ci/test_check_repo_guardrails.py"], 46.0, places=4)
+        self.assertAlmostEqual(doc["moduleTimingsSeconds"]["tools/ci/test_audit_open_prs.py"], 10.0, places=4)
+        self.assertAlmostEqual(doc["moduleTimingsSeconds"]["tools/ci/test_unique_2.py"], 3.25, places=4)
+
+        # load_timings_manifest must stay backward compatible with manifests with and without provenance.
+        loaded_with_prov = run_helper_tests.load_timings_manifest(merged_path)
+        self.assertEqual(len(loaded_with_prov.module_timings), 6)
+        self.assertEqual(len(loaded_with_prov.test_case_timings), 12)
+
+        no_prov_path = root / "legacy_no_prov.json"
+        run_helper_tests.write_timings_manifest(
+            no_prov_path,
+            module_timings={"tools/ci/test_a.py": 1.0},
+            test_case_timings={"tools/ci/test_a.py::test_a.T.test_1": 1.0},
+        )
+        no_prov_doc = json.loads(no_prov_path.read_text(encoding="utf-8"))
+        self.assertNotIn("provenance", no_prov_doc)
+        loaded_without_prov = run_helper_tests.load_timings_manifest(no_prov_path)
+        self.assertEqual(loaded_without_prov.module_timings, {"tools/ci/test_a.py": 1.0})
 
 
 if __name__ == "__main__":

@@ -1501,6 +1501,7 @@ internal class ViewerHostRenderDomainImpl(
 
     override fun setAuroraBloomStrength(strength: Float) {
         with(host) {
+            if (rlvaEnabled.value && !session.rlva.canSetEnvironment()) return
             val clamped = strength.coerceIn(0f, 1.5f)
             prefs.auroraBloomStrength = clamped
             auroraSettings.update { it.copy(bloomStrength = clamped).normalized() }

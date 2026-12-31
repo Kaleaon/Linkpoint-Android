@@ -415,11 +415,18 @@ class ViewerHostAvatarPoserController(
         resetAllAvatars()
     }
 
-    override fun restoreAvatarPose(state: AvatarPoseState) {
+    override fun restoreAvatarPose(
+        state: AvatarPoseState,
+        timelineState: AvatarPoseTimelineState?,
+    ) {
         val before = pendingDragBaseline ?: currentSnapshot()
         pendingDragBaseline = null
         writePoseForTarget(selfKey(), state)
-        syncSelectedKeyframeWithPose(state)
+        if (timelineState != null) {
+            timelineStateFlow.value = timelineState.copy(isPlaying = false)
+        } else {
+            syncSelectedKeyframeWithPose(state)
+        }
         val after = currentSnapshot()
         if (after != before) {
             history.recordTransition(before, after)
@@ -430,11 +437,15 @@ class ViewerHostAvatarPoserController(
     override fun restoreMultiAvatarPoseState(
         multiState: MultiAvatarPoseState,
         selfPose: AvatarPoseState,
+        timelineState: AvatarPoseTimelineState?,
     ) {
         val before = pendingDragBaseline ?: currentSnapshot()
         pendingDragBaseline = null
         poseState.value = selfPose
         multiPoseState.value = multiState
+        if (timelineState != null) {
+            timelineStateFlow.value = timelineState.copy(isPlaying = false)
+        }
         val after = currentSnapshot()
         if (after != before) {
             history.recordTransition(before, after)

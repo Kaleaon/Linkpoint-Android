@@ -534,6 +534,22 @@ internal fun bindGlesLitEs3MapsShadowAndProjectors(
     if (transThickLoc >= 0) {
         GLES20.glUniform1i(transThickLoc, GlesSkyIblManager.LIT_TRANSMISSION_THICKNESS_TEXTURE_UNIT)
     }
+    val ccMapLoc = program.uniform("uClearcoatMap")
+    if (ccMapLoc >= 0) {
+        GLES20.glUniform1i(ccMapLoc, GlesSkyIblManager.LIT_EXT_CLEARCOAT_TEXTURE_UNIT)
+    }
+    val ccNormMapLoc = program.uniform("uClearcoatNormalMap")
+    if (ccNormMapLoc >= 0) {
+        GLES20.glUniform1i(ccNormMapLoc, GlesSkyIblManager.LIT_EXT_CLEARCOAT_NORMAL_TEXTURE_UNIT)
+    }
+    val sheenMapLoc = program.uniform("uSheenMap")
+    if (sheenMapLoc >= 0) {
+        GLES20.glUniform1i(sheenMapLoc, GlesSkyIblManager.LIT_EXT_SHEEN_TEXTURE_UNIT)
+    }
+    val anisoMapLoc = program.uniform("uAnisotropyMap")
+    if (anisoMapLoc >= 0) {
+        GLES20.glUniform1i(anisoMapLoc, GlesSkyIblManager.LIT_EXT_ANISOTROPY_TEXTURE_UNIT)
+    }
     val shLoc = program.uniform("uShadowMap")
     if (shLoc >= 0) {
         activateTextureUnit(4)
@@ -619,15 +635,22 @@ internal fun spotProjectorCommonHelpersSnippet(indent: String): String =
         }
     """.trimIndent().prependIndent(indent).trimStart()
 
-internal fun spotProjectorDiffuseHelperSnippet(
+private fun spotProjectorEvalHelperSnippet(
     indent: String,
-    includeSubsurface: Boolean = false,
+    signatureHeader: String,
+    directLightingGlsl: String,
+    directTermName: String,
+    ambientFactorSuffix: String,
+    includeSubsurface: Boolean,
+    sssIrradianceExpr: String,
+    sssWeightExpr: String,
 ): String {
-    val extraParams = if (includeSubsurface) ", vec3 viewDir" else ""
+    val formattedSignatureHeader = signatureHeader.trimIndent().prependIndent("        ").trimStart()
+    val formattedDirectLighting = directLightingGlsl.trimIndent().prependIndent("                ").trimStart()
     val subsurfaceHoist = if (includeSubsurface) {
         "\n" +
             """
-            bool hasSss = uSubsurfaceParams.x > 0.001;
+            bool hasSss = uSubsurfaceParams.x > 0.001 || uSubsurfaceParams.y > 0.001;
             float sssThickness = clamp(uSubsurfaceParams.x, 0.0, 1.0);
             float sssPower = max(uSubsurfaceParams.y, 1.0);
             vec3 sssColor = max(uSubsurfaceColor, vec3(0.0));
@@ -637,25 +660,25 @@ internal fun spotProjectorDiffuseHelperSnippet(
     }
     val subsurfaceAccum = if (includeSubsurface) {
         """
-                total += (projDiffuse + projAmb) * projVis;
+                total += ($directTermName + projAmb) * projVis;
                 if (hasSss) {
                     total += evalSkinSubsurface(
                         n,
                         viewDir,
                         projL,
-                        dlit * (3.25 * distAtten / 3.14159265),
+                        $sssIrradianceExpr,
                         albedoLin,
                         sssColor,
                         sssThickness,
                         sssPower
-                    ) * projVis;
+                    ) * $sssWeightExpr;
                 }
         """.trimIndent().prependIndent("                ").trimStart()
     } else {
-        "total += (projDiffuse + projAmb) * projVis;"
+        "total += ($directTermName + projAmb) * projVis;"
     }
     return """
-        vec3 evalSpotProjectorsDiffuse(highp vec3 worldPos, vec3 n, vec3 albedoLin$extraParams) {
+        $formattedSignatureHeader
             if (uProjCount <= 0) return vec3(0.0);
             vec3 total = vec3(0.0);$subsurfaceHoist
             for (int i = 0; i < ${GlesShaderCatalog.MAX_SPOT_PROJECTORS}; i++) {
@@ -700,18 +723,35 @@ internal fun spotProjectorDiffuseHelperSnippet(
                 float projVis = sampleProjectorShadowPcf(i, worldPos, projNl);
                 vec3 projColor = uProjColorFalloff[i].xyz;
                 vec3 dlit = projColor * plcol.rgb * plcol.a * edgeFade;
-                vec3 projDiffuse = dlit * (3.25 * distAtten * projNl) * (albedoLin / 3.14159265);
+                $formattedDirectLighting
                 vec4 ambTex = sampleProjectorMap(i, projTc, maxLod);
                 ambTex.rgb = srgbToLinear(ambTex.rgb);
                 vec2 ambOff = vec2(projU, projV) - vec2(0.5);
                 float radial = clamp((0.25 - dot(ambOff, ambOff)) / 0.25, 0.0, 1.0);
                 float ambDa = min(ambiance * (1.0 + (projNl * projNl * 0.5 + 0.5)) * distAtten, max(1.0 - projNl, 0.0));
-                vec3 projAmb = ambDa * projColor * (ambTex.rgb * ambTex.a * radial) * 3.25 * (albedoLin / 3.14159265);
+                vec3 projAmb = ambDa * projColor * (ambTex.rgb * ambTex.a * radial) * 3.25 * (albedoLin / 3.14159265)$ambientFactorSuffix;
                 $subsurfaceAccum
             }
             return total;
         }
     """.trimIndent().prependIndent(indent).trimStart()
+}
+
+internal fun spotProjectorDiffuseHelperSnippet(
+    indent: String,
+    includeSubsurface: Boolean = false,
+): String {
+    val extraParams = if (includeSubsurface) ", vec3 viewDir" else ""
+    return spotProjectorEvalHelperSnippet(
+        indent = indent,
+        signatureHeader = "vec3 evalSpotProjectorsDiffuse(highp vec3 worldPos, vec3 n, vec3 albedoLin$extraParams) {",
+        directLightingGlsl = "vec3 projDiffuse = dlit * (3.25 * distAtten * projNl) * (albedoLin / 3.14159265);",
+        directTermName = "projDiffuse",
+        ambientFactorSuffix = "",
+        includeSubsurface = includeSubsurface,
+        sssIrradianceExpr = "dlit * (3.25 * distAtten / 3.14159265)",
+        sssWeightExpr = "projVis",
+    )
 }
 
 internal fun spotProjectorPbrHelperSnippet(
@@ -735,37 +775,7 @@ internal fun spotProjectorPbrHelperSnippet(
     } else {
         "evalPbrLightF0(n, viewDir, projL, projRadiance, albedoLin, metallic, roughness, F0)"
     }
-    val subsurfaceHoist = if (includeSubsurface) {
-        "\n" +
-            """
-            bool hasSss = uSubsurfaceParams.x > 0.001;
-            float sssThickness = clamp(uSubsurfaceParams.x, 0.0, 1.0);
-            float sssPower = max(uSubsurfaceParams.y, 1.0);
-            vec3 sssColor = max(uSubsurfaceColor, vec3(0.0));
-            """.trimIndent().prependIndent("            ")
-    } else {
-        ""
-    }
-    val subsurfaceAccum = if (includeSubsurface) {
-        """
-                total += (projDirect + projAmb) * projVis;
-                if (hasSss) {
-                    total += evalSkinSubsurface(
-                        n,
-                        viewDir,
-                        projL,
-                        projRadiance,
-                        albedoLin,
-                        sssColor,
-                        sssThickness,
-                        sssPower
-                    ) * ((1.0 - metallic) * projVis);
-                }
-        """.trimIndent().prependIndent("                ").trimStart()
-    } else {
-        "total += (projDirect + projAmb) * projVis;"
-    }
-    return """
+    val signatureHeader = """
         vec3 evalSpotProjectorsPbr(
             highp vec3 worldPos,
             vec3 n,
@@ -776,61 +786,19 @@ internal fun spotProjectorPbrHelperSnippet(
             vec3 F0,
             float ao$extraParams
         ) {
-            if (uProjCount <= 0) return vec3(0.0);
-            vec3 total = vec3(0.0);$subsurfaceHoist
-            for (int i = 0; i < ${GlesShaderCatalog.MAX_SPOT_PROJECTORS}; i++) {
-                if (i >= uProjCount) break;
-                highp vec3 origin = uProjOriginNear[i].xyz;
-                highp float nearPlane = uProjOriginNear[i].w;
-                highp vec3 axis = uProjAxisTanHalf[i].xyz;
-                highp float tanHalf = uProjAxisTanHalf[i].w;
-                highp vec3 rightAxis = uProjRightAspect[i].xyz;
-                highp float aspect = uProjRightAspect[i].w;
-                highp vec3 upAxis = uProjUpRange[i].xyz;
-                highp float projRange = max(uProjUpRange[i].w, 1e-3);
-                highp vec3 center = uProjCenterSize[i].xyz;
-                highp float size = max(uProjCenterSize[i].w, 1e-3);
-                highp float centerDist = length(worldPos - center);
-                highp vec3 rel = worldPos - origin;
-                highp float projZ = dot(rel, axis);
-                if (centerDist >= size || projZ < nearPlane) continue;
-                highp float projU = 0.5 + 0.5 * (dot(rel, rightAxis) / max(projZ * tanHalf * aspect, 1e-5));
-                highp float projV = 0.5 + 0.5 * (dot(rel, upAxis) / max(projZ * tanHalf, 1e-5));
-                if (projU <= 0.0 || projU >= 1.0 || projV <= 0.0 || projV >= 1.0) continue;
-                float focus = uProjFocusAmbLodFlip[i].x;
-                float ambiance = uProjFocusAmbLodFlip[i].y;
-                float maxLod = uProjFocusAmbLodFlip[i].z;
-                float flipY = uProjFocusAmbLodFlip[i].w;
-                vec2 projTc = vec2(projU, mix(projV, 1.0 - projV, flipY));
-                highp float lDist = dot(worldPos - center, axis);
-                float diff = clamp((lDist - focus) / projRange, 0.0, 1.0);
-                float lod = diff * maxLod;
-                vec4 plcol = sampleProjectorMap(i, projTc, lod);
-                plcol.rgb = srgbToLinear(plcol.rgb);
-                float det = maxLod > 0.0 ? min(lod / (maxLod * 0.5), 1.0) : 1.0;
-                float edge = 0.25 * det;
-                float dmin = min(0.5 - abs(projU - 0.5), 0.5 - abs(projV - 0.5));
-                float edgeFade = edge > 0.0 ? clamp(dmin / edge, 0.0, 1.0) : 1.0;
-                float falloff = uProjColorFalloff[i].w;
-                float distN = centerDist / size;
-                float atten = 1.0 - clamp((distN + falloff) / (1.0 + falloff), 0.0, 1.0);
-                float distAtten = atten * atten * 2.0;
-                vec3 projL = normalize(origin - worldPos);
-                float projNl = max(dot(n, projL), 0.0);
-                float projVis = sampleProjectorShadowPcf(i, worldPos, projNl);
-                vec3 projColor = uProjColorFalloff[i].xyz;
-                vec3 dlit = projColor * plcol.rgb * plcol.a * edgeFade;
-                vec3 projRadiance = dlit * (3.25 * distAtten);
-                vec3 projDirect = $directEval;
-                vec4 ambTex = sampleProjectorMap(i, projTc, maxLod);
-                ambTex.rgb = srgbToLinear(ambTex.rgb);
-                vec2 ambOff = vec2(projU, projV) - vec2(0.5);
-                float radial = clamp((0.25 - dot(ambOff, ambOff)) / 0.25, 0.0, 1.0);
-                float ambDa = min(ambiance * (1.0 + (projNl * projNl * 0.5 + 0.5)) * distAtten, max(1.0 - projNl, 0.0));
-                vec3 projAmb = ambDa * projColor * (ambTex.rgb * ambTex.a * radial) * 3.25 * (albedoLin / 3.14159265) * (1.0 - metallic) * ao;
-                $subsurfaceAccum
-            }
-            return total;
-        }
-    """.trimIndent().prependIndent(indent).trimStart()
+    """.trimIndent()
+    val directLightingGlsl = """
+        vec3 projRadiance = dlit * (3.25 * distAtten);
+        vec3 projDirect = $directEval;
+    """.trimIndent()
+    return spotProjectorEvalHelperSnippet(
+        indent = indent,
+        signatureHeader = signatureHeader,
+        directLightingGlsl = directLightingGlsl,
+        directTermName = "projDirect",
+        ambientFactorSuffix = " * (1.0 - metallic) * ao",
+        includeSubsurface = includeSubsurface,
+        sssIrradianceExpr = "projRadiance",
+        sssWeightExpr = "((1.0 - metallic) * projVis)",
+    )
 }

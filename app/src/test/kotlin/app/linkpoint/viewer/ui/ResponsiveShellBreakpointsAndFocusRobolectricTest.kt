@@ -2980,16 +2980,19 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Wide rail renders and header actions stay expanded at 1.0x font scale
+        // Wide rail renders and the consolidated header slots stay expanded at 1.0x
         val _ = composeRule.onNodeWithTag("shell_polished_rail").assertExists()
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertExists()
         composeRule.onNodeWithTag("topbar_more_actions_button").assertDoesNotExist()
 
-        // At 1.5x font scale header actions collapse into the overflow menu
+        // At 1.5x font scale secondary actions stay inside the Account Hub sheet;
+        // the hub slot remains and no overflow trigger appears.
         composeRule.runOnUiThread {
             fontScaleOverride = 1.5f
         }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("topbar_more_actions_button").assertExists()
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertExists()
+        composeRule.onNodeWithTag("topbar_more_actions_button").assertDoesNotExist()
 
         // World split cockpit stacks vertically at full width in PORTRAIT_STACKED on portrait tablets
         composeRule.runOnUiThread {
@@ -3139,7 +3142,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             // Inline balance pill is folded into overflow menu at 320dp.
             composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
             val muteBounds = composeRule.onNodeWithTag("topbar_sound_button").getUnclippedBoundsInRoot()
-            val moreBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
+            val moreBounds = composeRule.onNodeWithTag("topbar_account_hub_button").getUnclippedBoundsInRoot()
             assertTrue("$chrome mute button width ${muteBounds.width} >= 48.dp", muteBounds.width >= 47.5.dp)
             assertTrue("$chrome mute button height ${muteBounds.height} >= 48.dp", muteBounds.height >= 47.5.dp)
             assertTrue("$chrome overflow button width ${moreBounds.width} >= 48.dp", moreBounds.width >= 47.5.dp)
@@ -3161,10 +3164,10 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             )
 
             // Opening overflow menu exposes the folded balance action.
-            val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+            val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").assertExists()
-            val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").performClick()
+            val _ = composeRule.onNodeWithTag("account_hub_balance_button").assertExists()
+            val _ = composeRule.onNodeWithTag("account_hub_balance_button").performScrollTo().performClick()
             composeRule.waitForIdle()
         }
     }
@@ -3200,7 +3203,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
         val muteBounds = composeRule.onNodeWithTag("topbar_sound_button").getUnclippedBoundsInRoot()
-        val moreBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
+        val moreBounds = composeRule.onNodeWithTag("topbar_account_hub_button").getUnclippedBoundsInRoot()
         val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
         assertTrue("Mute button must keep >= 48dp width", muteBounds.width >= 47.5.dp)
         assertTrue("Overflow button must keep >= 48dp width", moreBounds.width >= 47.5.dp)
@@ -3209,9 +3212,9 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             titleSlotBounds.right <= muteBounds.left,
         )
 
-        val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").assertExists()
+        val _ = composeRule.onNodeWithTag("account_hub_balance_button").assertExists()
     }
 
     @Test
@@ -4160,6 +4163,235 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     }
 
     @Test
+    fun pspXmbLayoutWireframePreview_scalesByDisplayDensityThickensInHighContrastAndMeetsContrastFloor() {
+        val tileSizesDp = listOf(48f to 32f, 64f to 48f, 72f to 48f)
+        for ((widthDp, heightDp) in tileSizesDp) {
+            val base = computePspXmbWireframeGeometry(
+                widthPx = widthDp,
+                heightPx = heightDp,
+                density = 1f,
+                highContrast = false,
+            )
+            for (density in listOf(1f, 3f, 4f)) {
+                val widthPx = widthDp * density
+                val heightPx = heightDp * density
+                val standard = computePspXmbWireframeGeometry(
+                    widthPx = widthPx,
+                    heightPx = heightPx,
+                    density = density,
+                    highContrast = false,
+                )
+                val highContrast = computePspXmbWireframeGeometry(
+                    widthPx = widthPx,
+                    heightPx = heightPx,
+                    density = density,
+                    highContrast = true,
+                )
+
+                assertEquals(base.waveStart.x * density, standard.waveStart.x, 0.01f)
+                assertEquals(base.waveStart.y * density, standard.waveStart.y, 0.01f)
+                assertEquals(base.waveControl1.x * density, standard.waveControl1.x, 0.01f)
+                assertEquals(base.waveControl1.y * density, standard.waveControl1.y, 0.01f)
+                assertEquals(base.waveControl2.x * density, standard.waveControl2.x, 0.01f)
+                assertEquals(base.waveControl2.y * density, standard.waveControl2.y, 0.01f)
+                assertEquals(base.waveEnd.x * density, standard.waveEnd.x, 0.01f)
+                assertEquals(base.waveEnd.y * density, standard.waveEnd.y, 0.01f)
+                assertEquals(2f * density, standard.waveStrokeWidth, 0.01f)
+                assertEquals(3f * density, highContrast.waveStrokeWidth, 0.01f)
+                assertTrue(
+                    "High contrast wave stroke (${highContrast.waveStrokeWidth}) must be thicker than standard (${standard.waveStrokeWidth})",
+                    highContrast.waveStrokeWidth > standard.waveStrokeWidth,
+                )
+
+                assertEquals(5, standard.pivotDots.size)
+                for (i in 0..4) {
+                    val baseDot = base.pivotDots[i]
+                    val scaledDot = standard.pivotDots[i]
+                    assertEquals(i == 2, scaledDot.isActive)
+                    assertEquals(baseDot.center.x * density, scaledDot.center.x, 0.01f)
+                    assertEquals(baseDot.center.y * density, scaledDot.center.y, 0.01f)
+                    assertEquals(baseDot.radius * density, scaledDot.radius, 0.01f)
+                }
+
+                assertEquals(base.dockTopLeft.x * density, standard.dockTopLeft.x, 0.01f)
+                assertEquals(base.dockTopLeft.y * density, standard.dockTopLeft.y, 0.01f)
+                assertEquals(base.dockSize.width * density, standard.dockSize.width, 0.01f)
+                assertEquals(base.dockSize.height * density, standard.dockSize.height, 0.01f)
+                assertEquals(3f * density, standard.dockCornerRadius.x, 0.01f)
+                assertEquals(3f * density, standard.dockCornerRadius.y, 0.01f)
+
+                assertEquals(base.activePillTopLeft.x * density, standard.activePillTopLeft.x, 0.01f)
+                assertEquals(base.activePillTopLeft.y * density, standard.activePillTopLeft.y, 0.01f)
+                assertEquals(base.activePillSize.width * density, standard.activePillSize.width, 0.01f)
+                assertEquals(base.activePillSize.height * density, standard.activePillSize.height, 0.01f)
+                assertEquals(2f * density, standard.activePillCornerRadius.x, 0.01f)
+                assertEquals(2f * density, standard.activePillCornerRadius.y, 0.01f)
+
+                // Active pill must remain centered within dock bounds on all tile sizes including 48x32 dp.
+                val dockCenterX = standard.dockTopLeft.x + standard.dockSize.width * 0.5f
+                val pillCenterX = standard.activePillTopLeft.x + standard.activePillSize.width * 0.5f
+                assertEquals(dockCenterX, pillCenterX, 0.01f)
+                assertTrue(
+                    "Active pill must stay inside dock horizontally",
+                    standard.activePillTopLeft.x >= standard.dockTopLeft.x &&
+                        standard.activePillTopLeft.x + standard.activePillSize.width <=
+                        standard.dockTopLeft.x + standard.dockSize.width + 0.01f,
+                )
+                assertTrue(
+                    "Active pill must stay inside dock vertically",
+                    standard.activePillTopLeft.y >= standard.dockTopLeft.y &&
+                        standard.activePillTopLeft.y + standard.activePillSize.height <=
+                        standard.dockTopLeft.y + standard.dockSize.height + 0.01f,
+                )
+            }
+        }
+
+        // Outer corner radius scales cleanly with display density and clamps non-positive densities to 0px.
+        assertEquals(CornerRadius(8f, 8f), wireframeOuterCornerRadius(NavChrome.PSP_XMB, density = 1f))
+        assertEquals(CornerRadius(24f, 24f), wireframeOuterCornerRadius(NavChrome.PSP_XMB, density = 3f))
+        assertEquals(CornerRadius(32f, 32f), wireframeOuterCornerRadius(NavChrome.PSP_XMB, density = 4f))
+        assertEquals(CornerRadius(0f, 0f), wireframeOuterCornerRadius(NavChrome.PSP_XMB, density = 0f))
+        assertEquals(CornerRadius(0f, 0f), wireframeOuterCornerRadius(NavChrome.PSP_XMB, density = -2f))
+
+        // Contrast must meet chromeFloor across all 64 canonical palettes in standard and High Contrast modes.
+        val pspPack = LayoutPacks.PSP_XMB
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pspPack)
+            for (selected in listOf(true, false)) {
+                for (highContrast in listOf(false, true)) {
+                    val colors = pspXmbWireframeColors(
+                        colorScheme = cs,
+                        selected = selected,
+                        frameBg = cs.background,
+                        highContrast = highContrast,
+                    )
+                    val minFloor = ColorContrast.chromeFloor(highContrast)
+                    val waveRatio = ColorContrast.contrastRatio(colors.wave, cs.background)
+                    val activeDotRatio = ColorContrast.contrastRatio(colors.activeDot, cs.background)
+                    val inactiveDotRatio = ColorContrast.contrastRatio(colors.inactiveDot, cs.background)
+                    val dockRatio = ColorContrast.contrastRatio(colors.dock, cs.background)
+                    val activePillRatio = ColorContrast.contrastRatio(colors.activePill, colors.dock)
+                    assertTrue(
+                        "PSP XMB wave contrast ($waveRatio) must meet $minFloor for ${palette.key} (selected=$selected, hc=$highContrast)",
+                        waveRatio >= minFloor - 0.01,
+                    )
+                    assertTrue(
+                        "PSP XMB activeDot contrast ($activeDotRatio) must meet $minFloor for ${palette.key} (selected=$selected, hc=$highContrast)",
+                        activeDotRatio >= minFloor - 0.01,
+                    )
+                    assertTrue(
+                        "PSP XMB inactiveDot contrast ($inactiveDotRatio) must meet $minFloor for ${palette.key} (selected=$selected, hc=$highContrast)",
+                        inactiveDotRatio >= minFloor - 0.01,
+                    )
+                    assertTrue(
+                        "PSP XMB dock contrast ($dockRatio) must meet $minFloor for ${palette.key} (selected=$selected, hc=$highContrast)",
+                        dockRatio >= minFloor - 0.01,
+                    )
+                    assertTrue(
+                        "PSP XMB activePill vs dock contrast ($activePillRatio) must meet $minFloor for ${palette.key} (selected=$selected, hc=$highContrast)",
+                        activePillRatio >= minFloor - 0.01,
+                    )
+                }
+            }
+        }
+
+        // Degenerate zero, negative, or narrow canvases and non-positive densities must remain bounded and non-negative.
+        val edgeCases = listOf(
+            Triple(0f, 0f, 3f),
+            Triple(-10f, -5f, 4f),
+            Triple(4f, 4f, 3f),
+            Triple(10f, 10f, 3f),
+            Triple(48f, 32f, 0f),
+            Triple(48f, 32f, -2f),
+        )
+        for ((w, h, d) in edgeCases) {
+            val safeW = w.coerceAtLeast(0f)
+            val safeH = h.coerceAtLeast(0f)
+            for (highContrast in listOf(false, true)) {
+                val edge = computePspXmbWireframeGeometry(
+                    widthPx = w,
+                    heightPx = h,
+                    density = d,
+                    highContrast = highContrast,
+                )
+                assertTrue("Wave stroke width must be >= 0", edge.waveStrokeWidth >= 0f)
+                assertTrue("Wave start must stay in bounds", edge.waveStart.x in 0f..safeW && edge.waveStart.y in 0f..safeH)
+                assertTrue("Wave control1 must stay in bounds", edge.waveControl1.x in 0f..safeW && edge.waveControl1.y in 0f..safeH)
+                assertTrue("Wave control2 must stay in bounds", edge.waveControl2.x in 0f..safeW && edge.waveControl2.y in 0f..safeH)
+                assertTrue("Wave end must stay in bounds", edge.waveEnd.x in 0f..safeW && edge.waveEnd.y in 0f..safeH)
+                assertEquals(5, edge.pivotDots.size)
+                for (dot in edge.pivotDots) {
+                    assertTrue("Dot radius must be >= 0 and finite", dot.radius >= 0f && !dot.radius.isNaN())
+                    assertTrue("Dot center must stay in bounds", dot.center.x in 0f..safeW && dot.center.y in 0f..safeH)
+                }
+                assertTrue("Dock width must be >= 0", edge.dockSize.width >= 0f)
+                assertTrue("Dock height must be >= 0", edge.dockSize.height >= 0f)
+                assertTrue("Dock corner radius must be >= 0", edge.dockCornerRadius.x >= 0f && edge.dockCornerRadius.y >= 0f)
+                assertTrue(
+                    "Dock must stay in bounds",
+                    edge.dockTopLeft.x in 0f..safeW &&
+                        edge.dockTopLeft.y in 0f..safeH &&
+                        edge.dockTopLeft.x + edge.dockSize.width <= safeW + 0.01f &&
+                        edge.dockTopLeft.y + edge.dockSize.height <= safeH + 0.01f,
+                )
+                assertTrue("Active pill width must be >= 0", edge.activePillSize.width >= 0f)
+                assertTrue("Active pill height must be >= 0", edge.activePillSize.height >= 0f)
+                assertTrue("Active pill corner radius must be >= 0", edge.activePillCornerRadius.x >= 0f && edge.activePillCornerRadius.y >= 0f)
+                assertTrue(
+                    "Active pill must stay inside dock",
+                    edge.activePillTopLeft.x >= edge.dockTopLeft.x - 0.01f &&
+                        edge.activePillTopLeft.y >= edge.dockTopLeft.y - 0.01f &&
+                        edge.activePillTopLeft.x + edge.activePillSize.width <= edge.dockTopLeft.x + edge.dockSize.width + 0.01f &&
+                        edge.activePillTopLeft.y + edge.activePillSize.height <= edge.dockTopLeft.y + edge.dockSize.height + 0.01f,
+                )
+            }
+        }
+
+        // Compose rendering under high display densities (3x and 4x) and High Contrast mode.
+        var selected by mutableStateOf(true)
+        var previewDensity by mutableFloatStateOf(3f)
+        var highContrast by mutableStateOf(false)
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = previewDensity, fontScale = 1f),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PSP_XMB,
+                    highContrastOverride = highContrast,
+                ) {
+                    LayoutWireframePreview(
+                        chrome = NavChrome.PSP_XMB,
+                        selected = selected,
+                        modifier = Modifier
+                            .size(width = 72.dp, height = 48.dp)
+                            .testTag("psp_xmb_wireframe_preview_hdpi"),
+                    )
+                }
+            }
+        }
+
+        for (d in listOf(3f, 4f)) {
+            for (hc in listOf(false, true)) {
+                for (isSelected in listOf(true, false)) {
+                    composeRule.runOnUiThread {
+                        previewDensity = d
+                        highContrast = hc
+                        selected = isSelected
+                    }
+                    composeRule.waitForIdle()
+                    val previewBounds = composeRule
+                        .onNodeWithTag("psp_xmb_wireframe_preview_hdpi")
+                        .assertIsDisplayed()
+                        .getUnclippedBoundsInRoot()
+                    assertEquals(72f, previewBounds.width.value, 0.5f)
+                    assertEquals(48f, previewBounds.height.value, 0.5f)
+                }
+            }
+        }
+    }
+
+    @Test
     fun terminalLayoutWireframePreview_scalesGeometryByDisplayDensity() {
         val tileSizesDp = listOf(48f to 32f, 64f to 48f, 72f to 48f)
         for ((widthDp, heightDp) in tileSizesDp) {
@@ -4176,8 +4408,19 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                     heightPx = heightPx,
                     density = density,
                 )
+                val geomHighContrast = computeTerminalWireframeGeometry(
+                    widthPx = widthPx,
+                    heightPx = heightPx,
+                    density = density,
+                    highContrast = true,
+                )
 
                 assertEquals(density, geom.strokePx, 0.01f)
+                assertEquals(2f * density, geomHighContrast.strokePx, 0.01f)
+                assertTrue(
+                    "High contrast stroke (${geomHighContrast.strokePx}) must be thicker than standard (${geom.strokePx}) at ${density}x",
+                    geomHighContrast.strokePx > geom.strokePx,
+                )
                 assertEquals(base.headerTopLeft.x * density, geom.headerTopLeft.x, 0.01f)
                 assertEquals(base.headerTopLeft.y * density, geom.headerTopLeft.y, 0.01f)
                 assertEquals(base.headerSize.width * density, geom.headerSize.width, 0.01f)
@@ -4198,6 +4441,18 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 assertTrue(
                     "Footer interior (${geom.footerSize.height - geom.strokePx}) must stay open above strokePx (${geom.strokePx}) at ${density}x",
                     geom.footerSize.height - geom.strokePx > geom.strokePx,
+                )
+                assertTrue(
+                    "High contrast header interior (${geomHighContrast.headerSize.height - geomHighContrast.strokePx}) must stay open above strokePx (${geomHighContrast.strokePx}) at ${widthDp}x${heightDp}dp ${density}x",
+                    geomHighContrast.headerSize.height - geomHighContrast.strokePx > geomHighContrast.strokePx,
+                )
+                assertTrue(
+                    "High contrast body interior (${geomHighContrast.bodySize.height - geomHighContrast.strokePx}) must stay open above strokePx (${geomHighContrast.strokePx}) at ${widthDp}x${heightDp}dp ${density}x",
+                    geomHighContrast.bodySize.height - geomHighContrast.strokePx > geomHighContrast.strokePx,
+                )
+                assertTrue(
+                    "High contrast footer interior (${geomHighContrast.footerSize.height - geomHighContrast.strokePx}) must stay open above strokePx (${geomHighContrast.strokePx}) at ${widthDp}x${heightDp}dp ${density}x",
+                    geomHighContrast.footerSize.height - geomHighContrast.strokePx > geomHighContrast.strokePx,
                 )
 
                 val headerBottom = geom.headerTopLeft.y + geom.headerSize.height
@@ -4232,30 +4487,67 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             }
         }
 
-        // Degenerate zero-size and narrow/short containers must never invert or produce negative dimensions.
-        for ((w, h, d) in listOf(Triple(0f, 0f, 3f), Triple(10f, 10f, 3f), Triple(30f, 24f, 3f), Triple(-5f, -5f, 4f))) {
-            val edge = computeTerminalWireframeGeometry(widthPx = w, heightPx = h, density = d)
-            assertTrue("Header width must be >= 0", edge.headerSize.width >= 0f)
-            assertTrue("Header height must be >= 0", edge.headerSize.height >= 0f)
-            assertTrue("Body width must be >= 0", edge.bodySize.width >= 0f)
-            assertTrue("Body height must be >= 0", edge.bodySize.height >= 0f)
-            assertTrue("Footer width must be >= 0", edge.footerSize.width >= 0f)
-            assertTrue("Footer height must be >= 0", edge.footerSize.height >= 0f)
-            assertTrue(
-                "Header bottom must not exceed body top",
-                edge.headerTopLeft.y + edge.headerSize.height <= edge.bodyTopLeft.y,
-            )
-            assertTrue(
-                "Body bottom must not exceed footer top",
-                edge.bodyTopLeft.y + edge.bodySize.height <= edge.footerTopLeft.y,
-            )
-            assertTrue(
-                "Footer prompt end X must be >= start X on narrow containers",
-                edge.footerPromptEnd.x >= edge.footerPromptStart.x,
-            )
+        // Frame stroke and interior grid colors must meet standard and High Contrast chrome floors across light and dark palettes.
+        val terminalLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.BOTTOM_TERMINAL }
+        val lightAndDarkPalettes = listOf(
+            Palettes.ALL.first { it.light },
+            Palettes.ALL.first { !it.light },
+        )
+        for (palette in lightAndDarkPalettes) {
+            val cs = buildLinkpointColorScheme(palette, terminalLayout)
+            for (highContrast in listOf(false, true)) {
+                val minFloor = ColorContrast.chromeFloor(highContrast)
+                for (selected in listOf(true, false)) {
+                    val colors = terminalWireframeColors(
+                        colorScheme = cs,
+                        selected = selected,
+                        frameBg = cs.background,
+                        highContrast = highContrast,
+                    )
+                    val frameRatio = ColorContrast.contrastRatio(colors.frameStrokeColor, cs.background)
+                    val gridRatio = ColorContrast.contrastRatio(colors.gridLineColor, cs.background)
+                    assertTrue(
+                        "Terminal frame stroke contrast ($frameRatio) must meet chromeFloor ($minFloor) for ${palette.key} (selected=$selected, hc=$highContrast)",
+                        frameRatio >= minFloor - 0.01,
+                    )
+                    assertTrue(
+                        "Terminal grid line contrast ($gridRatio) must meet chromeFloor ($minFloor) for ${palette.key} (selected=$selected, hc=$highContrast)",
+                        gridRatio >= minFloor - 0.01,
+                    )
+                }
+            }
         }
 
-        val terminalLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.BOTTOM_TERMINAL }
+        // Degenerate zero-size and narrow/short containers must never invert or produce negative dimensions.
+        for ((w, h, d) in listOf(Triple(0f, 0f, 3f), Triple(10f, 10f, 3f), Triple(30f, 24f, 3f), Triple(-5f, -5f, 4f))) {
+            for (highContrast in listOf(false, true)) {
+                val edge = computeTerminalWireframeGeometry(
+                    widthPx = w,
+                    heightPx = h,
+                    density = d,
+                    highContrast = highContrast,
+                )
+                assertTrue("Header width must be >= 0 (hc=$highContrast)", edge.headerSize.width >= 0f)
+                assertTrue("Header height must be >= 0 (hc=$highContrast)", edge.headerSize.height >= 0f)
+                assertTrue("Body width must be >= 0 (hc=$highContrast)", edge.bodySize.width >= 0f)
+                assertTrue("Body height must be >= 0 (hc=$highContrast)", edge.bodySize.height >= 0f)
+                assertTrue("Footer width must be >= 0 (hc=$highContrast)", edge.footerSize.width >= 0f)
+                assertTrue("Footer height must be >= 0 (hc=$highContrast)", edge.footerSize.height >= 0f)
+                assertTrue(
+                    "Header bottom must not exceed body top (hc=$highContrast)",
+                    edge.headerTopLeft.y + edge.headerSize.height <= edge.bodyTopLeft.y,
+                )
+                assertTrue(
+                    "Body bottom must not exceed footer top (hc=$highContrast)",
+                    edge.bodyTopLeft.y + edge.bodySize.height <= edge.footerTopLeft.y,
+                )
+                assertTrue(
+                    "Footer prompt end X must be >= start X on narrow containers (hc=$highContrast)",
+                    edge.footerPromptEnd.x >= edge.footerPromptStart.x,
+                )
+            }
+        }
+
         var selected by mutableStateOf(true)
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = terminalLayout) {
@@ -4278,6 +4570,277 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 .getUnclippedBoundsInRoot()
             assertEquals(48f, previewBounds.width.value, 0.5f)
             assertEquals(32f, previewBounds.height.value, 0.5f)
+        }
+    }
+
+    @Test
+    fun pipBoyLayoutWireframePreview_scalesByDisplayDensityMirrorsForRtlEnforcesContrastAndGatesCrtScanlines() {
+        val tileSizesDp = listOf(48f to 32f, 64f to 48f, 72f to 48f)
+        for ((widthDp, heightDp) in tileSizesDp) {
+            val baseLtr = computePipBoyWireframeGeometry(
+                widthPx = widthDp,
+                heightPx = heightDp,
+                density = 1f,
+                isRtl = false,
+                highContrast = false,
+            )
+            assertEquals(3, baseLtr.telemetrySegments.size)
+            assertEquals(1, baseLtr.telemetrySegments.count { it.isActive })
+            assertEquals(0, baseLtr.telemetrySegments.first { it.isActive }.logicalIndex)
+
+            for (density in listOf(1f, 3f, 4f)) {
+                val widthPx = widthDp * density
+                val heightPx = heightDp * density
+                val ltr = computePipBoyWireframeGeometry(
+                    widthPx = widthPx,
+                    heightPx = heightPx,
+                    density = density,
+                    isRtl = false,
+                    highContrast = false,
+                )
+                val ltrHighContrast = computePipBoyWireframeGeometry(
+                    widthPx = widthPx,
+                    heightPx = heightPx,
+                    density = density,
+                    isRtl = false,
+                    highContrast = true,
+                )
+                val rtl = computePipBoyWireframeGeometry(
+                    widthPx = widthPx,
+                    heightPx = heightPx,
+                    density = density,
+                    isRtl = true,
+                    highContrast = false,
+                )
+
+                // Density scaling for strokes, top telemetry blocks, middle CRT viewport, and bottom notched tab bar.
+                assertEquals(density, ltr.strokeWidth, 0.01f)
+                assertEquals(2f * density, ltrHighContrast.strokeWidth, 0.01f)
+                assertTrue(
+                    "High contrast stroke (${ltrHighContrast.strokeWidth}) must be thicker than standard (${ltr.strokeWidth})",
+                    ltrHighContrast.strokeWidth > ltr.strokeWidth,
+                )
+                assertEquals(density, ltr.scanlineStrokeWidth, 0.01f)
+                assertEquals(baseLtr.screenTopLeft.x * density, ltr.screenTopLeft.x, 0.01f)
+                assertEquals(baseLtr.screenTopLeft.y * density, ltr.screenTopLeft.y, 0.01f)
+                assertEquals(baseLtr.screenSize.width * density, ltr.screenSize.width, 0.01f)
+                assertEquals(baseLtr.screenSize.height * density, ltr.screenSize.height, 0.01f)
+                assertEquals(baseLtr.tabBarRuleY * density, ltr.tabBarRuleY, 0.01f)
+                assertEquals(baseLtr.activeTabTopLeft.x * density, ltr.activeTabTopLeft.x, 0.01f)
+                assertEquals(baseLtr.activeTabTopLeft.y * density, ltr.activeTabTopLeft.y, 0.01f)
+                assertEquals(baseLtr.activeTabSize.width * density, ltr.activeTabSize.width, 0.01f)
+                assertEquals(baseLtr.activeTabSize.height * density, ltr.activeTabSize.height, 0.01f)
+
+                for (i in 0..2) {
+                    val baseSeg = baseLtr.telemetrySegments[i]
+                    val ltrSeg = ltr.telemetrySegments[i]
+                    val rtlSeg = rtl.telemetrySegments[i]
+                    assertEquals(baseSeg.topLeft.x * density, ltrSeg.topLeft.x, 0.01f)
+                    assertEquals(baseSeg.topLeft.y * density, ltrSeg.topLeft.y, 0.01f)
+                    assertEquals(baseSeg.size.width * density, ltrSeg.size.width, 0.01f)
+                    assertEquals(baseSeg.size.height * density, ltrSeg.size.height, 0.01f)
+                    assertEquals(ltrSeg.topLeft.y, rtlSeg.topLeft.y, 0.01f)
+                    assertEquals(ltrSeg.size.width, rtlSeg.size.width, 0.01f)
+                    assertEquals(ltrSeg.size.height, rtlSeg.size.height, 0.01f)
+                    assertEquals(widthPx - ltrSeg.topLeft.x, rtlSeg.topLeft.x + rtlSeg.size.width, 0.01f)
+                }
+
+                // Vertical anatomy: top telemetry above middle CRT screen above bottom notched tab bar.
+                val telemetryBottom = ltr.telemetrySegments.maxOf { it.topLeft.y + it.size.height }
+                val screenBottom = ltr.screenTopLeft.y + ltr.screenSize.height
+                val activeTabBottom = ltr.activeTabTopLeft.y + ltr.activeTabSize.height
+                assertTrue(
+                    "Top telemetry ($telemetryBottom) must sit strictly above CRT screen (${ltr.screenTopLeft.y}) at ${density}x",
+                    telemetryBottom < ltr.screenTopLeft.y,
+                )
+                assertTrue(
+                    "CRT screen ($screenBottom) must sit strictly above bottom notched tab bar (${ltr.tabBarRuleY}) at ${density}x",
+                    screenBottom < ltr.tabBarRuleY,
+                )
+                assertEquals(ltr.tabBarRuleY, ltr.activeTabTopLeft.y, 0.01f)
+                assertTrue(
+                    "Bottom notched tab ($activeTabBottom) must stay inside canvas height ($heightPx) at ${density}x",
+                    activeTabBottom <= heightPx,
+                )
+                assertTrue(
+                    "Scanlines must lie strictly inside CRT screen vertical bounds at ${density}x",
+                    ltr.scanlineYs.size == 2 &&
+                        ltr.scanlineYs.all { it > ltr.screenTopLeft.y && it < screenBottom } &&
+                        ltr.scanlineEndX > ltr.scanlineStartX,
+                )
+
+                // RTL mirroring: active telemetry segment and active bottom notched tab mirror horizontally around canvas midpoint.
+                val ltrActiveTelemetry = ltr.telemetrySegments.first { it.isActive }
+                val rtlActiveTelemetry = rtl.telemetrySegments.first { it.isActive }
+                assertTrue(
+                    "LTR active telemetry segment must sit on left half while RTL sits on right half at ${density}x",
+                    ltrActiveTelemetry.topLeft.x + ltrActiveTelemetry.size.width < widthPx * 0.5f &&
+                        rtlActiveTelemetry.topLeft.x > widthPx * 0.5f,
+                )
+                assertEquals(
+                    widthPx - ltr.activeTabTopLeft.x,
+                    rtl.activeTabTopLeft.x + rtl.activeTabSize.width,
+                    0.01f,
+                )
+                assertEquals(ltr.activeTabTopLeft.y, rtl.activeTabTopLeft.y, 0.01f)
+                assertEquals(ltr.activeTabSize.width, rtl.activeTabSize.width, 0.01f)
+                assertEquals(ltr.activeTabSize.height, rtl.activeTabSize.height, 0.01f)
+            }
+        }
+
+        // Square outer corner radius contract remains 0px across all densities for PIP_BOY.
+        for (density in listOf(1f, 3f, 4f, 0f, -2f)) {
+            assertEquals(CornerRadius(0f, 0f), wireframeOuterCornerRadius(NavChrome.PIP_BOY, density = density))
+        }
+
+        // CRT scanline gating: enabled only when CRT effects are on AND High Contrast is off.
+        assertTrue(shouldDrawPipBoyWireframeScanlines(crtEnabled = true, highContrast = false))
+        assertFalse(shouldDrawPipBoyWireframeScanlines(crtEnabled = false, highContrast = false))
+        assertFalse(shouldDrawPipBoyWireframeScanlines(crtEnabled = true, highContrast = true))
+        assertFalse(shouldDrawPipBoyWireframeScanlines(crtEnabled = false, highContrast = true))
+
+        // Accent and muted strokes must meet standard and high-contrast chrome floors across light and dark palettes.
+        val pipBoyPack = LayoutPacks.ALL.first { it.navChrome == NavChrome.PIP_BOY }
+        val lightAndDarkPalettes = listOf(
+            Palettes.ALL.first { it.light },
+            Palettes.ALL.first { !it.light },
+        )
+        for (palette in lightAndDarkPalettes) {
+            val cs = buildLinkpointColorScheme(palette, pipBoyPack)
+            for (highContrast in listOf(false, true)) {
+                val minFloor = ColorContrast.chromeFloor(highContrast)
+                for (selected in listOf(true, false)) {
+                    val colors = pipBoyWireframeColors(
+                        colorScheme = cs,
+                        selected = selected,
+                        frameBg = cs.background,
+                        highContrast = highContrast,
+                    )
+                    val accentRatio = ColorContrast.contrastRatio(colors.accent, cs.background)
+                    val mutedRatio = ColorContrast.contrastRatio(colors.muted, cs.background)
+                    assertTrue(
+                        "Pip-Boy accent contrast ($accentRatio) must meet chromeFloor ($minFloor) for ${palette.key} (selected=$selected, hc=$highContrast)",
+                        accentRatio >= minFloor - 0.01,
+                    )
+                    assertTrue(
+                        "Pip-Boy muted contrast ($mutedRatio) must meet chromeFloor ($minFloor) for ${palette.key} (selected=$selected, hc=$highContrast)",
+                        mutedRatio >= minFloor - 0.01,
+                    )
+                }
+            }
+        }
+
+        // Degenerate zero, negative, or narrow/short canvases and non-positive densities must remain bounded and non-negative.
+        val edgeCases = listOf(
+            Triple(0f, 0f, 3f),
+            Triple(-10f, -5f, 4f),
+            Triple(4f, 4f, 3f),
+            Triple(10f, 10f, 3f),
+            Triple(30f, 20f, 3f),
+            Triple(48f, 32f, 0f),
+            Triple(48f, 32f, -2f),
+        )
+        for ((w, h, d) in edgeCases) {
+            val safeW = w.coerceAtLeast(0f)
+            val safeH = h.coerceAtLeast(0f)
+            for (isRtl in listOf(false, true)) {
+                for (highContrast in listOf(false, true)) {
+                    val edge = computePipBoyWireframeGeometry(
+                        widthPx = w,
+                        heightPx = h,
+                        density = d,
+                        isRtl = isRtl,
+                        highContrast = highContrast,
+                    )
+                    assertTrue("Stroke width must be >= 0", edge.strokeWidth >= 0f)
+                    assertTrue("Scanline stroke width must be >= 0", edge.scanlineStrokeWidth >= 0f)
+                    assertTrue("Screen width must be >= 0", edge.screenSize.width >= 0f)
+                    assertTrue("Screen height must be >= 0", edge.screenSize.height >= 0f)
+                    assertTrue("Active tab width must be >= 0", edge.activeTabSize.width >= 0f)
+                    assertTrue("Active tab height must be >= 0", edge.activeTabSize.height >= 0f)
+                    assertTrue("Scanline end X must be >= start X", edge.scanlineEndX >= edge.scanlineStartX)
+                    assertTrue("Tab bar right must be >= left", edge.tabBarRight >= edge.tabBarLeft)
+                    assertTrue(
+                        "Screen must stay inside [0..$safeW, 0..$safeH]",
+                        edge.screenTopLeft.x >= 0f &&
+                            edge.screenTopLeft.x + edge.screenSize.width <= safeW + 0.01f &&
+                            edge.screenTopLeft.y >= 0f &&
+                            edge.screenTopLeft.y + edge.screenSize.height <= safeH + 0.01f,
+                    )
+                    assertTrue(
+                        "Active tab must stay inside [0..$safeW, 0..$safeH]",
+                        edge.activeTabTopLeft.x >= 0f &&
+                            edge.activeTabTopLeft.x + edge.activeTabSize.width <= safeW + 0.01f &&
+                            edge.activeTabTopLeft.y >= 0f &&
+                            edge.activeTabTopLeft.y + edge.activeTabSize.height <= safeH + 0.01f,
+                    )
+                    for (seg in edge.telemetrySegments) {
+                        assertTrue("Telemetry segment width must be >= 0", seg.size.width >= 0f)
+                        assertTrue("Telemetry segment height must be >= 0", seg.size.height >= 0f)
+                        assertTrue(
+                            "Telemetry segment bottom must not exceed screen top",
+                            seg.topLeft.y + seg.size.height <= edge.screenTopLeft.y + 0.01f,
+                        )
+                    }
+                    assertTrue(
+                        "Screen bottom must not exceed bottom tab bar rule",
+                        edge.screenTopLeft.y + edge.screenSize.height <= edge.tabBarRuleY + 0.01f,
+                    )
+                }
+            }
+        }
+
+        // Compose rendering across 1x/3x/4x densities, LTR/RTL, High Contrast, CRT enabled/disabled, and selection states.
+        var selected by mutableStateOf(true)
+        var previewDensity by mutableFloatStateOf(1f)
+        var highContrast by mutableStateOf(false)
+        var crtEnabled by mutableStateOf(true)
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalLayoutDirection provides direction,
+                LocalDensity provides Density(density = previewDensity, fontScale = 1f),
+                LocalCrtEffectsEnabled provides crtEnabled,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = pipBoyPack,
+                    highContrastOverride = highContrast,
+                ) {
+                    LayoutWireframePreview(
+                        chrome = NavChrome.PIP_BOY,
+                        selected = selected,
+                        modifier = Modifier
+                            .size(width = 72.dp, height = 48.dp)
+                            .testTag("pip_boy_wireframe_preview_contract"),
+                    )
+                }
+            }
+        }
+
+        for (d in listOf(1f, 3f, 4f)) {
+            for (dir in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+                for (hc in listOf(false, true)) {
+                    for (crt in listOf(true, false)) {
+                        for (isSelected in listOf(true, false)) {
+                            composeRule.runOnUiThread {
+                                previewDensity = d
+                                direction = dir
+                                highContrast = hc
+                                crtEnabled = crt
+                                selected = isSelected
+                            }
+                            composeRule.waitForIdle()
+                            val previewBounds = composeRule
+                                .onNodeWithTag("pip_boy_wireframe_preview_contract")
+                                .assertIsDisplayed()
+                                .getUnclippedBoundsInRoot()
+                            assertEquals(72f, previewBounds.width.value, 0.5f)
+                            assertEquals(48f, previewBounds.height.value, 0.5f)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -4895,12 +5458,14 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             }
         }
 
-        // 1.0x font scale: balance pill stays inline alongside mute and overflow buttons.
-        val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertExists()
+        // 1.0x font scale: consolidated Account Hub slot stays inline alongside
+        // the sound button; balance itself lives inside the hub sheet.
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertExists()
         val _ = composeRule.onNodeWithTag("topbar_sound_button").assertExists()
-        val _ = composeRule.onNodeWithTag("topbar_more_actions_button").assertExists()
+        composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
+        composeRule.onNodeWithTag("topbar_more_actions_button").assertDoesNotExist()
 
-        // 1.5x and 2.0x font scale: balance pill folds into ThemedOverflowActionMenu as topbar_balance_menu_item.
+        // 1.5x and 2.0x font scale: balance pill folds into ThemedOverflowActionMenu as account_hub_balance_button.
         for (scale in listOf(1.5f, 2.0f)) {
             composeRule.runOnUiThread {
                 fontScaleOverride = scale
@@ -4909,19 +5474,19 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
             composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
             val muteBounds = composeRule.onNodeWithTag("topbar_sound_button").getUnclippedBoundsInRoot()
-            val moreBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
+            val moreBounds = composeRule.onNodeWithTag("topbar_account_hub_button").getUnclippedBoundsInRoot()
             assertTrue("Mute button width ${muteBounds.width} >= 48.dp at ${scale}x", muteBounds.width >= 47.5.dp)
             assertTrue("Mute button height ${muteBounds.height} >= 48.dp at ${scale}x", muteBounds.height >= 47.5.dp)
             assertTrue("Overflow button width ${moreBounds.width} >= 48.dp at ${scale}x", moreBounds.width >= 47.5.dp)
 
             val clicksBefore = balanceClicks
-            val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+            val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").assertExists()
-            val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").performClick()
+            val _ = composeRule.onNodeWithTag("account_hub_balance_button").assertExists()
+            val _ = composeRule.onNodeWithTag("account_hub_balance_button").performScrollTo().performClick()
             composeRule.waitForIdle()
             assertEquals(
-                "Tapping folded topbar_balance_menu_item at ${scale}x must invoke onOpenBalance",
+                "Tapping folded account_hub_balance_button at ${scale}x must invoke onOpenBalance",
                 clicksBefore + 1,
                 balanceClicks,
             )
@@ -4972,7 +5537,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
             composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
             val muteBounds = composeRule.onNodeWithTag("topbar_sound_button").getUnclippedBoundsInRoot()
-            val moreBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
+            val moreBounds = composeRule.onNodeWithTag("topbar_account_hub_button").getUnclippedBoundsInRoot()
             val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
             assertTrue(
                 "LCARS title slot width ${titleSlotBounds.width} must stay >= 120.dp at 360x640dp (${scale}x)",
@@ -4986,13 +5551,13 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             assertTrue("Overflow button width ${moreBounds.width} >= 48.dp at ${scale}x", moreBounds.width >= 47.5.dp)
 
             val clicksBefore = balanceClicks
-            val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+            val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").assertExists()
-            val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").performClick()
+            val _ = composeRule.onNodeWithTag("account_hub_balance_button").assertExists()
+            val _ = composeRule.onNodeWithTag("account_hub_balance_button").performScrollTo().performClick()
             composeRule.waitForIdle()
             assertEquals(
-                "Tapping folded topbar_balance_menu_item on LCARS at ${scale}x must invoke onOpenBalance",
+                "Tapping folded account_hub_balance_button on LCARS at ${scale}x must invoke onOpenBalance",
                 clicksBefore + 1,
                 balanceClicks,
             )
@@ -5240,7 +5805,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             )
             assertNull(friendsNode.config.getOrNull(SemanticsProperties.ContentDescription))
 
-            // With unread badges visible, child shell_tab_unread_count semantics remain intact alongside full names.
+            // With unread badges visible, child shell_tab_unread_count semantics are exposed via StateDescription alongside full names.
             composeRule.runOnUiThread {
                 badges = mapOf(
                     NavDestination.INVENTORY to 3,
@@ -5253,35 +5818,43 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
             val badgedInventoryNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}").fetchSemanticsNode()
             assertEquals(
-                listOf(
-                    app.getString(R.string.tab_inventory),
-                    app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 3, 3),
-                ),
+                listOf(app.getString(R.string.tab_inventory)),
                 badgedInventoryNode.config.getOrNull(SemanticsProperties.ContentDescription),
+            )
+            assertEquals(
+                app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 3, 3),
+                badgedInventoryNode.config.getOrNull(SemanticsProperties.StateDescription),
             )
 
             val badgedMuteNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.MUTE_LIST.testTagKey}").fetchSemanticsNode()
             assertEquals(
-                listOf(
-                    app.getString(R.string.tab_mute_list),
-                    app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 1, 1),
-                ),
+                listOf(app.getString(R.string.tab_mute_list)),
                 badgedMuteNode.config.getOrNull(SemanticsProperties.ContentDescription),
+            )
+            assertEquals(
+                app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 1, 1),
+                badgedMuteNode.config.getOrNull(SemanticsProperties.StateDescription),
             )
 
             val badgedTransactionsNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.TRANSACTIONS.testTagKey}").fetchSemanticsNode()
             assertEquals(
-                listOf(
-                    app.getString(R.string.tab_transactions),
-                    app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 5, 5),
-                ),
+                listOf(app.getString(R.string.tab_transactions)),
                 badgedTransactionsNode.config.getOrNull(SemanticsProperties.ContentDescription),
+            )
+            assertEquals(
+                app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 5, 5),
+                badgedTransactionsNode.config.getOrNull(SemanticsProperties.StateDescription),
             )
 
             val badgedFriendsNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.FRIENDS.testTagKey}").fetchSemanticsNode()
             assertEquals(
-                listOf(app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 2, 2)),
-                badgedFriendsNode.config.getOrNull(SemanticsProperties.ContentDescription),
+                listOf(app.getString(R.string.tab_friends).uppercase()),
+                badgedFriendsNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
+            )
+            assertNull(badgedFriendsNode.config.getOrNull(SemanticsProperties.ContentDescription))
+            assertEquals(
+                app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 2, 2),
+                badgedFriendsNode.config.getOrNull(SemanticsProperties.StateDescription),
             )
         }
     }

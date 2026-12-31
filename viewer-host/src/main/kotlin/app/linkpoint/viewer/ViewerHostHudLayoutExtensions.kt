@@ -213,7 +213,9 @@ internal fun ViewerHost.consumeHud2dEditLayoutRequestImpl(requestId: Long) {
 internal fun ViewerHost.updateNavigationLayoutSettingsImpl(
     transform: (NavigationLayoutSettings) -> NavigationLayoutSettings,
 ) {
-    val next = transform(navigationLayoutSettings.value).normalized()
+    val effectiveCurrent = navigationLayoutSettings.value
+        .withLegacyCompactGroupsSlot(compactGroupsSlot.value)
+    val next = transform(effectiveCurrent).normalized()
     if (next == navigationLayoutSettings.value &&
         compactGroupsSlot.value.isEmpty() &&
         prefs.compactGroupsSlot.isEmpty()

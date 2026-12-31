@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -73,6 +74,99 @@ val LocalCompactNavBarAvailableWidth = compositionLocalOf<Dp?> { null }
  *   double-count safe-area insets.
  */
 val LocalShellOverlayInsets = compositionLocalOf<PaddingValues> { PaddingValues(0.dp) }
+
+/**
+ * Region-scoped top-leading clearance published by floating overlay shells whose top chrome
+ * (such as wide non-split [OrbitalHudShell] canopy and [ParcelAudioBar]) occupies only a bounded
+ * leading column rather than the full viewport width.
+ *
+ * All horizontal measurements are expressed relative to the logical start edge so RTL layouts
+ * mirror automatically:
+ * - [heightDp]: total vertical depth from the top of the root window (including top safe-area
+ *   insets such as the status bar or display cutout when [includesTopSafeArea] is `true`).
+ * - [occupiedWidthDp]: horizontal span from the logical start edge of the root window occupied
+ *   by the leading chrome (including any start navigation rail inset).
+ * - [contentStartOffsetDp]: leading start inset already applied to the destination content
+ *   container (such as the floating start rail width), so consumers inside the content container
+ *   can compute the occupied leading width relative to their own start edge via
+ *   [occupiedContentWidthDp].
+ */
+@Immutable
+data class ShellTopLeadingClearance(
+    val heightDp: Dp = 0.dp,
+    val occupiedWidthDp: Dp = 0.dp,
+    val contentStartOffsetDp: Dp = 0.dp,
+    val includesTopSafeArea: Boolean = true,
+) {
+    val isActive: Boolean
+        get() = heightDp > 0.dp && occupiedWidthDp > 0.dp
+
+    /** Occupied horizontal width relative to a container already offset by [contentStartOffsetDp]. */
+    val occupiedContentWidthDp: Dp
+        get() = (occupiedWidthDp - contentStartOffsetDp).coerceAtLeast(0.dp)
+
+    companion object {
+        val Zero: ShellTopLeadingClearance = ShellTopLeadingClearance()
+    }
+}
+
+/**
+ * Resolves the additional top padding needed inside a container that already applies top
+ * safe-area padding (such as `WorldStandardHudOverlayHost` via [worldHudOverlayInsetPadding]
+ * when [LocalShellOverlayInsets] top is `0.dp`).
+ *
+ * Subtracts [topSafeAreaInsetDp] when [ShellTopLeadingClearance.includesTopSafeArea] is `true`
+ * so status bar and display cutout insets are never double-counted.
+ */
+fun ShellTopLeadingClearance.resolveUnconsumedTopClearanceDp(
+    topSafeAreaInsetDp: Dp,
+): Dp {
+    if (!isActive) return 0.dp
+    val safeTop = if (topSafeAreaInsetDp.value.isFinite()) topSafeAreaInsetDp.coerceAtLeast(0.dp) else 0.dp
+    return if (includesTopSafeArea) {
+        (heightDp - safeTop).coerceAtLeast(0.dp)
+    } else {
+        heightDp.coerceAtLeast(0.dp)
+    }
+}
+
+/**
+ * Returns `true` when a horizontally centered overlay of [centeredWidthDp] inside a container
+ * of [containerWidthDp] (with optional [startPaddingDp] and [endPaddingDp] shifting its
+ * centering box) intersects the leading horizontal clearance span `[0, occupiedLeadingWidthDp]`.
+ *
+ * All coordinates are measured from the logical start edge so RTL layouts mirror automatically.
+ */
+fun doesCenteredOverlayIntersectLeadingClearance(
+    containerWidthDp: Dp,
+    centeredWidthDp: Dp,
+    occupiedLeadingWidthDp: Dp,
+    startPaddingDp: Dp = 0.dp,
+    endPaddingDp: Dp = 0.dp,
+): Boolean {
+    if (occupiedLeadingWidthDp <= 0.dp || containerWidthDp <= 0.dp) return false
+    val safeStartPad = if (startPaddingDp.value.isFinite()) startPaddingDp.coerceAtLeast(0.dp) else 0.dp
+    val safeEndPad = if (endPaddingDp.value.isFinite()) endPaddingDp.coerceAtLeast(0.dp) else 0.dp
+    val availableWidth = (containerWidthDp - safeStartPad - safeEndPad).coerceAtLeast(0.dp)
+    val safeCenteredWidth = if (centeredWidthDp.value.isFinite()) centeredWidthDp.coerceIn(0.dp, availableWidth) else availableWidth
+    val overlayStart = safeStartPad + (availableWidth - safeCenteredWidth) / 2f
+    return overlayStart < occupiedLeadingWidthDp
+}
+
+/**
+ * Active region-scoped top-leading clearance for floating overlay shells whose top chrome covers
+ * only a bounded leading column rather than the full viewport width. Defaults to
+ * [ShellTopLeadingClearance.Zero].
+ */
+val LocalShellTopLeadingClearance = compositionLocalOf { ShellTopLeadingClearance.Zero }
+
+/**
+ * Optional callback provided by [Main] so floating overlay shells (and [ShellBodyWithOverlayInsets]
+ * when `ParcelAudioBar` expands the leading column) can report their active
+ * [ShellTopLeadingClearance] for positioning [TopOverlayStack] below leading chrome only when
+ * horizontal bounds intersect.
+ */
+val LocalShellTopLeadingClearanceReporter = staticCompositionLocalOf<((ShellTopLeadingClearance) -> Unit)?> { null }
 
 /**
  * Measured pre-IME bottom chrome height in [Dp] reserved by the active docked navigation shell

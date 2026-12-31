@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -33,12 +34,13 @@ internal fun resolveMiniMapPipColor(
     residentColor: Color,
     haloColor: Color,
     colorVisionMode: ColorVisionMode = ColorVisionMode.OFF,
+    chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
 ): Color {
     val isLightBackdrop = ColorContrast.relativeLuminance(haloColor) > 0.35
     if (pip.relationship == MiniMapRelationshipKind.BLOCKED) {
         val anchor = ColorVisionPalette.errorAnchor(colorVisionMode, isLight = isLightBackdrop)
         return if (anchor != null) {
-            ColorContrast.ensureMinContrast(anchor, haloColor, ColorContrast.WCAG_AA_CHROME)
+            ColorContrast.ensureMinContrast(anchor, haloColor, chromeFloor)
         } else {
             blockedColor
         }
@@ -63,14 +65,14 @@ internal fun resolveMiniMapPipColor(
         return contrastSafeContactColor(
             colorArgb = effectiveArgb,
             surface = haloColor,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
     }
     return when (pip.relationship) {
         MiniMapRelationshipKind.FRIEND -> {
             val anchor = ColorVisionPalette.okAnchor(colorVisionMode, isLight = isLightBackdrop)
             if (anchor != null) {
-                ColorContrast.ensureMinContrast(anchor, haloColor, ColorContrast.WCAG_AA_CHROME)
+                ColorContrast.ensureMinContrast(anchor, haloColor, chromeFloor)
             } else {
                 friendColor
             }
@@ -119,14 +121,16 @@ internal data class MinimapRadarContrastColors(
     val fovConeOutlineHalo: Color,
     val waypointLineColor: Color,
     val waypointLineHalo: Color,
+    val trackingLineColor: Color,
+    val trackingLineHalo: Color,
 )
 
 /**
  * Resolves opaque foregrounds and contrasting dual-layer halos for [WorldMinimapOverlay]
  * property lines, object dots, whisper/chat/shout range rings, camera FOV cone outline,
- * and active waypoint beacon line so every layer maintains >= 3.0:1 non-text contrast
- * (>= 4.5:1 when [highContrast] is enabled) over pure black, pure white, and
- * `surfaceContainerLow` backdrops across all palettes.
+ * active waypoint beacon line, and tracked resident line/reticle so every layer maintains
+ * >= 3.0:1 non-text contrast (>= 4.5:1 when [highContrast] is enabled) over pure black,
+ * pure white, and `surfaceContainerLow` backdrops across all palettes.
  */
 internal fun resolveMinimapRadarContrastColors(
     colorScheme: ColorScheme,
@@ -136,12 +140,15 @@ internal fun resolveMinimapRadarContrastColors(
     colorVisionMode: ColorVisionMode = ColorVisionMode.OFF,
 ): MinimapRadarContrastColors {
     val chromeFloor = if (highContrast) ColorContrast.WCAG_AA_TEXT else ColorContrast.WCAG_AA_CHROME
-    fun haloFor(foreground: Color): Color = ColorContrast.bestOnColor(
-        container = foreground,
-        preferred = mapPalette.overlayScrim,
-        alternate = mapPalette.overlayInk,
-        minRatio = chromeFloor,
-    )
+    fun haloFor(foreground: Color): Color {
+        val darkForeground = ColorContrast.relativeLuminance(foreground.copy(alpha = 1f)) < 0.35
+        return ColorContrast.bestOnColor(
+            container = foreground,
+            preferred = if (darkForeground) mapPalette.overlayInk else mapPalette.overlayScrim,
+            alternate = if (darkForeground) mapPalette.overlayScrim else mapPalette.overlayInk,
+            minRatio = chromeFloor,
+        )
+    }
 
     val propertyLineColor = colorScheme.onSurface.copy(alpha = 1f)
     val objectDotColor = colorScheme.onSurfaceVariant.copy(alpha = 1f)
@@ -179,6 +186,13 @@ internal fun resolveMinimapRadarContrastColors(
         bg = colorScheme.surfaceContainerLow,
         minRatio = chromeFloor,
     )
+    val trackingRaw = ColorVisionPalette.warnAnchor(colorVisionMode, extra.isLight)
+        ?: extra.warn.copy(alpha = 1f)
+    val trackingLineColor = ColorContrast.ensureMinContrast(
+        fg = trackingRaw,
+        bg = colorScheme.surfaceContainerLow,
+        minRatio = chromeFloor,
+    )
 
     return MinimapRadarContrastColors(
         propertyLineColor = propertyLineColor,
@@ -196,6 +210,47 @@ internal fun resolveMinimapRadarContrastColors(
         fovConeOutlineHalo = haloFor(fovConeOutlineColor),
         waypointLineColor = waypointLineColor,
         waypointLineHalo = haloFor(waypointLineColor),
+        trackingLineColor = trackingLineColor,
+        trackingLineHalo = haloFor(trackingLineColor),
+    )
+}
+
+/** Resolved opaque halo, fill, and inner dot colors for a minimap 3D spatial pin marker. */
+@Immutable
+internal data class SpatialPinMarkerColors(
+    val haloColor: Color,
+    val fillColor: Color,
+    val innerDotColor: Color,
+)
+
+/**
+ * Resolves contrast-clamped opaque colors for a persistent 3D spatial pin marker on
+ * [WorldMinimapOverlay], preserving the raw [pinColorArgb] hue whenever it already meets
+ * [ColorContrast.chromeFloor] against the opaque [haloBackdrop] (`cs.background`).
+ */
+internal fun resolveSpatialPinMarkerColors(
+    pinColorArgb: Int,
+    haloBackdrop: Color,
+    highContrast: Boolean = false,
+): SpatialPinMarkerColors {
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val opaqueHalo = haloBackdrop.copy(alpha = 1f)
+    val rawFill = Color(pinColorArgb).copy(alpha = 1f)
+    val fillColor = ColorContrast.ensureMinContrast(
+        fg = rawFill,
+        bg = opaqueHalo,
+        minRatio = chromeFloor,
+    )
+    val innerDotColor = ColorContrast.bestOnColor(
+        container = fillColor,
+        preferred = ColorContrast.WHITE,
+        alternate = ColorContrast.BLACK,
+        minRatio = chromeFloor,
+    )
+    return SpatialPinMarkerColors(
+        haloColor = opaqueHalo,
+        fillColor = fillColor,
+        innerDotColor = innerDotColor,
     )
 }
 
@@ -232,6 +287,7 @@ internal fun DrawScope.drawMiniMapAvatarPips(
     scratchPipHaloPath: Path,
     scratchPipFillPath: Path,
     colorVisionMode: ColorVisionMode = ColorVisionMode.OFF,
+    chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
 ) {
     val w = size.width
     val h = size.height
@@ -254,6 +310,7 @@ internal fun DrawScope.drawMiniMapAvatarPips(
             residentColor = residentColor,
             haloColor = haloColor,
             colorVisionMode = colorVisionMode,
+            chromeFloor = chromeFloor,
         )
         if (selectedId == pip.id) {
             drawCircle(color = haloColor.copy(alpha = 0.72f), radius = 11f, center = pt)

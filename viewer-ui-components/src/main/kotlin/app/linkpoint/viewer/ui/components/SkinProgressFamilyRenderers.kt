@@ -235,14 +235,18 @@ internal fun SkinSegmentedPillsLinearProgressIndicator(
         highContrast = highContrast,
         glassEnabled = false,
     )
-    val borderWidth = if (highContrast) look.controlBorderWidth.coerceAtLeast(1.5.dp) else look.controlBorderWidth
+    val borderWidth = if (highContrast) {
+        look.controlBorderWidth.coerceAtLeast(look.lcars.hudSurfaceBorderWidth)
+    } else {
+        look.controlBorderWidth
+    }
 
     Box(
         modifier = modifier
             .semantics(mergeDescendants = true) {
                 progressBarRangeInfo = progressRangeInfoFor(clampedProgress)
             }
-            .defaultMinSize(minWidth = 240.dp, minHeight = 12.dp),
+            .defaultMinSize(minWidth = 240.dp, minHeight = look.lcars.sliderSegmentHeight),
     ) {
         Canvas(
             modifier = Modifier
@@ -251,34 +255,35 @@ internal fun SkinSegmentedPillsLinearProgressIndicator(
         ) {
             if (size.width <= 0f || size.height <= 0f) return@Canvas
             val segments = 10
-            val gapPx = 4.dp.toPx()
-            val segW = ((size.width - gapPx * (segments - 1)) / segments).coerceAtLeast(3f)
-            val strokePx = borderWidth.toPx().coerceAtMost(minOf(segW, size.height) / 2f)
             val isRtl = layoutDirection == LayoutDirection.Rtl
+            val geometry = resolveSegmentedPillTrackGeometry(
+                trackWidthPx = size.width,
+                trackHeightPx = size.height,
+                segments = segments,
+                nominalGapPx = look.lcars.sliderSegmentGap.toPx(),
+                nominalHeightPx = look.lcars.sliderSegmentHeight.toPx(),
+                fraction = clampedProgress ?: 0f,
+                isRtl = isRtl,
+            ) ?: return@Canvas
+            val strokePx = borderWidth.toPx()
+                .coerceAtMost(minOf(geometry.segmentWidthPx, geometry.segmentHeightPx) / 2f)
+            val topPx = (size.height - geometry.segmentHeightPx) / 2f
             val activeRange = resolveSegmentedProgressActiveRange(
-                segmentCount = segments,
+                segmentCount = geometry.segments,
                 clampedProgress = clampedProgress,
                 indeterminatePhase = phase,
                 reducedMotion = reducedMotion,
             )
 
-            for (i in 0 until segments) {
-                val bounds = resolveRetroLinearProgressBlockBounds(
-                    insetPx = 0f,
-                    innerWidth = size.width,
-                    blockIndex = i,
-                    blockWidthPx = segW,
-                    gapPx = gapPx,
-                    isRtl = isRtl,
-                )
-                if (bounds.widthPx <= 0f) continue
+            for (i in 0 until geometry.segments) {
+                val leftPx = geometry.leftPxFor(i)
                 val isFilled = activeRange.contains(i)
                 val pillPath = buildCapsulePath(
-                    left = bounds.leftPx,
-                    top = 0f,
-                    width = bounds.widthPx,
-                    height = size.height,
-                    cornerRadiusPx = size.height / 2f,
+                    left = leftPx,
+                    top = topPx,
+                    width = geometry.segmentWidthPx,
+                    height = geometry.segmentHeightPx,
+                    cornerRadiusPx = geometry.segmentHeightPx / 2f,
                 )
                 drawPath(
                     path = pillPath,
@@ -286,11 +291,11 @@ internal fun SkinSegmentedPillsLinearProgressIndicator(
                 )
                 if (!isFilled && strokePx > 0f) {
                     val insetPath = buildCapsulePath(
-                        left = bounds.leftPx + strokePx / 2f,
-                        top = strokePx / 2f,
-                        width = (bounds.widthPx - strokePx).coerceAtLeast(0f),
-                        height = (size.height - strokePx).coerceAtLeast(0f),
-                        cornerRadiusPx = (size.height - strokePx).coerceAtLeast(0f) / 2f,
+                        left = leftPx + strokePx / 2f,
+                        top = topPx + strokePx / 2f,
+                        width = (geometry.segmentWidthPx - strokePx).coerceAtLeast(0f),
+                        height = (geometry.segmentHeightPx - strokePx).coerceAtLeast(0f),
+                        cornerRadiusPx = (geometry.segmentHeightPx - strokePx).coerceAtLeast(0f) / 2f,
                     )
                     drawPath(
                         path = insetPath,
@@ -312,7 +317,7 @@ internal fun SkinSegmentedPillsCircularProgressIndicator(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary,
     trackColor: Color = LocalLinkpoint.current.trackFill,
-    strokeWidth: Dp = 4.dp,
+    strokeWidth: Dp = LocalLinkpointLook.current.lcars.progressCircularStrokeWidth,
 ) {
     val look = LocalLinkpointLook.current
     val lp = LocalLinkpoint.current
@@ -336,6 +341,11 @@ internal fun SkinSegmentedPillsCircularProgressIndicator(
         highContrast = highContrast,
         glassEnabled = false,
     )
+    val borderWidth = if (highContrast) {
+        look.controlBorderWidth.coerceAtLeast(look.lcars.hudSurfaceBorderWidth)
+    } else {
+        look.controlBorderWidth
+    }
     val strokeCap = resolveThemedCircularProgressStrokeCap(look)
 
     Box(
@@ -354,13 +364,22 @@ internal fun SkinSegmentedPillsCircularProgressIndicator(
             val minDim = size.minDimension
             if (minDim <= 0f) return@Canvas
             val radius = minDim / 2f
-            val strokePx = strokeWidth.toPx().coerceAtMost(radius * 0.42f).coerceAtLeast(2.dp.toPx())
+            val strokePx = strokeWidth.toPx()
+                .coerceAtMost(radius * 0.42f)
+                .coerceAtLeast(look.lcars.progressCircularMinStrokeWidth.toPx())
             val ringRadius = (radius - strokePx / 2f).coerceAtLeast(1f)
             val arcDiameter = ringRadius * 2f
             val arcTopLeft = Offset(center.x - ringRadius, center.y - ringRadius)
             val arcSize = Size(arcDiameter, arcDiameter)
             val stepDegrees = 360f / segmentCount
             val sweepDegrees = stepDegrees * 0.56f
+            val arcStyle = resolveSegmentedPillsCircularArcStyle(
+                colors = colors,
+                strokePx = strokePx,
+                borderWidthPx = borderWidth.toPx(),
+                ringRadius = ringRadius,
+                strokeCap = strokeCap,
+            )
             val filledCount = clampedProgress?.let { value ->
                 if (value <= 0f) 0 else (segmentCount * value).roundToInt().coerceIn(1, segmentCount)
             }
@@ -373,15 +392,43 @@ internal fun SkinSegmentedPillsCircularProgressIndicator(
                 } else {
                     (i - activeStep).mod(segmentCount) < 3
                 }
-                drawArc(
-                    color = if (isActive) colors.activeFill else colors.trackBorder,
-                    startAngle = -90f + i * stepDegrees,
-                    sweepAngle = sweepDegrees,
-                    useCenter = false,
-                    topLeft = arcTopLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokePx, cap = strokeCap),
-                )
+                val startAngle = -90f + i * stepDegrees
+                if (isActive) {
+                    drawArc(
+                        color = arcStyle.activeArcFill,
+                        startAngle = startAngle,
+                        sweepAngle = sweepDegrees,
+                        useCenter = false,
+                        topLeft = arcTopLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokePx, cap = strokeCap),
+                    )
+                } else {
+                    if (arcStyle.outlineStrokePx > 0f) {
+                        drawArc(
+                            color = arcStyle.inactiveArcOutline,
+                            startAngle = startAngle,
+                            sweepAngle = sweepDegrees,
+                            useCenter = false,
+                            topLeft = arcTopLeft,
+                            size = arcSize,
+                            style = Stroke(width = strokePx, cap = strokeCap),
+                        )
+                    }
+                    val innerStartAngle = startAngle + arcStyle.innerFillAngleInsetDegrees
+                    val innerSweepAngle = (sweepDegrees - 2f * arcStyle.innerFillAngleInsetDegrees).coerceAtLeast(0f)
+                    if (arcStyle.innerFillStrokePx > 0f && innerSweepAngle > 0f) {
+                        drawArc(
+                            color = arcStyle.inactiveArcFill,
+                            startAngle = innerStartAngle,
+                            sweepAngle = innerSweepAngle,
+                            useCenter = false,
+                            topLeft = arcTopLeft,
+                            size = arcSize,
+                            style = Stroke(width = arcStyle.innerFillStrokePx, cap = strokeCap),
+                        )
+                    }
+                }
             }
         }
     }
@@ -1246,6 +1293,12 @@ internal fun SkinSoftRoundedLinearProgressIndicator(
     }
 }
 
+internal fun resolveSoftRoundedCircularProgressRingRadius(
+    radiusPx: Float,
+    strokePx: Float,
+    borderPx: Float,
+): Float = (radiusPx - borderPx - strokePx / 2f).coerceAtLeast(1f)
+
 /**
  * Skin-native soft rounded circular progress indicator for `M3_EXPRESSIVE`, `BOTTOM_DOCK`,
  * `COMPACT_DOCK`, and non-frosted `LIQUID_GLASS`.
@@ -1296,8 +1349,17 @@ internal fun SkinSoftRoundedCircularProgressIndicator(
             val minDim = size.minDimension
             if (minDim <= 0f) return@Canvas
             val radius = minDim / 2f
+            val borderPx = if (highContrast) {
+                look.controlBorderWidth.coerceAtLeast(1.5.dp).toPx().coerceAtLeast(1f)
+            } else {
+                0f
+            }
             val strokePx = strokeWidth.toPx().coerceAtMost(radius * 0.42f).coerceAtLeast(2.dp.toPx())
-            val ringRadius = (radius - strokePx / 2f).coerceAtLeast(1f)
+            val ringRadius = resolveSoftRoundedCircularProgressRingRadius(
+                radiusPx = radius,
+                strokePx = strokePx,
+                borderPx = borderPx,
+            )
             val arcDiameter = ringRadius * 2f
             val arcTopLeft = Offset(center.x - ringRadius, center.y - ringRadius)
             val arcSize = Size(arcDiameter, arcDiameter)
@@ -1309,7 +1371,6 @@ internal fun SkinSoftRoundedCircularProgressIndicator(
                 style = Stroke(width = strokePx),
             )
             if (highContrast) {
-                val borderPx = look.controlBorderWidth.coerceAtLeast(1.5.dp).toPx()
                 drawCircle(
                     color = colors.trackBorder,
                     radius = ringRadius + strokePx / 2f,

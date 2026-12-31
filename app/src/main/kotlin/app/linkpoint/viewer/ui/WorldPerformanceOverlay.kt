@@ -55,6 +55,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.CyberpunkTelemetryHeaderRule
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PipBoySegmentedPhosphorGauge
@@ -206,6 +207,7 @@ internal fun WorldPerformanceMonitorOverlay(
     val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
     val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
     val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
+    val isArtDeco = pack.navChrome == NavChrome.LEFT_RAIL
     val stargateColors = if (isStargate) {
         stargateTacticalColors(
             colorScheme = cs,
@@ -317,6 +319,14 @@ internal fun WorldPerformanceMonitorOverlay(
                         .height((4f * clampedScale).dp)
                         .testTag("world_perf_overlay_cyberpunk_telemetry_rule"),
                 )
+            } else if (isArtDeco) {
+                ArtDecoRuleHeaderDivider(
+                    metallic = lp.metallic,
+                    fallbackAccent = fpsColor,
+                    showSteppedTicks = !isCompactBudget,
+                    surfaceBackground = look.viewportOverlaySurface,
+                    modifier = Modifier.testTag("world_perf_overlay_art_deco_header_rule"),
+                )
             }
             val expandedStateLabel = stringResource(R.string.a11y_state_expanded)
             val collapsedStateLabel = stringResource(R.string.a11y_state_collapsed)
@@ -384,10 +394,20 @@ internal fun WorldPerformanceMonitorOverlay(
             }
 
             if (expanded) {
-                ThemedHorizontalDivider(
-                    style = ThemedDividerStyle.SUBTLE,
-                    color = stargateColors?.divider ?: pipBoyColors?.border ?: cyberpunkColors?.divider ?: Color.Unspecified,
-                )
+                if (isArtDeco) {
+                    ArtDecoRuleHeaderDivider(
+                        metallic = lp.metallic,
+                        fallbackAccent = fpsColor,
+                        showSteppedTicks = true,
+                        surfaceBackground = look.viewportOverlaySurface,
+                        modifier = Modifier.testTag("world_perf_overlay_art_deco_divider"),
+                    )
+                } else {
+                    ThemedHorizontalDivider(
+                        style = ThemedDividerStyle.SUBTLE,
+                        color = stargateColors?.divider ?: pipBoyColors?.border ?: cyberpunkColors?.divider ?: Color.Unspecified,
+                    )
+                }
 
                 Text(
                     text = stringResource(
@@ -680,7 +700,7 @@ private fun PerfOverlayAssetSection(
     val matDecodeText = formatDecodeSummary(assetTelemetry?.materials)
     val sculptDecodeText = formatDecodeSummary(assetTelemetry?.sculpts)
     val hasEvictions = gpuTextureEvictions > 0L || gpuTextureEvictedBytes > 0L
-    val evictCountText = if (hasEvictions) LocaleFormatters.formatInteger(gpuTextureEvictions.toInt()) else "—"
+    val evictCountText = if (hasEvictions) LocaleFormatters.formatInteger(gpuTextureEvictions) else "—"
     val evictMbText = if (hasEvictions) {
         LocaleFormatters.formatDecimal(gpuTextureEvictedBytes / (1024f * 1024f), decimals = 1)
     } else {
@@ -693,21 +713,30 @@ private fun PerfOverlayAssetSection(
     val hasCacheStats = assetTelemetry != null && assetTelemetry.hasAnyActivity
     val ramHitText = assetTelemetry?.ramHitRate?.let { "${LocaleFormatters.formatDecimal(it * 100f, decimals = 0)}%" } ?: "—"
     val diskHitText = assetTelemetry?.diskHitRate?.let { "${LocaleFormatters.formatDecimal(it * 100f, decimals = 0)}%" } ?: "—"
-    val missText = if (hasCacheStats) LocaleFormatters.formatInteger(assetTelemetry.totalMisses.toInt()) else "—"
-    val coalescedText = if (hasCacheStats) LocaleFormatters.formatInteger(assetTelemetry.totalCoalescedJoins.toInt()) else "—"
-    val errText = if (hasCacheStats) LocaleFormatters.formatInteger(assetTelemetry.totalHttpErrors.toInt()) else "—"
+    val missText = if (hasCacheStats) LocaleFormatters.formatInteger(assetTelemetry.totalMisses) else "—"
+    val coalescedText = if (hasCacheStats) LocaleFormatters.formatInteger(assetTelemetry.totalCoalescedJoins) else "—"
+    val errText = if (hasCacheStats) LocaleFormatters.formatInteger(assetTelemetry.totalHttpErrors) else "—"
+    val err429Text = if (hasCacheStats) LocaleFormatters.formatInteger(assetTelemetry.totalHttpErrors429) else "—"
+    val err5xxText = if (hasCacheStats) LocaleFormatters.formatInteger(assetTelemetry.totalHttpErrors5xx) else "—"
+    val err4xxText = if (hasCacheStats) LocaleFormatters.formatInteger(assetTelemetry.totalHttpErrors4xx) else "—"
+    val errTimeoutText = if (hasCacheStats) LocaleFormatters.formatInteger(assetTelemetry.totalHttpTimeouts) else "—"
+    val errRetryText = if (hasCacheStats) LocaleFormatters.formatInteger(assetTelemetry.totalHttpRetries) else "—"
     val activeHttpText = if (hasCacheStats) LocaleFormatters.formatInteger(assetTelemetry.totalActiveHttp) else "—"
     val qText = streamerStats?.let { LocaleFormatters.formatInteger(it.queuedCount) } ?: "—"
     val actText = streamerStats?.let { LocaleFormatters.formatInteger(it.activeCount) } ?: "—"
     val gpuCountText = streamerStats?.let { LocaleFormatters.formatInteger(it.readyForGpuCount) } ?: "—"
     val gpuMbText = streamerStats?.let { LocaleFormatters.formatDecimal(it.readyForGpuBytes / (1024f * 1024f), decimals = 1) } ?: "—"
-    val failText = streamerStats?.let { LocaleFormatters.formatInteger(it.failedStreams.toInt()) } ?: "—"
+    val failText = streamerStats?.let { LocaleFormatters.formatInteger(it.failedStreams) } ?: "—"
     val j2kMpxText = j2kDecodeMegapixelsPerSec?.takeIf { it.isFinite() && it >= 0f }
         ?.let { LocaleFormatters.formatDecimal(it, decimals = 1) } ?: "—"
     val j2kMbText = j2kDecodeMegabytesPerSec?.takeIf { it.isFinite() && it >= 0f }
         ?.let { LocaleFormatters.formatDecimal(it, decimals = 1) } ?: "—"
     val httpErrRateText = if (hasCacheStats) {
-        "${LocaleFormatters.formatDecimal(assetTelemetry.windowHttpErrorRate.coerceIn(0f, 1f) * 100f, decimals = 1)}%"
+        assetTelemetry.windowHttpErrorRate
+            .takeIf { it.isFinite() }
+            ?.coerceIn(0f, 1f)
+            ?.let { "${LocaleFormatters.formatDecimal(it * 100f, decimals = 1)}%" }
+            ?: "—"
     } else {
         "—"
     }
@@ -798,6 +827,19 @@ private fun PerfOverlayAssetSection(
             style = bodyTextStyle,
             color = cs.onSurfaceVariant,
             modifier = Modifier.testTag("world_perf_overlay_asset_rates_row"),
+        )
+        Text(
+            text = stringResource(
+                R.string.world_perf_overlay_asset_http_errors,
+                err429Text,
+                err5xxText,
+                err4xxText,
+                errTimeoutText,
+                errRetryText,
+            ),
+            style = bodyTextStyle,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.testTag("world_perf_overlay_asset_http_errors_row"),
         )
         Text(
             text = stringResource(
@@ -1121,12 +1163,42 @@ internal fun formatGpuTimeText(
     return "$formattedMs$qualifier"
 }
 
-private fun formatDecodeSummary(fetcher: AssetFetcherTelemetry?): String {
-    if (fetcher == null || fetcher.decodeCount <= 0L) return "—"
-    return LocaleFormatters.formatMilliseconds(fetcher.decodeAvgMs)
+internal fun formatDecodeSummary(fetcher: AssetFetcherTelemetry?): String {
+    if (fetcher == null) return "—"
+    return formatLatencySummary(
+        count = fetcher.decodeCount,
+        avgMs = fetcher.decodeAvgMs,
+        p50Ms = fetcher.decodeP50Ms,
+        p95Ms = fetcher.decodeP95Ms,
+    )
 }
 
-private fun formatHttpFetchSummary(fetcher: AssetFetcherTelemetry?): String {
-    if (fetcher == null || fetcher.httpFetchCount <= 0L) return "—"
-    return LocaleFormatters.formatMilliseconds(fetcher.httpFetchAvgMs)
+internal fun formatHttpFetchSummary(fetcher: AssetFetcherTelemetry?): String {
+    if (fetcher == null) return "—"
+    return formatLatencySummary(
+        count = fetcher.httpFetchCount,
+        avgMs = fetcher.httpFetchAvgMs,
+        p50Ms = fetcher.httpFetchP50Ms,
+        p95Ms = fetcher.httpFetchP95Ms,
+    )
+}
+
+private fun formatLatencySummary(
+    count: Long,
+    avgMs: Float,
+    p50Ms: Float,
+    p95Ms: Float,
+): String {
+    if (count <= 0L || !avgMs.isFinite()) return "—"
+    val avgText = LocaleFormatters.formatMilliseconds(avgMs)
+    val p50Text = p50Ms.takeIf { it.isFinite() && it > 0f }
+        ?.let { "p50 ${LocaleFormatters.formatDecimal(it, decimals = 1)}" }
+    val p95Text = p95Ms.takeIf { it.isFinite() && it > 0f }
+        ?.let { "p95 ${LocaleFormatters.formatDecimal(it, decimals = 1)}" }
+    val percentiles = listOfNotNull(p50Text, p95Text)
+    return if (percentiles.isEmpty()) {
+        avgText
+    } else {
+        "$avgText (${percentiles.joinToString("/")})"
+    }
 }

@@ -369,6 +369,8 @@
         <item quantity="other">+%1$d na fila</item>
     </plurals>
     <string name="mcp_bridge_action_kill_switch">Botão de parada</string>
+    <string name="mcp_bridge_error_background_start">Não foi possível iniciar a ponte MCP em segundo plano; abra o Linkpoint e tente novamente.</string>
+    <string name="mcp_bridge_error_foreground_service_failed">Não foi possível iniciar o serviço em primeiro plano da ponte MCP.</string>
     <string name="mcp_bridge_error_no_wifi_ipv4">Nenhum endereço IPv4 de Wi-Fi encontrado. Conecte-se ao Wi-Fi ou use o modo Somente dispositivo / Relay WSS.</string>
     <string name="mcp_bridge_error_session_not_initialized">A sessão do visualizador ainda não foi inicializada.</string>
     <string name="mcp_bridge_error_start_failed">Não foi possível iniciar o servidor MCP</string>
@@ -1550,6 +1552,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_build_rotate">Girar</string>
     <string name="shell_desktop_shortcut_build_stretch">Esticar</string>
     <string name="shell_desktop_shortcut_command_palette">Paleta de comandos</string>
+    <string name="shell_desktop_shortcut_cycle_persistent_side_pane">Alternar painel lateral</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Alternar janelas e painéis</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Alternar janelas e painéis (reverso)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnósticos e estatísticas</string>
@@ -2369,6 +2372,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_friends">Amigos</string>
     <string name="tab_groups">Grupos</string>
     <string name="tab_inventory">Inventário</string>
+    <string name="tab_inventory_compact">Itens</string>
     <string name="tab_map">Mapa</string>
     <string name="tab_more">Mais</string>
     <string name="tab_mute_list">Silenciados</string>

@@ -27,6 +27,8 @@ import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.VisualParams
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -456,6 +458,15 @@ class LegacyBakingBenchmarkTest {
                     val invFlow = invField.get(session) as MutableStateFlow<InventoryState>
                     val curInv = invFlow.value
                     invFlow.value = curInv.copy(items = curInv.items + (cofId to emptyList()), loaded = curInv.loaded + cofId)
+
+                    val _ = session.scene.applyAvatarAppearance(
+                        avatarId = sim.agent,
+                        textureEntryBytes = ByteArray(0),
+                        visualParams = VisualParams.defaultParams(),
+                        appearanceVersion = 1,
+                        cofVersion = 0,
+                        hoverHeight = Vec3.ZERO,
+                    )
 
                     // Wait for initial empty wearables handshake to settle.
                     sim.appearanceSignal.awaitCondition(timeoutMs = 5_000L, what = "initial AgentSetAppearance") {

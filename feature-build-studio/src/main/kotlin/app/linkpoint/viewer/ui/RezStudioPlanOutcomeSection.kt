@@ -136,6 +136,25 @@ internal fun RezStudioPlanOutcomeSection(
                         modifier = Modifier.testTag("rez_studio_plan_outcome_material_media_warning_banner"),
                     )
                 }
+                if (outcome.hasFlagFinalizationWarnings) {
+                    val warningParts = ArrayList<String>(2)
+                    warningParts += viewerPluralStringResource(
+                        "world_build_rez_studio_plan_warning_skipped_flag_finalizations",
+                        "Physics/temporary flags were skipped on %1\$d prim.",
+                        "Physics/temporary flags were skipped on %1\$d prims.",
+                        outcome.skippedFlagFinalizationCount,
+                        outcome.skippedFlagFinalizationCount,
+                    )
+                    warningParts += viewerStringResource(
+                        "world_build_rez_studio_plan_warning_retry_reconcile",
+                        "Run reconcile again to retry unfinished updates.",
+                    )
+                    ThemedInlineStatusBanner(
+                        message = warningParts.joinToString(" "),
+                        tone = StatusBadgeTone.WARNING,
+                        modifier = Modifier.testTag("rez_studio_plan_outcome_flag_warning_banner"),
+                    )
+                }
                 if (outcome.deletedCount > 0) {
                     ThemedInlineStatusBanner(
                         message = viewerPluralStringResource(

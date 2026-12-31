@@ -22,8 +22,7 @@ class NoWallClockPollingGuardrailTest {
     @Test
     fun noNonLiveCoreTestsContainWallClockPolling() {
         val testRoot = WallClockPollingScanner.resolveModuleTestRoot("core")
-        val baselineFile = WallClockPollingScanner.resolveBaselineFile()
-        val errors = WallClockPollingScanner.verifyModuleAgainstBaseline("core", testRoot, baselineFile)
+        val errors = WallClockPollingScanner.verifyNoWallClockPolling("core", testRoot)
 
         assertTrue(
             "Wall-clock polling / microbenchmark guardrail failed in :core tests:\n" +
@@ -63,8 +62,7 @@ class NoWallClockPollingGuardrailTest {
     @Test
     fun noWearContractUnitTestsContainWallClockPollingOrRealDispatcherRaces() {
         val testRoot = WallClockPollingScanner.resolveModuleTestRoot("wear-contract")
-        val pollingBaseline = WallClockPollingScanner.resolveBaselineFile()
-        val pollingErrors = WallClockPollingScanner.verifyModuleAgainstBaseline("wear-contract", testRoot, pollingBaseline)
+        val pollingErrors = WallClockPollingScanner.verifyNoWallClockPolling("wear-contract", testRoot)
 
         assertTrue(
             "Wall-clock polling / microbenchmark guardrail failed in :wear-contract unit tests:\n" +
@@ -89,8 +87,7 @@ class NoWallClockPollingGuardrailTest {
     @Test
     fun noBuildLogicUnitTestsContainWallClockPollingOrRealDispatcherRaces() {
         val testRoot = WallClockPollingScanner.resolveModuleTestRoot("build-logic")
-        val pollingBaseline = WallClockPollingScanner.resolveBaselineFile()
-        val pollingErrors = WallClockPollingScanner.verifyModuleAgainstBaseline("build-logic", testRoot, pollingBaseline)
+        val pollingErrors = WallClockPollingScanner.verifyNoWallClockPolling("build-logic", testRoot)
 
         assertTrue(
             "Wall-clock polling / microbenchmark guardrail failed in :build-logic unit tests:\n" +
@@ -115,8 +112,7 @@ class NoWallClockPollingGuardrailTest {
     @Test
     fun noFeatureBuildStudioUnitTestsContainWallClockPollingOrRealDispatcherRaces() {
         val testRoot = WallClockPollingScanner.resolveModuleTestRoot("feature-build-studio")
-        val pollingBaseline = WallClockPollingScanner.resolveBaselineFile()
-        val pollingErrors = WallClockPollingScanner.verifyModuleAgainstBaseline("feature-build-studio", testRoot, pollingBaseline)
+        val pollingErrors = WallClockPollingScanner.verifyNoWallClockPolling("feature-build-studio", testRoot)
         assertTrue(
             "Wall-clock polling / microbenchmark guardrail failed in :feature-build-studio unit tests:\n" +
                 pollingErrors.joinToString("\n\n"),
@@ -138,8 +134,7 @@ class NoWallClockPollingGuardrailTest {
     @Test
     fun noFeatureSettingsUnitTestsContainWallClockPollingOrRealDispatcherRaces() {
         val testRoot = WallClockPollingScanner.resolveModuleTestRoot("feature-settings")
-        val pollingBaseline = WallClockPollingScanner.resolveBaselineFile()
-        val pollingErrors = WallClockPollingScanner.verifyModuleAgainstBaseline("feature-settings", testRoot, pollingBaseline)
+        val pollingErrors = WallClockPollingScanner.verifyNoWallClockPolling("feature-settings", testRoot)
         assertTrue(
             "Wall-clock polling / microbenchmark guardrail failed in :feature-settings unit tests:\n" +
                 pollingErrors.joinToString("\n\n"),
@@ -161,8 +156,7 @@ class NoWallClockPollingGuardrailTest {
     @Test
     fun noViewerUiComponentsUnitTestsContainWallClockPollingOrRealDispatcherRaces() {
         val testRoot = WallClockPollingScanner.resolveModuleTestRoot("viewer-ui-components")
-        val pollingBaseline = WallClockPollingScanner.resolveBaselineFile()
-        val pollingErrors = WallClockPollingScanner.verifyModuleAgainstBaseline("viewer-ui-components", testRoot, pollingBaseline)
+        val pollingErrors = WallClockPollingScanner.verifyNoWallClockPolling("viewer-ui-components", testRoot)
         assertTrue(
             "Wall-clock polling / microbenchmark guardrail failed in :viewer-ui-components unit tests:\n" +
                 pollingErrors.joinToString("\n\n"),
@@ -176,6 +170,28 @@ class NoWallClockPollingGuardrailTest {
             WallClockPollingScanner.verifyRealDispatcherBaseline("viewer-ui-components", testRoot, dispatcherBaseline)
         assertTrue(
             "Real-dispatcher test ratchet failed in :viewer-ui-components unit tests:\n" +
+                dispatcherErrors.joinToString("\n\n"),
+            dispatcherErrors.isEmpty(),
+        )
+    }
+
+    @Test
+    fun noViewerHostUiUnitTestsContainWallClockPollingOrRealDispatcherRaces() {
+        val testRoot = WallClockPollingScanner.resolveModuleTestRoot("viewer-host-ui")
+        val pollingErrors = WallClockPollingScanner.verifyNoWallClockPolling("viewer-host-ui", testRoot)
+        assertTrue(
+            "Wall-clock polling / microbenchmark guardrail failed in :viewer-host-ui unit tests:\n" +
+                pollingErrors.joinToString("\n\n"),
+            pollingErrors.isEmpty(),
+        )
+        val dispatcherBaseline =
+            WallClockPollingScanner.resolveBaselineFile(
+                WallClockPollingScanner.DEFAULT_REAL_DISPATCHER_BASELINE_PATH,
+            )
+        val dispatcherErrors =
+            WallClockPollingScanner.verifyRealDispatcherBaseline("viewer-host-ui", testRoot, dispatcherBaseline)
+        assertTrue(
+            "Real-dispatcher test ratchet failed in :viewer-host-ui unit tests:\n" +
                 dispatcherErrors.joinToString("\n\n"),
             dispatcherErrors.isEmpty(),
         )
@@ -585,14 +601,14 @@ class NoWallClockPollingGuardrailTest {
     }
 
     @Test
-    fun ratchetBaselineFailsOnUnlistedIncreasedAndStaleEntries() {
+    fun verifyNoWallClockPollingFailsStrictlyOnViolationsAndPassesWhenClean() {
         val testRoot = tempFolder.newFolder("core-src-test")
         val pkgDir = testRoot.resolve("app/linkpoint/core").apply { val _ = mkdirs() }
-        val legacyFile = pkgDir.resolve("LegacyPollingTest.kt")
-        legacyFile.writeText(
+        val pollingFile = pkgDir.resolve("PollingTest.kt")
+        pollingFile.writeText(
             """
             package app.linkpoint.core
-            class LegacyPollingTest {
+            class PollingTest {
                 suspend fun legacy() {
                     withTimeout(1_000) {
                         while (!ready) delay(10)
@@ -602,31 +618,29 @@ class NoWallClockPollingGuardrailTest {
             """.trimIndent(),
         )
 
-        val baseline = tempFolder.newFile("baseline.txt")
-        baseline.writeText("core/src/test/kotlin/app/linkpoint/core/LegacyPollingTest.kt 1\n")
+        val errors = WallClockPollingScanner.verifyNoWallClockPolling("core", testRoot)
+        assertEquals(1, errors.size)
+        assertTrue(errors.single().contains("core/src/test/kotlin/app/linkpoint/core/PollingTest.kt"))
+        assertTrue(errors.single().contains("1 wall-clock polling violation(s)"))
+        assertTrue(errors.single().contains("EventDrivenTestHarness"))
+        assertTrue(errors.single().contains("CountDownLatch"))
+        assertTrue(errors.single().contains("runTest"))
+
+        // Exempt files are skipped
         assertTrue(
-            "Exact baseline match must pass",
-            WallClockPollingScanner.verifyModuleAgainstBaseline("core", testRoot, baseline).isEmpty(),
+            "Exempt file must not fail verification",
+            WallClockPollingScanner.verifyNoWallClockPolling(
+                moduleName = "core",
+                testRoot = testRoot,
+                exemptFiles = WallClockPollingScanner.DEFAULT_EXEMPT_FILES + "PollingTest.kt",
+            ).isEmpty(),
         )
 
-        // Stale higher ceiling must fail
-        baseline.writeText("core/src/test/kotlin/app/linkpoint/core/LegacyPollingTest.kt 2\n")
-        val staleErrors = WallClockPollingScanner.verifyModuleAgainstBaseline("core", testRoot, baseline)
-        assertEquals(1, staleErrors.size)
-        assertTrue(staleErrors.single().contains("Stale baseline entry"))
-
-        // Unlisted file must fail
-        baseline.writeText("# empty\n")
-        val unlistedErrors = WallClockPollingScanner.verifyModuleAgainstBaseline("core", testRoot, baseline)
-        assertEquals(1, unlistedErrors.size)
-        assertTrue(unlistedErrors.single().contains("Unlisted file"))
-        assertTrue(unlistedErrors.single().contains("EventDrivenTestHarness"))
-
-        // Increased count must fail
-        legacyFile.writeText(
+        // Multiple violations in a file are all reported
+        pollingFile.writeText(
             """
             package app.linkpoint.core
-            class LegacyPollingTest {
+            class PollingTest {
                 suspend fun legacy() {
                     withTimeout(1_000) { while (!ready) delay(10) }
                     withTimeout(1_000) { while (!done) delay(10) }
@@ -634,10 +648,23 @@ class NoWallClockPollingGuardrailTest {
             }
             """.trimIndent(),
         )
-        baseline.writeText("core/src/test/kotlin/app/linkpoint/core/LegacyPollingTest.kt 1\n")
-        val increasedErrors = WallClockPollingScanner.verifyModuleAgainstBaseline("core", testRoot, baseline)
-        assertEquals(1, increasedErrors.size)
-        assertTrue(increasedErrors.single().contains("increased violations from ceiling 1 to 2"))
+        val multipleErrors = WallClockPollingScanner.verifyNoWallClockPolling("core", testRoot)
+        assertEquals(1, multipleErrors.size)
+        assertTrue(multipleErrors.single().contains("2 wall-clock polling violation(s)"))
+
+        // Clean file passes
+        pollingFile.writeText(
+            """
+            package app.linkpoint.core
+            class PollingTest {
+                fun clean() = Unit
+            }
+            """.trimIndent(),
+        )
+        assertTrue(
+            "Clean test root must pass zero-tolerance scan",
+            WallClockPollingScanner.verifyNoWallClockPolling("core", testRoot).isEmpty(),
+        )
     }
 
     @Test
@@ -683,14 +710,14 @@ class NoWallClockPollingGuardrailTest {
     }
 
     @Test
-    fun ratchetBaselineEnforcesStandaloneThreadSleepDownwardOnlyWithActionableGuidance() {
+    fun verifyNoWallClockPollingRejectsStandaloneThreadSleepWithActionableGuidance() {
         val testRoot = tempFolder.newFolder("core-standalone-sleep-test")
         val pkgDir = testRoot.resolve("app/linkpoint/core").apply { val _ = mkdirs() }
-        val sleepFile = pkgDir.resolve("LegacySleepTest.kt")
+        val sleepFile = pkgDir.resolve("SleepTest.kt")
         sleepFile.writeText(
             """
             package app.linkpoint.core
-            class LegacySleepTest {
+            class SleepTest {
                 fun legacy() {
                     Thread.sleep(10L)
                 }
@@ -698,44 +725,27 @@ class NoWallClockPollingGuardrailTest {
             """.trimIndent(),
         )
 
-        val baseline = tempFolder.newFile("standalone-sleep-baseline.txt")
-        baseline.writeText("# empty\n")
-        val unlistedErrors = WallClockPollingScanner.verifyModuleAgainstBaseline("core", testRoot, baseline)
-        assertEquals(1, unlistedErrors.size)
-        assertTrue(unlistedErrors.single().contains("Unlisted file"))
-        assertTrue(unlistedErrors.single().contains("EventDrivenTestHarness"))
-        assertTrue(unlistedErrors.single().contains("CountDownLatch"))
-        assertTrue(unlistedErrors.single().contains("runTest"))
-        assertTrue(unlistedErrors.single().contains("Standalone Thread.sleep() call"))
+        val errors = WallClockPollingScanner.verifyNoWallClockPolling("core", testRoot)
+        assertEquals(1, errors.size)
+        assertTrue(errors.single().contains("core/src/test/kotlin/app/linkpoint/core/SleepTest.kt"))
+        assertTrue(errors.single().contains("1 wall-clock polling violation(s)"))
+        assertTrue(errors.single().contains("EventDrivenTestHarness"))
+        assertTrue(errors.single().contains("CountDownLatch"))
+        assertTrue(errors.single().contains("runTest"))
+        assertTrue(errors.single().contains("Standalone Thread.sleep() call"))
 
-        baseline.writeText("core/src/test/kotlin/app/linkpoint/core/LegacySleepTest.kt 1\n")
+        sleepFile.writeText(
+            """
+            package app.linkpoint.core
+            class SleepTest {
+                fun clean() = Unit
+            }
+            """.trimIndent(),
+        )
         assertTrue(
-            "Exact standalone sleep baseline match must pass",
-            WallClockPollingScanner.verifyModuleAgainstBaseline("core", testRoot, baseline).isEmpty(),
+            "Removing standalone Thread.sleep() must pass zero-tolerance scan",
+            WallClockPollingScanner.verifyNoWallClockPolling("core", testRoot).isEmpty(),
         )
-
-        baseline.writeText("core/src/test/kotlin/app/linkpoint/core/LegacySleepTest.kt 2\n")
-        val staleErrors = WallClockPollingScanner.verifyModuleAgainstBaseline("core", testRoot, baseline)
-        assertEquals(1, staleErrors.size)
-        assertTrue(staleErrors.single().contains("Stale baseline entry"))
-
-        sleepFile.writeText(
-            """
-            package app.linkpoint.core
-            class LegacySleepTest {
-                fun legacy() {
-                    Thread.sleep(10L)
-                    Thread.sleep(20L)
-                }
-            }
-            """.trimIndent(),
-        )
-        baseline.writeText("core/src/test/kotlin/app/linkpoint/core/LegacySleepTest.kt 1\n")
-        val increasedErrors = WallClockPollingScanner.verifyModuleAgainstBaseline("core", testRoot, baseline)
-        assertEquals(1, increasedErrors.size)
-        assertTrue(increasedErrors.single().contains("increased violations from ceiling 1 to 2"))
-        assertTrue(increasedErrors.single().contains("CountDownLatch"))
-        assertTrue(increasedErrors.single().contains("runTest"))
     }
 
     @Test

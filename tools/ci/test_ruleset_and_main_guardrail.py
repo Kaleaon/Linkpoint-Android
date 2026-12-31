@@ -1526,13 +1526,20 @@ exit 2
         self.assertIn("workflow_dispatch:", sync_text)
         self.assertIn("default: true", sync_text)
         self.assertIn("sync_branches_only:", sync_text)
+        self.assertIn("environments_only:", sync_text)
+        self.assertIn("environment:", sync_text)
         self.assertIn("default: false", sync_text)
         self.assertIn("type: choice", sync_text)
         self.assertIn("default: phase2", sync_text)
         self.assertIn("- phase1", sync_text)
         self.assertIn("- phase2", sync_text)
+        self.assertIn("default: production-release", sync_text)
+        self.assertIn("- production-release", sync_text)
+        self.assertIn("- physical-device-lab", sync_text)
         self.assertIn("RULESET_PHASE: ${{ inputs.phase || 'phase2' }}", sync_text)
         self.assertIn("SYNC_BRANCHES_ONLY: ${{ inputs.sync_branches_only || false }}", sync_text)
+        self.assertIn("ENVIRONMENTS_ONLY: ${{ inputs.environments_only || false }}", sync_text)
+        self.assertIn("TARGET_ENVIRONMENT: ${{ inputs.environment || 'production-release' }}", sync_text)
         self.assertIn("contents: read", sync_text)
         self.assertNotIn("contents: write", sync_text)
         self.assertIn("github.ref == 'refs/heads/main'", sync_text)
@@ -1571,6 +1578,14 @@ exit 2
             dry_step.get("env", {}).get("SYNC_BRANCHES_ONLY"),
             "${{ inputs.sync_branches_only || false }}",
         )
+        self.assertEqual(
+            dry_step.get("env", {}).get("ENVIRONMENTS_ONLY"),
+            "${{ inputs.environments_only || false }}",
+        )
+        self.assertEqual(
+            dry_step.get("env", {}).get("TARGET_ENVIRONMENT"),
+            "${{ inputs.environment || 'production-release' }}",
+        )
         self.assertIn("run", step, "Apply and verify step must exist in ruleset-sync.yml")
         self.assertEqual(
             step.get("env", {}).get("RULESET_ADMIN_TOKEN"),
@@ -1583,6 +1598,14 @@ exit 2
         self.assertEqual(
             step.get("env", {}).get("SYNC_BRANCHES_ONLY"),
             "${{ inputs.sync_branches_only || false }}",
+        )
+        self.assertEqual(
+            step.get("env", {}).get("ENVIRONMENTS_ONLY"),
+            "${{ inputs.environments_only || false }}",
+        )
+        self.assertEqual(
+            step.get("env", {}).get("TARGET_ENVIRONMENT"),
+            "${{ inputs.environment || 'production-release' }}",
         )
         script = step["run"]
 
@@ -1609,6 +1632,8 @@ exit 2
         env_unset.pop("RULESET_ADMIN_TOKEN", None)
         env_unset.pop("RULESET_PHASE", None)
         env_unset.pop("SYNC_BRANCHES_ONLY", None)
+        env_unset.pop("ENVIRONMENTS_ONLY", None)
+        env_unset.pop("TARGET_ENVIRONMENT", None)
         env_unset["GITHUB_TOKEN"] = "read-only-default-token"
         env_unset["GITHUB_REPOSITORY"] = "Kaleaon/Linkpoint-Android"
         env_unset["GITHUB_STEP_SUMMARY"] = str(summary_unset)
@@ -1757,6 +1782,137 @@ exit 2
         self.assertNotEqual(res_bad_sync.returncode, 0)
         self.assertFalse(invocations_log.exists(), "apply_main_ruleset.sh must not run for invalid sync_branches_only")
         self.assertIn("Invalid sync_branches_only value", res_bad_sync.stdout)
+
+        # Case 7: ENVIRONMENTS_ONLY=true with TARGET_ENVIRONMENT=physical-device-lab -> passes --environments-only --environment physical-device-lab in dry-run, missing-token fallback, and apply/verify
+        summary_dry_env = tmpdir / "summary_dry_env.md"
+        env_only_dry = env_unset.copy()
+        env_only_dry["ENVIRONMENTS_ONLY"] = "true"
+        env_only_dry["TARGET_ENVIRONMENT"] = "physical-device-lab"
+        env_only_dry["GITHUB_STEP_SUMMARY"] = str(summary_dry_env)
+        res_dry_env = subprocess.run(
+            ["bash", "-c", dry_step["run"]],
+            cwd=fake_repo,
+            env=env_only_dry,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(res_dry_env.returncode, 0, msg=f"stdout:\n{res_dry_env.stdout}\nstderr:\n{res_dry_env.stderr}")
+        self.assertEqual(
+            invocations_log.read_text(encoding="utf-8").splitlines(),
+            ["ARGS=--repo Kaleaon/Linkpoint-Android --environments-only --environment physical-device-lab --dry-run|GH_TOKEN=|GITHUB_TOKEN=read-only-default-token"],
+        )
+        dry_env_summary_text = summary_dry_env.read_text(encoding="utf-8")
+        self.assertIn("Ruleset Sync Dry-Run Passed (environments-only: physical-device-lab)", dry_env_summary_text)
+        self.assertIn("scope=`environments-only (physical-device-lab)`", dry_env_summary_text)
+
+        invocations_log.unlink()
+        summary_unset_env = tmpdir / "summary_unset_env.md"
+        env_only_unset = env_unset.copy()
+        env_only_unset["ENVIRONMENTS_ONLY"] = "true"
+        env_only_unset["TARGET_ENVIRONMENT"] = "physical-device-lab"
+        env_only_unset["GITHUB_STEP_SUMMARY"] = str(summary_unset_env)
+        res_unset_env = subprocess.run(
+            ["bash", "-c", script],
+            cwd=fake_repo,
+            env=env_only_unset,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(res_unset_env.returncode, 0)
+        self.assertFalse(invocations_log.exists(), "apply_main_ruleset.sh must not run when RULESET_ADMIN_TOKEN is unset in environments-only mode")
+        unset_env_summary_text = summary_unset_env.read_text(encoding="utf-8")
+        self.assertIn("scope=`environments-only (physical-device-lab)`", unset_env_summary_text)
+        self.assertIn(
+            "./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --environments-only --environment physical-device-lab",
+            unset_env_summary_text,
+        )
+        self.assertIn(
+            "./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --environments-only --environment physical-device-lab --verify",
+            unset_env_summary_text,
+        )
+
+        summary_apply_env = tmpdir / "summary_apply_env.md"
+        env_only_apply = env_set.copy()
+        env_only_apply["ENVIRONMENTS_ONLY"] = "true"
+        env_only_apply["TARGET_ENVIRONMENT"] = "physical-device-lab"
+        env_only_apply["GITHUB_STEP_SUMMARY"] = str(summary_apply_env)
+        res_apply_env = subprocess.run(
+            ["bash", "-c", script],
+            cwd=fake_repo,
+            env=env_only_apply,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(res_apply_env.returncode, 0, msg=f"stdout:\n{res_apply_env.stdout}\nstderr:\n{res_apply_env.stderr}")
+        self.assertEqual(
+            invocations_log.read_text(encoding="utf-8").splitlines(),
+            [
+                "ARGS=--repo Kaleaon/Linkpoint-Android --environments-only --environment physical-device-lab|GH_TOKEN=admin-sync-secret|GITHUB_TOKEN=",
+                "ARGS=--repo Kaleaon/Linkpoint-Android --environments-only --environment physical-device-lab --verify|GH_TOKEN=admin-sync-secret|GITHUB_TOKEN=",
+            ],
+        )
+        apply_env_summary_text = summary_apply_env.read_text(encoding="utf-8")
+        self.assertIn("Ruleset Sync Applied & Verified (environments-only: physical-device-lab)", apply_env_summary_text)
+        self.assertIn("scope=`environments-only (physical-device-lab)`", apply_env_summary_text)
+
+        # Case 8: Invalid TARGET_ENVIRONMENT -> fails closed in both dry-run and apply steps
+        for label, step_script in (("dry-run", dry_step["run"]), ("apply", script)):
+            if invocations_log.exists():
+                invocations_log.unlink()
+            env_bad_target = env_set.copy()
+            env_bad_target["ENVIRONMENTS_ONLY"] = "true"
+            env_bad_target["TARGET_ENVIRONMENT"] = "staging"
+            res_bad_target = subprocess.run(
+                ["bash", "-c", step_script],
+                cwd=fake_repo,
+                env=env_bad_target,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(res_bad_target.returncode, 0, f"{label} must fail closed for invalid environment")
+            self.assertFalse(invocations_log.exists(), f"{label} must not invoke apply_main_ruleset.sh for invalid environment")
+            self.assertIn("Invalid target environment", res_bad_target.stdout)
+
+        # Case 9: Invalid ENVIRONMENTS_ONLY -> fails closed in both dry-run and apply steps
+        for label, step_script in (("dry-run", dry_step["run"]), ("apply", script)):
+            if invocations_log.exists():
+                invocations_log.unlink()
+            env_bad_flag = env_set.copy()
+            env_bad_flag["ENVIRONMENTS_ONLY"] = "maybe"
+            res_bad_flag = subprocess.run(
+                ["bash", "-c", step_script],
+                cwd=fake_repo,
+                env=env_bad_flag,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(res_bad_flag.returncode, 0, f"{label} must fail closed for invalid environments_only")
+            self.assertFalse(invocations_log.exists(), f"{label} must not invoke apply_main_ruleset.sh for invalid environments_only")
+            self.assertIn("Invalid environments_only value", res_bad_flag.stdout)
+
+        # Case 10: Conflicting ENVIRONMENTS_ONLY=true and SYNC_BRANCHES_ONLY=true -> fails closed in both dry-run and apply steps
+        for label, step_script in (("dry-run", dry_step["run"]), ("apply", script)):
+            if invocations_log.exists():
+                invocations_log.unlink()
+            env_conflict = env_set.copy()
+            env_conflict["ENVIRONMENTS_ONLY"] = "true"
+            env_conflict["SYNC_BRANCHES_ONLY"] = "true"
+            res_conflict = subprocess.run(
+                ["bash", "-c", step_script],
+                cwd=fake_repo,
+                env=env_conflict,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(res_conflict.returncode, 0, f"{label} must fail closed for conflicting scope")
+            self.assertFalse(invocations_log.exists(), f"{label} must not invoke apply_main_ruleset.sh for conflicting scope")
+            self.assertIn("Conflicting sync scope", res_conflict.stdout)
 
     def test_check_main_merge_commit_baseline_override_selects_newer_descendant_and_catches_new_direct_push(
         self,

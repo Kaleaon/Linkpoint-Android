@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.view.MotionEvent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,13 +73,13 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.isSwissGridLayout
 import app.linkpoint.viewer.theme.metadataFontSize
 import app.linkpoint.viewer.ui.components.DESKTOP_MIN_TARGET_SIZE
 import app.linkpoint.viewer.ui.components.DesktopDropdownMenuItemRow
 import app.linkpoint.viewer.ui.components.DesktopMenuBarTrigger
 import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.LcarsPillCap
-import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -89,6 +90,7 @@ import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveDesktopBarForegroundColors
+import app.linkpoint.viewer.ui.components.resolveSharpBevelFrameInset
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
@@ -109,6 +111,11 @@ internal fun DesktopMenuBar(
     val density = look.densityTokens
     val glassEnabled = LocalGlassEffectsEnabled.current
     val isSharpBevel = LookResolver.isSharpBevel(state.layout)
+    val sharpBevelInset = resolveSharpBevelFrameInset(
+        look = state.look,
+        layout = state.layout,
+        isSharpBevel = isSharpBevel,
+    )
     val menuBarChrome = LookResolver.resolveDesktopMenuBarChrome(
         desktopAdaptation = state.look.desktopAdaptation,
         isSharpBevel = isSharpBevel,
@@ -129,6 +136,9 @@ internal fun DesktopMenuBar(
     val isArtDeco = state.layout.navChrome == NavChrome.LEFT_RAIL
     val isCyberpunk = state.layout.navChrome == NavChrome.CYBERPUNK
     val isStargateCommand = state.layout.navChrome == NavChrome.STARGATE_COMMAND
+    val isSwissGrid = isSwissGridLayout(state.layout)
+    val showFullBleedSwissDivider = isSwissGrid && !useFrostedCapsuleChrome && !showFullBleedFrostedDivider
+    val isOrbitalHud = state.layout.navChrome == NavChrome.ORBITAL_HUD
     val showLcarsSweep = menuBarChrome.showElbowBar
     val triggerMinHeight = menuBarChrome.height.coerceAtLeast(DESKTOP_MIN_TARGET_SIZE)
     val barContainerColor = resolveDesktopBarContainerColor(
@@ -136,6 +146,7 @@ internal fun DesktopMenuBar(
         showLcarsSweep = showLcarsSweep,
         isSharpBevel = isSharpBevel,
         isGlossTreatment = isGlossTreatment,
+        isAquaPorcelain = isAquaPorcelain,
         useFrostedGlass = useFrostedGlass,
     )
     val lcarsSweepColors = if (showLcarsSweep) {
@@ -187,12 +198,25 @@ internal fun DesktopMenuBar(
     } else {
         baseBarColors
     }
-    val barBorder = if (isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isCyberpunk || isStargateCommand) {
-        null
+    val chromeRuleWidth = resolveHighContrastShellRuleWidth(
+        layoutBorderWidth = state.layout.borderWidth,
+        controlBorderWidth = state.look.controlBorderWidth,
+    )
+    val orbitalAccentBorderColor = if (isOrbitalHud) {
+        resolveOrbitalCapsuleBorderColor(cs, highContrast = state.look.highContrast)
     } else {
-        resolveDesktopBarBorder(state.look, cs.outlineVariant, isSharpBevel = isSharpBevel)
+        null
     }
-    val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
+    val barBorder = when {
+        orbitalAccentBorderColor != null ->
+            state.look.borderStroke(orbitalAccentBorderColor, width = chromeRuleWidth)
+
+        isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isCyberpunk || isStargateCommand || showFullBleedSwissDivider ->
+            null
+
+        else ->
+            resolveDesktopBarBorder(state.look, cs.outlineVariant, isSharpBevel = isSharpBevel)
+    }
     val chromeElevation = resolveShellChromeElevation(
         shadowPolicy = state.look.shadowPolicy,
         cardElevation = state.look.cardElevation,
@@ -204,7 +228,7 @@ internal fun DesktopMenuBar(
     val frostedMargin = state.layout.spacingUnit
     val menuBarSurfaceModifier = Modifier
         .fillMaxWidth()
-        .heightIn(min = menuBarChrome.height)
+        .heightIn(min = menuBarChrome.height + sharpBevelInset * 2)
         .then(
             when {
                 useFrostedGlass ->
@@ -215,7 +239,7 @@ internal fun DesktopMenuBar(
                             refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
                             tintOverride = barContainerColor,
                             rimWidth = chromeRuleWidth,
-                            drawRim = useFrostedCapsuleChrome,
+                            drawRim = useFrostedCapsuleChrome && barBorder == null,
                         )
                         .clip(barShape)
                         .then(if (useFrostedCapsuleChrome) Modifier.consumeDesktopOverlayPointers() else Modifier)
@@ -244,22 +268,27 @@ internal fun DesktopMenuBar(
                         .fillMaxWidth()
                         .then(if (useFrostedCapsuleChrome) Modifier else Modifier.safeTopBarPadding()),
                 ) {
-                    val menuBarWidth = maxWidth
-                    val menuBarHorizontalPadding = LookResolver.resolveDesktopCapsuleBarHorizontalPadding(
-                        layout = state.layout,
-                        basePadding = if (useFrostedCapsuleChrome) {
-                            LocalLinkpointDensity.current.listSpacing
-                        } else {
-                            LocalLinkpointDensity.current.compactSpacing
-                        },
-                        barHeight = maxOf(menuBarChrome.height, triggerMinHeight),
-                        verticalPadding = 0.dp,
+                    val menuBarVerticalPadding = sharpBevelInset
+                    val baseMenuBarHorizontalPadding = if (useFrostedCapsuleChrome) {
+                        LocalLinkpointDensity.current.listSpacing
+                    } else {
+                        LocalLinkpointDensity.current.compactSpacing
+                    }
+                    val menuBarHorizontalPadding = maxOf(
+                        sharpBevelInset,
+                        LookResolver.resolveDesktopCapsuleBarHorizontalPadding(
+                            layout = state.layout,
+                            basePadding = baseMenuBarHorizontalPadding,
+                            barHeight = maxOf(menuBarChrome.height, triggerMinHeight) + menuBarVerticalPadding * 2,
+                            verticalPadding = menuBarVerticalPadding,
+                        ),
                     )
+                    val menuBarWidth = (maxWidth - sharpBevelInset * 2).coerceAtLeast(0.dp)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = menuBarChrome.height)
-                            .padding(horizontal = menuBarHorizontalPadding, vertical = 0.dp),
+                            .heightIn(min = menuBarChrome.height + menuBarVerticalPadding * 2)
+                            .padding(horizontal = menuBarHorizontalPadding, vertical = menuBarVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
@@ -274,6 +303,17 @@ internal fun DesktopMenuBar(
                                 modifier = Modifier.clearAndSetSemantics {
                                     testTag = "desktop_menu_bar_lcars_pill_cap"
                                 },
+                            )
+                        }
+                        if (orbitalAccentBorderColor != null) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(look.badgeShape)
+                                    .background(orbitalAccentBorderColor)
+                                    .clearAndSetSemantics {
+                                        testTag = "desktop_menu_bar_orbital_beacon"
+                                    },
                             )
                         }
                         DesktopMenuButtonsRow(
@@ -302,6 +342,7 @@ internal fun DesktopMenuBar(
                     isArtDeco = isArtDeco,
                     isCyberpunk = isCyberpunk,
                     showFullBleedFrostedDivider = showFullBleedFrostedDivider,
+                    showFullBleedSwissDivider = showFullBleedSwissDivider,
                     chromeRuleWidth = chromeRuleWidth,
                     barContainerColor = barContainerColor,
                 )
@@ -784,9 +825,9 @@ internal fun DesktopMenuButtonsRow(
                         items.forEachIndexed { itemIdx, item ->
                             if (item.isSeparator) {
                                 ThemedHorizontalDivider(
-                                    modifier = Modifier.padding(vertical = 2.dp),
-                                    color = cs.outlineVariant,
-                                    style = ThemedDividerStyle.SUBTLE,
+                                    modifier = Modifier
+                                        .padding(vertical = 2.dp)
+                                        .testTag("desktop_menu_separator_${item.id}"),
                                 )
                             } else {
                                 val isActive = navState.activeItemIndex == itemIdx

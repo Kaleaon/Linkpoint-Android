@@ -369,6 +369,8 @@
         <item quantity="other">+%1$d en cola</item>
     </plurals>
     <string name="mcp_bridge_action_kill_switch">Interruptor de emergencia</string>
+    <string name="mcp_bridge_error_background_start">No se puede iniciar el puente MCP en segundo plano; abre Linkpoint e inténtalo de nuevo.</string>
+    <string name="mcp_bridge_error_foreground_service_failed">No se pudo iniciar el servicio en primer plano del puente MCP.</string>
     <string name="mcp_bridge_error_no_wifi_ipv4">No se encontró ninguna dirección IPv4 de Wi-Fi. Conéctate a Wi-Fi o usa el modo Solo dispositivo / Retransmisión WSS.</string>
     <string name="mcp_bridge_error_session_not_initialized">La sesión del visor aún no está inicializada.</string>
     <string name="mcp_bridge_error_start_failed">No se pudo iniciar el servidor MCP</string>
@@ -1550,6 +1552,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_build_rotate">Rotar</string>
     <string name="shell_desktop_shortcut_build_stretch">Estirar</string>
     <string name="shell_desktop_shortcut_command_palette">Paleta de comandos</string>
+    <string name="shell_desktop_shortcut_cycle_persistent_side_pane">Cambiar panel lateral</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Cambiar ventanas y paneles</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Cambiar ventanas y paneles (inverso)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnósticos y estadísticas</string>
@@ -1840,7 +1843,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_linkpoint_95_grid_sign_in">Linkpoint 95 — Inicio de sesión en red</string>
     <string name="shell_login_linkpoint_aqua_sign_in">Linkpoint Aqua — Iniciar sesión</string>
     <string name="shell_login_linkpoint_is_an_open_source">Linkpoint es un visor de terceros de código abierto. No está hecho por, afiliado con, o respaldado por Linden Lab. Second Life es una marca comercial de Linden Lab.</string>
-    <string name="shell_login_linkpoint_os_sign_in">[SIGNO DE LINKPOINT OS // ENTRAR]</string>
+    <string name="shell_login_linkpoint_os_sign_in">[ LINKPOINT OS // ENTRAR ]</string>
     <string name="shell_login_liquid_glass_grid_access">Vidrio líquido · Acceso a la plancha</string>
     <string name="shell_login_local_sim_failed">Error en el simulador local: %1$s</string>
     <string name="shell_login_local_sim_running_lan">Simulador local: En ejecución (Wi-Fi/LAN)</string>
@@ -2369,6 +2372,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_friends">Amigos</string>
     <string name="tab_groups">Grupos</string>
     <string name="tab_inventory">Inventario</string>
+    <string name="tab_inventory_compact">Ítems</string>
     <string name="tab_map">Mapa</string>
     <string name="tab_more">Más</string>
     <string name="tab_mute_list">Bloqueados</string>

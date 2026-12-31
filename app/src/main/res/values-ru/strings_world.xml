@@ -82,6 +82,38 @@
     <string name="automation_add_step_button">Добавить шаг в сценарий</string>
     <string name="automation_add_step_section_title">Добавить шаг</string>
     <string name="automation_back_cd">Назад</string>
+    <string name="automation_banner_fallback_parcel">участок</string>
+    <string name="automation_banner_fallback_region">регион</string>
+    <string name="automation_banner_trigger_app_background">Правило %1$s сработало при переходе приложения в фон</string>
+    <string name="automation_banner_trigger_battery_saver">Правило %1$s сработало при включении энергосбережения</string>
+    <string name="automation_banner_trigger_bt_connected">Правило %1$s сработало при подключении Bluetooth-аудио</string>
+    <string name="automation_banner_trigger_bt_connected_device">Правило %1$s сработало при подключении Bluetooth-аудио (%2$s)</string>
+    <string name="automation_banner_trigger_bt_disconnected">Правило %1$s сработало при отключении Bluetooth-аудио</string>
+    <string name="automation_banner_trigger_car_connected">Правило %1$s сработало при подключении Android Auto</string>
+    <string name="automation_banner_trigger_car_disconnected">Правило %1$s сработало при отключении Android Auto</string>
+    <plurals name="automation_banner_trigger_crowd_count_high">
+        <item quantity="one">Правило %1$s сработало, когда рядом собрался %2$d аватар</item>
+        <item quantity="few">Правило %1$s сработало, когда рядом собралось %2$d аватара</item>
+        <item quantity="many">Правило %1$s сработало, когда рядом собралось %2$d аватаров</item>
+        <item quantity="other">Правило %1$s сработало, когда рядом собралось %2$d аватара</item>
+    </plurals>
+    <plurals name="automation_banner_trigger_crowd_count_low">
+        <item quantity="one">Правило %1$s сработало, когда рядом остался %2$d аватар</item>
+        <item quantity="few">Правило %1$s сработало, когда рядом осталось %2$d аватара</item>
+        <item quantity="many">Правило %1$s сработало, когда рядом осталось %2$d аватаров</item>
+        <item quantity="other">Правило %1$s сработало, когда рядом осталось %2$d аватара</item>
+    </plurals>
+    <string name="automation_banner_trigger_friend_nearby">Правило %1$s сработало, когда рядом появился подходящий друг</string>
+    <string name="automation_banner_trigger_friend_online">Правило %1$s сработало, когда подходящий друг вышел в сеть</string>
+    <string name="automation_banner_trigger_network_cellular">Правило %1$s сработало при переключении на мобильную сеть</string>
+    <string name="automation_banner_trigger_network_wifi">Правило %1$s сработало при подключении к Wi-Fi</string>
+    <string name="automation_banner_trigger_parcel_enter">Правило %1$s сработало при входе в %2$s</string>
+    <string name="automation_banner_trigger_power_battery_saver">Правило %1$s сработало из-за энергосбережения</string>
+    <string name="automation_banner_trigger_power_thermal_throttle">Правило %1$s сработало из-за троттлинга</string>
+    <string name="automation_banner_trigger_region_enter">Правило %1$s сработало по прибытии в %2$s</string>
+    <string name="automation_banner_trigger_region_maturity_enter">Правило %1$s сработало при входе в регион %2$s</string>
+    <string name="automation_banner_trigger_schedule_window_start">Правило %1$s сработало в запланированный интервал %2$s</string>
+    <string name="automation_banner_trigger_thermal_throttle">Правило %1$s сработало из-за троттлинга</string>
     <string name="automation_builder_edit_title">Редактировать сценарий</string>
     <string name="automation_builder_new_title">Новый сценарий</string>
     <string name="automation_builtin_routines_heading">Встроенные сценарии</string>
@@ -172,7 +204,10 @@
     <string name="automation_maturity_any">Любой рейтинг</string>
     <string name="automation_maturity_general">Общий</string>
     <string name="automation_maturity_moderate">Умеренный</string>
+    <string name="automation_maturity_offline">Не в сети</string>
     <string name="automation_maturity_tiers_label">Уровни рейтинга региона</string>
+    <string name="automation_maturity_unknown">Неизвестно</string>
+    <string name="automation_maturity_water">Вода</string>
     <string name="automation_move_down_cd">Вниз</string>
     <string name="automation_move_up_cd">Вверх</string>
     <string name="automation_new_button">Создать</string>
@@ -407,6 +442,7 @@
     <string name="enum_build_studio_tab_permissions">Права</string>
     <string name="enum_build_studio_tab_shape">Форма</string>
     <string name="enum_build_studio_tab_texture">Текстура</string>
+    <string name="enum_camera_mode_flycam">Флайкам</string>
     <string name="enum_camera_mode_focus">Свободная орбита</string>
     <string name="enum_camera_mode_free_pan">Панорама камеры</string>
     <string name="enum_camera_mode_mouselook">От первого лица</string>
@@ -1181,6 +1217,7 @@
         <item quantity="other">Показаны первые %1$d из %2$d текстур</item>
     </plurals>
     <string name="texture_console_vram_summary">Видеопамять %1$s / %2$s МБ (%3$s)</string>
+    <string name="try_on_notice_crowd_diet_active">Восстановите наряд из облегчения образа перед запуском примерки.</string>
     <string name="unpack_banner_done_title">Распаковано: %1$s</string>
     <string name="unpack_banner_error_title">Не удалось распаковать %1$s</string>
     <string name="unpack_banner_unconfirmed_title">Копирование не подтверждено — коробка оставлена в мире</string>
@@ -1284,12 +1321,14 @@
     <string name="unpack_verifying_progress">Проверка скопированных объектов (%1$d/%2$d)…</string>
     <string name="venue_profile_auto_revert_summary">Восстанавливает прежние настройки при выходе</string>
     <string name="venue_profile_auto_revert_title">Автовозврат при выходе с участка</string>
+    <string name="venue_profile_banner_applied">Применён профиль места для %1$s</string>
     <string name="venue_profile_banner_keep">Оставить</string>
+    <string name="venue_profile_banner_reverted">Настройки восстановлены после выхода из %1$s</string>
     <string name="venue_profile_close_cd">Закрыть профиль площадки</string>
     <string name="venue_profile_complexity_k_arc">%1$d тыс. ARC</string>
     <string name="venue_profile_complexity_unlimited">Без ограничений</string>
     <string name="venue_profile_delete_cd">Удалить профиль площадки</string>
-    <string name="venue_profile_device_caps_note">Активные ограничения устройства по трафику, батарее и нагреву продолжают действовать как верхний предел.</string>
+    <string name="venue_profile_device_caps_note">Активные ограничения устройства по классу оборудования, трафику, батарее и нагреву продолжают действовать как верхний предел.</string>
     <string name="venue_profile_graphics_custom">Пользовательские</string>
     <string name="venue_profile_graphics_value">%1$s · прорисовка %2$d м</string>
     <string name="venue_profile_location_subtitle">%1$s · %2$s</string>
@@ -1839,6 +1878,20 @@
         <item quantity="many">Перехваченных элементов управления</item>
         <item quantity="other">Перехваченных элементов управления</item>
     </plurals>
+    <string name="world_avatar_health_character_test_backup_summary">Сохраняет в «Мои наряды» перед сбросом</string>
+    <string name="world_avatar_health_character_test_backup_title">Сначала сохранить копию текущего наряда</string>
+    <string name="world_avatar_health_character_test_blocked_crowd_diet">Восстановите облегчённый режим перед запуском теста персонажа.</string>
+    <string name="world_avatar_health_character_test_blocked_try_on">Завершите или отмените примерку перед запуском теста персонажа.</string>
+    <string name="world_avatar_health_character_test_cancel_button">Отмена</string>
+    <string name="world_avatar_health_character_test_confirm_button">Сбросить аватар</string>
+    <string name="world_avatar_health_character_test_description">Замените текущий наряд на чистый стартовый аватар из Библиотеки, чтобы исправить состояние облака.</string>
+    <string name="world_avatar_health_character_test_dialog_body_female">Это заменит папку текущего наряда и надетые вложения на чистый женский стартовый аватар из Библиотеки.</string>
+    <string name="world_avatar_health_character_test_dialog_body_male">Это заменит папку текущего наряда и надетые вложения на чистый мужской стартовый аватар из Библиотеки.</string>
+    <string name="world_avatar_health_character_test_dialog_title_female">Сбросить на женский аватар по умолчанию?</string>
+    <string name="world_avatar_health_character_test_dialog_title_male">Сбросить на мужской аватар по умолчанию?</string>
+    <string name="world_avatar_health_character_test_female_button">Тест жен.</string>
+    <string name="world_avatar_health_character_test_male_button">Тест муж.</string>
+    <string name="world_avatar_health_character_test_title">Тест персонажа (Стандартный аватар)</string>
     <string name="world_avatar_health_close_cd">Закрыть «Здоровье аватара»</string>
     <string name="world_avatar_health_complexity_detach">Снять</string>
     <string name="world_avatar_health_complexity_empty">Надетые вложения на теле не обнаружены.</string>
@@ -2162,6 +2215,7 @@
     <string name="world_build_redo_kind_cd">Повторить: %1$s</string>
     <string name="world_build_refresh_contents_cd">Обновить содержимое</string>
     <string name="world_build_remove_item_cd">Удалить элемент</string>
+    <string name="world_build_rez_platform_chip">Создать платформу (%1$s м)</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">Оценка Land Impact (справочно): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">Только справочная оценка; при подключении официальным значением является GetObjectCost симулятора.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Справочные веса — Загрузка: %1$s · Физика: %2$s · Сервер: %3$s</string>
@@ -2187,7 +2241,7 @@
     <string name="world_build_rez_studio_plan_blocker_upload_fee_approval">Подтвердите плату за загрузку L$%1$d перед резом.</string>
     <plurals name="world_build_rez_studio_plan_blocker_upload_fee_quote">
         <item quantity="one">Рассчитайте плату за загрузку %1$d локального ресурса перед резом.</item>
-        <item quantity="few">Рассчитайте плату за загрузку %1$d локальных ресурсов перед резом.</item>
+        <item quantity="few">Рассчитайте плату за загрузку %1$d локальных ресурса перед резом.</item>
         <item quantity="many">Рассчитайте плату за загрузку %1$d локальных ресурсов перед резом.</item>
         <item quantity="other">Рассчитайте плату за загрузку %1$d локального ресурса перед резом.</item>
     </plurals>
@@ -2455,6 +2509,12 @@
         <item quantity="other">Не удалось обновить медиа на %1$d примах.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">Повторно запустите сверку, чтобы повторить незавершённые обновления.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_flag_finalizations">
+        <item quantity="one">Физические/временные флаги пропущены на %1$d приме.</item>
+        <item quantity="few">Физические/временные флаги пропущены на %1$d примах.</item>
+        <item quantity="many">Физические/временные флаги пропущены на %1$d примах.</item>
+        <item quantity="other">Физические/временные флаги пропущены на %1$d примах.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="one">Пропущен %1$d набор связей, так как прим всё ещё связан с другим корнем.</item>
         <item quantity="few">Пропущены %1$d набора связей, так как прим всё ещё связан с другим корнем.</item>
@@ -2751,6 +2811,10 @@
     <string name="world_build_studio_flag_physical">Физический</string>
     <string name="world_build_studio_flag_shadows">Тени</string>
     <string name="world_build_studio_flag_temporary">Временный</string>
+    <string name="world_build_studio_flip_h">Отразить H</string>
+    <string name="world_build_studio_flip_h_cd">Отразить текстуру по горизонтали</string>
+    <string name="world_build_studio_flip_v">Отразить V</string>
+    <string name="world_build_studio_flip_v_cd">Отразить текстуру по вертикали</string>
     <string name="world_build_studio_fullbright">Полная яркость</string>
     <string name="world_build_studio_glossiness">Глянец</string>
     <string name="world_build_studio_glow">Свечение</string>
@@ -2943,7 +3007,7 @@
     </plurals>
     <plurals name="world_build_studio_outliner_search_placeholder">
         <item quantity="one">Фильтр %1$d части по имени или #</item>
-        <item quantity="few">Фильтр %1$d частей по имени или #</item>
+        <item quantity="few">Фильтр %1$d части по имени или #</item>
         <item quantity="many">Фильтр %1$d частей по имени или #</item>
         <item quantity="other">Фильтр %1$d части по имени или #</item>
     </plurals>
@@ -3100,6 +3164,11 @@
     <string name="world_build_studio_remove_from_object_title">Удалить из объекта?</string>
     <string name="world_build_studio_repeat_u">Повтор U</string>
     <string name="world_build_studio_repeat_v">Повтор V</string>
+    <string name="world_build_studio_repeats_per_meter">Повторы на метр</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">Все грани · размеры каждой грани</string>
+    <string name="world_build_studio_repeats_per_meter_apply">Применить</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">Грань %1$sм × %2$sм</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">Введите значение от 0,01 до 100</string>
     <string name="world_build_studio_revolutions">Обороты</string>
     <string name="world_build_studio_rgb_channels">К %1$d  З %2$d  С %3$d</string>
     <string name="world_build_studio_rot_x">Повор. X</string>
@@ -3296,6 +3365,7 @@
     <string name="world_build_studio_status_object_uuid_unavailable">UUID объекта недоступен</string>
     <string name="world_build_studio_status_removed_item">Удалено: %1$s</string>
     <string name="world_build_studio_status_rezzed_foliage">Создано: %1$s</string>
+    <string name="world_build_studio_status_rezzed_platform">Платформа %1$s м создана под аватаром</string>
     <string name="world_build_studio_status_rezzed_preset">Размещено %1$s в 2 м впереди</string>
     <string name="world_build_studio_status_rezzed_random_grass">Создана случайная трава</string>
     <string name="world_build_studio_status_rezzed_random_tree">Создано случайное дерево</string>
@@ -3407,6 +3477,7 @@
     <string name="world_cam_pitch_down_cd">Наклонить камеру вниз</string>
     <string name="world_cam_pitch_up_cd">Наклонить камеру вверх</string>
     <string name="world_cam_reset_pill_cd">%1$s, вернуть камеру за аватар</string>
+    <string name="world_cam_reset_pill_flycam">Флайкам · Сброс</string>
     <string name="world_cam_reset_pill_following">Слежение: %1$s · Сброс</string>
     <string name="world_cam_reset_pill_orbit">Свободная орбита · Сброс</string>
     <string name="world_cam_reset_pill_pan">Сдвиг камеры · Сброс</string>
@@ -3416,6 +3487,7 @@
     <string name="world_cam_section_presets">Пресеты ракурса</string>
     <string name="world_cam_sheet_close_cd">Закрыть управление камерой</string>
     <string name="world_cam_sheet_title">Камера и высота</string>
+    <string name="world_cam_state_flycam">Флайкам активен</string>
     <string name="world_cam_state_following">Слежение: %1$s</string>
     <string name="world_cam_state_orbit">Свободная орбита активна</string>
     <string name="world_cam_state_pan">Сдвиг камеры активен</string>
@@ -3435,6 +3507,7 @@
     <string name="world_chat_error_invalid_slash_command">Недопустимая slash-команда: %1$s</string>
     <string name="world_chat_error_no_nearby_resident">Рядом нет жителя, подходящего под «%1$s»</string>
     <string name="world_chat_error_region_lookup_failed">Не удалось найти регион</string>
+    <string name="world_chat_error_rez_platform_failed">Не удалось создать платформу</string>
     <string name="world_chat_error_teleport_altitude_not_started">Не удалось начать телепорт на высоту</string>
     <string name="world_chat_error_teleport_camera_not_started">Не удалось начать телепорт к камере</string>
     <string name="world_chat_error_teleport_ground_not_started">Не удалось начать телепорт на землю</string>
@@ -3456,6 +3529,7 @@
     <string name="world_chat_error_usage_mapto">Использование: %1$smapto &lt;регион&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">Введите сообщение после /%1$s</string>
     <string name="world_chat_error_usage_message_command">Использование: /%1$s &lt;сообщение&gt;</string>
+    <string name="world_chat_error_usage_rezplat" tools:ignore="TypographyDashes">Использование: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">Использование: /roll [private] &lt;NdS[+/-M]&gt; (напр. /roll 1d20+4)</string>
     <string name="world_chat_error_usage_tp">Использование: /tp x y [z] или /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">Использование: %1$stp2 &lt;имя резидента&gt;</string>
@@ -3480,6 +3554,7 @@
     <string name="world_chat_status_landmark_created">Метка создана</string>
     <string name="world_chat_status_landmark_created_named">Метка \"%1$s\" создана</string>
     <string name="world_chat_status_looking_at">Взгляд на %1$s</string>
+    <string name="world_chat_status_rez_platform">Платформа %1$s м создана под аватаром</string>
     <string name="world_chat_status_teleport_altitude">Телепорт на высоту %1$d м</string>
     <string name="world_chat_status_teleport_camera">Телепорт к камере (%1$d, %2$d, %3$d)</string>
     <string name="world_chat_status_teleport_coords">Телепорт в %1$d, %2$d, %3$d</string>
@@ -4065,11 +4140,13 @@
     <string name="world_inline_cam_orbit">ОРБИТА</string>
     <string name="world_inline_cam_orbit_cd">Переключить камеру в орбитальный режим</string>
     <string name="world_inline_gfx_battery_cd">Режим батареи: %1$s. Нажмите для переключения.</string>
+    <string name="world_inline_gfx_battery_disabled_cd">Режим батареи: %1$s. Управляется: %2$s.</string>
     <string name="world_inline_gfx_battery_full">ПОЛН.</string>
     <string name="world_inline_gfx_battery_full_simple">Полная мощность</string>
     <string name="world_inline_gfx_battery_label">БАТАРЕЯ</string>
     <string name="world_inline_gfx_battery_saver">ЭКОНОМ</string>
     <string name="world_inline_gfx_battery_saver_simple">Экономный режим</string>
+    <string name="world_inline_gfx_disabled_cd">%1$s: %2$s. Сейчас недоступно.</string>
     <string name="world_inline_gfx_draw_cd">Дальность прорисовки: %1$s. Нажмите для смены.</string>
     <string name="world_inline_gfx_draw_cd_simple">Дальность обзора: %1$s. Нажмите для смены.</string>
     <string name="world_inline_gfx_draw_label">ДАЛЬНОСТЬ</string>
@@ -4078,12 +4155,14 @@
     <string name="world_inline_gfx_fps_cd_simple">Частота кадров: %1$s. Нажмите для смены.</string>
     <string name="world_inline_gfx_fps_label">FPS</string>
     <string name="world_inline_gfx_fps_label_simple">ЧАСТОТА КАДРОВ</string>
+    <string name="world_inline_gfx_policy_capped_cd">%1$s Ограничено: %2$s.</string>
     <string name="world_inline_gfx_quality_cd">Качество графики: %1$s. Нажмите для смены.</string>
     <string name="world_inline_gfx_quality_label">КАЧЕСТВО</string>
     <string name="world_inline_gfx_quality_label_simple">ГРАФИКА</string>
     <string name="world_inline_gfx_shadows_all">ВСЕ</string>
     <string name="world_inline_gfx_shadows_all_simple">Все</string>
     <string name="world_inline_gfx_shadows_cd">Тени: %1$s. Нажмите для смены.</string>
+    <string name="world_inline_gfx_shadows_disabled_cd">Тени: %1$s. Недоступно из-за: %2$s.</string>
     <string name="world_inline_gfx_shadows_label">ТЕНИ</string>
     <string name="world_inline_gfx_shadows_off">ВЫКЛ</string>
     <string name="world_inline_gfx_shadows_off_simple">Отключены</string>
@@ -5145,6 +5224,27 @@
     <string name="world_parcel_flag_restrict_pushobject">Ограничить толкание</string>
     <string name="world_parcel_flag_use_access_list">Ограничить доступ списком разрешённых</string>
     <string name="world_parcel_flag_use_ban_list">Применять список банов</string>
+    <string name="world_parcel_highlight_banner_clear">Сбросить</string>
+    <string name="world_parcel_highlight_banner_clear_cd">Снять 3D-подсветку объектов участка</string>
+    <plurals name="world_parcel_highlight_banner_default">
+        <item quantity="one">Подсвечено объектов участка: %1$d</item>
+        <item quantity="few">Подсвечено объектов участка: %1$d</item>
+        <item quantity="many">Подсвечено объектов участка: %1$d</item>
+        <item quantity="other">Подсвечено объектов участка: %1$d</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_label_objects">
+        <item quantity="one">Подсветка: %1$s · %2$d объектов</item>
+        <item quantity="few">Подсветка: %1$s · %2$d объектов</item>
+        <item quantity="many">Подсветка: %1$s · %2$d объектов</item>
+        <item quantity="other">Подсветка: %1$s · %2$d объектов</item>
+    </plurals>
+    <string name="world_parcel_highlight_banner_label_only">Подсветка: %1$s</string>
+    <plurals name="world_parcel_highlight_banner_label_prims">
+        <item quantity="one">Подсветка: %1$s · %2$d прим</item>
+        <item quantity="few">Подсветка: %1$s · %2$d прима</item>
+        <item quantity="many">Подсветка: %1$s · %2$d примов</item>
+        <item quantity="other">Подсветка: %1$s · %2$d прима</item>
+    </plurals>
     <string name="world_parcel_section_allowed_banned">Разрешённые и заблокированные жители</string>
     <string name="world_parcel_section_rights_flags">Права и флаги участка</string>
     <string name="world_parcel_section_terraform_brush">Кисть терраформинга (вокруг аватара)</string>
@@ -5233,6 +5333,10 @@
     <string name="world_phototools_dof_track_subject_cd">Отслеживать объект в фокусе</string>
     <string name="world_phototools_dof_unlock_focus">Снять блок</string>
     <string name="world_phototools_exposure_label">Экспозиция</string>
+    <string name="world_phototools_flycam_auto_level_summary">Плавно выравнивать крен камеры в полёте</string>
+    <string name="world_phototools_flycam_auto_level_title">Автовыравнивание горизонта</string>
+    <string name="world_phototools_flycam_feathering">Плавность флайкама</string>
+    <string name="world_phototools_flycam_speed">Скорость флайкама</string>
     <string name="world_phototools_focus_distance_label">Дистанция фокуса</string>
     <string name="world_phototools_fog_density">Плотность тумана</string>
     <string name="world_phototools_force_sky_aurora_preview">Принудительный предпросмотр сияния</string>
@@ -5592,7 +5696,9 @@
     <string name="world_poser_reset_all_avatars_undo">Все позы и смещения расставленных аватаров сброшены</string>
     <string name="world_poser_reset_all_undo">Все кости позы аватара сброшены</string>
     <string name="world_poser_reset_joint_chip">Сбросить сустав</string>
+    <string name="world_poser_reset_joint_undo">Сустав %1$s сброшен</string>
     <string name="world_poser_reset_target">Сбросить цель</string>
+    <string name="world_poser_reset_target_undo">Поза и смещение целевого аватара сброшены</string>
     <string name="world_poser_save">Сохранить</string>
     <string name="world_poser_save_group_preset_name">Название группового пресета</string>
     <string name="world_poser_save_pose_name">Название позы</string>
@@ -5614,6 +5720,7 @@
     <string name="world_poser_target_self">Я (свой)</string>
     <string name="world_poser_timeline_add_keyframe">Добавить ключевой кадр</string>
     <string name="world_poser_timeline_delete_keyframe">Удалить</string>
+    <string name="world_poser_timeline_delete_keyframe_undo">Ключевой кадр удалён</string>
     <string name="world_poser_timeline_duplicate_keyframe">Дублировать</string>
     <string name="world_poser_timeline_empty_hint">Добавьте ключевые кадры или запишите клип с камеры, чтобы создать многокадровую анимацию Second Life (до 60 с).</string>
     <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$s с</string>
@@ -5670,6 +5777,9 @@
     <string name="world_quick_prefs_disable_camera_constraints_title">Отключить ограничения камеры</string>
     <string name="world_quick_prefs_double_tap_land_section">Двойное касание земли</string>
     <string name="world_quick_prefs_double_tap_land_summary">Дважды коснитесь открытой земли или поверхностей в 3D-виде, чтобы пойти или локально телепортироваться</string>
+    <string name="world_quick_prefs_flycam_enabled_title">Режим флайкама</string>
+    <string name="world_quick_prefs_flycam_feathering_title">Плавность флайкама</string>
+    <string name="world_quick_prefs_flycam_speed_title">Скорость флайкама</string>
     <string name="world_quick_prefs_graphics_advanced_section">Качество, сложность и питание</string>
     <string name="world_quick_prefs_graphics_perf">Графика и производительность</string>
     <string name="world_quick_prefs_gyro_look_summary">Наклоняйте телефон, чтобы осматриваться в ручном режиме</string>
@@ -5813,7 +5923,9 @@
     <string name="world_script_debug_command_placeholder">Команда в кан. %1$d…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">Скопировано в буфер обмена</string>
-    <string name="world_script_debug_copy_line_cd">Копировать строку ошибки</string>
+    <string name="world_script_debug_copy_entry_cd">Копировать %1$s от %2$s в %3$s</string>
+    <string name="world_script_debug_copy_entry_unnamed_cd">Копировать %1$s в %2$s</string>
+    <string name="world_script_debug_copy_outbound_cd">Копировать исходящую команду в канале %1$d в %2$s</string>
     <string name="world_script_debug_empty_body">Ошибки выполнения LSL и предупреждения DEBUG_CHANNEL отображаются здесь вместо локального чата.</string>
     <string name="world_script_debug_empty_filtered_body">Нет сообщений для выбранного фильтра.</string>
     <string name="world_script_debug_empty_title">Ошибок скриптов нет</string>
@@ -5849,6 +5961,7 @@
     <string name="world_script_debug_tag_error">[Ошибка]</string>
     <string name="world_script_debug_tag_object">[Объект]</string>
     <string name="world_script_debug_tag_owner_say">[Владельцу]</string>
+    <string name="world_script_debug_tag_runtime_error">[Ошибка выполнения]</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="one">%1$d / %2$d байт</item>
         <item quantity="few">%1$d / %2$d байта</item>

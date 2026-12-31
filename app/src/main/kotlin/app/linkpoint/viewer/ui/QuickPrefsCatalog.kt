@@ -18,6 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.parcel.BanLineMode
+import app.linkpoint.core.scene.FlycamState
 import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.R
@@ -302,6 +303,33 @@ object QuickPrefsCatalog {
                     }
                 },
                 rangeFormatter = { _, _, _ -> "Auto–Unlimited" },
+                readPolicyState = { host, _, controlCap, budget, locale ->
+                    val target by host.maxNonImpostorAvatars.collectAsStateWithLifecycle()
+                    val crowdBudget = SharedCrowdBudgetPolicy.resolve(
+                        tierPolicy = controlCap.tierPolicy,
+                        budget = budget,
+                        userMaxNonImpostorAvatars = target,
+                    )
+                    val effective = crowdBudget.maxNonImpostorAvatars
+                    val capped = effective in 1 until RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS &&
+                        (target <= 0 || effective < target)
+                    val badgeLabel = controlCap.sliderGovernorBadgeKey(capped)?.localizedLabel()
+                    val targetLabel = when (RenderSettingBounds.clampMaxNonImpostorAvatars(target)) {
+                        RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO -> "Auto"
+                        RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_UNLIMITED -> "Unlimited"
+                        else -> LocaleFormatters.formatInteger(target, locale)
+                    }
+                    QuickPrefsControlPolicyState(
+                        effectiveValueLabel = badgeLabel?.let {
+                            stringResource(
+                                R.string.settings_graphics_slider_effective_value,
+                                targetLabel,
+                                LocaleFormatters.formatInteger(effective, locale),
+                            )
+                        },
+                        badgeLabel = badgeLabel,
+                    )
+                },
             ),
         ),
         catalogEntry(
@@ -330,6 +358,44 @@ object QuickPrefsCatalog {
                 rangeFormatter = { _, max, locale ->
                     "Match World–${LocaleFormatters.formatDecimal(max, decimals = 1, template = "%sx", locale = locale)}"
                 },
+                readPolicyState = { host, _, controlCap, budget, locale ->
+                    val target by host.avatarLodFactor.collectAsStateWithLifecycle()
+                    val clampedTarget = RenderSettingBounds.clampAvatarLodFactor(target)
+                    val avatarQualityState = rememberAvatarQualityUiState(
+                        host = host,
+                        controlCap = controlCap,
+                        budget = budget,
+                    )
+                    val resolution = avatarQualityState.resolution
+                    val lodScaledOrClamped = resolution.lodClampedBySafetyCeiling ||
+                        resolution.effectiveAvatarLodFactor < avatarQualityState.requestedAvatarLodFactor - 0.01f
+                    val badgeLabel = controlCap.sliderGovernorBadgeKey(lodScaledOrClamped)?.localizedLabel()
+                    val targetLabel = if (clampedTarget <= RenderSettingBounds.AVATAR_LOD_FACTOR_MATCH_WORLD) {
+                        stringResource(R.string.settings_graphics_avatar_lod_match_world)
+                    } else {
+                        LocaleFormatters.formatMultiplier(clampedTarget, locale = locale)
+                    }
+                    QuickPrefsControlPolicyState(
+                        effectiveValueLabel = if (lodScaledOrClamped) {
+                            stringResource(
+                                R.string.settings_graphics_slider_effective_value,
+                                targetLabel,
+                                LocaleFormatters.formatMultiplier(
+                                    resolution.effectiveAvatarLodFactor,
+                                    locale = locale,
+                                ),
+                            )
+                        } else {
+                            null
+                        },
+                        summary = if (lodScaledOrClamped) {
+                            stringResource(R.string.settings_graphics_avatar_lod_summary_ceiling)
+                        } else {
+                            null
+                        },
+                        badgeLabel = badgeLabel,
+                    )
+                },
             ),
         ),
         catalogEntry(
@@ -339,9 +405,48 @@ object QuickPrefsCatalog {
                 options = AvatarPbrMaterialsMode.entries.map { mode ->
                     QuickPrefsChoiceOption(id = mode.key, labelRes = mode.shortLabelRes)
                 },
-                readSelectedId = { host ->
+                readState = { host ->
                     val mode by host.avatarPbrMaterialsMode.collectAsStateWithLifecycle()
-                    mode.key
+                    val runtimePolicy = rememberGraphicsRuntimePolicyState(host)
+                    val controlCap = runtimePolicy.capabilities
+                    val avatarQualityState = rememberAvatarQualityUiState(
+                        host = host,
+                        controlCap = controlCap,
+                        budget = runtimePolicy.governorBudget,
+                    )
+                    val pbrAutoDisabledForVulkan = controlCap.pbrAutoDisabledForVulkan
+                    val pbrSecondaryMapsClamped = !pbrAutoDisabledForVulkan &&
+                        avatarQualityState.resolution.secondaryMapsClampedBySafetyCeiling
+                    val badgeLabel = when {
+                        pbrAutoDisabledForVulkan -> controlCap.pbrMaterialsBadgeKey?.localizedLabel()
+                        pbrSecondaryMapsClamped -> controlCap.sliderGovernorBadgeKey(true)?.localizedLabel()
+                        else -> null
+                    }
+                    val summary = when {
+                        pbrAutoDisabledForVulkan -> stringResource(
+                            R.string.settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2,
+                        )
+
+                        pbrSecondaryMapsClamped -> {
+                            val effectiveReadout = stringResource(
+                                R.string.settings_graphics_slider_effective_value,
+                                stringResource(mode.shortLabelRes),
+                                stringResource(AvatarPbrMaterialsMode.BASE_COLOR_ONLY.shortLabelRes),
+                            )
+                            val ceilingSummary = stringResource(
+                                R.string.settings_graphics_avatar_pbr_mode_summary_ceiling,
+                            )
+                            "$effectiveReadout — $ceilingSummary"
+                        }
+
+                        else -> null
+                    }
+                    QuickPrefsChoiceState(
+                        selectedId = mode.key,
+                        enabled = !pbrAutoDisabledForVulkan,
+                        summary = summary,
+                        badgeLabel = badgeLabel,
+                    )
                 },
                 writeSelectedId = { host, key ->
                     AvatarPbrMaterialsMode.entries.firstOrNull { it.key == key }
@@ -375,6 +480,57 @@ object QuickPrefsCatalog {
                 rangeFormatter = { _, max, locale ->
                     "Match World–${LocaleFormatters.formatInteger(max.roundToInt(), locale)} m"
                 },
+                readPolicyState = { host, _, controlCap, budget, locale ->
+                    val target by host.avatarDrawDistanceMeters.collectAsStateWithLifecycle()
+                    val clampedTarget = RenderSettingBounds.clampAvatarDrawDistance(target)
+                    val avatarQualityState = rememberAvatarQualityUiState(
+                        host = host,
+                        controlCap = controlCap,
+                        budget = budget,
+                    )
+                    val resolvedAvatarDraw = avatarQualityState.resolution.effectiveAvatarDrawDistanceMeters
+                    val activeAvatarDrawMeters: Float? = when {
+                        resolvedAvatarDraw != null -> {
+                            if (clampedTarget <= RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD ||
+                                resolvedAvatarDraw < clampedTarget - 0.5f
+                            ) {
+                                resolvedAvatarDraw
+                            } else {
+                                null
+                            }
+                        }
+
+                        clampedTarget <= RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD &&
+                            avatarQualityState.worldDrawDistanceScaledDown ->
+                            avatarQualityState.effectiveWorldDrawDistanceMeters
+
+                        else -> null
+                    }
+                    val drawDistanceRestricted = activeAvatarDrawMeters != null
+                    val badgeLabel = controlCap.sliderGovernorBadgeKey(
+                        drawDistanceRestricted && avatarQualityState.worldDrawDistanceScaledDown,
+                    )?.localizedLabel()
+                    val targetLabel = if (clampedTarget <= RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD) {
+                        stringResource(R.string.settings_graphics_avatar_draw_distance_match_world)
+                    } else {
+                        "${LocaleFormatters.formatInteger(clampedTarget.roundToInt(), locale)} m"
+                    }
+                    QuickPrefsControlPolicyState(
+                        effectiveValueLabel = activeAvatarDrawMeters?.let { activeDist ->
+                            stringResource(
+                                R.string.settings_graphics_slider_effective_value,
+                                targetLabel,
+                                "${LocaleFormatters.formatInteger(activeDist.roundToInt(), locale)} m",
+                            )
+                        },
+                        summary = if (drawDistanceRestricted) {
+                            stringResource(R.string.settings_graphics_avatar_draw_distance_summary_ceiling)
+                        } else {
+                            null
+                        },
+                        badgeLabel = badgeLabel,
+                    )
+                },
             ),
         ),
         catalogEntry(
@@ -401,28 +557,46 @@ object QuickPrefsCatalog {
                 },
                 rangeFormatter = { _, _, _ -> "Auto–Unlimited" },
                 readPolicyState = { host, _, controlCap, budget, locale ->
-                    val target by host.maxNonImpostorAvatars.collectAsStateWithLifecycle()
-                    val crowdBudget = SharedCrowdBudgetPolicy.resolve(
-                        tierPolicy = controlCap.tierPolicy,
+                    val target by host.maxAttachmentsPerAvatar.collectAsStateWithLifecycle()
+                    val clampedTarget = RenderSettingBounds.clampMaxAttachmentsPerAvatar(target)
+                    val avatarQualityState = rememberAvatarQualityUiState(
+                        host = host,
+                        controlCap = controlCap,
                         budget = budget,
-                        userMaxNonImpostorAvatars = target,
                     )
-                    val effective = crowdBudget.maxNonImpostorAvatars
-                    val capped = effective in 1 until RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS &&
-                        (target <= 0 || effective < target)
-                    val badgeLabel = controlCap.sliderGovernorBadgeKey(capped)?.localizedLabel()
-                    val targetLabel = when (RenderSettingBounds.clampMaxNonImpostorAvatars(target)) {
-                        RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO -> "Auto"
-                        RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_UNLIMITED -> "Unlimited"
-                        else -> LocaleFormatters.formatInteger(target, locale)
+                    val resolution = avatarQualityState.resolution
+                    val governorBadgeActive = controlCap.sliderGovernorBadgeKey(true) != null
+                    val cappedActiveAttachments = resolution.maxAttachmentsPerAvatar.takeIf { activeCap ->
+                        activeCap in 1 until RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR && (
+                            resolution.attachmentsClampedBySafetyCeiling ||
+                                (governorBadgeActive && clampedTarget == RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO) ||
+                                clampedTarget == RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_UNLIMITED ||
+                                (clampedTarget > 0 && activeCap < clampedTarget)
+                            )
+                    }
+                    val badgeLabel = controlCap.sliderGovernorBadgeKey(cappedActiveAttachments != null)
+                        ?.localizedLabel()
+                    val targetLabel = when (clampedTarget) {
+                        RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO ->
+                            stringResource(R.string.settings_graphics_max_attachments_per_avatar_tick_auto)
+
+                        RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_UNLIMITED ->
+                            stringResource(R.string.settings_graphics_max_attachments_per_avatar_unlimited)
+
+                        else -> LocaleFormatters.formatInteger(clampedTarget, locale)
                     }
                     QuickPrefsControlPolicyState(
-                        effectiveValueLabel = badgeLabel?.let {
+                        effectiveValueLabel = cappedActiveAttachments?.let { activeCap ->
                             stringResource(
                                 R.string.settings_graphics_slider_effective_value,
                                 targetLabel,
-                                LocaleFormatters.formatInteger(effective, locale),
+                                LocaleFormatters.formatInteger(activeCap, locale),
                             )
+                        },
+                        summary = if (cappedActiveAttachments != null) {
+                            stringResource(R.string.settings_graphics_max_attachments_per_avatar_summary_ceiling)
+                        } else {
+                            null
                         },
                         badgeLabel = badgeLabel,
                     )
@@ -1103,6 +1277,57 @@ object QuickPrefsCatalog {
             ),
         ),
         catalogEntry(
+            prefKey = "flycam_enabled",
+            titleRes = R.string.world_quick_prefs_flycam_enabled_title,
+            control = simpleToggle(
+                read = { host -> host.flycamEnabled.collectAsStateWithLifecycle().value },
+                write = { host, on -> host.setFlycamEnabled(on) },
+            ),
+        ),
+        catalogEntry(
+            prefKey = "flycam_speed_mps",
+            titleRes = R.string.world_quick_prefs_flycam_speed_title,
+            control = QuickPrefsControlSpec.Slider(
+                defaultMin = FlycamState.MIN_SPEED_METERS_PER_SEC,
+                defaultMax = FlycamState.MAX_SPEED_METERS_PER_SEC,
+                defaultStep = 0.5f,
+                unit = SliderValueUnit.METERS,
+                readValue = { host ->
+                    val v by host.flycamSpeedMetersPerSec.collectAsStateWithLifecycle()
+                    v
+                },
+                writeValue = { host, value -> host.setFlycamSpeedMetersPerSec(value) },
+                valueFormatter = { value, locale ->
+                    String.format(locale, "%.1f m/s", value)
+                },
+                rangeFormatter = { min, max, locale ->
+                    "${String.format(locale, "%.1f", min)}–${String.format(locale, "%.1f", max)} m/s"
+                },
+            ),
+        ),
+        catalogEntry(
+            prefKey = "flycam_feathering",
+            titleRes = R.string.world_quick_prefs_flycam_feathering_title,
+            control = QuickPrefsControlSpec.Slider(
+                defaultMin = FlycamState.MIN_FEATHERING,
+                defaultMax = FlycamState.MAX_FEATHERING,
+                defaultStep = 0.05f,
+                unit = SliderValueUnit.PERCENT,
+                readValue = { host ->
+                    val v by host.flycamFeathering.collectAsStateWithLifecycle()
+                    v
+                },
+                writeValue = { host, value -> host.setFlycamFeathering(value) },
+                valueFormatter = { value, locale ->
+                    "${LocaleFormatters.formatInteger((value * 100f).roundToInt(), locale)}%"
+                },
+                rangeFormatter = { min, max, locale ->
+                    "${LocaleFormatters.formatInteger((min * 100f).roundToInt(), locale)}–" +
+                        "${LocaleFormatters.formatInteger((max * 100f).roundToInt(), locale)}%"
+                },
+            ),
+        ),
+        catalogEntry(
             prefKey = "thumbstick_placement",
             titleRes = R.string.world_quick_prefs_thumbstick_section,
             control = QuickPrefsControlSpec.SegmentedChoice(
@@ -1427,7 +1652,11 @@ internal fun PinnedQuickPrefsSection(
                                 modifier = Modifier.weight(1f, fill = false),
                             )
                             state.badgeLabel?.let { badgeLabel ->
-                                BackendCapabilityBadge(badgeLabel)
+                                BackendCapabilityBadge(
+                                    label = badgeLabel,
+                                    modifier = Modifier.testTag("quick_prefs_pinned_${pinned.prefKey}_governor_badge"),
+                                    mergeSemantics = true,
+                                )
                             }
                         }
                         val entries = spec.options.map { option ->

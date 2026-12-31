@@ -565,6 +565,13 @@ internal fun WorldRenderer.createReflectionsManager(): ReflectionsManager = Refl
     initialCubemapSize = RenderTierPolicy.forTier(deviceTier).skyCubemapSize,
 )
 
+internal fun WorldRenderer.createSharedTerrainPbrResources(): SharedTerrainPbrResources = SharedTerrainPbrResources.create(
+    engine = engine,
+    supportsSrgb8A8 = gpuTextures.supportsSrgb8A8,
+    deviceTier = deviceTier,
+    maxTextureDimension = effectiveTerrainMaxTextureDimension(),
+)
+
 internal fun WorldRenderer.createTerrainRenderer(): TerrainRenderer = TerrainRenderer(
     engine = engine,
     scene = scene,
@@ -576,6 +583,7 @@ internal fun WorldRenderer.createTerrainRenderer(): TerrainRenderer = TerrainRen
     maxTextureDimension = effectiveTerrainMaxTextureDimension(),
     textureDestroyer = textureDestroyer,
     useLitMaterial = litMaterialSupported,
+    sharedResources = sharedTerrainPbrResources,
 )
 
 internal fun WorldRenderer.createPredictivePreloadCoordinator(): SharedPredictivePreloadCoordinator = SharedPredictivePreloadCoordinator(
@@ -585,7 +593,7 @@ internal fun WorldRenderer.createPredictivePreloadCoordinator(): SharedPredictiv
     { session.selfId },
     sharedPool,
     textureFetcherRef,
-    { id -> if (pbrMaterialsEnabled) materialFetcher.peek(id) else null },
+    materialFetcher::peek,
     maxWarmQueueSize = WorldRenderer.MAX_PREDICTIVE_WARM_QUEUE,
     useSrgbForColorTextures = true,
 )

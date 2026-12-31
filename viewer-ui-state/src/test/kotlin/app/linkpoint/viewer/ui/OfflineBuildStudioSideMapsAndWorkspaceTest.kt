@@ -177,4 +177,26 @@ class OfflineBuildStudioSideMapsAndWorkspaceTest {
         assertEquals(9, mutations)
         assertEquals(PfsWorkspaceSettings(), state.snapshotWorkspaceSettings())
     }
+
+    @Test
+    fun selectReferenceLocalIdTracksSceneObjectsAndClearsMissingIds() {
+        val state = OfflineBuildStudioState()
+        val primA = state.createPrim()
+        val primB = state.createPrim()
+
+        state.selectReferenceLocalId(primB.localId)
+        assertEquals(primB.localId, state.referenceLocalId)
+
+        state.selectReferenceLocalId(primA.localId)
+        assertEquals(primA.localId, state.referenceLocalId)
+
+        // Missing or deleted object ID clears reference selection cleanly.
+        state.selectReferenceLocalId(999_999L)
+        assertNull(state.referenceLocalId)
+
+        state.selectReferenceLocalId(primB.localId)
+        assertEquals(primB.localId, state.referenceLocalId)
+        state.selectReferenceLocalId(null)
+        assertNull(state.referenceLocalId)
+    }
 }

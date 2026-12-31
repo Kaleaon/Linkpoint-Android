@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -59,6 +58,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
@@ -345,6 +345,7 @@ internal fun InventoryLinkManagerSheet(
         sheetState = sheetState,
         paneTitleText = stringResource(R.string.link_manager_title),
         compactHeightScrollAdaptive = true,
+        compactBodyHeaderReserve = 160.dp * currentEffectiveFontScale().coerceAtLeast(1f),
         modifier = modifier.testTag("inventory_link_manager_sheet"),
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {
@@ -466,8 +467,9 @@ internal fun InventoryLinkManagerSheetContent(
     val isCrawlComplete = InventoryActionLogic.isFullCrawlComplete(inv, crawlProgress)
 
     // On-demand reverse-link scan on a background dispatcher (no persistent index).
-    LaunchedEffect(inv, source?.targetId) {
-        val currentSourceId = source?.targetId
+    val sourceTargetId = source?.targetId
+    LaunchedEffect(inv, sourceTargetId) {
+        val currentSourceId = sourceTargetId
         val scannedMatches = withContext(scanDispatcher) {
             if (currentSourceId != null) {
                 InventoryLinkScanner.findAllLinks(inv, currentSourceId)

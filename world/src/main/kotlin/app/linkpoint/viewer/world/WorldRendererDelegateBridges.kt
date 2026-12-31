@@ -13,6 +13,7 @@ import app.linkpoint.core.scene.MeshSkinner
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ResolvedAvatarTexture
 import app.linkpoint.core.scene.ResolvedPbr
+import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.SpotProjector
 import app.linkpoint.core.scene.StudioBackdropMode
@@ -359,21 +360,46 @@ internal fun WorldRenderer.instanceForWithLabel(
     allowExtendedPbrPasses,
 )
 
-internal fun WorldRenderer.resolveLegacyMaterial(o: SimObject, faceIndex: Int, app: FaceAppearance?): LegacyMaterial? = sceneSyncDelegate.resolveLegacyMaterial(o, faceIndex, app)
+internal fun WorldRenderer.resolveLegacyMaterial(
+    o: SimObject,
+    faceIndex: Int,
+    app: FaceAppearance?,
+    sceneStore: SceneStore = session.scene,
+): LegacyMaterial? = sceneSyncDelegate.resolveLegacyMaterial(o, faceIndex, app, sceneStore)
 
 internal fun WorldRenderer.isMaterialResolved(id: UUID): Boolean = materialFetcher.peek(id) != null || materialFetcher.failure(id) != null
 
 internal fun WorldRenderer.isLegacyMaterialPending(id: UUID): Boolean = legacyMaterialFetcher?.isPending(id) == true
 
-internal fun WorldRenderer.resolvePbr(o: SimObject, f: GpuFace): ResolvedPbr? = resolvePbr(o, f.faceIndex)
+internal fun WorldRenderer.resolvePbr(
+    o: SimObject,
+    f: GpuFace,
+    sceneStore: SceneStore = session.scene,
+): ResolvedPbr? = resolvePbr(o, f.faceIndex, sceneStore)
 
-internal fun WorldRenderer.resolvePbr(o: SimObject, faceIndex: Int): ResolvedPbr? = sceneSyncDelegate.resolvePbr(o, faceIndex)
+internal fun WorldRenderer.resolvePbr(
+    o: SimObject,
+    faceIndex: Int,
+    sceneStore: SceneStore = session.scene,
+): ResolvedPbr? = sceneSyncDelegate.resolvePbr(o, faceIndex, sceneStore)
 
-internal fun WorldRenderer.resolvePbrNoFetch(o: SimObject, faceIndex: Int): ResolvedPbr? = sceneSyncDelegate.resolvePbrNoFetch(o, faceIndex)
+internal fun WorldRenderer.resolvePbrNoFetch(
+    o: SimObject,
+    faceIndex: Int,
+    sceneStore: SceneStore = session.scene,
+): ResolvedPbr? = sceneSyncDelegate.resolvePbrNoFetch(o, faceIndex, sceneStore)
 
-internal fun WorldRenderer.resolveBaseColorNoFetch(o: SimObject, faceIndex: Int): UUID? = sceneSyncDelegate.resolveBaseColorNoFetch(o, faceIndex)
+internal fun WorldRenderer.resolveBaseColorNoFetch(
+    o: SimObject,
+    faceIndex: Int,
+    sceneStore: SceneStore = session.scene,
+): UUID? = sceneSyncDelegate.resolveBaseColorNoFetch(o, faceIndex, sceneStore)
 
-internal fun WorldRenderer.isPbrFaceVisibleNoFetch(o: SimObject, faceIndex: Int): Boolean = sceneSyncDelegate.isPbrFaceVisibleNoFetch(o, faceIndex)
+internal fun WorldRenderer.isPbrFaceVisibleNoFetch(
+    o: SimObject,
+    faceIndex: Int,
+    sceneStore: SceneStore = session.scene,
+): Boolean = sceneSyncDelegate.isPbrFaceVisibleNoFetch(o, faceIndex, sceneStore)
 
 internal fun WorldRenderer.resolveStaticGeometryKey(o: SimObject, meshLod: String?): SharedGeometryKey? = resolveStaticGeometryKey(o, meshLod, session.heightmap)
 
@@ -410,6 +436,7 @@ internal fun WorldRenderer.buildDrawn(
     isJellyDolled: Boolean = false,
     mouselookSelfHidden: Boolean = false,
     classicHeadMouselookHidden: Boolean = false,
+    sceneStore: SceneStore = session.scene,
 ): Drawn? = sceneSyncDelegate.buildDrawn(
     o,
     sig,
@@ -443,6 +470,7 @@ internal fun WorldRenderer.buildDrawn(
     isJellyDolled,
     mouselookSelfHidden,
     classicHeadMouselookHidden,
+    sceneStore,
 )
 
 internal fun WorldRenderer.syncDrawnMouselookLayers(
@@ -454,7 +482,13 @@ internal fun WorldRenderer.syncDrawnMouselookLayers(
 
 internal fun WorldRenderer.totalTrackedGeometryBytes(): Long = computeGpuMemoryBreakdown().geometryBytes
 
-internal fun WorldRenderer.refreshTextures(d: Drawn, o: SimObject, hud: Boolean = false, distMeters: Float = 0f) = materialTextureDelegate.refreshTextures(d, o, hud, distMeters)
+internal fun WorldRenderer.refreshTextures(
+    d: Drawn,
+    o: SimObject,
+    hud: Boolean = false,
+    distMeters: Float = 0f,
+    sceneStore: SceneStore = session.scene,
+) = materialTextureDelegate.refreshTextures(d, o, hud, distMeters, sceneStore)
 
 internal fun WorldRenderer.fetchResolvedBaseFaceTexture(
     effectiveId: UUID,
@@ -587,7 +621,10 @@ internal fun WorldRenderer.invalidateEvictedTexture(textureId: UUID) = particleD
 
 internal fun WorldRenderer.detachLocalProbeFromIbl() = diagnosticsDelegate.detachLocalProbeFromIbl()
 
-internal fun WorldRenderer.drainPendingTrim(fromStoppedHandler: Boolean = false) = diagnosticsDelegate.drainPendingTrim(fromStoppedHandler)
+internal fun WorldRenderer.drainPendingTrim(
+    fromStoppedHandler: Boolean = false,
+    nowNanos: Long = System.nanoTime(),
+) = diagnosticsDelegate.drainPendingTrim(fromStoppedHandler, nowNanos)
 
 internal fun WorldRenderer.drainPendingDeviceTier() = diagnosticsDelegate.drainPendingDeviceTier()
 

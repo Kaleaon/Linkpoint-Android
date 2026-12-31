@@ -1339,8 +1339,8 @@ object InventoryActionLogic {
     ): InventoryShareBlockedReason? = shareValidationErrorImpl(state = state, target = target, rlvaAllowsShare = rlvaAllowsShare, activeWornItemIds = activeWornItemIds)
 
     /**
-     * Returns a user-facing explanation when [item] cannot be attached to a group notice from
-     * [state], or `null` when attaching is permitted.
+     * Returns a typed, `@StringRes`-backed explanation when [item] cannot be attached to a group
+     * notice from [state], or `null` when attaching is permitted.
      *
      * Second Life group notices require both owner Copy and owner Transfer permissions and do not
      * support inventory links, Library items, Trash items, or Current Outfit items.
@@ -1349,7 +1349,7 @@ object InventoryActionLogic {
         state: InventoryState,
         item: InventoryItem,
         rlvaAllowsShare: Boolean = true,
-    ): String? = groupNoticeAttachmentValidationErrorImpl(state = state, item = item, rlvaAllowsShare = rlvaAllowsShare)
+    ): GroupNoticeAttachmentBlockedReason? = groupNoticeAttachmentValidationErrorImpl(state = state, item = item, rlvaAllowsShare = rlvaAllowsShare)
 
     /**
      * Returns the first typed blocking reason when [targets] cannot be bulk-shared from

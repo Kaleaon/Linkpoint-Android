@@ -45,6 +45,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -87,7 +88,7 @@ internal data class InventoryShareCandidateEvaluation(
 /** Validation result for a candidate inventory item inside [GroupNoticeAttachmentPickerSheet]. */
 internal data class GroupNoticeAttachmentEvaluation(
     val canAttach: Boolean,
-    val blockedReason: String?,
+    val blockedReason: GroupNoticeAttachmentBlockedReason?,
 )
 
 /** Row-level item eligibility projection for the shared [InventoryPickerBrowserContent]. */
@@ -386,7 +387,7 @@ internal fun InventorySharePickerSheet(
         onClose = onDismiss,
         closeTestTag = "inventory_share_picker_close",
         closeContentDescription = closeCd,
-        compactBodyHeaderReserve = 180.dp,
+        compactBodyHeaderReserve = 180.dp * currentEffectiveFontScale().coerceAtLeast(1f),
         scrollableBody = false,
         modifier = modifier.testTag("inventory_share_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -499,6 +500,7 @@ internal fun GroupNoticeAttachmentPickerSheetContent(
     onRlvaDisable: () -> Unit = {},
     showHeader: Boolean = true,
 ) {
+    val context = LocalContext.current
     var inlineFeedback by remember { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
     val title = stringResource(R.string.group_notice_attachment_picker_title)
     val closeCd = stringResource(R.string.group_notice_attachment_picker_close_cd)
@@ -528,7 +530,11 @@ internal fun GroupNoticeAttachmentPickerSheetContent(
             )
             InventoryPickerItemPresentation(
                 isEligible = eval.canAttach,
-                blockedReason = if (!rlvaAllowsShare) rlvaBlockedMsg else eval.blockedReason,
+                blockedReason = if (!rlvaAllowsShare) {
+                    rlvaBlockedMsg
+                } else {
+                    eval.blockedReason?.let { context.getString(it.messageResId) }
+                },
             )
         },
         onItemClick = { item ->
@@ -546,7 +552,7 @@ internal fun GroupNoticeAttachmentPickerSheetContent(
                     if (!rlvaAllowsShare) {
                         rlvaBlockedMsg
                     } else {
-                        eval.blockedReason ?: copyTransferRequiredMsg
+                        eval.blockedReason?.let { context.getString(it.messageResId) } ?: copyTransferRequiredMsg
                     },
                 )
             }

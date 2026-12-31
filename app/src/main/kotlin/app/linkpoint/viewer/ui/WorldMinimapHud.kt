@@ -95,7 +95,8 @@ internal fun BoxScope.WorldMinimapHud(
             emptyList()
         }
     }
-    LaunchedEffect(region?.handle) {
+    val regionHandle = region?.handle
+    LaunchedEffect(regionHandle) {
         host.recenterMiniMap()
     }
     val miniMapWaypointLabel = stringResource(R.string.world_minimap_waypoint_label)
@@ -104,7 +105,10 @@ internal fun BoxScope.WorldMinimapHud(
     val trackedAvatar = remember(nearbyAvatars, trackedAvatarId) {
         trackedAvatarId?.let { id -> nearbyAvatars.firstOrNull { it.id == id } }
     }
-    LaunchedEffect(trackedAvatarId, trackedAvatar?.x, trackedAvatar?.y, trackedAvatar?.z, rlvaCanShowNames, canShowNearby) {
+    val trackedAvatarX = trackedAvatar?.x
+    val trackedAvatarY = trackedAvatar?.y
+    val trackedAvatarZ = trackedAvatar?.z
+    LaunchedEffect(trackedAvatarId, trackedAvatarX, trackedAvatarY, trackedAvatarZ, rlvaCanShowNames, canShowNearby) {
         if (!canShowNearby) return@LaunchedEffect
         val av = trackedAvatar ?: return@LaunchedEffect
         val label = if (!rlvaCanShowNames) {

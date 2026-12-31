@@ -19,6 +19,7 @@ val LOCAL_TEST_SUITE_MARKER_PATHS: List<String> =
         "viewer-theme/src/test",
         "viewer-ui-state/src/test",
         "viewer-ui-components/src/test",
+        "viewer-host-ui/src/test",
         "feature-build-studio/src/test",
         "feature-settings/src/test",
         "wear-contract/src/test",

@@ -68,7 +68,7 @@
     <string name="custom_grid_allow_insecure_tls_detail">لخوادم OpenSim ذات https:// الموقعة ذاتيًا: تخطَّ التحقق من الشهادة واسم المضيف لهذه الشبكة فقط.</string>
     <string name="custom_grid_allow_insecure_tls_title">السماح بـ TLS غير موثّق لهذه الشبكة</string>
     <string name="custom_grid_cache_namespace_notice">تبقى الحسابات المحفوظة مرتبطة. يؤدي تغيير مضيف أو منفذ نقطة النهاية إلى استخدام مساحة تخزين مؤقت جديدة.</string>
-    <string name="custom_grid_edit_subtitle">حدّث تفاصيل الاتصال أو أعد تحميل /get_grid_info دون فقدان الحسابات المحفوظة.</string>
+    <string name="custom_grid_edit_subtitle">حدّث تفاصيل الاتصال أو أعد تحميل &#x2066;/get_grid_info&#x2069; دون فقدان الحسابات المحفوظة.</string>
     <string name="custom_grid_edit_title">تعديل الشبكة المخصصة</string>
     <string name="custom_grid_info_destinations_label">الوجهات:</string>
     <string name="custom_grid_info_help_label">المساعدة:</string>
@@ -78,7 +78,7 @@
     <string name="custom_grid_nearby_heading">الشبكات القريبة</string>
     <string name="custom_grid_nearby_item_cd">تحديد الشبكة القريبة %1$s على %2$s</string>
     <string name="custom_grid_nearby_scanning">جارٍ البحث في شبكة Wi-Fi…</string>
-    <string name="custom_grid_refresh_failed_error">تعذّر الوصول إلى /get_grid_info لهذه الشبكة.</string>
+    <string name="custom_grid_refresh_failed_error">تعذّر الوصول إلى &#x2066;/get_grid_info&#x2069; لهذه الشبكة.</string>
     <string name="custom_grid_refresh_info">تحديث معلومات الشبكة</string>
     <string name="custom_grid_refresh_success">تم تحديث معلومات الشبكة.</string>
     <string name="custom_grid_resolved_info_title">معلومات الشبكة المسترجعة</string>
@@ -263,7 +263,7 @@
     <string name="event_ready_kit_friends_empty">لا يوجد أصدقاء متاحون</string>
     <string name="event_ready_kit_friends_empty_title">لا يوجد أصدقاء لدعوتهم</string>
     <string name="event_ready_kit_friends_label">الأصدقاء للدعوة</string>
-    <string name="event_ready_kit_friends_picker_subtitle">تم تحديد %1$s / %2$s</string>
+    <string name="event_ready_kit_friends_picker_subtitle">تم تحديد &#x2066;%1$s / %2$s&#x2069;</string>
     <string name="event_ready_kit_friends_picker_title">اختر الأصدقاء للدعوة</string>
     <plurals name="event_ready_kit_friends_selected">
         <item quantity="zero">تم تحديد %1$s صديق</item>
@@ -405,6 +405,8 @@
         <item quantity="other">&#x2066;+%1$d&#x2069; طلب في الانتظار</item>
     </plurals>
     <string name="mcp_bridge_action_kill_switch">إيقاف طارئ</string>
+    <string name="mcp_bridge_error_background_start">تعذر تشغيل جسر MCP من الخلفية؛ افتح Linkpoint وأعد المحاولة.</string>
+    <string name="mcp_bridge_error_foreground_service_failed">تعذر تشغيل خدمة الواجهة الأمامية لجسر MCP.</string>
     <string name="mcp_bridge_error_no_wifi_ipv4">لم يتم العثور على عنوان IPv4 لشبكة Wi-Fi. اتصل بشبكة Wi-Fi أو استخدم وضع هذا الجهاز فقط / مرحل WSS.</string>
     <string name="mcp_bridge_error_session_not_initialized">لم يتم تهيئة جلسة العارض بعد.</string>
     <string name="mcp_bridge_error_start_failed">تعذر تشغيل خادم MCP</string>
@@ -428,7 +430,7 @@
     <string name="mcp_bridge_relay_validation_blocked_non_public_host">تم حظر مضيف مرحّل غير عام.</string>
     <string name="mcp_bridge_relay_validation_blocked_non_public_host_detail">تم حظر مضيف غير عام: %1$s</string>
     <string name="mcp_bridge_relay_validation_public_credentials">يجب ألا تتضمن URL العامة بيانات اعتماد مضمّنة.</string>
-    <string name="mcp_bridge_relay_validation_public_empty">أدخل URL نفق https:// العام أو الوكيل العكسي (ينتهي بـ /mcp أو النطاق).</string>
+    <string name="mcp_bridge_relay_validation_public_empty">أدخل URL نفق https:// العام أو الوكيل العكسي (ينتهي بـ &#x2066;/mcp&#x2069; أو النطاق).</string>
     <string name="mcp_bridge_relay_validation_public_host_missing">URL العامة تفتقد إلى اسم مضيف.</string>
     <string name="mcp_bridge_relay_validation_public_malformed">URL نقطة النهاية العامة غير صالحة.</string>
     <string name="mcp_bridge_relay_validation_public_plain_http">استخدم https:// للوصول العام عبر الإنترنت لحماية رموز Bearer أثناء النقل.</string>
@@ -519,7 +521,7 @@
     <string name="notif_channel_scheduled_group_notices_name">إشعارات المجموعات المجدولة</string>
     <string name="offline_build_advisory_li_note">تقدير إرشادي — قيمة GetObjectCost من المحاكي هي المرجع المعتمد عند الاتصال.</string>
     <string name="offline_build_advisory_li_summary">تأثير الأرض التقديري (إرشادي): ~%1$d LI</string>
-    <string name="offline_build_advisory_li_summary_with_budget">تأثير الأرض التقديري (إرشادي): ~%1$d / %2$d LI</string>
+    <string name="offline_build_advisory_li_summary_with_budget">تأثير الأرض التقديري (إرشادي): ~&#x2066;%1$d / %2$d&#x2069; LI</string>
     <string name="offline_build_budget_apply">تطبيق</string>
     <string name="offline_build_budget_button">ميزانية القطعة</string>
     <string name="offline_build_budget_button_active">الميزانية: %1$d LI</string>
@@ -880,8 +882,8 @@
     </plurals>
     <string name="offline_outbox_banner_title">صندوق الصادر جاهز</string>
     <string name="offline_outbox_build_dialog_edit_title">تعديل البناء المؤجل</string>
-    <string name="offline_outbox_build_fee_cap_label">حد رسوم الرفع المعتمد (⁦L$⁩)</string>
-    <string name="offline_outbox_build_quoted_fee_hint">آخر رسوم رفع مقدّرة: ⁦L$%1$d⁩</string>
+    <string name="offline_outbox_build_fee_cap_label">حد رسوم الرفع المعتمد (&#x2066;L$&#x2069;)</string>
+    <string name="offline_outbox_build_quoted_fee_hint">آخر رسوم رفع مقدّرة: &#x2066;L$%1$d&#x2069;</string>
     <string name="offline_outbox_build_upload_assets_label">رفع الخامات ومواد PBR المضمنة</string>
     <string name="offline_outbox_compose_notecard">مسودة ملاحظة جديدة</string>
     <string name="offline_outbox_discard_confirm_body">سيتم حذف هذا العنصر من صندوق الصادر دون اتصال نهائياً.</string>
@@ -897,7 +899,7 @@
     <string name="offline_outbox_im_dialog_title">إضافة رد فوري للقائمة</string>
     <string name="offline_outbox_im_queued_status">تمت إضافة رد فوري إلى %1$s في القائمة.</string>
     <string name="offline_outbox_item_build_any_region">المنطقة الحالية</string>
-    <string name="offline_outbox_item_build_subtitle">المنطقة: %1$s · حد الرسوم: ⁦L$%2$d⁩</string>
+    <string name="offline_outbox_item_build_subtitle">المنطقة: %1$s · حد الرسوم: &#x2066;L$%2$d&#x2069;</string>
     <string name="offline_outbox_item_build_subtitle_no_fee_cap">المنطقة: %1$s · الرفع المجاني فقط</string>
     <string name="offline_outbox_item_build_title">بناء · %1$s</string>
     <string name="offline_outbox_item_im_title">رسالة فورية إلى %1$s</string>
@@ -906,7 +908,7 @@
     <string name="offline_outbox_item_outfit_replace">ارتداء الزي (استبدال)</string>
     <string name="offline_outbox_more_title">صندوق الصادر دون اتصال</string>
     <string name="offline_outbox_notecard_body_label">المحتوى</string>
-    <string name="offline_outbox_notecard_bytes_counter">%1$d / %2$d بايت UTF-8</string>
+    <string name="offline_outbox_notecard_bytes_counter">&#x2066;%1$d / %2$d&#x2069; بايت UTF-8</string>
     <string name="offline_outbox_notecard_desc_label">الوصف (اختياري)</string>
     <string name="offline_outbox_notecard_dialog_edit_title">تعديل مسودة الملاحظة</string>
     <string name="offline_outbox_notecard_dialog_title">مسودة ملاحظة دون اتصال</string>
@@ -937,7 +939,7 @@
     <string name="offline_outbox_status_syncing">جارٍ المزامنة…</string>
     <string name="offline_outbox_sync_error_build_conflict">تعارضت التعديلات البعيدة داخل العالم مع هذا البناء. عدّل العنصر أو سوِّ التعارض يدويًا.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">تتجاوز رسوم الرفع الحد المعتمد. عدّل العنصر للموافقة.</string>
-    <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">تتجاوز رسوم الرفع (⁦L$%1$d⁩) الحد المعتمد. عدّل العنصر للموافقة.</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">تتجاوز رسوم الرفع (&#x2066;L$%1$d&#x2069;) الحد المعتمد. عدّل العنصر للموافقة.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">تعذرت قراءة ملف البناء ‎.pfs المؤجل.</string>
     <string name="offline_outbox_sync_error_build_interrupted">توقفت مزامنة البناء. أعد المحاولة للاستئناف دون تكرار الكائنات.</string>
     <string name="offline_outbox_sync_error_build_linkset_warnings">تم إنشاء البناء مع تحذيرات في مجموعات الربط. تعذر ربط أو فصل بعض العناصر بشكل سليم. راجعها داخل العالم أو أعد المحاولة.</string>
@@ -1049,7 +1051,7 @@
     <string name="parcel_ownership_group_owned">مملوك للمجموعة</string>
     <string name="parcel_ownership_group_set">تم تعيين المجموعة</string>
     <string name="parcel_ownership_owner_label">مالك القطعة</string>
-    <string name="parcel_ownership_sale_for_sale_price">للبيع · ⁦L$ %1$d⁩</string>
+    <string name="parcel_ownership_sale_for_sale_price">للبيع · &#x2066;L$ %1$d&#x2069;</string>
     <string name="parcel_ownership_sale_label">حالة البيع</string>
     <string name="parcel_ownership_sale_not_for_sale">ليس للبيع</string>
     <string name="parcel_ownership_snapshot_label">الوصول للقطات</string>
@@ -1062,7 +1064,7 @@
     <string name="parcel_prim_breakdown_owner">المالك</string>
     <string name="parcel_prim_breakdown_temp">مؤقت</string>
     <string name="parcel_prim_remaining_label">المتبقي %1$s</string>
-    <string name="parcel_prim_usage_label">العناصر الأولية %1$s / %2$s</string>
+    <string name="parcel_prim_usage_label">العناصر الأولية &#x2066;%1$s / %2$s&#x2069;</string>
     <string name="parcel_prim_usage_meter_cd">استخدام المجسمات الأولية في القطعة</string>
     <string name="parcel_shared_media_title">الوسائط المشتركة</string>
     <string name="parcel_traffic_label">الزيارات: %1$s</string>
@@ -1347,12 +1349,12 @@
     <string name="shell_bug_report_last_upload_error">آخر خطأ في التحميل: %1$s</string>
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">تحطمت نقطة الاتصال خلال دورتكم السابقة كلمات السر، الشيكات، هويات الدورة، القدرة الثورية، شركاء التنفيذ العام تم اعادة ترتيبها تلقائياً</string>
     <plurals name="shell_bug_report_lod_face_s_v_t">
-        <item quantity="zero">%1$s · مستوى التفاصيل %2$s · %3$d أوجه · %4$sv / %5$st</item>
-        <item quantity="one">%1$s · مستوى التفاصيل %2$s · وجه واحد (%3$d) · %4$sv / %5$st</item>
-        <item quantity="two">%1$s · مستوى التفاصيل %2$s · وجهان (%3$d) · %4$sv / %5$st</item>
-        <item quantity="few">%1$s · مستوى التفاصيل %2$s · %3$d أوجه · %4$sv / %5$st</item>
-        <item quantity="many">%1$s · مستوى التفاصيل %2$s · %3$d وجهًا · %4$sv / %5$st</item>
-        <item quantity="other">%1$s · مستوى التفاصيل %2$s · %3$d وجه · %4$sv / %5$st</item>
+        <item quantity="zero">%1$s · مستوى التفاصيل %2$s · %3$d أوجه · &#x2066;%4$sv / %5$st&#x2069;</item>
+        <item quantity="one">%1$s · مستوى التفاصيل %2$s · وجه واحد (%3$d) · &#x2066;%4$sv / %5$st&#x2069;</item>
+        <item quantity="two">%1$s · مستوى التفاصيل %2$s · وجهان (%3$d) · &#x2066;%4$sv / %5$st&#x2069;</item>
+        <item quantity="few">%1$s · مستوى التفاصيل %2$s · %3$d أوجه · &#x2066;%4$sv / %5$st&#x2069;</item>
+        <item quantity="many">%1$s · مستوى التفاصيل %2$s · %3$d وجهًا · &#x2066;%4$sv / %5$st&#x2069;</item>
+        <item quantity="other">%1$s · مستوى التفاصيل %2$s · %3$d وجه · &#x2066;%4$sv / %5$st&#x2069;</item>
     </plurals>
     <string name="shell_bug_report_long_stack_trace_will_be">سيتم اختصار تتبع المكدس الطويل ليتناسب مع حدود رابط GitHub؛ كما سيُنسخ التقرير المنقّح بالكامل إلى الحافظة تلقائيًا.</string>
     <string name="shell_bug_report_manual_general">عام</string>
@@ -1371,7 +1373,7 @@
 • إحداثيات UV المعكوسة: %2$d
 • التحجيم السالب / محدّد Bind-Shape: %3$d</string>
     <string name="shell_bug_report_mesh_asset_detail">معرّف الأصل: %1$s
-المقياس: (%2$s، %3$s، %4$s)%5$s</string>
+المقياس: &#x2066;(%2$s، %3$s، %4$s)&#x2069;%5$s</string>
     <string name="shell_bug_report_mesh_bind_shape_det">محدِّد شكل الربط: %1$s</string>
     <plurals name="shell_bug_report_mesh_face_detail">
         <item quantity="zero">%1$sالوجه %2$d: %3$d نقطة/%4$d مثلث (منحل=%5$d) · عمودي معكوس=%6$s (تباين=%7$d، داخلي=%8$d) · UV معكوس=%9$s (%10$d مثلث) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
@@ -1718,6 +1720,7 @@
     <string name="shell_desktop_shortcut_build_rotate">تدوير</string>
     <string name="shell_desktop_shortcut_build_stretch">تمديد</string>
     <string name="shell_desktop_shortcut_command_palette">لوحة الأوامر</string>
+    <string name="shell_desktop_shortcut_cycle_persistent_side_pane">التنقل في اللوحة الجانبية</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">التنقل بين النوافذ والأجزاء</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">التنقل بين النوافذ والأجزاء (عكسي)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">التشخيص والإحصائيات</string>
@@ -2012,7 +2015,7 @@
     <string name="shell_login_destination">الوجهة: %1$s</string>
     <string name="shell_login_edit_grid_cd">تعديل %1$s</string>
     <string name="shell_login_enter_a_valid_region_name">أدخل اسماً صالحاً في المنطقة، أو المنطقة/الساحل/الز، أو SLurl</string>
-    <string name="shell_login_enter_an_opensim_login_uri">أدخل عنوان URI لتسجيل الدخول إلى OpenSim. يتحقق Linkpoint من /get_grid_info تلقائياً ويعود إلى عنوان URI لتسجيل الدخول إذا لم يكن متاحاً.</string>
+    <string name="shell_login_enter_an_opensim_login_uri">أدخل عنوان URI لتسجيل الدخول إلى OpenSim. يتحقق Linkpoint من &#x2066;/get_grid_info&#x2069; تلقائياً ويعود إلى عنوان URI لتسجيل الدخول إذا لم يكن متاحاً.</string>
     <string name="shell_login_expressive_viewer">سادساً - النظر في المسألة</string>
     <string name="shell_login_grid">الشبكة</string>
     <string name="shell_login_grid_authentication_terminal">// محطة مصادقة الشبكة</string>
@@ -2178,7 +2181,7 @@
     <string name="shell_more_block_uuid_clip_label">معرّف محظور</string>
     <string name="shell_more_block_uuid_optional">UUID (اختياري)</string>
     <string name="shell_more_contact_deleted_undo">تم حذف جهة الاتصال \"%1$s\"</string>
-    <string name="shell_more_controller_l_stick_move_r">المراقب المالي: حركـة مـن طراز L-Stick Camera ; Jump %1$s ; Fly %2$s</string>
+    <string name="shell_more_controller_l_stick_move_r">وحدة التحكم: عصا اليسار للحركة · عصا اليمين للكاميرا · القفز %1$s · الطيران %2$s</string>
     <string name="shell_more_copy">نسخ</string>
     <string name="shell_more_developer_settings_3d_hud_log">إعدادات المطوّر (واجهة 3D HUD: %1$s · تصدير السجل: %2$s · الأداء: %3$s)</string>
     <string name="shell_more_filter_blocked_residents_objects">تصفية المقيمين والكائنات والأصوات المحظورة</string>
@@ -2600,6 +2603,7 @@
     <string name="tab_friends">الأصدقاء</string>
     <string name="tab_groups">المجموعات</string>
     <string name="tab_inventory">المخزون</string>
+    <string name="tab_inventory_compact">عناصر</string>
     <string name="tab_map">الخريطة</string>
     <string name="tab_more">المزيد</string>
     <string name="tab_mute_list">قائمة الكتم</string>

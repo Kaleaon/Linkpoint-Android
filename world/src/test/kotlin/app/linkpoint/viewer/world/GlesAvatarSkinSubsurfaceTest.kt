@@ -96,8 +96,9 @@ class GlesAvatarSkinSubsurfaceTest {
                 diffuseProjBody.contains("vec3 evalSpotProjectorsDiffuse(highp vec3 worldPos, vec3 n, vec3 albedoLin, vec3 viewDir)"),
             )
             assertTrue(
-                "$label evalSpotProjectorsDiffuse must hoist uSubsurfaceParams.x > 0.001 before loop",
-                diffuseProjBody.indexOf("uSubsurfaceParams.x > 0.001") in 1 until diffuseProjBody.indexOf("for (int i = 0;"),
+                "$label evalSpotProjectorsDiffuse must hoist uSubsurfaceParams.x > 0.001 || uSubsurfaceParams.y > 0.001 before loop",
+                diffuseProjBody.indexOf("bool hasSss = uSubsurfaceParams.x > 0.001 || uSubsurfaceParams.y > 0.001;") in
+                    1 until diffuseProjBody.indexOf("for (int i = 0;"),
             )
             assertTrue(
                 "$label evalSpotProjectorsDiffuse must invoke evalSkinSubsurface",
@@ -111,8 +112,9 @@ class GlesAvatarSkinSubsurfaceTest {
 
             val pbrProjBody = fs.substring(pbrProjIdx, mainIdx)
             assertTrue(
-                "$label evalSpotProjectorsPbr must hoist uSubsurfaceParams.x > 0.001 before loop",
-                pbrProjBody.indexOf("uSubsurfaceParams.x > 0.001") in 1 until pbrProjBody.indexOf("for (int i = 0;"),
+                "$label evalSpotProjectorsPbr must hoist uSubsurfaceParams.x > 0.001 || uSubsurfaceParams.y > 0.001 before loop",
+                pbrProjBody.indexOf("bool hasSss = uSubsurfaceParams.x > 0.001 || uSubsurfaceParams.y > 0.001;") in
+                    1 until pbrProjBody.indexOf("for (int i = 0;"),
             )
             assertTrue(
                 "$label evalSpotProjectorsPbr must invoke evalSkinSubsurface scaled by (1.0 - metallic) and projVis",

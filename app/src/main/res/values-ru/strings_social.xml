@@ -628,6 +628,7 @@
     <string name="inventory_smart_collection_deleted_notice">Умная коллекция «%1$s» удалена.</string>
     <string name="inventory_smart_collection_limit_reached">Можно сохранить до %1$d умных коллекций на аккаунт.</string>
     <string name="inventory_smart_collection_manage_action">Переименовать или удалить набор</string>
+    <string name="inventory_smart_collection_manage_cd">Управление умной коллекцией %1$s</string>
     <string name="inventory_smart_collection_manage_title">Управление умной коллекцией</string>
     <string name="inventory_smart_collection_name_label">Название набора</string>
     <string name="inventory_smart_collection_name_placeholder">например, Ролевые образы</string>
@@ -653,6 +654,12 @@
     <string name="inventory_tags_editor_title">Теги и метка: %1$s</string>
     <string name="inventory_tags_input_label">Новый тег</string>
     <string name="inventory_tags_input_placeholder">например, formal, cyber, mesh</string>
+    <plurals name="inventory_tags_overflow_cd">
+        <item quantity="one">Ещё %1$d тег</item>
+        <item quantity="few">Ещё %1$d тега</item>
+        <item quantity="many">Ещё %1$d тегов</item>
+        <item quantity="other">Ещё %1$d тегов</item>
+    </plurals>
     <string name="inventory_tags_overflow_count">+%1$d</string>
     <string name="inventory_tags_remove_cd">Удалить тег %1$s</string>
     <string name="inventory_tags_section_color_label">Цветовая метка</string>

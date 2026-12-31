@@ -84,7 +84,6 @@ import app.linkpoint.viewer.world.VideoStopReason
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
-import app.linkpoint.viewer.world.shared.GizmoCoordFrame
 import app.linkpoint.viewer.world.shared.GizmoMode
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.captureCubemapFaces
@@ -205,6 +204,8 @@ internal data class WorldHudLayoutMetrics(
     ),
     val defaultSlotOccupancy: WorldHudDefaultSlotOccupancy = WorldHudDefaultSlotOccupancy.ALL_DEFAULT,
     val showArPassthroughHud: Boolean = false,
+    val topLeadingChromeClearanceDp: Dp = 0.dp,
+    val topLeadingChromeOccupiedWidthDp: Dp = 0.dp,
 ) {
     val isOneHandedActive: Boolean
         get() = effectiveOneHandedMode.isActive
@@ -422,8 +423,7 @@ internal class WorldScreenState(
     var buildFaceDropperPreviousDetent by mutableStateOf<DockedViewportDetent?>(null)
     var buildFaceDropperStatus by mutableStateOf<Pair<Int, BuildStudioStatus>?>(null)
     var gizmoMode by mutableStateOf(GizmoMode.TRANSLATE)
-    var gizmoCoordFrame by mutableStateOf(GizmoCoordFrame.WORLD)
-    var gizmoSnapEnabled by mutableStateOf(false)
+    var buildReferenceLocalId by mutableStateOf<Long?>(null)
     var measurePointA by mutableStateOf<Vec3?>(null)
     var measurePointB by mutableStateOf<Vec3?>(null)
     var measureShowAvatarSilhouette by mutableStateOf(false)
@@ -861,7 +861,7 @@ internal class WorldScreenState(
     val topStartEndPadding: Dp get() = computeHudTopStartEndPadding(
         measuredTopEndWidth = with(density) { topEndHudWidthPx.toDp() },
     )
-    val anyOverlayOpen: Boolean get() = selectedPick != null ||
+    val anyNon2dEditOverlayOpen: Boolean get() = selectedPick != null ||
         sharedMediaTarget != null ||
         visualLensTarget != null ||
         inspectAvatarAttachmentsTarget != null ||
@@ -873,7 +873,6 @@ internal class WorldScreenState(
         hudMenuOpen ||
         hudLoupeActive ||
         hudEditLayoutMode ||
-        hud2dEditLayoutMode ||
         chatMiniFeedExpanded ||
         cameraPassthroughState.active ||
         showSnapshotPreview ||
@@ -894,6 +893,7 @@ internal class WorldScreenState(
         activeTeleport != null ||
         activeError != null ||
         desktopModalOverlayOpen
+    val anyOverlayOpen: Boolean get() = hud2dEditLayoutMode || anyNon2dEditOverlayOpen
     val worldInputOverlaySuppressed: Boolean get() = resolveWorldInputOverlaySuppressed(
         anyOverlayOpen = anyOverlayOpen,
         theaterCockpitActive = theaterCockpitActive,
@@ -978,6 +978,7 @@ internal class WorldScreenState(
             requestCameraPassthroughPermission()
             return
         }
+        selectedPick = null
         host.auroraWeather.updateCinematicLook(
             CameraPassthroughPolicy.resolveBackdropSelection(
                 current = cinematicLook,
@@ -1200,7 +1201,17 @@ internal class WorldScreenState(
         }
     }
 
+    fun shouldAllowWorldPickOpen(): Boolean = shouldAllowWorldPickOpen(
+        zenMode = zenMode,
+        cameraPassthroughActive = cameraPassthroughState.active,
+        hud2dEditLayoutMode = hud2dEditLayoutMode,
+        isHidingCaptureOverlaysForSnapshot = isHidingCaptureOverlaysForSnapshot,
+        showSnapshotPreview = showSnapshotPreview,
+        capturing360 = capturing360,
+    )
+
     fun openPick(hit: PickHit, preferRadial: Boolean = host.radialPieMenuEnabled.value) {
+        if (!shouldAllowWorldPickOpen()) return
         selectedPickPresentation = resolveWorldPickPresentation(preferRadial)
         applyOverlayState(currentOverlayState().openPick(), nextPick = hit)
     }
@@ -1423,6 +1434,7 @@ internal class WorldScreenState(
     fun trigger2dSnapshot() {
         if (capturingPhoto) return
         val sv = surfaceViewRef ?: return
+        selectedPick = null
         val format = SnapshotCapture.clampFormatForDevice(
             format = selectedSnapshotFormat,
             deviceTier = deviceTier,
@@ -1568,6 +1580,7 @@ internal class WorldScreenState(
     ) {
         if (capturingPhoto || retakingSnapshotPreview) return
         val sv = surfaceViewRef ?: return
+        selectedPick = null
         scope.launch {
             setBusy(true)
             val savedComparison = host.cinematicLookComparison.value
@@ -1708,6 +1721,7 @@ internal class WorldScreenState(
     fun trigger360Panorama() {
         if (capturingPhoto) return
         val sv = surfaceViewRef ?: return
+        selectedPick = null
         if (host.cinematicLookComparison.value.splitWipeEnabled) {
             host.setCinematicLookSplitWipeEnabled(false)
         }
@@ -1804,3 +1818,17 @@ internal class WorldScreenState(
         }
     }
 }
+
+internal fun shouldAllowWorldPickOpen(
+    zenMode: Boolean,
+    cameraPassthroughActive: Boolean,
+    hud2dEditLayoutMode: Boolean,
+    isHidingCaptureOverlaysForSnapshot: Boolean,
+    showSnapshotPreview: Boolean,
+    capturing360: Boolean,
+): Boolean = !zenMode &&
+    !cameraPassthroughActive &&
+    !hud2dEditLayoutMode &&
+    !isHidingCaptureOverlaysForSnapshot &&
+    !showSnapshotPreview &&
+    !capturing360

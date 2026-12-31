@@ -7,16 +7,24 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.LoginBrandHeader
@@ -141,6 +149,51 @@ class WinampEqVisualizerComposeRobolectricTest {
     @Test
     fun winampLoginDeckRendersBeveledTitlebarSunkenWellAnd26DpVisualizerOnLightPalette() {
         assertWinampLoginDeckChrome(Palettes.ALL.first { it.light })
+    }
+
+    @Test
+    fun winampLoginTitlebarKeepsHorizontalGapAndSingleLineBitrateAt2xFontScaleAndNarrowWidth() {
+        var expectedGap: Dp = 0.dp
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+                LocalDecorativeMotionAllowed provides false,
+            ) {
+                LinkpointTheme(palette = Palettes.byKey("winamp_classic"), layout = LayoutPacks.WINAMP) {
+                    expectedGap = LocalLinkpointLook.current.densityTokens.listSpacing
+                    Column(modifier = Modifier.width(260.dp)) {
+                        LoginBrandHeader(brandHeader = "Linkpoint")
+                    }
+                }
+            }
+        }
+
+        val titleNode = composeRule.onNodeWithText("WINAMP // LINKPOINT DECK").assertIsDisplayed()
+        val bitrateNode = composeRule.onNodeWithText("128KBPS").assertIsDisplayed()
+
+        val titleBounds = titleNode.getUnclippedBoundsInRoot()
+        val bitrateBounds = bitrateNode.getUnclippedBoundsInRoot()
+        val actualGap = bitrateBounds.left - titleBounds.right
+
+        assertTrue(
+            "Expected positive listSpacing token for Winamp login titlebar",
+            expectedGap > 0.dp,
+        )
+        assertTrue(
+            "Expected horizontal gap >= $expectedGap between title (${titleBounds.right}) and 128KBPS (${bitrateBounds.left}), got $actualGap",
+            actualGap >= expectedGap - 0.5.dp,
+        )
+
+        val bitrateLayouts = mutableListOf<TextLayoutResult>()
+        val getLayoutAction = bitrateNode.fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+        assertTrue("Expected GetTextLayoutResult action on 128KBPS label", getLayoutAction?.invoke(bitrateLayouts) == true)
+        assertTrue("Expected at least one TextLayoutResult for 128KBPS", bitrateLayouts.isNotEmpty())
+        assertEquals(
+            "Expected 128KBPS bitrate label to remain single-line at 2.0x font scale and narrow width",
+            1,
+            bitrateLayouts.first().lineCount,
+        )
     }
 
     private fun assertWinampLoginDeckChrome(palette: PaletteDef) {

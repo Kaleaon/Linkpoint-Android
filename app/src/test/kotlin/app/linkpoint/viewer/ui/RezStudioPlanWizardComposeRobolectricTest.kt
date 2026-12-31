@@ -2747,6 +2747,91 @@ class RezStudioPlanWizardComposeRobolectricTest {
         )
     }
 
+    @Test
+    fun skippedDeferredFlagsDisplaysFlagWarningBannerAndRetryGuidance() {
+        val sandboxParcel = ParcelInfo(
+            localId = 1,
+            name = "Open Sandbox",
+            description = "",
+            areaSqm = 4096,
+            ownerId = SELF_ID,
+            maxPrims = 500,
+            totalPrims = 10,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+        val session = FakeUiRezSession(sandboxParcel)
+        session.autoApplyLinkToScene = false
+        val statusMessages = ArrayList<Pair<String, Boolean>>()
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-ui-skipped-flags", projectName = "Skipped Flags Plan"),
+            regionName = "Sandbox",
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "PhysRoot",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    parentId = 0L,
+                    updateFlags = app.linkpoint.core.scene.StudioPlanFlags.FLAG_USE_PHYSICS,
+                ),
+                LocalScenePrim(
+                    localId = 2L,
+                    name = "StaticChild",
+                    x = 1f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    parentId = 1L,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    onStatus = { msg, isError -> statusMessages += msg to isError },
+                    initialProject = project,
+                    rezObjectTimeoutMs = 50L,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button")
+            .assertIsEnabled()
+            .performClick()
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("rez_studio_plan_outcome_flag_warning_banner")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_outcome_flag_warning_banner")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("Physics/temporary flags were skipped on 1 prim.", substring = true)
+            .assertTextContains("Run reconcile again", substring = true)
+
+        assertTrue("Expected onStatus to be invoked", statusMessages.isNotEmpty())
+        val (statusText, isError) = statusMessages.last()
+        assertEquals(false, isError)
+        assertTrue(
+            "Expected onStatus to include skipped flag warning, got: $statusText",
+            statusText.contains("Physics/temporary flags were skipped on 1 prim.") &&
+                statusText.contains("Run reconcile again"),
+        )
+    }
+
     companion object {
         private val SELF_ID: UUID = UUID.fromString("11111111-1111-4111-8111-111111111111")
         private val OTHER_ID: UUID = UUID.fromString("22222222-2222-4222-8222-222222222222")

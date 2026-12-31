@@ -74,7 +74,16 @@ fun resolveOrbitalSwitchColors(
     trackFill = if (checked) resolved.controlTrackOn else resolved.controlTrackOff,
     border = if (checked) resolved.controlTrackOn else resolved.controlBorder,
     thumbFill = if (checked) resolved.controlThumbOn else resolved.controlThumbOff,
-    thumbBorder = if (checked) specularHighlight.copy(alpha = 0.75f) else Color.Transparent,
+    thumbBorder = if (checked) {
+        ColorContrast.bestOnColor(
+            container = resolved.controlTrackOn.copy(alpha = 1f),
+            preferred = specularHighlight.copy(alpha = 1f),
+            alternate = resolved.controlThumbOn.copy(alpha = 1f),
+            minRatio = resolved.chromeFloor,
+        )
+    } else {
+        Color.Transparent
+    },
 )
 
 fun resolveOrbitalCheckboxColors(
@@ -381,9 +390,11 @@ private fun lcarsParentSurfaceEnvelope(
     val surfaceOpaque = colorScheme.surface.copy(alpha = 1f)
     return listOf(
         lcarsOpaqueOverSurface(look.cardSurface, surfaceOpaque),
+        lcarsOpaqueOverSurface(colorScheme.background, surfaceOpaque),
         surfaceOpaque,
         lcarsOpaqueOverSurface(colorScheme.surfaceContainer, surfaceOpaque),
         lcarsOpaqueOverSurface(colorScheme.surfaceContainerHigh, surfaceOpaque),
+        lcarsOpaqueOverSurface(colorScheme.surfaceContainerHighest, surfaceOpaque),
     )
 }
 
@@ -558,21 +569,6 @@ data class LcarsSliderColors(
     val unfilledSegmentOutline: Color,
 )
 
-private fun lcarsSliderSurfaceEnvelope(
-    look: ResolvedLook,
-    colorScheme: ColorScheme,
-): List<Color> {
-    val surfaceOpaque = colorScheme.surface.copy(alpha = 1f)
-    return listOf(
-        lcarsOpaqueOverSurface(look.cardSurface, surfaceOpaque),
-        lcarsOpaqueOverSurface(colorScheme.background, surfaceOpaque),
-        surfaceOpaque,
-        lcarsOpaqueOverSurface(colorScheme.surfaceContainer, surfaceOpaque),
-        lcarsOpaqueOverSurface(colorScheme.surfaceContainerHigh, surfaceOpaque),
-        lcarsOpaqueOverSurface(colorScheme.surfaceContainerHighest, surfaceOpaque),
-    )
-}
-
 fun resolveLcarsSliderColors(
     look: ResolvedLook,
     colorScheme: ColorScheme,
@@ -582,7 +578,7 @@ fun resolveLcarsSliderColors(
     enabled: Boolean = true,
     highContrast: Boolean = look.highContrast,
 ): LcarsSliderColors {
-    val surfaceEnvelope = lcarsSliderSurfaceEnvelope(look, colorScheme)
+    val surfaceEnvelope = lcarsParentSurfaceEnvelope(look, colorScheme)
     val cardSurfaceOpaque = surfaceEnvelope.first()
     val chromeFloor = ColorContrast.chromeFloor(highContrast)
     val enabledUnfilledFillOpaque = lcarsOpaqueOverSurface(trackFill, cardSurfaceOpaque)
@@ -708,11 +704,12 @@ fun resolveSegmentedPillTrackGeometry(
 fun resolveWinampLedSwitchLabelColor(
     colorScheme: ColorScheme,
     checked: Boolean,
+    textFloor: Double = ColorContrast.WCAG_AA_TEXT,
 ): Color = if (checked) {
     ColorContrast.ensureMinContrast(
         colorScheme.primary,
         colorScheme.surfaceContainerHighest,
-        ColorContrast.WCAG_AA_TEXT,
+        textFloor,
     )
 } else {
     colorScheme.onSurfaceVariant

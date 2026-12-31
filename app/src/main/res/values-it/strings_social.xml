@@ -597,6 +597,7 @@
     <string name="inventory_smart_collection_deleted_notice">Raccolta smart «%1$s» eliminata.</string>
     <string name="inventory_smart_collection_limit_reached">Puoi salvare fino a %1$d raccolte smart per account.</string>
     <string name="inventory_smart_collection_manage_action">Rinomina o elimina preset</string>
+    <string name="inventory_smart_collection_manage_cd">Gestisci raccolta intelligente %1$s</string>
     <string name="inventory_smart_collection_manage_title">Gestisci raccolta smart</string>
     <string name="inventory_smart_collection_name_label">Nome preset</string>
     <string name="inventory_smart_collection_name_placeholder">es. Outfit di ruolo</string>
@@ -621,6 +622,11 @@
     <string name="inventory_tags_editor_title">Tag ed etichetta: %1$s</string>
     <string name="inventory_tags_input_label">Nuovo tag</string>
     <string name="inventory_tags_input_placeholder">es. formale, cyber, mesh</string>
+    <plurals name="inventory_tags_overflow_cd">
+        <item quantity="one">%1$d altro tag</item>
+        <item quantity="many">%1$d altri tag</item>
+        <item quantity="other">%1$d altri tag</item>
+    </plurals>
     <string name="inventory_tags_overflow_count">+%1$d</string>
     <string name="inventory_tags_remove_cd">Rimuovi tag %1$s</string>
     <string name="inventory_tags_section_color_label">Etichetta colore</string>

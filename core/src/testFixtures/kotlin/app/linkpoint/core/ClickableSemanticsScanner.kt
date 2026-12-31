@@ -9,10 +9,10 @@ import java.io.File
  * 2. A non-null `onClickLabel = ...` parameter.
  * 3. A non-null `onLongClickLabel = ...` parameter whenever `onLongClick = ...` is provided and
  *    is not literally `null`.
- * 4. Whenever `onLongClick = ...` is non-null, `keypadLongClickShortcutEnabled` remains enabled
- *    (omitted or literally `true`) unless the call site declares an explicit focusable companion
- *    control with a `// keypad-companion-control: <description>` comment on or immediately before
- *    the `.audioCombinedClickable(` line.
+ * 4. Whenever `onLongClick` is non-null, either `enableLongClickKeypadShortcut` remains enabled
+ *    (omitted or literally `true`) or the call site explicitly declares a focusable companion
+ *    control via a `// focusable-companion-control: <control>` comment on or immediately above the
+ *    call.
  */
 object ClickableSemanticsScanner {
 
@@ -34,6 +34,8 @@ object ClickableSemanticsScanner {
     private val ON_CLICK_LABEL_ARG_REGEX = Regex("""\bonClickLabel\s*=\s*([^\n,]+)""")
     private val ON_LONG_CLICK_ARG_REGEX = Regex("""\bonLongClick\s*=\s*([^\n,]+)""")
     private val ON_LONG_CLICK_LABEL_ARG_REGEX = Regex("""\bonLongClickLabel\s*=\s*([^\n,]+)""")
+    private val ENABLE_KEYPAD_SHORTCUT_ARG_REGEX = Regex("""\benableLongClickKeypadShortcut\s*=\s*([^\n,]+)""")
+    private val COMPANION_CONTROL_MARKER_REGEX = Regex("""//\s*focusable-companion-control:\s*\S+""")
     private val KEYPAD_SHORTCUT_ENABLED_ARG_REGEX = Regex("""\bkeypadLongClickShortcutEnabled\s*=\s*([^\n,]+)""")
     private val KEYPAD_COMPANION_CONTROL_COMMENT_REGEX = Regex("""//\s*keypad-companion-control:\s*\S+""")
 
@@ -124,9 +126,30 @@ object ClickableSemanticsScanner {
                     )
                 }
 
-                val keypadShortcutMatch = KEYPAD_SHORTCUT_ENABLED_ARG_REGEX.find(argsSlice)
+                val keypadShortcutMatch = ENABLE_KEYPAD_SHORTCUT_ARG_REGEX.find(argsSlice)
+                val disablesKeypadShortcut = keypadShortcutMatch != null && keypadShortcutMatch.groupValues[1].trim() != "true"
+                if (disablesKeypadShortcut) {
+                    val callEndIndex = (openParenIndex + 1 + argsSlice.length).coerceAtMost(source.length)
+                    val endLineNumber = countNewlinesBefore(source, callEndIndex) + 1
+                    val searchStartLine = (lineNumber - 4).coerceAtLeast(1)
+                    val hasCompanionDeclaration = (searchStartLine..endLineNumber).any { candidateLine ->
+                        COMPANION_CONTROL_MARKER_REGEX.containsMatchIn(rawLines.getOrElse(candidateLine - 1) { "" })
+                    }
+                    if (!hasCompanionDeclaration) {
+                        violations += Violation(
+                            filePath = normalizedPath,
+                            lineNumber = lineNumber,
+                            reason = "audioCombinedClickable with non-null onLongClick disables enableLongClickKeypadShortcut " +
+                                "without declaring an explicit focusable companion control " +
+                                "(add '// focusable-companion-control: <control>' or keep enableLongClickKeypadShortcut = true)",
+                            line = rawLine,
+                        )
+                    }
+                }
+
+                val keypadLongClickShortcutMatch = KEYPAD_SHORTCUT_ENABLED_ARG_REGEX.find(argsSlice)
                 val keypadShortcutDisabledOrConditional =
-                    keypadShortcutMatch != null && keypadShortcutMatch.groupValues[1].trim() != "true"
+                    keypadLongClickShortcutMatch != null && keypadLongClickShortcutMatch.groupValues[1].trim() != "true"
                 if (keypadShortcutDisabledOrConditional && !hasCompanionControlDeclaration(rawLines, lineNumber)) {
                     violations += Violation(
                         filePath = normalizedPath,

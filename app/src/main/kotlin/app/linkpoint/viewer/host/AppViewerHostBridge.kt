@@ -12,6 +12,7 @@ import app.linkpoint.viewer.flushOfflineBuildStudioIfInitialized
 import app.linkpoint.viewer.groups.ScheduledGroupNoticeCoordinator
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.BulkUploadControllerStore
 import app.linkpoint.viewer.ui.NotecardReaderLogic
 import app.linkpoint.viewer.ui.attachmentPointLabelUiText
 import app.linkpoint.viewer.ui.formatLocalized
@@ -106,6 +107,9 @@ object AppViewerHostBridge {
                 },
                 flushOfflineBuildStudioAutosave = { host ->
                     host.flushOfflineBuildStudioIfInitialized()
+                },
+                disposeBulkUploadController = { host ->
+                    BulkUploadControllerStore.dispose(host)
                 },
                 mcpUiIsActivityRegistered = { McpUiAutomation.isActivityRegistered() },
                 mcpUiTree = { maxNodes, maxDepth, includeDiagnostics ->

@@ -768,7 +768,8 @@ private fun SplitWipeDividerChrome(
             handleVerticalPaddingPx = handleVerticalPaddingPx,
         )
 
-        LaunchedEffect(posture, widthPx, overlayOriginInWindow?.x, handleStripWidthPx, density.density) {
+        val overlayOriginX = overlayOriginInWindow?.x
+        LaunchedEffect(posture, widthPx, overlayOriginX, handleStripWidthPx, density.density) {
             val origin = overlayOriginInWindow ?: return@LaunchedEffect
             if (!posture.isBook) return@LaunchedEffect
             val safeRatio = resolveHingeSafeSplitRatio(
@@ -1076,6 +1077,16 @@ internal fun shouldShowViewportLookCompareOverlay(
     liveSplitAvailable: Boolean,
     splitWipeEnabled: Boolean,
     bypassActive: Boolean,
+    isolationState: ViewportOverlayIsolationState,
+): Boolean = liveSplitAvailable &&
+    splitWipeEnabled &&
+    !bypassActive &&
+    isolationState.allows(ViewportOverlayTier.VIEWPORT_LOOK_COMPARE)
+
+internal fun shouldShowViewportLookCompareOverlay(
+    liveSplitAvailable: Boolean,
+    splitWipeEnabled: Boolean,
+    bypassActive: Boolean,
     capturingPhoto: Boolean,
     capturing360: Boolean,
     showSnapshotPreview: Boolean,
@@ -1084,17 +1095,23 @@ internal fun shouldShowViewportLookCompareOverlay(
     hud2dEditLayoutMode: Boolean,
     hudEditLayoutMode: Boolean,
     cameraPassthroughActive: Boolean,
-): Boolean = liveSplitAvailable &&
-    splitWipeEnabled &&
-    !bypassActive &&
-    !capturingPhoto &&
-    !capturing360 &&
-    !showSnapshotPreview &&
-    !isInPip &&
-    !zenMode &&
-    !hud2dEditLayoutMode &&
-    !hudEditLayoutMode &&
-    !cameraPassthroughActive
+    isHidingCaptureOverlaysForSnapshot: Boolean = false,
+): Boolean = shouldShowViewportLookCompareOverlay(
+    liveSplitAvailable = liveSplitAvailable,
+    splitWipeEnabled = splitWipeEnabled,
+    bypassActive = bypassActive,
+    isolationState = ViewportOverlayIsolationState(
+        zenMode = zenMode,
+        capturingPhoto = capturingPhoto,
+        capturing360 = capturing360,
+        isHidingCaptureOverlaysForSnapshot = isHidingCaptureOverlaysForSnapshot,
+        showSnapshotPreview = showSnapshotPreview,
+        hud2dEditLayoutMode = hud2dEditLayoutMode,
+        hudEditLayoutMode = hudEditLayoutMode,
+        cameraPassthroughActive = cameraPassthroughActive,
+        isInPip = isInPip,
+    ),
+)
 
 @Composable
 internal fun WorldViewportLookCompareHost(state: WorldScreenState) {
@@ -1114,14 +1131,7 @@ internal fun WorldViewportLookCompareHost(state: WorldScreenState) {
             liveSplitAvailable = liveSplitAvailability.available,
             splitWipeEnabled = liveComparison.splitWipeEnabled,
             bypassActive = liveComparison.bypassActive,
-            capturingPhoto = state.capturingPhoto,
-            capturing360 = state.capturing360,
-            showSnapshotPreview = state.showSnapshotPreview,
-            isInPip = state.isInPip,
-            zenMode = state.zenMode,
-            hud2dEditLayoutMode = state.hud2dEditLayoutMode,
-            hudEditLayoutMode = state.hudEditLayoutMode,
-            cameraPassthroughActive = state.cameraPassthroughState.active,
+            isolationState = state.viewportOverlayIsolationState,
         ),
         splitRatio = liveComparison.splitRatio,
         beforeLabel = liveComparison.referenceLabel,

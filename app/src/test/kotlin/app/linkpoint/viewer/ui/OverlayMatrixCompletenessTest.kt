@@ -1086,6 +1086,8 @@ class OverlayMatrixCompletenessTest {
                 "Internal ungroup-folder dialog helper scoped to InventoryScreen.",
             "LandExperiencesPanel.kt#AddLandExperienceDialog" to
                 "Private inline add-land-experience dialog helper scoped to LandExperiencesPanel.",
+            "LandExperiencesPanel.kt#LandExperiencesPanel" to
+                "Panel root composable with inline ConfirmDestructiveDialog; covered via ParcelAdminScreen and EstateManagementSheet.",
             "LandWatchdogPanel.kt#ParcelGeneralLandWatchdogAction" to
                 "Internal land watchdog action composable with inline ThemedDialog.",
             "LandWatchdogPanel.kt#RentLeaseConfirmDialog" to

@@ -1365,4 +1365,47 @@ class GlesPlanetContextRecoveryTest {
             tex.release()
         }
     }
+
+    @Test
+    fun `planet renderer tracks draw calls and triangles per frame and resets on context loss`() {
+        val glContext = FakeGlesPlanetContext()
+        val glOps = RecordingGlOps()
+        val renderer = createRenderer(glContext, glOps)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val (tex, surface) = createValidSurface()
+        val holder = FakeSurfaceHolder(surface)
+        val surfaceView = FakeSurfaceView(context, holder, fakeDisplay = null).apply {
+            layout(0, 0, 1080, 2400)
+        }
+
+        try {
+            renderer.onMeshesLoaded(createMeshes())
+            renderer.attachSurface(surfaceView)
+            renderer.surfaceCreated(holder)
+            renderer.surfaceChanged(holder, 0, 1080, 2400)
+
+            assertEquals(0, renderer.frameCounters.drawCalls)
+            assertEquals(0, renderer.frameCounters.triangleCount)
+
+            renderer.doFrame(1_000_000_000L)
+            val expectedTriangles = glOps.uploadedIndexCounts.sumOf { it / 3 }
+            assertEquals(3, renderer.frameCounters.drawCalls)
+            assertEquals(11, expectedTriangles)
+            assertEquals(expectedTriangles, renderer.frameCounters.triangleCount)
+
+            // Subsequent frame resets counters instead of accumulating across frames.
+            renderer.doFrame(2_000_000_000L)
+            assertEquals(3, renderer.frameCounters.drawCalls)
+            assertEquals(expectedTriangles, renderer.frameCounters.triangleCount)
+
+            // Context loss resets GL handles and frameCounters cleanly.
+            renderer.handleContextLost()
+            assertEquals(0, renderer.frameCounters.drawCalls)
+            assertEquals(0, renderer.frameCounters.triangleCount)
+        } finally {
+            renderer.destroy()
+            surface.release()
+            tex.release()
+        }
+    }
 }

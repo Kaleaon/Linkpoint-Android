@@ -479,7 +479,8 @@ internal fun InspectAvatarAttachmentsSheet(
     }
 
     // Expand the top item by default when first populated.
-    LaunchedEffect(displayedItems.firstOrNull()?.localId) {
+    val firstDisplayedLocalId = displayedItems.firstOrNull()?.localId
+    LaunchedEffect(firstDisplayedLocalId) {
         if (expandedLocalId == null && displayedItems.isNotEmpty()) {
             expandedLocalId = displayedItems.first().localId
         }
@@ -685,6 +686,8 @@ internal fun InspectAvatarAttachmentsSheetContent(
         severity = severity,
         containerSurface = cs.surfaceContainerLow,
         brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
+        textFloor = look.textFloor,
+        chromeFloor = look.chromeFloor,
     )
     val severityLabel = when (severity) {
         AvatarComplexitySeverity.OVER_LIMIT -> stringResource(R.string.world_action_arc_triage_over_limit)

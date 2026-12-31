@@ -89,7 +89,7 @@ fun SharedCachePurgeActionRow(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(LinkpointIcons.Action.ClearList, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
                 Text(viewerStringResource("settings_cache_settings_clear_current_grid", "Clear Grid Cache"))
             }
         },
@@ -103,7 +103,7 @@ fun SharedCachePurgeActionRow(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(LinkpointIcons.Action.ClearList, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
                 Text(viewerStringResource("settings_cache_settings_clear_all_grids", "Clear All Grids"))
             }
         },
@@ -236,7 +236,7 @@ private fun SharedSessionAwareCacheClearDialog(
         container = cs.error,
         preferred = cs.onError,
         alternate = cs.onSurface,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = look.textFloor,
     )
     val destructiveOutlinedColors = calibrateThemedButtonColors(
         colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
@@ -258,6 +258,7 @@ private fun SharedSessionAwareCacheClearDialog(
         ),
         softKeyRight = SoftKeyAction(
             label = dismissLabel,
+            allowDuringTextInput = true,
             onInvoke = onDismiss,
         ),
     ) {

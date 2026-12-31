@@ -134,6 +134,7 @@ internal fun WorldScreenState.WorldRendererPickEffects(
         }
         renderer.onWorldSecondaryPick = interaction@{ hit ->
             if (activeTool == ActiveWorldTool.BUILD_STUDIO && gizmoMode == GizmoMode.MEASURE) return@interaction
+            if (!shouldAllowWorldPickOpen()) return@interaction
             val targetId = hit.fullId ?: hit.obj.fullId
             if (!hit.isAvatar) {
                 host.session.requestObjectProperties(hit.obj.localId, targetId)
@@ -150,6 +151,11 @@ internal fun WorldScreenState.WorldRendererPickEffects(
         renderer.onWorldPick = pick@{ hit ->
             val targetId = hit.fullId ?: hit.obj.fullId
             val samplingFace = activeTool == ActiveWorldTool.BUILD_STUDIO && buildFaceDropperActive
+            val quickTouchPick = !hit.isAvatar && host.quickTouchEnabled.value && !samplingFace
+            val buildMeasurePick = activeTool == ActiveWorldTool.BUILD_STUDIO && gizmoMode == GizmoMode.MEASURE
+            val buildObjectPick = activeTool == ActiveWorldTool.BUILD_STUDIO && !hit.isAvatar
+            val isFallbackWorldPick = !quickTouchPick && !samplingFace && !buildMeasurePick && !buildObjectPick
+            if (isFallbackWorldPick && !shouldAllowWorldPickOpen()) return@pick
             if (!samplingFace) {
                 if (!hit.isAvatar) {
                     requestObjectProperties(hit.obj.localId, targetId)
@@ -157,7 +163,7 @@ internal fun WorldScreenState.WorldRendererPickEffects(
                     requestAgentName(targetId)
                 }
             }
-            if (!hit.isAvatar && host.quickTouchEnabled.value && !samplingFace) {
+            if (quickTouchPick) {
                 handleQuickTouchPick(hit, targetId)
             } else if (samplingFace) {
                 val tray = host.liveBuildStudioSwatches()
@@ -344,6 +350,7 @@ internal fun WorldScreenState.WorldRendererPickEffects(
         }
         renderer.onStylusContextMenu = interaction@{ hit ->
             if (activeTool == ActiveWorldTool.BUILD_STUDIO && gizmoMode == GizmoMode.MEASURE) return@interaction
+            if (!shouldAllowWorldPickOpen()) return@interaction
             val targetId = hit.fullId ?: hit.obj.fullId
             if (!hit.isAvatar) {
                 host.session.requestObjectProperties(hit.obj.localId, targetId)

@@ -17,15 +17,14 @@ class SoundRadarObstacleLaneLayoutTest {
     @Test
     fun resolveSoundRadarOverlaySuppressedEvaluatesEverySuppressionModeIndividually() {
         assertFalse(
-            "Active 3D viewport with no overlays must not suppress radar",
+            "Active 3D viewport or 2D HUD edit preview with no blocking non-edit overlays must not suppress radar",
             resolveSoundRadarOverlaySuppressed(
                 zenMode = false,
                 capturing360 = false,
                 dockedViewportHostActive = false,
-                hud2dEditLayoutMode = false,
                 showArPassthroughHud = false,
                 imeVisible = false,
-                anyOverlayOpen = false,
+                anyNonEditOverlayOpen = false,
             ),
         )
         assertTrue(
@@ -34,10 +33,9 @@ class SoundRadarObstacleLaneLayoutTest {
                 zenMode = true,
                 capturing360 = false,
                 dockedViewportHostActive = false,
-                hud2dEditLayoutMode = false,
                 showArPassthroughHud = false,
                 imeVisible = false,
-                anyOverlayOpen = false,
+                anyNonEditOverlayOpen = false,
             ),
         )
         assertTrue(
@@ -46,10 +44,9 @@ class SoundRadarObstacleLaneLayoutTest {
                 zenMode = false,
                 capturing360 = true,
                 dockedViewportHostActive = false,
-                hud2dEditLayoutMode = false,
                 showArPassthroughHud = false,
                 imeVisible = false,
-                anyOverlayOpen = false,
+                anyNonEditOverlayOpen = false,
             ),
         )
         assertTrue(
@@ -58,22 +55,9 @@ class SoundRadarObstacleLaneLayoutTest {
                 zenMode = false,
                 capturing360 = false,
                 dockedViewportHostActive = true,
-                hud2dEditLayoutMode = false,
                 showArPassthroughHud = false,
                 imeVisible = false,
-                anyOverlayOpen = false,
-            ),
-        )
-        assertFalse(
-            "hud2dEditLayoutMode must render live sound radar preview instead of suppressing it",
-            resolveSoundRadarOverlaySuppressed(
-                zenMode = false,
-                capturing360 = false,
-                dockedViewportHostActive = false,
-                hud2dEditLayoutMode = true,
-                showArPassthroughHud = false,
-                imeVisible = false,
-                anyOverlayOpen = false,
+                anyNonEditOverlayOpen = false,
             ),
         )
         assertTrue(
@@ -82,10 +66,9 @@ class SoundRadarObstacleLaneLayoutTest {
                 zenMode = false,
                 capturing360 = false,
                 dockedViewportHostActive = false,
-                hud2dEditLayoutMode = false,
                 showArPassthroughHud = true,
                 imeVisible = false,
-                anyOverlayOpen = false,
+                anyNonEditOverlayOpen = false,
             ),
         )
         assertTrue(
@@ -94,22 +77,20 @@ class SoundRadarObstacleLaneLayoutTest {
                 zenMode = false,
                 capturing360 = false,
                 dockedViewportHostActive = false,
-                hud2dEditLayoutMode = false,
                 showArPassthroughHud = false,
                 imeVisible = true,
-                anyOverlayOpen = false,
+                anyNonEditOverlayOpen = false,
             ),
         )
         assertTrue(
-            "anyOverlayOpen must suppress radar",
+            "anyNonEditOverlayOpen must suppress radar",
             resolveSoundRadarOverlaySuppressed(
                 zenMode = false,
                 capturing360 = false,
                 dockedViewportHostActive = false,
-                hud2dEditLayoutMode = false,
                 showArPassthroughHud = false,
                 imeVisible = false,
-                anyOverlayOpen = true,
+                anyNonEditOverlayOpen = true,
             ),
         )
     }

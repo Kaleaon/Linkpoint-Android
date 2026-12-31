@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.inventory.NotecardEmbedBlockedReason
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -9,6 +10,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -216,5 +218,59 @@ class NotecardAttachmentPickerLogicTest {
                 hasPreviousResult = false,
             ),
         )
+    }
+
+    @Test
+    fun evaluateItemReturnsTypedReasonsForAllSixNotecardEmbedEligibilityChecks() {
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000731")
+        val normalFolderId = UUID.fromString("00000000-0000-4000-8000-000000000732")
+        val trashId = UUID.fromString("00000000-0000-4000-8000-000000000733")
+        val libraryRootId = UUID.fromString("00000000-0000-4000-8000-000000000734")
+
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = mapOf(
+                rootId to testFolder(id = rootId, parentId = null, name = "My Inventory", typeDefault = 8),
+                normalFolderId to testFolder(id = normalFolderId, parentId = rootId, name = "Objects", typeDefault = 6),
+                trashId to testFolder(id = trashId, parentId = rootId, name = "Trash", typeDefault = 14),
+                libraryRootId to testFolder(id = libraryRootId, parentId = null, name = "Library", typeDefault = 8),
+            ),
+            loaded = setOf(rootId, normalFolderId, trashId, libraryRootId),
+        )
+
+        val eligible = testItem(parentId = normalFolderId, name = "Eligible Landmark")
+        val okEval = NotecardAttachmentPickerLogic.evaluateItem(state, eligible)
+        assertTrue(okEval.canAttach)
+        assertNull(okEval.blockedReason)
+
+        val linkEval = NotecardAttachmentPickerLogic.evaluateItem(state, eligible.copy(assetType = 24))
+        assertFalse(linkEval.canAttach)
+        assertEquals(NotecardEmbedBlockedReason.LINK_ITEM, linkEval.blockedReason)
+
+        val libraryEval = NotecardAttachmentPickerLogic.evaluateItem(state, eligible.copy(parentId = libraryRootId))
+        assertFalse(libraryEval.canAttach)
+        assertEquals(NotecardEmbedBlockedReason.LIBRARY_ITEM, libraryEval.blockedReason)
+
+        val trashEval = NotecardAttachmentPickerLogic.evaluateItem(state, eligible.copy(parentId = trashId))
+        assertFalse(trashEval.canAttach)
+        assertEquals(NotecardEmbedBlockedReason.TRASH_ITEM, trashEval.blockedReason)
+
+        val missingBothEval = NotecardAttachmentPickerLogic.evaluateItem(state, eligible.copy(ownerMask = 0L))
+        assertFalse(missingBothEval.canAttach)
+        assertEquals(NotecardEmbedBlockedReason.MISSING_COPY_AND_TRANSFER, missingBothEval.blockedReason)
+
+        val noCopyEval = NotecardAttachmentPickerLogic.evaluateItem(state, eligible.copy(ownerMask = InventoryItem.PERM_TRANSFER))
+        assertFalse(noCopyEval.canAttach)
+        assertEquals(NotecardEmbedBlockedReason.NO_COPY, noCopyEval.blockedReason)
+
+        val noTransferEval = NotecardAttachmentPickerLogic.evaluateItem(state, eligible.copy(ownerMask = InventoryItem.PERM_COPY))
+        assertFalse(noTransferEval.canAttach)
+        assertEquals(NotecardEmbedBlockedReason.NO_TRANSFER, noTransferEval.blockedReason)
+
+        // Every enum entry maps to a distinct Android @StringRes ID.
+        val mappedResIds = NotecardEmbedBlockedReason.entries.map { it.messageResId() }
+        assertEquals(NotecardEmbedBlockedReason.entries.size, mappedResIds.toSet().size)
+        assertTrue(mappedResIds.all { it != 0 })
     }
 }

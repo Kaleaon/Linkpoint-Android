@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -54,6 +55,8 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberToastSwipeDismissState
+import app.linkpoint.viewer.ui.components.toastSwipeToDismiss
 
 /** Filter tabs for [NotificationCenterDrawer], matching the approved Stitch layout. */
 enum class NotificationFilterTab(val label: String, @param:StringRes val labelRes: Int) {
@@ -254,128 +257,135 @@ fun AlertToastHost(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         toasts.forEach { item ->
-            val isGroupNotice = item.kind == NotificationKind.GROUP_NOTICE
-            val isFriendPresence = item.kind == NotificationKind.FRIEND_PRESENCE
-            val isFriendOnline = isFriendPresence && item.referenceId != NotificationRecord.FRIEND_PRESENCE_OFFLINE
-            val friendUuid = if (isFriendPresence && !privacyShield.isActive) {
-                notificationIdentityUuid(item.senderId)
-            } else {
-                null
-            }
-            val toastClickLabel = when {
-                privacyShield.isActive -> stringResource(R.string.shell_notification_center_dismiss)
-                isGroupNotice -> stringResource(R.string.shell_notification_center_notifications)
-                isFriendPresence && friendUuid != null -> stringResource(R.string.friend_presence_open_profile)
-                else -> stringResource(R.string.shell_notification_center_dismiss)
-            }
-            val toastIcon = when {
-                isGroupNotice -> LinkpointIcons.Comms.GroupNotice
-                isFriendPresence -> LinkpointIcons.Avatar.Profile
-                else -> LinkpointIcons.Comms.Notifications
-            }
-            ThemedSurface(
-                onClick = {
-                    when {
-                        privacyShield.isActive -> host.dismissAlertToast(item.id)
-
-                        isGroupNotice -> {
-                            host.dismissAlertToast(item.id, markRead = false)
-                            host.openNotificationDrawer()
-                        }
-
-                        isFriendPresence -> {
-                            host.dismissAlertToast(item.id, markRead = false)
-                            if (friendUuid != null) {
-                                host.openProfile(
-                                    friendUuid,
-                                    item.senderName?.takeIf { it.isNotBlank() } ?: item.title,
-                                )
-                            }
-                        }
-
-                        else -> host.dismissAlertToast(item.id)
-                    }
-                },
-                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-                modifier = with(AlertToastAccessibility) {
-                    Modifier
-                        .fillMaxWidth()
-                        .alertToastLiveRegion(item)
-                        .semantics {
-                            role = Role.Button
-                            onClick(label = toastClickLabel, action = null)
-                        }
-                        .testTag("alert_toast_card_${item.id}")
-                },
-            ) {
-                val surfaceCs = MaterialTheme.colorScheme
-                val toastIconTint = when {
-                    isFriendPresence && !isFriendOnline -> surfaceCs.onSurfaceVariant
-                    else -> surfaceCs.primary
+            key(item.id) {
+                val swipeState = rememberToastSwipeDismissState(key = item.id)
+                val isGroupNotice = item.kind == NotificationKind.GROUP_NOTICE
+                val isFriendPresence = item.kind == NotificationKind.FRIEND_PRESENCE
+                val isFriendOnline = isFriendPresence && item.referenceId != NotificationRecord.FRIEND_PRESENCE_OFFLINE
+                val friendUuid = if (isFriendPresence && !privacyShield.isActive) {
+                    notificationIdentityUuid(item.senderId)
+                } else {
+                    null
                 }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = LocalLinkpointLook.current.densityTokens.cardPadding, top = LocalLinkpointLook.current.densityTokens.listSpacing, end = LocalLinkpointLook.current.densityTokens.compactSpacing, bottom = LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                val toastClickLabel = when {
+                    privacyShield.isActive -> stringResource(R.string.shell_notification_center_dismiss)
+                    isGroupNotice -> stringResource(R.string.shell_notification_center_notifications)
+                    isFriendPresence && friendUuid != null -> stringResource(R.string.friend_presence_open_profile)
+                    else -> stringResource(R.string.shell_notification_center_dismiss)
+                }
+                val toastIcon = when {
+                    isGroupNotice -> LinkpointIcons.Comms.GroupNotice
+                    isFriendPresence -> LinkpointIcons.Avatar.Profile
+                    else -> LinkpointIcons.Comms.Notifications
+                }
+                ThemedSurface(
+                    onClick = {
+                        when {
+                            privacyShield.isActive -> host.dismissAlertToast(item.id)
+
+                            isGroupNotice -> {
+                                host.dismissAlertToast(item.id, markRead = false)
+                                host.openNotificationDrawer()
+                            }
+
+                            isFriendPresence -> {
+                                host.dismissAlertToast(item.id, markRead = false)
+                                if (friendUuid != null) {
+                                    host.openProfile(
+                                        friendUuid,
+                                        item.senderName?.takeIf { it.isNotBlank() } ?: item.title,
+                                    )
+                                }
+                            }
+
+                            else -> host.dismissAlertToast(item.id)
+                        }
+                    },
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                    modifier = with(AlertToastAccessibility) {
+                        Modifier
+                            .fillMaxWidth()
+                            .toastSwipeToDismiss(
+                                state = swipeState,
+                                onDismiss = { host.dismissAlertToast(item.id) },
+                            )
+                            .alertToastLiveRegion(item)
+                            .semantics {
+                                role = Role.Button
+                                onClick(label = toastClickLabel, action = null)
+                            }
+                            .testTag("alert_toast_card_${item.id}")
+                    },
                 ) {
-                    Icon(
-                        imageVector = toastIcon,
-                        contentDescription = null,
-                        tint = toastIconTint,
+                    val surfaceCs = MaterialTheme.colorScheme
+                    val toastIconTint = when {
+                        isFriendPresence && !isFriendOnline -> surfaceCs.onSurfaceVariant
+                        else -> surfaceCs.primary
+                    }
+                    Row(
                         modifier = Modifier
-                            .padding(top = 2.dp)
-                            .size(20.dp),
-                    )
-                    val displayTitle = if (privacyShield.isActive) redactedTitle else item.title
-                    val displaySubtitle = if (privacyShield.isActive) "" else item.subtitle
-                    val displayBody = if (privacyShield.isActive) redactedBody else item.body
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(vertical = 2.dp),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                            .fillMaxWidth()
+                            .padding(start = LocalLinkpointLook.current.densityTokens.cardPadding, top = LocalLinkpointLook.current.densityTokens.listSpacing, end = LocalLinkpointLook.current.densityTokens.compactSpacing, bottom = LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
-                        Text(
-                            text = displayTitle,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = surfaceCs.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        Icon(
+                            imageVector = toastIcon,
+                            contentDescription = null,
+                            tint = toastIconTint,
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .size(20.dp),
                         )
-                        if (displaySubtitle.isNotBlank()) {
+                        val displayTitle = if (privacyShield.isActive) redactedTitle else item.title
+                        val displaySubtitle = if (privacyShield.isActive) "" else item.subtitle
+                        val displayBody = if (privacyShield.isActive) redactedBody else item.body
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(vertical = 2.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                        ) {
                             Text(
-                                text = displaySubtitle,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = surfaceCs.primary,
+                                text = displayTitle,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = surfaceCs.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            if (displaySubtitle.isNotBlank()) {
+                                Text(
+                                    text = displaySubtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = surfaceCs.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (displayBody.isNotBlank()) {
+                                Text(
+                                    text = displayBody,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = surfaceCs.onSurfaceVariant,
+                                    maxLines = 4,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
-                        if (displayBody.isNotBlank()) {
-                            Text(
-                                text = displayBody,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = surfaceCs.onSurfaceVariant,
-                                maxLines = 4,
-                                overflow = TextOverflow.Ellipsis,
+                        ThemedIconButton(
+                            onClick = { host.dismissAlertToast(item.id) },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("alert_toast_dismiss_${item.id}"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Close,
+                                contentDescription = stringResource(R.string.login_disconnect_dismiss_cd),
+                                tint = surfaceCs.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
                             )
                         }
-                    }
-                    ThemedIconButton(
-                        onClick = { host.dismissAlertToast(item.id) },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("alert_toast_dismiss_${item.id}"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Close,
-                            contentDescription = stringResource(R.string.login_disconnect_dismiss_cd),
-                            tint = surfaceCs.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
                     }
                 }
             }

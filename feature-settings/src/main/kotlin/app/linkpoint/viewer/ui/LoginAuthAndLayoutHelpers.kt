@@ -634,7 +634,6 @@ fun LoginResponsiveLayout(
                 swapPanesInTabletop = isTabletopTwoPane,
                 fallbackToSinglePaneInTabletopWithoutHinge = isTabletopFormOnly,
                 fallbackToSinglePaneInBookWithoutHinge = isBookFormOnly,
-                verticalHingeDividerColor = cs.outlineVariant,
                 primaryContent = { paneModifier ->
                     if (isBookTwoPane || isBookFormOnly || isTabletopTwoPane || isTabletopFormOnly) {
                         val fallbackBookLeadingPaneWidthDp = if (isBookFormOnly) maxWidth else (maxWidth * 0.5f)

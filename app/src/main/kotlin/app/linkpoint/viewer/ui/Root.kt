@@ -55,11 +55,15 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.mcp.McpKillSwitchSource
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.PictureInPicturePolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.hasSavedPassword
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.security.BiometricGate
+import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -88,7 +92,7 @@ import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
-import app.linkpoint.viewer.update.UpdateGate
+import app.linkpoint.viewer.ui.update.UpdateGate
 
 @Composable
 fun LinkpointApp(
@@ -106,6 +110,34 @@ fun LinkpointApp(
                     activity = activeActivity,
                     id = pending.id,
                     password = pending.password,
+                )
+            }
+        }
+    }
+    LaunchedEffect(host, hostActivity) {
+        val activeActivity = hostActivity ?: return@LaunchedEffect
+        host.pendingBiometricAccountSwitch.collect { profile ->
+            if (profile != null) {
+                host.consumePendingBiometricAccountSwitch(profile)
+                val hasSavedPwd = host.prefs.hasSavedPassword(profile.gridKey, profile.residentName)
+                BiometricGatePolicy.dispatchSavedAccountSwitch(
+                    enabled = host.biometricSavedAccountUnlockEnabled.value,
+                    hasSavedCredential = hasSavedPwd,
+                    capability = BiometricGate.capability(activeActivity),
+                    prompt = { onResult ->
+                        BiometricGate.authenticate(
+                            context = activeActivity,
+                            title = activeActivity.getString(R.string.social_alt_switch_biometric_title),
+                            subtitle = activeActivity.getString(
+                                R.string.social_alt_switch_biometric_subtitle,
+                                profile.residentName,
+                            ),
+                            onResult = onResult,
+                        )
+                    },
+                    onAuthorized = { biometricVerified ->
+                        host.switchToSavedAccount(profile, biometricVerified = biometricVerified)
+                    },
                 )
             }
         }
@@ -302,7 +334,7 @@ fun LinkpointApp(
                                 pending = mcpPending.first(),
                                 queueCount = mcpPending.size,
                                 onDecision = { id, choice -> host.resolveMcpApproval(id, choice) },
-                                onKillSwitch = { host.triggerMcpKillSwitch("Global App Overlay") },
+                                onKillSwitch = { host.triggerMcpKillSwitch(McpKillSwitchSource.GLOBAL_APP_OVERLAY) },
                                 onExtend = { id -> host.extendMcpApproval(id) },
                                 modifier = Modifier.widthIn(max = 460.dp),
                             )
@@ -405,6 +437,7 @@ internal fun ConnectingScreen(
         ),
         right = SoftKeyAction(
             label = cancelSoftKeyLabel,
+            allowDuringTextInput = true,
             onInvoke = { host.cancelLogin() },
         ),
     )
@@ -484,7 +517,15 @@ internal fun Main(
     val initialDesktopTaskbarActive = !keypadActive &&
         windowClass.useWideRail &&
         initialSplitMode == SplitCockpitMode.DESKTOP_FLOATERS
-    var destination by rememberSaveable { mutableStateOf(resolveInitialDestination(initialSplitMode)) }
+    val navLayout = rememberRootNavigationLayoutProjection(host)
+    var destination by rememberSaveable {
+        mutableStateOf(
+            resolveInitialDestination(
+                initialSplitMode = initialSplitMode,
+                navLayout = navLayout,
+            ),
+        )
+    }
     var returnDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
     var zenMode by rememberSaveable { mutableStateOf(host.layoutState.value.zen) }
     var showAppearanceSheet by rememberSaveable { mutableStateOf(false) }
@@ -828,6 +869,7 @@ internal fun Main(
     val teleportSession by session.teleportSession.collectAsStateWithLifecycle()
     val shellActiveMore by host.activeMoreSubscreen.collectAsStateWithLifecycle()
     val shellActiveMoreState = rememberUpdatedState(shellActiveMore)
+    val shellActivePeopleHubTab by host.activePeopleHubTab.collectAsStateWithLifecycle()
     val hasOpenModal = showAppearanceSheet ||
         showBalanceDialog ||
         inventoryShareTarget != null ||
@@ -840,39 +882,29 @@ internal fun Main(
 
     val isPersistentRadarMapPaneVisible: (NavDestination, RootPostRailSplitState) -> Boolean =
         { targetDestination, postRailSplitState ->
-            val effectiveDestination = resolveEffectiveSplitDestination(
+            isPersistentRadarMapPaneVisible(
                 destination = targetDestination,
+                postRailSplitState = postRailSplitState,
+                sidePaneVisible = sidePaneVisible,
                 activeMoreSubscreen = shellActiveMore,
+                activePeopleHubTab = shellActivePeopleHubTab,
             )
-            !effectiveDestination.isDetailSplitDestination() &&
-                allowedSidePaneModesFor(effectiveDestination).size > 1 &&
-                isSwitchableSecondaryPaneVisible(
-                    destination = effectiveDestination,
-                    windowClass = postRailSplitState.windowClass,
-                    containerWidthDp = postRailSplitState.containerWidthDp,
-                    sidePaneVisible = sidePaneVisible,
-                )
         }
 
     val cyclePersistentSidePane: (NavDestination, Boolean) -> Unit = { targetDestination, reverse ->
-        if (allowedSidePaneModesFor(targetDestination).size > 1) {
-            val currentEffectiveMode = resolveEffectiveSidePaneMode(
-                destination = targetDestination,
-                paneMode = persistentSidePaneMode,
-                hasExplicitModeForDestination = explicitSidePaneModeDestination == targetDestination,
-            )
-            persistentSidePaneMode = if (reverse) {
-                previousAllowedSidePaneMode(
-                    destination = targetDestination,
-                    currentMode = currentEffectiveMode,
-                )
-            } else {
-                nextAllowedSidePaneMode(
-                    destination = targetDestination,
-                    currentMode = currentEffectiveMode,
-                )
-            }
-            explicitSidePaneModeDestination = targetDestination
+        val next = cyclePersistentSidePane(
+            destination = targetDestination,
+            paneMode = persistentSidePaneMode,
+            explicitSidePaneModeDestination = explicitSidePaneModeDestination,
+            reverse = reverse,
+            activeMoreSubscreen = shellActiveMore,
+            activePeopleHubTab = shellActivePeopleHubTab,
+        )
+        if (next.paneMode != persistentSidePaneMode) {
+            persistentSidePaneMode = next.paneMode
+        }
+        if (next.explicitSidePaneModeDestination != explicitSidePaneModeDestination) {
+            explicitSidePaneModeDestination = next.explicitSidePaneModeDestination
         }
     }
 
@@ -939,8 +971,16 @@ internal fun Main(
         )
     }
 
+    var dismissedTopOverlayRestartId by rememberSaveable { mutableStateOf<String?>(null) }
+
     val handleShellPreviewKeyEvent: (KeyEvent) -> Boolean = { keyEvent ->
         val persistentRadarMapVisible = isPersistentRadarMapPaneVisible(destination, activePostRailSplitState)
+        val currentPrivacyShield = host.privacyShieldState.value
+        val hasActiveTopOverlay = !isInPictureInPictureMode && hasActiveTopOverlayItem(
+            host = host,
+            privacyShield = currentPrivacyShield,
+            dismissedRestartId = dismissedTopOverlayRestartId,
+        )
         dispatchRootPreviewKeyEvent(
             key = keyEvent.key,
             type = keyEvent.type,
@@ -955,9 +995,18 @@ internal fun Main(
             isDesktopFloatersMode = isDesktopFloatersMode(),
             isDesktopModeEnabled = isDesktopMenuBarActive(),
             repeatCount = keyEvent.nativeKeyEvent.repeatCount,
+            hasActiveTopOverlay = hasActiveTopOverlay,
             performUiAudio = currentPerformUiAudio,
             onCyclePersistentPane = { cyclePersistentSidePane(destination, false) },
             onDispatchDesktopMenuAction = dispatchDesktopMenuAction,
+            onDismissTopOverlay = {
+                dismissTopmostOverlayItem(
+                    host = host,
+                    privacyShield = currentPrivacyShield,
+                    dismissedRestartId = dismissedTopOverlayRestartId,
+                    onDismissRestartId = { dismissedTopOverlayRestartId = it },
+                )
+            },
         )
     }
 
@@ -973,7 +1022,6 @@ internal fun Main(
         )
     }
 
-    val navLayout = rememberRootNavigationLayoutProjection(host)
     val destinationBadges = rememberShellDestinationBadges(session = session)
     val currentNavLayoutState = rememberUpdatedState(navLayout)
     val currentDestinationBadgesState = rememberUpdatedState(destinationBadges)
@@ -1073,6 +1121,7 @@ internal fun Main(
         )
 
         var shellTopOverlayInsetDp by remember { mutableStateOf(0.dp) }
+        var shellTopLeadingClearance by remember { mutableStateOf(ShellTopLeadingClearance.Zero) }
         val subscreenHeaderController = remember { ShellSubscreenHeaderController() }
 
         Box(
@@ -1084,7 +1133,9 @@ internal fun Main(
             if (isInPictureInPictureMode && destination == NavDestination.WORLD) {
                 // Chrome-free Picture-in-Picture 3D viewport preserving the live WorldSurfaceView
                 // and Filament WorldRenderEngine via movableContentOf.
-                worldViewport(true, true, { zenMode = false }) { destination = NavDestination.CHAT }
+                worldViewport(true, true, { zenMode = false }) {
+                    destination = resolveWorldViewportExitDestination(navLayout = navLayout)
+                }
             } else if (zenMode && destination == NavDestination.WORLD) {
                 RootMainZenShellHost(
                     host = host,
@@ -1126,6 +1177,7 @@ internal fun Main(
                     onSetDesktopTaskbarActive = { desktopTaskbarActive = it },
                     onSetDesktopShellActive = { desktopShellActive = it },
                     onSetShellTopOverlayInsetDp = { shellTopOverlayInsetDp = it },
+                    onSetShellTopLeadingClearance = { shellTopLeadingClearance = it },
                     onOpenBalanceDialog = { showBalanceDialog = true },
                     onOpenAppearanceSheet = { showAppearanceSheet = true },
                     onSelectDestination = handleSelectDestination,
@@ -1146,6 +1198,9 @@ internal fun Main(
                     privacyShield = privacyShield,
                     zenMode = zenMode,
                     shellTopOverlayInsetDp = shellTopOverlayInsetDp,
+                    shellTopLeadingClearance = shellTopLeadingClearance,
+                    dismissedRestartId = dismissedTopOverlayRestartId,
+                    onDismissRestartId = { dismissedTopOverlayRestartId = it },
                 )
             }
         }

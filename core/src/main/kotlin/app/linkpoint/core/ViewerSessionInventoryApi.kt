@@ -506,6 +506,8 @@ interface ViewerSessionInventoryApi {
         nextOwnerMask: Int? = null,
         quote: AssetUploadQuote? = null,
         assetResources: Map<String, Any?>? = null,
+        syncFolder: Boolean = true,
+        refreshBalanceAfter: Boolean = true,
     ): UploadedAssetResult
     suspend fun uploadNotecardAsset(
         name: String,
@@ -522,6 +524,15 @@ interface ViewerSessionInventoryApi {
         ownerId: UUID? = null,
         assetId: UUID? = null,
     ): ParsedNotecard
+    suspend fun saveTaskNotecard(
+        taskId: UUID,
+        itemId: UUID,
+        plainText: String,
+        embeddedItemsBlock: ByteArray? = null,
+        preserveExistingEmbeddedItems: Boolean = true,
+        ownerId: UUID? = null,
+        assetId: UUID? = null,
+    ): UUID?
     fun requestRegionMapItems(
         regionHandle: Long,
         itemTypes: List<Int> = MapItemType.DEFAULT_SIM_INFO_TYPES,

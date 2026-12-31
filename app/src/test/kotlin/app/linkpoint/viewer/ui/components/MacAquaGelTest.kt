@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -987,5 +988,83 @@ class MacAquaGelTest {
                 ColorContrast.contrastRatio(dockTab.activeDotColor, dockTab.base.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
             )
         }
+    }
+
+    @Test
+    fun resolveMacAquaHudChipCornerRadiusDerivesRadiusFromShape() {
+        assertEquals(8.dp, resolveMacAquaHudChipCornerRadius(RoundedCornerShape(8.dp)))
+        assertEquals(0.dp, resolveMacAquaHudChipCornerRadius(RectangleShape))
+        assertEquals(999.dp, resolveMacAquaHudChipCornerRadius(CircleShape))
+        assertEquals(
+            4.dp,
+            resolveMacAquaHudChipCornerRadius(
+                RoundedCornerShape(topStart = 12.dp, topEnd = 6.dp, bottomEnd = 4.dp, bottomStart = 8.dp),
+            ),
+        )
+        assertEquals(
+            0.dp,
+            resolveMacAquaHudChipCornerRadius(
+                RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
+            ),
+        )
+        val customShape = GenericShape { _, _ -> }
+        assertEquals(24.dp, resolveMacAquaHudChipCornerRadius(customShape))
+        assertEquals(10.dp, resolveMacAquaHudChipCornerRadius(customShape, fallback = 10.dp))
+    }
+
+    @Test
+    fun resolveMacAquaHudChipGelPropagatesCornerRadiusAndGlassPolicy() {
+        val aqua = LayoutPacks.MAC_AQUA
+        val palette = Palettes.ALL.first()
+        val cs = buildLinkpointColorScheme(palette, aqua)
+        val lp = buildLinkpointExtraColors(palette, aqua)
+
+        val enabledGlass = resolveMacAquaHudChipGel(
+            accent = cs.primary,
+            preferredForeground = cs.onPrimary,
+            colorScheme = cs,
+            specularHighlight = lp.specularHighlight,
+            enabled = true,
+            glassEnabled = true,
+            cornerRadius = 8.dp,
+        )
+        assertEquals(8.dp, enabledGlass.cornerRadius)
+
+        val disabledGlass = resolveMacAquaHudChipGel(
+            accent = cs.primary,
+            preferredForeground = cs.onPrimary,
+            colorScheme = cs,
+            specularHighlight = lp.specularHighlight,
+            enabled = false,
+            glassEnabled = true,
+            cornerRadius = 8.dp,
+        )
+        assertEquals(8.dp, disabledGlass.cornerRadius)
+
+        val enabledFlat = resolveMacAquaHudChipGel(
+            accent = cs.primary,
+            preferredForeground = cs.onPrimary,
+            colorScheme = cs,
+            specularHighlight = lp.specularHighlight,
+            enabled = true,
+            glassEnabled = false,
+            cornerRadius = 8.dp,
+        )
+        assertEquals(8.dp, enabledFlat.cornerRadius)
+        assertEquals(0f, enabledFlat.highlight.alpha, 1e-6f)
+        assertEquals(enabledFlat.base, enabledFlat.specularPeakSurface)
+
+        val disabledFlat = resolveMacAquaHudChipGel(
+            accent = cs.primary,
+            preferredForeground = cs.onPrimary,
+            colorScheme = cs,
+            specularHighlight = lp.specularHighlight,
+            enabled = false,
+            glassEnabled = false,
+            cornerRadius = 8.dp,
+        )
+        assertEquals(8.dp, disabledFlat.cornerRadius)
+        assertEquals(0f, disabledFlat.highlight.alpha, 1e-6f)
+        assertEquals(disabledFlat.base, disabledFlat.specularPeakSurface)
     }
 }

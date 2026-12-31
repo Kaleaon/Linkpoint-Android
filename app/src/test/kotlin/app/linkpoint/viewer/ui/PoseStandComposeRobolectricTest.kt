@@ -488,6 +488,110 @@ class PoseStandComposeRobolectricTest {
         tPoseChip.assertIsNotSelected()
     }
 
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun poseStandControlCardRendersTransparentHairlineTabsInSwissGridWithPreservedSemantics() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setPoseStandAutoStand(false)
+        host.setPoseStandEnabled(true)
+        host.selectPoseStandStance(PoseStandStance.T_POSE)
+
+        var observedLook: ResolvedLook? = null
+        var observedCardContainer = Color.Unspecified
+        var observedUnderlineColor = Color.Unspecified
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("material_design_light"),
+                    layout = LayoutPacks.SWISS,
+                ) {
+                    val look = LocalLinkpointLook.current
+                    val surfaceColor = MaterialTheme.colorScheme.surface
+                    observedLook = look
+                    observedCardContainer = surfaceColor
+                    observedUnderlineColor = look.chipActiveContainer
+                    Box(modifier = Modifier.background(surfaceColor)) {
+                        PoseStandControlCard(
+                            host = host,
+                            tagPrefix = "swiss_check",
+                            showAutoStandToggle = true,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertFalse("Swiss Grid must disable filled chips", requireNotNull(observedLook).chipsEnabled)
+
+        val switchRoleMatcher = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)
+        val radioRoleMatcher = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+
+        val toggleNode = composeRule.onNodeWithTag("swiss_check_pose_stand_toggle")
+        toggleNode
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assert(switchRoleMatcher)
+            .assertIsOn()
+        assertNull(
+            "Swiss Grid Pose Stand toggle must expose ToggleableState without Selected",
+            toggleNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected),
+        )
+
+        val tPoseChip = composeRule.onNodeWithTag("swiss_check_pose_stand_stance_t_pose")
+        tPoseChip
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assert(radioRoleMatcher)
+            .assertIsSelected()
+
+        // Both active toggle and selected stance must have transparent interiors (matching card container)
+        // and draw a bottom hairline underline in Swiss Grid.
+        val toggleBitmap = captureNodeBitmap(rootView, "swiss_check_pose_stand_toggle")
+        val toggleTopMid = Color(toggleBitmap.getPixel(toggleBitmap.width / 2, 2))
+        val toggleBottomMid = Color(toggleBitmap.getPixel(toggleBitmap.width / 2, toggleBitmap.height - 1))
+        assertTrue(
+            "Swiss Grid active Pose Stand toggle interior must be transparent over card container",
+            colorsClose(toggleTopMid, observedCardContainer),
+        )
+        assertTrue(
+            "Swiss Grid active Pose Stand toggle must draw bottom hairline underline",
+            colorsClose(toggleBottomMid, observedUnderlineColor),
+        )
+
+        val stanceBitmap = captureNodeBitmap(rootView, "swiss_check_pose_stand_stance_t_pose")
+        val stanceTopMid = Color(stanceBitmap.getPixel(stanceBitmap.width / 2, 2))
+        val stanceBottomMid = Color(stanceBitmap.getPixel(stanceBitmap.width / 2, stanceBitmap.height - 1))
+        assertTrue(
+            "Swiss Grid selected stance chip interior must be transparent over card container",
+            colorsClose(stanceTopMid, observedCardContainer),
+        )
+        assertTrue(
+            "Swiss Grid selected stance chip must draw bottom hairline underline",
+            colorsClose(stanceBottomMid, observedUnderlineColor),
+        )
+
+        // Interactive callbacks still work in Swiss Grid
+        val stancesRow = composeRule.onNodeWithTag("swiss_check_pose_stand_stances")
+        stancesRow.performScrollToNode(hasTestTag("swiss_check_pose_stand_stance_arms_forward"))
+        composeRule.onNodeWithTag("swiss_check_pose_stand_stance_arms_forward")
+            .assertHeightIsAtLeast(48.dp)
+            .assert(radioRoleMatcher)
+            .assertIsNotSelected()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(PoseStandStance.ARMS_FORWARD, host.poseStandState.value.selectedStance)
+
+        toggleNode.performClick()
+        composeRule.waitForIdle()
+        assertFalse(host.poseStandState.value.active)
+        toggleNode.assertIsOff()
+    }
+
     private fun colorsClose(a: Color, b: Color, tolerance: Float = 0.08f): Boolean = abs(a.red - b.red) <= tolerance &&
         abs(a.green - b.green) <= tolerance &&
         abs(a.blue - b.blue) <= tolerance

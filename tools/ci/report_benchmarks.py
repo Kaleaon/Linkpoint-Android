@@ -527,6 +527,45 @@ def _is_opensim_workload_report(payload: Any) -> bool:
     )
 
 
+_OPENSIM_BASE_METRICS: frozenset[str] = frozenset({
+    "loginDurationMs",
+    "streamSettleDurationMs",
+    "primGeometryBuildMs",
+    "textureDecodeTotalMs",
+    "heapDeltaMb",
+})
+
+
+def _expected_opensim_metrics_for_canonical_tier(tier: dict[str, Any]) -> frozenset[str]:
+    expected = set(_OPENSIM_BASE_METRICS)
+    if int(tier.get("meshCount") or 0) > 0:
+        expected.add("meshDecodeTotalMs")
+    if int(tier.get("sculptCount") or 0) > 0:
+        expected.add("sculptDecodeTotalMs")
+    if int(tier.get("pbrMaterialCount") or 0) > 0:
+        expected.add("materialDecodeTotalMs")
+    if (
+        tier.get("bomAppearanceMode") == "wearable_baked_visual_params"
+        or int(tier.get("bomWearableCount") or 0) > 0
+    ):
+        expected.add("bomBakeDurationMs")
+    if tier.get("transitionMode") == "border-crossing":
+        expected.add("borderCrossingAvgDurationMs")
+    elif int(tier.get("regionCount") or 1) >= 2:
+        expected.add("teleportAvgDurationMs")
+    return frozenset(expected)
+
+
+def _canonical_opensim_metrics_by_profile(
+    manifest_path: str | os.PathLike[str] | None = None,
+) -> dict[str, frozenset[str]]:
+    manifest = load_canonical_workloads(manifest_path)
+    return {
+        tier["id"]: _expected_opensim_metrics_for_canonical_tier(tier)
+        for tier in manifest["tiers"]
+    }
+
+
 def _extract_opensim_workload_samples(
     payload: dict[str, Any],
 ) -> list[tuple[str, str, str, str, float, dict[str, Any] | None]]:
@@ -534,21 +573,31 @@ def _extract_opensim_workload_samples(
     if not profile:
         raise ValueError("OpenSim workload report missing non-empty 'profile' field")
     commit = payload.get("commit") if isinstance(payload.get("commit"), dict) else None
-    allowed_metrics = OPENSIM_WORKLOAD_METRICS_BY_PROFILE.get(profile)
+    canonical_required_metrics = _canonical_opensim_metrics_by_profile().get(profile)
+    allowed_metrics = (
+        canonical_required_metrics
+        if canonical_required_metrics is not None
+        else OPENSIM_WORKLOAD_METRICS_BY_PROFILE.get(profile)
+    )
     samples: list[tuple[str, str, str, str, float, dict[str, Any] | None]] = []
     for metric_name, unit, direction in OPENSIM_WORKLOAD_METRICS:
-        if metric_name not in payload:
-            continue
         if allowed_metrics is not None and metric_name not in allowed_metrics:
-            continue
-        raw_val = payload[metric_name]
-        if raw_val is None:
             continue
         count_field = _OPENSIM_METRIC_COUNT_GUARDS.get(metric_name)
         if count_field is not None and count_field in payload:
             count_val = payload[count_field]
             if isinstance(count_val, (int, float)) and not isinstance(count_val, bool) and count_val <= 0:
+                if canonical_required_metrics is not None and metric_name in canonical_required_metrics:
+                    raise ValueError(
+                        f"OpenSim workload report {profile}::{metric_name} is required by "
+                        f"{CANONICAL_WORKLOADS_REL_PATH} but {count_field}={count_val!r} (expected > 0)"
+                    )
                 continue
+        if metric_name not in payload:
+            continue
+        raw_val = payload[metric_name]
+        if raw_val is None:
+            continue
         if not isinstance(raw_val, (int, float)) or isinstance(raw_val, bool) or not math.isfinite(float(raw_val)):
             raise ValueError(f"OpenSim workload report {profile}::{metric_name} has invalid numeric value {raw_val!r}")
         samples.append((profile, metric_name, unit, direction, float(raw_val), commit))
@@ -700,6 +749,11 @@ def _normalize_case(raw: Any, fallback_suite: str = "", fallback_commit: dict[st
 MACROBENCHMARK_TIMING_METRICS = (
     "timeToInitialDisplayMs",
     "timeToFullDisplayMs",
+    "timeToFirst3DFrameMs",
+    "sceneRez90Ms",
+    "sceneRez100Ms",
+)
+SCENE_REZ_REQUIRED_METRICS = (
     "timeToFirst3DFrameMs",
     "sceneRez90Ms",
     "sceneRez100Ms",
@@ -1768,6 +1822,7 @@ def validate_baseline_document(
     require_run_provenance: bool = False,
     require_max_spread: bool = False,
     require_renderer_trace_baselines: bool = False,
+    require_scene_rez_baselines: bool = False,
     spread_warnings: list[dict[str, str]] | None = None,
     workload_contract_warnings: list[dict[str, str]] | None = None,
     allow_pending_workload_calibration: bool = True,
@@ -2157,6 +2212,37 @@ def validate_baseline_document(
                 f"renderer trace baseline(s): {preview}{suffix}"
             )
 
+    if require_scene_rez_baselines:
+        scene_rez_cases: set[tuple[str, str]] = set()
+        for entry in benchmarks.values():
+            suite_name = str(entry["suite"]).strip()
+            metric_name = str(entry["metric"]).strip()
+            parts = metric_name.split(".")
+            if suite_name == "SceneRezBenchmark" and len(parts) >= 2 and parts[0]:
+                scene_rez_cases.add((suite_name, parts[0]))
+        if not scene_rez_cases:
+            raise ValueError(
+                f"Baseline file {source!r} contains no SceneRezBenchmark cases to satisfy "
+                "--require-scene-rez-baselines"
+            )
+        missing_scene_rez_keys: list[str] = []
+        for suite_name, case_name in sorted(scene_rez_cases):
+            for rez_metric in SCENE_REZ_REQUIRED_METRICS:
+                expected_rez_key = f"{suite_name}::{case_name}.{rez_metric}"
+                if expected_rez_key not in benchmarks:
+                    missing_scene_rez_keys.append(expected_rez_key)
+        if missing_scene_rez_keys:
+            preview = ", ".join(missing_scene_rez_keys[:10])
+            suffix = (
+                f" (and {len(missing_scene_rez_keys) - 10} more)"
+                if len(missing_scene_rez_keys) > 10
+                else ""
+            )
+            raise ValueError(
+                f"Baseline file {source!r} is missing {len(missing_scene_rez_keys)} required "
+                f"SceneRezBenchmark baseline(s): {preview}{suffix}"
+            )
+
     commit_info = data.get("commit")
     if isinstance(commit_info, dict) and (
         require_run_provenance or "benchmarksSha256" in commit_info
@@ -2227,6 +2313,7 @@ def load_baseline(
     require_run_provenance: bool = False,
     require_max_spread: bool = False,
     require_renderer_trace_baselines: bool = False,
+    require_scene_rez_baselines: bool = False,
     spread_warnings: list[dict[str, str]] | None = None,
     workload_contract_warnings: list[dict[str, str]] | None = None,
     allow_pending_workload_calibration: bool = True,
@@ -2244,6 +2331,7 @@ def load_baseline(
         require_run_provenance=require_run_provenance,
         require_max_spread=require_max_spread,
         require_renderer_trace_baselines=require_renderer_trace_baselines,
+        require_scene_rez_baselines=require_scene_rez_baselines,
         spread_warnings=spread_warnings,
         workload_contract_warnings=workload_contract_warnings,
         allow_pending_workload_calibration=allow_pending_workload_calibration,
@@ -3761,6 +3849,15 @@ def build_arg_parser() -> argparse.ArgumentParser:
         ),
     )
     ap.add_argument(
+        "--require-scene-rez-baselines",
+        action="store_true",
+        help=(
+            "When used with --validate-baseline, require at least one SceneRezBenchmark case in "
+            "a macrobenchmark baseline and require every SceneRezBenchmark case to define "
+            "timeToFirst3DFrameMs, sceneRez90Ms, and sceneRez100Ms."
+        ),
+    )
+    ap.add_argument(
         "--warn-on-spread",
         action="store_true",
         help=(
@@ -3963,6 +4060,7 @@ def main(argv: list[str] | None = None) -> int:
                 require_run_provenance=args.require_run_provenance,
                 require_max_spread=args.require_max_spread,
                 require_renderer_trace_baselines=args.require_renderer_trace_baselines,
+                require_scene_rez_baselines=args.require_scene_rez_baselines,
                 spread_warnings=spread_warnings,
                 workload_contract_warnings=workload_contract_warnings,
             )

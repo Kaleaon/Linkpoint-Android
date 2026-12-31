@@ -61,12 +61,10 @@ internal fun WorldRenderer.computeGpuMemoryBreakdown(
 
     var terrainGeometryBytes = computeTerrainGeometryBytes(terr)
     var terrainTextureBytes = terr?.estimatedGpuTextureBytes ?: 0L
-    val neighbors: HashMap<Long, TerrainRenderer>? = neighborTerrains
-    if (neighbors != null && neighbors.isNotEmpty()) {
-        for (neighbor in neighbors.values) {
-            terrainGeometryBytes += computeTerrainGeometryBytes(neighbor)
-            terrainTextureBytes += neighbor.estimatedGpuTextureBytes
-        }
+    val coordinator: MultiRegionTerrainCoordinator<TerrainRenderer>? = terrainCoordinator
+    coordinator?.forEachNeighbor { neighbor ->
+        terrainGeometryBytes += computeTerrainGeometryBytes(neighbor)
+        terrainTextureBytes += neighbor.estimatedGpuTextureBytes
     }
     val weather: WeatherRenderer? = weatherRenderer
     val particles: ArrayList<FilamentParticleBatchSlot>? = particleBatches
@@ -108,6 +106,7 @@ internal fun WorldRenderer.computeGpuMemoryBreakdown(
     val refractionTargetBytes = if (includeShadowAndPassBuffers) estimateFilamentRefractionTargetBytes() else 0L
     val sceneDepth: SceneDepthPass? = if (includeShadowAndPassBuffers) sceneDepthPass else null
     val goboAtlas: ProjectorGoboAtlasPass? = if (includeShadowAndPassBuffers) projectorGoboAtlasPass else null
+    val godRays: GodRaysPass? = if (includeShadowAndPassBuffers) godRaysPass else null
 
     return GpuMemoryBreakdown.populate(
         out = out,
@@ -139,6 +138,7 @@ internal fun WorldRenderer.computeGpuMemoryBreakdown(
         refractionTargetBytes = refractionTargetBytes,
         sceneDepthTargetBytes = sceneDepth?.allocatedTargetBytes ?: 0L,
         projectorGoboAtlasTargetBytes = goboAtlas?.allocatedTargetBytes ?: 0L,
+        godRaysTargetBytes = godRays?.allocatedTargetBytes ?: 0L,
     )
 }
 

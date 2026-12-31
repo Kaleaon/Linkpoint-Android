@@ -329,7 +329,8 @@ internal fun resolveProjectedOverlayBackdropEnvelope(
 
 /**
  * Clamps a projected overlay chrome border color [rawBorder] to at least [minRatio] (typically
- * [ResolvedLook.chromeFloor]) against the worst-case backdrop envelope for [fillColor].
+ * [ResolvedLook.chromeFloor]) against the worst-case backdrop envelope for [fillColor], escalating
+ * [borderAlpha] toward `1f` in `0.05f` steps whenever composited contrast falls below [minRatio].
  */
 internal fun resolveProjectedOverlayBorderColor(
     rawBorder: Color,
@@ -337,29 +338,47 @@ internal fun resolveProjectedOverlayBorderColor(
     minRatio: Double,
     aeroHighlight: Color? = null,
     overrideEnvelope: List<Color> = emptyList(),
-): Color = ColorContrast.ensureMinContrastAgainstAll(
-    fg = rawBorder,
+    borderAlpha: Float = 1f,
+): Color = resolveProjectedOverlayBorderColor(
+    rawBorder = rawBorder,
     backgrounds = resolveProjectedOverlayBackdropEnvelope(
         fillColor = fillColor,
         aeroHighlight = aeroHighlight,
         overrideEnvelope = overrideEnvelope,
     ),
     minRatio = minRatio,
+    borderAlpha = borderAlpha,
 )
 
 /**
  * Clamps a projected overlay chrome border color [rawBorder] to at least [minRatio] (typically
- * [ResolvedLook.chromeFloor]) against a precomputed list of [backgrounds].
+ * [ResolvedLook.chromeFloor]) against a precomputed list of [backgrounds], escalating
+ * [borderAlpha] toward `1f` in `0.05f` steps whenever composited contrast falls below [minRatio].
  */
 internal fun resolveProjectedOverlayBorderColor(
     rawBorder: Color,
     backgrounds: List<Color>,
     minRatio: Double,
-): Color = ColorContrast.ensureMinContrastAgainstAll(
-    fg = rawBorder,
-    backgrounds = backgrounds,
-    minRatio = minRatio,
-)
+    borderAlpha: Float = 1f,
+): Color {
+    val clamped = ColorContrast.ensureMinContrastAgainstAll(
+        fg = rawBorder,
+        backgrounds = backgrounds,
+        minRatio = minRatio,
+    )
+    var alpha = borderAlpha.coerceIn(0f, 1f)
+    if (alpha >= 1f || backgrounds.isEmpty()) {
+        return clamped.copy(alpha = alpha)
+    }
+    while (alpha < 1f) {
+        val candidate = clamped.copy(alpha = alpha)
+        if (backgrounds.all { bg -> ColorContrast.compositedContrastRatio(candidate, bg) >= minRatio }) {
+            return candidate
+        }
+        alpha = (alpha + 0.05f).coerceAtMost(1f)
+    }
+    return clamped.copy(alpha = 1f)
+}
 
 /**
  * Clamps a projected overlay text color [rawColor] to at least [minRatio] (typically

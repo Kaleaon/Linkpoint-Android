@@ -47,6 +47,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import kotlin.math.PI
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -124,6 +125,8 @@ fun resolveHairlineSliderTrackColors(look: ResolvedLook): HairlineSliderTrackCol
     activeTrackColor = look.controlTrackOn,
     endTickColor = look.controlBorder,
 )
+
+fun resolveHairlineSliderTrackHeight(highContrast: Boolean): Dp = if (highContrast) 3.dp else 2.dp
 
 data class SkeuomorphRecessedLighting(
     val topShadowColor: Color,
@@ -532,7 +535,9 @@ fun SkinRetroCircularProgressIndicator(
     strokeWidth: Dp = 4.dp,
 ) {
     val look = LocalLinkpointLook.current
+    val highContrast = LocalHighContrastEnabled.current || look.highContrast
     val retroBevel = look.retroControlBevel
+    val effectiveBevelThickness = resolveCircularSunkenBevelStrokeWidth(retroBevel.thickness, highContrast)
     val motionCollapsed = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = progress?.invoke()?.let { value ->
         if (value.isNaN()) 0f else value.coerceIn(0f, 1f)
@@ -585,7 +590,7 @@ fun SkinRetroCircularProgressIndicator(
             )
 
             val strokePx = strokeWidth.toPx().coerceAtMost(radius * 0.4f).coerceAtLeast(1.5.dp.toPx())
-            val insetPx = (retroBevel.thickness + 3.dp).toPx() + strokePx / 2f
+            val insetPx = (effectiveBevelThickness.coerceAtLeast(retroBevel.thickness) + 3.dp).toPx() + strokePx / 2f
             val arcDiameter = (minDim - insetPx * 2f).coerceAtLeast(0f)
             if (arcDiameter <= 0f) return@Canvas
 
@@ -719,6 +724,57 @@ fun resolveSkinProgressColors(
         activeFill = resolvedActiveFill,
         inactiveSegmentFill = resolvedInactiveSegment,
         specularHighlight = resolvedSpecular,
+    )
+}
+
+@Immutable
+data class SegmentedPillsCircularArcStyle(
+    val activeArcFill: Color,
+    val inactiveArcOutline: Color,
+    val inactiveArcFill: Color,
+    val outlineStrokePx: Float,
+    val innerFillStrokePx: Float,
+    val innerFillAngleInsetDegrees: Float,
+)
+
+/**
+ * Pure arc-color and stroke helper for [SkinSegmentedPillsCircularProgressIndicator].
+ *
+ * Maps active arcs to [SkinProgressColors.activeFill], inactive arc cores to
+ * [SkinProgressColors.trackFill], and inactive arc outlines to [SkinProgressColors.trackBorder].
+ * Clamps [outlineStrokePx] to at most 28% of [strokePx] so [innerFillStrokePx] retains at least
+ * 44% of [strokePx] for a visible recessed core even at narrow stroke widths. When [strokeCap] is
+ * [StrokeCap.Butt], insets the inner fill arc angle by `outlineStrokePx / ringRadius` radians at
+ * each end so flat end caps also retain a visible outline frame.
+ */
+fun resolveSegmentedPillsCircularArcStyle(
+    colors: SkinProgressColors,
+    strokePx: Float,
+    borderWidthPx: Float,
+    ringRadius: Float = 0f,
+    strokeCap: StrokeCap = StrokeCap.Round,
+): SegmentedPillsCircularArcStyle {
+    val safeStrokePx = if (strokePx.isFinite()) strokePx.coerceAtLeast(0f) else 0f
+    val safeBorderPx = if (borderWidthPx.isFinite()) borderWidthPx.coerceAtLeast(0f) else 0f
+    val safeRingRadius = if (ringRadius.isFinite()) ringRadius.coerceAtLeast(0f) else 0f
+    val outlineStrokePx = safeBorderPx.coerceAtMost(safeStrokePx * 0.28f)
+    val innerFillStrokePx = (safeStrokePx - 2f * outlineStrokePx).coerceAtLeast(safeStrokePx * 0.44f)
+    val innerFillAngleInsetDegrees = if (
+        strokeCap == StrokeCap.Butt &&
+        safeRingRadius > 0f &&
+        outlineStrokePx > 0f
+    ) {
+        (outlineStrokePx / safeRingRadius) * (180f / PI.toFloat())
+    } else {
+        0f
+    }
+    return SegmentedPillsCircularArcStyle(
+        activeArcFill = colors.activeFill,
+        inactiveArcOutline = colors.trackBorder,
+        inactiveArcFill = colors.trackFill,
+        outlineStrokePx = outlineStrokePx,
+        innerFillStrokePx = innerFillStrokePx,
+        innerFillAngleInsetDegrees = innerFillAngleInsetDegrees,
     )
 }
 

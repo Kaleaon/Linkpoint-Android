@@ -15,6 +15,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -26,6 +27,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.layout.LayoutInfo
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -40,6 +42,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -587,6 +590,103 @@ class SharedControlsAndSurfaceTreatmentComposeRobolectricTest {
     }
 
     @Test
+    fun softCardPacksIndentAccentedCardsByFourDpInLtrAndRtlWithoutShiftingUnaccentedCards() {
+        val softPacks = listOf(
+            LayoutPacks.POLISHED,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+            LayoutPacks.MAC_AQUA,
+        )
+        val palette = Palettes.byKey("ink")
+
+        composeRule.setContent {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                for (pack in softPacks) {
+                    val scheme = buildLinkpointColorScheme(palette, pack)
+                    LinkpointTheme(
+                        palette = palette,
+                        layout = pack,
+                    ) {
+                        ThemedCard(
+                            modifier = Modifier.testTag("soft_${pack.key}_plain_ltr"),
+                        ) {
+                            Text(
+                                text = "Plain ${pack.key}",
+                                modifier = Modifier.testTag("soft_${pack.key}_plain_ltr_text"),
+                            )
+                        }
+                        ThemedCard(
+                            accentBarColor = Color.Transparent,
+                            modifier = Modifier.testTag("soft_${pack.key}_transparent_ltr"),
+                        ) {
+                            Text(
+                                text = "Transparent ${pack.key}",
+                                modifier = Modifier.testTag("soft_${pack.key}_transparent_ltr_text"),
+                            )
+                        }
+                        ThemedCard(
+                            accentBarColor = scheme.error,
+                            modifier = Modifier.testTag("soft_${pack.key}_accented_ltr"),
+                        ) {
+                            Text(
+                                text = "Accented ${pack.key}",
+                                modifier = Modifier.testTag("soft_${pack.key}_accented_ltr_text"),
+                            )
+                        }
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                            ThemedCard(
+                                modifier = Modifier.testTag("soft_${pack.key}_plain_rtl"),
+                            ) {
+                                Text(
+                                    text = "Plain RTL ${pack.key}",
+                                    modifier = Modifier.testTag("soft_${pack.key}_plain_rtl_text"),
+                                )
+                            }
+                            ThemedCard(
+                                accentBarColor = scheme.error,
+                                modifier = Modifier.testTag("soft_${pack.key}_accented_rtl"),
+                            ) {
+                                Text(
+                                    text = "Accented RTL ${pack.key}",
+                                    modifier = Modifier.testTag("soft_${pack.key}_accented_rtl_text"),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        for (pack in softPacks) {
+            val plainLeftLtr = composeRule.onNodeWithTag("soft_${pack.key}_plain_ltr_text").getUnclippedBoundsInRoot().left
+            val transparentLeftLtr = composeRule.onNodeWithTag("soft_${pack.key}_transparent_ltr_text").getUnclippedBoundsInRoot().left
+            val accentedLeftLtr = composeRule.onNodeWithTag("soft_${pack.key}_accented_ltr_text").getUnclippedBoundsInRoot().left
+
+            assertEquals(
+                "${pack.key} unaccented soft card must align with Transparent accentBarColor in LTR",
+                transparentLeftLtr,
+                plainLeftLtr,
+            )
+            assertEquals(
+                "${pack.key} accented soft card must indent content by 4.dp in LTR",
+                4.dp.value,
+                (accentedLeftLtr - plainLeftLtr).value,
+                0.5f,
+            )
+
+            val plainRightRtl = composeRule.onNodeWithTag("soft_${pack.key}_plain_rtl_text").getUnclippedBoundsInRoot().right
+            val accentedRightRtl = composeRule.onNodeWithTag("soft_${pack.key}_accented_rtl_text").getUnclippedBoundsInRoot().right
+            assertEquals(
+                "${pack.key} accented soft card must indent content by 4.dp from visual start (right) in RTL",
+                4.dp.value,
+                (plainRightRtl - accentedRightRtl).value,
+                0.5f,
+            )
+        }
+    }
+
+    @Test
     fun retroBevelChromeHelperGatesWinampAndWin95OnlyAndResolvesPolarity() {
         val palette = Palettes.ALL.first()
         val bevelPacks = listOf(LayoutPacks.WINAMP, LayoutPacks.WIN95)
@@ -1073,5 +1173,164 @@ class SharedControlsAndSurfaceTreatmentComposeRobolectricTest {
                 style.containerColor,
             )
         }
+    }
+
+    @Test
+    fun winampLightPalettesUseSurfaceContainerHighBevelChassisWhileWin95KeepsInverseSurface() {
+        val lightPalettes = Palettes.ALL.filter { it.light }
+        assertEquals("Expected 17 canonical light palettes", 17, lightPalettes.size)
+
+        for (palette in lightPalettes) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.WINAMP)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.WINAMP)
+
+            for (highContrast in listOf(false, true)) {
+                val mode = if (highContrast) "high-contrast" else "normal"
+                val look = LookResolver.resolve(
+                    layout = LayoutPacks.WINAMP,
+                    colorScheme = cs,
+                    extra = extra,
+                    highContrast = highContrast,
+                )
+                val style = resolveLinkpointSnackbarStyle(
+                    look = look,
+                    colorScheme = cs,
+                    pack = LayoutPacks.WINAMP,
+                )
+
+                assertEquals(
+                    "WINAMP x ${palette.key} ($mode) snackbar must use surfaceContainerHigh",
+                    cs.surfaceContainerHigh,
+                    style.containerColor,
+                )
+                assertTrue(
+                    "WINAMP x ${palette.key} ($mode) snackbar container must remain a light surface",
+                    ColorContrast.isLightSurface(style.containerColor),
+                )
+
+                val minFloor = ColorContrast.textFloor(highContrast)
+                assertTrue(
+                    "WINAMP x ${palette.key} ($mode) snackbar content contrast must meet $minFloor:1",
+                    ColorContrast.contrastRatio(style.contentColor, style.containerColor) >= minFloor,
+                )
+                assertTrue(
+                    "WINAMP x ${palette.key} ($mode) snackbar action contrast must meet $minFloor:1",
+                    ColorContrast.contrastRatio(style.actionContentColor, style.containerColor) >= minFloor,
+                )
+            }
+
+            // Fallback to surface when surfaceContainerHigh is unspecified or transparent
+            val normalLook = LookResolver.resolve(LayoutPacks.WINAMP, cs, extra)
+            val unspecifiedFallback = resolveLinkpointSnackbarStyle(
+                look = normalLook,
+                colorScheme = cs.copy(surfaceContainerHigh = Color.Unspecified),
+                pack = LayoutPacks.WINAMP,
+            )
+            assertEquals(
+                "WINAMP x ${palette.key} unspecified surfaceContainerHigh must fall back to surface",
+                cs.surface,
+                unspecifiedFallback.containerColor,
+            )
+            val transparentFallback = resolveLinkpointSnackbarStyle(
+                look = normalLook,
+                colorScheme = cs.copy(surfaceContainerHigh = Color.Transparent),
+                pack = LayoutPacks.WINAMP,
+            )
+            assertEquals(
+                "WINAMP x ${palette.key} transparent surfaceContainerHigh must fall back to surface",
+                cs.surface,
+                transparentFallback.containerColor,
+            )
+        }
+
+        // WIN95 with retro_os must still keep inverseSurface
+        val retroOs = Palettes.byKey("retro_os")
+        val win95Cs = buildLinkpointColorScheme(retroOs, LayoutPacks.WIN95)
+        val win95Extra = buildLinkpointExtraColors(retroOs, LayoutPacks.WIN95)
+        val win95Look = LookResolver.resolve(LayoutPacks.WIN95, win95Cs, win95Extra)
+        val win95Style = resolveLinkpointSnackbarStyle(
+            look = win95Look,
+            colorScheme = win95Cs,
+            pack = LayoutPacks.WIN95,
+        )
+        assertEquals(
+            "WIN95 x retro_os snackbar must keep inverseSurface",
+            win95Cs.inverseSurface,
+            win95Style.containerColor,
+        )
+    }
+
+    @Test
+    fun artDecoThemedTabRowUsesHighContrastActiveUnderlineHeightInFixedAndScrollableRows() {
+        var highContrast by mutableStateOf(false)
+        var fixedSelected by mutableIntStateOf(0)
+        var scrollableSelected by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.RULE_RAIL,
+                highContrastOverride = highContrast,
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    ThemedTabRow(
+                        selectedTabIndex = fixedSelected,
+                        scrollable = false,
+                        modifier = Modifier.testTag("art_deco_fixed_tab_row"),
+                    ) {
+                        listOf("General", "Estate", "Covenant").forEachIndexed { idx, label ->
+                            ThemedTab(
+                                selected = fixedSelected == idx,
+                                onClick = { fixedSelected = idx },
+                                text = { Text(label) },
+                            )
+                        }
+                    }
+                    ThemedTabRow(
+                        selectedTabIndex = scrollableSelected,
+                        scrollable = true,
+                        modifier = Modifier.testTag("art_deco_scrollable_tab_row"),
+                    ) {
+                        listOf("General", "Estate", "Covenant").forEachIndexed { idx, label ->
+                            ThemedTab(
+                                selected = scrollableSelected == idx,
+                                onClick = { scrollableSelected = idx },
+                                text = { Text(label) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val fixedIndicator = composeRule.onNode(
+            hasTestTag(THEMED_TAB_ROW_INDICATOR_TAG) and hasAnyAncestor(hasTestTag("art_deco_fixed_tab_row")),
+            useUnmergedTree = true,
+        )
+        val scrollableIndicator = composeRule.onNode(
+            hasTestTag(THEMED_TAB_ROW_INDICATOR_TAG) and hasAnyAncestor(hasTestTag("art_deco_scrollable_tab_row")),
+            useUnmergedTree = true,
+        )
+
+        composeRule.waitForIdle()
+        val stdFixedHeight = fixedIndicator.getUnclippedBoundsInRoot().height
+        val stdScrollableHeight = scrollableIndicator.getUnclippedBoundsInRoot().height
+        assertEquals("Standard Art Deco fixed indicator height must be 2.dp", 2f, stdFixedHeight.value, 0.25f)
+        assertEquals("Standard Art Deco scrollable indicator height must be 2.dp", 2f, stdScrollableHeight.value, 0.25f)
+
+        highContrast = true
+        composeRule.waitForIdle()
+        val hcFixedHeight = fixedIndicator.getUnclippedBoundsInRoot().height
+        val hcScrollableHeight = scrollableIndicator.getUnclippedBoundsInRoot().height
+        assertEquals("High Contrast Art Deco fixed indicator height must be 3.dp", 3f, hcFixedHeight.value, 0.25f)
+        assertEquals("High Contrast Art Deco scrollable indicator height must be 3.dp", 3f, hcScrollableHeight.value, 0.25f)
+        assertTrue(
+            "High Contrast fixed indicator ($hcFixedHeight) must be thicker than standard ($stdFixedHeight)",
+            hcFixedHeight > stdFixedHeight,
+        )
+        assertTrue(
+            "High Contrast scrollable indicator ($hcScrollableHeight) must be thicker than standard ($stdScrollableHeight)",
+            hcScrollableHeight > stdScrollableHeight,
+        )
     }
 }

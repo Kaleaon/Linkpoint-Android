@@ -3,6 +3,8 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -18,16 +20,19 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LcarsChromeTokens
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LookResolver
@@ -313,7 +318,14 @@ class SkinProgressStyleParityComposeRobolectricTest {
         }
 
         // Verify Skeuomorph circular, Glass specular fallback, Reduced motion, RTL, and High Contrast
-        for (pack in listOf(LayoutPacks.SKEUOMORPH, LayoutPacks.LIQUID_GLASS, LayoutPacks.TERMINAL, LayoutPacks.SWISS)) {
+        val highContrastPacks = listOf(
+            LayoutPacks.SKEUOMORPH,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.TERMINAL,
+            LayoutPacks.SWISS,
+            LayoutPacks.COMPACT,
+        )
+        for (pack in highContrastPacks) {
             val hcStyle = LookResolver.controlProfileFor(pack, highContrast = true).progressStyle
             composeRule.runOnUiThread {
                 currentPack = pack
@@ -334,5 +346,272 @@ class SkinProgressStyleParityComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("parity_circ_det").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("parity_circ_indet").assertIsDisplayed()
         }
+    }
+
+    @Test
+    fun lcarsSegmentedPillsProgressAlignsWithChromeTokensAndPreservesAll10PillsAtNarrowWidths() {
+        val palette = Palettes.ALL.first()
+        val scheme = buildLinkpointColorScheme(palette, LayoutPacks.LCARS)
+        val extra = buildLinkpointExtraColors(palette, LayoutPacks.LCARS, scheme)
+        val look = LookResolver.resolve(
+            LayoutPacks.LCARS,
+            scheme,
+            extra,
+            palette.effects,
+            palette.desktopAdaptation,
+        )
+
+        // Verify LCARS chrome tokens align with LookResolver.lcarsTokensFor and LcarsChromeTokens.Default.
+        val expectedLcars = LookResolver.lcarsTokensFor(LayoutPacks.LCARS)
+        assertEquals(expectedLcars.sliderSegmentHeight, look.lcars.sliderSegmentHeight)
+        assertEquals(expectedLcars.sliderSegmentGap, look.lcars.sliderSegmentGap)
+        assertEquals(expectedLcars.hudSurfaceBorderWidth, look.lcars.hudSurfaceBorderWidth)
+        assertEquals(LcarsChromeTokens.Default.progressCircularStrokeWidth, look.lcars.progressCircularStrokeWidth)
+        assertEquals(LcarsChromeTokens.Default.progressCircularMinStrokeWidth, look.lcars.progressCircularMinStrokeWidth)
+        assertEquals(4.dp, LcarsChromeTokens.Default.progressCircularStrokeWidth)
+        assertEquals(2.dp, LcarsChromeTokens.Default.progressCircularMinStrokeWidth)
+        assertTrue(look.lcars.progressCircularStrokeWidth > look.lcars.progressCircularMinStrokeWidth)
+
+        // Verify responsive gap compression keeps all 10 pills visible at narrow widths (24.dp mdpi = 24px,
+        // 40.dp xxhdpi = 120px) and standard widths (240px) in both LTR and RTL.
+        val narrowCases = listOf(
+            // (trackWidthPx, densityScale)
+            24f to 1f, // 24.dp @ mdpi (previously dropped 6 of 10 pills)
+            120f to 3f, // 40.dp @ xxhdpi (previously dropped 2 of 10 pills)
+            240f to 1f, // standard width
+        )
+        for ((trackWidthPx, densityScale) in narrowCases) {
+            val nominalGapPx = look.lcars.sliderSegmentGap.value * densityScale
+            val nominalHeightPx = look.lcars.sliderSegmentHeight.value * densityScale
+            for (isRtl in listOf(false, true)) {
+                val geometry = resolveSegmentedPillTrackGeometry(
+                    trackWidthPx = trackWidthPx,
+                    trackHeightPx = nominalHeightPx,
+                    segments = 10,
+                    nominalGapPx = nominalGapPx,
+                    nominalHeightPx = nominalHeightPx,
+                    fraction = 0.5f,
+                    isRtl = isRtl,
+                )
+                assertTrue(
+                    "Expected non-null segmented pill geometry for width=$trackWidthPx, scale=$densityScale, rtl=$isRtl",
+                    geometry != null,
+                )
+                val resolved = checkNotNull(geometry)
+                assertEquals(10, resolved.segments)
+                assertTrue(
+                    "Expected positive pill width at width=$trackWidthPx (got ${resolved.segmentWidthPx})",
+                    resolved.segmentWidthPx > 0f,
+                )
+                val layouts = resolved.segmentLayouts()
+                assertEquals(10, layouts.size)
+                for (segment in layouts) {
+                    assertTrue(
+                        "Pill ${segment.logicalIndex} leftPx=${segment.leftPx} must be >= 0f",
+                        segment.leftPx >= -0.01f,
+                    )
+                    assertTrue(
+                        "Pill ${segment.logicalIndex} right edge must stay within trackWidthPx=$trackWidthPx",
+                        segment.leftPx + resolved.segmentWidthPx <= trackWidthPx + 0.05f,
+                    )
+                }
+                if (!isRtl) {
+                    assertTrue(layouts.first().leftPx < layouts.last().leftPx)
+                } else {
+                    assertTrue(layouts.first().leftPx > layouts.last().leftPx)
+                }
+            }
+        }
+
+        // Verify Compose Robolectric rendering at narrow widths in LTR and RTL (including high-contrast & reduced-motion).
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        var highContrast by mutableStateOf(false)
+        var reducedMotion by mutableStateOf(false)
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalLayoutDirection provides layoutDirection,
+                LocalReduceMotionPreference provides reducedMotion,
+            ) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = LayoutPacks.LCARS,
+                    highContrastOverride = highContrast,
+                ) {
+                    Column(modifier = Modifier.padding(8.dp)) {
+                        ThemedLinearProgressIndicator(
+                            progress = { 0.6f },
+                            modifier = Modifier.width(24.dp).testTag("lcars_narrow_24_det"),
+                        )
+                        ThemedLinearProgressIndicator(
+                            modifier = Modifier.width(40.dp).testTag("lcars_narrow_40_indet"),
+                        )
+                        ThemedCircularProgressIndicator(
+                            progress = { 0.6f },
+                            modifier = Modifier.size(24.dp).testTag("lcars_narrow_circ_det"),
+                        )
+                        ThemedCircularProgressIndicator(
+                            modifier = Modifier.size(24.dp).testTag("lcars_narrow_circ_indet"),
+                        )
+                    }
+                }
+            }
+        }
+
+        for (dir in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            for (hc in listOf(false, true)) {
+                composeRule.runOnUiThread {
+                    layoutDirection = dir
+                    highContrast = hc
+                    reducedMotion = hc
+                }
+                composeRule.waitForIdle()
+
+                composeRule.onAllNodesWithTag(SEGMENTED_PILLS_LINEAR_PROGRESS_TAG, useUnmergedTree = true)
+                    .assertCountEquals(2)
+                composeRule.onAllNodesWithTag(SEGMENTED_PILLS_CIRCULAR_PROGRESS_TAG, useUnmergedTree = true)
+                    .assertCountEquals(2)
+                val _ = composeRule.onNodeWithTag("lcars_narrow_24_det").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("lcars_narrow_40_indet").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("lcars_narrow_circ_det").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("lcars_narrow_circ_indet").assertIsDisplayed()
+
+                val linearBounds = composeRule.onNodeWithTag("lcars_narrow_24_det").getUnclippedBoundsInRoot()
+                assertEquals(
+                    "Linear segmented pills height should align with look.lcars.sliderSegmentHeight",
+                    look.lcars.sliderSegmentHeight.value,
+                    linearBounds.height.value,
+                    0.5f,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun lcarsSegmentedPillsCircularProgressRendersDeterminateIndeterminateReducedMotionAndHighContrast() {
+        var highContrast by mutableStateOf(false)
+        var reducedMotion by mutableStateOf(false)
+        var progressValue by mutableFloatStateOf(0.5f)
+        val palette = Palettes.ALL.first()
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalReduceMotionPreference provides reducedMotion,
+            ) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = LayoutPacks.LCARS,
+                    highContrastOverride = highContrast,
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                        ThemedCircularProgressIndicator(
+                            progress = { progressValue },
+                            modifier = Modifier.testTag("lcars_circ_det"),
+                        )
+                        ThemedCircularProgressIndicator(
+                            modifier = Modifier.testTag("lcars_circ_indet"),
+                        )
+                        ThemedCircularProgressIndicator(
+                            progress = { progressValue },
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.testTag("lcars_circ_narrow"),
+                        )
+                    }
+                }
+            }
+        }
+
+        val configs = listOf(
+            Triple(false, false, 0.5f),
+            Triple(false, true, 0.0f),
+            Triple(true, false, 0.75f),
+            Triple(true, true, 1.0f),
+        )
+        for ((hc, rm, value) in configs) {
+            composeRule.runOnUiThread {
+                highContrast = hc
+                reducedMotion = rm
+                progressValue = value
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onAllNodesWithTag(SEGMENTED_PILLS_CIRCULAR_PROGRESS_TAG, useUnmergedTree = true)
+                .assertCountEquals(3)
+            val _ = composeRule.onNodeWithTag("lcars_circ_det").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("lcars_circ_indet").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("lcars_circ_narrow").assertIsDisplayed()
+
+            assertEquals(
+                ProgressBarRangeInfo(current = value, range = 0f..1f),
+                composeRule.onNodeWithTag("lcars_circ_det").fetchSemanticsNode()
+                    .config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+            )
+            assertEquals(
+                ProgressBarRangeInfo.Indeterminate,
+                composeRule.onNodeWithTag("lcars_circ_indet").fetchSemanticsNode()
+                    .config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+            )
+            assertEquals(
+                ProgressBarRangeInfo(current = value, range = 0f..1f),
+                composeRule.onNodeWithTag("lcars_circ_narrow").fetchSemanticsNode()
+                    .config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+            )
+        }
+    }
+
+    @Test
+    fun softRoundedCircularProgressRingRadiusReservesHighContrastBorderWithinBounds() {
+        val canvasSizesDp = listOf(40f, 24f, 16f)
+        val densities = listOf(1f, 2f, 3f)
+        for (density in densities) {
+            val highContrastBorderPx = (2f * density).coerceAtLeast(1f)
+            for (canvasSizeDp in canvasSizesDp) {
+                val radiusPx = (canvasSizeDp * density) / 2f
+                val strokePx = (4f * density).coerceAtMost(radiusPx * 0.42f).coerceAtLeast(2f * density)
+
+                val standardRingRadius = resolveSoftRoundedCircularProgressRingRadius(
+                    radiusPx = radiusPx,
+                    strokePx = strokePx,
+                    borderPx = 0f,
+                )
+                assertEquals(
+                    "Standard mode ringRadius should match radius - stroke / 2 for ${canvasSizeDp}dp @ ${density}x",
+                    (radiusPx - strokePx / 2f).coerceAtLeast(1f),
+                    standardRingRadius,
+                    0.001f,
+                )
+                assertTrue(
+                    "Standard mode outer track edge must stay within radiusPx for ${canvasSizeDp}dp @ ${density}x",
+                    standardRingRadius + strokePx / 2f <= radiusPx + 0.001f,
+                )
+
+                val hcRingRadius = resolveSoftRoundedCircularProgressRingRadius(
+                    radiusPx = radiusPx,
+                    strokePx = strokePx,
+                    borderPx = highContrastBorderPx,
+                )
+                assertTrue(
+                    "High Contrast outer border edge must stay within radiusPx for ${canvasSizeDp}dp @ ${density}x",
+                    hcRingRadius + strokePx / 2f + highContrastBorderPx / 2f <= radiusPx + 0.001f,
+                )
+                assertEquals(
+                    "High Contrast ringRadius should inset by borderPx for ${canvasSizeDp}dp @ ${density}x",
+                    (radiusPx - highContrastBorderPx - strokePx / 2f).coerceAtLeast(1f),
+                    hcRingRadius,
+                    0.001f,
+                )
+            }
+        }
+
+        // Very small canvases clamp to 1f to keep arc bounds valid
+        assertEquals(
+            1f,
+            resolveSoftRoundedCircularProgressRingRadius(
+                radiusPx = 2f,
+                strokePx = 2f,
+                borderPx = 2f,
+            ),
+            0.001f,
+        )
     }
 }

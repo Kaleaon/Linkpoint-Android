@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LocalAeroGlossHost
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -255,6 +256,43 @@ fun resolveThemedCardRuleStyle(
     )
 }
 
+/**
+ * Calibrates a resolved card start accent bar color against the card's effective surface (or full
+ * frosted composite envelope when [frostedCardSpec] is active) so the drawn bar meets
+ * [ResolvedLook.chromeFloor]. Returns [Color.Transparent] when no visible accent bar is requested.
+ */
+fun resolveThemedCardAccentBarDrawColor(
+    accentColor: Color,
+    look: ResolvedLook,
+    containerColor: Color?,
+    colorScheme: ColorScheme,
+    hostBackdropColor: Color? = null,
+    frostedCardSpec: FrostedSurfaceTreatmentSpec? = null,
+): Color {
+    if (accentColor == Color.Transparent || accentColor == Color.Unspecified || accentColor.alpha <= 0f) {
+        return Color.Transparent
+    }
+    val contrastBg = resolveEffectiveHostBackdropColor(
+        containerColor = containerColor,
+        parentBackdropColor = hostBackdropColor,
+        fallbackSurface = colorScheme.surface,
+    )
+    val frostedEnvelope = frostedCardSpec?.compositeEnvelope
+    return if (frostedEnvelope != null && frostedEnvelope.isNotEmpty()) {
+        ColorContrast.ensureMinContrastAgainstAll(
+            fg = accentColor,
+            backgrounds = frostedEnvelope + contrastBg,
+            minRatio = look.chromeFloor,
+        )
+    } else {
+        ColorContrast.ensureMinContrast(
+            fg = accentColor,
+            bg = contrastBg,
+            minRatio = look.chromeFloor,
+        )
+    }
+}
+
 fun Modifier.drawTopHairlineRule(
     width: Dp,
     color: Color,
@@ -274,14 +312,51 @@ fun Modifier.drawTopHairlineRule(
     this
 }
 
+fun Modifier.drawBottomHairlineRule(
+    width: Dp,
+    color: Color,
+): Modifier = if (width > 0.dp && color != Color.Transparent && color != Color.Unspecified) {
+    drawWithContent {
+        drawContent()
+        val rulePx = width.toPx()
+        if (rulePx > 0f) {
+            drawRect(
+                color = color,
+                topLeft = Offset(0f, size.height - rulePx),
+                size = Size(size.width, rulePx),
+            )
+        }
+    }
+} else {
+    this
+}
+
+private fun isDefaultQuietOrRuleCardSurface(
+    look: ResolvedLook,
+    containerColor: Color,
+): Boolean = containerColor == look.cardSurface || containerColor == Color.Transparent || containerColor.alpha == 0f
+
 fun resolveThemedCardHorizontalPadding(
     look: ResolvedLook,
     defaultHorizontal: Dp,
     containerColor: Color = look.cardSurface,
-): Dp = if (look.look.card == CardStyle.QUIET && (containerColor == Color.Transparent || containerColor.alpha == 0f)) {
+): Dp = if (look.look.card == CardStyle.QUIET && isDefaultQuietOrRuleCardSurface(look, containerColor)) {
     0.dp
 } else {
     defaultHorizontal
+}
+
+fun resolveThemedCardRuleAwareHorizontalPadding(
+    look: ResolvedLook,
+    defaultHorizontal: Dp,
+    containerColor: Color = look.cardSurface,
+): Dp {
+    val isDefaultSurface = isDefaultQuietOrRuleCardSurface(look, containerColor)
+    return when (look.look.card) {
+        CardStyle.RULE -> if (isDefaultSurface) 2.dp else defaultHorizontal
+        CardStyle.QUIET -> if (isDefaultSurface) 0.dp else defaultHorizontal
+        else -> defaultHorizontal
+    }
 }
 
 fun resolveThemedCardContentPadding(
@@ -291,8 +366,9 @@ fun resolveThemedCardContentPadding(
 ): PaddingValues {
     if (contentPadding != null) return contentPadding
     val defaultPadding = look.densityTokens.cardContentPadding
+    val isDefaultSurface = isDefaultQuietOrRuleCardSurface(look, containerColor)
     return when (look.look.card) {
-        CardStyle.RULE -> if (containerColor == Color.Transparent || containerColor.alpha == 0f) {
+        CardStyle.RULE -> if (isDefaultSurface) {
             PaddingValues(
                 start = 2.dp,
                 top = defaultPadding.calculateTopPadding(),
@@ -303,7 +379,7 @@ fun resolveThemedCardContentPadding(
             defaultPadding
         }
 
-        CardStyle.QUIET -> if (containerColor == Color.Transparent || containerColor.alpha == 0f) {
+        CardStyle.QUIET -> if (isDefaultSurface) {
             PaddingValues(
                 start = 0.dp,
                 top = 4.dp,
@@ -697,6 +773,7 @@ fun ThemedSurface(
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
     val inFrostedHost = LocalFrostedBackdropHost.current
+    val inAeroGlossHost = LocalAeroGlossHost.current
     val parentTonalTier = LocalTonalContainerTier.current
     val parentHostBackdrop = LocalThemedSurfaceBackdropColor.current
     val effectiveParentHostBackdrop = backdropColor
@@ -720,6 +797,7 @@ fun ThemedSurface(
         allowSurfaceTreatment = effectiveSurfaceTreatment,
         allowRuleBorderRouting = allowRuleBorderRouting,
         inFrostedHost = inFrostedHost,
+        inAeroGlossHost = inAeroGlossHost,
         allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
         parentTonalTier = parentTonalTier,
         allowTacticalFrame = allowTacticalFrame,
@@ -782,6 +860,8 @@ fun ThemedSurface(
     val nestedInFrostedHost = inFrostedHost &&
         look.surfaceTreatment == SurfaceTreatment.FROSTED &&
         glassEnabled
+    val nestedInAeroGlossHost = inAeroGlossHost &&
+        look.surfaceTreatment == SurfaceTreatment.GLOSS
     val effectiveContentColor = if (contentColor == null && (becomesFrostedHost || nestedInFrostedHost)) {
         look.liquidGlassForeground
     } else {
@@ -796,6 +876,10 @@ fun ThemedSurface(
         highContrast = highContrast,
         surfaceColor = cs.surface,
     ).containerColor
+    val becomesAeroGlossHost = effectiveSurfaceTreatment &&
+        look.surfaceTreatment == SurfaceTreatment.GLOSS &&
+        !nestedInAeroGlossHost &&
+        resolvedTreatmentContainer != Color.Transparent
     val frostedSurfaceSpec = if (
         becomesFrostedHost &&
         resolvedTreatmentContainer != Color.Transparent
@@ -815,10 +899,27 @@ fun ThemedSurface(
     } else {
         null
     }
+    val glossedSurfaceSpec = if (
+        effectiveSurfaceTreatment &&
+        look.surfaceTreatment == SurfaceTreatment.GLOSS &&
+        resolvedTreatmentContainer != Color.Transparent
+    ) {
+        val glossBase = resolveFrutigerAeroGlossBase(resolvedTreatmentContainer, glassEnabled)
+        resolveGlossedSurfaceTreatment(
+            resolvedContainer = glossBase,
+            colorScheme = cs,
+            specularHighlight = ColorContrast.specularHighlightFor(cs, lp),
+            rawContentColor = effectiveContentColor,
+            containerAlpha = glossBase.alpha,
+            minTextContrast = look.textFloor,
+        )
+    } else {
+        null
+    }
     val resolvedSurfaceColors = resolveThemedSurfaceColorsForBackdrop(
         enabled = enabled,
         surfaceColor = surfacePolicy.surfaceColor,
-        contentColor = frostedSurfaceSpec?.contentColor ?: effectiveContentColor,
+        contentColor = frostedSurfaceSpec?.contentColor ?: glossedSurfaceSpec?.contentColor ?: effectiveContentColor,
         border = surfacePolicy.surfaceBorder,
         highContrast = highContrast,
         resolvedTreatmentContainer = resolvedTreatmentContainer,
@@ -850,7 +951,7 @@ fun ThemedSurface(
         shadowElevation = surfacePolicy.shadowElevation,
         border = resolvedSurfaceColors.border,
     ) {
-        val treatmentModifier = if (effectiveSurfaceTreatment && !nestedInFrostedHost) {
+        val treatmentModifier = if (effectiveSurfaceTreatment && !nestedInFrostedHost && !nestedInAeroGlossHost) {
             Modifier.themedSurfaceTreatment(
                 surfaceTreatment = look.surfaceTreatment,
                 resolvedContainer = resolvedTreatmentContainer,
@@ -885,31 +986,49 @@ fun ThemedSurface(
             propagateMinConstraints = true,
         ) {
             FrostedSurfaceContentTheme(frostedSpec = frostedSurfaceSpec, colorScheme = cs) {
-                val containerBackgroundColor = if (containerContrastColor != null) style.containerColor else null
-                val effectiveHostBackdrop = resolveEffectiveHostBackdropColor(
-                    containerColor = resolvedTreatmentContainer,
-                    parentBackdropColor = effectiveParentHostBackdrop,
-                    fallbackSurface = cs.surface,
-                )
-                if (becomesFrostedHost) {
-                    CompositionLocalProvider(
-                        LocalFrostedBackdropHost provides true,
-                        LocalContentColor provides resolvedSurfaceColors.contentColor,
-                        LocalThemedContainerContrastColor provides containerContrastColor,
-                        LocalThemedContainerBackgroundColor provides containerBackgroundColor,
-                        LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
-                        LocalTonalContainerTier provides childTonalTier,
-                    ) {
-                        content()
-                    }
-                } else {
-                    CompositionLocalProvider(
-                        LocalThemedContainerContrastColor provides containerContrastColor,
-                        LocalThemedContainerBackgroundColor provides containerBackgroundColor,
-                        LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
-                        LocalTonalContainerTier provides childTonalTier,
-                    ) {
-                        content()
+                GlossedSurfaceContentTheme(glossedSpec = glossedSurfaceSpec, colorScheme = cs) {
+                    val containerBackgroundColor = if (containerContrastColor != null) style.containerColor else null
+                    val effectiveHostBackdrop = resolveEffectiveHostBackdropColor(
+                        containerColor = resolvedTreatmentContainer,
+                        parentBackdropColor = effectiveParentHostBackdrop,
+                        fallbackSurface = cs.surface,
+                    )
+                    when {
+                        becomesFrostedHost -> {
+                            CompositionLocalProvider(
+                                LocalFrostedBackdropHost provides true,
+                                LocalContentColor provides resolvedSurfaceColors.contentColor,
+                                LocalThemedContainerContrastColor provides containerContrastColor,
+                                LocalThemedContainerBackgroundColor provides containerBackgroundColor,
+                                LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
+                                LocalTonalContainerTier provides childTonalTier,
+                            ) {
+                                content()
+                            }
+                        }
+
+                        becomesAeroGlossHost -> {
+                            CompositionLocalProvider(
+                                LocalAeroGlossHost provides true,
+                                LocalThemedContainerContrastColor provides containerContrastColor,
+                                LocalThemedContainerBackgroundColor provides containerBackgroundColor,
+                                LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
+                                LocalTonalContainerTier provides childTonalTier,
+                            ) {
+                                content()
+                            }
+                        }
+
+                        else -> {
+                            CompositionLocalProvider(
+                                LocalThemedContainerContrastColor provides containerContrastColor,
+                                LocalThemedContainerBackgroundColor provides containerBackgroundColor,
+                                LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
+                                LocalTonalContainerTier provides childTonalTier,
+                            ) {
+                                content()
+                            }
+                        }
                     }
                 }
             }
@@ -1186,7 +1305,7 @@ fun Modifier.themedBorder(
 
 /**
  * Semantic look-driven card surface reading [LocalLinkpointLook] for shape, surface color,
- * WCAG-verified content color, border, elevation, left accent bar (`CAP` / `FLAT`),
+ * WCAG-verified content color, border, elevation, start accent bar (`CAP` / `FLAT` / accented `SOFT`),
  * top hairline rule (`RULE`), and bottom hairline rule (`QUIET`).
  *
  * When [onClick] is supplied, guarantees >= 48dp touch target height and `Role.Button`
@@ -1217,6 +1336,7 @@ fun ThemedCard(
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
     val inFrostedHost = LocalFrostedBackdropHost.current
+    val inAeroGlossHost = LocalAeroGlossHost.current
     val parentTonalTier = LocalTonalContainerTier.current
     val parentHostBackdrop = LocalThemedSurfaceBackdropColor.current
     val resolvedShape = shape ?: look.cardShape
@@ -1249,6 +1369,7 @@ fun ThemedCard(
         shadowElevation = shadowElevation,
         allowRuleBorderRouting = allowRuleBorderRouting,
         inFrostedHost = inFrostedHost,
+        inAeroGlossHost = inAeroGlossHost,
         allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
         parentTonalTier = parentTonalTier,
     )
@@ -1258,6 +1379,11 @@ fun ThemedCard(
     val nestedInFrostedHost = inFrostedHost &&
         look.surfaceTreatment == SurfaceTreatment.FROSTED &&
         glassEnabled
+    val nestedInAeroGlossHost = inAeroGlossHost &&
+        look.surfaceTreatment == SurfaceTreatment.GLOSS
+    val becomesAeroGlossHost = look.surfaceTreatment == SurfaceTreatment.GLOSS &&
+        !nestedInAeroGlossHost &&
+        resolvedContainer != Color.Transparent
     val resolvedContent = contentColor ?: if (becomesFrostedHost || nestedInFrostedHost) {
         look.liquidGlassForeground
     } else if ((containerColor == null || resolvedContainer != containerColor) && resolvedContainer != look.cardSurface && resolvedContainer != Color.Transparent) {
@@ -1303,13 +1429,127 @@ fun ThemedCard(
     val topRuleWidth = ruleStyle.topRuleWidth
     val bottomRuleWidth = ruleStyle.bottomRuleWidth
     val ruleColor = ruleStyle.ruleColor
+
+    val asymmetricCornerRadii = resolveThemedSurfaceCornerRadii(resolvedShape)
+    val uniformCornerRadius = resolveThemedSurfaceUniformCornerRadius(resolvedShape) ?: layout.cornerMedium
+    val effectiveCornerRadius = if (asymmetricCornerRadii != null) {
+        maxOf(asymmetricCornerRadii.topStart, asymmetricCornerRadii.topEnd)
+    } else {
+        uniformCornerRadius
+    }
+    val effectiveBottomCornerRadius = if (asymmetricCornerRadii != null) {
+        maxOf(asymmetricCornerRadii.bottomStart, asymmetricCornerRadii.bottomEnd)
+    } else {
+        uniformCornerRadius
+    }
+
+    val frostedCardSpec = if (
+        becomesFrostedHost &&
+        resolvedContainer != Color.Transparent
+    ) {
+        resolveFrostedSurfaceTreatment(
+            resolvedContainer = resolvedContainer,
+            isLight = lp.isLight,
+            colorScheme = cs,
+            frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
+            rawContentColor = resolvedContent,
+            overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+            overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+            overlayBlendMode = look.paletteOverlayBlendMode,
+            minTextContrast = look.textFloor,
+            minChromeContrast = look.chromeFloor,
+        )
+    } else {
+        null
+    }
+    val glossedCardSpec = if (
+        look.surfaceTreatment == SurfaceTreatment.GLOSS &&
+        resolvedContainer != Color.Transparent
+    ) {
+        val glossBase = resolveFrutigerAeroGlossBase(resolvedContainer, glassEnabled)
+        resolveGlossedSurfaceTreatment(
+            resolvedContainer = glossBase,
+            colorScheme = cs,
+            specularHighlight = ColorContrast.specularHighlightFor(cs, lp),
+            rawContentColor = resolvedContent,
+            containerAlpha = glossBase.alpha,
+            minTextContrast = look.textFloor,
+        )
+    } else {
+        null
+    }
+    val effectiveCardContent = frostedCardSpec?.contentColor ?: glossedCardSpec?.contentColor ?: resolvedContent
+    val clickInteractionSource = if (onClick != null) {
+        remember { MutableInteractionSource() }
+    } else {
+        null
+    }
+    val isPressed = if (
+        clickInteractionSource != null &&
+        (look.usesRetroBevelChrome() || look.usesSkeuomorphTactileBevel())
+    ) {
+        clickInteractionSource.collectIsPressedAsState().value
+    } else {
+        false
+    }
+    val cardTreatmentModifier = if (!nestedInFrostedHost && !nestedInAeroGlossHost) {
+        Modifier.themedSurfaceTreatment(
+            surfaceTreatment = look.surfaceTreatment,
+            resolvedContainer = resolvedContainer,
+            isLight = lp.isLight,
+            colorScheme = cs,
+            cornerRadius = effectiveCornerRadius,
+            bevelThickness = bevelThicknessFor(look, layout),
+            glassEnabled = glassEnabled,
+            useShaderBackdrop = surfacePolicy.useShaderBackdrop,
+            frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
+            frostedRimBorderWidth = surfacePolicy.frostedRimBorderWidth,
+            glossRimBorderColor = surfacePolicy.glossRimBorderColor,
+            overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+            overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+            overlayBlendMode = look.paletteOverlayBlendMode,
+            isSharpBevel = LookResolver.isSharpBevel(layout),
+            bottomCornerRadius = effectiveBottomCornerRadius,
+            drawRim = surfacePolicy.surfaceBorder == null,
+            doubleBevel = look.retroControlBevel.doubleBevel,
+            bevelRaised = !isPressed,
+            cornerRadii = asymmetricCornerRadii,
+            minChromeContrast = look.chromeFloor,
+        )
+    } else {
+        Modifier
+    }
+
+    val containerContrastColor = resolveThemedContainerContrastColor(
+        containerColor = resolvedContainer,
+        colorScheme = cs,
+    )
+    val containerBackgroundColor = if (containerContrastColor != null) resolvedContainer else null
+    val effectiveHostBackdrop = resolveEffectiveHostBackdropColor(
+        containerColor = resolvedContainer,
+        parentBackdropColor = parentHostBackdrop,
+        fallbackSurface = cs.surface,
+    )
+    val drawnAccentColor = resolveThemedCardAccentBarDrawColor(
+        accentColor = resolvedAccentColor,
+        look = look,
+        containerColor = resolvedContainer,
+        colorScheme = cs,
+        hostBackdropColor = parentHostBackdrop,
+        frostedCardSpec = frostedCardSpec,
+    )
+    val effectiveAccentWidth = if (accentWidth > 0.dp && drawnAccentColor != Color.Transparent) {
+        accentWidth
+    } else {
+        0.dp
+    }
     val decorationModifier = Modifier.drawWithContent {
         drawContent()
-        if (accentWidth > 0.dp && resolvedAccentColor != Color.Transparent) {
-            val barPx = accentWidth.toPx()
+        if (effectiveAccentWidth > 0.dp && drawnAccentColor != Color.Transparent) {
+            val barPx = effectiveAccentWidth.toPx()
             val xOffset = if (layoutDirection == LayoutDirection.Rtl) size.width - barPx else 0f
             drawRect(
-                color = resolvedAccentColor,
+                color = drawnAccentColor,
                 topLeft = Offset(xOffset, 0f),
                 size = Size(barPx, size.height),
             )
@@ -1348,120 +1588,53 @@ fun ThemedCard(
         }
     }
 
-    val asymmetricCornerRadii = resolveThemedSurfaceCornerRadii(resolvedShape)
-    val uniformCornerRadius = resolveThemedSurfaceUniformCornerRadius(resolvedShape) ?: layout.cornerMedium
-    val effectiveCornerRadius = if (asymmetricCornerRadii != null) {
-        maxOf(asymmetricCornerRadii.topStart, asymmetricCornerRadii.topEnd)
-    } else {
-        uniformCornerRadius
-    }
-    val effectiveBottomCornerRadius = if (asymmetricCornerRadii != null) {
-        maxOf(asymmetricCornerRadii.bottomStart, asymmetricCornerRadii.bottomEnd)
-    } else {
-        uniformCornerRadius
-    }
-
-    val frostedCardSpec = if (
-        becomesFrostedHost &&
-        resolvedContainer != Color.Transparent
-    ) {
-        resolveFrostedSurfaceTreatment(
-            resolvedContainer = resolvedContainer,
-            isLight = lp.isLight,
-            colorScheme = cs,
-            frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
-            rawContentColor = resolvedContent,
-            overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
-            overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
-            overlayBlendMode = look.paletteOverlayBlendMode,
-            minTextContrast = look.textFloor,
-            minChromeContrast = look.chromeFloor,
-        )
-    } else {
-        null
-    }
-    val effectiveCardContent = frostedCardSpec?.contentColor ?: resolvedContent
-    val clickInteractionSource = if (onClick != null) {
-        remember { MutableInteractionSource() }
-    } else {
-        null
-    }
-    val isPressed = if (
-        clickInteractionSource != null &&
-        (look.usesRetroBevelChrome() || look.usesSkeuomorphTactileBevel())
-    ) {
-        clickInteractionSource.collectIsPressedAsState().value
-    } else {
-        false
-    }
-    val cardTreatmentModifier = if (!nestedInFrostedHost) {
-        Modifier.themedSurfaceTreatment(
-            surfaceTreatment = look.surfaceTreatment,
-            resolvedContainer = resolvedContainer,
-            isLight = lp.isLight,
-            colorScheme = cs,
-            cornerRadius = effectiveCornerRadius,
-            bevelThickness = bevelThicknessFor(look, layout),
-            glassEnabled = glassEnabled,
-            useShaderBackdrop = surfacePolicy.useShaderBackdrop,
-            frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
-            frostedRimBorderWidth = surfacePolicy.frostedRimBorderWidth,
-            glossRimBorderColor = surfacePolicy.glossRimBorderColor,
-            overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
-            overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
-            overlayBlendMode = look.paletteOverlayBlendMode,
-            isSharpBevel = LookResolver.isSharpBevel(layout),
-            bottomCornerRadius = effectiveBottomCornerRadius,
-            drawRim = surfacePolicy.surfaceBorder == null,
-            doubleBevel = look.retroControlBevel.doubleBevel,
-            bevelRaised = !isPressed,
-            cornerRadii = asymmetricCornerRadii,
-            minChromeContrast = look.chromeFloor,
-        )
-    } else {
-        Modifier
-    }
-
-    val containerContrastColor = resolveThemedContainerContrastColor(
-        containerColor = resolvedContainer,
-        colorScheme = cs,
-    )
-    val containerBackgroundColor = if (containerContrastColor != null) resolvedContainer else null
-    val effectiveHostBackdrop = resolveEffectiveHostBackdropColor(
-        containerColor = resolvedContainer,
-        parentBackdropColor = parentHostBackdrop,
-        fallbackSurface = cs.surface,
-    )
-
     val body: @Composable () -> Unit = {
         FrostedSurfaceContentTheme(frostedSpec = frostedCardSpec, colorScheme = cs) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(cardTreatmentModifier)
-                    .then(decorationModifier)
-                    .padding(start = accentWidth)
-                    .padding(resolvedContentPadding),
-            ) {
-                if (becomesFrostedHost) {
-                    CompositionLocalProvider(
-                        LocalFrostedBackdropHost provides true,
-                        LocalContentColor provides effectiveCardContent,
-                        LocalThemedContainerContrastColor provides containerContrastColor,
-                        LocalThemedContainerBackgroundColor provides containerBackgroundColor,
-                        LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
-                        LocalTonalContainerTier provides childTonalTier,
-                    ) {
-                        content()
-                    }
-                } else {
-                    CompositionLocalProvider(
-                        LocalThemedContainerContrastColor provides containerContrastColor,
-                        LocalThemedContainerBackgroundColor provides containerBackgroundColor,
-                        LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
-                        LocalTonalContainerTier provides childTonalTier,
-                    ) {
-                        content()
+            GlossedSurfaceContentTheme(glossedSpec = glossedCardSpec, colorScheme = cs) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(cardTreatmentModifier)
+                        .then(decorationModifier)
+                        .padding(start = effectiveAccentWidth)
+                        .padding(resolvedContentPadding),
+                ) {
+                    when {
+                        becomesFrostedHost -> {
+                            CompositionLocalProvider(
+                                LocalFrostedBackdropHost provides true,
+                                LocalContentColor provides effectiveCardContent,
+                                LocalThemedContainerContrastColor provides containerContrastColor,
+                                LocalThemedContainerBackgroundColor provides containerBackgroundColor,
+                                LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
+                                LocalTonalContainerTier provides childTonalTier,
+                            ) {
+                                content()
+                            }
+                        }
+
+                        becomesAeroGlossHost -> {
+                            CompositionLocalProvider(
+                                LocalAeroGlossHost provides true,
+                                LocalThemedContainerContrastColor provides containerContrastColor,
+                                LocalThemedContainerBackgroundColor provides containerBackgroundColor,
+                                LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
+                                LocalTonalContainerTier provides childTonalTier,
+                            ) {
+                                content()
+                            }
+                        }
+
+                        else -> {
+                            CompositionLocalProvider(
+                                LocalThemedContainerContrastColor provides containerContrastColor,
+                                LocalThemedContainerBackgroundColor provides containerBackgroundColor,
+                                LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
+                                LocalTonalContainerTier provides childTonalTier,
+                            ) {
+                                content()
+                            }
+                        }
                     }
                 }
             }
@@ -1553,6 +1726,7 @@ fun ThemedClickableSurface(
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
     val inFrostedHost = LocalFrostedBackdropHost.current
+    val inAeroGlossHost = LocalAeroGlossHost.current
     val parentTonalTier = LocalTonalContainerTier.current
     val parentHostBackdrop = LocalThemedSurfaceBackdropColor.current
     val highContrast = LocalHighContrastEnabled.current
@@ -1581,6 +1755,7 @@ fun ThemedClickableSurface(
         allowSurfaceTreatment = applySurfaceTreatment,
         allowRuleBorderRouting = allowRuleBorderRouting,
         inFrostedHost = inFrostedHost,
+        inAeroGlossHost = inAeroGlossHost,
         allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
         parentTonalTier = parentTonalTier,
         allowTacticalFrame = allowTacticalFrame,
@@ -1612,6 +1787,8 @@ fun ThemedClickableSurface(
     val nestedInFrostedHost = inFrostedHost &&
         look.surfaceTreatment == SurfaceTreatment.FROSTED &&
         glassEnabled
+    val nestedInAeroGlossHost = inAeroGlossHost &&
+        look.surfaceTreatment == SurfaceTreatment.GLOSS
     val effectiveContentColor = if (contentColor == null && (becomesFrostedHost || nestedInFrostedHost)) {
         look.liquidGlassForeground
     } else {
@@ -1625,6 +1802,10 @@ fun ThemedClickableSurface(
         highContrast = highContrast,
         surfaceColor = cs.surface,
     ).containerColor
+    val becomesAeroGlossHost = applySurfaceTreatment &&
+        look.surfaceTreatment == SurfaceTreatment.GLOSS &&
+        !nestedInAeroGlossHost &&
+        resolvedTreatmentContainer != Color.Transparent
     val frostedClickableSpec = if (
         !nestedInFrostedHost &&
         look.surfaceTreatment == SurfaceTreatment.FROSTED &&
@@ -1647,10 +1828,27 @@ fun ThemedClickableSurface(
     } else {
         null
     }
+    val glossedClickableSpec = if (
+        applySurfaceTreatment &&
+        look.surfaceTreatment == SurfaceTreatment.GLOSS &&
+        resolvedTreatmentContainer != Color.Transparent
+    ) {
+        val glossBase = resolveFrutigerAeroGlossBase(resolvedTreatmentContainer, glassEnabled)
+        resolveGlossedSurfaceTreatment(
+            resolvedContainer = glossBase,
+            colorScheme = cs,
+            specularHighlight = ColorContrast.specularHighlightFor(cs, lp),
+            rawContentColor = effectiveContentColor,
+            containerAlpha = glossBase.alpha,
+            minTextContrast = look.textFloor,
+        )
+    } else {
+        null
+    }
     val resolvedSurfaceColors = resolveThemedSurfaceColorsForBackdrop(
         enabled = enabled,
         surfaceColor = surfacePolicy.surfaceColor,
-        contentColor = frostedClickableSpec?.contentColor ?: effectiveContentColor,
+        contentColor = frostedClickableSpec?.contentColor ?: glossedClickableSpec?.contentColor ?: effectiveContentColor,
         border = surfacePolicy.surfaceBorder,
         highContrast = highContrast,
         resolvedTreatmentContainer = resolvedTreatmentContainer,
@@ -1705,7 +1903,7 @@ fun ThemedClickableSurface(
             border = resolvedSurfaceColors.border,
             interactionSource = resolvedInteractionSource,
             content = {
-                val treatmentModifier = if (applySurfaceTreatment && !nestedInFrostedHost) {
+                val treatmentModifier = if (applySurfaceTreatment && !nestedInFrostedHost && !nestedInAeroGlossHost) {
                     Modifier.themedSurfaceTreatment(
                         surfaceTreatment = look.surfaceTreatment,
                         resolvedContainer = resolvedTreatmentContainer,
@@ -1740,32 +1938,51 @@ fun ThemedClickableSurface(
                     propagateMinConstraints = true,
                 ) {
                     FrostedSurfaceContentTheme(frostedSpec = frostedClickableSpec, colorScheme = cs) {
-                        val effectiveHostBackdrop = resolveEffectiveHostBackdropColor(
-                            containerColor = resolvedTreatmentContainer,
-                            parentBackdropColor = parentHostBackdrop,
-                            fallbackSurface = cs.surface,
-                        )
-                        if (becomesFrostedHost) {
-                            CompositionLocalProvider(
-                                LocalFrostedBackdropHost provides true,
-                                LocalContentColor provides resolvedSurfaceColors.contentColor,
-                                LocalFocusRingShape provides look.tileShape,
-                                LocalThemedContainerContrastColor provides containerContrastColor,
-                                LocalThemedContainerBackgroundColor provides containerBackgroundColor,
-                                LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
-                                LocalTonalContainerTier provides childTonalTier,
-                            ) {
-                                content()
-                            }
-                        } else {
-                            CompositionLocalProvider(
-                                LocalFocusRingShape provides look.tileShape,
-                                LocalThemedContainerContrastColor provides containerContrastColor,
-                                LocalThemedContainerBackgroundColor provides containerBackgroundColor,
-                                LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
-                                LocalTonalContainerTier provides childTonalTier,
-                            ) {
-                                content()
+                        GlossedSurfaceContentTheme(glossedSpec = glossedClickableSpec, colorScheme = cs) {
+                            val effectiveHostBackdrop = resolveEffectiveHostBackdropColor(
+                                containerColor = resolvedTreatmentContainer,
+                                parentBackdropColor = parentHostBackdrop,
+                                fallbackSurface = cs.surface,
+                            )
+                            when {
+                                becomesFrostedHost -> {
+                                    CompositionLocalProvider(
+                                        LocalFrostedBackdropHost provides true,
+                                        LocalContentColor provides resolvedSurfaceColors.contentColor,
+                                        LocalFocusRingShape provides look.tileShape,
+                                        LocalThemedContainerContrastColor provides containerContrastColor,
+                                        LocalThemedContainerBackgroundColor provides containerBackgroundColor,
+                                        LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
+                                        LocalTonalContainerTier provides childTonalTier,
+                                    ) {
+                                        content()
+                                    }
+                                }
+
+                                becomesAeroGlossHost -> {
+                                    CompositionLocalProvider(
+                                        LocalAeroGlossHost provides true,
+                                        LocalFocusRingShape provides look.tileShape,
+                                        LocalThemedContainerContrastColor provides containerContrastColor,
+                                        LocalThemedContainerBackgroundColor provides containerBackgroundColor,
+                                        LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
+                                        LocalTonalContainerTier provides childTonalTier,
+                                    ) {
+                                        content()
+                                    }
+                                }
+
+                                else -> {
+                                    CompositionLocalProvider(
+                                        LocalFocusRingShape provides look.tileShape,
+                                        LocalThemedContainerContrastColor provides containerContrastColor,
+                                        LocalThemedContainerBackgroundColor provides containerBackgroundColor,
+                                        LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
+                                        LocalTonalContainerTier provides childTonalTier,
+                                    ) {
+                                        content()
+                                    }
+                                }
                             }
                         }
                     }

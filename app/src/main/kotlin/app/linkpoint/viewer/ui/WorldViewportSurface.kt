@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -329,14 +330,48 @@ internal fun WorldScreenState.WorldViewportSurface(
     }
 }
 
+internal fun shouldShowWorldRadialPieMenu(
+    hasSelectedPick: Boolean,
+    presentation: WorldPickPresentation,
+    isInPip: Boolean,
+    zenMode: Boolean,
+    hud2dEditLayoutMode: Boolean,
+    cameraPassthroughActive: Boolean,
+    isHidingCaptureOverlaysForSnapshot: Boolean,
+    showSnapshotPreview: Boolean,
+    capturing360: Boolean,
+): Boolean = hasSelectedPick &&
+    presentation == WorldPickPresentation.RADIAL_PIE &&
+    !isInPip &&
+    !zenMode &&
+    !hud2dEditLayoutMode &&
+    !cameraPassthroughActive &&
+    !isHidingCaptureOverlaysForSnapshot &&
+    !showSnapshotPreview &&
+    !capturing360
+
 @Composable
 internal fun WorldScreenState.WorldRadialAndCaptureOverlays(
     boxScope: BoxScope,
+    shellOverlayInsets: PaddingValues = LocalShellOverlayInsets.current,
 ) {
     val cs = MaterialTheme.colorScheme
     with(boxScope) {
         val radialPick = selectedPick
-        if (radialPick != null && !isInPip && selectedPickPresentation == WorldPickPresentation.RADIAL_PIE) {
+        if (
+            radialPick != null &&
+            shouldShowWorldRadialPieMenu(
+                hasSelectedPick = true,
+                presentation = selectedPickPresentation,
+                isInPip = isInPip,
+                zenMode = zenMode,
+                hud2dEditLayoutMode = hud2dEditLayoutMode,
+                cameraPassthroughActive = cameraPassthroughState.active,
+                isHidingCaptureOverlaysForSnapshot = isHidingCaptureOverlaysForSnapshot,
+                showSnapshotPreview = showSnapshotPreview,
+                capturing360 = capturing360,
+            )
+        ) {
             WorldRadialPieMenu(
                 host = host,
                 hit = radialPick,
@@ -360,6 +395,7 @@ internal fun WorldScreenState.WorldRadialAndCaptureOverlays(
                 },
                 onDismiss = { selectedPick = null },
                 modifier = Modifier.fillMaxSize(),
+                shellOverlayInsets = shellOverlayInsets,
             )
         }
 

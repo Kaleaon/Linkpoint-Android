@@ -6,7 +6,9 @@ import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,27 +17,36 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.core.graphics.createBitmap
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.DesktopHeaderStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.components.HairlineChipTabTokens
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.resolveHairlineChipTabTokens
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -90,6 +101,7 @@ class SwissHighContrastHairlineAndFloaterRuleRobolectricTest {
                     ThemedChip(
                         label = "Nearby",
                         selected = true,
+                        role = Role.Tab,
                         onClick = {},
                         modifier = Modifier.testTag("swiss_hairline_chip"),
                     )
@@ -278,11 +290,212 @@ class SwissHighContrastHairlineAndFloaterRuleRobolectricTest {
         )
     }
 
+    @Test
+    fun swissDesktopBars_renderSingleEdgeHairlinesAndScaleFrom1dpTo2dpInHighContrast() {
+        var highContrast by mutableStateOf(false)
+        var capturedLook: ResolvedLook? = null
+        var rootView: View? = null
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(
+                palette = Palettes.byKey("material_design_light"),
+                layout = LayoutPacks.SWISS,
+                highContrastOverride = highContrast,
+            ) {
+                capturedLook = LocalLinkpointLook.current
+                val state = ShellChromeState(
+                    title = "Ahern",
+                    subtitle = "Resident",
+                    balance = "L$ 2,500",
+                    isWide = true,
+                    isCompactHeight = false,
+                    snack = SnackbarHostState(),
+                    host = host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = NavDestination.WORLD,
+                    onSelectDestination = {},
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                    telemetry = ShellTelemetrySummary(
+                        fps = 60,
+                        simStatus = "SIM OK",
+                        regionName = "Ahern",
+                        regionMaturity = "G",
+                        connectionState = ConnectionState.CONNECTED,
+                    ),
+                    desktopChrome = DesktopChromeState(
+                        enabled = true,
+                        clockText = "14:25",
+                        dockButtons = defaultDesktopDockButtons(),
+                    ),
+                    splitMode = SplitCockpitMode.DESKTOP_FLOATERS,
+                )
+                Box(modifier = Modifier.size(width = 1280.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = LayoutPacks.SWISS.navChrome,
+                        state = state,
+                    ) {
+                        Text(text = "Swiss Desktop Body", modifier = Modifier.testTag("swiss_desktop_body"))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("swiss_desktop_body").assertIsDisplayed()
+
+        val density = composeRule.density.density
+
+        // Standard mode: no 4-sided border, 1.dp single-edge viewport hairlines
+        val stdLook = requireNotNull(capturedLook)
+        val stdMenuModifiers = composeRule.onNodeWithTag("desktop_menu_bar")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .layoutInfo
+            .getModifierInfo()
+            .map { it.modifier.toString() }
+        val stdTaskbarModifiers = composeRule.onNodeWithTag("desktop_taskbar")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .layoutInfo
+            .getModifierInfo()
+            .map { it.modifier.toString() }
+        assertFalse(
+            "Swiss Grid DesktopMenuBar must suppress 4-sided BorderModifierNodeElement: $stdMenuModifiers",
+            stdMenuModifiers.any { it.contains("BorderModifierNodeElement") },
+        )
+        assertFalse(
+            "Swiss Grid DesktopTaskbar must suppress 4-sided BorderModifierNodeElement: $stdTaskbarModifiers",
+            stdTaskbarModifiers.any { it.contains("BorderModifierNodeElement") },
+        )
+
+        val stdMenuDividerBounds = composeRule.onNodeWithTag("desktop_menu_bar_swiss_divider")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val stdTaskbarDividerBounds = composeRule.onNodeWithTag("desktop_taskbar_swiss_divider")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(1f, stdMenuDividerBounds.height.value, 0.25f)
+        assertEquals(1f, stdTaskbarDividerBounds.height.value, 0.25f)
+
+        val stdBitmap = captureViewBitmap(requireNotNull(rootView))
+        val stdMenuRulePx = measureBottomRuleHeightPx(
+            bitmap = stdBitmap,
+            sampleX = ((stdMenuDividerBounds.left.value + stdMenuDividerBounds.right.value) * 0.5f * density).roundToInt(),
+            bottomY = (stdMenuDividerBounds.bottom.value * density).roundToInt(),
+            expectedArgb = stdLook.headerDividerColor.toArgb(),
+            maxScanPx = (6f * density).roundToInt(),
+        )
+        val stdTaskbarRulePx = measureTopRuleHeightPx(
+            bitmap = stdBitmap,
+            sampleX = ((stdTaskbarDividerBounds.left.value + stdTaskbarDividerBounds.right.value) * 0.5f * density).roundToInt(),
+            topY = (stdTaskbarDividerBounds.top.value * density).roundToInt(),
+            expectedArgb = stdLook.headerDividerColor.toArgb(),
+            maxScanPx = (6f * density).roundToInt(),
+        )
+        assertEquals(
+            "Standard Swiss Grid DesktopMenuBar hairline must render at 1.dp",
+            (1f * density).roundToInt(),
+            stdMenuRulePx,
+        )
+        assertEquals(
+            "Standard Swiss Grid DesktopTaskbar hairline must render at 1.dp",
+            (1f * density).roundToInt(),
+            stdTaskbarRulePx,
+        )
+
+        // Open File dropdown and verify standard separator uses 1.dp default ThemedHorizontalDivider (not 0.5.dp SUBTLE)
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+        composeRule.waitForIdle()
+        val stdSepBounds = composeRule.onNodeWithTag("desktop_menu_separator_file_sep_1")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Standard dropdown separator must render at 1.dp (not 0.5.dp SUBTLE), got ${stdSepBounds.height}",
+            abs(stdSepBounds.height.value - 1f) <= 0.25f,
+        )
+
+        // High Contrast mode: still no 4-sided border, 2.dp single-edge viewport hairlines & 2.dp dropdown separator
+        composeRule.runOnIdle { highContrast = true }
+        composeRule.waitForIdle()
+
+        val hcLook = requireNotNull(capturedLook)
+        assertEquals(2.dp, hcLook.controlBorderWidth)
+        val hcMenuDividerBounds = composeRule.onNodeWithTag("desktop_menu_bar_swiss_divider")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val hcTaskbarDividerBounds = composeRule.onNodeWithTag("desktop_taskbar_swiss_divider")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(2f, hcMenuDividerBounds.height.value, 0.25f)
+        assertEquals(2f, hcTaskbarDividerBounds.height.value, 0.25f)
+
+        val hcSepBounds = composeRule.onNodeWithTag("desktop_menu_separator_file_sep_1")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "High Contrast dropdown separator must scale to 2.dp, got ${hcSepBounds.height}",
+            abs(hcSepBounds.height.value - 2f) <= 0.25f,
+        )
+
+        val hcBitmap = captureViewBitmap(requireNotNull(rootView))
+        val hcMenuRulePx = measureBottomRuleHeightPx(
+            bitmap = hcBitmap,
+            sampleX = ((hcMenuDividerBounds.left.value + hcMenuDividerBounds.right.value) * 0.5f * density).roundToInt(),
+            bottomY = (hcMenuDividerBounds.bottom.value * density).roundToInt(),
+            expectedArgb = hcLook.headerDividerColor.toArgb(),
+            maxScanPx = (6f * density).roundToInt(),
+        )
+        val hcTaskbarRulePx = measureTopRuleHeightPx(
+            bitmap = hcBitmap,
+            sampleX = ((hcTaskbarDividerBounds.left.value + hcTaskbarDividerBounds.right.value) * 0.5f * density).roundToInt(),
+            topY = (hcTaskbarDividerBounds.top.value * density).roundToInt(),
+            expectedArgb = hcLook.headerDividerColor.toArgb(),
+            maxScanPx = (6f * density).roundToInt(),
+        )
+        assertEquals(
+            "High Contrast Swiss Grid DesktopMenuBar hairline must render at 2.dp",
+            (2f * density).roundToInt(),
+            hcMenuRulePx,
+        )
+        assertEquals(
+            "High Contrast Swiss Grid DesktopTaskbar hairline must render at 2.dp",
+            (2f * density).roundToInt(),
+            hcTaskbarRulePx,
+        )
+    }
+
     private fun captureViewBitmap(view: View): Bitmap {
         val bitmap = createBitmap(view.width.coerceAtLeast(1), view.height.coerceAtLeast(1))
         val canvas = Canvas(bitmap)
         view.draw(canvas)
         return bitmap
+    }
+
+    private fun measureTopRuleHeightPx(
+        bitmap: Bitmap,
+        sampleX: Int,
+        topY: Int,
+        expectedArgb: Int,
+        maxScanPx: Int,
+    ): Int {
+        val clampedX = sampleX.coerceIn(0, bitmap.width - 1)
+        val startY = topY.coerceIn(0, bitmap.height - 1)
+        var count = 0
+        for (offset in 0 until maxScanPx) {
+            val y = startY + offset
+            if (y >= bitmap.height) break
+            if (colorsClose(bitmap.getPixel(clampedX, y), expectedArgb)) {
+                count++
+            } else if (count > 0) {
+                break
+            }
+        }
+        return count
     }
 
     private fun measureBottomRuleHeightPx(

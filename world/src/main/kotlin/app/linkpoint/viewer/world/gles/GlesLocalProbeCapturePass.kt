@@ -335,6 +335,7 @@ internal class GlesLocalProbeCapturePass(
         restoreViewportY: Int,
         restoreWidth: Int,
         restoreHeight: Int,
+        counters: GlesFrameCounters? = null,
         renderFaceScene: (
             viewProj: FloatArray,
             skyViewProj: FloatArray,
@@ -494,6 +495,7 @@ internal class GlesLocalProbeCapturePass(
                     restoreViewportY = restoreViewportY,
                     restoreWidth = restoreWidth,
                     restoreHeight = restoreHeight,
+                    counters = counters,
                 )
                 if (!ok) {
                     val fallbackSource = prefilterSourceTex
@@ -809,6 +811,7 @@ internal class GlesLocalProbeCapturePass(
         restoreViewportY: Int,
         restoreWidth: Int,
         restoreHeight: Int,
+        counters: GlesFrameCounters? = null,
     ): Boolean {
         val renderer = resolvePrefilterRenderer() ?: return false
         if (prefilterFbo == 0 || !renderer.ensureReady()) return false
@@ -837,6 +840,7 @@ internal class GlesLocalProbeCapturePass(
                 roughness = roughness,
                 sourceSize = cubemapSize.toFloat(),
             )
+            counters?.recordTriangles(1)
         }
         gl.glFramebufferTexture2D(
             GLES20.GL_FRAMEBUFFER,

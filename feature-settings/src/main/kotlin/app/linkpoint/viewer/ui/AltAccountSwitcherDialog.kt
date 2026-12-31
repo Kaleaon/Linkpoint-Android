@@ -1,11 +1,13 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -143,6 +145,8 @@ fun AltAccountSwitcherDialog(
         },
     ) {
         val contentCs = MaterialTheme.colorScheme
+        val look = LocalLinkpointLook.current
+        val controlExtraSpacing = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
         LazyColumn(
             modifier =
             Modifier
@@ -151,11 +155,13 @@ fun AltAccountSwitcherDialog(
                     columnScope = this,
                     unifiedScrollMaxHeight = 460.dp,
                 ),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
         ) {
             item(key = "alt_dialog_presence_header") {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = controlExtraSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -169,7 +175,7 @@ fun AltAccountSwitcherDialog(
                         variant = ThemedButtonVariant.TEXT,
                     ) {
                         Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.microSpacing))
+                        Spacer(Modifier.width(look.densityTokens.microSpacing))
                         Text(viewerStringResource("social_presence_and_logs_auto_reply", "Auto-Reply"))
                     }
                 }
@@ -180,9 +186,10 @@ fun AltAccountSwitcherDialog(
                     modifier =
                     Modifier
                         .fillMaxWidth()
+                        .padding(bottom = controlExtraSpacing)
                         .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
                 ) {
                     PresenceStatus.entries.forEach { st ->
                         ThemedChip(
@@ -198,11 +205,17 @@ fun AltAccountSwitcherDialog(
             }
 
             item(key = "alt_dialog_accounts_divider") {
-                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                ThemedHorizontalDivider(
+                    modifier = Modifier.padding(bottom = controlExtraSpacing),
+                    style = ThemedDividerStyle.SUBTLE,
+                )
             }
 
             item(key = "alt_dialog_accounts_title") {
-                ThemedSectionTitle(viewerStringResource("shell_login_saved_accounts", "Saved Accounts"))
+                ThemedSectionTitle(
+                    title = viewerStringResource("shell_login_saved_accounts", "Saved Accounts"),
+                    modifier = Modifier.padding(bottom = controlExtraSpacing),
+                )
             }
 
             biometricSwitchError?.let { errText ->
@@ -212,7 +225,9 @@ fun AltAccountSwitcherDialog(
                         tone = StatusBadgeTone.ERROR,
                         textStyle = MaterialTheme.typography.bodySmall,
                         liveRegionMode = LiveRegionMode.Polite,
-                        modifier = Modifier.testTag("alt_switch_biometric_error"),
+                        modifier = Modifier
+                            .padding(bottom = controlExtraSpacing)
+                            .testTag("alt_switch_biometric_error"),
                     )
                 }
             }
@@ -244,60 +259,66 @@ fun AltAccountSwitcherDialog(
                                 profile.gridKey,
                                 profile.residentName,
                             )
-                    SavedAccountRow(
-                        profile = profile,
-                        gridLabel = gridLabel,
-                        isActive = isActive,
-                        isMonitored = isMonitored,
-                        monitorDisabled = monitorDisabled,
-                        hasSavedPassword = hasSavedPwd,
-                        cardShape = MaterialTheme.shapes.medium,
-                        onMonitor = {
-                            if (isMonitored) {
-                                onDismiss()
-                                host.openAltMonitorSheet(accountScope)
-                            } else {
-                                runWithBiometricGate(profile = profile, hasSavedPwd = hasSavedPwd) {
-                                    when (host.startCompanionAccount(profile)) {
-                                        is CompanionStartResult.Started,
-                                        is CompanionStartResult.AlreadyActive,
-                                        -> {
-                                            onDismiss()
-                                            host.openAltMonitorSheet(accountScope)
-                                        }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("alt_dialog_account_card_${profile.gridKey}_${profile.residentName}"),
+                    ) {
+                        SavedAccountRow(
+                            profile = profile,
+                            gridLabel = gridLabel,
+                            isActive = isActive,
+                            isMonitored = isMonitored,
+                            monitorDisabled = monitorDisabled,
+                            hasSavedPassword = hasSavedPwd,
+                            cardShape = MaterialTheme.shapes.medium,
+                            onMonitor = {
+                                if (isMonitored) {
+                                    onDismiss()
+                                    host.openAltMonitorSheet(accountScope)
+                                } else {
+                                    runWithBiometricGate(profile = profile, hasSavedPwd = hasSavedPwd) {
+                                        when (host.startCompanionAccount(profile)) {
+                                            is CompanionStartResult.Started,
+                                            is CompanionStartResult.AlreadyActive,
+                                            -> {
+                                                onDismiss()
+                                                host.openAltMonitorSheet(accountScope)
+                                            }
 
-                                        is CompanionStartResult.LimitReached -> {
-                                            biometricSwitchError = companionAltLimitMessage(
-                                                context = context,
-                                                limit = maxCompanionSessions,
-                                            )
-                                        }
+                                            is CompanionStartResult.LimitReached -> {
+                                                biometricSwitchError = companionAltLimitMessage(
+                                                    context = context,
+                                                    limit = maxCompanionSessions,
+                                                )
+                                            }
 
-                                        CompanionStartResult.MissingSavedPassword -> {
-                                            biometricSwitchError = context.getString(
-                                                ViewerResourceBridge.stringResByName("social_alt_monitor_password_required", "Save this account’s password to monitor in the background."),
-                                            )
-                                        }
+                                            CompanionStartResult.MissingSavedPassword -> {
+                                                biometricSwitchError = context.getString(
+                                                    ViewerResourceBridge.stringResByName("social_alt_monitor_password_required", "Save this account’s password to monitor in the background."),
+                                                )
+                                            }
 
-                                        CompanionStartResult.TermsNotAccepted -> {
-                                            biometricSwitchError = context.getString(
-                                                ViewerResourceBridge.stringResByName("social_alt_monitor_tos_required", "Accept this grid’s Terms of Service before monitoring."),
-                                            )
-                                        }
+                                            CompanionStartResult.TermsNotAccepted -> {
+                                                biometricSwitchError = context.getString(
+                                                    ViewerResourceBridge.stringResByName("social_alt_monitor_tos_required", "Accept this grid’s Terms of Service before monitoring."),
+                                                )
+                                            }
 
-                                        CompanionStartResult.MatchesPrimaryAccount -> onDismiss()
+                                            CompanionStartResult.MatchesPrimaryAccount -> onDismiss()
+                                        }
                                     }
                                 }
-                            }
-                        },
-                        onSwitch = {
-                            runWithBiometricGate(profile = profile, hasSavedPwd = hasSavedPwd) {
-                                onDismiss()
-                                host.switchToSavedAccount(profile)
-                            }
-                        },
-                        onRemove = { pendingRemoveProfile = profile to gridLabel },
-                    )
+                            },
+                            onSwitch = {
+                                runWithBiometricGate(profile = profile, hasSavedPwd = hasSavedPwd) {
+                                    onDismiss()
+                                    host.switchToSavedAccount(profile, biometricVerified = true)
+                                }
+                            },
+                            onRemove = { pendingRemoveProfile = profile to gridLabel },
+                        )
+                    }
                 }
             }
         }

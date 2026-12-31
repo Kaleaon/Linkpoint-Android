@@ -264,9 +264,21 @@ internal fun HudPrecisionLoupeOverlay(
         (filteredSafeAreaInsets?.getLeft(density, layoutDirection)?.toFloat() ?: 0f) +
             with(density) { shellOverlayInsets.calculateLeftPadding(layoutDirection).toPx() }
         ).coerceAtLeast(0f)
+    val topLeadingClearance = LocalShellTopLeadingClearance.current
+    val topSafeAreaPx = filteredSafeAreaInsets?.getTop(density)?.toFloat() ?: 0f
+    val topLeadingClearanceExtraPx = if (topLeadingClearance.isActive) {
+        with(density) {
+            topLeadingClearance.resolveUnconsumedTopClearanceDp(topSafeAreaPx.toDp()).toPx()
+        }
+    } else {
+        0f
+    }
     val safeInsetTopPx = (
-        (filteredSafeAreaInsets?.getTop(density)?.toFloat() ?: 0f) +
-            with(density) { shellOverlayInsets.calculateTopPadding().toPx() }
+        topSafeAreaPx +
+            maxOf(
+                with(density) { shellOverlayInsets.calculateTopPadding().toPx() },
+                topLeadingClearanceExtraPx,
+            )
         ).coerceAtLeast(0f)
     val safeInsetRightPx = (
         (filteredSafeAreaInsets?.getRight(density, layoutDirection)?.toFloat() ?: 0f) +
@@ -337,7 +349,7 @@ internal fun HudPrecisionLoupeOverlay(
             container = cs.primary,
             preferred = lp.reticleHalo,
             alternate = cs.surface,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = look.chromeFloor,
         )
         val fingerCenter = Offset(reticleX, reticleY)
         val scratchOctagonPath = remember { Path() }
@@ -426,7 +438,7 @@ internal fun HudPrecisionLoupeOverlay(
             container = outerRingColor,
             preferred = lp.reticleHalo,
             alternate = cs.surface,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = look.chromeFloor,
         )
         val outerRingRadiusPx = (loupeRadiusPx - with(density) { 1.dp.toPx() }).coerceAtLeast(0f)
         val outerRingStrokeWidthPx = with(density) { 2.dp.toPx() }

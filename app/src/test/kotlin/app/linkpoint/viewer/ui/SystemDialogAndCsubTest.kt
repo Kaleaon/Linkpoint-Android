@@ -85,7 +85,11 @@ class SystemDialogAndCsubTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun readUiSymbol(symbolName: String): String = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", symbolName)
+    private fun readUiSymbol(symbolName: String): String = try {
+        KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", symbolName)
+    } catch (e: IllegalStateException) {
+        KotlinPackageSourceLookup.readSymbolSourceAcrossModules("app.linkpoint.viewer.ui", symbolName)
+    }
 
     private class FakeDownloadsMediaStoreProvider : ContentProvider() {
         val insertedUris = mutableListOf<Uri>()
@@ -155,12 +159,7 @@ class SystemDialogAndCsubTest {
     }
 
     private fun readAppSource(relativePath: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/$relativePath"),
-            File("app/src/main/kotlin/$relativePath"),
-        )
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
+        val file = KotlinPackageSourceLookup.resolveAppSourceFile("src/main/kotlin/$relativePath")
         return file.readText()
     }
 
@@ -2029,6 +2028,80 @@ class SystemDialogAndCsubTest {
         composeRule.onNodeWithTag("system_dialog_metadata_box").assertDoesNotExist()
     }
 
+    @Test
+    fun `resolveSystemDialogShellOverlayBottomDp applies dock clearance except trailing book pane and relocated tabletop`() {
+        assertEquals(
+            70.dp,
+            resolveSystemDialogShellOverlayBottomDp(
+                shellOverlayBottomDp = 70.dp,
+                leadingPaneBottomDockOnly = false,
+                isConstrained = false,
+                postureKind = DevicePostureKind.FLAT,
+                isRelocatedAboveHinge = false,
+            ),
+        )
+        assertEquals(
+            0.dp,
+            resolveSystemDialogShellOverlayBottomDp(
+                shellOverlayBottomDp = 0.dp,
+                leadingPaneBottomDockOnly = false,
+                isConstrained = false,
+                postureKind = DevicePostureKind.FLAT,
+                isRelocatedAboveHinge = false,
+            ),
+        )
+        assertEquals(
+            0.dp,
+            resolveSystemDialogShellOverlayBottomDp(
+                shellOverlayBottomDp = (-4).dp,
+                leadingPaneBottomDockOnly = false,
+                isConstrained = false,
+                postureKind = DevicePostureKind.FLAT,
+                isRelocatedAboveHinge = false,
+            ),
+        )
+        assertEquals(
+            0.dp,
+            resolveSystemDialogShellOverlayBottomDp(
+                shellOverlayBottomDp = 70.dp,
+                leadingPaneBottomDockOnly = true,
+                isConstrained = true,
+                postureKind = DevicePostureKind.BOOK,
+                isRelocatedAboveHinge = false,
+            ),
+        )
+        assertEquals(
+            70.dp,
+            resolveSystemDialogShellOverlayBottomDp(
+                shellOverlayBottomDp = 70.dp,
+                leadingPaneBottomDockOnly = false,
+                isConstrained = true,
+                postureKind = DevicePostureKind.BOOK,
+                isRelocatedAboveHinge = false,
+            ),
+        )
+        assertEquals(
+            0.dp,
+            resolveSystemDialogShellOverlayBottomDp(
+                shellOverlayBottomDp = 70.dp,
+                leadingPaneBottomDockOnly = false,
+                isConstrained = true,
+                postureKind = DevicePostureKind.TABLETOP,
+                isRelocatedAboveHinge = true,
+            ),
+        )
+        assertEquals(
+            70.dp,
+            resolveSystemDialogShellOverlayBottomDp(
+                shellOverlayBottomDp = 70.dp,
+                leadingPaneBottomDockOnly = false,
+                isConstrained = true,
+                postureKind = DevicePostureKind.TABLETOP,
+                isRelocatedAboveHinge = false,
+            ),
+        )
+    }
+
     companion object {
         private val THEMED_SEGMENTED_SELECTOR_REGEX = Regex("""\bThemedSegmentedSelector\s*\(""")
         private val ROLE_TAB_REGEX = Regex("""\bRole\.Tab\b""")
@@ -2115,7 +2188,6 @@ class SystemDialogAndCsubTest {
             "LocalTextureSketchpadDialog.kt",
             "OutfitColorMatcherUi.kt",
             "SpatialPinSheets.kt",
-            "components/PoseStandControlCard.kt",
         )
     }
 }

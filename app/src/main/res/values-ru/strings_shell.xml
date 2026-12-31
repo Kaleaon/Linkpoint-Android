@@ -381,6 +381,8 @@
         <item quantity="other">+%1$d в очереди</item>
     </plurals>
     <string name="mcp_bridge_action_kill_switch">Аварийная остановка</string>
+    <string name="mcp_bridge_error_background_start">Не удалось запустить мост MCP в фоновом режиме; откройте Linkpoint и повторите попытку.</string>
+    <string name="mcp_bridge_error_foreground_service_failed">Не удалось запустить службу переднего плана моста MCP.</string>
     <string name="mcp_bridge_error_no_wifi_ipv4">IPv4-адрес Wi-Fi не найден. Подключитесь к Wi-Fi или используйте режим «Только устройство» / «Ретранслятор WSS».</string>
     <string name="mcp_bridge_error_session_not_initialized">Сеанс вьювера ещё не инициализирован.</string>
     <string name="mcp_bridge_error_start_failed">Не удалось запустить MCP-сервер</string>
@@ -1606,6 +1608,7 @@
     <string name="shell_desktop_shortcut_build_rotate">Повернуть</string>
     <string name="shell_desktop_shortcut_build_stretch">Растянуть</string>
     <string name="shell_desktop_shortcut_command_palette">Палитра команд</string>
+    <string name="shell_desktop_shortcut_cycle_persistent_side_pane">Переключить боковую панель</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Переключить окна и панели</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Переключить окна и панели (назад)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Диагностика и статистика</string>
@@ -2446,6 +2449,7 @@
     <string name="tab_friends">Друзья</string>
     <string name="tab_groups">Группы</string>
     <string name="tab_inventory">Инвентарь</string>
+    <string name="tab_inventory_compact">Вещи</string>
     <string name="tab_map">Карта</string>
     <string name="tab_more">Ещё</string>
     <string name="tab_mute_list">Чёрный список</string>

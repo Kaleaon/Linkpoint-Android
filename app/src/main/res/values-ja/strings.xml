@@ -120,6 +120,7 @@
     <string name="bedtime_wind_down_preset_minutes">%1$d分</string>
     <string name="bedtime_wind_down_title">おやすみリラックス</string>
     <string name="bedtime_wind_down_when_ends_label">タイマー終了時の動作</string>
+    <string name="camera_mode_flycam">フライカム</string>
     <string name="camera_mode_follow">フォロー</string>
     <string name="camera_mode_free_orbit">フリーオービット</string>
     <string name="camera_mode_mouselook">マウスルック</string>
@@ -254,6 +255,16 @@
     <string name="core_appearance_success_synced_to_grid">アピアランスをグリッドと同期しました</string>
     <string name="core_appearance_upload_shape">シェイプをグリッドへアップロード中…</string>
     <string name="core_appearance_upload_wearable">%1$sをアップロード中…</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">有効なRLVa制限によりキャラクターテストがブロックされました。</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">RLVaによりキャラクターテストがブロックされました: %1$s</string>
+    <string name="core_avatar_health_character_test_complete">キャラクターテスト完了: %1$s を適用し外観を再ベイクしました。</string>
+    <string name="core_avatar_health_character_test_complete_with_backup">キャラクターテスト完了: バックアップ「%2$s」を保存し、%1$s を適用して外観を再ベイクしました。</string>
+    <string name="core_avatar_health_character_test_failed">現在のアウトフィットを置き換えずにキャラクターテストに失敗しました。</string>
+    <string name="core_avatar_health_character_test_failed_detail">キャラクターテストに失敗しました: %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">デフォルトの女性アバターにリセット中…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">デフォルトの男性アバターにリセット中…</string>
+    <string name="core_avatar_health_character_test_missing_female">Library/Clothing/Initial Outfits にデフォルトの女性スターターアバターが見つかりませんでした。</string>
+    <string name="core_avatar_health_character_test_missing_male">Library/Clothing/Initial Outfits にデフォルトの男性スターターアバターが見つかりませんでした。</string>
     <string name="core_avatar_health_full_reset_complete">アバターの完全リセットが完了しました。</string>
     <string name="core_avatar_health_no_animation_selected">アニメーションが選択されていません。</string>
     <string name="core_avatar_health_offline">オフライン — 先にリージョンへ接続してください。</string>
@@ -292,6 +303,7 @@
     <string name="core_disconnect_simulator_unresponsive">シミュレーターとの接続が失われました（応答なし）</string>
     <string name="core_error_capability_unavailable">この機能はこのリージョンでは現在利用できません。</string>
     <string name="core_error_generic">問題が発生しました。もう一度お試しください。</string>
+    <string name="core_error_insufficient_permissions">アクセスが拒否されました（権限が不足しています）。</string>
     <string name="core_error_offline">サーバーに接続できません。インターネット接続を確認してもう一度お試しください。</string>
     <string name="core_error_server_request_failed">サーバーがこのリクエストを完了できませんでした。もう一度お試しください。</string>
     <string name="core_error_timeout">リクエストがタイムアウトしました。もう一度お試しください。</string>
@@ -977,6 +989,10 @@
         <item quantity="other">スヌーズ中 %1$d分</item>
     </plurals>
     <string name="group_mute_status_until_relog">再ログインまで</string>
+    <string name="group_notice_attachment_blocked_current_outfit_item">現在のアウトフィット内のアイテムはグループ通知に添付できません。</string>
+    <string name="group_notice_attachment_blocked_library_item">ライブラリアイテムはグループ通知に添付できません。先にインベントリへコピーしてください。</string>
+    <string name="group_notice_attachment_blocked_link_item">インベントリリンクはグループ通知に添付できません。</string>
+    <string name="group_notice_attachment_blocked_trash_item">グループ通知に添付する前にこのアイテムをごみ箱から移動してください。</string>
     <string name="group_notice_attachment_picker_close_cd">添付ファイルピッカーを閉じる</string>
     <string name="group_notice_attachment_picker_title">インベントリアイテムを添付</string>
     <string name="group_notice_load_failed">お知らせの本文を読み込めませんでした。</string>
@@ -1023,12 +1039,12 @@
     <string name="group_notif_rules_title">通知ルール</string>
     <string name="group_notif_watched_keywords_heading">グループの監視キーワード</string>
     <string name="group_notif_watched_keywords_placeholder">監視する語句を追加…</string>
-    <string name="group_post_notice_attachment_label">在庫の添付ファイル(任意)</string>
+    <string name="group_post_notice_attachment_label">インベントリの添付ファイル（任意）</string>
     <string name="group_post_notice_attachment_none">なし</string>
     <string name="group_post_notice_body">新着情報</string>
     <string name="group_post_notice_clear_attachment">削除する</string>
     <string name="group_post_notice_empty_subject">送信する前に、件名を入力してください。</string>
-    <string name="group_post_notice_no_items">添付可能なアイテムをロードする最初の在庫を開きます。</string>
+    <string name="group_post_notice_no_items">添付可能なアイテムを読み込むには、まずインベントリを開いてください。</string>
     <string name="group_post_notice_pick_attachment">アイテムを選択</string>
     <string name="group_post_notice_send">送信通知</string>
     <string name="group_post_notice_send_failed">グループ通知の送信に失敗しました。</string>
@@ -1100,6 +1116,10 @@
     <string name="group_roles_panel_subtitle">役職の肩書き、説明、メンバー権限を管理</string>
     <string name="group_roles_panel_title">グループ役職</string>
     <string name="group_roles_this_group">このグループ</string>
+    <string name="group_scheduled_notice_error_attachment_unavailable">添付されたインベントリアイテムは利用できなくなりました。</string>
+    <string name="group_scheduled_notice_error_invalid_attachment">添付ファイルのIDが無効です。</string>
+    <string name="group_scheduled_notice_error_invalid_group">グループIDが無効です。</string>
+    <string name="group_scheduled_notice_error_send_failed">グループ通知を送信できませんでした。</string>
     <string name="group_search_clear_cd">グループ検索をクリア</string>
     <string name="group_search_empty_title">「%1$s」に一致するグループはありません。</string>
     <string name="group_search_members_generic">会員検索</string>
@@ -1296,7 +1316,7 @@
     <string name="inventory_action_replace_links">リンクを置換…</string>
     <string name="inventory_action_replace_links_subtitle">保存済みアウトフィットのリンクを入れ替えまたは削除</string>
     <string name="inventory_action_share">シェア…</string>
-    <string name="inventory_action_share_disabled_link">在庫リンクは共有できません</string>
+    <string name="inventory_action_share_disabled_link">インベントリリンクは共有できません</string>
     <string name="inventory_action_share_disabled_no_transfer">譲渡不可 — 共有不可</string>
     <string name="inventory_action_share_disabled_trash">共有する前にゴミ箱を移動</string>
     <string name="inventory_action_share_subtitle">友人や近隣の住民に送る</string>
@@ -1710,7 +1730,7 @@
         <item quantity="other">%1$sを%2$d件やり直しました（%3$d件見つかりません）。</item>
     </plurals>
     <string name="inventory_redo_target_missing">やり直せません：アイテムまたはフォルダが存在しません。</string>
-    <string name="inventory_search_placeholder">すべての在庫を検索する…</string>
+    <string name="inventory_search_placeholder">すべてのインベントリを検索…</string>
     <string name="inventory_secondary_pane_label">もう一方のペイン</string>
     <string name="inventory_section_library">ライブラリ</string>
     <string name="inventory_section_marketplace">Marketplace 出品</string>
@@ -1755,7 +1775,7 @@
     <string name="inventory_share_failed">アイテムを共有できませんでした。</string>
     <string name="inventory_share_friend_status_offline">オフライン</string>
     <string name="inventory_share_friend_status_online">オンライン</string>
-    <string name="inventory_share_nocopy_body">「%1$s」はコピーされていません。%2$sに送ると、在庫から永久に削除されます。</string>
+    <string name="inventory_share_nocopy_body">「%1$s」はコピー不可です。%2$sに渡すと、インベントリから永久に削除されます。</string>
     <string name="inventory_share_nocopy_confirm">アイテムを贈る</string>
     <string name="inventory_share_nocopy_title">コピーなしの項目を記述しますか。</string>
     <string name="inventory_share_picker_close_cd">共有ピッカーを閉じる</string>
@@ -2026,6 +2046,11 @@
     <string name="notecard_asset_type_settings">環境設定</string>
     <string name="notecard_asset_type_sound">サウンド</string>
     <string name="notecard_asset_type_texture">テクスチャ</string>
+    <string name="notecard_attach_blocked_library_item">ライブラリアイテムはノートカードに埋め込めません。</string>
+    <string name="notecard_attach_blocked_link_item">インベントリリンクはノートカードに埋め込めません。</string>
+    <string name="notecard_attach_blocked_no_copy">コピー不可のアイテムはノートカードに埋め込めません。</string>
+    <string name="notecard_attach_blocked_no_transfer">譲渡不可のアイテムはノートカードに埋め込めません。</string>
+    <string name="notecard_attach_blocked_trash_item">ごみ箱内のアイテムはノートカードに埋め込めません。</string>
     <string name="notecard_attach_picker_attach">添付</string>
     <string name="notecard_attach_picker_back_cd">親フォルダへ移動</string>
     <string name="notecard_attach_picker_empty">このフォルダにアイテムはありません。</string>
@@ -2404,6 +2429,7 @@
         <item quantity="other">%1$d / %2$d 件のタグ</item>
     </plurals>
     <string name="outfits_tag_editor_empty">まだタグがありません。上のカテゴリを選んでタグを追加してください。</string>
+    <string name="outfits_tag_editor_facet_label">タグカテゴリ</string>
     <string name="outfits_tag_editor_placeholder">例: Maitreya, EvoX, Addams, カジュアル</string>
     <string name="outfits_tag_editor_remove_cd">タグ「%1$s」を削除</string>
     <string name="outfits_tag_editor_title">%1$s のタグ</string>
@@ -2412,6 +2438,10 @@
     <string name="outfits_tag_facet_head">ヘッド</string>
     <string name="outfits_tag_facet_style">スタイル</string>
     <string name="outfits_tag_filter_all">すべてのタグ</string>
+    <string name="outfits_tag_filter_group_cd">タグでアウトフィットを絞り込む</string>
+    <plurals name="outfits_tags_overflow_cd">
+        <item quantity="other">他 %1$d 件のタグ</item>
+    </plurals>
     <string name="outfits_update_in_place_fallback_success">現在のアウトフィットを更新しました</string>
     <string name="outfits_updating_folder_status">%1$s を更新中…</string>
     <string name="pay_price_load_failed">この領域は、このオブジェクトの支払いオプションを報告しなかった。</string>

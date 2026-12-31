@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -41,6 +42,7 @@ import app.linkpoint.core.model.GroupRoleData
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.ScheduledGroupNotice
+import app.linkpoint.viewer.data.ScheduledNoticeFailureCode
 import app.linkpoint.viewer.data.ScheduledNoticeStatus
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -667,6 +669,21 @@ internal fun BulkAssignRolesDialog(
     }
 }
 
+/** Maps each persisted [ScheduledNoticeFailureCode] exhaustively to a localized string resource. */
+@StringRes
+internal fun ScheduledNoticeFailureCode.messageResId(): Int = when (this) {
+    ScheduledNoticeFailureCode.INVALID_GROUP_ID -> R.string.group_scheduled_notice_error_invalid_group
+    ScheduledNoticeFailureCode.RLVA_RESTRICTED -> R.string.inventory_share_blocked_rlva
+    ScheduledNoticeFailureCode.INVALID_ATTACHMENT_ID -> R.string.group_scheduled_notice_error_invalid_attachment
+    ScheduledNoticeFailureCode.ATTACHMENT_NOT_FOUND -> R.string.group_scheduled_notice_error_attachment_unavailable
+    ScheduledNoticeFailureCode.ATTACHMENT_LIBRARY_ITEM -> R.string.group_notice_attachment_blocked_library_item
+    ScheduledNoticeFailureCode.ATTACHMENT_CURRENT_OUTFIT_ITEM -> R.string.group_notice_attachment_blocked_current_outfit_item
+    ScheduledNoticeFailureCode.ATTACHMENT_TRASH_ITEM -> R.string.group_notice_attachment_blocked_trash_item
+    ScheduledNoticeFailureCode.ATTACHMENT_LINK_ITEM -> R.string.group_notice_attachment_blocked_link_item
+    ScheduledNoticeFailureCode.ATTACHMENT_MISSING_COPY_OR_TRANSFER -> R.string.inventory_share_group_notice_copy_transfer_required
+    ScheduledNoticeFailureCode.SEND_FAILED -> R.string.group_scheduled_notice_error_send_failed
+}
+
 /**
  * Displays scheduled and due-offline notices for the current group inside the Notices tab,
  * with one-tap "Send now" (when connected) and "Cancel" actions.
@@ -716,8 +733,11 @@ internal fun ScheduledNoticesQueueCard(
 
                     ScheduledNoticeStatus.SENT -> stringResource(R.string.group_scheduled_notice_status_sent)
 
-                    ScheduledNoticeStatus.FAILED -> notice.lastError?.let {
-                        stringResource(R.string.group_scheduled_notice_status_failed_detail, it)
+                    ScheduledNoticeStatus.FAILED -> notice.lastErrorCode?.let { failureCode ->
+                        stringResource(
+                            R.string.group_scheduled_notice_status_failed_detail,
+                            stringResource(failureCode.messageResId()),
+                        )
                     } ?: stringResource(R.string.group_scheduled_notice_status_failed)
 
                     ScheduledNoticeStatus.CANCELLED -> ""

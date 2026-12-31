@@ -30,7 +30,7 @@ import app.linkpoint.viewer.theme.ResolvedFloaterChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.bevelThicknessFor
+import app.linkpoint.viewer.ui.components.resolveSharpBevelFrameInset
 import kotlin.math.abs
 
 private const val KEYBOARD_STEP_DP = 16
@@ -111,11 +111,11 @@ internal fun resolveFloaterSharpBevelFrameInset(
     look: ResolvedLook,
     layout: LayoutPack,
     isSharpBevel: Boolean,
-): Dp {
-    if (!isSharpBevel) return 0.dp
-    val thickness = bevelThicknessFor(look, layout)
-    return if (look.retroControlBevel.doubleBevel) thickness * 2 else thickness
-}
+): Dp = resolveSharpBevelFrameInset(
+    look = look,
+    layout = layout,
+    isSharpBevel = isSharpBevel,
+)
 
 /**
  * Resolves the full rendered outer height of a shaded floating window, combining the titlebar
@@ -310,17 +310,20 @@ internal fun resolveCyberpunkFloaterTickColors(
 
 /**
  * Resolves the outer `ThemedSurface` border for [FloaterWindowFrame], omitting [ResolvedFloaterChrome.border]
- * for glossy chrome (which draws its own specular rim), frosted glass chrome (which draws its own
- * AGSL rim), Stargate tactical frames (which draw chamfered corner brackets and chevron notches
- * via `stargateTacticalFrameForSurface`), and Art Deco geometric stepped frames (which draw their
- * own double-rule frame via `artDecoSteppedFrame`).
+ * for glossy chrome (which draws its own specular rim), Stargate tactical frames (which draw chamfered
+ * corner brackets and chevron notches via `stargateTacticalFrameForSurface`), and Art Deco geometric
+ * stepped frames (which draw their own double-rule frame via `artDecoSteppedFrame`).
+ *
+ * Frosted glass chrome preserves [ResolvedFloaterChrome.border] so `ThemedSurfaceBackdropPolicy`
+ * routes its solid active/inactive focus color and stroke width into the single AGSL glass rim
+ * (`frostedRimBorderColor` / `frostedRimBorderWidth`) while keeping `surfaceBorder = null`.
  */
 internal fun resolveFloaterSurfaceBorder(
     chrome: ResolvedFloaterChrome,
     isGlossChrome: Boolean,
     isFrostedChrome: Boolean = false,
     isGeometricSteppedChrome: Boolean = false,
-): BorderStroke? = if (isGlossChrome || isFrostedChrome || chrome.isStargateTacticalFrame || isGeometricSteppedChrome) {
+): BorderStroke? = if (isGlossChrome || chrome.isStargateTacticalFrame || isGeometricSteppedChrome) {
     null
 } else {
     chrome.border

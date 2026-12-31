@@ -1664,14 +1664,16 @@ internal fun ViewerSession.buildChildAgentUpdate(
     snapshot: AgentCameraSnapshot,
     child: Child,
     rootRegionHandle: Long = this@buildChildAgentUpdate.currentRootRegionHandle(),
+    muted: Boolean = false,
 ): Outgoing = run {
+    val translated = AgentUpdateCoordinator.translateCameraForRegion(
+        snapshot = snapshot,
+        rootRegionHandle = rootRegionHandle,
+        targetRegionHandle = child.handle ?: 0L,
+    )
     buildAgentUpdate(
         identity = identity,
-        snapshot = AgentUpdateCoordinator.translateCameraForRegion(
-            snapshot = snapshot,
-            rootRegionHandle = rootRegionHandle,
-            targetRegionHandle = child.handle ?: 0L,
-        ),
+        snapshot = if (muted) translated.copy(farMeters = 0f) else translated,
         flags = 0L,
     )
 }
@@ -1692,8 +1694,24 @@ internal fun ViewerSession.sendAgentUpdate(includeChildrenWhenPaused: Boolean = 
         buildOutgoingLookAtPacket(identity.agentId, identity.sessionId)?.let { root.send(it) }
         if ((!_agentPaused.value || includeChildrenWhenPaused) && children.isNotEmpty()) {
             val rootHandle = currentRootRegionHandle()
+            val rebalance = rebalanceNeighborStorage(
+                sendUpdates = false,
+                refX = snapshot.center.x,
+                refY = snapshot.center.y,
+            )
             for (child in children.values) {
-                child.circuit.send(buildChildAgentUpdate(identity, snapshot, child, rootHandle))
+                val handle = child.handle?.takeIf { it != 0L }
+                when {
+                    handle == null || worldRegions.isStorageActive(handle) -> {
+                        child.circuit.send(buildChildAgentUpdate(identity, snapshot, child, rootHandle, muted = false))
+                    }
+
+                    handle in rebalance.demotedHandles -> {
+                        child.circuit.send(buildChildAgentUpdate(identity, snapshot, child, rootHandle, muted = true))
+                    }
+
+                    else -> Unit // Keep muted child circuit alive via pings without pushing camera draw-distance updates.
+                }
             }
         }
     }

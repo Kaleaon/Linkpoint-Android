@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -53,13 +54,18 @@ import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ADAPTIVE_DIALOG_STUDIO_DESKTOP_MAX_WIDTH_DP
 import app.linkpoint.viewer.ui.components.ADAPTIVE_DIALOG_STUDIO_TABLET_MAX_WIDTH_DP
 import app.linkpoint.viewer.ui.components.ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP
 import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
+import app.linkpoint.viewer.ui.components.LocalPanelSpineHeaderHeightReporter
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PanelSpineContainer
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -74,6 +80,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.centeredModalMaxHeightFor
 import app.linkpoint.viewer.ui.components.movableFocusPreserving
+import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.rememberMovableFocusController
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.resolveTabletModalBounds
@@ -443,10 +450,9 @@ internal fun MaterialEditorContent(
                 bounds.maxWidth != Dp.Unspecified &&
                 bounds.maxWidth >= ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP
 
-            val editorBodyContent: @Composable () -> Unit = {
+            val editorBodyContent: @Composable (Modifier) -> Unit = { contentModifier ->
                 Column(
-                    modifier = Modifier
-                        .fillMaxSize()
+                    modifier = contentModifier
                         .then(
                             if (bounds.isBoundedTabletModal) {
                                 Modifier
@@ -460,10 +466,18 @@ internal fun MaterialEditorContent(
                 ) {
                     // Top App Bar matching Stitch design
                     val isUltraCompactHeader = rememberIsUltraCompactWidth()
+                    val reportHeaderHeight = LocalPanelSpineHeaderHeightReporter.current
                     BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(cs.surface)
+                            .then(
+                                if (reportHeaderHeight != null) {
+                                    Modifier.onSizeChanged { reportHeaderHeight(it.height) }
+                                } else {
+                                    Modifier
+                                },
+                            )
                             .padding(horizontal = density.listSpacing, vertical = density.itemSpacing),
                     ) {
                         val stackHeaderActions =
@@ -678,6 +692,9 @@ internal fun MaterialEditorContent(
                             Spacer(modifier = Modifier.height(density.sectionSpacing))
                         }
 
+                        val leadingScrollState = rememberScrollState()
+                        val inspectorScrollState = rememberScrollState()
+
                         if (useTwoColumnBody) {
                             Row(
                                 modifier = Modifier
@@ -689,7 +706,7 @@ internal fun MaterialEditorContent(
                                     modifier = Modifier
                                         .weight(0.42f)
                                         .fillMaxHeight()
-                                        .verticalScroll(rememberScrollState()),
+                                        .verticalScroll(leadingScrollState),
                                     verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
                                 ) {
                                     leadingStudioContent()
@@ -698,7 +715,7 @@ internal fun MaterialEditorContent(
                                     modifier = Modifier
                                         .weight(0.58f)
                                         .fillMaxHeight()
-                                        .verticalScroll(rememberScrollState()),
+                                        .verticalScroll(inspectorScrollState),
                                     verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
                                 ) {
                                     inspectorCardsContent()
@@ -708,7 +725,7 @@ internal fun MaterialEditorContent(
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .verticalScroll(rememberScrollState())
+                                    .verticalScroll(leadingScrollState)
                                     .padding(density.screenPadding),
                                 verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
                             ) {
@@ -720,6 +737,15 @@ internal fun MaterialEditorContent(
                 }
             }
 
+            val panelStyle = panelChromeStyle(
+                pack = LocalLinkpointLayout.current,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = MaterialTheme.typography,
+                extra = LocalLinkpoint.current,
+                resolvedLook = LocalLinkpointLook.current,
+                glassEnabled = LocalGlassEffectsEnabled.current,
+            )
             val editorSurface = rememberMovableSlot(transitionKey = bounds.isBoundedTabletModal) { surfaceModifier ->
                 ThemedSurface(
                     role = ThemedSurfaceRole.PANEL,
@@ -731,7 +757,13 @@ internal fun MaterialEditorContent(
                     applySurfaceTreatment = false,
                     modifier = surfaceModifier.testTag("material_editor_dialog"),
                 ) {
-                    editorBodyContent()
+                    PanelSpineContainer(
+                        spine = panelStyle.spine,
+                        accentColor = MaterialTheme.colorScheme.primary,
+                        fillHeight = true,
+                    ) { spineContentModifier ->
+                        editorBodyContent(spineContentModifier)
+                    }
                 }
             }
 

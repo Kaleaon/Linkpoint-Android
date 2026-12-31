@@ -307,6 +307,7 @@ internal class ViewerHostAudioVoiceDomainImpl(
         audioFocusCoordinator = audioFocusCoordinator,
         onAudioModeChanged = { with(host) { systemAudioPolicyGate.warmUpAsync() } },
         defaultHandheldSpeaker = prefs.voiceHandheldSpeakerDefault,
+        deviceTierProvider = { with(host) { deviceTier } },
     )
 
     internal val backgroundHeadsetPttStandbyActive = MutableStateFlow(false)
@@ -426,7 +427,9 @@ internal class ViewerHostAudioVoiceDomainImpl(
         mediaDomainFilter = mediaDomainFilterStore,
         castCoordinator = castCoordinator,
         sleepTimerVolumeMultiplier = sleepTimer.volumeMultiplier,
+        sleepTimerActive = sleepTimer.isActive,
         onManualPlaybackStopped = sleepTimer::onPlaybackManuallyStopped,
+        appInForeground = appInForeground,
     ).also { parcelAudioRef = it }
 
     override fun startSleepTimer(

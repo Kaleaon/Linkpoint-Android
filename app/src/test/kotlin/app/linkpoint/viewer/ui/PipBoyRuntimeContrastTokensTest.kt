@@ -12,6 +12,7 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.mapCartographicPalette
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.PIP_BOY_CHAT_RING_ALPHA
 import app.linkpoint.viewer.ui.components.PIP_BOY_LIGHT_TERRAIN_SCRIM_ALPHA
@@ -1145,6 +1146,46 @@ class PipBoyRuntimeContrastTokensTest {
                     fallbackSurface = cs.surface,
                 ),
             )
+        }
+    }
+
+    @Test
+    fun allFiveCanonicalPipBoyPalettesMeetMoreHubTileBadgeContrastInStandardAndHighContrastModes() {
+        val canonicalKeys = listOf(
+            "pipboy_green",
+            "pipboy_amber",
+            "pipboy_blue",
+            "pipboy_white",
+            "pipboy_manual",
+        )
+        for (highContrast in listOf(false, true)) {
+            val floor = if (highContrast) {
+                ColorContrast.WCAG_HIGH_CONTRAST_TEXT
+            } else {
+                ColorContrast.WCAG_AA_TEXT
+            }
+            for (key in canonicalKeys) {
+                val palette = requireNotNull(Palettes.byKey(key)) { "Missing canonical palette $key" }
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY, highContrast = highContrast)
+                val badgeColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
+                assertEquals(
+                    "$key (hc=$highContrast) badge container must be opaque",
+                    1f,
+                    badgeColors.container.alpha,
+                    0.001f,
+                )
+                assertEquals(
+                    "$key (hc=$highContrast) badge content must be opaque",
+                    1f,
+                    badgeColors.content.alpha,
+                    0.001f,
+                )
+                val ratio = ColorContrast.contrastRatio(badgeColors.content, badgeColors.container)
+                assertTrue(
+                    "$key (hc=$highContrast) opaqueContainerColors(PRIMARY) contrast $ratio < $floor",
+                    ratio >= floor,
+                )
+            }
         }
     }
 }

@@ -739,6 +739,7 @@ internal fun AlwaysRunToggleButton(
                     look = look,
                     surfaceBackground = cs.surfaceContainerHigh,
                 ),
+                applySurfaceTreatment = false,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .size(16.dp)

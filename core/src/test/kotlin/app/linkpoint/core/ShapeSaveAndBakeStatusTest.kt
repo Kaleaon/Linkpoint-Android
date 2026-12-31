@@ -4442,6 +4442,7 @@ class ShapeSaveAndBakeStatusTest {
             val session = createTestViewerSession(
                 http = fakeHttp,
                 scope = scope,
+                udpUploadTimeoutMs = 1_000L,
                 udpLinkReplyTimeoutMs = 2_000L,
             )
             val cachedQueries = CopyOnWriteArrayList<List<Pair<Int, UUID>>>()

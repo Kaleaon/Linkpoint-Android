@@ -683,7 +683,7 @@ private fun LinkAltPickerDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .adaptiveDialogListHeight(columnScope = this, unifiedScrollMaxHeight = 260.dp),
-                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+                    verticalArrangement = Arrangement.spacedBy(look.compactCardStackSpacing),
                 ) {
                     items(filtered, key = { it.id }) { candidate ->
                         ThemedSurface(

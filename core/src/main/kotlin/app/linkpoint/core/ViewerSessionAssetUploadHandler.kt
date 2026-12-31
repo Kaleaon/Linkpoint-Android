@@ -168,21 +168,16 @@ internal suspend fun ViewerSession.requestAssetUploadQuoteImpl(
             null
         }
         ?: throw java.io.IOException("This region does not advertise NewFileAgentInventory")
-    if (targetFolderId != null) {
-        requireNotLibraryFolder(targetFolderId, "Cannot upload assets into the Library.", SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.UPLOAD))
-    }
     val targetFolder = targetFolderId
         ?: _inventory.value.personalSystemFolderId(typeDefaultFolder)
         ?: _inventory.value.rootId
         ?: Messages.NULL_UUID
-    requireNotTrashFolder(
-        targetFolder,
-        "Cannot upload assets into Trash.",
-        SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.UPLOAD),
-    )
-    requireNotCurrentOutfitFolder(
-        targetFolder,
-        "Cannot upload assets into Current Outfit.",
+    requireCreationDestinationAllowed(
+        folderId = targetFolder,
+        kind = InventoryCreationKind.UPLOAD,
+        libraryMessage = "Cannot upload assets into the Library.",
+        trashMessage = "Cannot upload assets into Trash.",
+        currentOutfitMessage = "Cannot upload assets into Current Outfit.",
     )
     val cleanName = name.take(63)
     val cleanDesc = description.take(127)
@@ -610,6 +605,8 @@ internal suspend fun ViewerSession.uploadMeshModelImpl(
     nextOwnerMask: Int? = null,
     quote: AssetUploadQuote? = null,
     assetResources: Map<String, Any?>? = null,
+    syncFolder: Boolean = true,
+    refreshBalanceAfter: Boolean = true,
 ): UploadedAssetResult {
     val effectiveResources = assetResources ?: buildDefaultMeshAssetResources(name, llMeshBytes)
     val activeQuote = quote ?: requestMeshUploadQuote(
@@ -620,7 +617,12 @@ internal suspend fun ViewerSession.uploadMeshModelImpl(
         nextOwnerMask = nextOwnerMask,
     )
     val step2Payload = Llsd.toXml(effectiveResources).toByteArray(Charsets.UTF_8)
-    val res = confirmAssetUpload(activeQuote, step2Payload)
+    val res = confirmAssetUpload(
+        quote = activeQuote,
+        payload = step2Payload,
+        syncFolder = syncFolder,
+        refreshBalanceAfter = refreshBalanceAfter,
+    )
     return UploadedAssetResult(res.assetId, res.inventoryItemId, res.folderId)
 }
 

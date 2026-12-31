@@ -79,7 +79,7 @@ internal fun GroupLandAndMoneyTab(
     LazyColumn(
         modifier = modifier.fillMaxSize().testTag("group_land_and_money_tab"),
         contentPadding = LocalLinkpointDensity.current.cardContentPadding.withShellOverlayBottom(),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
     ) {
         groupLandAndMoneyTabContent(
             groupId = groupId,

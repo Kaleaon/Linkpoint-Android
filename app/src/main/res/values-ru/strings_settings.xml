@@ -468,6 +468,7 @@
     <string name="enum_world_action_strafe_left">Шаг влево</string>
     <string name="enum_world_action_strafe_right">Шаг вправо</string>
     <string name="enum_world_action_toggle_fly">Перекл. полёт</string>
+    <string name="enum_world_action_toggle_flycam">Переключить флайкам</string>
     <string name="enum_world_action_toggle_master_mute">Выкл. / вкл. весь звук</string>
     <string name="enum_world_action_toggle_mouselook">Перекл. вид от 1-го лица</string>
     <string name="enum_world_action_toggle_run">Перекл. постоянный бег</string>
@@ -670,6 +671,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">Пространственный звук с отслеживанием головы для совместимых наушников</string>
     <string name="settings_audio_voice_master_note">Управляет звуком мира, музыкой и медиа участка.</string>
     <string name="settings_audio_voice_master_volume_label">Общая громкость</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">Отключать 3D-звук мира, музыку и медиа участка при переключении приложений</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">Отключать звук при сворачивании</string>
     <string name="settings_audio_voice_open_mixer_button">Открыть аудиомикшер</string>
     <string name="settings_audio_voice_open_ui_sounds_button">Открыть звуки интерфейса и предпросмотр</string>
     <string name="settings_audio_voice_open_voice_button">Открыть голосовой микшер и маршрутизацию</string>
@@ -1037,7 +1040,7 @@
     <string name="settings_chat_auto_split_long_messages_summary_on">Разбивать сообщения длиннее 1 023 байт по границам слов на упорядоченные пакеты</string>
     <string name="settings_chat_auto_split_long_messages_title">Авторазбиение длинных сообщений</string>
     <string name="settings_chat_bar_command_line_summary_off">Требовать косую черту для команд чата; обычные слова отправляются в локальный чат</string>
-    <string name="settings_chat_bar_command_line_summary_on">Выполнять команды Firestorm (gth, gtp, flr, tp2cam, dd, cao, calc) без косой черты в начале</string>
+    <string name="settings_chat_bar_command_line_summary_on">Выполнять команды Firestorm (gth, gtp, flr, tp2cam, rezplat, dd, cao, calc) без косой черты в начале</string>
     <string name="settings_chat_bar_command_line_title">Командная строка панели чата</string>
     <string name="settings_chat_behavior_panel_title">Поведение и ввод чата</string>
     <string name="settings_chat_behavior_subtitle_auto_replace">Автозамена</string>
@@ -1068,6 +1071,8 @@
     <string name="settings_chat_play_typing_animation_summary_off">Выкл. — аватар сохраняет текущую позу при наборе в локальном чате</string>
     <string name="settings_chat_play_typing_animation_summary_on">Вкл. — воспроизводить анимацию набора текста аватара в локальном чате</string>
     <string name="settings_chat_play_typing_animation_title">Анимация набора текста</string>
+    <string name="settings_chat_rez_platform_size_summary">Ширина в метрах по умолчанию для /rezplat и Build Studio</string>
+    <string name="settings_chat_rez_platform_size_title">Размер платформы по умолчанию</string>
     <string name="settings_chat_send_im_typing_indicators_summary_off">Выкл. — скрывать индикатор набора в личных сообщениях 1-на-1</string>
     <string name="settings_chat_send_im_typing_indicators_summary_on">Вкл. — уведомлять собеседника о наборе текста в личных сообщениях 1-на-1</string>
     <string name="settings_chat_send_im_typing_indicators_title">Уведомления о наборе в ЛС</string>
@@ -1232,6 +1237,7 @@
     <string name="settings_controller_action_short_strafe_left">Стрейф влево</string>
     <string name="settings_controller_action_short_strafe_right">Стрейф вправо</string>
     <string name="settings_controller_action_short_toggle_fly">Переключить полёт</string>
+    <string name="settings_controller_action_short_toggle_flycam">Флайкам</string>
     <string name="settings_controller_action_short_toggle_master_mute">Выключить звук</string>
     <string name="settings_controller_action_short_toggle_mouselook">Mouselook</string>
     <string name="settings_controller_action_short_toggle_run">Всегда бежать</string>
@@ -1311,6 +1317,8 @@
     <string name="settings_controller_stick_deflection_right">вправо %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">вверх %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s, дополнительная клавиша для %2$s</string>
+    <string name="settings_controls_automatic_fly_summary">Удерживайте Прыжок на земле, чтобы взлететь, или Приседание в полёте, чтобы приземлиться</string>
+    <string name="settings_controls_automatic_fly_title">Удержание прыжка или приседания для полёта</string>
     <string name="settings_controls_binding_add_alt">+ Альт.</string>
     <string name="settings_controls_binding_bound">Назначено</string>
     <string name="settings_controls_binding_pad_none">Геймпад —</string>
@@ -1361,6 +1369,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · Геймпад %2$s</string>
     <string name="settings_controls_subtitle_haptics_active">Тактильный отклик включён · Управление SL: %1$s</string>
     <string name="settings_controls_subtitle_haptics_off">Тактильный отклик выключен · Управление SL: %1$s</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">Дважды нажмите и удерживайте Вперёд на клавиатуре или геймпаде для временного спринта</string>
+    <string name="settings_controls_tap_tap_hold_run_title">Двойное нажатие с удержанием для бега</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_summary_off">Использовать двухпанельную компоновку на экранах шириной от 1440dp</string>
@@ -2108,6 +2118,7 @@
     <string name="settings_land_experiences_add_dialog_subtitle">Найдите впечатление по названию или введите его UUID.</string>
     <string name="settings_land_experiences_add_dialog_subtitle_uuid_only">Введите UUID впечатления, чтобы добавить его в этот список.</string>
     <string name="settings_land_experiences_add_dialog_title">Добавить впечатление</string>
+    <string name="settings_land_experiences_add_failed">Не удалось добавить это событие. Повторите попытку.</string>
     <string name="settings_land_experiences_add_item_action">Добавить</string>
     <string name="settings_land_experiences_already_in_list">Это впечатление уже есть в выбранном списке.</string>
     <string name="settings_land_experiences_chip_allowed">Разрешённые (%1$d)</string>
@@ -2128,7 +2139,11 @@
     <string name="settings_land_experiences_read_only_notice">Режим только для чтения. Изменять впечатления может только владелец земли или уполномоченный управляющий.</string>
     <string name="settings_land_experiences_remove">Удалить</string>
     <string name="settings_land_experiences_remove_cd">Удалить впечатление %1$s</string>
+    <string name="settings_land_experiences_remove_confirm_body">Удалить «%1$s» из этого списка? Скрипты этого события больше не будут использовать эту запись.</string>
+    <string name="settings_land_experiences_remove_confirm_title">Удалить событие?</string>
+    <string name="settings_land_experiences_remove_failed">Не удалось удалить это событие. Повторите попытку.</string>
     <string name="settings_land_experiences_search_empty">Впечатления по запросу \"%1$s\" не найдены.</string>
+    <string name="settings_land_experiences_search_failed">Не удалось выполнить поиск событий. Повторите попытку.</string>
     <string name="settings_land_experiences_search_label">Название впечатления или UUID</string>
     <string name="settings_land_experiences_search_label_uuid_only">UUID впечатления</string>
     <string name="settings_land_experiences_searching">Поиск впечатлений…</string>
@@ -2330,6 +2345,43 @@
         <item quantity="other">%1$d / %2$d инстр. синхронизировано</item>
     </plurals>
     <string name="settings_mcp_appfunctions_title">Локальные ИИ-агенты (AppFunctions)</string>
+    <string name="settings_mcp_audit_action_kill_switch">Аварийный стоп</string>
+    <string name="settings_mcp_audit_action_kill_switch_reset">Снова включить MCP</string>
+    <string name="settings_mcp_audit_action_permission_profile">Профиль разрешений</string>
+    <string name="settings_mcp_audit_action_resource_read">Чтение %1$s</string>
+    <string name="settings_mcp_audit_action_routine_blocked">Сценарий заблокирован</string>
+    <string name="settings_mcp_audit_action_routine_cancelled">Сценарий отменён</string>
+    <string name="settings_mcp_audit_action_routine_trigger">Триггер сценария</string>
+    <string name="settings_mcp_audit_action_routine_undo">Отмена сценария</string>
+    <string name="settings_mcp_audit_action_rule_blocked">Правило заблокировано</string>
+    <string name="settings_mcp_audit_action_rule_loop_guard">Защита от цикла</string>
+    <string name="settings_mcp_audit_actor_app_functions">Функции приложения (AppFunctions)</string>
+    <string name="settings_mcp_audit_actor_app_functions_package">Функции приложения (%1$s)</string>
+    <string name="settings_mcp_audit_actor_auto_rule">Автоправило</string>
+    <string name="settings_mcp_audit_actor_command_palette">Палитра команд</string>
+    <string name="settings_mcp_audit_actor_external_intent">Внешний интент</string>
+    <string name="settings_mcp_audit_actor_external_intent_source">Внешний интент (%1$s)</string>
+    <string name="settings_mcp_audit_actor_launcher_shortcut">Ярлык лаунчера</string>
+    <string name="settings_mcp_audit_actor_nfc">Метка NFC</string>
+    <string name="settings_mcp_audit_actor_quick_routine">Быстрый сценарий</string>
+    <string name="settings_mcp_audit_actor_uri">Ссылка URI</string>
+    <string name="settings_mcp_audit_actor_voice_assistant">Голосовой помощник</string>
+    <string name="settings_mcp_audit_no_arguments">(без аргументов)</string>
+    <string name="settings_mcp_audit_summary_app_function_blocked_kill_switch">Заблокировано аварийным стопом</string>
+    <string name="settings_mcp_audit_summary_app_function_disallowed_tool">Запрещённый шаг «%1$s» заблокирован в сценарии «%2$s»</string>
+    <string name="settings_mcp_audit_summary_external_intent_disabled">Внешний интент сценария заблокирован, пока переключатель отключён</string>
+    <string name="settings_mcp_audit_summary_external_intent_invalid_token">Внешний интент сценария отклонён из-за отсутствующего или неверного токена</string>
+    <string name="settings_mcp_audit_summary_kill_switch_engaged">Действия агентов и движение аватара остановлены</string>
+    <string name="settings_mcp_audit_summary_kill_switch_reset">Аварийный стоп сброшен</string>
+    <string name="settings_mcp_audit_summary_permission_profile_applied">Применён профиль разрешений: %1$s</string>
+    <string name="settings_mcp_audit_summary_routine_blocked">Сценарий %1$s заблокирован аварийным стопом</string>
+    <string name="settings_mcp_audit_summary_routine_cancelled">Сценарий %1$s отменён на шаге %2$d/%3$d</string>
+    <string name="settings_mcp_audit_summary_routine_trigger_blocked">Сценарий «%1$s» заблокирован при активном аварийном стопе</string>
+    <string name="settings_mcp_audit_summary_routine_trigger_disallowed_tool">Запрещённый инструмент «%1$s» заблокирован в сценарии «%2$s»</string>
+    <string name="settings_mcp_audit_summary_routine_trigger_not_found">Неизвестный сценарий «%1$s» проигнорирован</string>
+    <string name="settings_mcp_audit_summary_routine_undo">Восстановлен снимок настроек вьювера до запуска быстрого сценария</string>
+    <string name="settings_mcp_audit_summary_rule_blocked_disallowed_tool">Автоправило «%1$s» заблокировано: инструмент «%2$s» не разрешён.</string>
+    <string name="settings_mcp_audit_summary_rule_blocked_teleport_loop">Автоправило «%1$s» заблокировано: teleport_to_slurl запрещён для триггеров %2$s.</string>
     <string name="settings_mcp_category_app_control">Управление приложением и навигация</string>
     <string name="settings_mcp_category_creative">Погода и фотография</string>
     <string name="settings_mcp_category_navigation">Навигация и камера</string>
@@ -2346,6 +2398,20 @@
     <string name="settings_mcp_confirm_clear_audit_title">Очистить журнал аудита MCP?</string>
     <string name="settings_mcp_confirm_rotate_token_message">Немедленно аннулирует текущий Bearer-токен. Подключённым MCP-клиентам потребуется новый токен для переподключения.</string>
     <string name="settings_mcp_confirm_rotate_token_title">Обновить Bearer-токен MCP?</string>
+    <string name="settings_mcp_connection_block_http_header">Подключение Linkpoint MCP - вставьте весь этот блок в любого агента</string>
+    <string name="settings_mcp_connection_block_http_how_to_connect_line" tools:ignore="TypographyDashes">Как подключиться: отправьте POST JSON-RPC 2.0 на конечную точку с заголовком Authorization выше. Сначала отправьте запрос MCP initialize (протокол 2025-03-26), затем tools/list.</string>
+    <string name="settings_mcp_connection_block_http_rules_line">Правила: это работает только пока MCP включён в Linkpoint. Могут действовать разрешения инструментов и запросы подтверждения на этом устройстве; аварийный стоп останавливает всё. Обращайтесь с токеном как с паролем: не передавайте и не записывайте его в логи.</string>
+    <string name="settings_mcp_connection_block_http_token_lifecycle_line">Токен Bearer обновляется при каждом включении MCP; выключение MCP аннулирует этот блок.</string>
+    <string name="settings_mcp_connection_block_problem_local_only_endpoint">эта конечная точка доступна только на этом устройстве или в домашней сети Wi-Fi, но не через интернет - выберите Интернет-ретранслятор WSS (устройство подключается само, ПК не нужен) или публичный https-туннель</string>
+    <string name="settings_mcp_connection_block_problem_missing_bearer_token">токен Bearer ещё не загружен - повторно откройте Центр управления MCP</string>
+    <string name="settings_mcp_connection_block_problem_placeholder_endpoint">конечная точка ниже всё ещё заглушка - сначала выберите область доступа и укажите реальный URL в Linkpoint</string>
+    <string name="settings_mcp_connection_block_problem_relay_scope_not_selected">выберите область Интернет-ретранслятор WSS в Linkpoint, чтобы это устройство подключилось к данному адресу ретранслятора</string>
+    <string name="settings_mcp_connection_block_problem_server_not_started">сервер MCP ещё не запущен - запустите его в Центре управления MCP</string>
+    <string name="settings_mcp_connection_block_relay_footer_line">Сначала отправьте initialize, затем tools/list. Разрешения по инструментам и запросы подтверждения на этом устройстве продолжают действовать; аварийный стоп останавливает всё. Обращайтесь с токеном как с паролем: не передавайте и не записывайте его в логи.</string>
+    <string name="settings_mcp_connection_block_relay_header">Подключение MCP — Linkpoint</string>
+    <string name="settings_mcp_connection_block_relay_protocol_line">Протокол: MCP JSON-RPC 2.0 поверх WebSocket. Подключайтесь с ?role=client и Authorization: Bearer &lt;Token&gt;. Действительно только пока управление MCP включено в Linkpoint на этом устройстве; выключение отзывает токен.</string>
+    <string name="settings_mcp_connection_block_status_not_ready_prefix">"Статус: ЕЩЁ НЕ ГОТОВО - "</string>
+    <string name="settings_mcp_connection_block_status_ready_line">Статус: ГОТОВО</string>
     <string name="settings_mcp_control_center_applied_preset">Применён пресет: %1$s</string>
     <string name="settings_mcp_control_center_apply_public_url">Применить публичный URL</string>
     <string name="settings_mcp_control_center_apply_relay_url">Применить URL ретранслятора</string>
@@ -2428,6 +2494,13 @@
     <string name="settings_mcp_hud_kill_switch">Аварийный стоп</string>
     <string name="settings_mcp_hud_untrusted_relay_identity">Имя клиента от ретранслятора не проверено — внимательно проверьте действие и параметры.</string>
     <string name="settings_mcp_hud_wants_to_run">%1$s хочет выполнить %2$s (%3$s)</string>
+    <string name="settings_mcp_kill_switch_source_approval_card">Карточка подтверждения</string>
+    <string name="settings_mcp_kill_switch_source_control_center">Центр управления</string>
+    <string name="settings_mcp_kill_switch_source_global_app_overlay">Глобальный оверлей</string>
+    <string name="settings_mcp_kill_switch_source_notification">Уведомление</string>
+    <string name="settings_mcp_kill_switch_source_user">Пользователь</string>
+    <string name="settings_mcp_kill_switch_source_world_hud">HUD мира</string>
+    <string name="settings_mcp_kill_switch_source_world_tools">Инструменты мира</string>
     <string name="settings_mouselook_self_visibility_hide_all">Скрыть всё</string>
     <string name="settings_mouselook_self_visibility_hide_head_only">Скрыть только голову</string>
     <string name="settings_mouselook_self_visibility_show_all">Показать всё</string>
@@ -2454,6 +2527,7 @@
     <string name="settings_nav_layout_announce_swap_cancelled">Обмен для %1$s отменён</string>
     <string name="settings_nav_layout_announce_swap_started">Выберите другой раздел для обмена с %1$s</string>
     <string name="settings_nav_layout_announce_swapped">%1$s и %2$s поменялись местами</string>
+    <string name="settings_nav_layout_bottom_bar_preview_title">Предпросмотр нижней панели</string>
     <string name="settings_nav_layout_compact_preview_title">Предпросмотр компактной панели</string>
     <plurals name="settings_nav_layout_compact_slots_option">
         <item quantity="one">%1$d слот</item>
@@ -2489,10 +2563,15 @@
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
     <string name="settings_nav_layout_saved_preview_title">Предпросмотр сохранённого не-настольного макета</string>
     <string name="settings_nav_layout_show_cd">Показать %1$s</string>
+    <string name="settings_nav_layout_status_bottom_bar_and_rail">Нижняя и боковая панели</string>
+    <string name="settings_nav_layout_status_bottom_bar_only">Только нижняя панель</string>
     <string name="settings_nav_layout_status_compact_bar">Компактная панель и боковая панель</string>
+    <string name="settings_nav_layout_status_dual_bars_and_rail">Верхняя, нижняя и боковая панели</string>
+    <string name="settings_nav_layout_status_dual_bars_only">Верхняя и нижняя панели</string>
     <string name="settings_nav_layout_status_hidden">Скрыто</string>
     <string name="settings_nav_layout_status_more_hub">Раздел «Ещё»</string>
     <string name="settings_nav_layout_status_pivot_bar">Панель разделов и боковая панель</string>
+    <string name="settings_nav_layout_status_pivot_only">Только панель разделов</string>
     <string name="settings_nav_layout_status_pivot_overflow">Ещё и широкая боковая панель</string>
     <string name="settings_nav_layout_status_protected">Обязательно · всегда доступно</string>
     <string name="settings_nav_layout_status_rail_only">Широкая боковая панель и меню</string>
@@ -2500,10 +2579,14 @@
     <string name="settings_nav_layout_status_saved_more_hub">Сохранено · раздел «Ещё»</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Сохранено · широкая панель</string>
     <string name="settings_nav_layout_status_swap_source">Выбрано для обмена · выберите другой раздел</string>
+    <string name="settings_nav_layout_status_top_pivot_and_rail">Верхняя и широкая боковая панели</string>
+    <string name="settings_nav_layout_status_top_pivot_only">Только верхняя панель разделов</string>
+    <string name="settings_nav_layout_status_visible">Видимо</string>
     <string name="settings_nav_layout_status_wide_rail">Широкая боковая панель</string>
     <string name="settings_nav_layout_swap_cancel_cd">Отменить обмен для %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Поменять %1$s местами с %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">Поменять %1$s местами с другим разделом</string>
+    <string name="settings_nav_layout_top_pivot_preview_title">Предпросмотр верхней панели разделов</string>
     <string name="settings_nav_layout_wide_rail_preview_title">Предпросмотр широкой боковой панели</string>
     <string name="settings_notification_channel_shortcut">Настройки канала Android (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Настройки уведомлений</string>
@@ -2863,6 +2946,7 @@
     <string name="settings_parcel_admin_brush_radius">Радиус кисти</string>
     <string name="settings_parcel_admin_brush_size">Размер кисти: %1$s</string>
     <string name="settings_parcel_admin_brush_small">Малая</string>
+    <string name="settings_parcel_admin_clear_highlight">Снять подсветку</string>
     <string name="settings_parcel_admin_confirm_return_group_message">Возвращает все объекты, принадлежащие или привязанные к группе на этом участке, в инвентари владельцев. Это действие нельзя отменить.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">Вернуть объекты группы?</string>
     <string name="settings_parcel_admin_confirm_return_others_message">Возвращает все объекты других жителей на этом участке в их инвентари. Это действие нельзя отменить.</string>
@@ -2880,6 +2964,16 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Введите корректный UUID резидента (напр., 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Сначала найдите и выберите резидента.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Скрыть расширенный ввод UUID</string>
+    <string name="settings_parcel_admin_hide_owner_cd">Снять 3D-подсветку для %1$s</string>
+    <string name="settings_parcel_admin_highlight_group_label">Группа</string>
+    <string name="settings_parcel_admin_highlight_others_label">Прочие</string>
+    <string name="settings_parcel_admin_highlight_selected">Подсветить выбранных (%1$d)</string>
+    <plurals name="settings_parcel_admin_highlight_selected_label">
+        <item quantity="one">Владельцев: %1$d</item>
+        <item quantity="few">Владельцев: %1$d</item>
+        <item quantity="many">Владельцев: %1$d</item>
+        <item quantity="other">Владельцев: %1$d</item>
+    </plurals>
     <string name="settings_parcel_admin_keep_editing">Продолжить редактирование</string>
     <string name="settings_parcel_admin_keep_local_edits">Сохранить локальные правки</string>
     <string name="settings_parcel_admin_land_and_parcel">Земля и участок</string>
@@ -2960,6 +3054,10 @@
     <string name="settings_parcel_admin_see_avatars_title">Аватары на других участках могут видеть и общаться с аватарами на этом участке</string>
     <string name="settings_parcel_admin_see_avatars_unsupported">Этот регион не поддерживает приватность аватаров на участке.</string>
     <string name="settings_parcel_admin_selected_resident">Выбран: %1$s</string>
+    <string name="settings_parcel_admin_show_group">Показать группу</string>
+    <string name="settings_parcel_admin_show_others">Показать прочих</string>
+    <string name="settings_parcel_admin_show_owner">Показать</string>
+    <string name="settings_parcel_admin_show_owner_cd">Подсветить объекты %1$s в 3D</string>
     <string name="settings_parcel_admin_sound_local_summary">Ограничивает звуки жестов и объектов границами участка</string>
     <string name="settings_parcel_admin_sound_local_title">Ограничить звук этим участком</string>
     <string name="settings_parcel_admin_subtitle">Регион: %1$s · %2$d м² · Примы %3$s/%4$s</string>
@@ -3626,6 +3724,7 @@
     <string name="theme_studio_error_unable_open_selected">Не удалось открыть выбранный файл.</string>
     <string name="theme_studio_error_unable_read_file">Не удалось прочитать файл.</string>
     <string name="theme_studio_error_unsupported_version">Неподдерживаемая версия темы: %1$s. Поддерживается только версия %2$d.</string>
+    <string name="theme_studio_low_contrast_adjusted_note">Linkpoint корректирует отображаемые цвета для сохранения контраста.</string>
     <string name="theme_studio_low_contrast_title">Низкий контраст</string>
     <string name="theme_studio_name_label">Название темы</string>
     <string name="theme_studio_name_placeholder">Моя тема Linkpoint</string>

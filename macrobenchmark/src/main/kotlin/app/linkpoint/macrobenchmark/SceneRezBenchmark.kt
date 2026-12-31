@@ -13,13 +13,14 @@ import org.junit.runner.RunWith
 
 /**
  * Perfetto macrobenchmark measuring end-to-end 3D scene rez latency (`timeToFirst3DFrameMs`,
- * `sceneRez90Ms`, and `sceneRez100Ms`) across login-to-viewport and teleport-to-region flows.
+ * `sceneRez90Ms`, and `sceneRez100Ms`) across login-to-viewport, teleport-to-region, and
+ * region-crossing flows.
  *
  * - [BenchmarkSuiteTier.PR] executes a single `dense-pbr` login-to-viewport smoke check on
  *   Filament OpenGL ES to keep PR CI bounded.
  * - [BenchmarkSuiteTier.FULL] runs the full multi-backend / multi-workload matrix including
- *   `dense-pbr`, `heavy-combined` (256/512/1024px textures + 10 remote avatars), and
- *   `teleport-churn` uncached region transitions.
+ *   `dense-pbr`, `heavy-combined` (256/512/1024px textures + 10 remote avatars),
+ *   `teleport-churn` uncached region transitions, and `region-crossing` neighbor handoffs.
  */
 @RunWith(AndroidJUnit4::class)
 class SceneRezBenchmark {
@@ -94,8 +95,43 @@ class SceneRezBenchmark {
     }
 
     @Test
+    fun sceneRezFilamentVulkanTeleportChurn() {
+        measureTeleportToRegionRez(
+            backend = BenchmarkBackend.FILAMENT,
+            tier = BenchmarkSuiteTier.FULL,
+            filamentApi = BenchmarkFilamentApi.VULKAN,
+        )
+    }
+
+    @Test
     fun sceneRezGlesTeleportChurn() {
         measureTeleportToRegionRez(
+            backend = BenchmarkBackend.OPENGL_ES,
+            tier = BenchmarkSuiteTier.FULL,
+        )
+    }
+
+    @Test
+    fun sceneRezFilamentRegionCrossing() {
+        measureRegionCrossingRez(
+            backend = BenchmarkBackend.FILAMENT,
+            tier = BenchmarkSuiteTier.FULL,
+            filamentApi = BenchmarkFilamentApi.OPENGL_ES,
+        )
+    }
+
+    @Test
+    fun sceneRezFilamentVulkanRegionCrossing() {
+        measureRegionCrossingRez(
+            backend = BenchmarkBackend.FILAMENT,
+            tier = BenchmarkSuiteTier.FULL,
+            filamentApi = BenchmarkFilamentApi.VULKAN,
+        )
+    }
+
+    @Test
+    fun sceneRezGlesRegionCrossing() {
+        measureRegionCrossingRez(
             backend = BenchmarkBackend.OPENGL_ES,
             tier = BenchmarkSuiteTier.FULL,
         )
@@ -329,6 +365,147 @@ class SceneRezBenchmark {
                 )
                 assertTrue(
                     "Expected >= 90% asset convergence for teleport target region=${nextRegion.index} " +
+                        "(fetched=${snapshot.fetchedTotalUniqueAssets}/${snapshot.expectedTotalAssets}, " +
+                        "fraction=${snapshot.convergenceFraction}, ${server.diagnosticSummary()})",
+                    converged || snapshot.convergenceFraction >= 0.90,
+                )
+            }
+        } finally {
+            server.close()
+            BenchmarkConfig.forceStopTargetApp()
+        }
+    }
+
+    private fun measureRegionCrossingRez(
+        backend: BenchmarkBackend,
+        tier: BenchmarkSuiteTier,
+        filamentApi: BenchmarkFilamentApi? = null,
+    ) {
+        val workload = BenchmarkWorkload.REGION_CROSSING
+        val backendLabel = formatBackendLabel(backend, filamentApi)
+        assumeCaseAndVulkan(backend, workload, tier, filamentApi, backendLabel)
+
+        val iterations = BenchmarkConfig
+            .resolveIterations(BenchmarkConfig.DEFAULT_FRAME_ITERATIONS)
+            .coerceAtLeast(MIN_REZ_ITERATIONS)
+
+        val server = BenchmarkWorkloadServer(
+            workload = workload,
+            regionCountOverride = iterations + 1,
+        ).start()
+        var lastSnapshot: RegionRezConvergenceSnapshot? = null
+        val rezMetric = SceneRezMetric { lastSnapshot }
+        var crossingStep = 0
+        var processResetForTest = false
+
+        try {
+            benchmarkRule.measureRepeated(
+                packageName = BenchmarkConfig.TARGET_PACKAGE,
+                metrics = listOf(rezMetric),
+                compilationMode = CompilationMode.Partial(),
+                iterations = iterations,
+                startupMode = null,
+                setupBlock = {
+                    BenchmarkConfig.grantNotificationPermission(device)
+                    if (!processResetForTest || !BenchmarkConfig.isViewportReadyInForeground(device)) {
+                        if (!processResetForTest) {
+                            killProcess()
+                            processResetForTest = true
+                        }
+                        pressHome()
+                        startActivityAndWait { intent ->
+                            BenchmarkConfig.applyBenchmarkExtras(
+                                intent = intent,
+                                backend = backend,
+                                workload = workload,
+                                loginUrl = server.loginUrl,
+                                filamentApi = filamentApi ?: BenchmarkFilamentApi.AUTO,
+                            )
+                        }
+                        val ready = BenchmarkConfig.waitForViewport(device)
+                        if (!ready) {
+                            val diagnostics = BenchmarkConfig.captureDiagnosticSummary(
+                                device = device,
+                                extraContext = "backend=$backendLabel, workload=${workload.argValue}, ${server.diagnosticSummary()}",
+                            )
+                            assertTrue(
+                                "Expected Linkpoint to connect ($backendLabel/${workload.argValue}) " +
+                                    "before region-crossing scene-rez ($diagnostics)",
+                                false,
+                            )
+                        }
+                    } else {
+                        BenchmarkConfig.dismissUpdateDialogIfPresent(device)
+                        BenchmarkConfig.dismissCrashDialogIfPresent(device)
+                    }
+                    lastSnapshot = null
+                },
+            ) {
+                BenchmarkConfig.assertTargetAppInForeground(
+                    device = device,
+                    context = "$backendLabel/${workload.argValue} region-crossing scene-rez",
+                )
+                crossingStep += 1
+                val sourceRegionIndex = server.activeRegion.index
+                val candidateIndex = crossingStep % server.regions.size
+                val targetRegionIndex = if (candidateIndex == sourceRegionIndex) {
+                    (sourceRegionIndex + 1) % server.regions.size
+                } else {
+                    candidateIndex
+                }
+                server.enableNeighbourSimulator(
+                    targetRegionIndex = targetRegionIndex,
+                    sourceRegionIndex = sourceRegionIndex,
+                )
+                assertTrue(
+                    "Expected child circuit pre-warm via EnableSimulator for region $targetRegionIndex " +
+                        "during $backendLabel/${workload.argValue} scene-rez (${server.diagnosticSummary()})",
+                    server.waitForChildCircuitPrewarm(targetRegionIndex),
+                )
+                val prevSeedCount = server.seedRequestCount
+                val prevCompletedCrossings = server.completedRegionCrossingCount
+                server.beginRegionRezWindow(targetRegionIndex)
+                server.triggerRegionCrossing(
+                    targetRegionIndex = targetRegionIndex,
+                    sourceRegionIndex = sourceRegionIndex,
+                )
+                assertTrue(
+                    "Expected CrossedRegion handoff to region $targetRegionIndex during $backendLabel/${workload.argValue} scene-rez " +
+                        "(active=${server.activeRegion.index}, seed=${server.seedRequestCount}/${prevSeedCount + 1}, " +
+                        "crossings=${server.completedRegionCrossingCount}/${prevCompletedCrossings + 1}, " +
+                        "${server.diagnosticSummary()})",
+                    server.waitForRegionCrossingTransition(
+                        expectedRegionIndex = targetRegionIndex,
+                        minSeedCount = prevSeedCount + 1,
+                        minCompletedCrossings = prevCompletedCrossings + 1,
+                    ),
+                )
+                val converged = server.waitForRegionConvergence(
+                    regionIndex = targetRegionIndex,
+                    minFraction = 1.0,
+                    timeoutMs = DEFAULT_REZ_CONVERGENCE_TIMEOUT_MS,
+                )
+                val snapshot = server.regionRezSnapshot(targetRegionIndex)
+                lastSnapshot = snapshot
+                Log.i(
+                    TAG,
+                    "Region-crossing rez $backendLabel/${workload.argValue} -> region=$targetRegionIndex: " +
+                        "converged=$converged, fraction=${snapshot.convergenceFraction}, " +
+                        "fetched=${snapshot.fetchedTotalUniqueAssets}/${snapshot.expectedTotalAssets}, " +
+                        "rez90Ms=${snapshot.rez90DurationMs}, rez100Ms=${snapshot.rez100DurationMs}",
+                )
+                assertTrue(
+                    "Expected zero HTTP 404 responses during $backendLabel/${workload.argValue} region-crossing rez " +
+                        "(${server.diagnosticSummary()})",
+                    server.notFoundResponseCount == 0,
+                )
+                assertTrue(
+                    "Expected zero PBR material 404 responses during $backendLabel/${workload.argValue} region-crossing rez " +
+                        "(${server.diagnosticSummary()})",
+                    server.pbrMaterialNotFoundCount == 0,
+                )
+                assertTrue(
+                    "Expected >= 90% asset convergence for region-crossing target region=$targetRegionIndex " +
                         "(fetched=${snapshot.fetchedTotalUniqueAssets}/${snapshot.expectedTotalAssets}, " +
                         "fraction=${snapshot.convergenceFraction}, ${server.diagnosticSummary()})",
                     converged || snapshot.convergenceFraction >= 0.90,

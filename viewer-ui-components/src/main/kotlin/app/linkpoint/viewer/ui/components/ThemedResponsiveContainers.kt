@@ -47,7 +47,7 @@ import kotlin.math.roundToInt
  * Semantic look-driven content column that enforces the active layout pack's reading
  * [app.linkpoint.viewer.theme.ResolvedLook.measure] (centered max width when non-null, such as
  * Press's 520dp column), [app.linkpoint.viewer.theme.ResolvedLook.spacingUnit] default padding,
- * [app.linkpoint.viewer.theme.ResolvedLook.listSpacing] vertical spacing, and optional tonal
+ * [app.linkpoint.viewer.theme.ResolvedLook.cardStackSpacing] vertical spacing, and optional tonal
  * [recessed] (`surfaceDim`) or [highlighted] (`surfaceBright`) backdrop.
  */
 @Composable
@@ -62,7 +62,7 @@ fun ThemedContentColumn(
 ) {
     val look = LocalLinkpointLook.current
     val resolvedPadding = contentPadding ?: PaddingValues(look.spacingUnit)
-    val resolvedSpacing = verticalSpacing ?: look.listSpacing
+    val resolvedSpacing = verticalSpacing ?: look.cardStackSpacing
     val maxMeasure = look.measure
     val backdropModifier = when {
         highlighted -> Modifier.background(look.highlightedSurface)

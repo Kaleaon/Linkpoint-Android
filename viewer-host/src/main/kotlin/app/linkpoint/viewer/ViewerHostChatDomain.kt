@@ -12,11 +12,9 @@ import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.chat.AutoReplaceList
 import app.linkpoint.core.chat.BoundedTranslationCache
 import app.linkpoint.core.chat.ChatOutboundOptions
-import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.UploadedAssetResult
-import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.AvatarPoseTimelineState
 import app.linkpoint.core.scene.MiniMapSpatialPin
@@ -54,7 +52,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -77,6 +74,8 @@ interface ViewerHostChatDomain {
     val oxpBackupTrimEvent: StateFlow<MemoryTrimEvent>
     val creativeToolTrimEvent: StateFlow<MemoryTrimEvent>
     val scriptEditorTrimEvent: StateFlow<MemoryTrimEvent>
+    val sharedMediaTrimEvent: StateFlow<MemoryTrimEvent>
+    fun emitSharedMediaTrim(tier: MemoryTrimTier)
     val scriptEditorDrafts: ScriptEditorDraftStore
     val appearanceDraft: AppearanceDraftController
     val scriptDebugMirrorToLocalChat: MutableStateFlow<Boolean>
@@ -119,6 +118,7 @@ interface ViewerHostChatDomain {
     fun currentKeywordMatcher(): KeywordAlertMatcher
     val autoSendDictatedChat: MutableStateFlow<Boolean>
     val chatBarCommandLineEnabled: MutableStateFlow<Boolean>
+    val rezPlatformSizeMeters: MutableStateFlow<Float>
     val chatAllowMuPose: MutableStateFlow<Boolean>
     val chatAutoSplitLongMessages: MutableStateFlow<Boolean>
     val chatAutoReplaceEnabled: MutableStateFlow<Boolean>
@@ -190,6 +190,7 @@ interface ViewerHostChatDomain {
     fun syncCellularDataSaverRuntime()
     fun setAutoSendDictatedChat(on: Boolean)
     fun setChatBarCommandLineEnabled(on: Boolean)
+    fun setRezPlatformSizeMeters(meters: Float)
     fun setChatAllowMuPose(on: Boolean)
     fun setChatAutoSplitLongMessages(on: Boolean)
     fun setLocalChatRange(range: LocalChatRange)
@@ -429,6 +430,23 @@ internal class ViewerHostChatDomainImpl(
      * undo/redo history snapshots and non-active draft buffers under memory pressure.
      */
     override val scriptEditorTrimEvent: StateFlow<MemoryTrimEvent> = _scriptEditorTrimEvent.asStateFlow()
+
+    internal val _sharedMediaTrimEvent = MutableStateFlow(MemoryTrimEvent())
+
+    /**
+     * Monotonic memory trim signal emitted on [trimMemory] and `ComponentCallbacks2` trims so
+     * offscreen shared media WebView producers can evict or destroy pooled surfaces under pressure.
+     */
+    override val sharedMediaTrimEvent: StateFlow<MemoryTrimEvent> = _sharedMediaTrimEvent.asStateFlow()
+
+    override fun emitSharedMediaTrim(tier: MemoryTrimTier) {
+        _sharedMediaTrimEvent.update { current ->
+            MemoryTrimEvent(
+                sequence = current.sequence + 1L,
+                tier = tier,
+            )
+        }
+    }
 
     /**
      * Bounded session-scoped holder for large active script drafts so configuration changes
@@ -700,6 +718,9 @@ internal class ViewerHostChatDomainImpl(
 
     /** Firestorm-compatible bare chat bar command line toggle (default on). */
     override val chatBarCommandLineEnabled = MutableStateFlow(prefs.chatBarCommandLineEnabled)
+
+    /** Default platform width in meters for `/rezplat` and Build Studio Rez Platform (5..64m, default 5m). */
+    override val rezPlatformSizeMeters = MutableStateFlow(prefs.rezPlatformSizeMeters)
 
     /** Firestorm-compatible MU* pose expansion (`:` / `:'` -> `/me `) toggle (default on). */
     override val chatAllowMuPose = MutableStateFlow(prefs.chatAllowMuPose)
@@ -1066,6 +1087,14 @@ internal class ViewerHostChatDomainImpl(
         with(host) {
             prefs.chatBarCommandLineEnabled = on
             chatBarCommandLineEnabled.value = on
+        }
+    }
+
+    override fun setRezPlatformSizeMeters(meters: Float) {
+        with(host) {
+            val clamped = Prefs.clampRezPlatformSizeMeters(meters)
+            prefs.rezPlatformSizeMeters = clamped
+            rezPlatformSizeMeters.value = clamped
         }
     }
 

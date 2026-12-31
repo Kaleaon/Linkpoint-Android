@@ -41,7 +41,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
@@ -89,7 +89,9 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalAeroGlossHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -101,11 +103,8 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
-import app.linkpoint.viewer.theme.SectionTitleChromeTokens
-import app.linkpoint.viewer.theme.SectionTitleColorRole
 import app.linkpoint.viewer.theme.SectionTitleDividerKind
 import app.linkpoint.viewer.theme.SectionTitleLeadingIndicator
-import app.linkpoint.viewer.theme.SectionTitleTypographyRole
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -119,7 +118,7 @@ enum class PanelSpineStyle { NONE, LCARS_ELBOW, ART_DECO_RULE }
 
 typealias PanelLeadingBadge = ToolPanelLeadingBadge
 
-enum class PanelDividerStyle { NONE, SINGLE, DOUBLE_EDITORIAL, ART_DECO_RULE }
+enum class PanelDividerStyle { NONE, SINGLE, DOUBLE_EDITORIAL, ART_DECO_RULE, STARGATE_TACTICAL_RULE }
 
 enum class PanelSubtitlePlacement { IN_HEADER, BELOW_HEADER }
 
@@ -293,6 +292,8 @@ fun panelChromeStyle(
 
         look.head == HeadStyle.RULE -> PanelDividerStyle.ART_DECO_RULE
 
+        pack.navChrome == NavChrome.STARGATE_COMMAND -> PanelDividerStyle.STARGATE_TACTICAL_RULE
+
         look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER -> PanelDividerStyle.NONE
 
         look.head == HeadStyle.TITLEBAR -> PanelDividerStyle.NONE
@@ -359,7 +360,7 @@ fun panelChromeStyle(
             letterSpacing = pack.headerLetterSpacing.sp,
         )
 
-        HeadStyle.PIVOT -> typography.headlineSmall.copy(fontWeight = FontWeight.Light)
+        HeadStyle.PIVOT -> typography.headlineSmall.copy(fontWeight = FontWeight.Light, letterSpacing = pack.headerLetterSpacing.sp)
 
         HeadStyle.EDITORIAL -> LayoutPacks.editorialMastheadTitleStyle(pack, typography)
 
@@ -631,10 +632,16 @@ fun frostedPanelCompositeEnvelope(
     minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
 ): List<Color> {
     val opaqueBase = baseSurface.copy(alpha = 1f)
-    val isLight = isLightOverride
-        ?: extra?.isLight
-        ?: (ColorContrast.relativeLuminance(opaqueBase) >= 0.35)
-    val highlight = extra?.specularHighlight ?: ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLight)
+    val themeIsLight = extra?.isLight ?: ColorContrast.isLightSurface(opaqueBase)
+    val polarity = resolveLiquidGlassPolarity(
+        resolvedBaseColor = baseSurface,
+        isLightOverride = isLightOverride,
+        themeIsLight = themeIsLight,
+        themeSpecularHighlight = extra?.specularHighlight,
+        onSurface = colorScheme.onSurface,
+    )
+    val isLight = polarity.isLight
+    val highlight = polarity.highlight
     val frostedTint = ColorContrast.resolveLiquidGlassTint(
         baseTint = opaqueBase,
         alpha = 0.82f,
@@ -785,114 +792,6 @@ fun resolveRetroCloseBevelRaised(
     isPressed: Boolean,
     tokens: RetroControlBevelTokens,
 ): Boolean = if (isPressed) tokens.sunkenPolarity else tokens.raisedPolarity
-
-val LocalPanelSpineHeaderHeightReporter = compositionLocalOf<((Int) -> Unit)?> { null }
-
-@Composable
-fun PanelSpineDecoration(
-    spine: PanelSpineStyle,
-    accentColor: Color,
-    topSweepBarHeight: Dp? = null,
-) {
-    val cs = MaterialTheme.colorScheme
-    when (spine) {
-        PanelSpineStyle.NONE -> Unit
-
-        PanelSpineStyle.LCARS_ELBOW -> LcarsPanelSpine(
-            accentColor = accentColor,
-            secondaryColor = cs.secondary,
-            tertiaryColor = cs.tertiary,
-            topSweepBarHeight = topSweepBarHeight,
-        )
-
-        PanelSpineStyle.ART_DECO_RULE -> Box(
-            Modifier
-                .width(3.dp)
-                .fillMaxHeight()
-                .background(accentColor),
-        )
-    }
-}
-
-@Composable
-fun PanelSpineContainer(
-    spine: PanelSpineStyle,
-    accentColor: Color,
-    modifier: Modifier = Modifier,
-    fillHeight: Boolean = false,
-    content: @Composable (Modifier) -> Unit,
-) {
-    if (spine != PanelSpineStyle.NONE) {
-        var measuredHeaderHeightPx by remember { mutableIntStateOf(0) }
-        val density = LocalDensity.current
-        val reportHeaderHeight: (Int) -> Unit = remember {
-            { heightPx ->
-                if (measuredHeaderHeightPx != heightPx) {
-                    measuredHeaderHeightPx = heightPx
-                }
-            }
-        }
-        val topSweepBarHeight = if (measuredHeaderHeightPx > 0) {
-            with(density) { measuredHeaderHeightPx.toDp() }
-        } else {
-            null
-        }
-        CompositionLocalProvider(LocalPanelSpineHeaderHeightReporter provides reportHeaderHeight) {
-            if (fillHeight) {
-                Row(modifier = modifier.fillMaxSize()) {
-                    PanelSpineDecoration(
-                        spine = spine,
-                        accentColor = accentColor,
-                        topSweepBarHeight = topSweepBarHeight,
-                    )
-                    content(Modifier.weight(1f).fillMaxHeight())
-                }
-            } else {
-                // Measure panel content first and size the spine decoration to match its measured
-                // height, avoiding IntrinsicSize.Min which crashes SubcomposeLayout descendants
-                // (such as BoxWithConstraints in BuildStudioSheet and ThemedSelectionActionBar).
-                val lcars = LocalLinkpointLook.current.lcars
-                val spineWidthDp = when (spine) {
-                    PanelSpineStyle.LCARS_ELBOW -> lcars.panelSpineTotalWidth
-                    PanelSpineStyle.ART_DECO_RULE -> 3.dp
-                    PanelSpineStyle.NONE -> 0.dp
-                }
-                Layout(
-                    modifier = modifier.fillMaxWidth(),
-                    content = {
-                        PanelSpineDecoration(
-                            spine = spine,
-                            accentColor = accentColor,
-                            topSweepBarHeight = topSweepBarHeight,
-                        )
-                        content(Modifier)
-                    },
-                ) { measurables, constraints ->
-                    val spineWidthPx = spineWidthDp.roundToPx().coerceAtMost(constraints.maxWidth)
-                    val contentMaxWidth = (constraints.maxWidth - spineWidthPx).coerceAtLeast(0)
-                    val contentMinWidth = if (constraints.hasBoundedWidth) contentMaxWidth else 0
-                    val contentConstraints = constraints.copy(
-                        minWidth = contentMinWidth,
-                        maxWidth = contentMaxWidth,
-                    )
-                    val contentPlaceable = measurables[1].measure(contentConstraints)
-                    val totalHeight = contentPlaceable.height.coerceIn(constraints.minHeight, constraints.maxHeight)
-                    val spinePlaceable = measurables[0].measure(
-                        Constraints.fixed(width = spineWidthPx, height = totalHeight),
-                    )
-                    val totalWidth = (spinePlaceable.width + contentPlaceable.width)
-                        .coerceIn(constraints.minWidth, constraints.maxWidth)
-                    layout(totalWidth, totalHeight) {
-                        spinePlaceable.placeRelative(0, 0)
-                        contentPlaceable.placeRelative(spinePlaceable.width, 0)
-                    }
-                }
-            }
-        }
-    } else {
-        content(if (fillHeight) modifier.fillMaxSize() else modifier.fillMaxWidth())
-    }
-}
 
 val LocalEmbeddedInFloater = compositionLocalOf { false }
 
@@ -1098,6 +997,8 @@ fun ThemedToolPanel(
                     collapseToggleTestTag = collapseToggleTestTag,
                     leadingHeaderContent = leadingHeaderContent,
                     headerActions = effectiveHeaderActions,
+                    topStripHeightOverride = if (embeddedInSheet) 0.dp else null,
+                    topStripTestTag = "tool_panel_top_strip",
                     maxMeasure = maxMeasure,
                 )
             }
@@ -1139,7 +1040,25 @@ fun ThemedToolPanel(
                     PaddingValues(0.dp)
                 }
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                    if (style.divider == PanelDividerStyle.ART_DECO_RULE) {
+                        val panelBg = if (style.containerColor.alpha > 0f) {
+                            style.containerColor
+                        } else {
+                            cs.surfaceContainerLow
+                        }
+                        ArtDecoRuleHeaderDivider(
+                            modifier = Modifier.testTag("tool_panel_footer_divider"),
+                            metallic = lp.metallic,
+                            fallbackAccent = cs.primary,
+                            showSteppedTicks = true,
+                            surfaceBackground = panelBg,
+                        )
+                    } else {
+                        ThemedHorizontalDivider(
+                            modifier = Modifier.testTag("tool_panel_footer_divider"),
+                            style = resolveToolChromeFooterDividerStyle(pack.navChrome),
+                        )
+                    }
                     Box(
                         modifier = Modifier.fillMaxWidth(),
                         contentAlignment = Alignment.TopCenter,
@@ -1204,14 +1123,14 @@ fun ThemedToolPanel(
         }
         val movableFooterSlot = remember { movableContentOf { currentMeasuredFooterSlot?.invoke() } }
         val renderAdaptiveLayout: @Composable (Modifier, Boolean, Boolean) -> Unit = { layoutModifier, unifiedScroll, enableBoundedScroll ->
-            if (fillHeight || collapsible) {
+            if (collapsible) {
                 Column(
                     modifier = layoutModifier
                         .then(if (unifiedScroll && fillHeight) Modifier.fillMaxHeight() else Modifier)
                         .then(if (unifiedScroll) Modifier.verticalScroll(unifiedScrollState) else Modifier),
                 ) {
-                    measuredHeaderSlot()
-                    if (collapsible && !fillHeight) {
+                    movableHeaderSlot()
+                    if (!fillHeight) {
                         val themeMotion = LocalLinkpointMotion.current
                         val effectiveMotion = if (reducedMotion && !themeMotion.isMotionCollapsed) {
                             themeMotion.collapsed()
@@ -1223,12 +1142,7 @@ fun ThemedToolPanel(
                             enter = effectiveMotion.expandEnterTransition(),
                             exit = effectiveMotion.shrinkExitTransition(),
                         ) {
-                            Box(
-                                modifier = Modifier.fillMaxWidth(),
-                                contentAlignment = Alignment.TopCenter,
-                            ) {
-                                bodyInnerContent(enableBoundedScroll)
-                            }
+                            movableBodySlot(enableBoundedScroll)
                         }
                     } else if (effectiveShowBody) {
                         Box(
@@ -1237,21 +1151,20 @@ fun ThemedToolPanel(
                                 .then(if (!unifiedScroll) Modifier.weight(1f) else Modifier),
                             contentAlignment = Alignment.TopCenter,
                         ) {
-                            bodyInnerContent(enableBoundedScroll)
+                            movableBodySlot(enableBoundedScroll)
                         }
                     }
                     if (hasFooter && measuredFooterSlot != null) {
-                        measuredFooterSlot()
+                        movableFooterSlot()
                     }
                 }
             } else {
-                // Measure header (and optional pinned footer) first and cap body height to remaining
-                // space when height is bounded (sheets, dialogs, docked panels) without collapsing to
-                // 0dp inside unbounded scroll containers such as LazyColumn or verticalScroll.
-                // Keeping a single persistent Layout with conditional verticalScroll avoids
-                // reparenting LayoutNodes (which detaches FocusTargetNode) across compact transitions.
+                // Single persistent Layout across fillHeight and unified-scroll transitions avoids
+                // reparenting LayoutNodes (which detaches FocusTargetNode) and never collapses to
+                // 0dp inside unbounded scroll containers.
                 Layout(
                     modifier = layoutModifier
+                        .then(if (unifiedScroll && fillHeight) Modifier.fillMaxHeight() else Modifier)
                         .then(if (unifiedScroll) Modifier.verticalScroll(unifiedScrollState) else Modifier),
                     content = {
                         movableHeaderSlot()
@@ -1282,9 +1195,10 @@ fun ThemedToolPanel(
                     } else {
                         Constraints.Infinity
                     }
+                    val bodyMinHeight = if (fillHeight && !unifiedScroll && constraints.hasBoundedHeight) bodyMaxHeight else 0
                     val bodyPlaceable = if (effectiveShowBody) {
                         measurables.getOrNull(1)?.measure(
-                            constraints.copy(minHeight = 0, maxHeight = bodyMaxHeight),
+                            constraints.copy(minHeight = bodyMinHeight, maxHeight = bodyMaxHeight),
                         )
                     } else {
                         null
@@ -1313,13 +1227,13 @@ fun ThemedToolPanel(
                 )
                 val minBodyHeightPx = with(LocalDensity.current) { effectiveMinBodyHeight.roundToPx() }
                 val effectiveFooterHeightPx = if (hasFooter) measuredFooterHeightPx else 0
-                val shouldUnpinChrome = compactHeightScrollAdaptive &&
-                    effectiveShowBody &&
-                    constraints.hasBoundedHeight &&
+                val rawUnpin = compactHeightScrollAdaptive && effectiveShowBody && constraints.hasBoundedHeight &&
                     (measuredHeaderHeightPx > 0 || effectiveFooterHeightPx > 0) &&
                     (constraints.maxHeight - measuredHeaderHeightPx - effectiveFooterHeightPx) < minBodyHeightPx
+                val shouldUnpinChrome = rememberLatchedCompactScroll(rawUnpin, compactHeightScrollAdaptive && effectiveShowBody, 2)
+                val inheritedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
                 val innerModifier = if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
-                CompositionLocalProvider(LocalCompactChromeUnifiedScroll provides shouldUnpinChrome) {
+                CompositionLocalProvider(LocalCompactChromeUnifiedScroll provides (inheritedUnifiedScroll || shouldUnpinChrome)) {
                     renderAdaptiveLayout(
                         innerModifier,
                         shouldUnpinChrome,
@@ -1359,41 +1273,40 @@ fun ThemedToolPanel(
             flatOverlayChrome = style.flatOverlayChrome,
             suppressTonalElevation = style.suppressTonalElevation,
         )
-        val isFrostedHost = resolveChromeSurfaceDecorationKind(
-            pack = pack,
-            glassEnabled = glassEnabled,
-            highContrast = resolvedLook.highContrast,
-        ) == ChromeSurfaceDecorationKind.FROSTED
-        ThemedSurface(
-            modifier = surfaceModifier,
-            role = ThemedSurfaceRole.PANEL,
-            shape = style.shape,
-            containerColor = effectiveContainerColor,
-            contentColor = style.bodyContentColor.takeIf { it != Color.Unspecified },
-            border = effectiveBorder,
-            useDefaultBorder = false,
-            tonalElevation = elevation.tonal,
-            shadowElevation = elevation.shadow,
-            applySurfaceTreatment = false,
-            allowSurfaceTreatment = false,
-        ) {
-            val contentCs = MaterialTheme.colorScheme
-            CompositionLocalProvider(
-                LocalTonalContainerTier provides resolveTonalSurfaceTier(resolvedLook.panelSurface, contentCs, LocalTonalContainerTier.current),
+        val decorationKind = resolveChromeSurfaceDecorationKind(pack, glassEnabled = glassEnabled, highContrast = resolvedLook.highContrast)
+        HingeSafeModalFrame(paneContentAlignment = Alignment.TopCenter, fillWindowWhenUnconstrained = false, paneTestTag = "hinge_safe_tool_panel_pane") {
+            ThemedSurface(
+                modifier = surfaceModifier,
+                role = ThemedSurfaceRole.PANEL,
+                shape = style.shape,
+                containerColor = effectiveContainerColor,
+                contentColor = style.bodyContentColor.takeIf { it != Color.Unspecified },
+                border = effectiveBorder,
+                useDefaultBorder = false,
+                tonalElevation = elevation.tonal,
+                shadowElevation = elevation.shadow,
+                applySurfaceTreatment = false,
+                allowSurfaceTreatment = false,
             ) {
-                FrostedBackdropScope(
-                    active = isFrostedHost,
-                    containerTint = contentCs.surfaceContainerHigh,
-                    rawContentColor = style.bodyContentColor.takeIf { it != Color.Unspecified } ?: contentCs.onSurface,
-                    glassAlpha = 0.82f,
-                    refractionStrength = 0.95f,
+                val contentCs = MaterialTheme.colorScheme
+                CompositionLocalProvider(
+                    LocalTonalContainerTier provides resolveTonalSurfaceTier(resolvedLook.panelSurface, contentCs, LocalTonalContainerTier.current),
+                    LocalAeroGlossHost provides (decorationKind == ChromeSurfaceDecorationKind.GLOSS),
                 ) {
-                    PanelSpineContainer(
-                        spine = style.spine,
-                        accentColor = accentColor,
-                        fillHeight = fillHeight,
-                        content = panelColumn,
-                    )
+                    FrostedBackdropScope(
+                        active = decorationKind == ChromeSurfaceDecorationKind.FROSTED,
+                        containerTint = contentCs.surfaceContainerHigh,
+                        rawContentColor = style.bodyContentColor.takeIf { it != Color.Unspecified } ?: contentCs.onSurface,
+                        glassAlpha = 0.82f,
+                        refractionStrength = 0.95f,
+                    ) {
+                        PanelSpineContainer(
+                            spine = style.spine,
+                            accentColor = accentColor,
+                            fillHeight = fillHeight,
+                            content = panelColumn,
+                        )
+                    }
                 }
             }
         }
@@ -1492,6 +1405,13 @@ fun PanelChromeHeader(
     val clampedMaxMeasure = maxMeasure?.takeIf { it != Dp.Unspecified && it > 0.dp }
     val measureModifier = clampedMaxMeasure?.let { Modifier.widthIn(max = it) } ?: Modifier
     val reportHeaderHeight = LocalPanelSpineHeaderHeightReporter.current
+    if (reportHeaderHeight != null) {
+        DisposableEffect(reportHeaderHeight) {
+            onDispose {
+                reportHeaderHeight(0)
+            }
+        }
+    }
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
@@ -1626,16 +1546,21 @@ fun PanelChromeHeader(
                 }
             }
         } else {
-            Row(
+            Box(
                 modifier = measureModifier
                     .fillMaxWidth()
-                    .testTag("tool_panel_chrome_header_content")
-                    .then(interactiveHeaderModifier)
-                    .padding(style.headerPadding),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = headerRowArrangement,
+                    .testTag("tool_panel_chrome_header_content"),
             ) {
-                headerPrimaryContent(true)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(interactiveHeaderModifier)
+                        .padding(style.headerPadding),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = headerRowArrangement,
+                ) {
+                    headerPrimaryContent(true)
+                }
             }
         }
     }
@@ -1744,60 +1669,6 @@ fun ThemedToolPanelCollapseButton(
     }
 }
 
-/** Resolves the divider style for [ThemedSectionTitle] from [LookResolver.sectionTitleChromeFor]. */
-fun sectionTitleDividerStyle(navChrome: NavChrome): ThemedDividerStyle? = when (LookResolver.sectionTitleChromeFor(navChrome).dividerKind) {
-    SectionTitleDividerKind.DOUBLE_EDITORIAL -> ThemedDividerStyle.DOUBLE_EDITORIAL
-
-    SectionTitleDividerKind.SINGLE -> ThemedDividerStyle.SINGLE
-
-    SectionTitleDividerKind.ART_DECO_RULE,
-    SectionTitleDividerKind.NONE,
-    -> null
-}
-
-@Immutable
-data class SectionTitlePresentation(
-    val text: String,
-    val textStyle: TextStyle,
-)
-
-/** Resolves the theme accent color for [SectionTitleColorRole]. */
-fun resolveSectionTitleColor(
-    role: SectionTitleColorRole,
-    colorScheme: ColorScheme,
-): Color = when (role) {
-    SectionTitleColorRole.SECONDARY -> colorScheme.secondary
-    SectionTitleColorRole.PRIMARY -> colorScheme.primary
-}
-
-/**
- * Resolves formatted title text and typography for [ThemedSectionTitle] and [ThemedAccordionSection]
- * from [sectionChrome], [headerLetterSpacing], and [uppercaseHeaders].
- */
-fun resolveSectionTitlePresentation(
-    title: String,
-    sectionChrome: SectionTitleChromeTokens,
-    headerLetterSpacing: Float,
-    uppercaseHeaders: Boolean,
-    defaultStyle: TextStyle,
-    metroStyle: TextStyle,
-): SectionTitlePresentation = when (sectionChrome.typographyRole) {
-    SectionTitleTypographyRole.METRO_LIGHT_LOWERCASE -> SectionTitlePresentation(
-        text = title.lowercase(),
-        textStyle = metroStyle.copy(
-            fontWeight = FontWeight.Light,
-            letterSpacing = headerLetterSpacing.sp,
-        ),
-    )
-
-    SectionTitleTypographyRole.LABEL_LARGE -> SectionTitlePresentation(
-        text = if (uppercaseHeaders) title.uppercase() else title,
-        textStyle = defaultStyle.copy(
-            letterSpacing = headerLetterSpacing.sp,
-        ),
-    )
-}
-
 /**
  * Shared decorative leading indicator renderer for [ThemedSectionTitle] and [ThemedAccordionSection].
  *
@@ -1814,6 +1685,7 @@ fun SectionTitleLeadingIndicatorChrome(
     testTag: String? = null,
 ) {
     val resolvedTag = testTag ?: when (indicator) {
+        SectionTitleLeadingIndicator.STARGATE_CHEVRON -> "section_title_stargate_chevron"
         SectionTitleLeadingIndicator.M3_EXPRESSIVE_PILL -> "section_title_m3_expressive_pill"
         SectionTitleLeadingIndicator.METRO_BAR -> "section_title_metro_bar"
         else -> null
@@ -1843,12 +1715,11 @@ fun SectionTitleLeadingIndicatorChrome(
                 .then(decorativeModifier),
         )
 
-        SectionTitleLeadingIndicator.STARGATE_CHEVRON -> Box(
-            Modifier
-                .size(width = 14.dp, height = 6.dp)
-                .clip(ChamferedCornerShape(2.dp))
-                .background(color)
-                .then(decorativeModifier),
+        SectionTitleLeadingIndicator.STARGATE_CHEVRON -> StargateChevronBadge(
+            accentColor = color,
+            surfaceBackground = LocalThemedSurfaceBackdropColor.current ?: MaterialTheme.colorScheme.surface,
+            highContrast = LocalHighContrastEnabled.current || look.highContrast,
+            testTag = resolvedTag,
         )
 
         SectionTitleLeadingIndicator.ART_DECO_DIAMOND -> Text(
@@ -1966,20 +1837,24 @@ fun ThemedSectionTitle(
                 )
             }
 
+            SectionTitleDividerKind.STARGATE_TACTICAL_RULE -> {
+                Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
+                StargateTacticalRuleDivider(
+                    modifier = Modifier.testTag("section_title_stargate_tactical_rule_divider"),
+                    accentColor = titleColor,
+                    surfaceBackground = LocalThemedSurfaceBackdropColor.current ?: cs.surface,
+                    highContrast = LocalHighContrastEnabled.current || look.highContrast,
+                )
+            }
+
             SectionTitleDividerKind.DOUBLE_EDITORIAL -> {
                 Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
-                ThemedHorizontalDivider(
-                    modifier = Modifier.testTag("section_title_double_editorial_divider"),
-                    style = ThemedDividerStyle.DOUBLE_EDITORIAL,
-                )
+                ThemedHorizontalDivider(modifier = Modifier.testTag("section_title_double_editorial_divider"), style = ThemedDividerStyle.DOUBLE_EDITORIAL)
             }
 
             SectionTitleDividerKind.SINGLE -> {
                 Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
-                ThemedHorizontalDivider(
-                    modifier = Modifier.testTag("section_title_single_divider"),
-                    style = ThemedDividerStyle.SINGLE,
-                )
+                ThemedHorizontalDivider(modifier = Modifier.testTag("section_title_single_divider"), style = ThemedDividerStyle.SINGLE)
             }
 
             SectionTitleDividerKind.NONE -> Unit

@@ -72,6 +72,7 @@ import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.LocalHingeSafeModalPaneMetrics
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableFocusController
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -93,6 +94,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.rememberHingeSafeModalPaneMetrics
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
@@ -291,8 +293,14 @@ fun ScriptDebugConsoleSheet(
     }
 
     BoxWithConstraints(modifier = modifier) {
+        val hingeSafeMetrics = LocalHingeSafeModalPaneMetrics.current ?: rememberHingeSafeModalPaneMetrics()
+        val effectiveMaxHeight = if (hingeSafeMetrics.isConstrained) {
+            minOf(maxHeight, hingeSafeMetrics.paneHeightDp)
+        } else {
+            maxHeight
+        }
         val useUnifiedScroll = LocalCompactChromeUnifiedScroll.current ||
-            (constraints.hasBoundedHeight && shouldUseCompactScriptConsoleUnifiedScroll(maxHeight))
+            (constraints.hasBoundedHeight && shouldUseCompactScriptConsoleUnifiedScroll(effectiveMaxHeight))
         ThemedToolPanel(
             title = stringResource(R.string.world_lsl_console_title),
             accentColor = lp.warn,
@@ -640,7 +648,13 @@ fun ScriptDebugConsoleSheet(
                         }
                         val (ex, ey, ez) = roundedScriptDebugCoords(entry.position)
                         val kindTagText = when (entry.kind) {
-                            ScriptDebugMessageKind.DEBUG_ERROR -> stringResource(R.string.world_script_debug_tag_error)
+                            ScriptDebugMessageKind.DEBUG_ERROR -> stringResource(
+                                if (isRuntimeError) {
+                                    R.string.world_script_debug_tag_runtime_error
+                                } else {
+                                    R.string.world_script_debug_tag_error
+                                },
+                            )
 
                             ScriptDebugMessageKind.OWNER_SAY -> stringResource(R.string.world_script_debug_tag_owner_say)
 
@@ -649,6 +663,26 @@ fun ScriptDebugConsoleSheet(
                             ScriptDebugMessageKind.OUTBOUND_COMMAND -> stringResource(
                                 R.string.world_script_debug_outbound_prefix,
                                 entry.channel ?: 0,
+                            )
+                        }
+                        val copyEntryCd = when {
+                            entry.kind == ScriptDebugMessageKind.OUTBOUND_COMMAND -> stringResource(
+                                R.string.world_script_debug_copy_outbound_cd,
+                                entry.channel ?: 0,
+                                ts,
+                            )
+
+                            entry.objectName.isNotBlank() -> stringResource(
+                                R.string.world_script_debug_copy_entry_cd,
+                                kindTagText,
+                                entry.objectName.trim(),
+                                ts,
+                            )
+
+                            else -> stringResource(
+                                R.string.world_script_debug_copy_entry_unnamed_cd,
+                                kindTagText,
+                                ts,
                             )
                         }
                         val kindAccentColor = when (entry.kind) {
@@ -675,7 +709,9 @@ fun ScriptDebugConsoleSheet(
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .padding(end = density.textButtonHorizontalPadding),
+                                    .padding(end = density.textButtonHorizontalPadding)
+                                    .semantics(mergeDescendants = true) {}
+                                    .testTag("script_debug_entry_content_${entry.id}"),
                                 verticalArrangement = Arrangement.spacedBy(lookDensity.microSpacing),
                             ) {
                                 FlowRow(
@@ -735,7 +771,7 @@ fun ScriptDebugConsoleSheet(
                             ) {
                                 Icon(
                                     imageVector = LinkpointIcons.Action.Copy,
-                                    contentDescription = stringResource(R.string.world_script_debug_copy_line_cd),
+                                    contentDescription = copyEntryCd,
                                     tint = cs.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -850,7 +886,7 @@ fun ScriptDebugConsoleSheet(
                             Icon(
                                 imageVector = LinkpointIcons.Action.Close,
                                 contentDescription = macroDeleteActionLabel,
-                                tint = cs.onSurfaceVariant,
+                                tint = if (canSendCommands) cs.onSurfaceVariant else cs.onSurface.copy(alpha = 0.38f),
                                 modifier = Modifier.size(16.dp),
                             )
                         }

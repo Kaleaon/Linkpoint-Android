@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,11 +32,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocalHingeSafeModalPaneMetrics
+import app.linkpoint.viewer.ui.components.LocalWorldInputController
+import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CancellationException
@@ -155,9 +160,41 @@ fun BackHandlerWithSoftKey(
         right = SoftKeyAction(
             label = softKeyRightLabel ?: defaultBackSoftKeyLabel,
             sound = softKeyRightSound,
+            allowDuringTextInput = true,
             onInvoke = { currentOnBack() },
         ),
         enabled = enabled && registerSoftKeys,
+    )
+}
+
+data class SoftKeyBarColors(
+    val containerColor: Color,
+    val foregroundColor: Color,
+    val disabledColor: Color,
+)
+
+/**
+ * Pure color resolver for [SoftKeyBar], calibrating active labels against
+ * [ColorScheme.surfaceContainerHigh] at [ColorContrast.textFloor] (4.5:1 standard, 7.0:1 high
+ * contrast) and delegating disabled labels to [ThemedControlStateTokens.listRowDisabledTitleColor]
+ * (opaque, calibrated against `surfaceContainerHighOpaque` at 3.0:1 standard, 4.5:1 high contrast).
+ */
+fun resolveSoftKeyBarColors(
+    colorScheme: ColorScheme,
+    stateTokens: ThemedControlStateTokens,
+    highContrast: Boolean,
+): SoftKeyBarColors {
+    val containerColor = colorScheme.surfaceContainerHigh
+    val foregroundColor = ColorContrast.bestOnColor(
+        container = containerColor,
+        preferred = colorScheme.onSurface,
+        alternate = colorScheme.onBackground,
+        minRatio = ColorContrast.textFloor(highContrast),
+    )
+    return SoftKeyBarColors(
+        containerColor = containerColor,
+        foregroundColor = foregroundColor,
+        disabledColor = stateTokens.listRowDisabledTitleColor,
     )
 }
 
@@ -290,22 +327,29 @@ fun SoftKeyBar(
     val entryState = registry?.activeEntry?.collectAsStateWithLifecycle()
     val activeEntry = entryState?.value
     val textInputFocusedState = registry?.isTextInputFocused?.collectAsStateWithLifecycle()
-    val textInputFocused = textInputFocusedState?.value == true
+    val externalTextInputFocusedFlow =
+        registry?.externalTextInputFocusedState ?: LocalWorldInputController.current?.textInputFocusedState
+    val externalTextInputFocusedState = externalTextInputFocusedFlow?.collectAsStateWithLifecycle()
+    val textInputFocused =
+        textInputFocusedState?.value == true || externalTextInputFocusedState?.value == true
+    val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
-    val containerColor = cs.surfaceContainerHigh
-    val foregroundColor = remember(containerColor, cs.onSurface, cs.onBackground) {
-        ColorContrast.bestOnColor(
-            container = containerColor,
-            preferred = cs.onSurface,
-            alternate = cs.onBackground,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+    val highContrast = LocalHighContrastEnabled.current
+    val stateTokens = rememberThemedControlStateTokens()
+    val colors = remember(cs, stateTokens, highContrast) {
+        resolveSoftKeyBarColors(
+            colorScheme = cs,
+            stateTokens = stateTokens,
+            highContrast = highContrast,
         )
     }
-    val disabledColor = foregroundColor.copy(alpha = 0.5f)
+    val containerColor = colors.containerColor
+    val foregroundColor = colors.foregroundColor
+    val disabledColor = colors.disabledColor
     val leftLabel = activeEntry?.left?.label.orEmpty()
     val centerLabel = activeEntry?.center?.label.orEmpty()
     val rightLabel = activeEntry?.right?.label.orEmpty()
-    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val densityTokens = look.densityTokens
     val slotSpacing = densityTokens.listSpacing
     val windowWidthDp = rememberWindowWidthDp()
     val resolvedBookLeadingPaneWidthDp = when {

@@ -31,6 +31,7 @@ SUITE_CANDIDATE_FILES: dict[str, tuple[str, ...]] = {
     "physical-baseline-profile": ("baseline-prof.txt", "startup-prof.txt"),
     "opensim-live-latency": ("opensim_live_latency_baseline_candidate.json",),
     "opensim-workload": ("opensim_workload_baseline_candidate.json",),
+    "app-test-shard-timings": ("app_test_shard_timings.json",),
 }
 
 COMMIT_PROVENANCE_SUITES: frozenset[str] = frozenset(
@@ -155,6 +156,13 @@ def validate_candidate_provenance(
         missing_fields.append(f"{section_key}.workflow")
     elif raw_workflow != workflow:
         mismatched_fields.append(f"{section_key}.workflow")
+
+    if suite == "app-test-shard-timings":
+        raw_shard_count = provenance.get("shardCount")
+        if _is_missing(raw_shard_count):
+            missing_fields.append(f"{section_key}.shardCount")
+        elif isinstance(raw_shard_count, bool) or raw_shard_count != 4:
+            mismatched_fields.append(f"{section_key}.shardCount")
 
     if missing_fields or mismatched_fields:
         details: list[str] = []

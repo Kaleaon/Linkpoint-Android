@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.PathEffect
@@ -61,6 +62,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -68,9 +71,9 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedToggleChip
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
@@ -290,9 +293,23 @@ fun BuildStudioUvCanvasCard(
             replacePreviewBitmap(null)
         }
     }
-    LaunchedEffect(textureId, materialEnv) {
+    val rlvaTextureViewLocked = when (materialEnv) {
+        is BuildMaterialEnvironment.Live -> {
+            val rlvaEnabled by materialEnv.host.rlvaEnabled.collectAsStateWithLifecycle()
+            val rlvaRestrictions by materialEnv.host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+            remember(rlvaEnabled, rlvaRestrictions) {
+                rlvaEnabled && !materialEnv.host.session.rlva.canViewTexture()
+            }
+        }
+
+        is BuildMaterialEnvironment.Offline -> false
+    }
+    LaunchedEffect(textureId, materialEnv, rlvaTextureViewLocked) {
         replacePreviewBitmap(null)
         val id = textureId ?: return@LaunchedEffect
+        if (rlvaTextureViewLocked && !LocalTextureRegistry.isLocalTextureId(id)) {
+            return@LaunchedEffect
+        }
         val loaded = try {
             materialEnv.loadPreviewTextureBitmap(
                 textureId = id,
@@ -651,8 +668,8 @@ fun BuildStudioUvCanvasCard(
                                 style = Stroke(width = 1.25.dp.toPx()),
                             )
 
-                            val subU = uvTransform.repeatU.roundToInt().coerceIn(2, 8)
-                            val subV = uvTransform.repeatV.roundToInt().coerceIn(2, 8)
+                            val subU = abs(uvTransform.repeatU).roundToInt().coerceIn(2, 8)
+                            val subV = abs(uvTransform.repeatV).roundToInt().coerceIn(2, 8)
                             val gridStroke = 1.dp.toPx()
                             for (i in 1 until subU) {
                                 val x = inset + boxW * (i.toFloat() / subU.toFloat())
@@ -898,27 +915,23 @@ fun BuildStudioUvCanvasCard(
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             if (showLivePreviewToggle && onLivePreviewToggle != null) {
-                ThemedChip(
-                    selected = livePreviewEnabled && enabled,
+                ThemedToggleChip(
+                    checked = livePreviewEnabled && enabled,
                     enabled = enabled,
                     onClick = { onLivePreviewToggle(!livePreviewEnabled) },
                     label = { Text(viewerStringResource("world_build_studio_uv_chip_live_preview", "Live Preview")) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("${tagPrefix}_uv_live_preview_chip"),
+                    modifier = Modifier.testTag("${tagPrefix}_uv_live_preview_chip"),
                 )
             }
-            ThemedChip(
-                selected = lockAspect,
+            ThemedToggleChip(
+                checked = lockAspect,
                 enabled = enabled,
                 onClick = { lockAspect = !lockAspect },
                 label = { Text(viewerStringResource("world_build_studio_uv_chip_lock_aspect", "Lock Aspect")) },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("${tagPrefix}_uv_lock_aspect_chip"),
+                modifier = Modifier.testTag("${tagPrefix}_uv_lock_aspect_chip"),
             )
-            ThemedChip(
-                selected = snapRotation15,
+            ThemedToggleChip(
+                checked = snapRotation15,
                 enabled = enabled,
                 onClick = {
                     val next = !snapRotation15
@@ -935,12 +948,10 @@ fun BuildStudioUvCanvasCard(
                     }
                 },
                 label = { Text(viewerStringResource("world_build_studio_uv_chip_snap_rotation", "Snap 15°")) },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("${tagPrefix}_uv_snap_rotation_chip"),
+                modifier = Modifier.testTag("${tagPrefix}_uv_snap_rotation_chip"),
             )
-            ThemedChip(
-                selected = snapRepeatQuarter,
+            ThemedToggleChip(
+                checked = snapRepeatQuarter,
                 enabled = enabled,
                 onClick = {
                     val next = !snapRepeatQuarter
@@ -957,9 +968,7 @@ fun BuildStudioUvCanvasCard(
                     }
                 },
                 label = { Text(viewerStringResource("world_build_studio_uv_chip_snap_quarter", "Snap 0.25")) },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("${tagPrefix}_uv_snap_repeat_chip"),
+                modifier = Modifier.testTag("${tagPrefix}_uv_snap_repeat_chip"),
             )
             ThemedButton(
                 onClick = resetUv,
@@ -1093,6 +1102,80 @@ fun BuildStudioPreciseNumericControlsSection(
                 content = content,
             )
         }
+    }
+}
+
+/**
+ * Two-column Flip H / Flip V toggle chip row placed beneath Repeat U / Repeat V fields.
+ * Active state reflects a negative repeat value on the corresponding axis.
+ */
+@Composable
+fun BuildStudioUvFlipToggleRow(
+    tagPrefix: String,
+    isFlippedH: Boolean,
+    isFlippedV: Boolean,
+    enabled: Boolean,
+    onFlipH: () -> Unit,
+    onFlipV: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalLinkpointLook.current.densityTokens
+    val flipHLabel = viewerStringResource("world_build_studio_flip_h", "Flip H")
+    val flipVLabel = viewerStringResource("world_build_studio_flip_v", "Flip V")
+    val flipHDesc = viewerStringResource("world_build_studio_flip_h_cd", "Flip texture horizontally")
+    val flipVDesc = viewerStringResource("world_build_studio_flip_v_cd", "Flip texture vertically")
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+    ) {
+        ThemedToggleChip(
+            checked = isFlippedH,
+            enabled = enabled,
+            onClick = onFlipH,
+            contentDescription = flipHDesc,
+            leadingIcon = {
+                Icon(
+                    imageVector = LinkpointIcons.Action.SwapVertical,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .rotate(90f),
+                )
+            },
+            label = {
+                Text(
+                    text = flipHLabel,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            modifier = Modifier
+                .weight(1f)
+                .testTag("${tagPrefix}_flip_h"),
+        )
+        ThemedToggleChip(
+            checked = isFlippedV,
+            enabled = enabled,
+            onClick = onFlipV,
+            contentDescription = flipVDesc,
+            leadingIcon = {
+                Icon(
+                    imageVector = LinkpointIcons.Action.SwapVertical,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
+            label = {
+                Text(
+                    text = flipVLabel,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            modifier = Modifier
+                .weight(1f)
+                .testTag("${tagPrefix}_flip_v"),
+        )
     }
 }
 

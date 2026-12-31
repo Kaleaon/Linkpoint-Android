@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
@@ -45,6 +46,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.doubleClick
@@ -110,6 +112,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceBackdropPolicy
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -340,10 +343,18 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         val activeBodyBounds = composeRule.onNodeWithTag("floater_body_lcars_rtl")
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
+        val activeGripBounds = composeRule.onNodeWithTag("floater_resize_grip_lcars_rtl")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
         assertEquals(activeBadgeBounds.bottom.value, activeBarBounds.top.value, 0.5f)
         assertEquals(activeBadgeBounds.right.value, activeBarBounds.right.value, 0.5f)
         assertTrue(activeBarBounds.width <= activeBadgeBounds.width)
         assertTrue(activeBodyBounds.right <= activeBarBounds.left + 0.5.dp)
+        assertTrue(activeGripBounds.left >= activeBodyBounds.left - 0.5.dp)
+        assertTrue(activeGripBounds.right <= activeBodyBounds.right + 0.5.dp)
+        assertTrue(activeGripBounds.top >= activeBodyBounds.top - 0.5.dp)
+        assertTrue(activeGripBounds.bottom <= activeBodyBounds.bottom + 0.5.dp)
+        assertTrue(activeGripBounds.right <= activeBarBounds.left + 0.5.dp)
 
         // RTL Inactive + Expanded
         composeRule.runOnIdle { isFocused = false }
@@ -358,10 +369,18 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         val inactiveBodyBounds = composeRule.onNodeWithTag("floater_body_lcars_rtl")
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
+        val inactiveGripBounds = composeRule.onNodeWithTag("floater_resize_grip_lcars_rtl")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
         assertEquals(inactiveBadgeBounds.bottom.value, inactiveBarBounds.top.value, 0.5f)
         assertEquals(inactiveBadgeBounds.right.value, inactiveBarBounds.right.value, 0.5f)
         assertTrue(inactiveBarBounds.width <= inactiveBadgeBounds.width)
         assertTrue(inactiveBodyBounds.right <= inactiveBarBounds.left + 0.5.dp)
+        assertTrue(inactiveGripBounds.left >= inactiveBodyBounds.left - 0.5.dp)
+        assertTrue(inactiveGripBounds.right <= inactiveBodyBounds.right + 0.5.dp)
+        assertTrue(inactiveGripBounds.top >= inactiveBodyBounds.top - 0.5.dp)
+        assertTrue(inactiveGripBounds.bottom <= inactiveBodyBounds.bottom + 0.5.dp)
+        assertTrue(inactiveGripBounds.right <= inactiveBarBounds.left + 0.5.dp)
 
         // RTL Short floater: concave inner radius clamps safely without clipping body
         composeRule.runOnIdle {
@@ -379,9 +398,86 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         val shortBodyBounds = composeRule.onNodeWithTag("floater_body_lcars_rtl")
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
+        val shortGripBounds = composeRule.onNodeWithTag("floater_resize_grip_lcars_rtl")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
         assertEquals(shortBadgeBounds.bottom.value, shortBarBounds.top.value, 0.5f)
         assertEquals(shortBadgeBounds.right.value, shortBarBounds.right.value, 0.5f)
         assertTrue(shortBodyBounds.right <= shortBarBounds.left + 0.5.dp)
+        assertTrue(shortGripBounds.left >= shortBodyBounds.left - 0.5.dp)
+        assertTrue(shortGripBounds.right <= shortBodyBounds.right + 0.5.dp)
+        assertTrue(shortGripBounds.top >= shortBodyBounds.top - 0.5.dp)
+        assertTrue(shortGripBounds.bottom <= shortBodyBounds.bottom + 0.5.dp)
+        assertTrue(shortGripBounds.right <= shortBarBounds.left + 0.5.dp)
+    }
+
+    @Test
+    fun lcarsRtlFloaterResizeGripStaysInsideBodyAndDisjointFromElbowRail() {
+        var isFocused by mutableStateOf(true)
+        var floaterRect by mutableStateOf(LpRect(40, 40, 380, 300))
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.LCARS,
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = AbsoluteAlignment.TopLeft,
+                    ) {
+                        FloaterWindowFrame(
+                            panelId = "lcars_rtl_grip",
+                            title = "Chat",
+                            rect = floaterRect,
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = isFocused,
+                            shaded = false,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Body", modifier = Modifier.testTag("lcars_rtl_grip_body_text"))
+                        }
+                    }
+                }
+            }
+        }
+
+        fun assertGripSeparatedFromElbowRail(stateLabel: String) {
+            val barBounds = composeRule.onNodeWithTag("floater_elbow_bar_lcars_rtl_grip")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val bodyBounds = composeRule.onNodeWithTag("floater_body_lcars_rtl_grip")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val gripBounds = composeRule.onNodeWithTag("floater_resize_grip_lcars_rtl_grip")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue("$stateLabel: grip ($gripBounds) must sit inside body left ($bodyBounds)", gripBounds.left >= bodyBounds.left - 0.5.dp)
+            assertTrue("$stateLabel: grip ($gripBounds) must sit inside body right ($bodyBounds)", gripBounds.right <= bodyBounds.right + 0.5.dp)
+            assertTrue("$stateLabel: grip ($gripBounds) must sit inside body top ($bodyBounds)", gripBounds.top >= bodyBounds.top - 0.5.dp)
+            assertTrue("$stateLabel: grip ($gripBounds) must sit inside body bottom ($bodyBounds)", gripBounds.bottom <= bodyBounds.bottom + 0.5.dp)
+            assertTrue("$stateLabel: grip ($gripBounds) must be disjoint from elbow bar ($barBounds)", gripBounds.right <= barBounds.left + 0.5.dp)
+        }
+
+        assertGripSeparatedFromElbowRail("active")
+
+        composeRule.runOnIdle { isFocused = false }
+        composeRule.waitForIdle()
+        assertGripSeparatedFromElbowRail("inactive")
+
+        composeRule.runOnIdle {
+            isFocused = true
+            floaterRect = LpRect(40, 40, 260, 56)
+        }
+        composeRule.waitForIdle()
+        assertGripSeparatedFromElbowRail("short")
     }
 
     @Test
@@ -2671,42 +2767,232 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
     }
 
     @Test
-    fun resolveFloaterSurfaceBorder_omitsDuplicateBorderForFrostedChromeAndRetainsOpaqueFallback() {
-        val capturedExpanded = mutableListOf<ResolvedFloaterChrome>()
-        val capturedShaded = mutableListOf<ResolvedFloaterChrome>()
+    fun resolveFloaterSurfaceBorder_routesFrostedFocusRimsThroughBackdropPolicyAcrossAllFrostedPacks() {
+        val frostedPacks = listOf(
+            LayoutPacks.LIQUID_GLASS to "liquid_glass",
+            LayoutPacks.POLISHED to "ink",
+            LayoutPacks.ORBITAL to "liquid_glass_dark",
+            LayoutPacks.PSP_XMB to "ink",
+        )
 
-        composeRule.setContent {
-            LinkpointTheme(
-                palette = Palettes.byKey("liquid_glass"),
-                layout = LayoutPacks.LIQUID_GLASS,
-            ) {
-                val look = LocalLinkpointLook.current
-                capturedExpanded += look.resolveFloaterChrome(isActive = true, isShaded = false)
-                capturedExpanded += look.resolveFloaterChrome(isActive = false, isShaded = false)
-                capturedShaded += look.resolveFloaterChrome(isActive = true, isShaded = true)
-                capturedShaded += look.resolveFloaterChrome(isActive = false, isShaded = true)
-            }
-        }
-        composeRule.waitForIdle()
-
-        for (chrome in capturedExpanded + capturedShaded) {
-            assertNotNull("LIQUID_GLASS floater chrome should define a fallback border", chrome.border)
-            assertNull(
-                "Frosted chrome must omit duplicate outer BorderStroke so AGSL rim draws alone",
-                resolveFloaterSurfaceBorder(
-                    chrome = chrome,
-                    isGlossChrome = false,
-                    isFrostedChrome = true,
-                ),
+        for ((pack, paletteKey) in frostedPacks) {
+            val palette = Palettes.byKey(paletteKey)
+            val colorScheme = buildLinkpointColorScheme(palette, pack)
+            val look = LookResolver.resolve(
+                layout = pack,
+                colorScheme = colorScheme,
+                extra = buildLinkpointExtraColors(palette, pack),
             )
             assertEquals(
-                "Opaque fallback (isFrostedChrome = false) must retain chrome.border",
-                chrome.border,
-                resolveFloaterSurfaceBorder(
-                    chrome = chrome,
+                "${pack.key} must resolve to SurfaceTreatment.FROSTED",
+                SurfaceTreatment.FROSTED,
+                look.surfaceTreatment,
+            )
+
+            for (isShaded in listOf(false, true)) {
+                val activeChrome = look.resolveFloaterChrome(isActive = true, isShaded = isShaded)
+                val inactiveChrome = look.resolveFloaterChrome(isActive = false, isShaded = isShaded)
+                val stateLabel = "${pack.key}(shaded=$isShaded)"
+
+                val activeBorder = requireNotNull(activeChrome.border) {
+                    "$stateLabel active floater chrome should define a solid border"
+                }
+                val inactiveBorder = requireNotNull(inactiveChrome.border) {
+                    "$stateLabel inactive floater chrome should define a solid border"
+                }
+                val activeSolidColor = (activeBorder.brush as? SolidColor)?.value
+                val inactiveSolidColor = (inactiveBorder.brush as? SolidColor)?.value
+                assertNotNull("$stateLabel active border must use SolidColor", activeSolidColor)
+                assertNotNull("$stateLabel inactive border must use SolidColor", inactiveSolidColor)
+                assertNotEquals(
+                    "$stateLabel active and inactive chrome.border colors must be distinct",
+                    activeSolidColor,
+                    inactiveSolidColor,
+                )
+
+                // resolveFloaterSurfaceBorder preserves chrome.border for both frosted and opaque fallback modes
+                // while still returning null for gloss, Stargate tactical, and Art Deco stepped frames.
+                for (chrome in listOf(activeChrome, inactiveChrome)) {
+                    assertEquals(
+                        "$stateLabel frosted chrome must preserve chrome.border for AGSL rim routing",
+                        chrome.border,
+                        resolveFloaterSurfaceBorder(
+                            chrome = chrome,
+                            isGlossChrome = false,
+                            isFrostedChrome = true,
+                        ),
+                    )
+                    assertEquals(
+                        "$stateLabel opaque fallback (isFrostedChrome = false) must retain chrome.border",
+                        chrome.border,
+                        resolveFloaterSurfaceBorder(
+                            chrome = chrome,
+                            isGlossChrome = false,
+                            isFrostedChrome = false,
+                        ),
+                    )
+                    assertNull(
+                        "$stateLabel glossy chrome must still suppress outer BorderStroke",
+                        resolveFloaterSurfaceBorder(
+                            chrome = chrome,
+                            isGlossChrome = true,
+                            isFrostedChrome = false,
+                        ),
+                    )
+                    assertNull(
+                        "$stateLabel geometric stepped chrome must still suppress outer BorderStroke",
+                        resolveFloaterSurfaceBorder(
+                            chrome = chrome,
+                            isGlossChrome = false,
+                            isFrostedChrome = false,
+                            isGeometricSteppedChrome = true,
+                        ),
+                    )
+                    assertNull(
+                        "$stateLabel Stargate tactical frame must still suppress outer BorderStroke",
+                        resolveFloaterSurfaceBorder(
+                            chrome = chrome.copy(isStargateTacticalFrame = true),
+                            isGlossChrome = false,
+                            isFrostedChrome = false,
+                        ),
+                    )
+                }
+
+                // Glass enabled: ThemedSurfaceBackdropPolicy routes active/inactive borders into the single AGSL rim.
+                val activeFrostedBorder = resolveFloaterSurfaceBorder(
+                    chrome = activeChrome,
+                    isGlossChrome = false,
+                    isFrostedChrome = true,
+                )
+                val inactiveFrostedBorder = resolveFloaterSurfaceBorder(
+                    chrome = inactiveChrome,
+                    isGlossChrome = false,
+                    isFrostedChrome = true,
+                )
+                val activePolicy = resolveThemedSurfaceBackdropPolicy(
+                    surfaceTreatment = look.surfaceTreatment,
+                    colorScheme = colorScheme,
+                    glassEnabled = true,
+                    resolvedContainerColor = activeChrome.windowSurface,
+                    defaultBorder = look.panelBorder,
+                    callerBorder = activeFrostedBorder,
+                    useDefaultBorder = false,
+                )
+                val inactivePolicy = resolveThemedSurfaceBackdropPolicy(
+                    surfaceTreatment = look.surfaceTreatment,
+                    colorScheme = colorScheme,
+                    glassEnabled = true,
+                    resolvedContainerColor = inactiveChrome.windowSurface,
+                    defaultBorder = look.panelBorder,
+                    callerBorder = inactiveFrostedBorder,
+                    useDefaultBorder = false,
+                )
+                assertTrue("$stateLabel active frosted policy must use shader backdrop", activePolicy.useShaderBackdrop)
+                assertTrue("$stateLabel inactive frosted policy must use shader backdrop", inactivePolicy.useShaderBackdrop)
+                assertNull(
+                    "$stateLabel active frosted policy must keep surfaceBorder == null so AGSL rim draws alone",
+                    activePolicy.surfaceBorder,
+                )
+                assertNull(
+                    "$stateLabel inactive frosted policy must keep surfaceBorder == null so AGSL rim draws alone",
+                    inactivePolicy.surfaceBorder,
+                )
+                assertEquals(
+                    "$stateLabel active frostedRimBorderColor must match active chrome.border color",
+                    activeSolidColor,
+                    activePolicy.frostedRimBorderColor,
+                )
+                assertEquals(
+                    "$stateLabel inactive frostedRimBorderColor must match inactive chrome.border color",
+                    inactiveSolidColor,
+                    inactivePolicy.frostedRimBorderColor,
+                )
+                assertNotEquals(
+                    "$stateLabel active and inactive frostedRimBorderColor must be distinct",
+                    activePolicy.frostedRimBorderColor,
+                    inactivePolicy.frostedRimBorderColor,
+                )
+                assertEquals(
+                    "$stateLabel active frostedRimBorderWidth must match chrome.border width",
+                    activeBorder.width,
+                    activePolicy.frostedRimBorderWidth,
+                )
+                assertEquals(
+                    "$stateLabel inactive frostedRimBorderWidth must match chrome.border width",
+                    inactiveBorder.width,
+                    inactivePolicy.frostedRimBorderWidth,
+                )
+
+                // LocalGlassEffectsEnabled = false fallback: opaque surface with solid outer chrome.border.
+                val glassOffBorder = resolveFloaterSurfaceBorder(
+                    chrome = activeChrome,
                     isGlossChrome = false,
                     isFrostedChrome = false,
-                ),
+                )
+                val glassOffPolicy = resolveThemedSurfaceBackdropPolicy(
+                    surfaceTreatment = look.surfaceTreatment,
+                    colorScheme = colorScheme,
+                    glassEnabled = false,
+                    resolvedContainerColor = activeChrome.windowSurface,
+                    defaultBorder = look.panelBorder,
+                    callerBorder = glassOffBorder,
+                    useDefaultBorder = false,
+                )
+                assertFalse("$stateLabel glass-off policy must disable shader backdrop", glassOffPolicy.useShaderBackdrop)
+                assertEquals(
+                    "$stateLabel glass-off policy must render an opaque fallback surface",
+                    1f,
+                    glassOffPolicy.surfaceColor.alpha,
+                    0f,
+                )
+                assertEquals(
+                    "$stateLabel glass-off policy must preserve chrome.border on Surface",
+                    activeChrome.border,
+                    glassOffPolicy.surfaceBorder,
+                )
+            }
+
+            // High Contrast mode: downgrades FROSTED -> STANDARD and keeps opaque >= 2.dp border on Surface.
+            val hcColorScheme = buildLinkpointColorScheme(palette, pack, highContrast = true)
+            val hcLook = LookResolver.resolve(
+                layout = pack,
+                colorScheme = hcColorScheme,
+                extra = buildLinkpointExtraColors(palette, pack, highContrast = true),
+                highContrast = true,
+            )
+            assertEquals(
+                "${pack.key} High Contrast must downgrade FROSTED to STANDARD",
+                SurfaceTreatment.STANDARD,
+                hcLook.surfaceTreatment,
+            )
+            val hcActiveChrome = hcLook.resolveFloaterChrome(isActive = true, isShaded = false)
+            val hcActiveBorder = requireNotNull(hcActiveChrome.border) {
+                "${pack.key} High Contrast active chrome must define a border"
+            }
+            assertTrue(
+                "${pack.key} High Contrast border width must be >= 2.dp (got ${hcActiveBorder.width})",
+                hcActiveBorder.width >= 2.dp,
+            )
+            val hcResolvedBorder = resolveFloaterSurfaceBorder(
+                chrome = hcActiveChrome,
+                isGlossChrome = false,
+                isFrostedChrome = false,
+            )
+            val hcPolicy = resolveThemedSurfaceBackdropPolicy(
+                surfaceTreatment = hcLook.surfaceTreatment,
+                colorScheme = hcColorScheme,
+                glassEnabled = true,
+                resolvedContainerColor = hcActiveChrome.windowSurface,
+                defaultBorder = hcLook.panelBorder,
+                callerBorder = hcResolvedBorder,
+                useDefaultBorder = false,
+                highContrast = true,
+            )
+            assertFalse("${pack.key} High Contrast policy must not use shader backdrop", hcPolicy.useShaderBackdrop)
+            assertEquals(
+                "${pack.key} High Contrast policy must preserve chrome.border on Surface",
+                hcActiveChrome.border,
+                hcPolicy.surfaceBorder,
             )
         }
     }
@@ -2800,13 +3086,13 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         assertTrue("Shade action must toggle shaded state", shaded)
         val _ = composeRule.onNodeWithTag("floater_overflow_chat").assertIsFocused()
 
-        // Minimise action triggers callback and restores focus when still composed
+        // Minimise action triggers callback without restoring focus onto the departing overflow trigger
         val _ = composeRule.onNodeWithTag("floater_overflow_chat").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("floater_overflow_minimise_chat").performClick()
         composeRule.waitForIdle()
         assertEquals(1, minimiseClicks)
-        val _ = composeRule.onNodeWithTag("floater_overflow_chat").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("floater_overflow_chat").assertIsNotFocused()
 
         // Inline close button still triggers onClose directly
         val _ = composeRule.onNodeWithTag("floater_close_chat").performClick()

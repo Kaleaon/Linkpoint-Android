@@ -535,6 +535,7 @@
     <string name="inventory_smart_collection_deleted_notice">스마트 컬렉션 \"%1$s\"을(를) 삭제했습니다.</string>
     <string name="inventory_smart_collection_limit_reached">계정당 최대 %1$d개의 스마트 컬렉션을 저장할 수 있습니다.</string>
     <string name="inventory_smart_collection_manage_action">프리셋 이름 바꾸기 또는 삭제</string>
+    <string name="inventory_smart_collection_manage_cd">스마트 컬렉션 %1$s 관리</string>
     <string name="inventory_smart_collection_manage_title">스마트 컬렉션 관리</string>
     <string name="inventory_smart_collection_name_label">프리셋 이름</string>
     <string name="inventory_smart_collection_name_placeholder">예: 롤플레이 의상</string>
@@ -557,6 +558,9 @@
     <string name="inventory_tags_editor_title">태그 및 라벨: %1$s</string>
     <string name="inventory_tags_input_label">새 태그</string>
     <string name="inventory_tags_input_placeholder">예: formal, cyber, mesh</string>
+    <plurals name="inventory_tags_overflow_cd">
+        <item quantity="other">태그 %1$d개 더</item>
+    </plurals>
     <string name="inventory_tags_overflow_count">+%1$d</string>
     <string name="inventory_tags_remove_cd">태그 %1$s 제거</string>
     <string name="inventory_tags_section_color_label">색상 라벨</string>
@@ -1174,7 +1178,7 @@
     <string name="social_info_delete_permanently_2">영구적으로 삭제</string>
     <string name="social_info_delete_permanently_3">영구적으로 삭제 …</string>
     <string name="social_info_detach">팟캐스트</string>
-    <string name="social_info_detach_desc">avatar에서 재고로 다시 분리</string>
+    <string name="social_info_detach_desc">아바타에서 분리하여 인벤토리로 되돌리기</string>
     <string name="social_info_dismiss">닫기</string>
     <string name="social_info_edit">편집</string>
     <string name="social_info_edit_gesture">제스처 편집</string>
@@ -1285,7 +1289,7 @@
     <string name="social_info_take_box">상자 가져오기</string>
     <string name="social_info_take_off">기타 제품</string>
     <string name="social_info_teleport">텔레포트</string>
-    <string name="social_info_teleport_to_landmark_2">Teleport to 랜드마크 …</string>
+    <string name="social_info_teleport_to_landmark_2">랜드마크로 텔레포트…</string>
     <string name="social_info_unpack_box_rez_copy_contents">Unpack Box (Rez &amp; Copy 내용)</string>
     <string name="social_info_updates_wearable_layer_outfit">업데이트 %1$s 착용 층 및 현재 아웃핏</string>
     <string name="social_info_wear">착용</string>
@@ -1581,7 +1585,7 @@
     <string name="social_profile_extras_delete_classified_cd">광고 삭제</string>
     <string name="social_profile_extras_delete_pick_cd">추천 장소 삭제</string>
     <string name="social_profile_extras_description">의 특징</string>
-    <string name="social_profile_extras_edit_own_profile">편집 Own Profile</string>
+    <string name="social_profile_extras_edit_own_profile">내 프로필 편집</string>
     <string name="social_profile_extras_first_life_bio_254">현실 자기소개 (%1$s/254)</string>
     <string name="social_profile_extras_first_life_photo_cd">퍼스트 라이프 사진</string>
     <string name="social_profile_extras_first_life_photo_uuid_optional">(선택) 첫번째 생활 사진 UUID</string>
@@ -2014,10 +2018,10 @@
     <string name="social_teleport_dialog_send_request">요청 보내기</string>
     <string name="social_teleport_offer_dialog_title">텔레포트 초대</string>
     <string name="social_teleport_request_dialog_title">텔레포트 요청</string>
-    <string name="social_texture_picker_empty">로드된 재고 폴더에 있는 텍스처가 없습니다.</string>
+    <string name="social_texture_picker_empty">로드된 인벤토리 폴더에서 텍스처를 찾을 수 없습니다.</string>
     <string name="social_texture_picker_load_more">짐 텍스처 폴더</string>
-    <string name="social_texture_picker_loading">로딩 재고 질감 …</string>
-    <string name="social_texture_picker_search_label">검색 재고 텍스처</string>
+    <string name="social_texture_picker_loading">인벤토리 텍스처 불러오는 중…</string>
+    <string name="social_texture_picker_search_label">인벤토리 텍스처 검색</string>
     <string name="social_texture_picker_search_placeholder">텍스처 이름 또는 폴더에 의해 필터 …</string>
     <string name="social_texture_picker_title_fl">첫 번째 생명 사진 선택</string>
     <string name="social_texture_picker_title_sl">Second Life 포트레이트 선택</string>
@@ -2108,7 +2112,7 @@
     <string name="social_voice_head_tracking_title">헤드 트래킹</string>
     <string name="social_voice_incoming_call_from">%1$s에서</string>
     <string name="social_voice_incoming_call_title">다가오는 목소리 통화</string>
-    <string name="social_voice_incoming_group_call_title">Incoming Group 음성 통화</string>
+    <string name="social_voice_incoming_group_call_title">수신 그룹 음성 통화</string>
     <string name="social_voice_incoming_ringing_status">기기 벨소리로 울리는 중</string>
     <string name="social_voice_moderation_mute_all">모든 것</string>
     <string name="social_voice_moderation_mute_speaker_cd">모더레이터 분 %1$s</string>
@@ -2191,8 +2195,8 @@
     <string name="system_dialog_lure_rlva_blocked">활성 RLVa @tplure 제한에 의해 차단.</string>
     <string name="system_dialog_offer_block">팟캐스트</string>
     <string name="system_dialog_offer_decline">팟캐스트</string>
-    <string name="system_dialog_offer_from">부터: %1$s</string>
-    <string name="system_dialog_offer_from_task">부터: %1$s (scripted object)</string>
+    <string name="system_dialog_offer_from">보낸 사람: %1$s</string>
+    <string name="system_dialog_offer_from_task">보낸 사람: %1$s (스크립트 오브젝트)</string>
     <string name="system_dialog_offer_sender_action">%1$s %2$s</string>
     <string name="system_dialog_queue_counter">%1$d의 1</string>
     <string name="system_dialog_script_owner">소유자: %1$s</string>

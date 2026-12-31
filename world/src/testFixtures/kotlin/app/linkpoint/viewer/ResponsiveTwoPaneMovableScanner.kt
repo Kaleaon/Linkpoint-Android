@@ -32,12 +32,22 @@ object ResponsiveTwoPaneMovableScanner {
     private val LINE_COMMENT_RE = Regex("""//[^\n]*""")
 
     private const val SPLIT_CONDITION_EXPR =
-        """(?:canUseInternalTwoPaneSplit(?:InPane)?|[A-Za-z_]\w*\.twoColumn\b|shouldStackPersistentBothHorizontally|isCompactHeight|DevicePostureKind\.(?:BOOK|TABLETOP)|postureKind\s*==\s*DevicePostureKind\.(?:BOOK|TABLETOP))"""
+        """(?:canUseInternalTwoPaneSplit(?:InPane)?|[A-Za-z_]\w*\.twoColumn\b|shouldStackPersistentBothHorizontally|isCompactHeight|isBookPosture|isTabletopPosture|DevicePostureKind\.(?:BOOK|TABLETOP)|postureKind\s*==\s*DevicePostureKind\.(?:BOOK|TABLETOP))"""
+
+    private val WHEN_KEYWORD_RE = Regex("""\bwhen\b""")
+
+    private val WHEN_VALUE_PREFIX_RE = Regex("""(?:=|\breturn|->|\(|,|:|\?)\s*$""")
+
+    private val WHEN_POSTURE_SUBJECT_RE = Regex(
+        """\b(?:postureKind|windowPosture|splitMode|DevicePostureKind|SplitCockpitMode|isBookPosture|isTabletopPosture|foldingFeature)\b""",
+    )
+
+    private val WHEN_POSTURE_BRANCH_RE = Regex(
+        """\b(?:DevicePostureKind\.(?:BOOK|TABLETOP)|SplitCockpitMode\.(?:BOOK|TABLETOP)|isBookPosture|isTabletopPosture)\b""",
+    )
 
     private const val WIDTH_BRANCH_CONDITION_EXPR =
         """(?:isCompactActionBarSpace|rememberShouldUseExpandedInlineRow|rememberShouldUseSingleColumnLayout|shouldUseExpandedInlineRow|shouldUseSingleColumnLayout|maxWidth\s*[<>]=?|isCompact\w*|[A-Za-z_]\w*\.twoColumn\b)"""
-
-    private val TWO_COLUMN_PROP_RE = Regex("""\b[A-Za-z_]\w*\.twoColumn\b""")
 
     private val WIDTH_BRANCH_CONDITION_RE = Regex(WIDTH_BRANCH_CONDITION_EXPR)
 
@@ -117,6 +127,7 @@ object ResponsiveTwoPaneMovableScanner {
     private data class IfElseBlock(
         val thenRange: IntRange,
         val elseRange: IntRange?,
+        val allBranches: List<IntRange>,
     ) {
         val fullRange: IntRange
             get() = thenRange.first..(elseRange?.last ?: thenRange.last)
@@ -173,6 +184,7 @@ object ResponsiveTwoPaneMovableScanner {
         val thenClose = findMatchingDelimiter(code, openBraceIdx, '{', '}')
         if (thenClose < 0) return null
         val thenRange = openBraceIdx..thenClose
+        val allBranches = mutableListOf(thenRange)
         var cursor = thenClose + 1
         var elseStart: Int? = null
         var elseEnd: Int? = null
@@ -191,6 +203,7 @@ object ResponsiveTwoPaneMovableScanner {
                 if (branchClose < 0) break
                 if (elseStart == null) elseStart = braceIdx
                 elseEnd = branchClose
+                allBranches += braceIdx..branchClose
                 cursor = branchClose + 1
                 continue
             }
@@ -201,13 +214,14 @@ object ResponsiveTwoPaneMovableScanner {
                 if (branchClose >= 0) {
                     if (elseStart == null) elseStart = braceIdx
                     elseEnd = branchClose
+                    allBranches += braceIdx..branchClose
                 }
             }
             break
         }
 
         val elseRange = if (elseStart != null && elseEnd != null) elseStart..elseEnd else null
-        return IfElseBlock(thenRange = thenRange, elseRange = elseRange)
+        return IfElseBlock(thenRange = thenRange, elseRange = elseRange, allBranches = allBranches)
     }
 
     private fun findEnclosingBraceRange(code: String, position: Int): IntRange {
@@ -277,24 +291,160 @@ object ResponsiveTwoPaneMovableScanner {
         return LAYOUT_KEY_ARG_RE.containsMatchIn(topLevelBuilder.toString())
     }
 
+    private fun findEnclosingBraceStarts(code: String, position: Int): List<Int> {
+        val stack = ArrayDeque<Int>()
+        var i = 0
+        while (i < position && i < code.length) {
+            val c = code[i]
+            when {
+                c == '"' || c == '\'' -> i = skipStringOrCharLiteral(code, i)
+                c == '{' -> stack.addLast(i)
+                c == '}' -> if (stack.isNotEmpty()) stack.removeLast()
+            }
+            i++
+        }
+        return stack.toList()
+    }
+
+    private fun areBranchesGuardedByMovable(
+        code: String,
+        statementStart: Int,
+        branchSlices: List<String>,
+        layoutTrailingRanges: List<IntRange>,
+    ): Boolean {
+        if (layoutTrailingRanges.any { statementStart in it }) return true
+        if (branchSlices.isEmpty()) return false
+        val enclosingStarts = findEnclosingBraceStarts(code, statementStart)
+        val searchStart = enclosingStarts.firstOrNull() ?: 0
+        val precedingInScope = code.substring(searchStart, statementStart)
+        val declaredSlotRegexes = MOVABLE_SLOT_DECL_RE.findAll(precedingInScope)
+            .map { decl -> Regex("""\b${Regex.escape(decl.groupValues[1])}\s*\(""") }
+            .toList()
+        return branchSlices.all { branchSlice ->
+            MOVABLE_PRIMITIVE_RE.containsMatchIn(branchSlice) ||
+                declaredSlotRegexes.any { slotRe -> slotRe.containsMatchIn(branchSlice) }
+        }
+    }
+
     private fun isIfElseGuardedByMovable(
         code: String,
         ifStart: Int,
         block: IfElseBlock,
         layoutTrailingRanges: List<IntRange>,
-    ): Boolean {
-        if (layoutTrailingRanges.any { ifStart in it }) return true
-        val branchSlice = code.substring(block.fullRange)
-        if (MOVABLE_PRIMITIVE_RE.containsMatchIn(branchSlice)) return true
-        val enclosingScope = findEnclosingBraceRange(code, ifStart)
-        val precedingInScope = code.substring(enclosingScope.first, ifStart)
-        for (slotDecl in MOVABLE_SLOT_DECL_RE.findAll(precedingInScope)) {
-            val slotName = slotDecl.groupValues[1]
-            if (Regex("""\b${Regex.escape(slotName)}\s*\(""").containsMatchIn(branchSlice)) {
-                return true
+    ): Boolean = areBranchesGuardedByMovable(
+        code = code,
+        statementStart = ifStart,
+        branchSlices = block.allBranches.map { code.substring(it) },
+        layoutTrailingRanges = layoutTrailingRanges,
+    )
+
+    private fun extractWhenBranchBodies(code: String, openBraceIdx: Int, closeBraceIdx: Int): List<String> {
+        val bodies = mutableListOf<String>()
+        var parenDepth = 0
+        var braceDepth = 0
+        var bracketDepth = 0
+        var i = openBraceIdx + 1
+        while (i < closeBraceIdx) {
+            val c = code[i]
+            when {
+                c == '"' || c == '\'' -> {
+                    i = skipStringOrCharLiteral(code, i)
+                }
+
+                c == '(' -> parenDepth++
+
+                c == ')' -> if (parenDepth > 0) parenDepth--
+
+                c == '{' -> braceDepth++
+
+                c == '}' -> if (braceDepth > 0) braceDepth--
+
+                c == '[' -> bracketDepth++
+
+                c == ']' -> if (bracketDepth > 0) bracketDepth--
+
+                parenDepth == 0 && braceDepth == 0 && bracketDepth == 0 &&
+                    c == '-' && i + 1 < closeBraceIdx && code[i + 1] == '>' -> {
+                    var bodyStart = i + 2
+                    while (bodyStart < closeBraceIdx && code[bodyStart].isWhitespace()) bodyStart++
+                    if (bodyStart >= closeBraceIdx) break
+                    if (code[bodyStart] == '{') {
+                        val bodyEnd = findMatchingDelimiter(code, bodyStart, '{', '}')
+                        if (bodyEnd < 0 || bodyEnd >= closeBraceIdx) break
+                        bodies += code.substring(bodyStart..bodyEnd)
+                        i = bodyEnd + 1
+                        continue
+                    } else {
+                        var j = bodyStart
+                        var p = 0
+                        var b = 0
+                        var k = 0
+                        while (j < closeBraceIdx) {
+                            val ch = code[j]
+                            when {
+                                ch == '"' || ch == '\'' -> j = skipStringOrCharLiteral(code, j)
+                                ch == '(' -> p++
+                                ch == ')' -> if (p > 0) p--
+                                ch == '{' -> b++
+                                ch == '}' -> if (b > 0) b--
+                                ch == '[' -> k++
+                                ch == ']' -> if (k > 0) k--
+                                p == 0 && b == 0 && k == 0 && (ch == '\n' || ch == ';') -> break
+                            }
+                            j++
+                        }
+                        bodies += code.substring(bodyStart, j)
+                        i = j + 1
+                        continue
+                    }
+                }
+            }
+            i++
+        }
+        return bodies
+    }
+
+    private fun scanWhenPostureSwaps(
+        fileName: String,
+        code: String,
+        layoutTrailingRanges: List<IntRange>,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        for (match in WHEN_KEYWORD_RE.findAll(code)) {
+            val whenStart = match.range.first
+            val prefix = code.substring((whenStart - 16).coerceAtLeast(0), whenStart)
+            if (WHEN_VALUE_PREFIX_RE.containsMatchIn(prefix)) continue
+
+            var cursor = match.range.last + 1
+            while (cursor < code.length && code[cursor].isWhitespace()) cursor++
+            var subject: String? = null
+            if (cursor < code.length && code[cursor] == '(') {
+                val closeParen = findMatchingDelimiter(code, cursor, '(', ')')
+                if (closeParen < 0) continue
+                subject = code.substring(cursor + 1, closeParen)
+                cursor = closeParen + 1
+                while (cursor < code.length && code[cursor].isWhitespace()) cursor++
+            }
+            if (cursor >= code.length || code[cursor] != '{') continue
+            val closeBrace = findMatchingDelimiter(code, cursor, '{', '}')
+            if (closeBrace < 0) continue
+
+            val whenBody = code.substring(cursor + 1, closeBrace)
+            val isPostureOrSplitWhen = (subject != null && WHEN_POSTURE_SUBJECT_RE.containsMatchIn(subject)) ||
+                WHEN_POSTURE_BRANCH_RE.containsMatchIn(whenBody)
+            if (!isPostureOrSplitWhen) continue
+
+            val branchBodies = extractWhenBranchBodies(code, cursor, closeBrace)
+            val layoutBranches = branchBodies.filter { BRANCH_LAYOUT_CONTAINER_RE.containsMatchIn(it) }
+            if (layoutBranches.isNotEmpty() && branchBodies.size >= 2 &&
+                !areBranchesGuardedByMovable(code, whenStart, branchBodies, layoutTrailingRanges)
+            ) {
+                violations += "$fileName swaps responsive/posture layout across `when` branches " +
+                    "without guarding every swapped branch with MovableTwoPaneContainer, " +
+                    "MovableListDetailContainer, MovableTwoPaneLayout, or movableContentOf."
             }
         }
-        return false
+        return violations
     }
 
     /**
@@ -316,14 +466,8 @@ object ResponsiveTwoPaneMovableScanner {
             if (block.elseRange == null) continue
             val thenSlice = code.substring(block.thenRange)
             val elseSlice = code.substring(block.elseRange)
-            val isTwoColumnSplit = TWO_COLUMN_PROP_RE.containsMatchIn(match.value)
-            val hasLayoutSplit = if (isTwoColumnSplit) {
-                BRANCH_LAYOUT_CONTAINER_RE.containsMatchIn(thenSlice) ||
-                    BRANCH_LAYOUT_CONTAINER_RE.containsMatchIn(elseSlice)
-            } else {
-                BRANCH_LAYOUT_CONTAINER_RE.containsMatchIn(thenSlice) &&
-                    BRANCH_LAYOUT_CONTAINER_RE.containsMatchIn(elseSlice)
-            }
+            val hasLayoutSplit = BRANCH_LAYOUT_CONTAINER_RE.containsMatchIn(thenSlice) ||
+                BRANCH_LAYOUT_CONTAINER_RE.containsMatchIn(elseSlice)
             if (hasLayoutSplit &&
                 !isIfElseGuardedByMovable(code, match.range.first, block, layoutTrailingRanges)
             ) {
@@ -351,14 +495,8 @@ object ResponsiveTwoPaneMovableScanner {
                 if (block.elseRange == null) continue
                 val thenSlice = code.substring(block.thenRange)
                 val elseSlice = code.substring(block.elseRange)
-                val isTwoColumnSplit = TWO_COLUMN_PROP_RE.containsMatchIn(decl.value)
-                val hasLayoutSplit = if (isTwoColumnSplit) {
-                    BRANCH_LAYOUT_CONTAINER_RE.containsMatchIn(thenSlice) ||
-                        BRANCH_LAYOUT_CONTAINER_RE.containsMatchIn(elseSlice)
-                } else {
-                    BRANCH_LAYOUT_CONTAINER_RE.containsMatchIn(thenSlice) &&
-                        BRANCH_LAYOUT_CONTAINER_RE.containsMatchIn(elseSlice)
-                }
+                val hasLayoutSplit = BRANCH_LAYOUT_CONTAINER_RE.containsMatchIn(thenSlice) ||
+                    BRANCH_LAYOUT_CONTAINER_RE.containsMatchIn(elseSlice)
                 if (hasLayoutSplit &&
                     !isIfElseGuardedByMovable(code, absoluteIfStart, block, layoutTrailingRanges)
                 ) {
@@ -369,6 +507,9 @@ object ResponsiveTwoPaneMovableScanner {
                 }
             }
         }
+
+        // 2b. Check `when` posture/split swaps without movable guards on every swapped branch.
+        violations += scanWhenPostureSwaps(fileName, code, layoutTrailingRanges)
 
         // 3. Verify MovableTwoPaneContainer and MovableListDetailContainer call sites pass an explicit `layoutKey`.
         for (callMatch in MOVABLE_CONTAINER_CALL_RE.findAll(code)) {

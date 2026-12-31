@@ -1585,7 +1585,11 @@ class OfflineBuildStudioControllerTest {
             setOf(savedPrim.localId, preSessionPrim.localId),
             second.state.primsSnapshot().map { it.localId }.toSet(),
         )
-        assertFalse(second.state.primsSnapshot().any { it.localId == unwantedPrim.localId })
+        assertFalse(
+            second.state.primsSnapshot().any {
+                it.position == unwantedPrim.position && it.params == unwantedPrim.params
+            },
+        )
         assertEquals(preSessionEntries, store.readJournal().entries)
         assertTrue(
             "Replaying pre-session journal entries must publish hasUnsavedChanges = true",

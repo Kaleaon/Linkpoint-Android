@@ -124,6 +124,7 @@
     <string name="bedtime_wind_down_preset_minutes">%1$d min</string>
     <string name="bedtime_wind_down_title">Descanso noturno</string>
     <string name="bedtime_wind_down_when_ends_label">Quando o temporizador terminar</string>
+    <string name="camera_mode_flycam">Câmera livre</string>
     <string name="camera_mode_follow">Siga.</string>
     <string name="camera_mode_free_orbit">Órbita Livre</string>
     <string name="camera_mode_mouselook">Visão em 1ª pessoa</string>
@@ -266,6 +267,16 @@
     <string name="core_appearance_success_synced_to_grid">Aparência sincronizada com o grid</string>
     <string name="core_appearance_upload_shape">Enviando forma para o grid…</string>
     <string name="core_appearance_upload_wearable">Enviando %1$s…</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">Teste de personagem bloqueado por restrições RLVa ativas.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">Teste de personagem bloqueado pelo RLVa: %1$s</string>
+    <string name="core_avatar_health_character_test_complete">Teste de personagem concluído: %1$s aplicado e aparência atualizada.</string>
+    <string name="core_avatar_health_character_test_complete_with_backup">Teste de personagem concluído: backup \"%2$s\" salvo, %1$s aplicado e aparência atualizada.</string>
+    <string name="core_avatar_health_character_test_failed">Falha no teste de personagem sem substituir seu visual atual.</string>
+    <string name="core_avatar_health_character_test_failed_detail">Falha no teste de personagem: %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">Redefinindo para o avatar feminino padrão…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">Redefinindo para o avatar masculino padrão…</string>
+    <string name="core_avatar_health_character_test_missing_female">Não foi possível encontrar um avatar inicial feminino padrão em Library/Clothing/Initial Outfits.</string>
+    <string name="core_avatar_health_character_test_missing_male">Não foi possível encontrar um avatar inicial masculino padrão em Library/Clothing/Initial Outfits.</string>
     <string name="core_avatar_health_full_reset_complete">Redefinição completa do avatar concluída.</string>
     <string name="core_avatar_health_no_animation_selected">Nenhuma animação selecionada.</string>
     <string name="core_avatar_health_offline">Offline — conecte-se primeiro a uma região.</string>
@@ -312,6 +323,7 @@
     <string name="core_disconnect_simulator_unresponsive">Conexão com o simulador perdida (sem resposta)</string>
     <string name="core_error_capability_unavailable">Este recurso não está disponível nesta região no momento.</string>
     <string name="core_error_generic">Algo deu errado. Tente novamente.</string>
+    <string name="core_error_insufficient_permissions">Acesso negado (permissões insuficientes).</string>
     <string name="core_error_offline">Não foi possível conectar ao servidor. Verifique sua conexão com a internet e tente novamente.</string>
     <string name="core_error_server_request_failed">O servidor não conseguiu concluir esta solicitação. Tente novamente.</string>
     <string name="core_error_timeout">A solicitação expirou. Tente novamente.</string>
@@ -1021,6 +1033,10 @@
         <item quantity="other">Adiado %1$d min</item>
     </plurals>
     <string name="group_mute_status_until_relog">Até reconectar</string>
+    <string name="group_notice_attachment_blocked_current_outfit_item">Itens do Traje Atual não podem ser anexados a avisos de grupo.</string>
+    <string name="group_notice_attachment_blocked_library_item">Itens da Biblioteca não podem ser anexados a avisos de grupo. Copie o item para seu inventário primeiro.</string>
+    <string name="group_notice_attachment_blocked_link_item">Links de inventário não podem ser anexados a avisos de grupo.</string>
+    <string name="group_notice_attachment_blocked_trash_item">Mova este item para fora da Lixeira antes de anexá-lo a um aviso de grupo.</string>
     <string name="group_notice_attachment_picker_close_cd">Fechar seletor de anexos</string>
     <string name="group_notice_attachment_picker_title">Anexar item do inventário</string>
     <string name="group_notice_load_failed">Não foi possível carregar o texto do aviso.</string>
@@ -1156,6 +1172,10 @@
     <string name="group_roles_panel_subtitle">Gerencie títulos de função, descrições e permissões de membros</string>
     <string name="group_roles_panel_title">Funções do grupo</string>
     <string name="group_roles_this_group">este grupo</string>
+    <string name="group_scheduled_notice_error_attachment_unavailable">O item de inventário anexado não está mais disponível.</string>
+    <string name="group_scheduled_notice_error_invalid_attachment">ID de anexo inválido.</string>
+    <string name="group_scheduled_notice_error_invalid_group">ID de grupo inválido.</string>
+    <string name="group_scheduled_notice_error_send_failed">Não foi possível enviar o aviso de grupo.</string>
     <string name="group_search_clear_cd">Limpar busca de grupos</string>
     <string name="group_search_empty_title">Nenhum grupo corresponde a “%1$s”.</string>
     <string name="group_search_members_generic">Buscar membros…</string>
@@ -2216,6 +2236,11 @@
     <string name="notecard_asset_type_settings">Configurações</string>
     <string name="notecard_asset_type_sound">Som</string>
     <string name="notecard_asset_type_texture">Textura</string>
+    <string name="notecard_attach_blocked_library_item">Itens da Biblioteca não podem ser incorporados em notecards.</string>
+    <string name="notecard_attach_blocked_link_item">Links de inventário não podem ser incorporados em notecards.</string>
+    <string name="notecard_attach_blocked_no_copy">Itens sem cópia não podem ser incorporados em notecards.</string>
+    <string name="notecard_attach_blocked_no_transfer">Itens intransferíveis não podem ser incorporados em notecards.</string>
+    <string name="notecard_attach_blocked_trash_item">Itens na Lixeira não podem ser incorporados em notecards.</string>
     <string name="notecard_attach_picker_attach">Anexar</string>
     <string name="notecard_attach_picker_back_cd">Subir para a pasta pai</string>
     <string name="notecard_attach_picker_empty">Nenhum item nesta pasta.</string>
@@ -2630,6 +2655,7 @@
         <item quantity="other">%1$d / %2$d etiquetas</item>
     </plurals>
     <string name="outfits_tag_editor_empty">Nenhuma etiqueta ainda. Escolha uma categoria e adicione acima.</string>
+    <string name="outfits_tag_editor_facet_label">Categoria de etiqueta</string>
     <string name="outfits_tag_editor_placeholder">ex.: Maitreya, EvoX, Addams, Casual</string>
     <string name="outfits_tag_editor_remove_cd">Remover etiqueta %1$s</string>
     <string name="outfits_tag_editor_title">Etiquetas de %1$s</string>
@@ -2638,6 +2664,12 @@
     <string name="outfits_tag_facet_head">Cabeça</string>
     <string name="outfits_tag_facet_style">Estilo</string>
     <string name="outfits_tag_filter_all">Todas as etiquetas</string>
+    <string name="outfits_tag_filter_group_cd">Filtrar visuais por etiqueta</string>
+    <plurals name="outfits_tags_overflow_cd">
+        <item quantity="one">Mais %1$d etiqueta</item>
+        <item quantity="many">Mais %1$d etiquetas</item>
+        <item quantity="other">Mais %1$d etiquetas</item>
+    </plurals>
     <string name="outfits_update_in_place_fallback_success">Visual ativo atualizado</string>
     <string name="outfits_updating_folder_status">Atualizando %1$s…</string>
     <string name="pay_price_load_failed">A região não relatou opções de pagamento para este objeto.</string>

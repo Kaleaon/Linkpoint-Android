@@ -4,6 +4,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -384,6 +385,140 @@ class HoistedDesktopCameraHudCustomPositionRobolectricTest {
             }
             composeRule.waitForIdle()
             assertNotNull("Returning to FLAT posture must restore custom hoisted camera HUD bounds", bridge.resolvedBounds)
+        } finally {
+            host.updateHudOverlayLayoutSettings { prevLayout }
+            val _ = host.layoutPackController.setZen(prevZen)
+            host.setDesktopCameraHudVisible(prevCamHud)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h768dp-land")
+    fun hoistedCameraHudStaysDisjointFromBookLtrRtlAndTabletopHinges() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        val prevCamHud = host.desktopCameraHudVisible.value
+        val prevZen = host.layoutState.value.zen
+        val prevLayout = host.hudOverlayLayoutSettings.value
+        val engine = FakeWorldRenderEngine().apply { cameraRig.resetToDefault(0f) }
+        val bridge = DesktopCameraHudOverlayBridge()
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        var posture by mutableStateOf(WindowPostureState.FLAT)
+        var densityValue = 1f
+
+        try {
+            host.setDesktopCameraHudVisible(true)
+            val _ = host.layoutPackController.setZen(false)
+            host.resetHud2dClusterPositions(Hud2dLayoutOrientation.LANDSCAPE)
+            host.setHudOneHandedMode(OneHandedHudMode.OFF)
+            host.setHudDesktopCameraHudScale(HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE)
+            // Save a custom position that would straddle a centered hinge if not ignored.
+            host.setHud2dClusterPosition(
+                clusterId = Hud2dClusterId.DESKTOP_CAMERA_HUD,
+                position = Hud2dClusterPosition(x = 0.45f, y = 0.45f),
+                orientation = Hud2dLayoutOrientation.LANDSCAPE,
+            )
+
+            composeRule.setContent {
+                densityValue = LocalDensity.current.density
+                CompositionLocalProvider(
+                    LocalLayoutDirection provides layoutDirection,
+                    LocalWindowPosture provides posture,
+                ) {
+                    HoistedDesktopCameraHudTestHarness(
+                        host = host,
+                        engine = engine,
+                        modalOpen = false,
+                        onDismissModal = {},
+                        onInventoryBodyClick = {},
+                        bridge = bridge,
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val bookHingeLeftDp = 412f
+            val bookHingeRightDp = 428f
+            val bookPosture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(
+                    left = (bookHingeLeftDp * densityValue).toInt(),
+                    top = 0,
+                    right = (bookHingeRightDp * densityValue).toInt(),
+                    bottom = (768f * densityValue).toInt(),
+                ),
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+            )
+
+            // BOOK posture in LTR: trailing pane is physical right [428dp, 840dp].
+            composeRule.runOnIdle {
+                layoutDirection = LayoutDirection.Ltr
+                posture = bookPosture
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("world_desktop_camera_hud_hinge_pane").assertIsDisplayed()
+            val bookLtrBounds = composeRule.onNodeWithTag("desktop_camera_hud")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Hoisted camera HUD in BOOK LTR ($bookLtrBounds) must start at or after hinge right (${bookHingeRightDp}dp)",
+                bookLtrBounds.left.value >= bookHingeRightDp - 1.5f,
+            )
+            assertTrue(
+                "Hoisted camera HUD in BOOK LTR ($bookLtrBounds) must fit within 840dp viewport",
+                bookLtrBounds.right.value <= 840f + 1.5f,
+            )
+
+            // BOOK posture in RTL: trailing pane is physical left [0dp, 412dp].
+            composeRule.runOnIdle {
+                layoutDirection = LayoutDirection.Rtl
+            }
+            composeRule.waitForIdle()
+
+            val bookRtlBounds = composeRule.onNodeWithTag("desktop_camera_hud")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Hoisted camera HUD in BOOK RTL ($bookRtlBounds) must stay at or before hinge left (${bookHingeLeftDp}dp)",
+                bookRtlBounds.right.value <= bookHingeLeftDp + 1.5f,
+            )
+            assertTrue(
+                "Hoisted camera HUD in BOOK RTL ($bookRtlBounds) must stay within physical left edge",
+                bookRtlBounds.left.value >= -1.5f,
+            )
+
+            // TABLETOP posture: bottom pane is physical bottom [392dp, 768dp].
+            val tabletopHingeTopDp = 376f
+            val tabletopHingeBottomDp = 392f
+            val tabletopPosture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(
+                    left = 0,
+                    top = (tabletopHingeTopDp * densityValue).toInt(),
+                    right = (840f * densityValue).toInt(),
+                    bottom = (tabletopHingeBottomDp * densityValue).toInt(),
+                ),
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+            )
+            composeRule.runOnIdle {
+                layoutDirection = LayoutDirection.Ltr
+                posture = tabletopPosture
+            }
+            composeRule.waitForIdle()
+
+            val tabletopBounds = composeRule.onNodeWithTag("desktop_camera_hud")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Hoisted camera HUD in TABLETOP ($tabletopBounds) must start at or below hinge bottom (${tabletopHingeBottomDp}dp)",
+                tabletopBounds.top.value >= tabletopHingeBottomDp - 1.5f,
+            )
+            assertTrue(
+                "Hoisted camera HUD in TABLETOP ($tabletopBounds) must stay within 768dp viewport",
+                tabletopBounds.bottom.value <= 768f + 1.5f,
+            )
         } finally {
             host.updateHudOverlayLayoutSettings { prevLayout }
             val _ = host.layoutPackController.setZen(prevZen)

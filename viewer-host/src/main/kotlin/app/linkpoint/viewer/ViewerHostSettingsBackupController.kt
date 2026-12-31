@@ -64,6 +64,9 @@ import app.linkpoint.viewer.data.developerModeEnabled
 import app.linkpoint.viewer.data.disableCameraConstraints
 import app.linkpoint.viewer.data.displayNameFormat
 import app.linkpoint.viewer.data.exportSettingsBackup
+import app.linkpoint.viewer.data.flycamAutoLeveling
+import app.linkpoint.viewer.data.flycamFeathering
+import app.linkpoint.viewer.data.flycamSpeedMetersPerSec
 import app.linkpoint.viewer.data.friendPresenceLocalChat
 import app.linkpoint.viewer.data.friendPresenceToast
 import app.linkpoint.viewer.data.gamepadRumbleEnabled
@@ -131,6 +134,7 @@ import app.linkpoint.viewer.data.resetSettingsCategories
 import app.linkpoint.viewer.data.resolveChatTranslationTargetLanguage
 import app.linkpoint.viewer.data.restoreDebugSettingRollback
 import app.linkpoint.viewer.data.restoreSettingsRollback
+import app.linkpoint.viewer.data.rezPlatformSizeMeters
 import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.data.rlvaOwnerVerificationMode
 import app.linkpoint.viewer.data.sendImTypingIndicators
@@ -357,6 +361,7 @@ class ViewerHostSettingsBackupController(
         host.sendImTypingIndicators.value = prefs.sendImTypingIndicators
         host.syncTypingSettingsToSession()
         host.chatBarCommandLineEnabled.value = prefs.chatBarCommandLineEnabled
+        host.rezPlatformSizeMeters.value = prefs.rezPlatformSizeMeters
         host.chatAllowMuPose.value = prefs.chatAllowMuPose
         host.chatAutoCloseOoc.value = prefs.chatAutoCloseOoc
         host.chatAutoSplitLongMessages.value = prefs.chatAutoSplitLongMessages
@@ -373,6 +378,9 @@ class ViewerHostSettingsBackupController(
         )
         host._handheldGyroEnabled.value = prefs.handheldGyroEnabled
         host._disableCameraConstraints.value = prefs.disableCameraConstraints
+        host._flycamSpeedMetersPerSec.value = prefs.flycamSpeedMetersPerSec
+        host._flycamFeathering.value = prefs.flycamFeathering
+        host._flycamAutoLeveling.value = prefs.flycamAutoLeveling
         val _ = prefs.migrateUnifiedLindenSalesThresholdIfNeeded()
         host.audioSettings.value = AudioSettings.load(prefs)
         host.uiSounds.onSettingsChanged(host.audioSettings.value)

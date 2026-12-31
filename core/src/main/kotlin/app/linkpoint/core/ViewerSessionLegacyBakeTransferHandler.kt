@@ -3,6 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.appearance.AvatarLayerCompositor
 import app.linkpoint.core.appearance.BakedTextureLayer
 import app.linkpoint.core.appearance.LegacyBakeHasher
+import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
@@ -12,6 +13,7 @@ import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LLWearable
+import app.linkpoint.core.scene.LegacyBakedTexturePublication
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.VisualParams
 import kotlinx.coroutines.*
@@ -191,7 +193,13 @@ internal suspend fun <T> ViewerSession.runSessionAppearanceSave(
                     legacyBakeMutex.withLock {
                         currentCoroutineContext().ensureActive()
                     }
-                    block(markTerminalState)
+                    try {
+                        Result.success(block(markTerminalState))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (t: Throwable) {
+                        Result.failure(t)
+                    }
                 }
             } finally {
                 val clearedSelf = appearanceSaveJob.compareAndSet(selfJob, null)
@@ -209,7 +217,7 @@ internal suspend fun <T> ViewerSession.runSessionAppearanceSave(
         appearanceBakeCoordinator.cancelPendingBackgroundBake()
         prev?.cancel()
         val _ = deferred.start()
-        return deferred.await()
+        return deferred.await().getOrThrow()
     }
 }
 
@@ -674,16 +682,24 @@ internal suspend fun ViewerSession.performLegacyBake(
     }
 
     val hashes = LegacyBakeHasher.computeAllHashes(wearablesSnapshot, params)
+    val needsCacheLookup = hashes.any { (bakeIdx, _) -> bakeIdx !in forcedRebakeIndices }
     val serial = cachedTextureSerial.getAndIncrement()
-    val wait = CompletableDeferred<Incoming.AgentCachedTextureResponse>()
-    cachedTextureWaits[serial] = wait
-    val cachedResponse = try {
+    val cachedResponse = if (needsCacheLookup) {
+        val wait = CompletableDeferred<Incoming.AgentCachedTextureResponse>()
+        cachedTextureWaits[serial] = wait
+        try {
+            requirePublication {
+                c.send(Messages.agentCachedTexture(bakeAgent, bakeSession, serial, hashes))
+            }
+            withTimeoutOrNull(LEGACY_CACHE_WAIT_MS) { wait.await() }
+        } finally {
+            cachedTextureWaits.remove(serial, wait)
+        }
+    } else {
         requirePublication {
             c.send(Messages.agentCachedTexture(bakeAgent, bakeSession, serial, hashes))
         }
-        withTimeoutOrNull(LEGACY_CACHE_WAIT_MS) { wait.await() }
-    } finally {
-        cachedTextureWaits.remove(serial, wait)
+        null
     }
 
     val cachedByIndex = HashMap<Int, UUID>()
@@ -821,7 +837,18 @@ internal suspend fun ViewerSession.performLegacyBake(
                         ActiveBakeTextureEntry(
                             deferred = async(Dispatchers.IO, start = CoroutineStart.LAZY) {
                                 currentCoroutineContext().ensureActive()
-                                fetchRawTextureBytes(textureCap, texId, textureFetchSemaphore, bakeScope)
+                                val j2kBytes = fetchRawTextureBytes(textureCap, texId, textureFetchSemaphore, bakeScope)
+                                    ?: return@async null
+                                cpuCompositeSemaphore.withPermit {
+                                    currentCoroutineContext().ensureActive()
+                                    withContext(Dispatchers.Default) {
+                                        AvatarLayerCompositor.decodeBounded(
+                                            j2kBytes = j2kBytes,
+                                            targetSize = decodeTargetPx,
+                                            strictBound = strictDecodeBound,
+                                        )
+                                    }
+                                }
                             },
                             activeConsumers = 1,
                         )
@@ -885,9 +912,9 @@ internal suspend fun ViewerSession.performLegacyBake(
                                 }
                             }
 
-                            val layerRawTextures = HashMap<UUID, ByteArray?>(layerTextureEntries.size)
+                            val layerDecodedTextures = HashMap<UUID, J2kImage?>(layerTextureEntries.size)
                             for ((texId, entry) in layerTextureEntries) {
-                                layerRawTextures[texId] = entry.deferred.await()
+                                layerDecodedTextures[texId] = entry.deferred.await()
                             }
 
                             cpuCompositeSemaphore.withPermit {
@@ -898,9 +925,7 @@ internal suspend fun ViewerSession.performLegacyBake(
                                         layer = layer,
                                         wearables = wearablesSnapshot,
                                         parsedCache = layerParsedWearables,
-                                        rawTextures = layerRawTextures,
-                                        decodeTargetPx = decodeTargetPx,
-                                        strictDecodeBound = strictDecodeBound,
+                                        decodedTextures = layerDecodedTextures,
                                     )
                                 ) {
                                     StreamedLayerCompositeOutcome.Failed -> null
@@ -956,9 +981,10 @@ internal suspend fun ViewerSession.performLegacyBake(
 
     // Stage 4: commit resolvedBaked, lastBakedTextures, and lastBakeCacheHashes in deterministic hashes order.
     val failedLayers = ArrayList<BakedTextureLayer>()
+    val avatarSize = VisualParams.computeAvatarSize(params)
     bakeContext.ensureActive()
     val published = appearanceBakeCoordinator.withCurrentRegionGeneration(bakeRegionGeneration) {
-        sameRegion() && scene.publishLegacyBakedTextures(bakeAgent, authoritativeGeneration) {
+        sameRegion() && scene.publishLegacyBakedTextureEntry(bakeAgent, authoritativeGeneration) {
             bakeContext.ensureActive()
             if (appearanceBakeCoordinator.isSsaEnabled) {
                 throw LegacyBakeSupersededException()
@@ -982,8 +1008,8 @@ internal suspend fun ViewerSession.performLegacyBake(
                 resolved to data
             } ?: throw LegacyBakeSupersededException()
 
-            val teBytes = AvatarLayerCompositor.buildBakedTextureEntry(resolvedBaked, hasSkirt).serialize()
-            val avatarSize = VisualParams.computeAvatarSize(params)
+            val bakedTextureEntry = AvatarLayerCompositor.buildBakedTextureEntry(resolvedBaked, hasSkirt)
+            val teBytes = bakedTextureEntry.serialize()
             val appSerial = appearanceSerial.getAndIncrement()
             c.send(
                 Messages.agentSetAppearance(
@@ -997,7 +1023,7 @@ internal suspend fun ViewerSession.performLegacyBake(
                     hoverZ = activeAvatarHoverZ(appearance),
                 ),
             )
-            teBytes
+            LegacyBakedTexturePublication(bakedTextureEntry, teBytes)
         }
     }
     if (!published) {
@@ -1045,9 +1071,7 @@ private suspend fun ViewerSession.streamCompositeWearableLayer(
     layer: BakedTextureLayer,
     wearables: Map<WearableType, List<WornWearable>>,
     parsedCache: Map<UUID, LLWearable?>,
-    rawTextures: Map<UUID, ByteArray?>,
-    decodeTargetPx: Int,
-    strictDecodeBound: Boolean,
+    decodedTextures: Map<UUID, J2kImage?>,
 ): StreamedLayerCompositeOutcome {
     var compositor: AvatarLayerCompositor.StreamingCompositor? = null
 
@@ -1074,13 +1098,8 @@ private suspend fun ViewerSession.streamCompositeWearableLayer(
                     }
                     continue
                 }
-                val j2k = rawTextures[texId] ?: return StreamedLayerCompositeOutcome.Failed
+                val decoded = decodedTextures[texId] ?: return StreamedLayerCompositeOutcome.Failed
                 currentCoroutineContext().ensureActive()
-                val decoded = AvatarLayerCompositor.decodeBounded(
-                    j2kBytes = j2k,
-                    targetSize = decodeTargetPx,
-                    strictBound = strictDecodeBound,
-                ) ?: return StreamedLayerCompositeOutcome.Failed
                 val activeCompositor = compositor
                     ?: AvatarLayerCompositor.startStreaming(layer).also { compositor = it }
                 activeCompositor.blend(
@@ -1518,26 +1537,6 @@ internal fun ViewerSession.cancelAllUdpDownloads() {
     for (img in images) {
         img.completion.cancel()
     }
-}
-
-// A script/notecard save whose new_asset comes back as a blank/invisible/
-// BoM texture sentinel is masked exactly like the null UUID: it names no
-// readable text asset, so it must never be cached under a sentinel
-// script/notecard key, stamped onto the inventory/task item, or handed
-// back as the new asset id. (Texture uploads keep parseNonNilLlsdUuid:
-// blank/invisible are real texture assets there.)
-internal fun ViewerSession.parseReadableTextAssetId(raw: Any?): UUID? = parseNonNilLlsdUuid(raw)?.takeUnless { isSentinelTextAssetId(it) }
-
-internal fun ViewerSession.parseNonNilLlsdUuid(raw: Any?): UUID? = run {
-    when (raw) {
-        is UUID -> raw
-
-        is String -> raw.trim().takeIf { it.isNotEmpty() }?.let { trimmed ->
-            runCatching { UUID.fromString(trimmed) }.getOrNull()
-        }
-
-        else -> null
-    }?.takeUnless { it == Messages.NULL_UUID }
 }
 
 internal suspend fun ViewerSession.uploadLegacyBakedTexture(

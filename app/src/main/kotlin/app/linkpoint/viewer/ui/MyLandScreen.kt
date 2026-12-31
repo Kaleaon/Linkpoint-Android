@@ -207,12 +207,14 @@ internal fun MyLandScreenContent(
         maxWidth = 760.dp,
         contentModifier = Modifier.testTag("my_land_screen_content"),
     ) {
+        val look = LocalLinkpointLook.current
+        val controlExtraSpacing = (density.listSpacing - look.sectionCardStackSpacing).coerceAtLeast(0.dp)
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("my_land_list"),
             contentPadding = PaddingValues(density.screenPadding).withShellOverlayBottom(),
-            verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+            verticalArrangement = Arrangement.spacedBy(look.sectionCardStackSpacing),
         ) {
             item(key = "my_land_tier_section") {
                 LandTierAllowanceCard(
@@ -230,6 +232,7 @@ internal fun MyLandScreenContent(
                         color = cs.error,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(top = controlExtraSpacing, bottom = controlExtraSpacing)
                             .semantics { liveRegion = LiveRegionMode.Assertive }
                             .testTag("my_land_action_error"),
                     )
@@ -238,7 +241,9 @@ internal fun MyLandScreenContent(
 
             item(key = "my_land_parcels_header") {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = controlExtraSpacing, bottom = controlExtraSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
@@ -307,6 +312,7 @@ internal fun MyLandScreenContent(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(bottom = controlExtraSpacing)
                             .testTag("my_land_search_input"),
                     )
                 }

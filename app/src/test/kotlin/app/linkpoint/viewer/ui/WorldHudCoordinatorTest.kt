@@ -8042,4 +8042,280 @@ class WorldHudCoordinatorTest {
             shortBanner.overlaps(shortSolved.utilityRailBounds),
         )
     }
+
+    @Test
+    fun solveTopSlotsScalesStandardTopEndBoundsAcrossTopEssentialsScales() {
+        val scaleExpectations = listOf(
+            0.75f to 48.0f,
+            1.00f to 48.0f,
+            1.25f to 60.0f,
+            1.40f to 67.2f,
+        )
+
+        for ((scale, expectedSizeDp) in scaleExpectations) {
+            val layoutSettings = HudOverlayLayoutSettings.DEFAULT.copy(topEssentialsScale = scale)
+
+            // Standard mode without MCP kill switch: single Zen toggle button.
+            val standardSolved = WorldHudSlotLayout.solveTopSlots(
+                viewportWidthDp = 390f,
+                viewportHeightDp = 844f,
+                zenMode = false,
+                mcpKillSwitchVisible = false,
+                layoutSettings = layoutSettings,
+            )
+            assertEquals(
+                "Standard topEndBounds.height must equal ${expectedSizeDp}dp at ${scale}x",
+                expectedSizeDp,
+                standardSolved.topEndBounds.height,
+                0.01f,
+            )
+            assertEquals(
+                "Standard topEndBounds.width must equal ${expectedSizeDp}dp at ${scale}x",
+                expectedSizeDp,
+                standardSolved.topEndBounds.width,
+                0.01f,
+            )
+            val standardTopStart = requireNotNull(standardSolved.topStartBounds)
+            assertFalse(
+                "Standard topStart must not overlap scaled topEnd at ${scale}x",
+                standardTopStart.overlaps(standardSolved.topEndBounds),
+            )
+
+            // Landscape viewport with default MCP kill switch (112dp) + scaled Zen toggle.
+            val landscapeSolved = WorldHudSlotLayout.solveTopSlots(
+                viewportWidthDp = 840f,
+                viewportHeightDp = 480f,
+                zenMode = false,
+                mcpKillSwitchVisible = true,
+                layoutSettings = layoutSettings,
+            )
+            assertEquals(
+                "Landscape topEndBounds.height must equal ${expectedSizeDp}dp at ${scale}x",
+                expectedSizeDp,
+                landscapeSolved.topEndBounds.height,
+                0.01f,
+            )
+            assertEquals(
+                "Landscape topEndBounds.width must reflect scaled zen toggle at ${scale}x",
+                112f + 8f + expectedSizeDp,
+                landscapeSolved.topEndBounds.width,
+                0.01f,
+            )
+            assertFalse(
+                "Landscape topStart must not overlap scaled topEnd at ${scale}x",
+                requireNotNull(landscapeSolved.topStartBounds).overlaps(landscapeSolved.topEndBounds),
+            )
+
+            // Standard mode with narrow MCP kill switch width: floored at expectedSizeDp.
+            val narrowMcpSolved = WorldHudSlotLayout.solveTopSlots(
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                zenMode = false,
+                mcpKillSwitchVisible = true,
+                mcpKillSwitchWidthDp = 40f,
+                layoutSettings = layoutSettings,
+            )
+            assertEquals(
+                "Narrow MCP topEndBounds.width must floor MCP chip at ${expectedSizeDp}dp at ${scale}x",
+                expectedSizeDp * 2f + 8f,
+                narrowMcpSolved.topEndBounds.width,
+                0.01f,
+            )
+            assertEquals(
+                "Narrow MCP topEndBounds.height must equal ${expectedSizeDp}dp at ${scale}x",
+                expectedSizeDp,
+                narrowMcpSolved.topEndBounds.height,
+                0.01f,
+            )
+            assertFalse(
+                "Narrow phone topStart must not overlap scaled MCP topEnd at ${scale}x",
+                requireNotNull(narrowMcpSolved.topStartBounds).overlaps(narrowMcpSolved.topEndBounds),
+            )
+
+            // Zen mode with MCP kill switch: MCP chip (112dp) + mute + bell + zen toggle.
+            val zenSolved = WorldHudSlotLayout.solveTopSlots(
+                viewportWidthDp = 390f,
+                viewportHeightDp = 844f,
+                zenMode = true,
+                mcpKillSwitchVisible = true,
+                mcpKillSwitchWidthDp = 112f,
+                layoutSettings = layoutSettings,
+            )
+            assertEquals(
+                "Zen mode topEndBounds.height must equal ${expectedSizeDp}dp at ${scale}x",
+                expectedSizeDp,
+                zenSolved.topEndBounds.height,
+                0.01f,
+            )
+            assertEquals(
+                "Zen mode topEndBounds.width must scale mute, bell, and zen toggle at ${scale}x",
+                112f + expectedSizeDp * 3f + 8f * 3f,
+                zenSolved.topEndBounds.width,
+                0.01f,
+            )
+        }
+    }
+
+    @Test
+    fun topBannerKeeps8dpGutterFromMinimapAcrossHorizontalPaddingDensitiesAndRightToolbars() {
+        val hudTopClearance = computeHudTopClearance(0.dp)
+        val hudBottomClearance = 78.dp
+        val viewports = listOf(
+            640.dp to 360.dp,
+            844.dp to 390.dp,
+        )
+        val paddingSettings = listOf(
+            HudOverlayLayoutSettings.DEFAULT.withPreset(HudOverlayPaddingPreset.NONE),
+            HudOverlayLayoutSettings.DEFAULT.withPreset(HudOverlayPaddingPreset.COMPACT),
+            HudOverlayLayoutSettings.DEFAULT.withPreset(HudOverlayPaddingPreset.COMFORTABLE),
+            HudOverlayLayoutSettings.DEFAULT.withPreset(HudOverlayPaddingPreset.SAFE_INSET),
+            HudOverlayLayoutSettings.DEFAULT.copy(horizontalPadding = 0.22f),
+            HudOverlayLayoutSettings.DEFAULT.copy(horizontalPadding = 0.30f),
+        )
+        val densities = listOf(DensityProfile.STANDARD, DensityProfile.COMFORTABLE)
+        val rightToolbars = listOf(0.dp, 24.dp, 56.dp)
+
+        for ((viewportWidth, viewportHeight) in viewports) {
+            for (densityProfile in densities) {
+                val densityTokens = LookResolver.densityTokensFor(densityProfile)
+                for (layoutSettings in paddingSettings) {
+                    val extraHorizontalInset = layoutSettings.overlayExtraHorizontalInsetDp.dp
+                    for (rightToolbarClearance in rightToolbars) {
+                        val clearance = computeMinimapAndBannerClearance(
+                            viewportWidthDp = viewportWidth,
+                            viewportMaxHeightDp = viewportHeight,
+                            hudTopClearance = hudTopClearance,
+                            hudBottomClearance = hudBottomClearance,
+                            measuredBannerHeight = 44.dp,
+                            isCompactPhone = false,
+                            bannerActive = true,
+                            camFlyOnTrailingEdge = true,
+                            measuredActionClusterHeight = 0.dp,
+                            measuredMovementPadHeight = 0.dp,
+                            isNarrowActionStack = false,
+                            useDpad = false,
+                            autoHideWhenIdle = false,
+                            movementPadRevealed = true,
+                            joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+                            zenMode = false,
+                            imeVisible = false,
+                            minimapScale = 1.0f,
+                            extraHorizontalInsetDp = extraHorizontalInset,
+                            minimapVisible = true,
+                            minimapPanned = false,
+                            anyBottomSheetExpanded = false,
+                            trailingDrawerClearance = 0.dp,
+                            densityTokens = densityTokens,
+                            sideToolbarEndClearanceDp = rightToolbarClearance,
+                        )
+                        val bannerBounds = computeTopBannerBounds(
+                            viewportWidthDp = viewportWidth,
+                            hudTopClearance = hudTopClearance,
+                            topBannerLayout = clearance.topBannerLayout,
+                            measuredBannerHeight = 44.dp,
+                        )
+                        val minimapBounds = computeDefaultMinimapBounds(
+                            viewportWidthDp = viewportWidth,
+                            viewportHeightDp = viewportHeight,
+                            minimapTopClearance = clearance.minimapTopClearance,
+                            minimapBudget = clearance.minimapBudget,
+                            extraHorizontalInsetDp = extraHorizontalInset,
+                            minimapEndPadding = densityTokens.listSpacing,
+                            sideToolbarEndClearanceDp = rightToolbarClearance,
+                        )
+                        val label = "${viewportWidth}x$viewportHeight density=$densityProfile " +
+                            "pad=${layoutSettings.horizontalPaddingPercent}% rightToolbar=$rightToolbarClearance"
+                        val gutterDp = minimapBounds.left - bannerBounds.right
+                        assertTrue(
+                            "Top banner must keep >= 8dp horizontal gutter from default minimap ($label): " +
+                                "gutter=$gutterDp banner=$bannerBounds minimap=$minimapBounds",
+                            gutterDp >= HUD_SLOT_HORIZONTAL_GUTTER.value - 0.01f,
+                        )
+                        assertFalse(
+                            "Top banner must not overlap default minimap ($label): " +
+                                "banner=$bannerBounds minimap=$minimapBounds",
+                            bannerBounds.overlaps(minimapBounds),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun topBannerClearsRenderedMinimapAcrossHorizontalPaddingDensitiesAndRightToolbars() {
+        val viewports = listOf(640.dp to 360.dp, 844.dp to 390.dp)
+        val paddingPercentages = listOf(0, 10, 20, 30)
+        val densities = listOf(DensityProfile.STANDARD, DensityProfile.COMFORTABLE)
+        val rightToolbarClearances = listOf(0.dp, 48.dp, 64.dp)
+        val hudTopClearance = computeHudTopClearance(0.dp)
+        val hudBottomClearance = computeHudBottomClearance(0.dp, bottomColumnVisible = true)
+
+        for ((width, height) in viewports) {
+            for (paddingPercent in paddingPercentages) {
+                val extraHudPadH = HudOverlayLayoutSettings(horizontalPadding = paddingPercent / 100f)
+                    .overlayExtraHorizontalInsetDp.dp
+                for (densityProfile in densities) {
+                    val densityTokens = LookResolver.densityTokensFor(densityProfile)
+                    for (sideToolbarEndClearance in rightToolbarClearances) {
+                        val clearance = computeMinimapAndBannerClearance(
+                            viewportWidthDp = width,
+                            viewportMaxHeightDp = height,
+                            hudTopClearance = hudTopClearance,
+                            hudBottomClearance = hudBottomClearance,
+                            measuredBannerHeight = 52.dp,
+                            isCompactPhone = false,
+                            bannerActive = true,
+                            camFlyOnTrailingEdge = true,
+                            measuredActionClusterHeight = 48.dp,
+                            measuredMovementPadHeight = 140.dp,
+                            isNarrowActionStack = false,
+                            useDpad = false,
+                            autoHideWhenIdle = false,
+                            movementPadRevealed = true,
+                            joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+                            zenMode = false,
+                            imeVisible = false,
+                            minimapScale = 1.0f,
+                            extraHorizontalInsetDp = extraHudPadH,
+                            minimapVisible = true,
+                            minimapPanned = false,
+                            anyBottomSheetExpanded = false,
+                            trailingDrawerClearance = 0.dp,
+                            densityTokens = densityTokens,
+                            sideToolbarEndClearanceDp = sideToolbarEndClearance,
+                        )
+                        val minimapBounds = computeDefaultMinimapBounds(
+                            viewportWidthDp = width,
+                            viewportHeightDp = height,
+                            minimapTopClearance = clearance.minimapTopClearance,
+                            minimapBudget = clearance.minimapBudget,
+                            extraHorizontalInsetDp = extraHudPadH,
+                            minimapEndPadding = densityTokens.listSpacing,
+                            sideToolbarEndClearanceDp = sideToolbarEndClearance,
+                        )
+                        val bannerBounds = computeTopBannerBounds(
+                            viewportWidthDp = width,
+                            hudTopClearance = hudTopClearance,
+                            topBannerLayout = clearance.topBannerLayout,
+                            measuredBannerHeight = 52.dp,
+                        )
+                        val label =
+                            "${width.value.toInt()}x${height.value.toInt()} " +
+                                "pad=$paddingPercent% $densityProfile rightBar=$sideToolbarEndClearance"
+
+                        assertFalse(
+                            "Top banner must not overlap rendered minimap ($label): banner=$bannerBounds minimap=$minimapBounds",
+                            bannerBounds.overlaps(minimapBounds),
+                        )
+                        assertTrue(
+                            "Top banner must preserve >= 8dp horizontal gutter from minimap ($label): " +
+                                "gap=${bannerBounds.horizontalGapTo(minimapBounds)}",
+                            bannerBounds.horizontalGapTo(minimapBounds) >= HUD_SLOT_HORIZONTAL_GUTTER.value - 0.01f,
+                        )
+                    }
+                }
+            }
+        }
+    }
 }

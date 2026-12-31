@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerInput
@@ -35,6 +36,9 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.MouseButton
 import androidx.compose.ui.test.assertIsDisplayed
@@ -47,10 +51,13 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -3162,6 +3169,7 @@ class DesktopFloatersComposeRobolectricTest {
         }
     }
 
+    @OptIn(ExperimentalTestApi::class)
     @Test
     fun rtlDesktopFloaterTitlebarDragAndPerimeterResizesTrackPhysicalPointerDirections() {
         for (panelId in CANONICAL_FLOATER_IDS) {
@@ -3170,7 +3178,9 @@ class DesktopFloatersComposeRobolectricTest {
         val initialRect = LpRect(xDp = 240, yDp = 120, widthDp = 360, heightDp = 280)
         host.floatLayoutPanel("chat", initialRect)
 
+        var hostView: View? = null
         composeRule.setContent {
+            hostView = LocalView.current
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 LinkpointTheme(
                     palette = Palettes.byKey("ink"),
@@ -3267,10 +3277,98 @@ class DesktopFloatersComposeRobolectricTest {
             bottomLeftBounds.left < bottomRightBounds.left,
         )
         assertTrue(
-            "Primary grip icon ($primaryGripBounds) must align inside physical bottom-right handle ($bottomRightBounds)",
-            primaryGripBounds.left >= bottomRightBounds.left - 0.5.dp &&
-                primaryGripBounds.right <= bottomRightBounds.right + 0.5.dp,
+            "Primary grip icon ($primaryGripBounds) must align inside physical bottom-left (logical bottom-end) handle ($bottomLeftBounds)",
+            primaryGripBounds.left >= bottomLeftBounds.left - 0.5.dp &&
+                primaryGripBounds.right <= bottomLeftBounds.right + 0.5.dp,
         )
+
+        // Verify primary resize handle role (TalkBack semantics, D-pad capture, and gesture exclusion)
+        // moves to physical bottom-left in RTL while bottom-right remains a secondary corner handle.
+        val bottomLeftNode = composeRule.onNodeWithTag("floater_resize_bottom_left_chat")
+        val bottomRightNode = composeRule.onNodeWithTag("floater_resize_chat")
+        val bottomLeftConfig = bottomLeftNode.fetchSemanticsNode().config
+        val bottomRightConfig = bottomRightNode.fetchSemanticsNode().config
+        assertTrue(
+            "RTL bottom-left primary handle must expose contentDescription",
+            bottomLeftConfig.getOrNull(SemanticsProperties.ContentDescription).orEmpty().isNotEmpty(),
+        )
+        assertTrue(
+            "RTL bottom-left primary handle must expose customActions",
+            bottomLeftConfig.getOrNull(SemanticsActions.CustomActions).orEmpty().isNotEmpty(),
+        )
+        assertTrue(
+            "RTL bottom-left primary handle must be focusable for D-pad capture",
+            SemanticsActions.RequestFocus in bottomLeftConfig,
+        )
+        assertNull(
+            "RTL bottom-right secondary handle must not expose primary contentDescription",
+            bottomRightConfig.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        assertTrue(
+            "RTL bottom-right secondary handle must not expose primary customActions",
+            bottomRightConfig.getOrNull(SemanticsActions.CustomActions).isNullOrEmpty(),
+        )
+        assertFalse(
+            "RTL bottom-right secondary handle must not attach D-pad capture focusability",
+            SemanticsActions.RequestFocus in bottomRightConfig,
+        )
+
+        val view = requireNotNull(hostView)
+        val density = composeRule.density.density
+        val exclusionRects = view.systemGestureExclusionRects
+        assertEquals(
+            "Expected exactly one systemGestureExclusion rect for the RTL primary resize handle",
+            1,
+            exclusionRects.size,
+        )
+        val exclusionRect = exclusionRects.single()
+        assertTrue(
+            "RTL exclusion left (${exclusionRect.left}) should match bottom-left handle left (${bottomLeftBounds.left.value * density})",
+            abs(exclusionRect.left - bottomLeftBounds.left.value * density) <= 2f,
+        )
+        assertTrue(
+            "RTL exclusion top (${exclusionRect.top}) should match bottom-left handle top (${bottomLeftBounds.top.value * density})",
+            abs(exclusionRect.top - bottomLeftBounds.top.value * density) <= 2f,
+        )
+        assertTrue(
+            "RTL exclusion width (${exclusionRect.width()}) should match bottom-left handle width (${bottomLeftBounds.width.value * density})",
+            abs(exclusionRect.width() - bottomLeftBounds.width.value * density) <= 2f,
+        )
+        assertTrue(
+            "RTL exclusion height (${exclusionRect.height()}) should match bottom-left handle height (${bottomLeftBounds.height.value * density})",
+            abs(exclusionRect.height() - bottomLeftBounds.height.value * density) <= 2f,
+        )
+        assertTrue(
+            "RTL exclusion height (${exclusionRect.height() / density}dp) must stay well under Android's 200dp edge cap",
+            exclusionRect.height() / density <= 200f,
+        )
+
+        // Verify D-pad capture resize works on the RTL bottom-left primary handle.
+        val beforeDpadResize = requireNotNull(host.layoutState.value.panels["chat"]?.floatRectDp)
+        val _ = bottomLeftNode.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = bottomLeftNode.performKeyInput {
+            pressKey(Key.DirectionCenter)
+        }
+        composeRule.waitForIdle()
+        val _ = bottomLeftNode.performKeyInput {
+            pressKey(Key.DirectionRight)
+            pressKey(Key.DirectionDown)
+        }
+        composeRule.waitForIdle()
+        val afterDpadResize = requireNotNull(host.layoutState.value.panels["chat"]?.floatRectDp)
+        assertTrue(
+            "RTL D-pad capture on bottom-left handle must widen floater (was ${beforeDpadResize.widthDp}, now ${afterDpadResize.widthDp})",
+            afterDpadResize.widthDp > beforeDpadResize.widthDp,
+        )
+        assertTrue(
+            "RTL D-pad capture on bottom-left handle must heighten floater (was ${beforeDpadResize.heightDp}, now ${afterDpadResize.heightDp})",
+            afterDpadResize.heightDp > beforeDpadResize.heightDp,
+        )
+        val _ = bottomLeftNode.performKeyInput {
+            pressKey(Key.Escape)
+        }
+        composeRule.waitForIdle()
 
         // Verify corner cursor directions match physical corners in RTL.
         val expectedCornerIcons = mapOf(

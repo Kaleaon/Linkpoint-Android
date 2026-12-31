@@ -372,4 +372,64 @@ class AttachmentConflictCoordinatorTest {
         coordinator.dismissPendingAttachConflict()
         assertNull(coordinator.pendingAttachConflict)
     }
+
+    @Test
+    fun attachItemInvokesOnAttachResultOnDirectCompletionAndSkipsWhenConflictOpens() {
+        val attachResults = mutableListOf<Pair<UUID, OutfitActionResult>>()
+        var previewCalls = 0
+        val capConflict = capConflictPreview(objectItem, add = true)
+
+        val directSuccessCoordinator = AttachmentConflictCoordinator(
+            inventoryProvider = ::sampleInventory,
+            previewConflict = { item, _, add -> noConflictPreview(item, add) },
+            attachItemExecutor = { _, _, _ -> OutfitActionResult.Success() },
+            wearItemExecutor = { _, _ -> OutfitActionResult.Success() },
+            formatStatus = { res, name, _, _ -> OutfitStatusMessage(text = name, isError = !res.isSuccess) },
+            onStatus = {},
+            onAttachResult = { item, res -> attachResults += item.id to res },
+        )
+
+        directSuccessCoordinator.attachItem(item = objectItem, add = true)
+
+        assertEquals(1, attachResults.size)
+        assertEquals(objectItemId, attachResults.single().first)
+        assertTrue(attachResults.single().second is OutfitActionResult.Success)
+
+        attachResults.clear()
+
+        val preflightConflictCoordinator = AttachmentConflictCoordinator(
+            inventoryProvider = ::sampleInventory,
+            previewConflict = { _, _, _ -> capConflict },
+            attachItemExecutor = { _, _, _ -> OutfitActionResult.Success() },
+            wearItemExecutor = { _, _ -> OutfitActionResult.Success() },
+            formatStatus = { res, name, _, _ -> OutfitStatusMessage(text = name, isError = !res.isSuccess) },
+            onStatus = {},
+            onAttachResult = { item, res -> attachResults += item.id to res },
+        )
+
+        preflightConflictCoordinator.attachItem(item = objectItem, add = true)
+
+        assertEquals(capConflict, preflightConflictCoordinator.pendingAttachConflict)
+        assertTrue(attachResults.isEmpty())
+
+        val recoveryConflictCoordinator = AttachmentConflictCoordinator(
+            inventoryProvider = ::sampleInventory,
+            previewConflict = { item, _, add ->
+                previewCalls++
+                if (previewCalls == 1) noConflictPreview(item, add) else capConflict
+            },
+            attachItemExecutor = { _, _, _ ->
+                OutfitActionResult.AttachmentLimitReached(currentCount = 38, maxCount = 38)
+            },
+            wearItemExecutor = { _, _ -> OutfitActionResult.Success() },
+            formatStatus = { res, name, _, _ -> OutfitStatusMessage(text = name, isError = !res.isSuccess) },
+            onStatus = {},
+            onAttachResult = { item, res -> attachResults += item.id to res },
+        )
+
+        recoveryConflictCoordinator.attachItem(item = objectItem, add = true)
+
+        assertEquals(capConflict, recoveryConflictCoordinator.pendingAttachConflict)
+        assertTrue(attachResults.isEmpty())
+    }
 }

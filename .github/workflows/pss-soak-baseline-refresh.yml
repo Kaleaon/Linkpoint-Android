@@ -32,7 +32,7 @@ jobs:
   refresh-pss-soak-baseline:
     name: Generate Candidate PSS Soak Baseline
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 110
     permissions:
       contents: read
     steps:
@@ -98,128 +98,29 @@ jobs:
 
       - name: Run canonical multi-teleport PSS soak instrumentation suite
         id: pss-soak-tests
-        timeout-minutes: 55
+        timeout-minutes: 90
         run: |
           set -euo pipefail
-          mkdir -p build/reports
-          rm -rf build/reports/pss-soak-gradle.log build/reports/pss-soak-slices
-          mkdir -p build/reports/pss-soak-slices
-
-          JUNIT_DIR="app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd"
-          HTML_DIR="app/build/reports/androidTests/managedDevice/debug/pixel6Api34Atd"
-          ADDL_DIR="app/build/outputs/managed_device_android_test_additional_output"
           TEST_CLASS="app.linkpoint.viewer.MultiTeleportPssSoakInstrumentationTest"
+          UNIT_METHODS="${TEST_CLASS}#soakTextureWorkloadExceedsStandardGpuBudgetAndUiHiddenEnforcesCacheDropAcrossTiers,${TEST_CLASS}#soakFramingIncludesEveryFixturePrimAndMeshAtPortraitAndSquareAspects,${TEST_CLASS}#simulatedLeakAndBypassedTrimFailEvaluatorsOnDevice,${TEST_CLASS}#soakEvaluatorDetectsSimulatedGpuHandleLeakAcrossTeleports,${TEST_CLASS}#trimVerifierDetectsBypassedTrimAndDrain"
 
-          run_gmd_setup() {
-            ./gradlew \
-              --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
-              :app:pixel6Api34AtdSetup \
-              -Plinkpoint.debugAbis=x86_64 \
-              -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect \
-              -Plinkpoint.enableSpotless=false \
-              --dependency-verification=strict \
-              --build-cache \
-              -Dorg.gradle.unsafe.isolated-projects=false \
-              --no-configuration-cache \
-              --no-daemon \
-              --stacktrace
-          }
-
-          wipe_and_reinstall_gmd() {
-            ./tools/ci/reinstall_gmd_system_image.sh "pss-soak"
-          }
-
-          preserve_slice_outputs() {
-            local slice="$1"
-            local slice_root="build/reports/pss-soak-slices/${slice}"
-            mkdir -p "${slice_root}/junit" "${slice_root}/html" "${slice_root}/additional" "${slice_root}/diagnostics"
-            if [ -d "$JUNIT_DIR" ]; then
-              cp -a "${JUNIT_DIR}/." "${slice_root}/junit/" 2>/dev/null || true
-            fi
-            if [ -d "$HTML_DIR" ]; then
-              cp -a "${HTML_DIR}/." "${slice_root}/html/" 2>/dev/null || true
-            fi
-            if [ -d "$ADDL_DIR" ]; then
-              cp -a "${ADDL_DIR}/." "${slice_root}/additional/" 2>/dev/null || true
-            fi
-          }
-
-          run_soak_slice() {
-            local slice="$1"
-            local class_arg="$2"
-            local slice_rc=0
-            local diag_dir="build/reports/pss-soak-slices/${slice}/diagnostics"
-            local logcat_pid=""
-            mkdir -p "$diag_dir"
-            echo "===== [pss-soak] Running isolated slice: ${slice} (${class_arg}) ====="
-            if [ -f tools/ci/capture_gmd_logcat_diagnostics.py ]; then
-              python3 tools/ci/capture_gmd_logcat_diagnostics.py \
-                --output-dir "$diag_dir" \
-                --buffers crash,events \
-                </dev/null >"${diag_dir}/logcat-collector.log" 2>&1 &
-              logcat_pid=$!
-            fi
-            ./gradlew \
-              --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
-              :app:pixel6Api34AtdDebugAndroidTest \
-              "-Pandroid.testInstrumentationRunnerArguments.class=${class_arg}" \
-              -Pandroid.testInstrumentationRunnerArguments.linkpoint.baselineCaptureMode=true \
-              -Plinkpoint.debugAbis=x86_64 \
-              -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect \
-              -Plinkpoint.enableSpotless=false \
-              --dependency-verification=strict \
-              --build-cache \
-              -Dorg.gradle.unsafe.isolated-projects=false \
-              --no-configuration-cache \
-              --no-daemon \
-              --stacktrace || slice_rc=$?
-            if [ -n "$logcat_pid" ]; then
-              kill "$logcat_pid" 2>/dev/null || true
-              wait "$logcat_pid" 2>/dev/null || true
-            fi
-            preserve_slice_outputs "$slice"
-            if [ "$slice_rc" -ne 0 ]; then
-              echo "===== [pss-soak] Slice ${slice} failed (rc=${slice_rc}); crash/events logcat diagnostics preserved in ${diag_dir} ====="
-            fi
-            echo "===== [pss-soak] Finished slice: ${slice} (rc=${slice_rc}) ====="
-            return "$slice_rc"
-          }
-
-          {
-            OVERALL_RC=0
-            if ! run_gmd_setup; then
-              wipe_and_reinstall_gmd
-              run_gmd_setup
-            fi
-
-            UNIT_METHODS="${TEST_CLASS}#soakTextureWorkloadExceedsStandardGpuBudgetAndUiHiddenEnforcesCacheDropAcrossTiers,${TEST_CLASS}#soakFramingIncludesEveryFixturePrimAndMeshAtPortraitAndSquareAspects,${TEST_CLASS}#simulatedLeakAndBypassedTrimFailEvaluatorsOnDevice,${TEST_CLASS}#soakEvaluatorDetectsSimulatedGpuHandleLeakAcrossTeleports,${TEST_CLASS}#trimVerifierDetectsBypassedTrimAndDrain"
-
-            run_soak_slice "unit" "$UNIT_METHODS" || OVERALL_RC=$?
-            run_soak_slice "filament" "${TEST_CLASS}#filamentMultiTeleportPssSoakAndTrimReclamation" || OVERALL_RC=$?
-            run_soak_slice "gles" "${TEST_CLASS}#glesMultiTeleportPssSoakAndTrimReclamation" || OVERALL_RC=$?
-
-            # Rehydrate combined per-slice outputs into canonical AGP directories so downstream
-            # JUnit, baseline-candidate, and artifact-upload steps see every backend's outputs.
-            rm -rf "$JUNIT_DIR" "$HTML_DIR" "$ADDL_DIR"
-            mkdir -p "$JUNIT_DIR" "$HTML_DIR" "$ADDL_DIR"
-            for slice in unit filament gles; do
-              slice_root="build/reports/pss-soak-slices/${slice}"
-              if [ -d "${slice_root}/junit" ]; then
-                mkdir -p "${JUNIT_DIR}/${slice}"
-                cp -a "${slice_root}/junit/." "${JUNIT_DIR}/${slice}/" 2>/dev/null || true
-              fi
-              if [ -d "${slice_root}/html" ]; then
-                mkdir -p "${HTML_DIR}/${slice}"
-                cp -a "${slice_root}/html/." "${HTML_DIR}/${slice}/" 2>/dev/null || true
-              fi
-              if [ -d "${slice_root}/additional" ]; then
-                mkdir -p "${ADDL_DIR}/${slice}"
-                cp -a "${slice_root}/additional/." "${ADDL_DIR}/${slice}/" 2>/dev/null || true
-              fi
-            done
-
-            exit "$OVERALL_RC"
-          } 2>&1 | tee build/reports/pss-soak-gradle.log
+          python3 tools/ci/run_gmd_slices.py \
+            --suite pss-soak \
+            --gradlew ./gradlew \
+            --setup-task :app:pixel6Api34AtdSetup \
+            --test-task :app:pixel6Api34AtdDebugAndroidTest \
+            --slice "unit=${UNIT_METHODS}" \
+            --slice "filament=${TEST_CLASS}#filamentMultiTeleportPssSoakAndTrimReclamation" \
+            --slice "gles=${TEST_CLASS}#glesMultiTeleportPssSoakAndTrimReclamation" \
+            --slice "filament-region-crossing=${TEST_CLASS}#filamentRegionCrossingPssSoakAndTrimReclamation" \
+            --slice "gles-region-crossing=${TEST_CLASS}#glesRegionCrossingPssSoakAndTrimReclamation" \
+            -- \
+            -Pandroid.testInstrumentationRunnerArguments.linkpoint.baselineCaptureMode=true \
+            --dependency-verification=strict \
+            --build-cache \
+            -Dorg.gradle.unsafe.isolated-projects=false \
+            --no-configuration-cache \
+            --no-daemon
 
       - name: Print ccache statistics
         if: always() && !cancelled() && steps.restore-ccache.outcome != 'skipped'
@@ -236,7 +137,8 @@ jobs:
             --step-outcome "$STEP_OUTCOME" \
             --log-file build/reports/pss-soak-gradle.log \
             --log-title "PSS Soak Gradle Console Log (tail)" \
-            --log-on-failure-only
+            --log-on-failure-only \
+            --slices-dir build/reports/pss-soak-slices
 
       - name: Upload instrumentation JUnit XML, Gradle logs, and diagnostic reports
         if: always() && !cancelled()
@@ -293,6 +195,7 @@ jobs:
           path: |
             build/reports/pss_soak_baseline_candidate.json
             app/build/outputs/managed_device_android_test_additional_output/**/multi-teleport-pss-soak-report-*.json
+            app/build/outputs/managed_device_android_test_additional_output/**/region-crossing-pss-soak-report-*.json
           if-no-files-found: ignore
 
       - name: Check local ccache (app-instrumentation)

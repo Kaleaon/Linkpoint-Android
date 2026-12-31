@@ -29,6 +29,7 @@ import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.data.GroupNoticeComposerStore
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.ScheduledGroupNotice
+import app.linkpoint.viewer.data.ScheduledNoticeFailureCode
 import app.linkpoint.viewer.data.ScheduledNoticeStatus
 import app.linkpoint.viewer.data.notificationChannelRevision
 import app.linkpoint.viewer.data.notificationToneUri
@@ -36,6 +37,7 @@ import app.linkpoint.viewer.data.notifyScheduledGroupNotices
 import app.linkpoint.viewer.data.pendingNotificationChannelRestoreReconcile
 import app.linkpoint.viewer.data.setNotificationChannelRevision
 import app.linkpoint.viewer.host.ViewerHostBridge
+import app.linkpoint.viewer.ui.GroupNoticeAttachmentBlockedReason
 import app.linkpoint.viewer.ui.InventoryActionLogic
 import kotlinx.coroutines.CancellationException
 import java.io.File
@@ -120,6 +122,9 @@ object ScheduledGroupNoticeCoordinator {
     private var cachedFallbackStore: GroupNoticeComposerStore? = null
 
     @Volatile
+    private var cachedFallbackRootDir: File? = null
+
+    @Volatile
     private var registeredHost: ViewerHost? = null
 
     @Volatile
@@ -144,14 +149,24 @@ object ScheduledGroupNoticeCoordinator {
         testStoreOverride?.let { return it }
         registeredHost?.groupNoticeComposerStore?.let { return it }
         ViewerHostBridge.hostOrNull(context)?.groupNoticeComposerStore?.let { return it }
-        cachedFallbackStore?.let { return it }
+        val expectedRootDir = File(context.applicationContext.filesDir, GroupNoticeComposerStore.DIRECTORY_NAME)
+        val existingFallback = cachedFallbackStore
+        if (existingFallback != null && cachedFallbackRootDir == expectedRootDir) {
+            return existingFallback
+        }
         return synchronized(storeLock) {
             testStoreOverride?.let { return@synchronized it }
             registeredHost?.groupNoticeComposerStore?.let { return@synchronized it }
             ViewerHostBridge.hostOrNull(context)?.groupNoticeComposerStore?.let { return@synchronized it }
-            cachedFallbackStore ?: GroupNoticeComposerStore(
-                rootDir = File(context.applicationContext.filesDir, GroupNoticeComposerStore.DIRECTORY_NAME),
-            ).also { cachedFallbackStore = it }
+            val lockedFallback = cachedFallbackStore
+            if (lockedFallback != null && cachedFallbackRootDir == expectedRootDir) {
+                lockedFallback
+            } else {
+                GroupNoticeComposerStore(rootDir = expectedRootDir).also {
+                    cachedFallbackStore = it
+                    cachedFallbackRootDir = expectedRootDir
+                }
+            }
         }
     }
 
@@ -159,6 +174,7 @@ object ScheduledGroupNoticeCoordinator {
         synchronized(storeLock) {
             testStoreOverride = storeOverride
             cachedFallbackStore = null
+            cachedFallbackRootDir = null
         }
         synchronized(hostLock) {
             registeredHost = null
@@ -333,22 +349,48 @@ object ScheduledGroupNoticeCoordinator {
         nowMs: Long,
     ): Result<Unit> {
         val groupUuid = runCatching { UUID.fromString(notice.groupId) }.getOrNull()
-            ?: return failNotice(noticeStore, notice, "Invalid group ID")
+            ?: return failNotice(
+                noticeStore = noticeStore,
+                notice = notice,
+                failureCode = ScheduledNoticeFailureCode.INVALID_GROUP_ID,
+                diagnosticMessage = "Invalid group ID",
+            )
 
         val attachment: InventoryItem? = notice.attachmentItemId?.let { rawId ->
             if (session.rlvaBlocksShare) {
-                return failNotice(noticeStore, notice, "RLVa restricts sharing inventory attachments")
+                return failNotice(
+                    noticeStore = noticeStore,
+                    notice = notice,
+                    failureCode = ScheduledNoticeFailureCode.RLVA_RESTRICTED,
+                    diagnosticMessage = "RLVa restricts sharing inventory attachments",
+                )
             }
             val itemUuid = runCatching { UUID.fromString(rawId) }.getOrNull()
-                ?: return failNotice(noticeStore, notice, "Invalid attachment ID")
+                ?: return failNotice(
+                    noticeStore = noticeStore,
+                    notice = notice,
+                    failureCode = ScheduledNoticeFailureCode.INVALID_ATTACHMENT_ID,
+                    diagnosticMessage = "Invalid attachment ID",
+                )
             val found = session.findInventoryItem(itemUuid)
-                ?: return failNotice(noticeStore, notice, "Attached inventory item is no longer available")
+                ?: return failNotice(
+                    noticeStore = noticeStore,
+                    notice = notice,
+                    failureCode = ScheduledNoticeFailureCode.ATTACHMENT_NOT_FOUND,
+                    diagnosticMessage = "Attached inventory item is no longer available",
+                )
             InventoryActionLogic.groupNoticeAttachmentValidationError(
                 state = session.inventoryState,
                 item = found,
                 rlvaAllowsShare = !session.rlvaBlocksShare,
-            )?.let { validationError ->
-                return failNotice(noticeStore, notice, validationError)
+            )?.let { blockedReason ->
+                val (failureCode, diagnosticMessage) = blockedReason.toScheduledNoticeFailure()
+                return failNotice(
+                    noticeStore = noticeStore,
+                    notice = notice,
+                    failureCode = failureCode,
+                    diagnosticMessage = diagnosticMessage,
+                )
             }
             found
         }
@@ -364,6 +406,7 @@ object ScheduledGroupNoticeCoordinator {
                 current.copy(
                     status = ScheduledNoticeStatus.SENT,
                     lastError = null,
+                    lastErrorCode = null,
                     sentAtMs = nowMs,
                 )
             }
@@ -371,22 +414,49 @@ object ScheduledGroupNoticeCoordinator {
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
-            failNotice(noticeStore, notice, e.message ?: e::class.simpleName ?: "Send failed")
+            failNotice(
+                noticeStore = noticeStore,
+                notice = notice,
+                failureCode = ScheduledNoticeFailureCode.SEND_FAILED,
+                diagnosticMessage = e.message ?: e::class.simpleName ?: "Send failed",
+            )
         }
+    }
+
+    private fun GroupNoticeAttachmentBlockedReason.toScheduledNoticeFailure(): Pair<ScheduledNoticeFailureCode, String> = when (this) {
+        GroupNoticeAttachmentBlockedReason.RLVA_RESTRICTED ->
+            ScheduledNoticeFailureCode.RLVA_RESTRICTED to "Sharing inventory is blocked by RLVa restrictions."
+
+        GroupNoticeAttachmentBlockedReason.LIBRARY_ITEM ->
+            ScheduledNoticeFailureCode.ATTACHMENT_LIBRARY_ITEM to "Library items cannot be attached to group notices."
+
+        GroupNoticeAttachmentBlockedReason.CURRENT_OUTFIT_ITEM ->
+            ScheduledNoticeFailureCode.ATTACHMENT_CURRENT_OUTFIT_ITEM to "Items in Current Outfit cannot be attached to group notices."
+
+        GroupNoticeAttachmentBlockedReason.TRASH_ITEM ->
+            ScheduledNoticeFailureCode.ATTACHMENT_TRASH_ITEM to "Move this item out of Trash before attaching it to a group notice."
+
+        GroupNoticeAttachmentBlockedReason.LINK_ITEM ->
+            ScheduledNoticeFailureCode.ATTACHMENT_LINK_ITEM to "Inventory links cannot be attached to group notices."
+
+        GroupNoticeAttachmentBlockedReason.MISSING_COPY_OR_TRANSFER ->
+            ScheduledNoticeFailureCode.ATTACHMENT_MISSING_COPY_OR_TRANSFER to "Group notice attachments require Copy and Transfer permissions."
     }
 
     private fun failNotice(
         noticeStore: GroupNoticeComposerStore,
         notice: ScheduledGroupNotice,
-        message: String,
+        failureCode: ScheduledNoticeFailureCode,
+        diagnosticMessage: String,
     ): Result<Unit> {
         val _ = noticeStore.updateScheduledNotice(notice.accountScope, notice.id) { current ->
             current.copy(
                 status = ScheduledNoticeStatus.FAILED,
-                lastError = message,
+                lastError = diagnosticMessage,
+                lastErrorCode = failureCode,
             )
         }
-        return Result.failure(IllegalStateException(message))
+        return Result.failure(IllegalStateException(diagnosticMessage))
     }
 
     internal fun uniqueWorkName(noticeId: String): String = ScheduledGroupNoticeWorkScheduler.uniqueWorkName(noticeId)

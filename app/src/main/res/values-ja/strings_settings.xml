@@ -435,6 +435,7 @@
     <string name="enum_world_action_strafe_left">左へ平行移動</string>
     <string name="enum_world_action_strafe_right">右へ平行移動</string>
     <string name="enum_world_action_toggle_fly">飛行切替</string>
+    <string name="enum_world_action_toggle_flycam">フライカム切替</string>
     <string name="enum_world_action_toggle_master_mute">全音声のミュート切替</string>
     <string name="enum_world_action_toggle_mouselook">マウスルック切替</string>
     <string name="enum_world_action_toggle_run">常時ダッシュ切替</string>
@@ -634,6 +635,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">対応ヘッドセットでヘッドトラッキング空間オーディオを有効化</string>
     <string name="settings_audio_voice_master_note">ワールド音声、音楽、土地メディアの音量を調整します。</string>
     <string name="settings_audio_voice_master_volume_label">マスター音量</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">アプリ切り替え時に3Dワールド音声、土地の音楽、土地メディアをミュートします</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">最小化時にオーディオをミュート</string>
     <string name="settings_audio_voice_open_mixer_button">ライブサウンドミキサーを開く</string>
     <string name="settings_audio_voice_open_ui_sounds_button">UIサウンドとプレビューを開く</string>
     <string name="settings_audio_voice_open_voice_button">ボイスミキサーとルーティングを開く</string>
@@ -959,7 +962,7 @@
     <string name="settings_chat_auto_split_long_messages_summary_on">1,023 バイトを超えるメッセージを単語境界で順序付きパケットに分割します</string>
     <string name="settings_chat_auto_split_long_messages_title">長いメッセージを自動分割</string>
     <string name="settings_chat_bar_command_line_summary_off">チャットコマンドに先頭のスラッシュを必須にし、通常の語句はローカルチャットに送信します</string>
-    <string name="settings_chat_bar_command_line_summary_on">先頭のスラッシュなしで Firestorm コマンド（gth、gtp、flr、tp2cam、dd、cao、calc）を実行します</string>
+    <string name="settings_chat_bar_command_line_summary_on">先頭のスラッシュなしで Firestorm コマンド（gth、gtp、flr、tp2cam、rezplat、dd、cao、calc）を実行します</string>
     <string name="settings_chat_bar_command_line_title">チャットバーコマンドライン</string>
     <string name="settings_chat_behavior_panel_title">チャット動作と入力</string>
     <string name="settings_chat_behavior_subtitle_auto_replace">自動置換</string>
@@ -990,6 +993,8 @@
     <string name="settings_chat_play_typing_animation_summary_off">オフ — ローカルチャット入力中もアバターは現在のポーズを維持します</string>
     <string name="settings_chat_play_typing_animation_summary_on">オン — ローカルチャット入力中にアバターのタイピングアニメーションを再生します</string>
     <string name="settings_chat_play_typing_animation_title">タイピングアニメーションを再生</string>
+    <string name="settings_chat_rez_platform_size_summary">/rezplat と Build Studio で使用するデフォルト幅（メートル）</string>
+    <string name="settings_chat_rez_platform_size_title">デフォルトのプラットフォームサイズ</string>
     <string name="settings_chat_send_im_typing_indicators_summary_off">オフ — 1対1のIM中に入力中インジケーターを非表示にします</string>
     <string name="settings_chat_send_im_typing_indicators_summary_on">オン — 1対1のIMで入力中であることを相手に通知します</string>
     <string name="settings_chat_send_im_typing_indicators_title">IM入力通知を送信</string>
@@ -1133,6 +1138,7 @@
     <string name="settings_controller_action_short_strafe_left">左ストレイフ</string>
     <string name="settings_controller_action_short_strafe_right">右ストレイフ</string>
     <string name="settings_controller_action_short_toggle_fly">飛行切替</string>
+    <string name="settings_controller_action_short_toggle_flycam">フライカム</string>
     <string name="settings_controller_action_short_toggle_master_mute">オーディオミュート</string>
     <string name="settings_controller_action_short_toggle_mouselook">マウスルック</string>
     <string name="settings_controller_action_short_toggle_run">常時ダッシュ</string>
@@ -1212,6 +1218,8 @@
     <string name="settings_controller_stick_deflection_right">右 %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">上 %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s、%2$s のサブキー</string>
+    <string name="settings_controls_automatic_fly_summary">地上でジャンプを長押しすると飛行開始、飛行中にしゃがみを長押しすると着地します</string>
+    <string name="settings_controls_automatic_fly_title">ジャンプまたはしゃがみ長押しで飛行</string>
     <string name="settings_controls_binding_add_alt">+ 代替</string>
     <string name="settings_controls_binding_bound">割り当て済み</string>
     <string name="settings_controls_binding_pad_none">パッド —</string>
@@ -1262,6 +1270,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · %2$sゲームパッド</string>
     <string name="settings_controls_subtitle_haptics_active">触覚フィードバック有効 · %1$s SL操作</string>
     <string name="settings_controls_subtitle_haptics_off">触覚フィードバック無効 · %1$s SL操作</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">キーボードやコントローラーで前進を2回押して長押しすると一時的にダッシュします</string>
+    <string name="settings_controls_tap_tap_hold_run_title">2回押し長押しで走る</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_summary_off">幅1440dp以上の画面で2ペイン分割コックピットを使用します</string>
@@ -1976,6 +1986,7 @@
     <string name="settings_land_experiences_add_dialog_subtitle">エクスペリエンス名で検索するか、UUIDを入力してください。</string>
     <string name="settings_land_experiences_add_dialog_subtitle_uuid_only">このリストに追加するエクスペリエンスのUUIDを入力してください。</string>
     <string name="settings_land_experiences_add_dialog_title">エクスペリエンスを追加</string>
+    <string name="settings_land_experiences_add_failed">このエクスペリエンスを追加できませんでした。もう一度お試しください。</string>
     <string name="settings_land_experiences_add_item_action">追加</string>
     <string name="settings_land_experiences_already_in_list">このエクスペリエンスはすでに選択中のリストに含まれています。</string>
     <string name="settings_land_experiences_chip_allowed">許可 (%1$d)</string>
@@ -1996,7 +2007,11 @@
     <string name="settings_land_experiences_read_only_notice">読み取り専用表示です。エクスペリエンスを変更できるのは土地所有者または権限のある管理者のみです。</string>
     <string name="settings_land_experiences_remove">削除</string>
     <string name="settings_land_experiences_remove_cd">エクスペリエンス %1$s を削除</string>
+    <string name="settings_land_experiences_remove_confirm_body">このリストから「%1$s」を削除しますか？このエクスペリエンスのスクリプトはこのリスト項目を使用しなくなります。</string>
+    <string name="settings_land_experiences_remove_confirm_title">エクスペリエンスを削除しますか？</string>
+    <string name="settings_land_experiences_remove_failed">このエクスペリエンスを削除できませんでした。もう一度お試しください。</string>
     <string name="settings_land_experiences_search_empty">「%1$s」に一致するエクスペリエンスは見つかりませんでした。</string>
+    <string name="settings_land_experiences_search_failed">エクスペリエンスを検索できませんでした。もう一度お試しください。</string>
     <string name="settings_land_experiences_search_label">エクスペリエンス名またはUUID</string>
     <string name="settings_land_experiences_search_label_uuid_only">エクスペリエンスUUID</string>
     <string name="settings_land_experiences_searching">エクスペリエンスを検索中…</string>
@@ -2174,6 +2189,43 @@
         <item quantity="other">%1$d / %2$d 件のツールを同期済み</item>
     </plurals>
     <string name="settings_mcp_appfunctions_title">デバイス内AIエージェント（AppFunctions）</string>
+    <string name="settings_mcp_audit_action_kill_switch">緊急停止スイッチ</string>
+    <string name="settings_mcp_audit_action_kill_switch_reset">MCPを再有効化</string>
+    <string name="settings_mcp_audit_action_permission_profile">権限プロファイル</string>
+    <string name="settings_mcp_audit_action_resource_read">読み込み: %1$s</string>
+    <string name="settings_mcp_audit_action_routine_blocked">ルーチンブロック</string>
+    <string name="settings_mcp_audit_action_routine_cancelled">ルーチンキャンセル</string>
+    <string name="settings_mcp_audit_action_routine_trigger">ルーチントリガー</string>
+    <string name="settings_mcp_audit_action_routine_undo">ルーチンを元に戻す</string>
+    <string name="settings_mcp_audit_action_rule_blocked">ルールブロック</string>
+    <string name="settings_mcp_audit_action_rule_loop_guard">ループ防止ガード</string>
+    <string name="settings_mcp_audit_actor_app_functions">AppFunctions（アプリ機能）</string>
+    <string name="settings_mcp_audit_actor_app_functions_package">アプリ機能 (%1$s)</string>
+    <string name="settings_mcp_audit_actor_auto_rule">自動ルール</string>
+    <string name="settings_mcp_audit_actor_command_palette">コマンドパレット</string>
+    <string name="settings_mcp_audit_actor_external_intent">外部インテント</string>
+    <string name="settings_mcp_audit_actor_external_intent_source">外部インテント (%1$s)</string>
+    <string name="settings_mcp_audit_actor_launcher_shortcut">ランチャーショートカット</string>
+    <string name="settings_mcp_audit_actor_nfc">NFCタグ</string>
+    <string name="settings_mcp_audit_actor_quick_routine">クイックルーチン</string>
+    <string name="settings_mcp_audit_actor_uri">URIリンク</string>
+    <string name="settings_mcp_audit_actor_voice_assistant">音声アシスタント</string>
+    <string name="settings_mcp_audit_no_arguments">(引数なし)</string>
+    <string name="settings_mcp_audit_summary_app_function_blocked_kill_switch">緊急停止スイッチによりブロックされました</string>
+    <string name="settings_mcp_audit_summary_app_function_disallowed_tool">ルーチン「%2$s」内の許可されていないステップ「%1$s」をブロックしました</string>
+    <string name="settings_mcp_audit_summary_external_intent_disabled">オプトイン設定が無効のため外部ルーチンインテントをブロックしました</string>
+    <string name="settings_mcp_audit_summary_external_intent_invalid_token">トリガートークンが未指定または無効な外部ルーチンインテントを拒否しました</string>
+    <string name="settings_mcp_audit_summary_kill_switch_engaged">エージェント操作とアバター移動を停止しました</string>
+    <string name="settings_mcp_audit_summary_kill_switch_reset">緊急停止スイッチを解除しました</string>
+    <string name="settings_mcp_audit_summary_permission_profile_applied">権限プロファイルを適用しました: %1$s</string>
+    <string name="settings_mcp_audit_summary_routine_blocked">%1$s は緊急停止スイッチによりブロックされました</string>
+    <string name="settings_mcp_audit_summary_routine_cancelled">%1$s はステップ %2$d/%3$d でキャンセルされました</string>
+    <string name="settings_mcp_audit_summary_routine_trigger_blocked">緊急停止スイッチが作動中のためルーチン「%1$s」をブロックしました</string>
+    <string name="settings_mcp_audit_summary_routine_trigger_disallowed_tool">ルーチン「%2$s」内の許可されていないツール「%1$s」をブロックしました</string>
+    <string name="settings_mcp_audit_summary_routine_trigger_not_found">不明なルーチン「%1$s」を無視しました</string>
+    <string name="settings_mcp_audit_summary_routine_undo">クイックルーチン実行前のビューアー設定スナップショットを復元しました</string>
+    <string name="settings_mcp_audit_summary_rule_blocked_disallowed_tool">自動ルール「%1$s」をブロックしました：ツール「%2$s」は許可されていません。</string>
+    <string name="settings_mcp_audit_summary_rule_blocked_teleport_loop">自動ルール「%1$s」をブロックしました：teleport_to_slurl は %2$s トリガーでは許可されていません。</string>
     <string name="settings_mcp_category_app_control">アプリ操作とナビゲーション</string>
     <string name="settings_mcp_category_creative">天候と写真撮影</string>
     <string name="settings_mcp_category_navigation">ナビゲーションとカメラ</string>
@@ -2187,6 +2239,20 @@
     <string name="settings_mcp_confirm_clear_audit_title">MCP 監査ログをクリア?</string>
     <string name="settings_mcp_confirm_rotate_token_message">現在のBearerトークンを即座に無効化します。接続されたMCPクライアントは、新しいトークンを再接続する必要があります。</string>
     <string name="settings_mcp_confirm_rotate_token_title">MCPベアラートークンを回転しますか?</string>
+    <string name="settings_mcp_connection_block_http_header">Linkpoint MCP接続 - このブロック全体をエージェントに貼り付けてください</string>
+    <string name="settings_mcp_connection_block_http_how_to_connect_line" tools:ignore="TypographyDashes">接続方法: 上記の Authorization ヘッダーを付けてエンドポイントへ JSON-RPC 2.0 をPOSTします。最初に MCP initialize リクエスト（プロトコル 2025-03-26）を送り、次に tools/list を送ります。</string>
+    <string name="settings_mcp_connection_block_http_rules_line">ルール: LinkpointでMCPが有効な間のみ動作します。この端末でのツール権限や承認プロンプトが適用される場合があり、緊急停止スイッチですべて停止します。トークンはパスワードと同様に扱い、共有やログ出力をしないでください。</string>
+    <string name="settings_mcp_connection_block_http_token_lifecycle_line">Bearer トークンはMCPをオンにするたびに新しく生成され、MCPをオフにするとこのブロックは無効になります。</string>
+    <string name="settings_mcp_connection_block_problem_local_only_endpoint">このエンドポイントはこの端末または自宅Wi-Fi内からのみ接続可能で、インターネットからは接続できません - インターネットWSSリレー範囲（PC不要で端末から発信）または公開httpsトンネルを選択してください</string>
+    <string name="settings_mcp_connection_block_problem_missing_bearer_token">Bearer トークンがまだ読み込まれていません - MCPコントロールセンターを開き直してください</string>
+    <string name="settings_mcp_connection_block_problem_placeholder_endpoint">下のエンドポイントは仮のままです - Linkpointでアクセス範囲を選び、実際のURLを先に設定してください</string>
+    <string name="settings_mcp_connection_block_problem_relay_scope_not_selected">この端末がこのリレーアドレスへ発信接続できるよう、LinkpointでインターネットWSSリレー範囲を選択してください</string>
+    <string name="settings_mcp_connection_block_problem_server_not_started">MCPサーバーがまだ開始されていません - MCPコントロールセンターで開始してください</string>
+    <string name="settings_mcp_connection_block_relay_footer_line">最初に initialize を送信し、次に tools/list を送信してください。この端末でのツール別権限と承認プロンプトは引き続き適用され、緊急停止スイッチですべて停止します。トークンはパスワードと同様に扱い、共有やログ出力をしないでください。</string>
+    <string name="settings_mcp_connection_block_relay_header">MCP接続 — Linkpoint</string>
+    <string name="settings_mcp_connection_block_relay_protocol_line">プロトコル: WebSocket上のMCP JSON-RPC 2.0。?role=client と Authorization: Bearer &lt;Token&gt; で接続します。この端末のLinkpointでMCP制御がオンの間のみ有効です。オフにすると失効します。</string>
+    <string name="settings_mcp_connection_block_status_not_ready_prefix">"状態: 未準備 - "</string>
+    <string name="settings_mcp_connection_block_status_ready_line">状態: 準備完了</string>
     <string name="settings_mcp_control_center_applied_preset">プリセットを適用しました: %1$s</string>
     <string name="settings_mcp_control_center_apply_public_url">パブリックURLを適用する</string>
     <string name="settings_mcp_control_center_apply_relay_url">リレー URL を適用する</string>
@@ -2257,6 +2323,13 @@
     <string name="settings_mcp_hud_kill_switch">キルスイッチ</string>
     <string name="settings_mcp_hud_untrusted_relay_identity">クライアント名が変更されていないため、アクションと引数を慎重に確認します。</string>
     <string name="settings_mcp_hud_wants_to_run">%1$sは%2$s(%3$s)を実行したい</string>
+    <string name="settings_mcp_kill_switch_source_approval_card">承認カード</string>
+    <string name="settings_mcp_kill_switch_source_control_center">コントロールセンター</string>
+    <string name="settings_mcp_kill_switch_source_global_app_overlay">アプリ全体オーバーレイ</string>
+    <string name="settings_mcp_kill_switch_source_notification">通知</string>
+    <string name="settings_mcp_kill_switch_source_user">ユーザー</string>
+    <string name="settings_mcp_kill_switch_source_world_hud">ワールドHUD</string>
+    <string name="settings_mcp_kill_switch_source_world_tools">ワールドツール</string>
     <string name="settings_mouselook_self_visibility_hide_all">すべて非表示</string>
     <string name="settings_mouselook_self_visibility_hide_head_only">頭部のみ非表示</string>
     <string name="settings_mouselook_self_visibility_show_all">すべて表示</string>
@@ -2280,6 +2353,7 @@
     <string name="settings_nav_layout_announce_swap_cancelled">%1$sの入れ替えをキャンセルしました</string>
     <string name="settings_nav_layout_announce_swap_started">%1$sと入れ替える別の移動先を選択してください</string>
     <string name="settings_nav_layout_announce_swapped">%1$sと%2$sを入れ替えました</string>
+    <string name="settings_nav_layout_bottom_bar_preview_title">下部バーのプレビュー</string>
     <string name="settings_nav_layout_compact_preview_title">コンパクトバーのプレビュー</string>
     <plurals name="settings_nav_layout_compact_slots_option">
         <item quantity="other">%1$dスロット</item>
@@ -2309,10 +2383,15 @@
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
     <string name="settings_nav_layout_saved_preview_title">保存済みの非デスクトップレイアウトプレビュー</string>
     <string name="settings_nav_layout_show_cd">%1$sを表示</string>
+    <string name="settings_nav_layout_status_bottom_bar_and_rail">下部バーとレール</string>
+    <string name="settings_nav_layout_status_bottom_bar_only">下部バーのみ</string>
     <string name="settings_nav_layout_status_compact_bar">コンパクトバーとレール</string>
+    <string name="settings_nav_layout_status_dual_bars_and_rail">上部ピボット・下部バーとレール</string>
+    <string name="settings_nav_layout_status_dual_bars_only">上部ピボットと下部バー</string>
     <string name="settings_nav_layout_status_hidden">非表示</string>
     <string name="settings_nav_layout_status_more_hub">その他ハブ</string>
     <string name="settings_nav_layout_status_pivot_bar">ピボットバーとレール</string>
+    <string name="settings_nav_layout_status_pivot_only">ピボットバーのみ</string>
     <string name="settings_nav_layout_status_pivot_overflow">その他とワイドレール</string>
     <string name="settings_nav_layout_status_protected">必須 · 常にアクセス可能</string>
     <string name="settings_nav_layout_status_rail_only">ワイドレールとオーバーフロー</string>
@@ -2320,10 +2399,14 @@
     <string name="settings_nav_layout_status_saved_more_hub">保存済み・その他ハブ</string>
     <string name="settings_nav_layout_status_saved_wide_rail">保存済み・ワイドレール</string>
     <string name="settings_nav_layout_status_swap_source">入れ替え元として選択中 · 別の移動先を選択</string>
+    <string name="settings_nav_layout_status_top_pivot_and_rail">上部ピボットとワイドレール</string>
+    <string name="settings_nav_layout_status_top_pivot_only">上部ピボットのみ</string>
+    <string name="settings_nav_layout_status_visible">表示</string>
     <string name="settings_nav_layout_status_wide_rail">ワイドレール</string>
     <string name="settings_nav_layout_swap_cancel_cd">%1$sの入れ替えをキャンセル</string>
     <string name="settings_nav_layout_swap_complete_cd">%1$sと%2$sを入れ替える</string>
     <string name="settings_nav_layout_swap_start_cd">%1$sを別の移動先と入れ替える</string>
+    <string name="settings_nav_layout_top_pivot_preview_title">上部ピボットのプレビュー</string>
     <string name="settings_nav_layout_wide_rail_preview_title">ワイドレールのプレビュー</string>
     <string name="settings_notification_channel_shortcut">Android チャンネル設定 (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">通知設定</string>
@@ -2400,7 +2483,7 @@
     <string name="settings_outfits_appearance_live_shape_morphs">生きている形のモルフ</string>
     <string name="settings_outfits_appearance_live_shape_subtitle">組み込み型の衝突ボリュームをローカルに更新し、VisualParamsをグリッドに同期</string>
     <string name="settings_outfits_appearance_loading_wearable">ウェアラブルなローディング…</string>
-    <string name="settings_outfits_appearance_no_inventory_textures">在庫がまだ積み込まれるテクスチャはありません。 テクスチャフォルダを開き、下にあるテクスチャUUIDを貼り付けます。</string>
+    <string name="settings_outfits_appearance_no_inventory_textures">インベントリに読み込まれたテクスチャがまだありません。Texturesフォルダを開くか、下にテクスチャUUIDを貼り付けてください。</string>
     <string name="settings_outfits_appearance_no_inventory_textures_title">テクスチャが読み込まれていません</string>
     <string name="settings_outfits_appearance_no_modify_hint">変更不可アイテム — 「コピーとして保存」を使用してください</string>
     <string name="settings_outfits_appearance_outfits">アウトフィット</string>
@@ -2641,9 +2724,10 @@
     <string name="settings_parcel_admin_brush_radius">ブラシ半径</string>
     <string name="settings_parcel_admin_brush_size">ブラシのサイズ: %1$s</string>
     <string name="settings_parcel_admin_brush_small">小</string>
-    <string name="settings_parcel_admin_confirm_return_group_message">グループ所有またはグループセットのオブジェクトを、所有者の在庫に戻します。 これは、元に戻すことはできません。</string>
+    <string name="settings_parcel_admin_clear_highlight">ハイライトを解除</string>
+    <string name="settings_parcel_admin_confirm_return_group_message">この区画にあるグループ所有またはグループ設定のオブジェクトをすべて所有者のインベントリに戻します。この操作は元に戻せません。</string>
     <string name="settings_parcel_admin_confirm_return_group_title">グループオブジェクトを返すか?</string>
-    <string name="settings_parcel_admin_confirm_return_others_message">他の住民が保有する全てのオブジェクトを所有者の在庫に戻します。これは元に戻すことはできません。</string>
+    <string name="settings_parcel_admin_confirm_return_others_message">この区画にある他の住民が所有するオブジェクトをすべて所有者のインベントリに戻します。この操作は元に戻せません。</string>
     <string name="settings_parcel_admin_confirm_return_others_title">非所有者オブジェクトを返すか?</string>
     <string name="settings_parcel_admin_confirm_return_selected_action">選択項目を返却</string>
     <string name="settings_parcel_admin_confirm_return_selected_message">選択した住人またはグループ（選択数: %1$d）がこの区画に所有するすべてのオブジェクトをインベントリへ返却します。この操作は取り消せません。</string>
@@ -2658,6 +2742,13 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">有効な住人UUIDを入力してください（例: 00000000-0000-0000-0000-000000000000）。</string>
     <string name="settings_parcel_admin_error_select_resident">先に住人を検索して選択してください。</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">高度なUUIDエントリを隠す</string>
+    <string name="settings_parcel_admin_hide_owner_cd">%1$s の3Dハイライトを解除</string>
+    <string name="settings_parcel_admin_highlight_group_label">グループ</string>
+    <string name="settings_parcel_admin_highlight_others_label">その他</string>
+    <string name="settings_parcel_admin_highlight_selected">選択中をハイライト (%1$d)</string>
+    <plurals name="settings_parcel_admin_highlight_selected_label">
+        <item quantity="other">%1$d人の所有者</item>
+    </plurals>
     <string name="settings_parcel_admin_keep_editing">編集を続ける</string>
     <string name="settings_parcel_admin_keep_local_edits">ローカル編集を保持</string>
     <string name="settings_parcel_admin_land_and_parcel">土地と区画</string>
@@ -2738,6 +2829,10 @@
     <string name="settings_parcel_admin_see_avatars_title">他の区画のアバターがこの区画のアバターを見たりチャットしたりできる</string>
     <string name="settings_parcel_admin_see_avatars_unsupported">このリージョンは区画のアバタープライバシーに対応していません。</string>
     <string name="settings_parcel_admin_selected_resident">選択: %1$s</string>
+    <string name="settings_parcel_admin_show_group">グループを表示</string>
+    <string name="settings_parcel_admin_show_others">その他を表示</string>
+    <string name="settings_parcel_admin_show_owner">表示</string>
+    <string name="settings_parcel_admin_show_owner_cd">%1$s のオブジェクトを3Dでハイライト</string>
     <string name="settings_parcel_admin_sound_local_summary">ジェスチャーやオブジェクトの音をパーセル境界内に限定します</string>
     <string name="settings_parcel_admin_sound_local_title">サウンドをこのパーセルに制限</string>
     <string name="settings_parcel_admin_subtitle">リージョン: %1$s · %2$d m² · プリム %3$s/%4$s</string>
@@ -3395,6 +3490,7 @@
     <string name="theme_studio_error_unable_open_selected">選択したファイルを開けませんでした。</string>
     <string name="theme_studio_error_unable_read_file">ファイルを読み込めませんでした。</string>
     <string name="theme_studio_error_unsupported_version">未対応のテーマバージョンです: %1$s。バージョン %2$d のみ対応しています。</string>
+    <string name="theme_studio_low_contrast_adjusted_note">Linkpoint はコントラストを保護するため描画色を自動調整します。</string>
     <string name="theme_studio_low_contrast_title">低コントラスト</string>
     <string name="theme_studio_name_label">テーマ名</string>
     <string name="theme_studio_name_placeholder">マイ Linkpoint テーマ</string>

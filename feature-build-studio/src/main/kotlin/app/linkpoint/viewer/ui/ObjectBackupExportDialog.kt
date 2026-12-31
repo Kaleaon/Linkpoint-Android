@@ -318,7 +318,7 @@ fun ObjectBackupExportDialog(
                     )
                     Text(
                         text = viewerStringResource("world_oxp_backup_export_button", "Export .oxp"),
-                        modifier = Modifier.padding(start = 6.dp),
+                        modifier = Modifier.padding(start = LocalLinkpointDensity.current.compactSpacing),
                     )
                 }
             }

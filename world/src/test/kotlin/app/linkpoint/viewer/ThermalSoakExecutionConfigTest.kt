@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import app.linkpoint.core.DeviceTier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -31,6 +32,7 @@ class ThermalSoakExecutionConfigTest {
         assertEquals(ThermalSoakExecutionConfig.EMULATOR_THROTTLING_MAX_PACING_RATIO, standardEmulator.throttlingMaxPacingRatio)
         assertEquals(ThermalSoakExecutionConfig.EMULATOR_RECOVERY_MAX_PACING_RATIO, standardEmulator.recoveryMaxPacingRatio)
         assertEquals(ThermalSoakExecutionConfig.HARDWARE_GRID_TEXTURE_SIZE_PX, standardEmulator.textureSizePx)
+        assertNull(standardEmulator.textureDimensionsOverride)
 
         val constrainedEmulator = ThermalSoakExecutionConfig.resolve(
             isSoftwareEmulator = true,
@@ -40,6 +42,51 @@ class ThermalSoakExecutionConfigTest {
         assertEquals(ThermalSoakExecutionConfig.SOAK_CLASSIFICATION_EMULATOR_FUNCTIONAL, constrainedEmulator.soakClassification)
         assertFalse(constrainedEmulator.useFullViewport)
         assertEquals(ThermalSoakExecutionConfig.EMULATOR_CONSTRAINED_GRID_TEXTURE_SIZE_PX, constrainedEmulator.textureSizePx)
+        assertEquals(
+            listOf(ThermalSoakExecutionConfig.EMULATOR_CONSTRAINED_GRID_TEXTURE_SIZE_PX),
+            constrainedEmulator.textureDimensionsOverride,
+        )
+    }
+
+    @Test
+    fun textureDimensionsOverrideAppliesOnlyToConstrainedSoftwareEmulators() {
+        val lowRamEmulator = ThermalSoakExecutionConfig.resolve(
+            isSoftwareEmulator = true,
+            detectedDeviceTier = DeviceTier.STANDARD,
+            totalDeviceRamBytes = 1536L * 1024L * 1024L,
+        )
+        assertEquals(ThermalSoakExecutionConfig.EMULATOR_CONSTRAINED_GRID_TEXTURE_SIZE_PX, lowRamEmulator.textureSizePx)
+        assertEquals(
+            listOf(ThermalSoakExecutionConfig.EMULATOR_CONSTRAINED_GRID_TEXTURE_SIZE_PX),
+            lowRamEmulator.textureDimensionsOverride,
+        )
+
+        val constrainedTierEmulator = ThermalSoakExecutionConfig.resolve(
+            isSoftwareEmulator = true,
+            detectedDeviceTier = DeviceTier.CONSTRAINED,
+            totalDeviceRamBytes = 4L * 1024L * 1024L * 1024L,
+        )
+        assertEquals(ThermalSoakExecutionConfig.EMULATOR_CONSTRAINED_GRID_TEXTURE_SIZE_PX, constrainedTierEmulator.textureSizePx)
+        assertEquals(
+            listOf(ThermalSoakExecutionConfig.EMULATOR_CONSTRAINED_GRID_TEXTURE_SIZE_PX),
+            constrainedTierEmulator.textureDimensionsOverride,
+        )
+
+        val unknownRamEmulator = ThermalSoakExecutionConfig.resolve(
+            isSoftwareEmulator = true,
+            detectedDeviceTier = DeviceTier.STANDARD,
+            totalDeviceRamBytes = 0L,
+        )
+        assertEquals(ThermalSoakExecutionConfig.HARDWARE_GRID_TEXTURE_SIZE_PX, unknownRamEmulator.textureSizePx)
+        assertNull(unknownRamEmulator.textureDimensionsOverride)
+
+        val constrainedPhysical = ThermalSoakExecutionConfig.resolve(
+            isSoftwareEmulator = false,
+            detectedDeviceTier = DeviceTier.CONSTRAINED,
+            totalDeviceRamBytes = 1024L * 1024L * 1024L,
+        )
+        assertEquals(ThermalSoakExecutionConfig.HARDWARE_GRID_TEXTURE_SIZE_PX, constrainedPhysical.textureSizePx)
+        assertNull(constrainedPhysical.textureDimensionsOverride)
     }
 
     @Test
@@ -57,6 +104,7 @@ class ThermalSoakExecutionConfigTest {
         assertTrue(physicalDevice.useFullViewport)
         assertEquals(DeviceTier.HIGH_END, physicalDevice.deviceTier)
         assertEquals(ThermalSoakExecutionConfig.HARDWARE_GRID_TEXTURE_SIZE_PX, physicalDevice.textureSizePx)
+        assertNull(physicalDevice.textureDimensionsOverride)
         assertEquals(ThermalSoakExecutionConfig.HARDWARE_SAMPLES_PER_PHASE, physicalDevice.samplesPerPhase)
         assertEquals(ThermalSoakExecutionConfig.HARDWARE_PHASE_SAMPLE_INTERVAL_MS, physicalDevice.phaseSampleIntervalMs)
         assertEquals(11_500L, physicalDevice.phaseSamplingWindowMs)

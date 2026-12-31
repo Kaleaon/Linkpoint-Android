@@ -13,6 +13,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.DefaultCreationPermissions
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.UploadQuoteExpiredException
+import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -38,6 +39,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
+import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
@@ -1162,6 +1165,26 @@ class AssetUploadBulkQueueTest {
             "_capabilities",
             mapOf("NewFileAgentInventory" to "https://sim.example.test/cap/newfile"),
         )
+        ViewerSession::class.java.getDeclaredField("agentIdBacking").apply {
+            isAccessible = true
+            set(session, UUID.randomUUID())
+        }
+        ViewerSession::class.java.getDeclaredField("sessionIdBacking").apply {
+            isAccessible = true
+            set(session, UUID.randomUUID())
+        }
+        val testCircuit = Circuit(
+            scope,
+            InetSocketAddress(
+                InetAddress.getByAddress(byteArrayOf(93, 184.toByte(), 216.toByte(), 34)),
+                9000,
+            ),
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        ViewerSession::class.java.getDeclaredField("circuit").apply {
+            isAccessible = true
+            set(session, testCircuit)
+        }
 
         val textureItem = sampleItem(
             id = 1,
@@ -1272,6 +1295,7 @@ class AssetUploadBulkQueueTest {
             assertEquals(customPerms.scripts.everyoneMask.toInt(), (postedBodies[1]["everyone_mask"] as Number).toInt())
             assertEquals(customPerms.notecards.groupMask.toInt(), (postedBodies[2]["group_mask"] as Number).toInt())
         } finally {
+            testCircuit.close()
             scope.cancel()
         }
     }

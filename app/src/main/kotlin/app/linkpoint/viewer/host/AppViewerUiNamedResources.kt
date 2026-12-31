@@ -228,6 +228,7 @@ internal object AppViewerUiNamedResources {
         "world_build_rez_studio_plan_update_in_place_count" -> R.plurals.world_build_rez_studio_plan_update_in_place_count
         "world_build_rez_studio_plan_warning_failed_materials" -> R.plurals.world_build_rez_studio_plan_warning_failed_materials
         "world_build_rez_studio_plan_warning_failed_media" -> R.plurals.world_build_rez_studio_plan_warning_failed_media
+        "world_build_rez_studio_plan_warning_skipped_flag_finalizations" -> R.plurals.world_build_rez_studio_plan_warning_skipped_flag_finalizations
         "world_build_rez_studio_plan_warning_skipped_linksets" -> R.plurals.world_build_rez_studio_plan_warning_skipped_linksets
         "world_build_rez_studio_plan_warning_unconfirmed_delinks" -> R.plurals.world_build_rez_studio_plan_warning_unconfirmed_delinks
         "world_build_rez_studio_plan_warning_unconfirmed_linksets" -> R.plurals.world_build_rez_studio_plan_warning_unconfirmed_linksets

@@ -1,6 +1,7 @@
 package app.linkpoint.core.env
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.EffectsQualityTier
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.sin
@@ -40,27 +41,29 @@ data class UnderwaterCausticsConfig(
 
 /**
  * Pure-JVM tier and power-guardrail policy for procedural underwater caustics, mapping
- * [DeviceTier] and the 7-step graphics preset level (`0` = Low, `1` = Low-Mid, `2` = Mid,
- * `3` = Mid-High, `4` = High, `5` = High-Ultra, `6` = Ultra) to an [UnderwaterCausticsConfig].
+ * [DeviceTier] and [EffectsQualityTier] to an [UnderwaterCausticsConfig].
  */
 object UnderwaterCausticsPolicy {
     fun resolve(
         deviceTier: DeviceTier,
-        presetLevel: Int,
+        presetLevel: Int = 2,
         batterySaverEnabled: Boolean = false,
         thermalThrottling: Boolean = false,
         conserveMode: Boolean = false,
+        effectsBudgetTier: EffectsQualityTier = EffectsQualityTier.DEFAULT,
+        gpuOverloaded: Boolean = false,
     ): UnderwaterCausticsConfig {
         if (
             deviceTier == DeviceTier.CONSTRAINED ||
-            presetLevel <= 1 ||
+            effectsBudgetTier == EffectsQualityTier.LOW ||
             batterySaverEnabled ||
             thermalThrottling ||
-            conserveMode
+            conserveMode ||
+            gpuOverloaded
         ) {
             return UnderwaterCausticsConfig.DISABLED
         }
-        return if (deviceTier == DeviceTier.HIGH_END && presetLevel >= 4) {
+        return if (deviceTier == DeviceTier.HIGH_END && effectsBudgetTier >= EffectsQualityTier.HIGH) {
             UnderwaterCausticsConfig.HIGH
         } else {
             UnderwaterCausticsConfig.STANDARD

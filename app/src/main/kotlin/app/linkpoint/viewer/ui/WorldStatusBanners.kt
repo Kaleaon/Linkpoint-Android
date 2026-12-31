@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -12,7 +13,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -20,6 +23,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.ParcelObjectHighlightState
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.R
@@ -61,11 +65,13 @@ internal fun DecoupledCameraResetPill(
     }
     val label = when {
         camMode == CameraMode.FREE_PAN -> stringResource(R.string.world_cam_reset_pill_pan)
+        camMode == CameraMode.FLYCAM -> stringResource(R.string.world_cam_reset_pill_flycam)
         targetName != null -> stringResource(R.string.world_cam_reset_pill_following, LocaleFormatters.isolateBidi(targetName))
         else -> stringResource(R.string.world_cam_reset_pill_orbit)
     }
     val stateDesc = when {
         camMode == CameraMode.FREE_PAN -> stringResource(R.string.world_cam_state_pan)
+        camMode == CameraMode.FLYCAM -> stringResource(R.string.world_cam_state_flycam)
         targetName != null -> stringResource(R.string.world_cam_state_following, LocaleFormatters.isolateBidi(targetName))
         else -> stringResource(R.string.world_cam_state_orbit)
     }
@@ -145,6 +151,118 @@ internal fun ShowFriendsOnlyHudBanner(
                 ) {
                     Text(
                         text = stringResource(R.string.world_friends_only_banner_show_all),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ParcelObjectHighlightHudBanner(
+    highlight: ParcelObjectHighlightState?,
+    highlightedCount: Int,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val actionColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
+    val bannerSurface = cs.hudOverlaySurface(look)
+    val label = highlight?.label?.trim().orEmpty()
+    val primCount = highlight?.primCount
+    val effectiveObjectCount = maxOf(highlightedCount, highlight?.objectCount ?: 0)
+    val summaryText = when {
+        label.isNotEmpty() && primCount != null && primCount > 0 -> pluralStringResource(
+            R.plurals.world_parcel_highlight_banner_label_prims,
+            primCount,
+            LocaleFormatters.isolateBidi(label),
+            primCount,
+        )
+
+        label.isNotEmpty() && effectiveObjectCount > 0 -> pluralStringResource(
+            R.plurals.world_parcel_highlight_banner_label_objects,
+            effectiveObjectCount,
+            LocaleFormatters.isolateBidi(label),
+            effectiveObjectCount,
+        )
+
+        label.isNotEmpty() -> stringResource(
+            R.string.world_parcel_highlight_banner_label_only,
+            LocaleFormatters.isolateBidi(label),
+        )
+
+        else -> pluralStringResource(
+            R.plurals.world_parcel_highlight_banner_default,
+            effectiveObjectCount,
+            effectiveObjectCount,
+        )
+    }
+    val clearCd = stringResource(R.string.world_parcel_highlight_banner_clear_cd)
+    ThemedViewportOverlay(
+        shape = look.badgeShape,
+        containerColor = bannerSurface,
+        contentColor = cs.onSurface,
+        borderColor = cs.hudOverlayBorderColor(
+            look = look,
+            baseColor = cs.primary,
+            minAlpha = look.hudBannerBorderAlpha,
+            surfaceBackground = bannerSurface,
+        ),
+        modifier = modifier
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .testTag("world_parcel_highlight_banner"),
+    ) {
+        val innerCs = MaterialTheme.colorScheme
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+            modifier = Modifier.padding(
+                start = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                end = LocalLinkpointDensity.current.rowVerticalPadding,
+                top = 2.dp,
+                bottom = 2.dp,
+            ),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(look.hudStatusIndicatorShape)
+                    .background(innerCs.primary),
+            )
+            Text(
+                text = summaryText,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            ThemedClickableSurface(
+                onClick = onClear,
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                shape = look.buttonShape,
+                color = actionColors.container,
+                contentColor = actionColors.content,
+                borderColor = innerCs.hudOverlayBorderColor(
+                    look = look,
+                    baseColor = innerCs.primary,
+                    surfaceBackground = actionColors.container,
+                ),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics { contentDescription = clearCd }
+                    .testTag("world_parcel_highlight_clear_button"),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding),
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_parcel_highlight_banner_clear),
                         style = MaterialTheme.typography.labelMedium,
                         maxLines = 1,
                         softWrap = false,

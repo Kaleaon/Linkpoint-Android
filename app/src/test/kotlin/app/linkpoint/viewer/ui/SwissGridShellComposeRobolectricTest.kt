@@ -579,19 +579,31 @@ class SwissGridShellComposeRobolectricTest {
 
         val badgedInventoryNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}").fetchSemanticsNode()
         assertEquals(
-            listOf(
-                app.getString(R.string.tab_inventory),
-                app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 2, 2),
-            ),
+            listOf(app.getString(R.string.tab_inventory)),
             badgedInventoryNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        assertEquals(
+            app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 2, 2),
+            badgedInventoryNode.config.getOrNull(SemanticsProperties.StateDescription),
         )
         val badgedMuteNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.MUTE_LIST.testTagKey}").fetchSemanticsNode()
         assertEquals(
-            listOf(
-                app.getString(R.string.tab_mute_list),
-                app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 1, 1),
-            ),
+            listOf(app.getString(R.string.tab_mute_list)),
             badgedMuteNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        assertEquals(
+            app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 1, 1),
+            badgedMuteNode.config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        val badgedChatNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").fetchSemanticsNode()
+        assertEquals(
+            listOf(app.getString(R.string.tab_chat)),
+            badgedChatNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
+        )
+        assertNull(badgedChatNode.config.getOrNull(SemanticsProperties.ContentDescription))
+        assertEquals(
+            app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 3, 3),
+            badgedChatNode.config.getOrNull(SemanticsProperties.StateDescription),
         )
 
         val singleDigitBadgeBounds = composeRule

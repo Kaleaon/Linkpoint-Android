@@ -519,4 +519,167 @@ class WorldMovementAndMinimapStateTest {
         assertEquals(23L, computeWorldInputLoopDelayMs(33L, startNs, startNs + 10_000_000L))
         assertEquals(16L, computeWorldInputLoopDelayMs(16L, startNs, startNs - 4_000_000L))
     }
+
+    @Test
+    fun automaticFlyHoldTrackerTriggersAfter500msAndLatchesUntilRelease() {
+        val tracker = AutomaticFlyHoldTracker()
+
+        // Holding jump while grounded accumulates until 500 ms threshold.
+        assertEquals(
+            null,
+            tracker.step(
+                enabled = true,
+                connected = true,
+                isSeated = false,
+                isFlying = false,
+                hasVerticalScriptCapture = false,
+                hwUp = 1,
+                elapsedMs = 499L,
+            ),
+        )
+        assertEquals(
+            AutomaticFlyTransition.START_FLYING,
+            tracker.step(
+                enabled = true,
+                connected = true,
+                isSeated = false,
+                isFlying = false,
+                hasVerticalScriptCapture = false,
+                hwUp = 1,
+                elapsedMs = 1L,
+            ),
+        )
+
+        // Remains latched while hwUp stays non-zero (even if flight was rejected by RLVa).
+        assertEquals(
+            null,
+            tracker.step(
+                enabled = true,
+                connected = true,
+                isSeated = false,
+                isFlying = false,
+                hasVerticalScriptCapture = false,
+                hwUp = 1,
+                elapsedMs = 600L,
+            ),
+        )
+
+        // Releasing vertical input resets latch so holding crouch while flying can land.
+        assertEquals(
+            null,
+            tracker.step(
+                enabled = true,
+                connected = true,
+                isSeated = false,
+                isFlying = true,
+                hasVerticalScriptCapture = false,
+                hwUp = 0,
+                elapsedMs = 16L,
+            ),
+        )
+        assertEquals(
+            null,
+            tracker.step(
+                enabled = true,
+                connected = true,
+                isSeated = false,
+                isFlying = true,
+                hasVerticalScriptCapture = false,
+                hwUp = -1,
+                elapsedMs = 250L,
+            ),
+        )
+        assertEquals(
+            AutomaticFlyTransition.STOP_FLYING,
+            tracker.step(
+                enabled = true,
+                connected = true,
+                isSeated = false,
+                isFlying = true,
+                hasVerticalScriptCapture = false,
+                hwUp = -1,
+                elapsedMs = 250L,
+            ),
+        )
+
+        // Latched until crouch is released.
+        assertEquals(
+            null,
+            tracker.step(
+                enabled = true,
+                connected = true,
+                isSeated = false,
+                isFlying = true,
+                hasVerticalScriptCapture = false,
+                hwUp = -1,
+                elapsedMs = 600L,
+            ),
+        )
+    }
+
+    @Test
+    fun automaticFlyHoldTrackerSuppressesWhenDisabledDisconnectedSeatedOrScriptCaptured() {
+        val tracker = AutomaticFlyHoldTracker()
+
+        assertEquals(
+            null,
+            tracker.step(
+                enabled = false,
+                connected = true,
+                isSeated = false,
+                isFlying = false,
+                hasVerticalScriptCapture = false,
+                hwUp = 1,
+                elapsedMs = 600L,
+            ),
+        )
+        assertEquals(
+            null,
+            tracker.step(
+                enabled = true,
+                connected = false,
+                isSeated = false,
+                isFlying = false,
+                hasVerticalScriptCapture = false,
+                hwUp = 1,
+                elapsedMs = 600L,
+            ),
+        )
+        assertEquals(
+            null,
+            tracker.step(
+                enabled = true,
+                connected = true,
+                isSeated = true,
+                isFlying = false,
+                hasVerticalScriptCapture = false,
+                hwUp = 1,
+                elapsedMs = 600L,
+            ),
+        )
+        assertEquals(
+            null,
+            tracker.step(
+                enabled = true,
+                connected = true,
+                isSeated = false,
+                isFlying = false,
+                hasVerticalScriptCapture = true,
+                hwUp = 1,
+                elapsedMs = 600L,
+            ),
+        )
+        assertEquals(
+            null,
+            tracker.step(
+                enabled = true,
+                connected = true,
+                isSeated = false,
+                isFlying = true,
+                hasVerticalScriptCapture = true,
+                hwUp = -1,
+                elapsedMs = 600L,
+            ),
+        )
+    }
 }

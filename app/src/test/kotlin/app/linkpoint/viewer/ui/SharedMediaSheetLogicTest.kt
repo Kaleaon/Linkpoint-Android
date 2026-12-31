@@ -454,7 +454,7 @@ class SharedMediaSheetLogicTest {
     fun sharedMediaSheetMountsOutsideBottomCenterContainerAndGatesOnZenMode() {
         val worldScreenSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val dockedBandSrc = loadPackage("app", "app.linkpoint.viewer.ui")
-        val bottomCenterGate = "if (!zenMode && (isSeated || banner != null || pick != null || dockedViewportHostActive))"
+        val bottomCenterGate = "shouldShowWorldDockedOverlayBand("
 
         val (bottomCenterBlock, _) = extractBracedBlock(dockedBandSrc, bottomCenterGate)
         assertFalse(

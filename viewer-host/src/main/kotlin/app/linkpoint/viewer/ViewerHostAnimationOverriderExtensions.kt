@@ -328,6 +328,21 @@ internal fun ViewerHost.fullAvatarResetForRecoveryImpl(onResetSkeleton: () -> Un
     return session.fullAvatarReset(onResetSkeleton = onResetSkeleton)
 }
 
+internal suspend fun ViewerHost.runCharacterTestForRecoveryImpl(
+    gender: app.linkpoint.core.model.CharacterTestGender,
+    saveBackup: Boolean,
+    onResetSkeleton: () -> Unit,
+): app.linkpoint.core.AvatarHealthActionResult {
+    if (session.state.value == ConnectionState.CONNECTED && aoProfile.value.enabled) {
+        setAoEnabled(false)
+    }
+    return session.runCharacterTest(
+        gender = gender,
+        saveBackup = saveBackup,
+        onResetSkeleton = onResetSkeleton,
+    )
+}
+
 // ---- Animation Explorer --------------------------------------------------------------------
 
 internal fun ViewerHost.clearAoPlayingAssetIfMatched(animationId: UUID) {

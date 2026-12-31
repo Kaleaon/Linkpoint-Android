@@ -1280,7 +1280,7 @@ private fun CacheBackgroundMaintenancePanel(
             variant = ThemedButtonVariant.OUTLINED,
         ) {
             Icon(LinkpointIcons.Action.ClearList, contentDescription = null)
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
             Text(viewerStringResource("settings_cache_settings_purge_older_assets_now", "Purge Older Assets Now"))
         }
     }
@@ -1454,7 +1454,7 @@ private fun CacheSavedPasswordsCard(
             variant = ThemedButtonVariant.OUTLINED,
         ) {
             Icon(LinkpointIcons.System.LockReset, contentDescription = null)
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
             Text(viewerStringResource("settings_cache_settings_clear_all_saved_passwords", "Clear All Saved Passwords (%1\$s)", savedPwdCount))
         }
     }

@@ -122,6 +122,7 @@
     <string name="bedtime_wind_down_preset_minutes">%1$d Min.</string>
     <string name="bedtime_wind_down_title">Abendruhe</string>
     <string name="bedtime_wind_down_when_ends_label">Wenn der Timer endet</string>
+    <string name="camera_mode_flycam">Freie Kamera</string>
     <string name="camera_mode_follow">Folgen</string>
     <string name="camera_mode_free_orbit">Freie Bahn</string>
     <string name="camera_mode_mouselook">Mausblick</string>
@@ -260,6 +261,16 @@
     <string name="core_appearance_success_synced_to_grid">Aussehen mit dem Grid synchronisiert</string>
     <string name="core_appearance_upload_shape">Form wird ins Grid hochgeladen…</string>
     <string name="core_appearance_upload_wearable">%1$s wird hochgeladen…</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">Charaktertest durch aktive RLVa-Einschränkungen blockiert.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">Charaktertest durch RLVa blockiert: %1$s</string>
+    <string name="core_avatar_health_character_test_complete">Charaktertest abgeschlossen: %1$s angewendet und Aussehen neu berechnet.</string>
+    <string name="core_avatar_health_character_test_complete_with_backup">Charaktertest abgeschlossen: Sicherung \"%2$s\" gespeichert, %1$s angewendet und Aussehen neu berechnet.</string>
+    <string name="core_avatar_health_character_test_failed">Charaktertest fehlgeschlagen, ohne dein aktuelles Outfit zu ersetzen.</string>
+    <string name="core_avatar_health_character_test_failed_detail">Charaktertest fehlgeschlagen: %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">Standard-Avatar (weiblich) wird wiederhergestellt…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">Standard-Avatar (männlich) wird wiederhergestellt…</string>
+    <string name="core_avatar_health_character_test_missing_female">Kein weiblicher Standard-Starter-Avatar in Library/Clothing/Initial Outfits gefunden.</string>
+    <string name="core_avatar_health_character_test_missing_male">Kein männlicher Standard-Starter-Avatar in Library/Clothing/Initial Outfits gefunden.</string>
     <string name="core_avatar_health_full_reset_complete">Vollständiges Zurücksetzen des Avatars abgeschlossen.</string>
     <string name="core_avatar_health_no_animation_selected">Keine Animation ausgewählt.</string>
     <string name="core_avatar_health_offline">Offline — verbinde dich zuerst mit einer Region.</string>
@@ -302,6 +313,7 @@
     <string name="core_disconnect_simulator_unresponsive">Verbindung zum Simulator verloren (keine Antwort)</string>
     <string name="core_error_capability_unavailable">Diese Funktion ist in dieser Region derzeit nicht verfügbar.</string>
     <string name="core_error_generic">Etwas ist schiefgelaufen. Bitte versuche es erneut.</string>
+    <string name="core_error_insufficient_permissions">Zugriff verweigert (unzureichende Berechtigungen).</string>
     <string name="core_error_offline">Der Server ist nicht erreichbar. Prüfe deine Internetverbindung und versuche es erneut.</string>
     <string name="core_error_server_request_failed">Der Server konnte diese Anfrage nicht abschließen. Bitte versuche es erneut.</string>
     <string name="core_error_timeout">Zeitüberschreitung bei der Anfrage. Bitte versuche es erneut.</string>
@@ -999,6 +1011,10 @@
         <item quantity="other">Pausiert %1$d Min.</item>
     </plurals>
     <string name="group_mute_status_until_relog">Bis zum Relog</string>
+    <string name="group_notice_attachment_blocked_current_outfit_item">Objekte im aktuellen Outfit können nicht an Gruppenmitteilungen angehängt werden.</string>
+    <string name="group_notice_attachment_blocked_library_item">Bibliotheksobjekte können nicht an Gruppenmitteilungen angehängt werden. Kopiere das Objekt zuerst in dein Inventar.</string>
+    <string name="group_notice_attachment_blocked_link_item">Inventar-Links können nicht an Gruppenmitteilungen angehängt werden.</string>
+    <string name="group_notice_attachment_blocked_trash_item">Verschiebe dieses Objekt aus dem Papierkorb, bevor du es an eine Gruppenmitteilung anhängst.</string>
     <string name="group_notice_attachment_picker_close_cd">Anhangsauswahl schließen</string>
     <string name="group_notice_attachment_picker_title">Inventarobjekt anhängen</string>
     <string name="group_notice_load_failed">Inhalt der Mitteilung konnte nicht geladen werden.</string>
@@ -1128,6 +1144,10 @@
     <string name="group_roles_panel_subtitle">Rollentitel, Beschreibungen und Mitgliederrechte verwalten</string>
     <string name="group_roles_panel_title">Gruppenrollen</string>
     <string name="group_roles_this_group">diese Gruppe</string>
+    <string name="group_scheduled_notice_error_attachment_unavailable">Das angehängte Inventarobjekt ist nicht mehr verfügbar.</string>
+    <string name="group_scheduled_notice_error_invalid_attachment">Ungültige Anhangs-ID.</string>
+    <string name="group_scheduled_notice_error_invalid_group">Ungültige Gruppen-ID.</string>
+    <string name="group_scheduled_notice_error_send_failed">Gruppenmitteilung konnte nicht gesendet werden.</string>
     <string name="group_search_clear_cd">Gruppensuche löschen</string>
     <string name="group_search_empty_title">Keine Gruppen für „%1$s“ gefunden.</string>
     <string name="group_search_members_generic">Suchen Sie Mitglieder…</string>
@@ -2121,6 +2141,11 @@
     <string name="notecard_asset_type_settings">Einstellungen</string>
     <string name="notecard_asset_type_sound">Ton</string>
     <string name="notecard_asset_type_texture">Textur</string>
+    <string name="notecard_attach_blocked_library_item">Bibliotheksobjekte können nicht in Notizkarten eingebettet werden.</string>
+    <string name="notecard_attach_blocked_link_item">Inventar-Links können nicht in Notizkarten eingebettet werden.</string>
+    <string name="notecard_attach_blocked_no_copy">Nicht kopierbare Objekte können nicht in Notizkarten eingebettet werden.</string>
+    <string name="notecard_attach_blocked_no_transfer">Nicht übertragbare Objekte können nicht in Notizkarten eingebettet werden.</string>
+    <string name="notecard_attach_blocked_trash_item">Objekte im Papierkorb können nicht in Notizkarten eingebettet werden.</string>
     <string name="notecard_attach_picker_attach">Anhängen</string>
     <string name="notecard_attach_picker_back_cd">Zum übergeordneten Ordner</string>
     <string name="notecard_attach_picker_empty">Keine Objekte in diesem Ordner.</string>
@@ -2517,6 +2542,7 @@
         <item quantity="other">%1$d von %2$d Tags</item>
     </plurals>
     <string name="outfits_tag_editor_empty">Noch keine Tags. Wähle oben eine Kategorie und füge ein Tag hinzu.</string>
+    <string name="outfits_tag_editor_facet_label">Tag-Kategorie</string>
     <string name="outfits_tag_editor_placeholder">z. B. Maitreya, EvoX, Addams, Casual</string>
     <string name="outfits_tag_editor_remove_cd">Tag %1$s entfernen</string>
     <string name="outfits_tag_editor_title">Tags für %1$s</string>
@@ -2525,6 +2551,11 @@
     <string name="outfits_tag_facet_head">Kopf</string>
     <string name="outfits_tag_facet_style">Stil</string>
     <string name="outfits_tag_filter_all">Alle Tags</string>
+    <string name="outfits_tag_filter_group_cd">Outfits nach Tag filtern</string>
+    <plurals name="outfits_tags_overflow_cd">
+        <item quantity="one">%1$d weiterer Tag</item>
+        <item quantity="other">%1$d weitere Tags</item>
+    </plurals>
     <string name="outfits_update_in_place_fallback_success">Aktives Outfit aktualisiert</string>
     <string name="outfits_updating_folder_status">%1$s wird aktualisiert…</string>
     <string name="pay_price_load_failed">Die Region hat keine Zahlungsoptionen für dieses Objekt gemeldet.</string>

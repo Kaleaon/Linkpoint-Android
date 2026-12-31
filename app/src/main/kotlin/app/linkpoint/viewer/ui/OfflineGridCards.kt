@@ -18,10 +18,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -36,6 +38,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -70,11 +73,16 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.security.SensitiveClipboard
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChamferMode
+import app.linkpoint.viewer.theme.ChromeProfile
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
@@ -100,6 +108,7 @@ import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveTerminalCrtBorderColor
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
 import app.linkpoint.viewer.ui.qr.QrSummaryRow
 import kotlinx.coroutines.CancellationException
@@ -751,7 +760,62 @@ internal fun OfflineGridRecoveryCard(
 }
 
 /**
- * Dashed OAR archive preview card displayed in `OfflineGridScreen`'s `oar` sub-view.
+ * Resolved border styling for [OfflineGridOarPreviewCard], derived from active theme tokens.
+ */
+@Immutable
+internal data class OfflineGridOarPreviewBorderSpec(
+    val color: Color,
+    val strokeWidth: Dp,
+    val dashed: Boolean,
+    val cornerRadius: Dp,
+    val chamfered: Boolean,
+    val chamferMode: ChamferMode = ChamferMode.NONE,
+)
+
+/**
+ * Resolves border color, stroke width, dash state, and corner geometry for
+ * [OfflineGridOarPreviewCard] from active theme tokens.
+ *
+ * Under [ChromeProfile.TERMINAL_CRT] (`LayoutPacks.TERMINAL`, `LayoutPacks.PIP_BOY`), uses a solid
+ * primary-tinted wireframe border contrast-clamped via [resolveTerminalCrtBorderColor] at
+ * [ResolvedLook.controlBorderWidth] (`1.dp` standard, `2.dp` High Contrast) to match
+ * [ThemedToolPanel]. Under High Contrast on any pack, switches to a solid `>= 2.dp` border meeting
+ * [ResolvedLook.chromeFloor]. Standard non-Terminal packs keep dashed framing with contrast-clamped
+ * [ResolvedLook.controlBorder].
+ */
+internal fun resolveOfflineGridOarPreviewBorderSpec(
+    look: ResolvedLook,
+    layout: LayoutPack,
+    colorScheme: ColorScheme,
+): OfflineGridOarPreviewBorderSpec {
+    val isTerminalCrt = look.chromeProfile == ChromeProfile.TERMINAL_CRT
+    val borderColor = if (isTerminalCrt) {
+        resolveTerminalCrtBorderColor(
+            accentColor = colorScheme.primary,
+            panelSurface = look.panelSurface,
+            chromeFloor = look.chromeFloor,
+        )
+    } else {
+        ColorContrast.ensureMinContrast(
+            fg = look.controlBorder,
+            bg = look.panelSurface,
+            minRatio = look.chromeFloor,
+        )
+    }
+    return OfflineGridOarPreviewBorderSpec(
+        color = borderColor,
+        strokeWidth = look.controlBorderWidth,
+        dashed = !isTerminalCrt && !look.highContrast,
+        cornerRadius = layout.cornerMedium,
+        chamfered = layout.look.card == CardStyle.CHAMFER,
+        chamferMode = layout.chamferMode,
+    )
+}
+
+/**
+ * OAR archive preview card displayed in `OfflineGridScreen`'s `oar` sub-view.
+ * Uses a dashed border on standard non-Terminal packs and a solid contrast-verified wireframe
+ * border under [ChromeProfile.TERMINAL_CRT] and High Contrast mode.
  */
 @Composable
 internal fun OfflineGridOarPreviewCard(
@@ -762,8 +826,11 @@ internal fun OfflineGridOarPreviewCard(
     val look = LocalLinkpointLook.current
     val layout = LocalLinkpointLayout.current
     val density = look.densityTokens
-    val outlineColor = cs.outline
-    val cornerDp = layout.cornerMedium
+    val borderSpec = resolveOfflineGridOarPreviewBorderSpec(
+        look = look,
+        layout = layout,
+        colorScheme = cs,
+    )
     val isChamfered = layout.look.card == CardStyle.CHAMFER
     val outlinePath = remember { Path() }
 
@@ -772,12 +839,14 @@ internal fun OfflineGridOarPreviewCard(
             .fillMaxWidth()
             .testTag("offline_grid_oar_preview_card")
             .drawBehind {
-                val strokeWidth = 1.5.dp.toPx()
-                val dash = 8.dp.toPx()
-                val gap = 6.dp.toPx()
-                val dashedStroke = Stroke(
+                val strokeWidth = borderSpec.strokeWidth.toPx()
+                val stroke = Stroke(
                     width = strokeWidth,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, gap), 0f),
+                    pathEffect = if (borderSpec.dashed) {
+                        PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx()), 0f)
+                    } else {
+                        null
+                    },
                 )
                 if (isChamfered) {
                     buildChamferedRectPath(
@@ -787,20 +856,22 @@ internal fun OfflineGridOarPreviewCard(
                         width = size.width - strokeWidth,
                         height = size.height - strokeWidth,
                         cutPx = 8.dp.toPx(),
+                        chamferMode = borderSpec.chamferMode,
+                        layoutDirection = layoutDirection,
                     )
                     drawPath(
                         path = outlinePath,
-                        color = outlineColor,
-                        style = dashedStroke,
+                        color = borderSpec.color,
+                        style = stroke,
                     )
                 } else {
-                    val radiusPx = cornerDp.toPx()
+                    val radiusPx = borderSpec.cornerRadius.toPx()
                     drawRoundRect(
-                        color = outlineColor,
+                        color = borderSpec.color,
                         topLeft = Offset(strokeWidth / 2f, strokeWidth / 2f),
                         size = Size(size.width - strokeWidth, size.height - strokeWidth),
                         cornerRadius = CornerRadius(radiusPx, radiusPx),
-                        style = dashedStroke,
+                        style = stroke,
                     )
                 }
             }
@@ -982,7 +1053,7 @@ internal fun OfflineGridAssetUploadCard(
                 tone = if (uploadNoticeIsError) StatusBadgeTone.ERROR else StatusBadgeTone.PRIMARY,
                 icon = if (uploadNoticeIsError) LinkpointIcons.Status.Warning else null,
                 textStyle = MaterialTheme.typography.labelSmall,
-                liveRegionMode = LiveRegionMode.Polite,
+                liveRegionMode = if (uploadNoticeIsError) LiveRegionMode.Assertive else LiveRegionMode.Polite,
                 modifier = Modifier.testTag("offline_grid_asset_upload_notice"),
             )
         }
@@ -1082,8 +1153,11 @@ internal fun OfflineGridAssetUploadCard(
                                     } catch (e: Exception) {
                                         uploadNotice = ctx.getString(
                                             R.string.offline_grid_asset_upload_failed,
-                                            e.message?.takeIf { it.isNotBlank() }
-                                                ?: ctx.getString(R.string.shell_dest_unknown_error),
+                                            e.toUserFacingError(
+                                                context = ctx,
+                                                fallbackResId = R.string.shell_dest_unknown_error,
+                                                logTag = "OfflineGridUpload",
+                                            ),
                                         )
                                         uploadNoticeIsError = true
                                     } finally {
@@ -1134,10 +1208,14 @@ internal fun OfflineGridAssetUploadCard(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
+                        pendingUpload = null
                         uploadNotice = ctx.getString(
                             R.string.offline_grid_asset_upload_failed,
-                            e.message?.takeIf { it.isNotBlank() }
-                                ?: ctx.getString(R.string.shell_dest_unknown_error),
+                            e.toUserFacingError(
+                                context = ctx,
+                                fallbackResId = R.string.shell_dest_unknown_error,
+                                logTag = "OfflineGridUpload",
+                            ),
                         )
                         uploadNoticeIsError = true
                     } finally {

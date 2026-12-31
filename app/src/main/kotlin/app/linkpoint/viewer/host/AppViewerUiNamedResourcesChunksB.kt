@@ -600,6 +600,8 @@ internal fun resolveStringResChunk9(name: String): Int = when (name) {
     "settings_audio_voice_head_tracked_summary_on" -> R.string.settings_audio_voice_head_tracked_summary_on
     "settings_audio_voice_master_note" -> R.string.settings_audio_voice_master_note
     "settings_audio_voice_master_volume_label" -> R.string.settings_audio_voice_master_volume_label
+    "settings_audio_voice_mute_when_minimized_summary" -> R.string.settings_audio_voice_mute_when_minimized_summary
+    "settings_audio_voice_mute_when_minimized_title" -> R.string.settings_audio_voice_mute_when_minimized_title
     "settings_audio_voice_open_mixer_button" -> R.string.settings_audio_voice_open_mixer_button
     "settings_audio_voice_open_ui_sounds_button" -> R.string.settings_audio_voice_open_ui_sounds_button
     "settings_audio_voice_open_voice_button" -> R.string.settings_audio_voice_open_voice_button
@@ -919,6 +921,8 @@ internal fun resolveStringResChunk11(name: String): Int = when (name) {
     "settings_chat_play_typing_animation_summary_off" -> R.string.settings_chat_play_typing_animation_summary_off
     "settings_chat_play_typing_animation_summary_on" -> R.string.settings_chat_play_typing_animation_summary_on
     "settings_chat_play_typing_animation_title" -> R.string.settings_chat_play_typing_animation_title
+    "settings_chat_rez_platform_size_summary" -> R.string.settings_chat_rez_platform_size_summary
+    "settings_chat_rez_platform_size_title" -> R.string.settings_chat_rez_platform_size_title
     "settings_chat_send_im_typing_indicators_summary_off" -> R.string.settings_chat_send_im_typing_indicators_summary_off
     "settings_chat_send_im_typing_indicators_summary_on" -> R.string.settings_chat_send_im_typing_indicators_summary_on
     "settings_chat_send_im_typing_indicators_title" -> R.string.settings_chat_send_im_typing_indicators_title
@@ -1045,6 +1049,7 @@ internal fun resolveStringResChunk11(name: String): Int = when (name) {
 internal fun resolveStringResChunk12(name: String): Int = when (name) {
     "settings_controller_action_short_strafe_right" -> R.string.settings_controller_action_short_strafe_right
     "settings_controller_action_short_toggle_fly" -> R.string.settings_controller_action_short_toggle_fly
+    "settings_controller_action_short_toggle_flycam" -> R.string.settings_controller_action_short_toggle_flycam
     "settings_controller_action_short_toggle_master_mute" -> R.string.settings_controller_action_short_toggle_master_mute
     "settings_controller_action_short_toggle_mouselook" -> R.string.settings_controller_action_short_toggle_mouselook
     "settings_controller_action_short_toggle_run" -> R.string.settings_controller_action_short_toggle_run
@@ -1092,6 +1097,8 @@ internal fun resolveStringResChunk12(name: String): Int = when (name) {
     "settings_controller_stick_deflection_right" -> R.string.settings_controller_stick_deflection_right
     "settings_controller_stick_deflection_up" -> R.string.settings_controller_stick_deflection_up
     "settings_controls_alternate_key_cd" -> R.string.settings_controls_alternate_key_cd
+    "settings_controls_automatic_fly_summary" -> R.string.settings_controls_automatic_fly_summary
+    "settings_controls_automatic_fly_title" -> R.string.settings_controls_automatic_fly_title
     "settings_controls_binding_add_alt" -> R.string.settings_controls_binding_add_alt
     "settings_controls_binding_bound" -> R.string.settings_controls_binding_bound
     "settings_controls_binding_pad_none" -> R.string.settings_controls_binding_pad_none
@@ -1142,6 +1149,8 @@ internal fun resolveStringResChunk12(name: String): Int = when (name) {
     "settings_controls_subtitle_gamepad" -> R.string.settings_controls_subtitle_gamepad
     "settings_controls_subtitle_haptics_active" -> R.string.settings_controls_subtitle_haptics_active
     "settings_controls_subtitle_haptics_off" -> R.string.settings_controls_subtitle_haptics_off
+    "settings_controls_tap_tap_hold_run_summary" -> R.string.settings_controls_tap_tap_hold_run_summary
+    "settings_controls_tap_tap_hold_run_title" -> R.string.settings_controls_tap_tap_hold_run_title
     "settings_controls_unit_multiplier" -> R.string.settings_controls_unit_multiplier
     "settings_controls_unit_rad_per_sec" -> R.string.settings_controls_unit_rad_per_sec
     "settings_desktop_floaters_summary_off" -> R.string.settings_desktop_floaters_summary_off

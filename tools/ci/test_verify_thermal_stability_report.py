@@ -2462,6 +2462,7 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             "targetTierFingerprints": {
                 "teleport-churn": canonical["tierFingerprints"]["teleport-churn"],
                 "dense-pbr": canonical["tierFingerprints"]["dense-pbr"],
+                "region-crossing": canonical["tierFingerprints"]["region-crossing"],
             },
         }
         with self.assertRaisesRegex(ValueError, "is stale"):
@@ -2469,7 +2470,7 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
 
         redundant_pending = json.loads(json.dumps(baseline_doc))
         redundant_pending["workloadContract"] = baseline_common.build_baseline_workload_contract(
-            ("teleport-churn", "dense-pbr")
+            verifier.REQUIRED_BASELINE_WORKLOAD_TIERS
         )
         redundant_pending["workloadContract"]["pendingCalibration"] = {
             "reason": "Should be removed once refreshed",
@@ -2477,10 +2478,145 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             "targetTierFingerprints": {
                 "teleport-churn": canonical["tierFingerprints"]["teleport-churn"],
                 "dense-pbr": canonical["tierFingerprints"]["dense-pbr"],
+                "region-crossing": canonical["tierFingerprints"]["region-crossing"],
             },
         }
         with self.assertRaisesRegex(ValueError, "stale 'pendingCalibration'"):
             verifier.validate_baseline_document(redundant_pending, "redundant_pending.json")
+
+        # Omitting region-crossing without pendingCalibration fails closed.
+        missing_region_crossing = json.loads(json.dumps(baseline_doc))
+        missing_region_crossing["workloadContract"] = baseline_common.build_baseline_workload_contract(
+            ("teleport-churn", "dense-pbr")
+        )
+        with self.assertRaisesRegex(ValueError, "missing required tier 'region-crossing'"):
+            verifier.validate_baseline_document(missing_region_crossing, "missing_region_crossing.json")
+
+        # build_baseline_document emits all three required tiers.
+        filament_summary, filament_errors = verifier.validate_report_payload(
+            _valid_report("filament"), "report-filament.json"
+        )
+        self.assertEqual(filament_errors, [])
+        assert filament_summary is not None
+        built_baseline = verifier.build_baseline_document(
+            [filament_summary],
+            existing_baseline=baseline_doc,
+            provenance_commit_sha="5d3ebb93ee28b4521556ad9e51380f4435b723e6",
+            provenance_timestamp_utc="2026-12-21T19:38:16Z",
+        )
+        self.assertEqual(
+            set(built_baseline["workloadContract"]["tierFingerprints"].keys()),
+            {"teleport-churn", "dense-pbr", "region-crossing"},
+        )
+        verifier.validate_baseline_document(built_baseline, "built_baseline.json")
+
+        # Both committed thermal stability baselines pass validation while pendingCalibration is active.
+        for committed_name in (
+            "thermal_stability_baseline.json",
+            "thermal_stability_baseline_physical.json",
+        ):
+            committed_path = os.path.join(os.path.dirname(__file__), committed_name)
+            loaded = verifier.load_baseline(committed_path)
+            self.assertIsNotNone(loaded)
+
+    def test_texture_dimensions_validation_for_stability_and_live_soak_reports(self) -> None:
+        # 1. Thermal stability report: optional when absent, valid when present.
+        legacy_report = _valid_report("filament")
+        legacy_report.pop("textureSizePx", None)
+        legacy_report.pop("textureDimensionsPx", None)
+        _, legacy_errors = verifier.validate_report_payload(legacy_report, "legacy.json")
+        self.assertEqual(legacy_errors, [])
+
+        constrained_report = _valid_report("filament")
+        constrained_report["textureSizePx"] = 128
+        constrained_report["textureDimensionsPx"] = [128]
+        _, constrained_errors = verifier.validate_report_payload(constrained_report, "constrained.json")
+        self.assertEqual(constrained_errors, [])
+
+        canonical_report = _valid_report("filament")
+        canonical_report["textureSizePx"] = 256
+        canonical_report["textureDimensionsPx"] = [256, 512]
+        _, canonical_errors = verifier.validate_report_payload(canonical_report, "canonical.json")
+        self.assertEqual(canonical_errors, [])
+
+        # 2. Thermal stability report: invalid list or missing textureSizePx membership fails.
+        for bad_dims in ([], [0], [-128], [True], "256"):
+            bad_report = _valid_report("filament")
+            bad_report["textureSizePx"] = 256
+            bad_report["textureDimensionsPx"] = bad_dims
+            _, bad_errors = verifier.validate_report_payload(bad_report, "bad_dims.json")
+            self.assertTrue(any("textureDimensionsPx" in e for e in bad_errors), bad_errors)
+
+        mismatch_report = _valid_report("filament")
+        mismatch_report["textureSizePx"] = 128
+        mismatch_report["textureDimensionsPx"] = [256, 512]
+        _, mismatch_errors = verifier.validate_report_payload(mismatch_report, "mismatch.json")
+        self.assertTrue(any("must contain textureSizePx 128" in e for e in mismatch_errors), mismatch_errors)
+
+        # 3. Hardware soak requires canonical tier dimensions when textureDimensionsPx is present.
+        hw_report = _valid_report("filament-vulkan")
+        hw_report.update({
+            "executionProfile": "physical_device",
+            "soakClassification": "hardware_soak",
+            "usedSoftwareGlFallback": False,
+            "thermalOverrideActive": True,
+            "viewportWidthPx": 1080,
+            "viewportHeightPx": 2400,
+            "enforceStrictHardwarePacingGate": True,
+            "isSoftwareEmulator": False,
+            "phaseSampleCount": 24,
+            "phaseSampleIntervalMs": 500,
+            "phaseSamplingWindowMs": 11500,
+            "textureSizePx": 256,
+            "textureDimensionsPx": [256, 512],
+        })
+        _, hw_ok_errors = verifier.validate_report_payload(
+            hw_report, "hw_ok.json", require_hardware_soak=True
+        )
+        self.assertEqual(hw_ok_errors, [])
+
+        hw_capped = json.loads(json.dumps(hw_report))
+        hw_capped["textureSizePx"] = 128
+        hw_capped["textureDimensionsPx"] = [128]
+        _, hw_capped_errors = verifier.validate_report_payload(
+            hw_capped, "hw_capped.json", require_hardware_soak=True
+        )
+        self.assertTrue(
+            any("expected textureDimensionsPx=[256, 512]" in e for e in hw_capped_errors),
+            hw_capped_errors,
+        )
+
+        # 4. Live soak workload.textureDimensionsPx validation.
+        live_ok = self._valid_live_soak_report("filament-vulkan")
+        live_ok["soakClassification"] = "hardware_soak"
+        live_ok["usedSoftwareGlFallback"] = False
+        live_ok["workload"]["textureSizePx"] = 256
+        live_ok["workload"]["textureDimensionsPx"] = [256, 512]
+        _, live_ok_errors = verifier.validate_live_soak_report_payload(
+            live_ok, "live_ok.json", require_hardware_soak=True
+        )
+        self.assertEqual(live_ok_errors, [])
+
+        live_mismatch = json.loads(json.dumps(live_ok))
+        live_mismatch["workload"]["textureSizePx"] = 128
+        _, live_mismatch_errors = verifier.validate_live_soak_report_payload(
+            live_mismatch, "live_mismatch.json"
+        )
+        self.assertTrue(
+            any("must contain textureSizePx 128" in e for e in live_mismatch_errors),
+            live_mismatch_errors,
+        )
+
+        live_hw_capped = json.loads(json.dumps(live_ok))
+        live_hw_capped["workload"]["textureSizePx"] = 128
+        live_hw_capped["workload"]["textureDimensionsPx"] = [128]
+        _, live_hw_capped_errors = verifier.validate_live_soak_report_payload(
+            live_hw_capped, "live_hw_capped.json", require_hardware_soak=True
+        )
+        self.assertTrue(
+            any("expected textureDimensionsPx=[256, 512]" in e for e in live_hw_capped_errors),
+            live_hw_capped_errors,
+        )
 
     def test_region_crossing_thermal_report_discovered_and_validated(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -2501,8 +2637,154 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             summaries, diag_count, errors = verifier.verify_directory(tmp)
             self.assertEqual(errors, [])
             self.assertEqual(len(summaries), 1)
+            self.assertEqual(summaries[0]["workloadTierId"], "region-crossing")
+            self.assertEqual(summaries[0]["baselineKey"], "filament::region-crossing")
             self.assertEqual(diag_count, 1)
 
+    def test_mixed_tier_directory_preserves_composite_keys_in_baseline_and_summary(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            teleport_report = _valid_report("filament", nominal_final_ema=12.5, nominal_max_ema=18.0)
+            crossing_report = _valid_report("filament", nominal_final_ema=19.5, nominal_max_ema=26.0)
+            crossing_report["workloadContract"] = baseline_common.build_report_workload_contract("region-crossing")
+
+            with open(os.path.join(tmp, "thermal-stability-report-filament.json"), "w", encoding="utf-8") as fh:
+                json.dump(teleport_report, fh)
+            with open(
+                os.path.join(tmp, "thermal-stability-region-crossing-report-filament.json"),
+                "w",
+                encoding="utf-8",
+            ) as fh:
+                json.dump(crossing_report, fh)
+            with open(
+                os.path.join(tmp, "thermal-stability-diagnostics-filament-nominal.json"),
+                "w",
+                encoding="utf-8",
+            ) as fh:
+                json.dump(_valid_diagnostics_snapshot(), fh)
+
+            out_baseline = os.path.join(tmp, "candidate_baseline.json")
+            summary_file = os.path.join(tmp, "summary.md")
+            rc = verifier.main([
+                "--results-dir",
+                tmp,
+                "--write-baseline",
+                out_baseline,
+                "--provenance-commit-sha",
+                "a" * 40,
+                "--provenance-timestamp-utc",
+                "2026-12-30T00:00:00Z",
+                "--summary-file",
+                summary_file,
+            ])
+            self.assertEqual(rc, 0)
+
+            generated = verifier.load_baseline(out_baseline)
+            assert generated is not None
+            self.assertEqual(sorted(generated["backends"].keys()), ["filament", "filament::region-crossing"])
+            self.assertIn("region-crossing", generated["workloadContract"]["tierFingerprints"])
+            self.assertAlmostEqual(
+                generated["backends"]["filament"]["phases"]["nominal"]["finalEmaFrameTimeMs"],
+                12.5,
+                places=2,
+            )
+            self.assertAlmostEqual(
+                generated["backends"]["filament::region-crossing"]["phases"]["nominal"]["finalEmaFrameTimeMs"],
+                19.5,
+                places=2,
+            )
+
+            summary_md = Path(summary_file).read_text(encoding="utf-8")
+            self.assertIn("| `filament` |", summary_md)
+            self.assertIn("| `filament::region-crossing` |", summary_md)
+
+    def test_region_crossing_max_pacing_ratio_and_regression_isolation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            teleport_report = _valid_report("filament", nominal_final_ema=12.5, nominal_max_ema=18.0)
+            crossing_report = _valid_report("filament", nominal_final_ema=20.0, nominal_max_ema=26.0)
+            crossing_report["workloadContract"] = baseline_common.build_report_workload_contract("region-crossing")
+            # Override nominal phase pacing so crossing ratio (~1.44) exceeds teleport ceiling (1.10)
+            # while staying below region-crossing ceiling (1.80).
+            crossing_report["phases"][0] = _valid_phase(
+                "nominal",
+                "FULL",
+                "NONE",
+                0.25,
+                "NORMAL",
+                False,
+                final_ema_ms=24.0,
+                max_ema_ms=28.0,
+                target_ms=16.67,
+                max_allowed_pacing_ratio=1.80,
+                jank_percent=2.0,
+                p95_ms=26.0,
+            )
+
+            with open(os.path.join(tmp, "thermal-stability-report-filament.json"), "w", encoding="utf-8") as fh:
+                json.dump(teleport_report, fh)
+            with open(
+                os.path.join(tmp, "thermal-stability-region-crossing-report-filament.json"),
+                "w",
+                encoding="utf-8",
+            ) as fh:
+                json.dump(crossing_report, fh)
+            with open(
+                os.path.join(tmp, "thermal-stability-diagnostics-filament-nominal.json"),
+                "w",
+                encoding="utf-8",
+            ) as fh:
+                json.dump(_valid_diagnostics_snapshot(), fh)
+
+            summaries_initial, _, init_errors = verifier.verify_directory(tmp)
+            self.assertEqual(init_errors, [])
+            baseline = verifier.build_baseline_document(
+                summaries_initial,
+                provenance_commit_sha="b" * 40,
+                provenance_timestamp_utc="2026-12-30T00:00:00Z",
+            )
+            baseline["backends"]["filament"]["phases"]["nominal"]["maxPacingRatio"] = 1.10
+            baseline["backends"]["filament::region-crossing"]["phases"]["nominal"]["maxPacingRatio"] = 1.80
+
+            # Both tiers pass against their respective ceilings and baselines.
+            ok_summaries, _, ok_errors, ok_warnings, _ = verifier.verify_directory_with_baseline(
+                tmp,
+                baseline=baseline,
+            )
+            self.assertEqual(ok_errors, [])
+            self.assertEqual(ok_warnings, [])
+            self.assertTrue(all(s["passed"] for s in ok_summaries))
+
+            # Regressing only region-crossing fails only filament::region-crossing, leaving filament passing.
+            regressed_crossing = json.loads(json.dumps(crossing_report))
+            regressed_crossing["phases"][0] = _valid_phase(
+                "nominal",
+                "FULL",
+                "NONE",
+                0.25,
+                "NORMAL",
+                False,
+                final_ema_ms=42.0,
+                max_ema_ms=48.0,
+                target_ms=16.67,
+                max_allowed_pacing_ratio=3.0,
+                jank_percent=2.0,
+                p95_ms=45.0,
+            )
+            with open(
+                os.path.join(tmp, "thermal-stability-region-crossing-report-filament.json"),
+                "w",
+                encoding="utf-8",
+            ) as fh:
+                json.dump(regressed_crossing, fh)
+
+            reg_summaries, _, reg_errors, _, _ = verifier.verify_directory_with_baseline(
+                tmp,
+                baseline=baseline,
+            )
+            self.assertTrue(any("filament::region-crossing" in err for err in reg_errors), reg_errors)
+            self.assertFalse(any("in filament phase=" in err for err in reg_errors), reg_errors)
+            by_key = {s["baselineKey"]: s for s in reg_summaries}
+            self.assertTrue(by_key["filament"]["passed"])
+            self.assertFalse(by_key["filament::region-crossing"]["passed"])
 
 if __name__ == "__main__":
     unittest.main()

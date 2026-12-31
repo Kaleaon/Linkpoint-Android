@@ -5,6 +5,8 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -789,5 +791,66 @@ class WorldRadialPieMenuComposeRobolectricTest {
             circuit.close()
             scope.cancel()
         }
+    }
+
+    @Test
+    fun radialPieMenuRespectsLocalShellOverlayInsetsWhileKeepingScrimFullBleed() {
+        val viewportW = 400.dp
+        val viewportH = 800.dp
+        val shellBottomInset = 96.dp
+        val slices = resolveRadialPieSlices(
+            isAvatar = false,
+            hasTargetId = true,
+            isSelfAvatar = false,
+            hasOwnerProfileId = true,
+            canPerformWorldInventoryActions = true,
+            isMuted = false,
+            touchBlockedByRlva = false,
+            sitBlockedByRlva = false,
+        )
+
+        composeRule.setContent {
+            val density = LocalDensity.current
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(
+                    LocalShellOverlayInsets provides PaddingValues(bottom = shellBottomInset),
+                ) {
+                    Box(modifier = Modifier.size(viewportW, viewportH)) {
+                        WorldRadialPieMenuContent(
+                            targetName = "Dockside Bench",
+                            anchorXPx = with(density) { (viewportW * 0.5f).toPx() },
+                            anchorYPx = with(density) { (viewportH - 12.dp).toPx() },
+                            slices = slices,
+                            onSelectAction = {},
+                            onMoreActions = {},
+                            onDismiss = {},
+                            safeDrawingInsets = WindowInsets(0, 0, 0, 0),
+                        )
+                    }
+                }
+            }
+        }
+
+        val scrimBounds = composeRule.onNodeWithTag("world_radial_scrim").getUnclippedBoundsInRoot()
+        assertEquals(0f, scrimBounds.left.value, 1.0f)
+        assertEquals(0f, scrimBounds.top.value, 1.0f)
+        assertEquals(viewportW.value, scrimBounds.right.value, 1.0f)
+        assertEquals(viewportH.value, scrimBounds.bottom.value, 1.0f)
+
+        val ringBounds = composeRule.onNodeWithTag("world_radial_ring").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Radial ring bottom (${ringBounds.bottom}) must clear shell bottom inset (${viewportH - shellBottomInset})",
+            ringBounds.bottom <= viewportH - shellBottomInset + 1.dp,
+        )
+
+        val moreBounds = composeRule.onNodeWithTag("world_radial_more_actions").getUnclippedBoundsInRoot()
+        assertTrue(
+            "More Actions pill (${moreBounds.bottom}) must flip above radial ring (${ringBounds.top}) near bottom shell inset",
+            moreBounds.bottom <= ringBounds.top + 1.dp,
+        )
+        assertTrue(
+            "More Actions pill bottom (${moreBounds.bottom}) must clear shell bottom inset (${viewportH - shellBottomInset})",
+            moreBounds.bottom <= viewportH - shellBottomInset + 1.dp,
+        )
     }
 }

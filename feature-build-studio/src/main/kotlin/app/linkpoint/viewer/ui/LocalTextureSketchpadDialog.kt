@@ -641,7 +641,7 @@ fun LocalTextureSketchpadDialog(
                         .testTag("sketchpad_promote_btn"),
                 ) {
                     Icon(LinkpointIcons.System.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
                     Text(viewerStringResource("sketchpad_promote_action", "Promote"))
                 }
             }
@@ -1072,7 +1072,7 @@ fun LocalTextureSketchpadDialog(
                     val checkTint = ColorContrast.ensureMinContrast(
                         fg = contentCs.onPrimary,
                         bg = swatchColor,
-                        minRatio = ColorContrast.WCAG_AA_TEXT,
+                        minRatio = LocalLinkpointLook.current.textFloor,
                     )
                     val swatchShape = LocalLinkpointLook.current.badgeShape
                     Box(
@@ -1098,7 +1098,7 @@ fun LocalTextureSketchpadDialog(
                             containerColor = swatchColor,
                             border = look.borderStroke(
                                 color = if (isSelected) contentCs.primary else contentCs.outline,
-                                width = if (isSelected) 3.dp else 1.dp,
+                                width = if (isSelected) look.emphasisBorderWidth(3.dp) else 1.dp,
                             ),
                             applySurfaceTreatment = false,
                             modifier = Modifier.size(30.dp),

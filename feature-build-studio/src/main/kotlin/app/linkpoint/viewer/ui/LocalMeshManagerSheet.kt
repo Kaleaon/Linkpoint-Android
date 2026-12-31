@@ -710,7 +710,7 @@ fun LocalMeshManagerSheet(
         compactHeightScrollAdaptive = true,
         compactBodyHeaderReserve = 260.dp,
         playTransitionSound = false,
-        archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("local_mesh_manager_sheet"),
         footer = {
             // Footer: Rez Placeholder | Clear | Close
@@ -927,7 +927,7 @@ fun LocalMeshManagerSheet(
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
-                                Spacer(Modifier.width(6.dp))
+                                Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
                                 Text(
                                     text = viewerStringResource("world_local_mesh_add_action", "Add Mesh"),
                                     maxLines = 1,

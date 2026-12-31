@@ -161,7 +161,12 @@ open class LinkpointApp : Application() {
         val prefs = if (::appPrefs.isInitialized) appPrefs else createPrefs(deviceTierDefaults)
         val _ = installNativeJ2kDecoder()
         val created = try {
-            ViewerHost(this, prefs, bugReporter)
+            ViewerHost(
+                app = this,
+                prefs = prefs,
+                bugReporter = bugReporter,
+                freeSpaceProviderOverride = freeSpaceProviderOverride(),
+            )
         } catch (t: Throwable) {
             // The app cannot run without the host, but persist the failure
             // synchronously first so the next launch's blocking flush can send
@@ -210,6 +215,13 @@ open class LinkpointApp : Application() {
      */
     protected open fun probeDeviceHardwareProfile(): DeviceHardwareProfile = DeviceCapabilityProbe.probeHardwareProfile(this)
 
+    /**
+     * Optional override for free-disk-space probing passed into [ViewerHost].
+     * Production returns `null` (using Android `StorageManager`/`StatFs`); Robolectric tests may
+     * return a deterministic value so host `/tmp` capacity never spuriously triggers `LOW_DISK_SPACE`.
+     */
+    protected open fun freeSpaceProviderOverride(): ((File) -> Long)? = null
+
     internal fun updateRuntimeDeviceTier(
         profile: DeviceHardwareProfile,
         tier: DeviceTier,
@@ -246,10 +258,15 @@ open class LinkpointApp : Application() {
         val prefs = if (::appPrefs.isInitialized) appPrefs else Prefs(this, deviceTierDefaults)
         val syncedTag = AppLocaleController.syncFromPlatform(this, prefs)
         hostOrNull?.syncAppLanguageTagFromPlatform(syncedTag)
-        val refreshContext = if (!newConfig.locales.isEmpty && newConfig.locales != resources.configuration.locales) {
+        val baseRefreshContext = if (!newConfig.locales.isEmpty && newConfig.locales != resources.configuration.locales) {
             createConfigurationContext(newConfig)
         } else {
             this
+        }
+        val refreshContext = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            AppLocaleController.createTargetLocaleContext(baseRefreshContext, syncedTag)
+        } else {
+            baseRefreshContext
         }
         val currentTag = LocalizedContextProvider.activeLocaleTag(refreshContext)
         val pendingRefresh = AppLocaleController.consumePendingConfigRefresh()

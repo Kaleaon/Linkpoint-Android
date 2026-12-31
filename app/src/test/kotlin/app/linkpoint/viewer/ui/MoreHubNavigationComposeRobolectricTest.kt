@@ -25,11 +25,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
@@ -38,6 +42,7 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -160,11 +165,12 @@ class MoreHubNavigationComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("more_item_my_profile").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         composeRule.onNodeWithTag("more_quick_tiles").assertDoesNotExist()
-        composeRule.onNodeWithTag("more_item_places").assertDoesNotExist()
+        composeRule.onNodeWithTag("more_item_teleport").assertDoesNotExist()
+        composeRule.onNodeWithTag("more_item_destinations").assertDoesNotExist()
 
         // Canonical taxonomy section headers rendered in order, with count badges and legacy headers removed.
         val canonicalHeaders = listOf(
-            Triple("World and Assets", "more_section_count_world_and_assets", "13"),
+            Triple("World and Assets", "more_section_count_world_and_assets", "12"),
             Triple("Social and Grid", "more_section_count_social_and_grid", "9"),
             Triple("System and Account", "more_section_count_system_and_account", "8"),
         )
@@ -186,17 +192,16 @@ class MoreHubNavigationComposeRobolectricTest {
 
         // World and Assets + Social and Grid start expanded; System and Account starts collapsed.
         val defaultExpandedSectionTags = listOf(
-            // World and Assets (13)
+            // World and Assets (12; Inventory deduplicated, Teleport/Destinations folded into Places)
             "more_item_outfits",
             "more_item_avatar_render_settings",
-            "more_item_teleport",
+            "more_item_places",
             "more_item_area_search",
             "more_item_parcel",
             "more_item_my_land",
             "more_item_gestures",
             "more_item_asset_upload",
             "more_item_controls",
-            "more_item_destinations",
             "more_item_sound",
             "more_item_performance_deck",
             "more_item_asset_blacklist",
@@ -287,7 +292,7 @@ class MoreHubNavigationComposeRobolectricTest {
 
         val firstRowTags = listOf(
             "more_item_outfits",
-            "more_item_teleport",
+            "more_item_places",
             "more_item_area_search",
             "more_item_parcel",
         )
@@ -324,7 +329,7 @@ class MoreHubNavigationComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val firstRowTags = listOf("more_item_outfits", "more_item_teleport", "more_item_area_search")
+        val firstRowTags = listOf("more_item_outfits", "more_item_places", "more_item_area_search")
         val bounds = firstRowTags.map { tag ->
             composeRule.onNodeWithTag(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
         }
@@ -388,20 +393,12 @@ class MoreHubNavigationComposeRobolectricTest {
             composeRule.waitForIdle()
         }
 
-        val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_teleport"))
-        val _ = composeRule.onNodeWithTag("more_item_teleport").performClick()
+        val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_places"))
+        val _ = composeRule.onNodeWithTag("more_item_places").performClick()
         composeRule.waitForIdle()
-        assertEquals("Expected tapping more_item_teleport to open TELEPORT", "TELEPORT", host.activeMoreSubscreen.value)
-        assertFalse("Expected tapping more_item_teleport not to open PlacesDrawer", host.placesDrawerOpen.value)
-        val _ = composeRule.onNodeWithTag("teleport_screen").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("more_back_button").assertIsDisplayed().performClick()
-        composeRule.waitForIdle()
-
-        val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_destinations"))
-        val _ = composeRule.onNodeWithTag("more_item_destinations").performClick()
-        composeRule.waitForIdle()
-        assertTrue("Expected tapping more_item_destinations to open PlacesDrawer", host.placesDrawerOpen.value)
-        assertEquals(PlacesTab.DESTINATIONS, host.placesDrawerTab.value)
+        assertTrue("Expected tapping more_item_places to open PlacesDrawer", host.placesDrawerOpen.value)
+        assertEquals(PlacesTab.FAVORITES, host.placesDrawerTab.value)
+        val _ = composeRule.onNodeWithTag("places_drawer").assertIsDisplayed()
     }
 
     @Test
@@ -691,6 +688,8 @@ class MoreHubNavigationComposeRobolectricTest {
 
     private fun hasAeroGlossModifier(layoutInfo: LayoutInfo): Boolean = layoutInfo.getModifierInfo().any { it.modifier.javaClass.simpleName == "ThemedFrutigerAeroGlossElement" }
 
+    private fun hasDrawWithContentModifier(layoutInfo: LayoutInfo): Boolean = layoutInfo.getModifierInfo().any { it.modifier.javaClass.simpleName == "DrawWithContentElement" }
+
     private fun isClipModifier(modifier: Modifier): Boolean {
         val clipField = generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
             .mapNotNull { cls -> runCatching { cls.getDeclaredField("clip") }.getOrNull() }
@@ -746,7 +745,7 @@ class MoreHubNavigationComposeRobolectricTest {
         expandSystemAndAccountSection()
         val canonicalTileTags = listOf(
             "more_item_outfits",
-            "more_item_teleport",
+            "more_item_places",
             "more_item_grid_search",
             "more_item_settings",
         )
@@ -768,10 +767,10 @@ class MoreHubNavigationComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("more_back_button").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("more_item_teleport").performClick()
+        val _ = composeRule.onNodeWithTag("more_item_places").performClick()
         composeRule.waitForIdle()
-        assertEquals("Expected tapping MAC_AQUA teleport tile to open TELEPORT", "TELEPORT", host.activeMoreSubscreen.value)
-        assertFalse("Expected tapping MAC_AQUA teleport tile not to open PlacesDrawer", host.placesDrawerOpen.value)
+        assertTrue("Expected tapping MAC_AQUA places tile to open PlacesDrawer", host.placesDrawerOpen.value)
+        assertEquals(PlacesTab.FAVORITES, host.placesDrawerTab.value)
     }
 
     @Test
@@ -794,6 +793,8 @@ class MoreHubNavigationComposeRobolectricTest {
             assertNull("Expected SWISS section border to be null (glass=$glassEnabled)", swissConfig.sectionCardBorder)
             assertEquals(1.dp, swissConfig.topRuleWidth)
             assertEquals(swissLook.headerDividerColor, swissConfig.topRuleColor)
+            assertEquals(0.dp, swissConfig.bottomRuleWidth)
+            assertEquals(Color.Transparent, swissConfig.bottomRuleColor)
         }
         assertEquals(RectangleShape, swissLook.cardShape)
 
@@ -801,7 +802,6 @@ class MoreHubNavigationComposeRobolectricTest {
             LayoutPacks.FRUTIGER_AERO,
             LayoutPacks.MAC_AQUA,
             LayoutPacks.LIQUID_GLASS,
-            LayoutPacks.PRESS,
             LayoutPacks.METRO,
         )
         nonRulePacks.forEach { pack ->
@@ -817,7 +817,160 @@ class MoreHubNavigationComposeRobolectricTest {
             )
             assertEquals("Expected ${pack.key} topRuleWidth to be 0.dp", 0.dp, config.topRuleWidth)
             assertEquals("Expected ${pack.key} topRuleColor to be Transparent", Color.Transparent, config.topRuleColor)
+            assertEquals("Expected ${pack.key} bottomRuleWidth to be 0.dp", 0.dp, config.bottomRuleWidth)
+            assertEquals("Expected ${pack.key} bottomRuleColor to be Transparent", Color.Transparent, config.bottomRuleColor)
         }
+    }
+
+    @Test
+    fun pressHubChromeResolvesBottomHairlineRulesInStandardAndHighContrastModes() {
+        val palette = Palettes.byKey("ink")
+        val pressPack = LayoutPacks.PRESS
+        val pressScheme = buildLinkpointColorScheme(palette, pressPack)
+        val pressExtra = buildLinkpointExtraColors(palette, pressPack)
+
+        val standardLook = LookResolver.resolve(
+            pressPack,
+            pressScheme,
+            pressExtra,
+            highContrast = false,
+        )
+        for (glassEnabled in listOf(true, false)) {
+            val standardConfig = resolveMoreHubChromeConfig(
+                layout = pressPack,
+                look = standardLook,
+                glassEnabled = glassEnabled,
+            )
+            assertNull("Expected PRESS profile/tile border to be null (glass=$glassEnabled)", standardConfig.profileAndTileBorder)
+            assertNull("Expected PRESS section border to be null (glass=$glassEnabled)", standardConfig.sectionCardBorder)
+            assertEquals(0.dp, standardConfig.topRuleWidth)
+            assertEquals(Color.Transparent, standardConfig.topRuleColor)
+            assertEquals(1.dp, standardConfig.bottomRuleWidth)
+            assertNotEquals(Color.Transparent, standardConfig.bottomRuleColor)
+            assertNotEquals(Color.Unspecified, standardConfig.bottomRuleColor)
+            assertTrue(
+                "Expected PRESS standard bottomRuleColor to meet chromeFloor contrast",
+                ColorContrast.contrastRatio(standardConfig.bottomRuleColor, standardLook.cardContrastSurface) >= standardLook.chromeFloor,
+            )
+        }
+
+        val highContrastLook = LookResolver.resolve(
+            pressPack,
+            pressScheme,
+            pressExtra,
+            highContrast = true,
+        )
+        for (glassEnabled in listOf(true, false)) {
+            val highContrastConfig = resolveMoreHubChromeConfig(
+                layout = pressPack,
+                look = highContrastLook,
+                glassEnabled = glassEnabled,
+            )
+            assertNull("Expected PRESS HC profile/tile border to be null (glass=$glassEnabled)", highContrastConfig.profileAndTileBorder)
+            assertNull("Expected PRESS HC section border to be null (glass=$glassEnabled)", highContrastConfig.sectionCardBorder)
+            assertEquals(0.dp, highContrastConfig.topRuleWidth)
+            assertEquals(Color.Transparent, highContrastConfig.topRuleColor)
+            assertTrue(
+                "Expected PRESS HC bottomRuleWidth >= 2.dp, was ${highContrastConfig.bottomRuleWidth}",
+                highContrastConfig.bottomRuleWidth >= 2.dp,
+            )
+            assertNotEquals(Color.Transparent, highContrastConfig.bottomRuleColor)
+            assertNotEquals(Color.Unspecified, highContrastConfig.bottomRuleColor)
+            assertTrue(
+                "Expected PRESS HC bottomRuleColor to meet chromeFloor contrast",
+                ColorContrast.contrastRatio(highContrastConfig.bottomRuleColor, highContrastLook.cardContrastSurface) >= highContrastLook.chromeFloor,
+            )
+        }
+    }
+
+    @Test
+    fun moreHubRendersPressBottomHairlinesOnProfileSectionsAndTilesInStandardMode() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.closePlacesDrawer()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.PRESS,
+                highContrastOverride = false,
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    MoreScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val profileNode = composeRule.onNodeWithTag("more_item_my_profile").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        assertTrue(
+            "Expected Press MoreProfileCard to draw its bottom hairline rule",
+            hasDrawWithContentModifier(profileNode.fetchSemanticsNode().layoutInfo),
+        )
+
+        val sectionCardNode = composeRule.onNodeWithTag("more_section_card_world_and_assets").assertIsDisplayed()
+        assertTrue(
+            "Expected Press section card to draw its bottom hairline rule",
+            hasDrawWithContentModifier(sectionCardNode.fetchSemanticsNode().layoutInfo),
+        )
+
+        val tileNode = composeRule.onNodeWithTag("more_item_outfits").assertIsDisplayed().assertHeightIsAtLeast(64.dp)
+        assertTrue(
+            "Expected Press quick tile to draw its bottom hairline rule",
+            hasDrawWithContentModifier(tileNode.fetchSemanticsNode().layoutInfo),
+        )
+
+        val _ = composeRule.onNodeWithTag("more_item_my_profile").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Expected tapping PRESS profile card to open PROFILE", "PROFILE", host.activeMoreSubscreen.value)
+        val _ = composeRule.onNodeWithTag("more_back_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("more_item_outfits").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Expected tapping PRESS outfits tile to open OUTFITS", "OUTFITS", host.activeMoreSubscreen.value)
+    }
+
+    @Test
+    fun moreHubRendersPressBottomHairlinesOnProfileSectionsAndTilesInHighContrastMode() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.closePlacesDrawer()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.PRESS,
+                highContrastOverride = true,
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    MoreScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val profileNode = composeRule.onNodeWithTag("more_item_my_profile").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        assertTrue(
+            "Expected Press HC MoreProfileCard to draw its bottom hairline rule",
+            hasDrawWithContentModifier(profileNode.fetchSemanticsNode().layoutInfo),
+        )
+
+        val sectionCardNode = composeRule.onNodeWithTag("more_section_card_world_and_assets").assertIsDisplayed()
+        assertTrue(
+            "Expected Press HC section card to draw its bottom hairline rule",
+            hasDrawWithContentModifier(sectionCardNode.fetchSemanticsNode().layoutInfo),
+        )
+
+        val tileNode = composeRule.onNodeWithTag("more_item_outfits").assertIsDisplayed().assertHeightIsAtLeast(64.dp)
+        assertTrue(
+            "Expected Press HC quick tile to draw its bottom hairline rule",
+            hasDrawWithContentModifier(tileNode.fetchSemanticsNode().layoutInfo),
+        )
+
+        val _ = composeRule.onNodeWithTag("more_item_outfits").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Expected tapping PRESS HC outfits tile to open OUTFITS", "OUTFITS", host.activeMoreSubscreen.value)
     }
 
     @Test
@@ -911,5 +1064,256 @@ class MoreHubNavigationComposeRobolectricTest {
                 "(outfits.left=${outfitsBounds.left}, teleport.left=${teleportBounds.left})",
             kotlin.math.abs(outfitsBounds.left.value - teleportBounds.left.value) <= 2f,
         )
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w360dp-h800dp")
+    fun swissGridMoreHubDeduplicatesTopHairlinesOnSingleColumnAndPreservesProfileRule() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.SWISS,
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    MoreScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Profile card keeps its top hairline rule; section card and row 0 tile suppress redundant rules; row 1 keeps its divider.
+        val profileLayoutInfo = composeRule
+            .onNodeWithTag("more_item_my_profile")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .layoutInfo
+        assertTrue(
+            "Expected Swiss MoreHubProfileCard to preserve its top hairline rule",
+            hasDrawWithContentModifier(profileLayoutInfo),
+        )
+
+        val sectionCardLayoutInfo = composeRule
+            .onNodeWithTag("more_section_card_world_and_assets")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .layoutInfo
+        assertFalse(
+            "Expected Swiss section card under HeadStyle.STACK to omit top hairline rule",
+            hasDrawWithContentModifier(sectionCardLayoutInfo),
+        )
+
+        val firstRowTileLayoutInfo = composeRule
+            .onNodeWithTag("more_item_outfits")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .layoutInfo
+        assertFalse(
+            "Expected Swiss row 0 tile to omit redundant top hairline rule",
+            hasDrawWithContentModifier(firstRowTileLayoutInfo),
+        )
+
+        val secondRowTileLayoutInfo = composeRule
+            .onNodeWithTag("more_item_places")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .layoutInfo
+        assertTrue(
+            "Expected Swiss row 1 tile to keep its horizontal divider top hairline rule",
+            hasDrawWithContentModifier(secondRowTileLayoutInfo),
+        )
+
+        // Collapsing and re-expanding the section hides the card cleanly and restores row rules.
+        val _ = composeRule.onNodeWithTag("more_section_toggle_world_and_assets").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("more_section_card_world_and_assets").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("more_section_toggle_world_and_assets").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("more_section_card_world_and_assets").assertIsDisplayed()
+        assertFalse(
+            hasDrawWithContentModifier(
+                composeRule.onNodeWithTag("more_item_outfits").fetchSemanticsNode().layoutInfo,
+            ),
+        )
+        assertTrue(
+            hasDrawWithContentModifier(
+                composeRule.onNodeWithTag("more_item_places").fetchSemanticsNode().layoutInfo,
+            ),
+        )
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w1024dp-h768dp-land")
+    fun swissGridMoreHubSuppressesTopHairlineForEveryTileInFirstRowOnWideMultiColumnGrid() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.SWISS,
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    MoreScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val firstRowTags = listOf(
+            "more_item_outfits",
+            "more_item_places",
+            "more_item_area_search",
+            "more_item_parcel",
+        )
+        firstRowTags.forEach { tag ->
+            val layoutInfo = composeRule.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode().layoutInfo
+            assertFalse(
+                "Expected row 0 tile $tag to omit top hairline rule on wide Swiss grid",
+                hasDrawWithContentModifier(layoutInfo),
+            )
+        }
+
+        val secondRowLayoutInfo = composeRule
+            .onNodeWithTag("more_item_my_land")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .layoutInfo
+        assertTrue(
+            "Expected row 1 tile more_item_my_land to retain top hairline rule on wide Swiss grid",
+            hasDrawWithContentModifier(secondRowLayoutInfo),
+        )
+    }
+
+    @Test
+    fun swissGridLoginAndMoreRuleDeduplicationHelpersAndShellBehaveAsExpected() {
+        // Section rule helper: suppressed under HeadStyle.STACK, preserved for HeadStyle.RULE (non-STACK).
+        assertFalse(
+            shouldMoreSectionDrawTopHairlineRule(
+                hasCardBorder = false,
+                topRuleWidth = 1.dp,
+                headStyle = HeadStyle.STACK,
+            ),
+        )
+        assertTrue(
+            shouldMoreSectionDrawTopHairlineRule(
+                hasCardBorder = false,
+                topRuleWidth = 1.dp,
+                headStyle = HeadStyle.RULE,
+            ),
+        )
+        assertFalse(
+            shouldMoreSectionDrawTopHairlineRule(
+                hasCardBorder = true,
+                topRuleWidth = 1.dp,
+                headStyle = HeadStyle.RULE,
+            ),
+        )
+
+        // Tile rule helper: row 0 suppressed when suppressFirstRowTopRule=true; row > 0 preserved.
+        assertFalse(
+            shouldMoreHubTileDrawTopHairlineRule(
+                rowIndex = 0,
+                suppressFirstRowTopRule = true,
+                profileAndTileBorder = null,
+                topRuleWidth = 1.dp,
+            ),
+        )
+        assertTrue(
+            shouldMoreHubTileDrawTopHairlineRule(
+                rowIndex = 1,
+                suppressFirstRowTopRule = true,
+                profileAndTileBorder = null,
+                topRuleWidth = 1.dp,
+            ),
+        )
+        assertTrue(
+            shouldMoreHubTileDrawTopHairlineRule(
+                rowIndex = 0,
+                suppressFirstRowTopRule = false,
+                profileAndTileBorder = null,
+                topRuleWidth = 1.dp,
+            ),
+        )
+
+        // LoginCardShell under SWISS renders login_header_swiss without login_card_shell_top_rule.
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink"), layout = LayoutPacks.SWISS) {
+                val look = LocalLinkpointLook.current
+                LoginCardShell(
+                    layout = LayoutPacks.SWISS,
+                    look = look,
+                    glassEnabled = false,
+                ) {
+                    LoginBrandHeader(brandHeader = "Linkpoint")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("login_header_swiss", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("login_card_shell_top_rule", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun pipBoyMoreProfileCardExposesPlainAccountLabelWithoutBracketsToTalkBack() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val accountLabel = "Jane Resident"
+        var clicked = false
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("pipboy_green"),
+                layout = LayoutPacks.PIP_BOY,
+            ) {
+                val look = LocalLinkpointLook.current
+                val hubChrome = resolveMoreHubChromeConfig(
+                    layout = LayoutPacks.PIP_BOY,
+                    look = look,
+                    glassEnabled = false,
+                )
+                MoreProfileCard(
+                    accountLabel = accountLabel,
+                    presenceStatus = PresenceStatus.ONLINE,
+                    layout = LayoutPacks.PIP_BOY,
+                    look = look,
+                    hubChrome = hubChrome,
+                    glassEnabled = false,
+                    onClick = { clicked = true },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val cardNode = composeRule
+            .onNodeWithTag("more_item_my_profile")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val mergedTexts = cardNode.config[SemanticsProperties.Text].map { it.text }
+        val expectedSubtitle = app.getString(R.string.shell_more_my_profile_bio_picks_classifieds)
+
+        assertTrue(
+            "Expected Pip-Boy MoreProfileCard TalkBack text to include plain '$accountLabel', got $mergedTexts",
+            accountLabel in mergedTexts,
+        )
+        assertFalse(
+            "Expected Pip-Boy MoreProfileCard TalkBack text to omit square brackets, got $mergedTexts",
+            mergedTexts.any { it.contains('[') || it.contains(']') },
+        )
+        assertEquals(
+            "Expected accountLabel to appear once without duplicate TalkBack text, got $mergedTexts",
+            1,
+            mergedTexts.count { it == accountLabel },
+        )
+        assertTrue(
+            "Expected subtitle to remain present in merged card semantics, got $mergedTexts",
+            expectedSubtitle in mergedTexts,
+        )
+
+        val _ = composeRule.onNodeWithTag("more_item_my_profile").performClick()
+        composeRule.waitForIdle()
+        assertTrue("Expected tapping Pip-Boy MoreProfileCard to invoke onClick", clicked)
     }
 }

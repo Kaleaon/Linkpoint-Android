@@ -672,6 +672,40 @@ class NavigationLayoutSettingsTest {
             targetPrefs.navigationLayoutSettings,
         )
     }
+
+    @Test
+    fun withLegacyCompactGroupsSlotSwapsOnlyDefaultLayoutWithValidSwappableSlot() {
+        val defaultSettings = NavigationLayoutSettings.DEFAULT
+
+        val cases = listOf(
+            "CHAT" to NavigationLayoutSettings.KEY_CHAT,
+            "FRIENDS" to NavigationLayoutSettings.KEY_FRIENDS,
+            "people" to NavigationLayoutSettings.KEY_FRIENDS,
+            "  map  " to NavigationLayoutSettings.KEY_MAP,
+            "INVENTORY" to NavigationLayoutSettings.KEY_INVENTORY,
+        )
+        for ((rawSlot, expectedKey) in cases) {
+            val effective = defaultSettings.withLegacyCompactGroupsSlot(rawSlot)
+            assertEquals(
+                "Expected Groups swapped with $expectedKey for rawSlot='$rawSlot'",
+                defaultSettings.swap(expectedKey, NavigationLayoutSettings.KEY_GROUPS),
+                effective,
+            )
+            assertFalse(effective.isDefault)
+            assertNull(effective.matchingPreset())
+        }
+
+        // Blank, null, non-swappable, and unknown slots must leave DEFAULT unchanged.
+        for (ignored in listOf(null, "", "   ", "WORLD", "MORE", "OUTFITS", "UNKNOWN")) {
+            assertEquals(defaultSettings, defaultSettings.withLegacyCompactGroupsSlot(ignored))
+        }
+
+        // Custom / non-default layouts take precedence over legacy compactGroupsSlot.
+        val explorer = NavigationLayoutPreset.EXPLORER.toSettings()
+        assertEquals(explorer, explorer.withLegacyCompactGroupsSlot("INVENTORY"))
+        val reducedSlots = defaultSettings.withCompactPrimarySlots(5)
+        assertEquals(reducedSlots, reducedSlots.withLegacyCompactGroupsSlot("MAP"))
+    }
 }
 
 private class NavTestSharedPreferences : SharedPreferences {

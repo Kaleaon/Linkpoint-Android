@@ -5,10 +5,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
-import app.linkpoint.viewer.ParcelVenueProfileController
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
@@ -139,31 +137,26 @@ internal fun RootMainSnackbarEffects(
     snack: SnackbarHostState,
 ) {
     val automationBanner by host.automationBannerState.collectAsStateWithLifecycle()
-    val automationStopLabel = stringResource(R.string.quick_routines_stop_button)
-    val automationUndoLabel = stringResource(R.string.automation_undo_button)
-    val venueKeepLabel = stringResource(R.string.venue_profile_banner_keep)
+    val bannerMessage = automationBanner?.let { localizedAutomationBannerMessage(it.event) }
+    val bannerActionLabel = automationBanner?.let { localizedAutomationBannerActionLabel(it) }
 
-    LaunchedEffect(automationBanner?.executionId, automationBanner?.isRunning) {
+    val automationExecutionId = automationBanner?.executionId
+    val automationIsRunning = automationBanner?.isRunning
+    LaunchedEffect(automationExecutionId, automationIsRunning, bannerMessage, bannerActionLabel) {
         val current = automationBanner ?: return@LaunchedEffect
+        val message = bannerMessage ?: return@LaunchedEffect
+        val actionLabel = bannerActionLabel ?: return@LaunchedEffect
         if (current.isRunning) {
             val _ = showUndoSnackbar(
                 hostState = snack,
-                message = current.message,
-                undoLabel = automationStopLabel,
+                message = message,
+                undoLabel = actionLabel,
                 onUndo = { host.stopQuickRoutine() },
             )
         } else if (current.canUndo) {
-            val actionLabel = if (
-                current.isVenueProfile &&
-                current.actionLabel == ParcelVenueProfileController.ACTION_KEEP
-            ) {
-                venueKeepLabel
-            } else {
-                automationUndoLabel
-            }
             val _ = showUndoSnackbar(
                 hostState = snack,
-                message = current.message,
+                message = message,
                 undoLabel = actionLabel,
                 onUndo = { host.undoLastAutomationExecution() },
             )

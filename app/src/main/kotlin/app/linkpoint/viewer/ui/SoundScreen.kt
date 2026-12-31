@@ -153,7 +153,7 @@ fun SoundScreen(host: ViewerHost) {
 
     val soundListState = rememberLazyListState()
     var selectedTab by rememberSaveable { mutableStateOf(SoundScreenTab.MIXER) }
-    var parcelMusicExpanded by rememberSaveable { mutableStateOf(false) }
+    var parcelMusicExpanded by rememberSaveable { mutableStateOf(castState.isConnected) }
     var local3dExpanded by rememberSaveable { mutableStateOf(false) }
     var localUiSoundsExpanded by rememberSaveable { mutableStateOf(false) }
     var notificationsExpanded by rememberSaveable { mutableStateOf(false) }
@@ -261,6 +261,13 @@ fun SoundScreen(host: ViewerHost) {
                                 text = stringResource(R.string.world_sound_world_master_note),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            ThemedSwitchRow(
+                                title = stringResource(R.string.settings_audio_voice_mute_when_minimized_title),
+                                summary = stringResource(R.string.settings_audio_voice_mute_when_minimized_summary),
+                                checked = cfg.muteWhenMinimized,
+                                onCheckedChange = { muted -> host.setAudio { it.copy(muteWhenMinimized = muted) } },
+                                modifier = Modifier.testTag("sound_master_mute_when_minimized"),
                             )
                         }
                     }

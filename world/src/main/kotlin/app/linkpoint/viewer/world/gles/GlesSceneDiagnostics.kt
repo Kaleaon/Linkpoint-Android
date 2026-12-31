@@ -16,6 +16,7 @@ import app.linkpoint.viewer.world.shared.DiagnosticDrawnRecord
 import app.linkpoint.viewer.world.shared.DiagnosticFaceSnapshot
 import app.linkpoint.viewer.world.shared.DiagnosticTextureInfo
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
+import app.linkpoint.viewer.world.shared.GpuMemoryBreakdown
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedPendingRayTarget
@@ -83,6 +84,12 @@ internal class GlesDrawnObject(
     val appliedSpecularColorIds = arrayOfNulls<UUID>(faces.size)
     val appliedTransmissionIds = arrayOfNulls<UUID>(faces.size)
     val appliedThicknessIds = arrayOfNulls<UUID>(faces.size)
+    val appliedClearcoatIds = arrayOfNulls<UUID>(faces.size)
+    val appliedClearcoatRoughnessIds = arrayOfNulls<UUID>(faces.size)
+    val appliedClearcoatNormalIds = arrayOfNulls<UUID>(faces.size)
+    val appliedSheenColorIds = arrayOfNulls<UUID>(faces.size)
+    val appliedSheenRoughnessIds = arrayOfNulls<UUID>(faces.size)
+    val appliedAnisotropyIds = arrayOfNulls<UUID>(faces.size)
     val appliedPbrAlphaMode = arrayOfNulls<String>(faces.size)
     var hasTransparentFace: Boolean = false
     var hiddenByOcclusion: Boolean = false
@@ -649,6 +656,7 @@ internal fun runGlesStoppedTrimDrain(
 internal fun runGlesMemoryTrim(
     tier: MemoryTrimTier,
     protectActiveFrame: Boolean,
+    evictNeighbors: () -> Unit = {},
     trimTextures: (MemoryTrimTier, Boolean) -> Unit,
     clearSplitSpecularCache: () -> Unit = {},
     trimAndSweepGeometry: (Boolean) -> Unit,
@@ -661,12 +669,17 @@ internal fun runGlesMemoryTrim(
     releaseShadowTargets: () -> Unit,
     trimSkyIbl: (Boolean) -> Unit = {},
     trimSplitSpecular: (Boolean) -> Unit = {},
+    trimSplitTransmissionThickness: (Boolean) -> Unit = {},
     refreshGpuMemoryStats: () -> Unit = {},
 ) {
     val aggressive = tier.isAggressive
+    if (aggressive) {
+        evictNeighbors()
+    }
     trimTextures(tier, protectActiveFrame)
     clearSplitSpecularCache()
     trimSplitSpecular(aggressive)
+    trimSplitTransmissionThickness(aggressive)
     trimAndSweepGeometry(aggressive)
     releaseParticleBuffers()
     releaseWeatherBuffers()
@@ -685,14 +698,16 @@ internal fun runGlesMemoryTrim(
  * Pure-Kotlin coordinator for [GlesWorldRenderer.evictInactiveCachesOnRegionChange].
  *
  * Sweeps inactive GPU geometry caches, clears sculpt face caches, evicts inactive GPU textures,
- * clears split-specular GPU caches, and releases particle, weather, and geometry scratch buffers
- * so native and video memory from the previous region are not retained across teleports.
+ * clears split-specular and split-transmission/thickness GPU caches, and releases particle,
+ * weather, and geometry scratch buffers so native and video memory from the previous region are
+ * not retained across teleports.
  */
 internal fun runGlesRegionChangeCacheEviction(
     trimAndSweepGeometry: () -> Unit,
     clearSculptFaceCache: () -> Unit,
     evictInactiveTextures: () -> Unit,
     clearSplitSpecularCache: () -> Unit = {},
+    clearSplitTransmissionThicknessCache: () -> Unit = {},
     releaseParticleBuffers: () -> Unit,
     releaseWeatherBuffers: () -> Unit,
     releaseGeometryScratchBuffers: () -> Unit,
@@ -701,6 +716,7 @@ internal fun runGlesRegionChangeCacheEviction(
     clearSculptFaceCache()
     evictInactiveTextures()
     clearSplitSpecularCache()
+    clearSplitTransmissionThicknessCache()
     releaseParticleBuffers()
     releaseWeatherBuffers()
     releaseGeometryScratchBuffers()
@@ -739,6 +755,7 @@ fun buildGles1HzWorldStats(
     previewMipCount: Int = 0,
     upgradedOnGpuCount: Int = 0,
     texBytesUsed: Long = 0L,
+    gpuMemoryBreakdown: GpuMemoryBreakdown? = null,
     gpuTextureEvictions: Long = 0L,
     gpuTextureEvictedBytes: Long = 0L,
     skipFrameIdleCount: Long = 0L,
@@ -756,11 +773,15 @@ fun buildGles1HzWorldStats(
     val liveLoss = if (sim.hasLiveSample) sim.packetLossRatio else circuit?.telemetrySnapshot()?.windowPacketLossRatio
     val j2k = app.linkpoint.core.image.J2kDecoder.telemetrySnapshot()
     val thermalGov = framePacing.buildThermalGovernorTelemetry(powerState)
-    val trackedGpuMb = if (snap.trackedGpuMemoryMb > 0) {
-        snap.trackedGpuMemoryMb
-    } else {
-        (texBytesUsed / (1024L * 1024L)).toInt()
+    val fallbackMem = if (snap.trackedGpuMemoryMb > 0) null else gpuMemoryBreakdown
+    val trackedGpuMb = when {
+        snap.trackedGpuMemoryMb > 0 -> snap.trackedGpuMemoryMb
+        fallbackMem != null -> FramePacingTelemetry.bytesToMb(fallbackMem.totalBytes)
+        else -> FramePacingTelemetry.bytesToMb(texBytesUsed)
     }
+    val textureMb = if (fallbackMem == null) snap.textureMemoryMb else FramePacingTelemetry.bytesToMb(fallbackMem.textureBytes)
+    val geometryMb = if (fallbackMem == null) snap.geometryMemoryMb else FramePacingTelemetry.bytesToMb(fallbackMem.geometryBytes)
+    val shadowMb = if (fallbackMem == null) snap.shadowBufferMemoryMb else FramePacingTelemetry.bytesToMb(fallbackMem.passBufferBytes)
     return currentStats.copy(
         fps = frameCount,
         vramUsedMb = trackedGpuMb,
@@ -788,9 +809,9 @@ fun buildGles1HzWorldStats(
         swapPhaseMs = snap.swapPhaseMs,
         drawCalls = snap.drawCalls,
         triangleCount = snap.triangleCount,
-        textureMemoryMb = snap.textureMemoryMb,
-        geometryMemoryMb = snap.geometryMemoryMb,
-        shadowBufferMemoryMb = snap.shadowBufferMemoryMb,
+        textureMemoryMb = textureMb,
+        geometryMemoryMb = geometryMb,
+        shadowBufferMemoryMb = shadowMb,
         trackedGpuMemoryMb = trackedGpuMb,
         nativePssMb = snap.nativePssMb,
         graphicsPssMb = snap.graphicsPssMb,

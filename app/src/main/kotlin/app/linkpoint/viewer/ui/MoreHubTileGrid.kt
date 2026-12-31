@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ChamferSurfaceRole
 import app.linkpoint.viewer.theme.ContainerTone
@@ -48,6 +49,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
+import app.linkpoint.viewer.ui.components.drawBottomHairlineRule
 import app.linkpoint.viewer.ui.components.drawTopHairlineRule
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
@@ -67,6 +69,13 @@ internal data class MoreHubTileModel(
     val onClick: () -> Unit,
 )
 
+internal fun shouldMoreHubTileDrawTopHairlineRule(
+    rowIndex: Int,
+    suppressFirstRowTopRule: Boolean,
+    profileAndTileBorder: BorderStroke?,
+    topRuleWidth: Dp,
+): Boolean = (rowIndex > 0 || !suppressFirstRowTopRule) && profileAndTileBorder == null && topRuleWidth > 0.dp
+
 @Composable
 internal fun MoreHubTileGrid(
     tiles: List<MoreHubTileModel>,
@@ -79,13 +88,15 @@ internal fun MoreHubTileGrid(
     profileAndTileBorder: BorderStroke?,
     isFrosted: Boolean,
     modifier: Modifier = Modifier,
+    suppressFirstRowTopRule: Boolean = false,
 ) {
     val densityTokens = look.densityTokens
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
     ) {
-        tiles.chunked(columns).forEach { rowItems ->
+        tiles.chunked(columns).forEachIndexed { rowIndex, rowItems ->
+            val drawTopRule = rowIndex > 0 || !suppressFirstRowTopRule
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -100,6 +111,7 @@ internal fun MoreHubTileGrid(
                         tileSurfaceColor = tileSurfaceColor,
                         profileAndTileBorder = profileAndTileBorder,
                         isFrosted = isFrosted,
+                        drawTopRule = drawTopRule,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -122,6 +134,7 @@ internal fun MoreHubTile(
     profileAndTileBorder: BorderStroke?,
     isFrosted: Boolean,
     modifier: Modifier = Modifier,
+    drawTopRule: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -239,10 +252,17 @@ internal fun MoreHubTile(
                 )
             }
 
-            profileAndTileBorder == null && hubChrome.topRuleWidth > 0.dp -> {
+            drawTopRule && profileAndTileBorder == null && hubChrome.topRuleWidth > 0.dp -> {
                 Modifier.drawTopHairlineRule(
                     width = hubChrome.topRuleWidth,
                     color = hubChrome.topRuleColor,
+                )
+            }
+
+            profileAndTileBorder == null && hubChrome.bottomRuleWidth > 0.dp -> {
+                Modifier.drawBottomHairlineRule(
+                    width = hubChrome.bottomRuleWidth,
+                    color = hubChrome.bottomRuleColor,
                 )
             }
 
@@ -289,6 +309,7 @@ internal fun MoreHubTile(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
         ) {
+            val badgeColors = contentCs.opaqueContainerColors(ContainerTone.PRIMARY)
             Box(
                 modifier = Modifier
                     .size(MORE_HUB_TILE_ICON_BOX_SIZE)
@@ -298,24 +319,13 @@ internal fun MoreHubTile(
                             shapes = MaterialTheme.shapes,
                         ),
                     )
-                    .background(
-                        if (navChrome == NavChrome.PIP_BOY) {
-                            contentCs.primary.copy(alpha = 0.16f)
-                        } else {
-                            contentCs.opaqueContainerColors(ContainerTone.PRIMARY).container
-                        },
-                    ),
+                    .background(badgeColors.container),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = tile.icon,
                     contentDescription = null,
-                    tint =
-                    if (navChrome == NavChrome.PIP_BOY) {
-                        contentCs.primary
-                    } else {
-                        contentCs.opaqueContainerColors(ContainerTone.PRIMARY).content
-                    },
+                    tint = badgeColors.content,
                     modifier = Modifier.size(20.dp),
                 )
             }

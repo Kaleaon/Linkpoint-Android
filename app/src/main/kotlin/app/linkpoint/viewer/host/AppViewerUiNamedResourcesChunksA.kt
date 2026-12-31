@@ -664,6 +664,16 @@ internal fun resolveStringResChunk3(name: String): Int = when (name) {
     "core_appearance_success_synced_to_grid" -> R.string.core_appearance_success_synced_to_grid
     "core_appearance_upload_shape" -> R.string.core_appearance_upload_shape
     "core_appearance_upload_wearable" -> R.string.core_appearance_upload_wearable
+    "core_avatar_health_character_test_blocked_rlva" -> R.string.core_avatar_health_character_test_blocked_rlva
+    "core_avatar_health_character_test_blocked_rlva_detail" -> R.string.core_avatar_health_character_test_blocked_rlva_detail
+    "core_avatar_health_character_test_complete" -> R.string.core_avatar_health_character_test_complete
+    "core_avatar_health_character_test_complete_with_backup" -> R.string.core_avatar_health_character_test_complete_with_backup
+    "core_avatar_health_character_test_failed" -> R.string.core_avatar_health_character_test_failed
+    "core_avatar_health_character_test_failed_detail" -> R.string.core_avatar_health_character_test_failed_detail
+    "core_avatar_health_character_test_in_progress_female" -> R.string.core_avatar_health_character_test_in_progress_female
+    "core_avatar_health_character_test_in_progress_male" -> R.string.core_avatar_health_character_test_in_progress_male
+    "core_avatar_health_character_test_missing_female" -> R.string.core_avatar_health_character_test_missing_female
+    "core_avatar_health_character_test_missing_male" -> R.string.core_avatar_health_character_test_missing_male
     "core_avatar_health_full_reset_complete" -> R.string.core_avatar_health_full_reset_complete
     "core_avatar_health_no_animation_selected" -> R.string.core_avatar_health_no_animation_selected
     "core_avatar_health_offline" -> R.string.core_avatar_health_offline
@@ -692,6 +702,7 @@ internal fun resolveStringResChunk3(name: String): Int = when (name) {
     "core_disconnect_simulator_unresponsive" -> R.string.core_disconnect_simulator_unresponsive
     "core_error_capability_unavailable" -> R.string.core_error_capability_unavailable
     "core_error_generic" -> R.string.core_error_generic
+    "core_error_insufficient_permissions" -> R.string.core_error_insufficient_permissions
     "core_error_offline" -> R.string.core_error_offline
     "core_error_server_request_failed" -> R.string.core_error_server_request_failed
     "core_error_timeout" -> R.string.core_error_timeout
@@ -1270,6 +1281,7 @@ internal fun resolveStringResChunk6(name: String): Int = when (name) {
     "enum_cache_bucket_sounds_description" -> R.string.enum_cache_bucket_sounds_description
     "enum_cache_bucket_streaming_description" -> R.string.enum_cache_bucket_streaming_description
     "enum_cache_bucket_textures_description" -> R.string.enum_cache_bucket_textures_description
+    "enum_camera_mode_flycam" -> R.string.enum_camera_mode_flycam
     "enum_camera_mode_focus" -> R.string.enum_camera_mode_focus
     "enum_camera_mode_free_pan" -> R.string.enum_camera_mode_free_pan
     "enum_camera_mode_mouselook" -> R.string.enum_camera_mode_mouselook

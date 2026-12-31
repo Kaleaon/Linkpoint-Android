@@ -153,15 +153,18 @@ internal fun ProfileTexturePreview(
     modifier: Modifier = Modifier,
     isAvatarPortrait: Boolean = false,
     previewSize: Dp = 88.dp,
+    imageTestTag: String? = null,
+    placeholderTestTag: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val textureViewLocked = rememberRlvaTextureViewLocked(host)
     val validId = textureId?.takeUnless { it == Messages.NULL_UUID || AvatarTextureSlots.isBomSentinel(it) }
     val maxDimensionPx = with(LocalDensity.current) { previewSize.roundToPx().coerceAtLeast(1) }
-    var imageBitmap by remember(validId, maxDimensionPx) { mutableStateOf<ImageBitmap?>(null) }
+    var imageBitmap by remember(validId, maxDimensionPx, textureViewLocked) { mutableStateOf<ImageBitmap?>(null) }
 
-    LaunchedEffect(validId, maxDimensionPx) {
+    LaunchedEffect(validId, maxDimensionPx, textureViewLocked) {
         imageBitmap = null
-        if (validId == null) return@LaunchedEffect
+        if (validId == null || textureViewLocked) return@LaunchedEffect
         val decoded = host.textures.awaitTexture(validId) ?: return@LaunchedEffect
         imageBitmap = withContext(Dispatchers.Default) {
             decoded.toUiBitmap(maxDimensionPx)?.asImageBitmap()
@@ -174,13 +177,15 @@ internal fun ProfileTexturePreview(
         modifier = modifier,
     ) {
         val contentCs = MaterialTheme.colorScheme
-        val bmp = imageBitmap
+        val bmp = if (textureViewLocked) null else imageBitmap
         if (bmp != null) {
             Image(
                 bitmap = bmp,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .let { base -> if (imageTestTag != null) base.testTag(imageTestTag) else base },
             )
         } else {
             Box(
@@ -190,10 +195,16 @@ internal fun ProfileTexturePreview(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = if (isAvatarPortrait) LinkpointIcons.Avatar.Profile else LinkpointIcons.Inventory.Texture,
+                    imageVector = when {
+                        textureViewLocked -> LinkpointIcons.System.Locked
+                        isAvatarPortrait -> LinkpointIcons.Avatar.Profile
+                        else -> LinkpointIcons.Inventory.Texture
+                    },
                     contentDescription = contentDescription,
                     tint = contentCs.onSurfaceVariant,
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier
+                        .size(28.dp)
+                        .let { base -> if (placeholderTestTag != null) base.testTag(placeholderTestTag) else base },
                 )
             }
         }

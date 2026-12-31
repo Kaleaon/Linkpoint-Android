@@ -132,7 +132,7 @@ fun resolveChatTranscriptRowSurfaceStyle(
                 val activeAccent = ColorContrast.ensureMinContrast(
                     fg = colorScheme.secondary,
                     bg = colorScheme.surface,
-                    minRatio = ColorContrast.WCAG_AA_CHROME,
+                    minRatio = look.chromeFloor,
                 )
                 ChatTranscriptRowSurfaceStyle(
                     containerColor = Color.Transparent,
@@ -153,7 +153,7 @@ fun resolveChatTranscriptRowSurfaceStyle(
                 val alertAccent = ColorContrast.ensureMinContrast(
                     fg = rawAlertAccent,
                     bg = colorScheme.surface,
-                    minRatio = ColorContrast.WCAG_AA_CHROME,
+                    minRatio = look.chromeFloor,
                 )
                 ChatTranscriptRowSurfaceStyle(
                     containerColor = Color.Transparent,
@@ -197,7 +197,7 @@ fun resolveChatTranscriptRowSurfaceStyle(
                 fg = raw,
                 bg1 = colorScheme.background,
                 bg2 = effectiveBubbleBg,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = look.chromeFloor,
             )
         } ?: Color.Transparent
         return ChatTranscriptRowSurfaceStyle(
@@ -272,12 +272,12 @@ fun resolveQueuedChatRowSurfaceStyle(
         val accentBarColor = ColorContrast.ensureMinContrast(
             fg = rawAccentColor,
             bg = colorScheme.surface,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = look.chromeFloor,
         )
         val bottomRuleColor = ColorContrast.ensureMinContrast(
             fg = look.headerDividerColor,
             bg = colorScheme.surface,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = look.chromeFloor,
         )
         return ChatTranscriptRowSurfaceStyle(
             containerColor = Color.Transparent,
@@ -286,6 +286,32 @@ fun resolveQueuedChatRowSurfaceStyle(
             bottomRuleColor = bottomRuleColor,
             startAccentBarWidth = 3.dp,
             startAccentBarColor = accentBarColor,
+        )
+    }
+    if (look.isCommandPromptChrome) {
+        val pipBoyTokens = resolvePipBoyRuntimeContrastTokens(
+            colorScheme = colorScheme,
+            highContrast = look.highContrast,
+        )
+        val rowFill = pipBoyTokens.outgoingLiveRowFill
+        val borderColor = ColorContrast.ensureMinContrastAgainstBoth(
+            fg = rawAccentColor,
+            bg1 = colorScheme.background,
+            bg2 = rowFill,
+            minRatio = ColorContrast.chromeFloor(look.highContrast),
+        )
+        val borderWidth = look.controlBorderWidth.coerceAtLeast(1.dp)
+        return ChatTranscriptRowSurfaceStyle(
+            containerColor = rowFill,
+            border = look.borderStroke(
+                color = borderColor,
+                width = borderWidth,
+                enforceContrast = false,
+            ),
+            bottomRuleWidth = 0.dp,
+            bottomRuleColor = Color.Transparent,
+            startAccentBarWidth = 0.dp,
+            startAccentBarColor = Color.Transparent,
         )
     }
     return ChatTranscriptRowSurfaceStyle(
@@ -364,7 +390,7 @@ fun resolveEffectiveTranscriptBodyColor(
             ColorContrast.ensureMinContrast(
                 fg = alertBodyColor,
                 bg = colorScheme.surface,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = ColorContrast.textFloor(highContrast),
             )
         } else {
             alertBodyColor

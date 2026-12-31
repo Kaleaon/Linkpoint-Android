@@ -371,7 +371,6 @@ internal fun resolveVignetteImpl(
 }
 
 internal fun resolveSsrQualityImpl(
-    presetLevel: Int,
     ssrRequested: Boolean,
     dynamicSkyIbl: Boolean,
     batterySaver: Boolean,
@@ -389,53 +388,28 @@ internal fun resolveSsrQualityImpl(
     if (throttled || !ssrRequested || !dynamicSkyIbl) {
         return FilamentSsrQualityPlan.DISABLED
     }
-    val tier = presetLevel.coerceIn(0, 6)
-    val highEnd = deviceTier == DeviceTier.HIGH_END
-    return when {
-        tier >= 6 -> FilamentSsrQualityPlan(
+    return when (deviceTier) {
+        DeviceTier.HIGH_END -> FilamentSsrQualityPlan(
             enabled = true,
             thickness = FilamentRenderPolicy.ULTRA_SSR_THICKNESS,
             bias = FilamentRenderPolicy.ULTRA_SSR_BIAS,
-            maxDistance = if (highEnd) {
-                FilamentRenderPolicy.ULTRA_HIGH_END_SSR_MAX_DISTANCE
-            } else {
-                FilamentRenderPolicy.ULTRA_STANDARD_SSR_MAX_DISTANCE
-            },
-            stride = if (highEnd) {
-                FilamentRenderPolicy.ULTRA_HIGH_END_SSR_STRIDE
-            } else {
-                FilamentRenderPolicy.ULTRA_STANDARD_SSR_STRIDE
-            },
+            maxDistance = FilamentRenderPolicy.ULTRA_HIGH_END_SSR_MAX_DISTANCE,
+            stride = FilamentRenderPolicy.ULTRA_HIGH_END_SSR_STRIDE,
         )
 
-        tier == 5 -> FilamentSsrQualityPlan(
+        DeviceTier.STANDARD -> FilamentSsrQualityPlan(
             enabled = true,
-            thickness = FilamentRenderPolicy.HIGH_ULTRA_SSR_THICKNESS,
-            bias = FilamentRenderPolicy.HIGH_ULTRA_SSR_BIAS,
-            maxDistance = if (highEnd) {
-                FilamentRenderPolicy.HIGH_ULTRA_HIGH_END_SSR_MAX_DISTANCE
-            } else {
-                FilamentRenderPolicy.HIGH_ULTRA_STANDARD_SSR_MAX_DISTANCE
-            },
-            stride = if (highEnd) {
-                FilamentRenderPolicy.HIGH_ULTRA_HIGH_END_SSR_STRIDE
-            } else {
-                FilamentRenderPolicy.HIGH_ULTRA_STANDARD_SSR_STRIDE
-            },
+            thickness = FilamentRenderPolicy.ULTRA_SSR_THICKNESS,
+            bias = FilamentRenderPolicy.ULTRA_SSR_BIAS,
+            maxDistance = FilamentRenderPolicy.ULTRA_STANDARD_SSR_MAX_DISTANCE,
+            stride = FilamentRenderPolicy.ULTRA_STANDARD_SSR_STRIDE,
         )
 
-        else -> FilamentSsrQualityPlan(
-            enabled = true,
-            thickness = FilamentRenderPolicy.HIGH_SSR_THICKNESS,
-            bias = FilamentRenderPolicy.HIGH_SSR_BIAS,
-            maxDistance = FilamentRenderPolicy.HIGH_SSR_MAX_DISTANCE,
-            stride = FilamentRenderPolicy.HIGH_SSR_STRIDE,
-        )
+        DeviceTier.CONSTRAINED -> FilamentSsrQualityPlan.DISABLED
     }
 }
 
 internal fun resolveTaaQualityImpl(
-    presetLevel: Int,
     taaRequested: Boolean,
     postProcessingActive: Boolean,
     dynamicResolutionActive: Boolean,
@@ -453,7 +427,6 @@ internal fun resolveTaaQualityImpl(
         gpuOverloaded ||
         thermalThrottling ||
         !tierPolicy.allowHeavyPostAndAa
-    val tier = presetLevel.coerceIn(0, 6)
     if (throttled || !taaRequested || !postProcessingActive) {
         return FilamentTaaQualityPlan.DISABLED
     }
@@ -468,12 +441,11 @@ internal fun resolveTaaQualityImpl(
     } else {
         FilamentRenderPolicy.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS
     }
-    val depthDisocclusion = tier >= 5 && deviceTier != DeviceTier.CONSTRAINED
+    val depthDisocclusion = deviceTier != DeviceTier.CONSTRAINED
     val varianceGamma = when {
         !motionVectorsEnabled -> FilamentRenderPolicy.NO_MOTION_VECTORS_TAA_VARIANCE_GAMMA
-        tier >= 6 -> FilamentRenderPolicy.ULTRA_TAA_VARIANCE_GAMMA
-        tier == 5 -> FilamentRenderPolicy.HIGH_ULTRA_TAA_VARIANCE_GAMMA
-        else -> FilamentRenderPolicy.HIGH_TAA_VARIANCE_GAMMA
+        deviceTier == DeviceTier.HIGH_END -> FilamentRenderPolicy.ULTRA_TAA_VARIANCE_GAMMA
+        else -> FilamentRenderPolicy.HIGH_ULTRA_TAA_VARIANCE_GAMMA
     }.coerceIn(FilamentRenderPolicy.MIN_TAA_VARIANCE_GAMMA, FilamentRenderPolicy.MAX_TAA_VARIANCE_GAMMA)
     val sharpness = when {
         fsrUpscalingActive -> 0.0f
@@ -505,20 +477,21 @@ internal fun resolveSunContactShadowsEnabledImpl(
     deviceTier != DeviceTier.CONSTRAINED
 
 internal fun resolveSoftShadowOptionsImpl(
-    presetLevel: Int,
     shadowType: FilamentShadowType,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
 ): FilamentSoftShadowPlan? {
     if (shadowType != FilamentShadowType.PCSS) return null
-    val tier = presetLevel.coerceIn(0, 6)
-    return if (tier >= 6) {
-        FilamentSoftShadowPlan(
+    return when (deviceTier) {
+        DeviceTier.HIGH_END -> FilamentSoftShadowPlan(
             penumbraScale = 0.85f,
             penumbraRatioScale = 0.85f,
             maxPenumbraRatio = 0.45f,
             maxSearchRadius = 0.035f,
         )
-    } else {
-        FilamentSoftShadowPlan(
+
+        DeviceTier.STANDARD,
+        DeviceTier.CONSTRAINED,
+        -> FilamentSoftShadowPlan(
             penumbraScale = 0.70f,
             penumbraRatioScale = 0.75f,
             maxPenumbraRatio = 0.35f,
@@ -638,7 +611,11 @@ internal fun resolveViewQualityImpl(
     } else {
         FilamentShadowType.PCF
     }
-    val softShadowOptions = FilamentRenderPolicy.resolveSoftShadowOptions(tier, shadowType)
+    val softShadowOptions = FilamentRenderPolicy.resolveSoftShadowOptions(
+        presetLevel = tier,
+        shadowType = shadowType,
+        deviceTier = deviceTier,
+    )
     val taaOptions = FilamentRenderPolicy.resolveTaaQuality(
         presetLevel = tier,
         taaRequested = tier >= 4,

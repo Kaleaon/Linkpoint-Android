@@ -9,6 +9,7 @@ import app.linkpoint.core.model.AppearanceSyncFailureReason
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.AppearanceSyncSuccessReason
 import app.linkpoint.core.model.AppearanceUploadStage
+import app.linkpoint.core.model.CharacterTestGender
 import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.tools.LinkResult
 import app.linkpoint.core.tools.LinkValidationError
@@ -216,6 +217,100 @@ private fun AvatarHealthOutcome.toSpec(): LocalizedMessageSpec = when (this) {
 
     AvatarHealthOutcome.FullAvatarResetComplete ->
         LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_avatar_health_full_reset_complete", "Full avatar reset complete."))
+
+    is AvatarHealthOutcome.CharacterTestInProgress -> when (gender) {
+        CharacterTestGender.MALE ->
+            LocalizedStringSpec(
+                ViewerResourceBridge.stringResByName(
+                    "core_avatar_health_character_test_in_progress_male",
+                    "Resetting to default male avatar…",
+                ),
+            )
+
+        CharacterTestGender.FEMALE ->
+            LocalizedStringSpec(
+                ViewerResourceBridge.stringResByName(
+                    "core_avatar_health_character_test_in_progress_female",
+                    "Resetting to default female avatar…",
+                ),
+            )
+    }
+
+    is AvatarHealthOutcome.CharacterTestComplete ->
+        LocalizedStringSpec(
+            ViewerResourceBridge.stringResByName(
+                "core_avatar_health_character_test_complete",
+                "Character Test complete: applied %1\$s and rebaked appearance.",
+            ),
+            listOf(starterFolderName),
+        )
+
+    is AvatarHealthOutcome.CharacterTestCompleteWithBackup ->
+        LocalizedStringSpec(
+            ViewerResourceBridge.stringResByName(
+                "core_avatar_health_character_test_complete_with_backup",
+                "Character Test complete: saved backup \"%2\$s\", applied %1\$s, and rebaked appearance.",
+            ),
+            listOf(starterFolderName, backupOutfitName),
+        )
+
+    is AvatarHealthOutcome.CharacterTestBlockedByRlva -> {
+        val detail = reason?.trim()?.takeIf { it.isNotEmpty() }
+        if (detail != null) {
+            LocalizedStringSpec(
+                ViewerResourceBridge.stringResByName(
+                    "core_avatar_health_character_test_blocked_rlva_detail",
+                    "Character Test blocked by RLVa: %1\$s",
+                ),
+                listOf(detail),
+            )
+        } else {
+            LocalizedStringSpec(
+                ViewerResourceBridge.stringResByName(
+                    "core_avatar_health_character_test_blocked_rlva",
+                    "Character Test blocked by active RLVa restrictions.",
+                ),
+            )
+        }
+    }
+
+    is AvatarHealthOutcome.CharacterTestStarterFolderMissing -> when (gender) {
+        CharacterTestGender.MALE ->
+            LocalizedStringSpec(
+                ViewerResourceBridge.stringResByName(
+                    "core_avatar_health_character_test_missing_male",
+                    "Could not find a default male starter avatar in Library/Clothing/Initial Outfits.",
+                ),
+            )
+
+        CharacterTestGender.FEMALE ->
+            LocalizedStringSpec(
+                ViewerResourceBridge.stringResByName(
+                    "core_avatar_health_character_test_missing_female",
+                    "Could not find a default female starter avatar in Library/Clothing/Initial Outfits.",
+                ),
+            )
+    }
+
+    is AvatarHealthOutcome.CharacterTestFailed -> {
+        val detail = reason?.trim()?.takeIf { it.isNotEmpty() }
+        if (detail != null) {
+            LocalizedStringSpec(
+                ViewerResourceBridge.stringResByName(
+                    "core_avatar_health_character_test_failed_detail",
+                    "Character Test failed: %1\$s",
+                ),
+                listOf(detail),
+            )
+        } else {
+            LocalizedStringSpec(
+                ViewerResourceBridge.stringResByName(
+                    "core_avatar_health_character_test_failed",
+                    "Character Test failed without replacing your current outfit.",
+                ),
+            )
+        }
+    }
 }
 
 fun AvatarHealthOutcome.formatLocalized(context: Context): String = toSpec().resolve(context)

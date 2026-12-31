@@ -47,6 +47,7 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -54,6 +55,9 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -984,7 +988,8 @@ class BookPostureSubViewAndShellChromeClampingRobolectricTest {
 
         val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
         assertDisjointFromHinge("Orbital non-world canopy", canopyBounds, 480f, 480f, LayoutDirection.Ltr)
-        val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
     }
 
     @Test
@@ -1028,7 +1033,8 @@ class BookPostureSubViewAndShellChromeClampingRobolectricTest {
 
         val lcarsBarBounds = composeRule.onNodeWithTag("shell_lcars_top_bar_frame").getUnclippedBoundsInRoot()
         assertDisjointFromHinge("LCARS top bar frame", lcarsBarBounds, 480f, 480f, LayoutDirection.Ltr)
-        val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
     }
 
     @Test
@@ -1234,5 +1240,119 @@ class BookPostureSubViewAndShellChromeClampingRobolectricTest {
         } finally {
             composeRule.mainClock.autoAdvance = true
         }
+    }
+
+    private fun setHostOnlineStatus(host: ViewerHost, online: Boolean) {
+        host.networkMonitor.setOnlineStatus(online)
+        runBlocking {
+            val _ = host.errorRecoveryManager.isOnline.first { it == online }
+        }
+    }
+
+    @Test
+    fun bookPosture720dp_rootMainZenShellHost_clampsErrorBannerToLeadingPaneAndZeroTopInsetWhenHidden() {
+        val host = testApp().host
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        lateinit var hostView: View
+
+        setHostOnlineStatus(host, online = true)
+        try {
+            composeRule.setContent {
+                hostView = LocalView.current
+                val density = LocalDensity.current.density
+                val posture = buildCenteredBookPosture(720, 900, density)
+                CompositionLocalProvider(
+                    LocalWindowPosture provides posture,
+                    LocalLayoutDirection provides direction,
+                ) {
+                    LinkpointTheme(
+                        palette = Palettes.byKey("midnight_slate"),
+                        layout = LayoutPacks.M3_EXPRESSIVE,
+                    ) {
+                        RootMainZenShellHost(
+                            host = host,
+                            snack = remember { SnackbarHostState() },
+                            destination = NavDestination.WORLD,
+                            formattedTitle = "Ahern Welcome Hub",
+                            navLayout = NavigationLayoutProjection.DEFAULT,
+                            zenBackPreviewState = rememberPredictiveBackPreviewState(),
+                            zenReducedMotion = false,
+                            onExitZenMode = {},
+                        ) { _, _, _ ->
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .testTag("zen_active_content"),
+                            )
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val density = hostView.resources.displayMetrics.density
+            composeRule.runOnUiThread {
+                dispatchWindowInsets(
+                    view = hostView,
+                    statusTopPx = (24f * density).toInt(),
+                    cutoutLeftPx = (20f * density).toInt(),
+                    cutoutRightPx = (20f * density).toInt(),
+                )
+            }
+            composeRule.waitForIdle()
+
+            // When no error banner is active, Zen Mode adds zero top inset above active content.
+            composeRule.onNodeWithTag("error_recovery_banner").assertDoesNotExist()
+            val hiddenContentBounds = composeRule.onNodeWithTag("zen_active_content")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertEquals(
+                "Zen active content top must be 0dp when error banner is hidden",
+                0f,
+                hiddenContentBounds.top.value,
+                1.0f,
+            )
+
+            // When offline, RootMainZenShellHost renders ErrorRecoveryBanner clamped to BOOK leading pane.
+            setHostOnlineStatus(host, online = false)
+            for (dir in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+                composeRule.runOnUiThread { direction = dir }
+                composeRule.waitForIdle()
+
+                val bannerBounds = composeRule.onNodeWithTag("error_recovery_banner")
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                assertDisjointFromHinge("Zen ErrorRecoveryBanner ($dir)", bannerBounds, 352f, 368f, dir)
+                assertTrue(
+                    "Zen ErrorRecoveryBanner width (${bannerBounds.width}) in $dir must not exceed leading pane 352dp",
+                    bannerBounds.width.value <= 352f + 1.5f,
+                )
+                assertTrue(
+                    "Zen ErrorRecoveryBanner top (${bannerBounds.top}) in $dir must clear 24dp status bar",
+                    bannerBounds.top >= 23.dp,
+                )
+                val activeContentBounds = composeRule.onNodeWithTag("zen_active_content")
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Zen active content top (${activeContentBounds.top}) must start at or below banner bottom (${bannerBounds.bottom})",
+                    activeContentBounds.top.value >= bannerBounds.bottom.value - 1.5f,
+                )
+            }
+        } finally {
+            setHostOnlineStatus(host, online = true)
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("error_recovery_banner").assertDoesNotExist()
+        val restoredContentBounds = composeRule.onNodeWithTag("zen_active_content")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(
+            "Zen active content top must return to 0dp after error banner clears",
+            0f,
+            restoredContentBounds.top.value,
+            1.0f,
+        )
     }
 }

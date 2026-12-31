@@ -345,6 +345,8 @@
         <item quantity="other">+%1$d件待機中</item>
     </plurals>
     <string name="mcp_bridge_action_kill_switch">キルスイッチ</string>
+    <string name="mcp_bridge_error_background_start">バックグラウンドからMCPブリッジを開始できません。Linkpointを開いて再試行してください。</string>
+    <string name="mcp_bridge_error_foreground_service_failed">MCPブリッジのフォアグラウンドサービスを開始できませんでした。</string>
     <string name="mcp_bridge_error_no_wifi_ipv4">Wi-Fi IPv4アドレスが見つかりません。Wi-Fiに接続するか、デバイスのみ／WSSリレーモードを使用してください。</string>
     <string name="mcp_bridge_error_session_not_initialized">ビューアーセッションがまだ初期化されていません。</string>
     <string name="mcp_bridge_error_start_failed">MCPサーバーを起動できませんでした</string>
@@ -1438,6 +1440,7 @@
     <string name="shell_desktop_shortcut_build_rotate">回転</string>
     <string name="shell_desktop_shortcut_build_stretch">引き伸ばす</string>
     <string name="shell_desktop_shortcut_command_palette">コマンドパレット</string>
+    <string name="shell_desktop_shortcut_cycle_persistent_side_pane">サイドペインを切り替え</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">ウィンドウとペインを切り替え</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">ウィンドウとペインを逆順に切り替え</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">診断と統計</string>
@@ -2215,6 +2218,7 @@
     <string name="tab_friends">フレンド</string>
     <string name="tab_groups">グループ</string>
     <string name="tab_inventory">インベントリ</string>
+    <string name="tab_inventory_compact">アイテム</string>
     <string name="tab_map">マップ</string>
     <string name="tab_more">その他</string>
     <string name="tab_mute_list">ミュート一覧</string>

@@ -254,14 +254,13 @@ internal fun resolveRadialPieSliceColors(
         emptyList()
     }
     val isBrutalist = look.navChrome == NavChrome.BRUTALIST || look.chromeProfile == ChromeProfile.BRUTALIST
-    val useOpaqueHudBorders = isBrutalist || (isFrostedSurface && !glassEnabled) || (!isFrostedSurface && look.hudOverlayBorderAlpha >= 1f)
+    val useOpaqueHudBorders = isBrutalist ||
+        effectiveHighContrast ||
+        (isFrostedSurface && !glassEnabled) ||
+        (!isFrostedSurface && look.hudOverlayBorderAlpha >= 1f)
     val activeFill = highContrastGlossFill(colorScheme.primaryContainer, effectiveHighContrast)
     val inactiveFill = highContrastGlossFill(
-        if (isFrostedSurface && !glassEnabled) {
-            colorScheme.hudOverlaySurface(look).copy(alpha = 1f)
-        } else {
-            colorScheme.hudOverlaySurface(look)
-        },
+        colorScheme.hudOverlaySurface(look, glassEnabled = glassEnabled),
         effectiveHighContrast,
     )
     val disabledFill = highContrastGlossFill(
@@ -296,61 +295,37 @@ internal fun resolveRadialPieSliceColors(
             ColorContrast.compositeOver(disabledFill, ColorContrast.WHITE),
         )
     }
-    val activeStroke = when {
-        useFrostedGlass -> ColorContrast.ensureMinContrastAgainstAll(
+    val activeStroke = if (useFrostedGlass) {
+        ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.onPrimaryContainer,
             backgrounds = listOf(activeFill.copy(alpha = 1f)),
             minRatio = chromeFloor,
         )
-
-        useOpaqueHudBorders -> {
-            val border = colorScheme.hudOverlayBorderColor(
-                look = look,
-                baseColor = colorScheme.onPrimaryContainer,
-                minAlpha = 1f,
-                surfaceBackground = activeFill,
-                glassEnabled = glassEnabled,
-            )
-            if (effectiveHighContrast && !look.highContrast) {
-                ColorContrast.ensureMinContrastAgainstAll(
-                    fg = border,
-                    backgrounds = activeBackdrops,
-                    minRatio = chromeFloor,
-                ).copy(alpha = 1f)
-            } else {
-                border
-            }
-        }
-
-        else -> colorScheme.onPrimaryContainer.copy(alpha = 0.28f)
+    } else {
+        colorScheme.hudOverlayBorderColor(
+            look = look,
+            baseColor = colorScheme.onPrimaryContainer,
+            minAlpha = if (useOpaqueHudBorders) 1f else look.hudOverlayBorderAlpha,
+            surfaceBackground = activeFill,
+            glassEnabled = glassEnabled,
+            highContrast = effectiveHighContrast,
+        )
     }
-    val inactiveStroke = when {
-        useFrostedGlass -> ColorContrast.ensureMinContrastAgainstAll(
+    val inactiveStroke = if (useFrostedGlass) {
+        ColorContrast.ensureMinContrastAgainstAll(
             fg = look.liquidGlassRimBorder,
             backgrounds = frostedEnvelope,
             minRatio = chromeFloor,
         )
-
-        useOpaqueHudBorders -> {
-            val border = colorScheme.hudOverlayBorderColor(
-                look = look,
-                baseColor = colorScheme.outlineVariant,
-                minAlpha = 1f,
-                surfaceBackground = inactiveFill,
-                glassEnabled = glassEnabled,
-            )
-            if (effectiveHighContrast && !look.highContrast) {
-                ColorContrast.ensureMinContrastAgainstAll(
-                    fg = border,
-                    backgrounds = inactiveBackdrops,
-                    minRatio = chromeFloor,
-                ).copy(alpha = 1f)
-            } else {
-                border
-            }
-        }
-
-        else -> colorScheme.onSurface.copy(alpha = 0.16f)
+    } else {
+        colorScheme.hudOverlayBorderColor(
+            look = look,
+            baseColor = colorScheme.outlineVariant,
+            minAlpha = if (useOpaqueHudBorders) 1f else look.hudOverlayBorderAlpha,
+            surfaceBackground = inactiveFill,
+            glassEnabled = glassEnabled,
+            highContrast = effectiveHighContrast,
+        )
     }
     return RadialPieSliceColors(
         activeFill = activeFill,

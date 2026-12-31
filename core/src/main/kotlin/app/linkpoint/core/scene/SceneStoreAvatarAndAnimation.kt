@@ -123,10 +123,15 @@ internal fun SceneStore.withAuthoritativeBakeGenerationHelper(
     return accepted
 }
 
-internal fun SceneStore.publishLegacyBakedTexturesHelper(
+internal class LegacyBakedTexturePublication(
+    val textures: TextureEntry,
+    val textureEntryBytes: ByteArray,
+)
+
+internal fun SceneStore.publishLegacyBakedTextureEntryHelper(
     avatarId: UUID,
     generation: Long,
-    publish: () -> ByteArray,
+    publish: () -> LegacyBakedTexturePublication?,
 ): Boolean {
     var accepted = false
     var appliedTe: TextureEntry? = null
@@ -134,16 +139,16 @@ internal fun SceneStore.publishLegacyBakedTexturesHelper(
         if ((prev?.authoritativeBakeGeneration ?: 0L) != generation) {
             return@compute prev
         }
-        val teBytes = publish()
+        val publication = publish()
         accepted = true
-        val parsedTe = teBytes.takeIf { it.isNotEmpty() }
-            ?.let { runCatching { TextureEntry.parse(it) }.getOrNull() }
-            ?: return@compute prev
-        appliedTe = parsedTe
+        if (publication == null || publication.textureEntryBytes.isEmpty()) {
+            return@compute prev
+        }
+        appliedTe = publication.textures
         val base = prev ?: AvatarAppearanceState(avatarId)
         base.copy(
-            textures = parsedTe,
-            textureEntryBytes = teBytes.copyOf(),
+            textures = publication.textures,
+            textureEntryBytes = publication.textureEntryBytes.copyOf(),
             revision = base.revision + 1L,
         )
     }
@@ -158,6 +163,18 @@ internal fun SceneStore.publishLegacyBakedTexturesHelper(
         version++
     }
     return accepted
+}
+
+internal fun SceneStore.publishLegacyBakedTexturesHelper(
+    avatarId: UUID,
+    generation: Long,
+    publish: () -> ByteArray,
+): Boolean = publishLegacyBakedTextureEntryHelper(avatarId, generation) {
+    val teBytes = publish()
+    val parsedTe = teBytes.takeIf { it.isNotEmpty() }
+        ?.let { runCatching { TextureEntry.parse(it) }.getOrNull() }
+        ?: return@publishLegacyBakedTextureEntryHelper null
+    LegacyBakedTexturePublication(parsedTe, teBytes)
 }
 
 internal fun SceneStore.setAvatarHoverHeightHelper(avatarId: UUID, hoverZMeters: Float) {

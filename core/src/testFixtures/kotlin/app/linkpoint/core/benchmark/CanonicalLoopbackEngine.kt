@@ -326,11 +326,21 @@ class CanonicalLoopbackEngine(
         var avatarAnimationCount = 0
 
         var nextLocalId = REGION_LOCAL_ID_BASE + region.index.toLong() * regionLocalIdStride
+        var nextPrimTextureIndex = 0
 
         fun allocLocalId(): Long {
             val id = nextLocalId
             nextLocalId += 1L
             val _ = assignedLocalIds.add(id)
+            return id
+        }
+
+        fun nextPrimTextureId(): UUID {
+            require(region.primTextureIds.isNotEmpty()) {
+                "Region ${region.index} in tier '${tierSpec.id}' must define at least one prim texture"
+            }
+            val id = region.primTextureIds[nextPrimTextureIndex % region.primTextureIds.size]
+            nextPrimTextureIndex += 1
             return id
         }
 
@@ -359,7 +369,7 @@ class CanonicalLoopbackEngine(
         for (lsIdx in 0 until tierSpec.linksetCount) {
             val rootLocalId = allocLocalId()
             val rootFullId = CanonicalLoopbackCodec.regionUuid(0x12340010L, region.index, lsIdx + 1)
-            val texId = region.primTextureIds[lsIdx % region.primTextureIds.size]
+            val texId = nextPrimTextureId()
             val rootPos = linksetRootPosition(lsIdx)
             val rootPbrMatId = if (tierSpec.usesPbrMaterials) {
                 region.pbrMaterialIds[lsIdx % region.pbrMaterialIds.size]
@@ -394,7 +404,7 @@ class CanonicalLoopbackEngine(
             val remainingLinksetsAfterThis = tierSpec.linksetCount - lsIdx - 1
             for (childIdx in 0 until childCount) {
                 val childLocalId = allocLocalId()
-                val childTexId = region.primTextureIds[(lsIdx + childIdx + 1) % region.primTextureIds.size]
+                val childTexId = nextPrimTextureId()
                 val isMeshChild = remainingLinksetMeshChildren > 0 &&
                     (childIdx == 0 || remainingLinksetMeshChildren > remainingLinksetsAfterThis)
                 if (isMeshChild) {
@@ -439,7 +449,7 @@ class CanonicalLoopbackEngine(
 
         // 2. Standalone root prims.
         for (idx in 0 until tierSpec.standaloneRootPrimCount) {
-            val texId = region.primTextureIds[idx % region.primTextureIds.size]
+            val texId = nextPrimTextureId()
             val primPos = standalonePrimPosition(idx)
             val useLegacyOnThisPrim = tierSpec.usesPbrMaterials && (idx % 4 == 3)
             val pbrMaterialId = if (tierSpec.usesPbrMaterials && !useLegacyOnThisPrim) {
@@ -477,7 +487,7 @@ class CanonicalLoopbackEngine(
         // 3. Standalone root sculpts.
         val sculptTexId = region.sculptTextureId
         for (idx in 0 until tierSpec.sculptCount) {
-            val texId = region.primTextureIds[idx % region.primTextureIds.size]
+            val texId = nextPrimTextureId()
             val sculptPos = sculptPosition(idx)
             val pbrMaterialId = if (tierSpec.usesPbrMaterials) {
                 region.pbrMaterialIds[idx % region.pbrMaterialIds.size]
@@ -514,7 +524,7 @@ class CanonicalLoopbackEngine(
 
         // 4. Standalone root meshes (first `animeshCount` are rigged Animesh with ObjectAnimation).
         for (idx in 0 until tierSpec.rootMeshCount) {
-            val texId = region.primTextureIds[idx % region.primTextureIds.size]
+            val texId = nextPrimTextureId()
             val meshPos = rootMeshPosition(idx, tierSpec.rootMeshCount)
             val isAnimesh = idx < tierSpec.animeshCount
             val localId = allocLocalId()
@@ -588,7 +598,7 @@ class CanonicalLoopbackEngine(
             val avatarLocalId = allocLocalId()
             val attachmentLocalId = allocLocalId()
             val avatarFullId = CanonicalLoopbackCodec.regionUuid(0x12340002L, region.index, idx + 1)
-            val avatarTexId = region.primTextureIds[idx % region.primTextureIds.size]
+            val avatarTexId = nextPrimTextureId()
             val avatarLegacyMatId = region.legacyMaterialIds[idx % region.legacyMaterialIds.size]
             val avatarPbrMatId = if (tierSpec.usesPbrMaterials) {
                 region.pbrMaterialIds[idx % region.pbrMaterialIds.size]

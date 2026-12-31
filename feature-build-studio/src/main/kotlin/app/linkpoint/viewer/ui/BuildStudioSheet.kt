@@ -3,54 +3,36 @@ package app.linkpoint.viewer.ui
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.linkpoint.core.inventory.NotecardEmbeddedItem
-import app.linkpoint.core.model.ConnectionState
-import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.TaskInventoryItem
-import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.SimObject
-import app.linkpoint.core.scene.Vec3
-import app.linkpoint.viewer.DesktopBuildCommand
-import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.data.rlvaEnabled
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -64,15 +46,8 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
-import app.linkpoint.viewer.ui.components.rememberBuildStudioUndoState
-import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 import java.util.UUID
 
 /**
@@ -113,1231 +88,679 @@ fun BuildStudioSheet(
     selectionModes: BuildStudioSelectionModes = BuildStudioSelectionModes(),
     onUpdateArrayGhostPreview: (app.linkpoint.core.scene.ProceduralArrayGhostPreview?) -> Unit = {},
     includePanelChrome: Boolean = true,
+    selectedReferenceLocalId: Long? = null,
+    onSelectReferenceLocalId: ((Long) -> Unit)? = null,
 ) {
-    val session = host.session
-    val cs = MaterialTheme.colorScheme
-    val context = LocalContext.current
-    val resources = context.resources
-    val scope = rememberCoroutineScope()
-    val performHaptic = rememberHapticPerformer()
-    val sessionState by session.state.collectAsStateWithLifecycle()
-    val isConnected = sessionState == ConnectionState.CONNECTED
-    val showSelectionBeam by host.showSelectionBeam.collectAsStateWithLifecycle()
-    val disconnectedMsg = viewerStringResource("shell_reconnecting_action_unavailable", "Reconnecting to simulator. Please wait until connected.")
-    val backend = remember(session, disconnectedMsg, host.legacyMaterials, context) {
-        LiveSessionBuildBackend(
-            session = session,
-            disconnectedMessage = disconnectedMsg,
-            legacyMaterialFetcher = host.legacyMaterials,
-            taskPermissionError = { it.toUserFacingError(context, ViewerResourceBridge.stringResByName("core_notice_no_modify_object", "You do not have permission to modify this object.")) },
-            formatPathfindingError = { err ->
-                err.formatLocalizedPathfindingError(
-                    context = context,
-                    fallbackResId = ViewerResourceBridge.stringResByName("settings_estate_pathfinding_linkset_update_failed", "Could not update Pathfinding linkset."),
-                )
-            },
-        )
-    }
-    val (editKindLabels, undoAppliedByKind, redoAppliedByKind) = buildStudioEditKindLabels()
-    LocalBuildStudioRecompositionObserver.current?.onRootComposition?.invoke()
-    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
-    val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
-    val rlvaAllowsRez = remember(rlvaEnabled, rlvaRestrictions) { !rlvaEnabled || session.rlva.canRez() }
-    val rlvaAllowsEdit = rememberRlvaAllowsEdit(session, rlvaEnabled, rlvaRestrictions, selectedObject?.localId, selectedObject?.fullId)
-    val rlvaAllowsViewNote = remember(rlvaEnabled, rlvaRestrictions) { !rlvaEnabled || session.rlva.canViewNote() }
-    val rlvaAllowsViewScript = remember(rlvaEnabled, rlvaRestrictions) { !rlvaEnabled || session.rlva.canViewScript() }
-
-    val assetDisplayNameBuilder = LocalBuildStudioAssetDisplayNameBuilder.current
-    val assetDisplayNameCache = remember(session, assetDisplayNameBuilder) {
-        BuildStudioAssetDisplayNameCache(assetDisplayNameBuilder)
-    }
-
-    val selectedObjectId = selectedObject?.localId
-    val initialLiveSelectedObject = remember(session, selectedObject) {
-        selectedObject?.let { session.scene.get(it.localId) ?: it }
-    }
-    val liveSelectedObjectFlow = remember(session, selectedObject) {
-        if (selectedObject == null) {
-            flowOf<SimObject?>(null)
-        } else {
-            session.scene.structuralRevision
-                .map { session.scene.get(selectedObject.localId) ?: selectedObject }
-                .distinctUntilChanged()
-        }
-    }
-    val collectedLiveSelectedObject = liveSelectedObjectFlow
-        .collectAsStateWithLifecycle(initialValue = initialLiveSelectedObject)
-        .value
-    val liveSelectedObject = when {
-        selectedObject == null -> null
-        collectedLiveSelectedObject?.localId == selectedObject.localId -> collectedLiveSelectedObject
-        else -> initialLiveSelectedObject
-    }
-    val liveSelectedObjectParentId = liveSelectedObject?.parentId
-    val isChildPrim = (liveSelectedObjectParentId ?: 0L) != 0L
-
-    val objId = selectedObject?.fullId
-    val initialInspectInfo = remember(session, objId) {
-        if (objId != null) session.objectProperties.value[objId] else null
-    }
-    val inspectInfoFlow = remember(session, objId) {
-        if (objId == null) {
-            flowOf<Pair<UUID?, ObjectInspectInfo?>>(null to null)
-        } else {
-            session.objectProperties
-                .map { objId to it[objId] }
-                .distinctUntilChanged()
-        }
-    }
-    val collectedInspectPair = inspectInfoFlow
-        .collectAsStateWithLifecycle(initialValue = objId to initialInspectInfo)
-        .value
-    val inspectInfo = if (collectedInspectPair.first == objId) {
-        collectedInspectPair.second
-    } else {
-        initialInspectInfo
-    }
-    val isObjectLocked = ObjectPermissionsLogic.isObjectLocked(inspectInfo?.ownerMask ?: 0L)
-    val activeGroupId by session.activeGroupId.collectAsStateWithLifecycle()
-    val canModifyObject = remember(inspectInfo, session.selfId, activeGroupId, rlvaAllowsEdit) {
-        rlvaAllowsEdit && ObjectPermissionsLogic.canModifyObject(inspectInfo, session.selfId, activeGroupId)
-    }
-    val canMutateContents = rlvaAllowsEdit && canMutateTaskContents(isConnected, inspectInfo, session.selfId, activeGroupId)
-    val readOnlyObjectMsg = viewerStringResource("world_build_studio_features_read_only", "You do not have modify permission for this object.")
-    var showDeleteConfirm by remember(selectedObjectId) { mutableStateOf(false) }
-    var showRezStudioPlanWizard by remember { mutableStateOf(false) }
-    var showOxpImportWizard by remember { mutableStateOf(false) }
-    var showBackupObjectDialog by remember(selectedObjectId) { mutableStateOf(false) }
-    val showGroupPickerState = remember(selectedObjectId) { mutableStateOf(false) }
-    val showDeedConfirmState = remember(selectedObjectId) { mutableStateOf(false) }
-    var showBulkContentPermissions by remember(selectedObjectId) { mutableStateOf(false) }
-    val initialHasObjectCostCap = remember(session) {
-        !session.capabilities.value["GetObjectCost"].isNullOrBlank()
-    }
-    val hasObjectCostCapFlow = remember(session) {
-        session.capabilities
-            .map { !it["GetObjectCost"].isNullOrBlank() }
-            .distinctUntilChanged()
-    }
-    val hasObjectCostCap by hasObjectCostCapFlow.collectAsStateWithLifecycle(initialValue = initialHasObjectCostCap)
-    val objectCostController = rememberObjectCostUiController(
-        session = session,
-        selectionKey = selectedObjectId,
-        targetFullId = objId ?: liveSelectedObject?.fullId,
-        cachedCost = liveSelectedObject?.costData,
-        isConnected = isConnected,
-        hasObjectCostCap = hasObjectCostCap,
+    val state = rememberBuildStudioSheetState(
+        host = host,
+        selectedObject = selectedObject,
+        initialTab = initialTab,
+        selectedLocalIds = selectedLocalIds,
+        collapsedOverride = collapsedOverride,
+        onToggleCollapsedOverride = onToggleCollapsedOverride,
+        externalBatchPositionHistory = externalBatchPositionHistory,
+        externalTransformSyncRevision = externalTransformSyncRevision,
+        externalStatusBanner = externalStatusBanner,
     )
-
-    val availableTabs =
-        if (selectedObject == null) {
-            listOf(BuildStudioTab.CREATE, BuildStudioTab.ARRAY)
-        } else {
-            listOf(
-                BuildStudioTab.CREATE,
-                BuildStudioTab.OBJECT,
-                BuildStudioTab.PERMISSIONS,
-                BuildStudioTab.SHAPE,
-                BuildStudioTab.TEXTURE,
-                BuildStudioTab.CONTENTS,
-                BuildStudioTab.FEATURES,
-                BuildStudioTab.ALIGN,
-                BuildStudioTab.ARRAY,
-            )
-        }
-    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
-    val hasSelectedObject = selectedObject != null
-    var lastAppliedInitialTab by remember { mutableStateOf<BuildStudioTab?>(null) }
-    var lastHasSelectedObject by remember { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(initialTab, hasSelectedObject) {
-        val target = when {
-            !hasSelectedObject -> if (initialTab in availableTabs) initialTab else BuildStudioTab.CREATE
-
-            lastAppliedInitialTab != initialTab || lastHasSelectedObject == false ->
-                if (initialTab in availableTabs) initialTab else availableTabs.first()
-
-            else -> null
-        }
-        lastAppliedInitialTab = initialTab
-        lastHasSelectedObject = hasSelectedObject
-        if (target != null) {
-            host.subViews.select(
-                app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD,
-                target.name.lowercase(),
-            )
-        }
-    }
-    val activeBuildId = subViewSelections[app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD]
-    val activeTab =
-        availableTabs.firstOrNull { it.name.equals(activeBuildId, ignoreCase = true) }
-            ?: availableTabs.first()
-    val tabScrollState = rememberScrollState()
-    LaunchedEffect(activeTab) {
-        tabScrollState.scrollTo(0)
-    }
-    var status by remember { mutableStateOf<BuildStudioStatus?>(null) }
-
-    fun setStatus(
-        message: String,
-        isError: Boolean = false,
-    ) {
-        status = BuildStudioStatus(message = message, isError = isError)
-    }
-    LaunchedEffect(externalStatusBanner) {
-        externalStatusBanner?.let { (_, extStatus) ->
-            status = extStatus
-        }
-    }
-    var activeAssetPicker by remember { mutableStateOf<AssetPickerRequest?>(null) }
-    var copiedFace by remember { mutableStateOf<CopiedFaceParameters?>(null) }
-    val shapeClipboard by host.buildShapeClipboard.collectAsStateWithLifecycle()
-    val unpackProgress by host.unpackProgress.collectAsStateWithLifecycle()
-    var localCopyWearError by remember(selectedObjectId) {
-        mutableStateOf<String?>(null)
-    }
-    val copyWearFeedback: AsyncActionFeedback = when (val progress = unpackProgress) {
-        is UnpackProgressState.Working -> AsyncActionFeedback.Running(progress.stepLabel.asString())
-
-        is UnpackProgressState.Done -> {
-            val summaryText = progress.summary.asString()
-            val wearWarningText = progress.wearWarning?.asString()
-            if (wearWarningText != null) {
-                AsyncActionFeedback.Error(viewerStringResource("unpack_done_with_wear_warning", "%1\$s\n%2\$s", summaryText, wearWarningText))
-            } else {
-                AsyncActionFeedback.Success(summaryText)
-            }
-        }
-
-        is UnpackProgressState.Unconfirmed -> AsyncActionFeedback.Error(progress.reason.asString())
-
-        is UnpackProgressState.Error -> AsyncActionFeedback.Error(progress.reason.asString())
-
-        UnpackProgressState.Idle -> localCopyWearError?.let { AsyncActionFeedback.Error(it) } ?: AsyncActionFeedback.Idle
-    }
-    val copyingContents = copyWearFeedback is AsyncActionFeedback.Running
-    var pendingDeleteItem by remember { mutableStateOf<TaskInventoryItem?>(null) }
-    var editingScriptId by rememberSaveable(objId) { mutableStateOf<String?>(null) }
-    val editingScriptUuid = remember(editingScriptId) {
-        editingScriptId?.let { raw -> runCatching { UUID.fromString(raw) }.getOrNull() }
-    }
-    val initialEditingScript = remember(session, objId, editingScriptUuid) {
-        if (objId != null && editingScriptUuid != null) {
-            session.taskInventories.value[objId]?.firstOrNull { it.itemId == editingScriptUuid }
-        } else {
-            null
-        }
-    }
-    val editingScriptFlow = remember(session, objId, editingScriptUuid) {
-        if (objId == null || editingScriptUuid == null) {
-            flowOf<Pair<Pair<UUID?, UUID?>, TaskInventoryItem?>>((objId to editingScriptUuid) to null)
-        } else {
-            session.taskInventories
-                .map { map -> (objId to editingScriptUuid) to map[objId]?.firstOrNull { it.itemId == editingScriptUuid } }
-                .distinctUntilChanged()
-        }
-    }
-    val collectedEditingScriptPair = editingScriptFlow
-        .collectAsStateWithLifecycle(initialValue = (objId to editingScriptUuid) to initialEditingScript)
-        .value
-    val editingScript = if (collectedEditingScriptPair.first == (objId to editingScriptUuid)) {
-        collectedEditingScriptPair.second
-    } else {
-        initialEditingScript
-    }
-    var readingNotecard by remember(selectedObjectId, objId) { mutableStateOf<TaskInventoryItem?>(null) }
-    var notecardBody by remember(selectedObjectId, objId) { mutableStateOf<String?>(null) }
-    var notecardEmbeddedItems by remember(selectedObjectId, objId) {
-        mutableStateOf<List<NotecardEmbeddedItem>>(emptyList())
-    }
-    var notecardLoading by remember(selectedObjectId, objId) { mutableStateOf(false) }
-    var notecardError by remember(selectedObjectId, objId) { mutableStateOf<String?>(null) }
-    val notecardLoadFailedMsg = viewerStringResource("world_build_studio_notecard_load_failed", "Could not load notecard.")
-    var notecardReloadNonce by remember(selectedObjectId, objId) { mutableIntStateOf(0) }
-    var showAddItemDialog by remember { mutableStateOf(false) }
-    var pendingNoCopyAddItem by remember { mutableStateOf<InventoryItem?>(null) }
-
-    LaunchedEffect(objId, readingNotecard?.itemId, notecardReloadNonce) {
-        val card = readingNotecard ?: return@LaunchedEffect
-        val taskId = objId ?: run {
-            notecardLoading = false
-            notecardError = resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_notecard_object_id_unavailable", "Object ID is unavailable."))
-            return@LaunchedEffect
-        }
-        notecardLoading = true
-        notecardError = null
-        notecardBody = null
-        notecardEmbeddedItems = emptyList()
-        try {
-            val parsed = session.fetchTaskNotecard(taskId, card.itemId, card.ownerId, card.assetId)
-            notecardBody = parsed.bodyText
-            notecardEmbeddedItems = parsed.embeddedItems
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            notecardError = if (e is IllegalStateException && !session.rlva.canViewNote()) {
-                resources.getString(ViewerResourceBridge.stringResByName("core_notice_rlva_viewnote_restricted", "Viewing or editing notecards is blocked by RLVa restrictions."))
-            } else {
-                e.toUserFacingError(context, fallbackMessage = notecardLoadFailedMsg)
-            }
-        } finally {
-            notecardLoading = false
-        }
-    }
-
-    val effectiveSelectedIds =
-        remember(selectedLocalIds, selectedObjectId) {
-            when {
-                selectedLocalIds.isNotEmpty() -> selectedLocalIds
-                selectedObjectId != null -> listOf(selectedObjectId)
-                else -> emptyList()
-            }
-        }
-    val canLink = effectiveSelectedIds.size >= 2
-    val rootLocalId = effectiveSelectedIds.lastOrNull() ?: selectedObjectId
-
-    var localCollapsed by rememberSaveable { mutableStateOf(false) }
-    val collapsed = collapsedOverride ?: localCollapsed
-    val toggleCollapsed: () -> Unit = {
-        if (onToggleCollapsedOverride != null) {
-            onToggleCollapsedOverride()
-        } else {
-            localCollapsed = !localCollapsed
-        }
-    }
-    if (!collapsed && selectedObject != null && activeTab.needsAssetDisplayNames()) {
-        BuildStudioAssetDisplayNameEffect(
-            session = session,
-            cache = assetDisplayNameCache,
-        )
-    }
-
-    val undoState = rememberBuildStudioUndoState(LocalContext.current, host, selectedObjectId)
-    val activeHistory = selectedObjectId?.let { id -> undoState.historyByObject.getOrCreate(id) }
-    val batchPositionHistory = remember(externalBatchPositionHistory) { externalBatchPositionHistory ?: BuildBatchPositionHistory() }
-    var batchHistoryRevision by remember { mutableIntStateOf(0) }
-    var lastEditWasBatch by remember { mutableStateOf(false) }
-    val baselineObject = liveSelectedObject ?: selectedObject
-    val baselineRotation = baselineObject?.rotation
-    val initialEuler = remember(selectedObjectId, baselineRotation) {
-        baselineRotation?.toEulerDegrees() ?: Vec3.ZERO
-    }
-    val gridSettings by host.buildGridSettings.collectAsStateWithLifecycle()
-    val defaultCreationPermissions by host.defaultCreationPermissions.collectAsStateWithLifecycle()
-    val posSizeDecimals = gridSettings.decimalPrecision
-    val rotDecimals = if (gridSettings.decimalPrecision == BuildGridSettings.DEFAULT_DECIMAL_PRECISION) {
-        1
-    } else {
-        gridSettings.decimalPrecision
-    }
-    val restoredSnapshot = remember(selectedObjectId) { activeHistory?.current }
-    val transformFields = remember(selectedObjectId) {
-        createBuildStudioTransformFields(
-            restoredSnapshot = restoredSnapshot,
-            baselineObject = baselineObject,
-            initialEuler = initialEuler,
-            posSizeDecimals = posSizeDecimals,
-            rotDecimals = rotDecimals,
-        )
-    }
-    LaunchedEffect(posSizeDecimals, rotDecimals) {
-        transformFields.reformatDecimals(posSizeDecimals = posSizeDecimals, rotDecimals = rotDecimals)
-    }
-    SyncExternalBuildTransformEffect(selectedObjectId, externalTransformSyncRevision, session.scene::get, transformFields, batchPositionHistory) { canUndo ->
-        batchHistoryRevision += 1
-        if (canUndo) lastEditWasBatch = true
-    }
-    var shapeParams by remember(selectedObjectId) {
-        mutableStateOf(
-            initialBuildStudioShapeParams(
-                restoredSnapshot = restoredSnapshot,
-                baselineObject = baselineObject,
-            ),
-        )
-    }
-    var shapeSculpt by remember(selectedObjectId) {
-        mutableStateOf(
-            initialBuildStudioSculpt(
-                restoredSnapshot = restoredSnapshot,
-                baselineObject = baselineObject,
-            ),
-        )
-    }
-    val extendedFields = remember(selectedObjectId) {
-        createBuildStudioExtendedFields(
-            restoredSnapshot = restoredSnapshot,
-            baselineObject = baselineObject,
-            inspectInfo = inspectInfo,
-        )
-    }
-    val inspectSaleType = inspectInfo?.saleType
-    val inspectSalePrice = inspectInfo?.salePrice
-    LaunchedEffect(selectedObjectId, inspectSaleType, inspectSalePrice) {
-        if (inspectInfo != null && activeHistory?.canUndo != true && activeHistory?.canRedo != true) {
-            extendedFields.saleType = inspectInfo.saleType
-            extendedFields.salePrice = inspectInfo.salePrice.toString()
-            extendedFields.lastAppliedSnapshot = extendedFields.lastAppliedSnapshot?.copy(
-                sale = BuildSaleSnapshot(
-                    saleType = inspectInfo.saleType,
-                    salePrice = inspectInfo.salePrice,
-                ),
-            )
-        }
-    }
-    val historyRevision = extendedFields.historyRevision
-    val historyUiState = remember(activeHistory, historyRevision, undoState.hydrationRevision) {
-        resolveBuildHistoryUiState(activeHistory)
-    }
-    val canUndoBuild = historyUiState.canUndo
-    val canRedoBuild = historyUiState.canRedo
-    val batchCreationHistory = remember { BuildBatchCreationHistory() }
-    var batchCreationRevision by remember { mutableIntStateOf(0) }
-    val canUndoBatchCreation = remember(batchCreationHistory, batchCreationRevision) { batchCreationHistory.canUndo }
-    val canUndoBatch = remember(batchPositionHistory, batchHistoryRevision) { batchPositionHistory.canUndo }
-    val canRedoBatch = remember(batchPositionHistory, batchHistoryRevision) { batchPositionHistory.canRedo }
-    val nextUndoKind = historyUiState.nextUndoKind
-    val nextRedoKind = historyUiState.nextRedoKind
-    val undoRedoUi = resolveBuildUndoRedoUiState(
-        resources = resources,
-        activeTab = activeTab,
-        hasSelectedObject = selectedObject != null,
-        canUndoBuild = canUndoBuild,
-        canRedoBuild = canRedoBuild,
-        canUndoBatch = canUndoBatch,
-        canRedoBatch = canRedoBatch,
-        lastEditWasBatch = lastEditWasBatch,
-        nextUndoKindLabel = nextUndoKind?.let { editKindLabels.getValue(it) },
-        nextRedoKindLabel = nextRedoKind?.let { editKindLabels.getValue(it) },
-        canUndoBatchCreation = canUndoBatchCreation,
-    )
-    val pendingDesktopBuildCommand by host.pendingDesktopBuildCommand.collectAsStateWithLifecycle()
-    LaunchedEffect(host, undoRedoUi.canUndo, undoRedoUi.canRedo) {
-        host.reportBuildUndoRedoAvailability(
-            canUndo = undoRedoUi.canUndo,
-            canRedo = undoRedoUi.canRedo,
-        )
-    }
-    DisposableEffect(host) {
-        onDispose {
-            host.reportBuildUndoRedoAvailability(canUndo = false, canRedo = false)
-        }
-    }
-
-    fun recordEditTransition(
-        kind: BuildEditKind,
-        beforeTransform: (BuildObjectSnapshot) -> BuildObjectSnapshot = { it },
-        afterTransform: (BuildObjectSnapshot) -> BuildObjectSnapshot,
-    ) {
-        extendedFields.recordTransition(
-            history = activeHistory,
-            baselineObject = baselineObject,
-            initialEuler = initialEuler,
-            shapeParams = shapeParams,
-            kind = kind,
-            sculpt = shapeSculpt,
-            beforeTransform = beforeTransform,
-            afterTransform = afterTransform,
-            onRecorded = { pre, post ->
-                if (undoState.isLocalGridSession) {
-                    selectedObjectId?.let { id -> undoState.journal.enqueueTransition(scope, id, pre, post) }
-                }
-            },
-        )
-        lastEditWasBatch = false
-    }
-
-    fun syncPositionFieldsIfSelected(positionsByLocalId: Map<Long, Vec3>) {
-        val currentId = selectedObjectId ?: return
-        val updatedPos = positionsByLocalId[currentId] ?: return
-        transformFields.px = LocaleFormatters.formatDecimal(updatedPos.x, decimals = posSizeDecimals)
-        transformFields.py = LocaleFormatters.formatDecimal(updatedPos.y, decimals = posSizeDecimals)
-        transformFields.pz = LocaleFormatters.formatDecimal(updatedPos.z, decimals = posSizeDecimals)
-    }
-
-    fun applySnapshotToFields(snapshot: BuildObjectSnapshot) {
-        transformFields.applySnapshot(
-            snapshot = snapshot,
-            posSizeDecimals = posSizeDecimals,
-            rotDecimals = rotDecimals,
-        )
-        shapeParams = snapshot.params
-        shapeSculpt = snapshot.sculpt
-        extendedFields.applyExtended(snapshot)
-    }
-
-    fun handleBuildUndo() {
-        if (undoRedoUi.preferBatchCreationUndo) {
-            replayBuildStudioBatchCreationUndo(backend, resources, batchCreationHistory, { performHaptic(HapticEffect.REJECT) }, { m, e -> setStatus(m, isError = e) }) { batchCreationRevision += 1 }
-            return
-        }
-        if (undoRedoUi.preferBatchUndo) {
-            replayBuildStudioBatchHistory(
-                isRedo = false,
-                backend = backend,
-                resources = resources,
-                batchPositionHistory = batchPositionHistory,
-                onReject = { performHaptic(HapticEffect.REJECT) },
-                onStatus = { msg, isError -> setStatus(msg, isError = isError) },
-                onApplied = { positions ->
-                    syncPositionFieldsIfSelected(positions)
-                    batchHistoryRevision += 1
-                },
-            )
-            return
-        }
-        val obj = selectedObject ?: return
-        val history = activeHistory ?: return
-        if (!history.canUndo) return
-        if (!backend.canMutate) {
-            performHaptic(HapticEffect.REJECT)
-            setStatus(disconnectedMsg, isError = true)
-            return
-        }
-        val leaving = history.current ?: return
-        val target = history.undo() ?: return
-        if (leaving.kind == BuildEditKind.LEGACY_MATERIAL) {
-            scope.launch {
-                val ok = replayBuildLegacyMaterialSnapshot(
-                    backend = backend,
-                    localId = obj.localId,
-                    from = leaving,
-                    target = target,
-                    onDisconnected = {
-                        performHaptic(HapticEffect.REJECT)
-                        setStatus(it, isError = true)
-                    },
-                )
-                if (ok) {
-                    applySnapshotToFields(target)
-                    extendedFields.historyRevision += 1
-                    setStatus(undoAppliedByKind.getValue(leaving.kind))
-                } else {
-                    val _ = history.redo()
-                }
-            }
-            return
-        }
-        if (leaving.kind == BuildEditKind.PBR_MATERIAL) {
-            val objectId = obj.fullId
-            if (objectId == null) {
-                val _ = history.redo()
-                performHaptic(HapticEffect.REJECT)
-                setStatus(resources.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_STATUS_OBJECT_UUID_UNAVAILABLE)), isError = true)
-                return
-            }
-            scope.launch {
-                val ok = replayBuildPbrMaterialSnapshot(
-                    backend = backend,
-                    localId = obj.localId,
-                    objectId = objectId,
-                    from = leaving,
-                    target = target,
-                    onDisconnected = {
-                        performHaptic(HapticEffect.REJECT)
-                        setStatus(it, isError = true)
-                    },
-                )
-                if (ok) {
-                    applySnapshotToFields(target)
-                    extendedFields.historyRevision += 1
-                    setStatus(undoAppliedByKind.getValue(leaving.kind))
-                } else {
-                    val _ = history.redo()
-                }
-            }
-            return
-        }
-        if (replayBuildSnapshotToSimulator(
-                backend = backend,
-                localId = obj.localId,
-                replayKind = leaving.kind,
-                from = leaving,
-                target = target,
-                onDisconnected = {
-                    performHaptic(HapticEffect.REJECT)
-                    setStatus(it, isError = true)
-                },
-            )
-        ) {
-            applySnapshotToFields(target)
-            extendedFields.historyRevision += 1
-            setStatus(undoAppliedByKind.getValue(leaving.kind))
-        } else {
-            val _ = history.redo()
-        }
-    }
-
-    fun handleBuildRedo() {
-        if (undoRedoUi.preferBatchRedo) {
-            replayBuildStudioBatchHistory(
-                isRedo = true,
-                backend = backend,
-                resources = resources,
-                batchPositionHistory = batchPositionHistory,
-                onReject = { performHaptic(HapticEffect.REJECT) },
-                onStatus = { msg, isError -> setStatus(msg, isError = isError) },
-                onApplied = { positions ->
-                    syncPositionFieldsIfSelected(positions)
-                    batchHistoryRevision += 1
-                },
-            )
-            return
-        }
-        val obj = selectedObject ?: return
-        val history = activeHistory ?: return
-        if (!history.canRedo) return
-        if (!backend.canMutate) {
-            performHaptic(HapticEffect.REJECT)
-            setStatus(disconnectedMsg, isError = true)
-            return
-        }
-        val from = history.current ?: return
-        val target = history.redo() ?: return
-        if (target.kind == BuildEditKind.LEGACY_MATERIAL) {
-            scope.launch {
-                val ok = replayBuildLegacyMaterialSnapshot(
-                    backend = backend,
-                    localId = obj.localId,
-                    from = from,
-                    target = target,
-                    onDisconnected = {
-                        performHaptic(HapticEffect.REJECT)
-                        setStatus(it, isError = true)
-                    },
-                )
-                if (ok) {
-                    applySnapshotToFields(target)
-                    extendedFields.historyRevision += 1
-                    setStatus(redoAppliedByKind.getValue(target.kind))
-                } else {
-                    val _ = history.undo()
-                }
-            }
-            return
-        }
-        if (target.kind == BuildEditKind.PBR_MATERIAL) {
-            val objectId = obj.fullId
-            if (objectId == null) {
-                val _ = history.undo()
-                performHaptic(HapticEffect.REJECT)
-                setStatus(resources.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_STATUS_OBJECT_UUID_UNAVAILABLE)), isError = true)
-                return
-            }
-            scope.launch {
-                val ok = replayBuildPbrMaterialSnapshot(
-                    backend = backend,
-                    localId = obj.localId,
-                    objectId = objectId,
-                    from = from,
-                    target = target,
-                    onDisconnected = {
-                        performHaptic(HapticEffect.REJECT)
-                        setStatus(it, isError = true)
-                    },
-                )
-                if (ok) {
-                    applySnapshotToFields(target)
-                    extendedFields.historyRevision += 1
-                    setStatus(redoAppliedByKind.getValue(target.kind))
-                } else {
-                    val _ = history.undo()
-                }
-            }
-            return
-        }
-        if (replayBuildSnapshotToSimulator(
-                backend = backend,
-                localId = obj.localId,
-                replayKind = target.kind,
-                from = from,
-                target = target,
-                onDisconnected = {
-                    performHaptic(HapticEffect.REJECT)
-                    setStatus(it, isError = true)
-                },
-            )
-        ) {
-            applySnapshotToFields(target)
-            extendedFields.historyRevision += 1
-            setStatus(redoAppliedByKind.getValue(target.kind))
-        } else {
-            val _ = history.undo()
-        }
-    }
-
-    LaunchedEffect(pendingDesktopBuildCommand) {
-        val req = pendingDesktopBuildCommand ?: return@LaunchedEffect
-        when (req.command) {
-            DesktopBuildCommand.UNDO -> {
-                if (undoRedoUi.canUndo) {
-                    handleBuildUndo()
-                }
-                host.consumeDesktopBuildCommand(req.requestId)
-            }
-
-            DesktopBuildCommand.REDO -> {
-                if (undoRedoUi.canRedo) {
-                    handleBuildRedo()
-                }
-                host.consumeDesktopBuildCommand(req.requestId)
-            }
-
-            else -> Unit
-        }
-    }
-
-    var hasBufferedObjectMetadataEdits by remember(selectedObjectId) { mutableStateOf(false) }
-    var showDiscardConfirm by remember { mutableStateOf(false) }
-    val committedTransformSnapshot = extendedFields.lastAppliedSnapshot
-    val hasBufferedTransformEdits = selectedObject != null && hasBufferedBuildTransformEdits(
-        fields = transformFields,
-        baselinePosition = committedTransformSnapshot?.position ?: baselineObject?.position ?: Vec3.ZERO,
-        baselineScale = committedTransformSnapshot?.scale ?: baselineObject?.scale ?: Vec3(0.5f, 0.5f, 0.5f),
-        baselineRotationEulerDeg = committedTransformSnapshot?.rotationEulerDeg ?: initialEuler,
-        posSizeDecimals = posSizeDecimals,
-        rotDecimals = rotDecimals,
-    )
-    val hasUnsavedEdits = selectedObject != null && (hasBufferedObjectMetadataEdits || hasBufferedTransformEdits)
-    val canDismissNow: () -> Boolean = {
-        if (hasUnsavedEdits) {
-            showDiscardConfirm = true
-            false
-        } else {
-            true
-        }
-    }
     val requestClose: () -> Unit = {
-        if (canDismissNow()) {
+        if (state.canDismissNow()) {
             onClose()
         }
     }
-    RegisterDockedToolDismissGuard(canDismissNow)
 
-    val panelBody: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
-        if (!includePanelChrome && hasUnsavedEdits) {
+    val panelBody: @Composable ColumnScope.() -> Unit = {
+        if (!includePanelChrome && state.hasUnsavedEdits) {
             StudioUnsavedEditsBadge(testTag = "build_studio_unsaved_indicator")
         }
-        if (!isConnected) {
+        if (!state.isConnected) {
             SimulatorReconnectingBanner(testTag = "build_reconnecting_banner")
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("build_studio_tab_row"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            if (availableTabs.size > 1) {
-                val entries =
-                    availableTabs.mapIndexed { idx, tab ->
-                        val tabLabel =
-                            when (tab) {
-                                BuildStudioTab.CREATE -> viewerStringResource("world_build_studio_tab_create", "Create")
-                                BuildStudioTab.OBJECT -> viewerStringResource("world_build_studio_tab_object", "Object")
-                                BuildStudioTab.PERMISSIONS -> viewerStringResource("world_build_studio_tab_perms", "Perms")
-                                BuildStudioTab.SHAPE -> viewerStringResource("world_build_studio_tab_shape", "Shape")
-                                BuildStudioTab.TEXTURE -> viewerStringResource("world_build_studio_tab_texture", "Texture")
-                                BuildStudioTab.CONTENTS -> viewerStringResource("world_build_studio_tab_contents", "Contents")
-                                BuildStudioTab.FEATURES -> viewerStringResource("world_build_studio_tab_features", "Features")
-                                BuildStudioTab.ALIGN -> viewerStringResource("world_build_studio_tab_align", "Align")
-                                BuildStudioTab.ARRAY -> viewerStringResource("world_build_studio_tab_array", "Array")
-                            }
-                        app.linkpoint.viewer.SubViewEntry(
-                            id = tab.name.lowercase(),
-                            label = tabLabel,
-                            shortLabel = tabLabel.take(3).uppercase(),
-                            code = "0${idx + 1}",
-                        )
-                    }
-                app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar(
-                    entries = entries,
-                    selectedId = activeTab.name.lowercase(),
-                    onSelect = { id ->
-                        host.subViews.select(app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD, id)
-                        availableTabs.firstOrNull { it.name.equals(id, ignoreCase = true) }?.let(onSelectTab)
-                    },
-                    modifier = Modifier.weight(1f),
-                    hideOnLcars = false,
-                    scrollable = true,
-                    testTagProvider = { entry -> "build_tab_${entry.id}" },
-                )
-            } else {
-                Spacer(modifier = Modifier.weight(1f))
-            }
-            ThemedUndoRedoHeaderActions(
-                canUndo = undoRedoUi.canUndo,
-                canRedo = undoRedoUi.canRedo,
-                onUndo = ::handleBuildUndo,
-                onRedo = ::handleBuildRedo,
-                undoTestTag = "build_studio_undo_button",
-                redoTestTag = "build_studio_redo_button",
-                undoContentDescription = undoRedoUi.undoContentDesc,
-                redoContentDescription = undoRedoUi.redoContentDesc,
-            )
-        }
+        BuildStudioTabHeaderRow(
+            state = state,
+            onSelectTab = onSelectTab,
+        )
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .compactChromeAdaptiveVerticalScroll(columnScope = this, state = tabScrollState)
+                .compactChromeAdaptiveVerticalScroll(columnScope = this, state = state.tabScrollState)
                 .testTag("build_studio_tab_body"),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            // Adaptive multi-select / Link & Delink action bar
-            if (selectedObject != null || multiSelectEnabled || effectiveSelectedIds.isNotEmpty()) {
-                val densityTokens = LocalLinkpointLook.current.densityTokens
-                val summaryText =
-                    if (rootLocalId != null) {
-                        val count = effectiveSelectedIds.size.coerceAtLeast(1)
-                        viewerPluralStringResource(
-                            "world_build_studio_selection_summary",
-                            "%1\$d prim selected · #%2\$d",
-                            "%1\$d prims selected · Root #%2\$d",
-                            count,
-                            count,
-                            rootLocalId,
-                        )
-                    } else {
-                        viewerStringResource("world_build_studio_multi_select", "Multi-select")
-                    }
-                val loadedCost =
-                    (objectCostController.state as? ResourceLoadState.Loaded)?.data
-                        ?: liveSelectedObject?.costData
-                val landImpactLabel = viewerStringResource(
-                    "world_object_weights_land_impact_short",
-                    "Land Impact: %1\$s",
-                    loadedCost?.landImpact?.toString() ?: "—",
+            if (selectedObject != null || multiSelectEnabled || state.effectiveSelectedIds.isNotEmpty()) {
+                BuildStudioSelectionActionBarSection(
+                    state = state,
+                    onSelectTab = onSelectTab,
+                    onLinkSelected = onLinkSelected,
                 )
-                ThemedSelectionActionBar(
-                    role = ThemedSurfaceRole.TILE,
-                    containerColor = cs.surfaceContainerLow,
-                    modifier = Modifier.testTag("build_multiselect_bar"),
-                    summary = {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                        ) {
-                            Text(
-                                text = summaryText,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (selectedObject != null) {
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                                    itemVerticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = landImpactLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Medium,
-                                        color = cs.primary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.testTag("build_selection_land_impact"),
-                                    )
-                                    ThemedButton(
-                                        onClick = objectCostController::toggleDetails,
-                                        variant = ThemedButtonVariant.TEXT,
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("build_weights_more_info"),
-                                    ) {
-                                        Text(
-                                            stringResource(
-                                                if (objectCostController.showDetails) {
-                                                    ViewerResourceBridge.stringResByName("world_object_weights_less_info", "Hide Info")
-                                                } else {
-                                                    ViewerResourceBridge.stringResByName("world_object_weights_more_info", "More Info")
-                                                },
-                                            ),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    actions = {
-                        if (canLink) {
-                            ThemedButton(
-                                onClick = {
-                                    host.subViews.select(
-                                        app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD,
-                                        BuildStudioTab.ALIGN.name.lowercase(),
-                                    )
-                                    onSelectTab(BuildStudioTab.ALIGN)
-                                },
-                                variant = ThemedButtonVariant.TONAL,
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_bar_align"),
-                            ) {
-                                Text(viewerStringResource("world_build_studio_tab_align", "Align"))
-                            }
-                        }
-                        ThemedButton(
-                            enabled = isConnected && canLink && rlvaAllowsEdit,
-                            onClick = {
-                                if (backend.linkObjects(effectiveSelectedIds) { setStatus(it, isError = true) }) {
-                                    onLinkSelected()
-                                    setStatus(
-                                        resources.getQuantityString(
-                                            ViewerResourceBridge.pluralResByName("world_build_studio_linked_prims", "Linked %1\$d prim (root #%2\$d)", "Linked %1\$d prims (root #%2\$d)"),
-                                            effectiveSelectedIds.size,
-                                            effectiveSelectedIds.size,
-                                            rootLocalId ?: 0L,
-                                        ),
-                                    )
-                                }
-                            },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_bar_link"),
-                        ) {
-                            Text(viewerStringResource("world_build_studio_link", "Link"))
-                        }
-                        ThemedButton(
-                            enabled = isConnected && selectedObject != null && rlvaAllowsEdit,
-                            onClick = {
-                                val ids =
-                                    if (effectiveSelectedIds.isNotEmpty()) {
-                                        effectiveSelectedIds
-                                    } else {
-                                        listOfNotNull(
-                                            selectedObject?.localId,
-                                        )
-                                    }
-                                if (ids.isNotEmpty()) {
-                                    if (backend.delinkObjects(ids) { setStatus(it, isError = true) }) {
-                                        setStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_delink_requested", "Delink requested")))
-                                    }
-                                }
-                            },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_bar_delink"),
-                            variant = ThemedButtonVariant.OUTLINED,
-                        ) {
-                            Text(viewerStringResource("world_build_studio_delink", "Delink"))
-                        }
-                        if (selectedObject != null) {
-                            ThemedButton(
-                                enabled = isConnected,
-                                onClick = { showBackupObjectDialog = true },
-                                variant = ThemedButtonVariant.OUTLINED,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("build_bar_backup_object"),
-                            ) {
-                                Text(viewerStringResource("world_action_backup_object_chip", "Backup Object"))
-                            }
-                        }
-                    },
-                )
-                if (selectedObject != null && objectCostController.showDetails) {
-                    ObjectWeightsBreakdownCard(
-                        state = objectCostController.state,
-                        onRefresh = objectCostController.refresh,
-                        cardTestTag = "build_weights_breakdown_card",
-                        refreshTestTag = "build_weights_refresh",
-                    )
-                }
             }
 
-            // Compact Edit linked toggle, tappable part summary, stepper, and inline linkset outliner
-            if (liveSelectedObject != null) {
+            if (state.liveSelectedObject != null) {
                 BuildStudioEditLinkedBarHost(
                     host = host,
-                    session = session,
-                    backend = backend,
-                    liveSelectedObject = liveSelectedObject,
-                    isConnected = isConnected,
-                    rlvaAllowsEdit = rlvaAllowsEdit,
+                    session = host.session,
+                    backend = state.backend,
+                    liveSelectedObject = state.liveSelectedObject,
+                    isConnected = state.isConnected,
+                    rlvaAllowsEdit = state.rlvaAllowsEdit,
                     editLinkedEnabled = editLinkedEnabled,
                     onToggleEditLinked = onToggleEditLinked,
                     onSelectObject = onSelectObject,
                     onFocusCamera = onFocusCamera,
-                    onStatus = ::setStatus,
+                    onStatus = state::setStatus,
                 )
             }
-            if (selectedObject != null && !rlvaAllowsEdit) BuildStudioRlvaEditBlockedBanner()
-            val foliageSelection = remember { FoliageRezzerSelectionState() }
-            when (activeTab) {
-                BuildStudioTab.CREATE -> {
-                    BuildStudioCreateTabHost(
-                        backend = backend,
-                        selectedObject = selectedObject,
-                        rlvaAllowsRez = rlvaAllowsRez,
-                        rlvaAllowsEdit = rlvaAllowsEdit,
-                        multiSelectEnabled = multiSelectEnabled,
-                        canLink = canLink,
-                        effectiveSelectedIds = effectiveSelectedIds,
-                        rootLocalId = rootLocalId,
-                        onToggleMultiSelect = onToggleMultiSelect,
-                        onClearMultiSelect = onClearMultiSelect,
-                        onLinkSelected = onLinkSelected,
-                        onRequestDelete = { showDeleteConfirm = true },
-                        onOpenRezStudioPlan = { showRezStudioPlanWizard = true },
-                        onOpenImportOxp = { showOxpImportWizard = true },
-                        gridSettings = gridSettings,
-                        onUpdateGridSettings = host::updateBuildGridSettings,
-                        defaultCreationPermissions = defaultCreationPermissions,
-                        onUpdateDefaultCreationPermissions = host::updateDefaultCreationPermissions,
-                        foliageSelection = foliageSelection,
-                        selectionModes = selectionModes,
-                        onStatus = ::setStatus,
-                    )
-                }
+            if (selectedObject != null && !state.rlvaAllowsEdit) BuildStudioRlvaEditBlockedBanner()
 
-                BuildStudioTab.OBJECT -> {
-                    if (selectedObject != null) {
-                        BuildStudioObjectTabHost(
-                            session = session,
-                            backend = backend,
-                            selectedObject = selectedObject,
-                            liveSelectedObject = liveSelectedObject,
-                            effectiveSelectedIds = effectiveSelectedIds,
-                            inspectInfo = inspectInfo,
-                            gridSettings = gridSettings,
-                            posSizeDecimals = posSizeDecimals,
-                            rotDecimals = rotDecimals,
-                            isChildPrim = isChildPrim,
-                            isObjectLocked = isObjectLocked,
-                            transformFields = transformFields,
-                            extendedFields = extendedFields,
-                            onSelectTab = onSelectTab,
-                            onRecordEditTransition = ::recordEditTransition,
-                            onStatus = ::setStatus,
-                            host = host,
-                            rlvaAllowsEdit = rlvaAllowsEdit,
-                            onBufferedMetadataDirtyChange = { hasBufferedObjectMetadataEdits = it },
-                        )
-                    }
-                }
-
-                BuildStudioTab.PERMISSIONS -> {
-                    if (selectedObject != null) {
-                        BuildStudioPermissionsTabHost(
-                            session = session,
-                            backend = backend,
-                            selectedObject = selectedObject,
-                            inspectInfo = inspectInfo,
-                            isConnected = isConnected && rlvaAllowsEdit,
-                            onOpenGroupPicker = { showGroupPickerState.value = true },
-                            onOpenDeedConfirm = { showDeedConfirmState.value = true },
-                            onOpenBulkContentPermissions = { showBulkContentPermissions = true },
-                            onStatus = ::setStatus,
-                        )
-                    }
-                }
-
-                BuildStudioTab.SHAPE -> {
-                    if (selectedObject != null) {
-                        BuildStudioShapeTabHost(
-                            backend = backend,
-                            selectedObject = liveSelectedObject ?: selectedObject,
-                            shapeParams = shapeParams,
-                            onShapeParamsChange = { shapeParams = it },
-                            sculptInfo = shapeSculpt,
-                            onSculptInfoChange = { shapeSculpt = it },
-                            shapeClipboard = shapeClipboard,
-                            onShapeClipboardChange = { host.buildShapeClipboard.value = it },
-                            canModifyObject = canModifyObject,
-                            readOnlyMsg = readOnlyObjectMsg,
-                            assetDisplayNameCache = assetDisplayNameCache,
-                            historyRevision = historyRevision,
-                            onOpenAssetPicker = { assetType, title, onPicked ->
-                                activeAssetPicker = AssetPickerRequest(assetType, title, onPicked)
-                            },
-                            onRecordShapeEdit = { nextParams, nextSculpt ->
-                                recordEditTransition(BuildEditKind.SHAPE) { base ->
-                                    base.copy(params = nextParams, sculpt = nextSculpt)
-                                }
-                            },
-                            onStatus = ::setStatus,
-                            host = host,
-                        )
-                    }
-                }
-
-                BuildStudioTab.TEXTURE -> if (selectedObject != null) {
-                    BuildStudioTextureTabHost(
-                        session = session,
-                        backend = backend,
-                        swatchSession = host.liveBuildStudioSwatches(),
-                        selectedObject = selectedObject,
-                        effectiveSelectedIds = effectiveSelectedIds,
-                        isTextureTabActive = activeTab == BuildStudioTab.TEXTURE,
-                        initialFaceIndex = initialFaceIndex,
-                        extendedFields = extendedFields,
-                        historyRevision = historyRevision,
-                        copiedFace = copiedFace,
-                        onCopiedFaceChange = { copiedFace = it },
-                        assetDisplayNameCache = assetDisplayNameCache,
-                        canModifyObject = canModifyObject,
-                        readOnlyMsg = readOnlyObjectMsg,
-                        onOpenAssetPicker = { assetType, title, onPicked ->
-                            activeAssetPicker = AssetPickerRequest(assetType, title, onPicked)
-                        },
-                        onRecordTextureEdit = { prevTex, nextTex ->
-                            recordEditTransition(
-                                kind = BuildEditKind.TEXTURE,
-                                beforeTransform = { it.copy(texture = prevTex) },
-                                afterTransform = { it.copy(texture = nextTex) },
-                            )
-                        },
-                        onRecordLegacyMaterialEdit = { prevTex, nextTex, prevMat, nextMat ->
-                            recordEditTransition(
-                                kind = BuildEditKind.LEGACY_MATERIAL,
-                                beforeTransform = { it.copy(texture = prevTex, legacyMaterial = prevMat) },
-                                afterTransform = { it.copy(texture = nextTex, legacyMaterial = nextMat) },
-                            )
-                        },
-                        onRecordPbrMaterialEdit = { prevTex, nextTex, prevLegacy, nextLegacy, prevPbr, nextPbr ->
-                            recordEditTransition(
-                                kind = BuildEditKind.PBR_MATERIAL,
-                                beforeTransform = {
-                                    it.copy(
-                                        texture = prevTex,
-                                        legacyMaterial = prevLegacy,
-                                        pbrMaterial = prevPbr,
-                                    )
-                                },
-                                afterTransform = {
-                                    it.copy(
-                                        texture = nextTex,
-                                        legacyMaterial = nextLegacy,
-                                        pbrMaterial = nextPbr,
-                                    )
-                                },
-                            )
-                        },
-                        onStartFaceDropper = onStartFaceDropper,
-                        onStatus = { msg, isError -> setStatus(msg, isError) },
-                        onClose = onClose,
-                        materialEnv = rememberLiveBuildMaterialEnvironment(host),
-                        colorSampler = rememberBuildStudioColorSamplerState(
-                            onCaptureViewportBitmap = onCaptureViewportBitmap,
-                            onStatus = { msg, isError -> setStatus(msg, isError) },
-                            host = host,
-                        ),
-                    )
-                }
-
-                BuildStudioTab.FEATURES -> {
-                    if (selectedObject != null) {
-                        val baseObj = liveSelectedObject ?: selectedObject
-                        val currentFeatures = extendedFields.featuresSnapshot
-                        val effectiveFeaturesObject = remember(baseObj, currentFeatures) {
-                            baseObj.copy(
-                                light = currentFeatures.light,
-                                lightImage = currentFeatures.lightImage,
-                                hasFlexible = currentFeatures.flexible != null,
-                                flexible = currentFeatures.flexible,
-                                physicsData = currentFeatures.physicsData,
-                            )
-                        }
-                        BuildStudioFeaturesTabHost(
-                            session = session,
-                            backend = backend,
-                            selectedObject = effectiveFeaturesObject,
-                            inspectInfo = inspectInfo,
-                            assetDisplayNameCache = assetDisplayNameCache,
-                            rlvaAllowsEdit = rlvaAllowsEdit,
-                            onOpenAssetPicker = { assetType, title, onPicked ->
-                                activeAssetPicker = AssetPickerRequest(assetType, title, onPicked)
-                            },
-                            onStatus = { msg, isError -> setStatus(msg, isError) },
-                            host = host,
-                            onRecordFeatureEdit = { beforeFeatures, afterFeatures ->
-                                extendedFields.featuresSnapshot = afterFeatures
-                                recordEditTransition(
-                                    kind = BuildEditKind.FEATURES,
-                                    beforeTransform = { it.copy(features = beforeFeatures) },
-                                    afterTransform = { it.copy(features = afterFeatures) },
-                                )
-                            },
-                            colorSampler = rememberBuildStudioColorSamplerState(
-                                onCaptureViewportBitmap = onCaptureViewportBitmap,
-                                onStatus = { msg, isError -> setStatus(msg, isError) },
-                                host = host,
-                            ),
-                        )
-                    }
-                }
-
-                BuildStudioTab.CONTENTS -> {
-                    if (selectedObject != null) {
-                        BuildStudioContentsTabHost(
-                            host = host,
-                            backend = backend,
-                            selectedObject = selectedObject,
-                            inspectInfo = inspectInfo,
-                            isConnected = isConnected,
-                            rlvaAllowsEdit = rlvaAllowsEdit,
-                            rlvaAllowsViewNote = rlvaAllowsViewNote,
-                            rlvaAllowsViewScript = rlvaAllowsViewScript,
-                            copyingContents = copyingContents,
-                            copyWearFeedback = copyWearFeedback,
-                            onClearCopyWearError = { localCopyWearError = null },
-                            onCopyWearError = { localCopyWearError = it },
-                            onShowAddItemDialog = { showAddItemDialog = true },
-                            onEditScript = { if (!rlvaAllowsViewScript) setStatus(resources.getString(ViewerResourceBridge.stringResByName("core_notice_rlva_viewscript_restricted", "Viewing or editing scripts is blocked by RLVa restrictions.")), isError = true) else editingScriptId = it.itemId.toString() },
-                            onViewNotecard = { if (!rlvaAllowsViewNote) setStatus(resources.getString(ViewerResourceBridge.stringResByName("core_notice_rlva_viewnote_restricted", "Viewing or editing notecards is blocked by RLVa restrictions.")), isError = true) else readingNotecard = it },
-                            onRequestDeleteItem = { pendingDeleteItem = it },
-                            onOpenBulkContentPermissions = { showBulkContentPermissions = true },
-                            onStatus = { msg, isError -> setStatus(msg, isError) },
-                        )
-                    }
-                }
-
-                BuildStudioTab.ALIGN -> {
-                    BuildStudioAlignTabHost(
-                        session = session,
-                        effectiveSelectedIds = effectiveSelectedIds,
-                        rootLocalId = rootLocalId,
-                        isConnected = isConnected && rlvaAllowsEdit,
-                        onExecuteAlign = { mode, axis, edge, anchorToRoot ->
-                            executeBuildStudioAlign(
-                                backend = backend,
-                                resources = resources,
-                                effectiveSelectedIds = effectiveSelectedIds,
-                                mode = mode,
-                                axis = axis,
-                                edge = edge,
-                                anchorToRoot = anchorToRoot,
-                                batchPositionHistory = batchPositionHistory,
-                                onReject = { performHaptic(HapticEffect.REJECT) },
-                                onStatus = { msg, isError -> setStatus(msg, isError = isError) },
-                                onBatchApplied = { afterMap ->
-                                    batchHistoryRevision += 1
-                                    lastEditWasBatch = true
-                                    syncPositionFieldsIfSelected(afterMap)
-                                },
-                            )
-                        },
-                    )
-                }
-
-                BuildStudioTab.ARRAY -> BuildStudioArrayTabHost(
-                    session = session, backend = backend, selectedObject = liveSelectedObject, isConnected = isConnected, rlvaAllowsRez = rlvaAllowsRez,
-                    sourceObjectModifiable = !isObjectLocked && canModifyObject, batchCreationHistory = batchCreationHistory,
-                    onBatchCreated = { batchCreationRevision += 1 }, onSelectObject = onSelectObject,
-                    onUpdateArrayGhostPreview = onUpdateArrayGhostPreview, onStatus = { m, e -> setStatus(m, isError = e) },
-                )
-            }
+            BuildStudioActiveTabContent(
+                state = state,
+                initialFaceIndex = initialFaceIndex,
+                multiSelectEnabled = multiSelectEnabled,
+                onToggleMultiSelect = onToggleMultiSelect,
+                onSelectObject = onSelectObject,
+                onSelectTab = onSelectTab,
+                onLinkSelected = onLinkSelected,
+                onClearMultiSelect = onClearMultiSelect,
+                onClose = onClose,
+                onCaptureViewportBitmap = onCaptureViewportBitmap,
+                onStartFaceDropper = onStartFaceDropper,
+                selectionModes = selectionModes,
+                onUpdateArrayGhostPreview = onUpdateArrayGhostPreview,
+                selectedReferenceLocalId = selectedReferenceLocalId,
+                onSelectReferenceLocalId = onSelectReferenceLocalId,
+            )
         }
 
-        status?.let { currentStatus ->
+        state.status?.let { currentStatus ->
             BuildStudioStatusBanner(status = currentStatus)
         }
     }
 
+    BuildStudioSheetChrome(
+        state = state,
+        includePanelChrome = includePanelChrome,
+        embeddedInSheet = embeddedInSheet,
+        requestClose = requestClose,
+        modifier = modifier,
+        panelBody = panelBody,
+    )
+
+    BuildStudioSheetModals(
+        state = state,
+        onClose = onClose,
+    )
+}
+
+@Composable
+private fun BuildStudioTabHeaderRow(
+    state: BuildStudioSheetState,
+    onSelectTab: (BuildStudioTab) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("build_studio_tab_row"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    ) {
+        if (state.availableTabs.size > 1) {
+            val entries =
+                state.availableTabs.mapIndexed { idx, tab ->
+                    val tabLabel =
+                        when (tab) {
+                            BuildStudioTab.CREATE -> viewerStringResource("world_build_studio_tab_create", "Create")
+                            BuildStudioTab.OBJECT -> viewerStringResource("world_build_studio_tab_object", "Object")
+                            BuildStudioTab.PERMISSIONS -> viewerStringResource("world_build_studio_tab_perms", "Perms")
+                            BuildStudioTab.SHAPE -> viewerStringResource("world_build_studio_tab_shape", "Shape")
+                            BuildStudioTab.TEXTURE -> viewerStringResource("world_build_studio_tab_texture", "Texture")
+                            BuildStudioTab.CONTENTS -> viewerStringResource("world_build_studio_tab_contents", "Contents")
+                            BuildStudioTab.FEATURES -> viewerStringResource("world_build_studio_tab_features", "Features")
+                            BuildStudioTab.ALIGN -> viewerStringResource("world_build_studio_tab_align", "Align")
+                            BuildStudioTab.ARRAY -> viewerStringResource("world_build_studio_tab_array", "Array")
+                        }
+                    app.linkpoint.viewer.SubViewEntry(
+                        id = tab.name.lowercase(),
+                        label = tabLabel,
+                        shortLabel = tabLabel.take(3).uppercase(),
+                        code = "0${idx + 1}",
+                    )
+                }
+            app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar(
+                entries = entries,
+                selectedId = state.activeTab.name.lowercase(),
+                onSelect = { id ->
+                    state.host.subViews.select(app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD, id)
+                    state.availableTabs.firstOrNull { it.name.equals(id, ignoreCase = true) }?.let(onSelectTab)
+                },
+                modifier = Modifier.weight(1f),
+                hideOnLcars = false,
+                scrollable = true,
+                testTagProvider = { entry -> "build_tab_${entry.id}" },
+            )
+        } else {
+            Spacer(modifier = Modifier.weight(1f))
+        }
+        ThemedUndoRedoHeaderActions(
+            canUndo = state.undoRedoUi.canUndo,
+            canRedo = state.undoRedoUi.canRedo,
+            onUndo = state::handleBuildUndo,
+            onRedo = state::handleBuildRedo,
+            undoTestTag = "build_studio_undo_button",
+            redoTestTag = "build_studio_redo_button",
+            undoContentDescription = state.undoRedoUi.undoContentDesc,
+            redoContentDescription = state.undoRedoUi.redoContentDesc,
+        )
+    }
+}
+
+@Composable
+private fun BuildStudioSelectionActionBarSection(
+    state: BuildStudioSheetState,
+    onSelectTab: (BuildStudioTab) -> Unit,
+    onLinkSelected: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val selectedObject = state.selectedObject
+    val summaryText =
+        if (state.rootLocalId != null) {
+            val count = state.effectiveSelectedIds.size.coerceAtLeast(1)
+            viewerPluralStringResource(
+                "world_build_studio_selection_summary",
+                "%1\$d prim selected · #%2\$d",
+                "%1\$d prims selected · Root #%2\$d",
+                count,
+                count,
+                state.rootLocalId,
+            )
+        } else {
+            viewerStringResource("world_build_studio_multi_select", "Multi-select")
+        }
+    val loadedCost =
+        (state.objectCostController.state as? ResourceLoadState.Loaded)?.data
+            ?: state.liveSelectedObject?.costData
+    val landImpactLabel = viewerStringResource(
+        "world_object_weights_land_impact_short",
+        "Land Impact: %1\$s",
+        loadedCost?.landImpact?.toString() ?: "—",
+    )
+    ThemedSelectionActionBar(
+        role = ThemedSurfaceRole.TILE,
+        containerColor = cs.surfaceContainerLow,
+        modifier = Modifier.testTag("build_multiselect_bar"),
+        summary = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+            ) {
+                Text(
+                    text = summaryText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (selectedObject != null) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = landImpactLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = cs.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("build_selection_land_impact"),
+                        )
+                        ThemedButton(
+                            onClick = state.objectCostController::toggleDetails,
+                            variant = ThemedButtonVariant.TEXT,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("build_weights_more_info"),
+                        ) {
+                            Text(
+                                stringResource(
+                                    if (state.objectCostController.showDetails) {
+                                        ViewerResourceBridge.stringResByName("world_object_weights_less_info", "Hide Info")
+                                    } else {
+                                        ViewerResourceBridge.stringResByName("world_object_weights_more_info", "More Info")
+                                    },
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        actions = {
+            if (state.canLink) {
+                ThemedButton(
+                    onClick = {
+                        state.host.subViews.select(
+                            app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD,
+                            BuildStudioTab.ALIGN.name.lowercase(),
+                        )
+                        onSelectTab(BuildStudioTab.ALIGN)
+                    },
+                    variant = ThemedButtonVariant.TONAL,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_bar_align"),
+                ) {
+                    Text(viewerStringResource("world_build_studio_tab_align", "Align"))
+                }
+            }
+            ThemedButton(
+                enabled = state.isConnected && state.canLink && state.rlvaAllowsEdit,
+                onClick = {
+                    if (state.backend.linkObjects(state.effectiveSelectedIds) { state.setStatus(it, isError = true) }) {
+                        onLinkSelected()
+                        state.setStatus(
+                            state.resources.getQuantityString(
+                                ViewerResourceBridge.pluralResByName("world_build_studio_linked_prims", "Linked %1\$d prim (root #%2\$d)", "Linked %1\$d prims (root #%2\$d)"),
+                                state.effectiveSelectedIds.size,
+                                state.effectiveSelectedIds.size,
+                                state.rootLocalId ?: 0L,
+                            ),
+                        )
+                    }
+                },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_bar_link"),
+            ) {
+                Text(viewerStringResource("world_build_studio_link", "Link"))
+            }
+            ThemedButton(
+                enabled = state.isConnected && selectedObject != null && state.rlvaAllowsEdit,
+                onClick = {
+                    val ids =
+                        if (state.effectiveSelectedIds.isNotEmpty()) {
+                            state.effectiveSelectedIds
+                        } else {
+                            listOfNotNull(selectedObject?.localId)
+                        }
+                    if (ids.isNotEmpty()) {
+                        if (state.backend.delinkObjects(ids) { state.setStatus(it, isError = true) }) {
+                            state.setStatus(state.resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_delink_requested", "Delink requested")))
+                        }
+                    }
+                },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_bar_delink"),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) {
+                Text(viewerStringResource("world_build_studio_delink", "Delink"))
+            }
+            if (selectedObject != null) {
+                ThemedButton(
+                    enabled = state.isConnected,
+                    onClick = { state.showBackupObjectDialog = true },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("build_bar_backup_object"),
+                ) {
+                    Text(viewerStringResource("world_action_backup_object_chip", "Backup Object"))
+                }
+            }
+        },
+    )
+    if (selectedObject != null && state.objectCostController.showDetails) {
+        ObjectWeightsBreakdownCard(
+            state = state.objectCostController.state,
+            onRefresh = state.objectCostController.refresh,
+            cardTestTag = "build_weights_breakdown_card",
+            refreshTestTag = "build_weights_refresh",
+        )
+    }
+}
+
+@Composable
+private fun BuildStudioActiveTabContent(
+    state: BuildStudioSheetState,
+    initialFaceIndex: Int,
+    multiSelectEnabled: Boolean,
+    onToggleMultiSelect: (Boolean) -> Unit,
+    onSelectObject: (SimObject) -> Unit,
+    onSelectTab: (BuildStudioTab) -> Unit,
+    onLinkSelected: () -> Unit,
+    onClearMultiSelect: () -> Unit,
+    onClose: () -> Unit,
+    onCaptureViewportBitmap: (suspend () -> Bitmap?)?,
+    onStartFaceDropper: (() -> Unit)?,
+    selectionModes: BuildStudioSelectionModes,
+    onUpdateArrayGhostPreview: (app.linkpoint.core.scene.ProceduralArrayGhostPreview?) -> Unit,
+    selectedReferenceLocalId: Long? = null,
+    onSelectReferenceLocalId: ((Long) -> Unit)? = null,
+) {
+    val host = state.host
+    val session = host.session
+    val selectedObject = state.selectedObject
+    val foliageSelection = remember { FoliageRezzerSelectionState() }
+    val rezPlatformSizeMeters by host.rezPlatformSizeMeters.collectAsStateWithLifecycle()
+    when (state.activeTab) {
+        BuildStudioTab.CREATE -> {
+            BuildStudioCreateTabHost(
+                backend = state.backend,
+                selectedObject = selectedObject,
+                rlvaAllowsRez = state.rlvaAllowsRez,
+                rlvaAllowsEdit = state.rlvaAllowsEdit,
+                multiSelectEnabled = multiSelectEnabled,
+                canLink = state.canLink,
+                effectiveSelectedIds = state.effectiveSelectedIds,
+                rootLocalId = state.rootLocalId,
+                onToggleMultiSelect = onToggleMultiSelect,
+                onClearMultiSelect = onClearMultiSelect,
+                onLinkSelected = onLinkSelected,
+                onRequestDelete = { state.showDeleteConfirm = true },
+                onOpenRezStudioPlan = { state.showRezStudioPlanWizard = true },
+                onOpenImportOxp = { state.showOxpImportWizard = true },
+                gridSettings = state.gridSettings,
+                onUpdateGridSettings = host::updateBuildGridSettings,
+                defaultCreationPermissions = state.defaultCreationPermissions,
+                onUpdateDefaultCreationPermissions = host::updateDefaultCreationPermissions,
+                foliageSelection = foliageSelection,
+                selectionModes = selectionModes,
+                rezPlatformSizeMeters = rezPlatformSizeMeters,
+                onStatus = state::setStatus,
+            )
+        }
+
+        BuildStudioTab.OBJECT -> {
+            if (selectedObject != null) {
+                BuildStudioObjectTabHost(
+                    session = session,
+                    backend = state.backend,
+                    selectedObject = selectedObject,
+                    liveSelectedObject = state.liveSelectedObject,
+                    effectiveSelectedIds = state.effectiveSelectedIds,
+                    inspectInfo = state.inspectInfo,
+                    gridSettings = state.gridSettings,
+                    posSizeDecimals = state.posSizeDecimals,
+                    rotDecimals = state.rotDecimals,
+                    isChildPrim = state.isChildPrim,
+                    isObjectLocked = state.isObjectLocked,
+                    transformFields = state.transformFields,
+                    extendedFields = state.extendedFields,
+                    onSelectTab = onSelectTab,
+                    onRecordEditTransition = state::recordEditTransition,
+                    onStatus = state::setStatus,
+                    host = host,
+                    rlvaAllowsEdit = state.rlvaAllowsEdit,
+                    onBufferedMetadataDirtyChange = { state.hasBufferedObjectMetadataEdits = it },
+                    selectedReferenceLocalId = selectedReferenceLocalId,
+                    onSelectReferenceLocalId = onSelectReferenceLocalId,
+                )
+            }
+        }
+
+        BuildStudioTab.PERMISSIONS -> {
+            if (selectedObject != null) {
+                BuildStudioPermissionsTabHost(
+                    session = session,
+                    backend = state.backend,
+                    selectedObject = selectedObject,
+                    inspectInfo = state.inspectInfo,
+                    isConnected = state.isConnected && state.rlvaAllowsEdit,
+                    onOpenGroupPicker = { state.showGroupPickerState.value = true },
+                    onOpenDeedConfirm = { state.showDeedConfirmState.value = true },
+                    onOpenBulkContentPermissions = { state.showBulkContentPermissions = true },
+                    onStatus = state::setStatus,
+                )
+            }
+        }
+
+        BuildStudioTab.SHAPE -> {
+            if (selectedObject != null) {
+                BuildStudioShapeTabHost(
+                    backend = state.backend,
+                    selectedObject = state.liveSelectedObject ?: selectedObject,
+                    shapeParams = state.shapeParams,
+                    onShapeParamsChange = { state.shapeParams = it },
+                    sculptInfo = state.shapeSculpt,
+                    onSculptInfoChange = { state.shapeSculpt = it },
+                    shapeClipboard = state.shapeClipboard,
+                    onShapeClipboardChange = { host.buildShapeClipboard.value = it },
+                    canModifyObject = state.canModifyObject,
+                    readOnlyMsg = state.readOnlyObjectMsg,
+                    assetDisplayNameCache = state.assetDisplayNameCache,
+                    historyRevision = state.historyRevision,
+                    onOpenAssetPicker = { assetType, title, onPicked ->
+                        state.activeAssetPicker = AssetPickerRequest(assetType, title, onPicked)
+                    },
+                    onRecordShapeEdit = { nextParams, nextSculpt ->
+                        state.recordEditTransition(BuildEditKind.SHAPE) { base ->
+                            base.copy(params = nextParams, sculpt = nextSculpt)
+                        }
+                    },
+                    onStatus = state::setStatus,
+                    host = host,
+                )
+            }
+        }
+
+        BuildStudioTab.TEXTURE -> if (selectedObject != null) {
+            BuildStudioTextureTabHost(
+                session = session,
+                backend = state.backend,
+                swatchSession = host.liveBuildStudioSwatches(),
+                selectedObject = selectedObject,
+                effectiveSelectedIds = state.effectiveSelectedIds,
+                isTextureTabActive = state.activeTab == BuildStudioTab.TEXTURE,
+                initialFaceIndex = initialFaceIndex,
+                extendedFields = state.extendedFields,
+                historyRevision = state.historyRevision,
+                copiedFace = state.copiedFace,
+                onCopiedFaceChange = { state.copiedFace = it },
+                assetDisplayNameCache = state.assetDisplayNameCache,
+                canModifyObject = state.canModifyObject,
+                readOnlyMsg = state.readOnlyObjectMsg,
+                onOpenAssetPicker = { assetType, title, onPicked ->
+                    state.activeAssetPicker = AssetPickerRequest(assetType, title, onPicked)
+                },
+                onRecordTextureEdit = { prevTex, nextTex ->
+                    state.recordEditTransition(
+                        kind = BuildEditKind.TEXTURE,
+                        beforeTransform = { it.copy(texture = prevTex) },
+                        afterTransform = { it.copy(texture = nextTex) },
+                    )
+                },
+                onRecordLegacyMaterialEdit = { prevTex, nextTex, prevMat, nextMat ->
+                    state.recordEditTransition(
+                        kind = BuildEditKind.LEGACY_MATERIAL,
+                        beforeTransform = { it.copy(texture = prevTex, legacyMaterial = prevMat) },
+                        afterTransform = { it.copy(texture = nextTex, legacyMaterial = nextMat) },
+                    )
+                },
+                onRecordPbrMaterialEdit = { prevTex, nextTex, prevLegacy, nextLegacy, prevPbr, nextPbr ->
+                    state.recordEditTransition(
+                        kind = BuildEditKind.PBR_MATERIAL,
+                        beforeTransform = {
+                            it.copy(
+                                texture = prevTex,
+                                legacyMaterial = prevLegacy,
+                                pbrMaterial = prevPbr,
+                            )
+                        },
+                        afterTransform = {
+                            it.copy(
+                                texture = nextTex,
+                                legacyMaterial = nextLegacy,
+                                pbrMaterial = nextPbr,
+                            )
+                        },
+                    )
+                },
+                onStartFaceDropper = onStartFaceDropper,
+                onStatus = { msg, isError -> state.setStatus(msg, isError) },
+                onClose = onClose,
+                materialEnv = rememberLiveBuildMaterialEnvironment(host),
+                colorSampler = rememberBuildStudioColorSamplerState(
+                    onCaptureViewportBitmap = onCaptureViewportBitmap,
+                    onStatus = { msg, isError -> state.setStatus(msg, isError) },
+                    host = host,
+                ),
+            )
+        }
+
+        BuildStudioTab.FEATURES -> {
+            if (selectedObject != null) {
+                val baseObj = state.liveSelectedObject ?: selectedObject
+                val currentFeatures = state.extendedFields.featuresSnapshot
+                val effectiveFeaturesObject = remember(baseObj, currentFeatures) {
+                    baseObj.copy(
+                        light = currentFeatures.light,
+                        lightImage = currentFeatures.lightImage,
+                        hasFlexible = currentFeatures.flexible != null,
+                        flexible = currentFeatures.flexible,
+                        physicsData = currentFeatures.physicsData,
+                    )
+                }
+                BuildStudioFeaturesTabHost(
+                    session = session,
+                    backend = state.backend,
+                    selectedObject = effectiveFeaturesObject,
+                    inspectInfo = state.inspectInfo,
+                    assetDisplayNameCache = state.assetDisplayNameCache,
+                    rlvaAllowsEdit = state.rlvaAllowsEdit,
+                    onOpenAssetPicker = { assetType, title, onPicked ->
+                        state.activeAssetPicker = AssetPickerRequest(assetType, title, onPicked)
+                    },
+                    onStatus = { msg, isError -> state.setStatus(msg, isError) },
+                    host = host,
+                    onRecordFeatureEdit = { beforeFeatures, afterFeatures ->
+                        state.extendedFields.featuresSnapshot = afterFeatures
+                        state.recordEditTransition(
+                            kind = BuildEditKind.FEATURES,
+                            beforeTransform = { it.copy(features = beforeFeatures) },
+                            afterTransform = { it.copy(features = afterFeatures) },
+                        )
+                    },
+                    colorSampler = rememberBuildStudioColorSamplerState(
+                        onCaptureViewportBitmap = onCaptureViewportBitmap,
+                        onStatus = { msg, isError -> state.setStatus(msg, isError) },
+                        host = host,
+                    ),
+                )
+            }
+        }
+
+        BuildStudioTab.CONTENTS -> {
+            if (selectedObject != null) {
+                BuildStudioContentsTabHost(
+                    host = host,
+                    backend = state.backend,
+                    selectedObject = selectedObject,
+                    inspectInfo = state.inspectInfo,
+                    isConnected = state.isConnected,
+                    rlvaAllowsEdit = state.rlvaAllowsEdit,
+                    rlvaAllowsViewNote = state.rlvaAllowsViewNote,
+                    rlvaAllowsViewScript = state.rlvaAllowsViewScript,
+                    copyingContents = state.copyingContents,
+                    copyWearFeedback = state.copyWearFeedback,
+                    onClearCopyWearError = { state.localCopyWearError = null },
+                    onCopyWearError = { state.localCopyWearError = it },
+                    onShowAddItemDialog = { state.showAddItemDialog = true },
+                    onEditScript = {
+                        if (!state.rlvaAllowsViewScript) {
+                            state.setStatus(
+                                state.resources.getString(
+                                    ViewerResourceBridge.stringResByName(
+                                        "core_notice_rlva_viewscript_restricted",
+                                        "Viewing or editing scripts is blocked by RLVa restrictions.",
+                                    ),
+                                ),
+                                isError = true,
+                            )
+                        } else {
+                            state.editingScriptId = it.itemId.toString()
+                        }
+                    },
+                    onViewNotecard = {
+                        if (!state.rlvaAllowsViewNote) {
+                            state.setStatus(
+                                state.resources.getString(
+                                    ViewerResourceBridge.stringResByName(
+                                        "core_notice_rlva_viewnote_restricted",
+                                        "Viewing or editing notecards is blocked by RLVa restrictions.",
+                                    ),
+                                ),
+                                isError = true,
+                            )
+                        } else {
+                            state.readingNotecard = it
+                        }
+                    },
+                    onRequestDeleteItem = { state.pendingDeleteItem = it },
+                    onOpenBulkContentPermissions = { state.showBulkContentPermissions = true },
+                    onStatus = { msg, isError -> state.setStatus(msg, isError) },
+                )
+            }
+        }
+
+        BuildStudioTab.ALIGN -> {
+            BuildStudioAlignTabHost(
+                session = session,
+                effectiveSelectedIds = state.effectiveSelectedIds,
+                rootLocalId = state.rootLocalId,
+                isConnected = state.isConnected && state.rlvaAllowsEdit,
+                onExecuteAlign = { mode, axis, edge, anchorToRoot ->
+                    executeBuildStudioAlign(
+                        backend = state.backend,
+                        resources = state.resources,
+                        effectiveSelectedIds = state.effectiveSelectedIds,
+                        mode = mode,
+                        axis = axis,
+                        edge = edge,
+                        anchorToRoot = anchorToRoot,
+                        batchPositionHistory = state.batchPositionHistory,
+                        onReject = { state.performHaptic(HapticEffect.REJECT) },
+                        onStatus = { msg, isError -> state.setStatus(msg, isError = isError) },
+                        onBatchApplied = { afterMap ->
+                            state.batchHistoryRevision += 1
+                            state.lastEditWasBatch = true
+                            state.syncPositionFieldsIfSelected(afterMap)
+                        },
+                    )
+                },
+            )
+        }
+
+        BuildStudioTab.ARRAY -> BuildStudioArrayTabHost(
+            session = session,
+            backend = state.backend,
+            selectedObject = state.liveSelectedObject,
+            isConnected = state.isConnected,
+            rlvaAllowsRez = state.rlvaAllowsRez,
+            sourceObjectModifiable = !state.isObjectLocked && state.canModifyObject,
+            batchCreationHistory = state.batchCreationHistory,
+            onBatchCreated = { state.batchCreationRevision += 1 },
+            onSelectObject = onSelectObject,
+            onUpdateArrayGhostPreview = onUpdateArrayGhostPreview,
+            onStatus = { m, e -> state.setStatus(m, isError = e) },
+        )
+    }
+}
+
+@Composable
+private fun BuildStudioSheetChrome(
+    state: BuildStudioSheetState,
+    includePanelChrome: Boolean,
+    embeddedInSheet: Boolean,
+    requestClose: () -> Unit,
+    modifier: Modifier,
+    panelBody: @Composable ColumnScope.() -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val selectedObject = state.selectedObject
+    val liveSelectedObject = state.liveSelectedObject
     if (includePanelChrome) {
         ThemedToolPanel(
             title =
-            if (selectedObject ==
-                null
-            ) {
+            if (selectedObject == null) {
                 viewerStringResource("world_build_studio_title", "Build Studio")
             } else {
-                inspectInfo?.name?.ifBlank { null }
+                state.inspectInfo?.name?.ifBlank { null }
                     ?: viewerStringResource("world_build_studio_prim_number", "Prim #%1\$d", selectedObject.localId)
             },
             subtitle =
@@ -1347,7 +770,7 @@ fun BuildStudioSheet(
                 val formattedX = LocaleFormatters.formatDecimal(liveSelectedObject.position.x, decimals = 1)
                 val formattedY = LocaleFormatters.formatDecimal(liveSelectedObject.position.y, decimals = 1)
                 val formattedZ = LocaleFormatters.formatDecimal(liveSelectedObject.position.z, decimals = 1)
-                if (isChildPrim) {
+                if (state.isChildPrim) {
                     viewerStringResource(
                         "world_build_studio_local_offset_subtitle",
                         "Local Offset %1\$s, %2\$s, %3\$s",
@@ -1367,17 +790,17 @@ fun BuildStudioSheet(
             },
             accentColor = cs.primary,
             onClose = requestClose,
-            showBody = !collapsed,
+            showBody = !state.collapsed,
             headerActions = {
                 ThemedChip(
-                    selected = showSelectionBeam,
+                    selected = state.showSelectionBeam,
                     onClick = {
-                        host.setShowSelectionBeam(!showSelectionBeam)
-                        performHaptic(HapticEffect.SELECTION_TICK)
+                        state.host.setShowSelectionBeam(!state.showSelectionBeam)
+                        state.performHaptic(HapticEffect.SELECTION_TICK)
                     },
                     label = {
                         Text(
-                            text = if (showSelectionBeam) {
+                            text = if (state.showSelectionBeam) {
                                 viewerStringResource("world_build_studio_beam_on", "Beam On")
                             } else {
                                 viewerStringResource("world_build_studio_beam_off", "Beam Off")
@@ -1397,12 +820,12 @@ fun BuildStudioSheet(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("build_studio_beam_toggle"),
                 )
-                if (hasUnsavedEdits) {
+                if (state.hasUnsavedEdits) {
                     StudioUnsavedEditsBadge(testTag = "build_studio_unsaved_indicator")
                 }
                 ThemedToolPanelCollapseButton(
-                    collapsed = collapsed,
-                    onToggle = toggleCollapsed,
+                    collapsed = state.collapsed,
+                    onToggle = state.toggleCollapsed,
                     testTag = "build_studio_collapse_toggle",
                 )
             },
@@ -1422,20 +845,31 @@ fun BuildStudioSheet(
             content = panelBody,
         )
     }
+}
 
-    if (showDeleteConfirm && selectedObject != null) {
-        val objectLabel = inspectInfo?.name?.takeIf { it.isNotBlank() }
+@Composable
+private fun BuildStudioSheetModals(
+    state: BuildStudioSheetState,
+    onClose: () -> Unit,
+) {
+    val host = state.host
+    val session = host.session
+    val selectedObject = state.selectedObject
+    val objId = state.objId
+
+    if (state.showDeleteConfirm && selectedObject != null) {
+        val objectLabel = state.inspectInfo?.name?.takeIf { it.isNotBlank() }
             ?: viewerStringResource("world_object_fallback_name", "Object #%1\$d", selectedObject.localId)
         ConfirmDestructiveDialog(
             title = stringResource(
-                if (isObjectLocked) {
+                if (state.isObjectLocked) {
                     ViewerResourceBridge.stringResByName("world_confirm_delete_locked_object_title", "Delete Locked Object?")
                 } else {
                     ViewerResourceBridge.stringResByName("world_confirm_delete_object_title", "Delete In-World Object?")
                 },
             ),
             message = stringResource(
-                if (isObjectLocked) {
+                if (state.isObjectLocked) {
                     ViewerResourceBridge.stringResByName("world_confirm_delete_locked_object_message", "\"%1\$s\" is locked to prevent accidental changes. Are you sure you want to delete it from the region?")
                 } else {
                     ViewerResourceBridge.stringResByName("world_confirm_delete_object_message", "Deletes \"%1\$s\" from the region and sends it to Trash if you have permission. This action runs on the simulator.")
@@ -1444,38 +878,38 @@ fun BuildStudioSheet(
             ),
             confirmLabel = viewerStringResource("world_confirm_delete_action", "Delete"),
             onConfirm = {
-                showDeleteConfirm = false
-                if (backend.deleteObject(selectedObject.localId) { setStatus(it, isError = true) }) {
+                state.showDeleteConfirm = false
+                if (state.backend.deleteObject(selectedObject.localId) { state.setStatus(it, isError = true) }) {
                     onClose()
                 }
             },
-            onDismiss = { showDeleteConfirm = false },
+            onDismiss = { state.showDeleteConfirm = false },
             confirmTestTag = "build_delete_confirm",
         )
     }
 
-    if (showDiscardConfirm) {
+    if (state.showDiscardConfirm) {
         ConfirmDestructiveDialog(
             title = viewerStringResource("world_studio_discard_edits_title", "Discard unsaved edits?"),
             message = viewerStringResource("world_build_studio_discard_body", "You have unsaved object changes. Discard them and close the studio?"),
             confirmLabel = viewerStringResource("world_lsl_script_editor_discard_confirm", "Discard"),
             dismissLabel = viewerStringResource("world_lsl_script_editor_discard_keep", "Keep editing"),
             onConfirm = {
-                showDiscardConfirm = false
+                state.showDiscardConfirm = false
                 onClose()
             },
-            onDismiss = { showDiscardConfirm = false },
+            onDismiss = { state.showDiscardConfirm = false },
             confirmTestTag = "build_studio_discard_confirm",
             dismissTestTag = "build_studio_discard_cancel",
         )
     }
 
-    if (showRezStudioPlanWizard) {
+    if (state.showRezStudioPlanWizard) {
         RezStudioPlanWizardDialog(
             session = session,
-            rlvaAllowsRez = rlvaAllowsRez,
-            onDismiss = { showRezStudioPlanWizard = false },
-            onStatus = ::setStatus,
+            rlvaAllowsRez = state.rlvaAllowsRez,
+            onDismiss = { state.showRezStudioPlanWizard = false },
+            onStatus = state::setStatus,
             manifestStore = host.studioBuildSyncManifestStore,
             accountScope = host.activeAccountKey(),
             outboxStore = host.offlineOutboxStore,
@@ -1499,60 +933,60 @@ fun BuildStudioSheet(
         )
     }
 
-    if (showOxpImportWizard) {
+    if (state.showOxpImportWizard) {
         OxpImportWizardDialog(
             session = session,
-            rlvaAllowsRez = rlvaAllowsRez,
-            onDismiss = { showOxpImportWizard = false },
-            onStatus = ::setStatus,
+            rlvaAllowsRez = state.rlvaAllowsRez,
+            onDismiss = { state.showOxpImportWizard = false },
+            onStatus = state::setStatus,
             deviceTierDefaults = host.prefs.deviceTierDefaults,
             trimMemoryEvent = host.oxpBackupTrimEvent,
         )
     }
 
     val backupTarget = selectedObject
-    if (showBackupObjectDialog && backupTarget != null) {
+    if (state.showBackupObjectDialog && backupTarget != null) {
         ObjectBackupExportDialog(
             session = session,
             targetLocalId = backupTarget.localId,
-            fallbackName = inspectInfo?.name?.takeIf { it.isNotBlank() } ?: "#${backupTarget.localId}",
-            onDismiss = { showBackupObjectDialog = false },
-            onStatus = ::setStatus,
+            fallbackName = state.inspectInfo?.name?.takeIf { it.isNotBlank() } ?: "#${backupTarget.localId}",
+            onDismiss = { state.showBackupObjectDialog = false },
+            onStatus = state::setStatus,
             deviceTierDefaults = host.prefs.deviceTierDefaults,
         )
     }
 
-    if (selectedObject != null && (showGroupPickerState.value || showDeedConfirmState.value)) {
+    if (selectedObject != null && (state.showGroupPickerState.value || state.showDeedConfirmState.value)) {
         BuildStudioGroupDeedDialogsHost(
             session = session,
-            backend = backend,
+            backend = state.backend,
             selectedObject = selectedObject,
-            inspectInfo = inspectInfo,
-            showGroupPickerState = showGroupPickerState,
-            showDeedConfirmState = showDeedConfirmState,
-            onStatus = ::setStatus,
+            inspectInfo = state.inspectInfo,
+            showGroupPickerState = state.showGroupPickerState,
+            showDeedConfirmState = state.showDeedConfirmState,
+            onStatus = state::setStatus,
         )
     }
 
-    val pickerReq = activeAssetPicker
+    val pickerReq = state.activeAssetPicker
     if (pickerReq != null) {
         FeatureBuildStudioHostBridge.modals.InventoryAssetPicker(
             host = host,
             assetType = pickerReq.assetType,
             title = pickerReq.title,
             onSelect = pickerReq.onPicked,
-            onDismiss = { activeAssetPicker = null },
+            onDismiss = { state.activeAssetPicker = null },
         )
     }
 
-    val deleteTarget = pendingDeleteItem
+    val deleteTarget = state.pendingDeleteItem
     if (deleteTarget != null && selectedObject != null && objId != null) {
         ThemedDialog(
             title = viewerStringResource("world_build_studio_remove_from_object_title", "Remove from object?"),
-            onDismissRequest = { pendingDeleteItem = null },
+            onDismissRequest = { state.pendingDeleteItem = null },
             dismissButton = {
                 ThemedButton(
-                    onClick = { pendingDeleteItem = null },
+                    onClick = { state.pendingDeleteItem = null },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
@@ -1561,19 +995,19 @@ fun BuildStudioSheet(
             },
             confirmButton = {
                 ThemedButton(
-                    enabled = canMutateContents,
+                    enabled = state.canMutateContents,
                     onClick = {
-                        if (!canModifyObject) {
-                            setStatus(readOnlyObjectMsg, isError = true)
+                        if (!state.canModifyObject) {
+                            state.setStatus(state.readOnlyObjectMsg, isError = true)
                         } else {
-                            if (backend.removeTaskInventoryItem(selectedObject.localId, objId, deleteTarget.itemId) {
-                                    setStatus(it, isError = true)
+                            if (state.backend.removeTaskInventoryItem(selectedObject.localId, objId, deleteTarget.itemId) {
+                                    state.setStatus(it, isError = true)
                                 }
                             ) {
-                                setStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_removed_item", "Removed %1\$s"), deleteTarget.name))
+                                state.setStatus(state.resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_removed_item", "Removed %1\$s"), deleteTarget.name))
                             }
                         }
-                        pendingDeleteItem = null
+                        state.pendingDeleteItem = null
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_delete_confirm"),
                 ) {
@@ -1585,42 +1019,60 @@ fun BuildStudioSheet(
         }
     }
 
-    val openScript = editingScript
+    val openScript = state.editingScript
     if (openScript != null && objId != null) {
         FeatureBuildStudioHostBridge.modals.LslScriptEditor(
             host = host,
             objectId = objId,
             scriptItem = openScript,
             canModify = ObjectPermissionsLogic.canModifyTaskItem(
-                inspectInfo = inspectInfo,
+                inspectInfo = state.inspectInfo,
                 item = openScript,
                 agentId = session.selfId,
-                activeGroupId = activeGroupId,
+                activeGroupId = state.activeGroupId,
             ),
             canControlScript = ObjectPermissionsLogic.canControlTaskScripts(
-                inspectInfo = inspectInfo,
+                inspectInfo = state.inspectInfo,
                 agentId = session.selfId,
-                activeGroupId = activeGroupId,
+                activeGroupId = state.activeGroupId,
             ),
-            onDismiss = { editingScriptId = null },
+            onDismiss = { state.editingScriptId = null },
         )
     }
 
-    val openNotecard = readingNotecard
-    if (openNotecard != null && objId != null) {
+    val openNotecard = state.readingNotecard
+    if (openNotecard != null && state.editingNotecard == null && objId != null) {
+        val canEditOpenNotecard = canEditLiveTaskNotecard(
+            isConnected = state.isConnected,
+            hasUpdateNotecardTaskCap = state.hasUpdateNotecardTaskCap,
+            rlvaAllowsViewNote = state.rlvaAllowsViewNote,
+            rlvaAllowsEdit = state.rlvaAllowsEdit,
+            inspectInfo = state.inspectInfo,
+            item = openNotecard,
+            agentId = session.selfId,
+            activeGroupId = state.activeGroupId,
+        )
         FeatureBuildStudioHostBridge.modals.NotecardReader(
-            notecardKey = Triple(objId, openNotecard.itemId, notecardReloadNonce),
+            notecardKey = Triple(objId, openNotecard.itemId, state.notecardReloadNonce),
             title = openNotecard.name,
-            loading = notecardLoading,
-            error = notecardError,
-            body = notecardBody,
-            embeddedItems = notecardEmbeddedItems,
-            canEdit = false,
-            onDismiss = { readingNotecard = null },
-            onRetryLoad = { notecardReloadNonce++ },
-            onEdit = {},
+            loading = state.notecardLoading,
+            error = state.notecardError,
+            body = state.notecardBody,
+            embeddedItems = state.notecardEmbeddedItems,
+            canEdit = canEditOpenNotecard,
+            onDismiss = { state.readingNotecard = null },
+            onRetryLoad = { state.notecardReloadNonce++ },
+            onEdit = {
+                if (!canEditOpenNotecard) return@NotecardReader
+                val currentBody = state.notecardBody ?: return@NotecardReader
+                state.editingNotecardInitialBody = currentBody
+                state.editingNotecardEmbeddedItemsBlock = state.notecardEmbeddedItemsBlock
+                state.editingNotecardEmbeddedItemCount = state.notecardEmbeddedItemCount
+                state.editingNotecardEmbeddedItems = state.notecardEmbeddedItems
+                state.editingNotecard = openNotecard
+            },
             onTeleportSlurl = { dest ->
-                readingNotecard = null
+                state.readingNotecard = null
                 host.pendingTeleportPrompt.value = dest
             },
             onCopyItem = { embeddedItem ->
@@ -1635,32 +1087,55 @@ fun BuildStudioSheet(
         )
     }
 
-    if (showAddItemDialog && selectedObject != null) {
-        BuildStudioAddItemDialogHost(
+    val activeEditingNotecard = state.editingNotecard
+    if (activeEditingNotecard != null && objId != null) {
+        FeatureBuildStudioHostBridge.modals.NotecardEditor(
             host = host,
-            backend = backend,
-            selectedObject = selectedObject,
-            inspectInfo = inspectInfo,
-            canMutateContents = canMutateContents,
-            canModifyObject = canModifyObject,
-            readOnlyObjectMsg = readOnlyObjectMsg,
-            onDismiss = { showAddItemDialog = false },
-            onRequestNoCopyMove = { invItem ->
-                pendingNoCopyAddItem = invItem
-                showAddItemDialog = false
+            taskId = objId,
+            notecardItem = activeEditingNotecard,
+            initialText = state.editingNotecardInitialBody,
+            embeddedItemsBlock = state.editingNotecardEmbeddedItemsBlock,
+            embeddedItemCount = state.editingNotecardEmbeddedItemCount,
+            embeddedItems = state.editingNotecardEmbeddedItems,
+            onSaved = { updatedBody ->
+                state.notecardBody = updatedBody
+                val refreshedItem = session.taskInventories.value[objId]
+                    ?.firstOrNull { it.itemId == activeEditingNotecard.itemId }
+                if (refreshedItem != null) {
+                    state.readingNotecard = refreshedItem
+                }
+                state.editingNotecard = null
             },
-            onStatus = ::setStatus,
+            onDismiss = { state.editingNotecard = null },
         )
     }
 
-    val noCopyTarget = pendingNoCopyAddItem
+    if (state.showAddItemDialog && selectedObject != null) {
+        BuildStudioAddItemDialogHost(
+            host = host,
+            backend = state.backend,
+            selectedObject = selectedObject,
+            inspectInfo = state.inspectInfo,
+            canMutateContents = state.canMutateContents,
+            canModifyObject = state.canModifyObject,
+            readOnlyObjectMsg = state.readOnlyObjectMsg,
+            onDismiss = { state.showAddItemDialog = false },
+            onRequestNoCopyMove = { invItem ->
+                state.pendingNoCopyAddItem = invItem
+                state.showAddItemDialog = false
+            },
+            onStatus = state::setStatus,
+        )
+    }
+
+    val noCopyTarget = state.pendingNoCopyAddItem
     if (noCopyTarget != null && selectedObject != null) {
         ThemedDialog(
             title = viewerStringResource("world_build_studio_move_no_copy_title", "Move no-copy item?"),
-            onDismissRequest = { pendingNoCopyAddItem = null },
+            onDismissRequest = { state.pendingNoCopyAddItem = null },
             dismissButton = {
                 ThemedButton(
-                    onClick = { pendingNoCopyAddItem = null },
+                    onClick = { state.pendingNoCopyAddItem = null },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
@@ -1669,19 +1144,19 @@ fun BuildStudioSheet(
             },
             confirmButton = {
                 ThemedButton(
-                    enabled = canMutateContents,
+                    enabled = state.canMutateContents,
                     onClick = {
-                        if (!canModifyObject) {
-                            setStatus(readOnlyObjectMsg, isError = true)
+                        if (!state.canModifyObject) {
+                            state.setStatus(state.readOnlyObjectMsg, isError = true)
                         } else {
-                            if (backend.copyInventoryToTask(selectedObject.localId, noCopyTarget) {
-                                    setStatus(it, isError = true)
+                            if (state.backend.copyInventoryToTask(selectedObject.localId, noCopyTarget) {
+                                    state.setStatus(it, isError = true)
                                 }
                             ) {
-                                setStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_moved_item", "Moved %1\$s"), noCopyTarget.name))
+                                state.setStatus(state.resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_moved_item", "Moved %1\$s"), noCopyTarget.name))
                             }
                         }
-                        pendingNoCopyAddItem = null
+                        state.pendingNoCopyAddItem = null
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_move_no_copy_confirm"),
                 ) {
@@ -1692,17 +1167,37 @@ fun BuildStudioSheet(
             Text(viewerStringResource("world_build_studio_move_no_copy_body", "\"%1\$s\" is no-copy. Moving it into this object will remove it from your Inventory.", noCopyTarget.name))
         }
     }
-    if (showBulkContentPermissions && selectedObject != null) {
+    if (state.showBulkContentPermissions && selectedObject != null) {
         BuildStudioScopedBulkContentPermissionsHost(
             session = session,
-            backend = backend,
+            backend = state.backend,
             selectedObject = selectedObject,
-            liveSelectedObject = liveSelectedObject,
-            inspectInfo = inspectInfo,
-            canMutate = canMutateContents && backend.isLiveSession,
-            readOnlyMessage = if (!isConnected) viewerStringResource("shell_reconnecting_action_unavailable", "Reconnecting to simulator. Please wait until connected.") else readOnlyObjectMsg,
-            onDismiss = { showBulkContentPermissions = false },
-            onStatus = ::setStatus,
+            liveSelectedObject = state.liveSelectedObject,
+            inspectInfo = state.inspectInfo,
+            canMutate = state.canMutateContents && state.backend.isLiveSession,
+            readOnlyMessage = if (!state.isConnected) viewerStringResource("shell_reconnecting_action_unavailable", "Reconnecting to simulator. Please wait until connected.") else state.readOnlyObjectMsg,
+            onDismiss = { state.showBulkContentPermissions = false },
+            onStatus = state::setStatus,
         )
     }
 }
+
+internal fun canEditLiveTaskNotecard(
+    isConnected: Boolean,
+    hasUpdateNotecardTaskCap: Boolean,
+    rlvaAllowsViewNote: Boolean,
+    rlvaAllowsEdit: Boolean,
+    inspectInfo: ObjectInspectInfo?,
+    item: TaskInventoryItem,
+    agentId: UUID?,
+    activeGroupId: UUID?,
+): Boolean = isConnected &&
+    hasUpdateNotecardTaskCap &&
+    rlvaAllowsViewNote &&
+    rlvaAllowsEdit &&
+    ObjectPermissionsLogic.canModifyTaskItem(
+        inspectInfo = inspectInfo,
+        item = item,
+        agentId = agentId,
+        activeGroupId = activeGroupId,
+    )

@@ -89,6 +89,7 @@ import app.linkpoint.viewer.ui.components.GLASS_SPECULAR_LINEAR_PROGRESS_TAG
 import app.linkpoint.viewer.ui.components.HAIRLINE_RULE_CIRCULAR_PROGRESS_TAG
 import app.linkpoint.viewer.ui.components.HAIRLINE_RULE_LINEAR_PROGRESS_TAG
 import app.linkpoint.viewer.ui.components.HairlineSliderTrackColors
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.MAC_AQUA_CIRCULAR_PROGRESS_TAG
 import app.linkpoint.viewer.ui.components.MAC_AQUA_LINEAR_PROGRESS_TAG
 import app.linkpoint.viewer.ui.components.MacAquaSliderOrbColors
@@ -110,6 +111,7 @@ import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
+import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -318,6 +320,73 @@ class SkinControlProfileComposeRobolectricTest {
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag(headerTag).assertExists()
         }
+    }
+
+    @Test
+    fun metroLoginHeaderAndStateBlockApplyLowercaseLightPivotTypographyWithTalkBackSemantics() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.setLayout(LayoutPacks.METRO.key)
+
+        composeRule.setContent {
+            LinkpointApp(app.host)
+        }
+        composeRule.waitForIdle()
+
+        val expectedRawSignIn = app.getString(R.string.shell_login_tab_sign_in)
+        val expectedLowerSignIn = expectedRawSignIn.lowercase()
+        val metroHeaderNode = composeRule.onNodeWithTag("login_header_metro", useUnmergedTree = true)
+            .assertExists()
+            .fetchSemanticsNode()
+        val titleNode = metroHeaderNode.children.firstOrNull { child ->
+            child.config.getOrNull(SemanticsProperties.Text)?.any { it.text == expectedLowerSignIn } == true
+        }
+        assertNotNull(
+            "login_header_metro must render lowercase heading '$expectedLowerSignIn'",
+            titleNode,
+        )
+        assertEquals(
+            "login_header_metro must preserve original mixed-case label in TalkBack contentDescription",
+            listOf(expectedRawSignIn),
+            titleNode!!.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        val layoutResults = mutableListOf<TextLayoutResult>()
+        val getTextLayoutResult = titleNode.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+        assertNotNull("login_header_metro text node must expose GetTextLayoutResult", getTextLayoutResult)
+        assertTrue(getTextLayoutResult!!.invoke(layoutResults))
+        val renderedStyle = layoutResults.single().layoutInput.style
+        assertEquals("login_header_metro must use FontWeight.Light", FontWeight.Light, renderedStyle.fontWeight)
+        assertEquals("login_header_metro must use -0.25.sp letterSpacing", (-0.25).sp, renderedStyle.letterSpacing)
+    }
+
+    @Test
+    fun metroStateBlockAppliesLowercaseLightTypographyAndPreservesTalkBackSemantics() {
+        val palette = Palettes.ALL.first()
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.METRO) {
+                LinkpointStateBlock(
+                    kind = StateBlockKind.OFFLINE,
+                    title = "Region Offline",
+                    message = "Unable to connect right now.",
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val titleNode = composeRule.onNodeWithText("region offline", useUnmergedTree = true)
+            .assertExists()
+            .fetchSemanticsNode()
+        assertEquals(
+            "Metro LinkpointStateBlock must preserve mixed-case title in TalkBack contentDescription",
+            listOf("Region Offline"),
+            titleNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        val layoutResults = mutableListOf<TextLayoutResult>()
+        val getTextLayoutResult = titleNode.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+        assertNotNull("LinkpointStateBlock title node must expose GetTextLayoutResult", getTextLayoutResult)
+        assertTrue(getTextLayoutResult!!.invoke(layoutResults))
+        val renderedStyle = layoutResults.single().layoutInput.style
+        assertEquals("Metro LinkpointStateBlock title must use FontWeight.Light", FontWeight.Light, renderedStyle.fontWeight)
+        assertEquals("Metro LinkpointStateBlock title must use -0.25.sp letterSpacing", (-0.25).sp, renderedStyle.letterSpacing)
     }
 
     @Test
@@ -616,6 +685,15 @@ class SkinControlProfileComposeRobolectricTest {
             subtitleBounds.bottom <= bottomBounds.top + 0.5.dp,
         )
 
+        val eyebrowResults = mutableListOf<TextLayoutResult>()
+        val _ = eyebrow
+            .fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult]
+            .action
+            ?.invoke(eyebrowResults)
+        assertEquals(1, eyebrowResults.size)
+        assertEquals(TextAlign.Center, eyebrowResults.single().layoutInput.style.textAlign)
+
         val subtitleResults = mutableListOf<TextLayoutResult>()
         val _ = subtitle
             .fetchSemanticsNode()
@@ -703,6 +781,7 @@ class SkinControlProfileComposeRobolectricTest {
                 assertEquals("$ctx eyebrow must stay on one line", 1, eyebrowLayout.lineCount)
                 assertFalse("$ctx eyebrow '$expectedEyebrow' must not overflow", eyebrowLayout.hasVisualOverflow)
                 assertFalse("$ctx eyebrow '$expectedEyebrow' must not ellipsize", eyebrowLayout.isLineEllipsized(0))
+                assertEquals("$ctx eyebrow must be centered", TextAlign.Center, eyebrowLayout.layoutInput.style.textAlign)
                 assertTrue(
                     "$ctx eyebrow tracking must be capped at <= ${LayoutPacks.MAX_LABEL_SMALL_LETTER_SPACING}sp (got ${eyebrowLayout.layoutInput.style.letterSpacing})",
                     eyebrowLayout.layoutInput.style.letterSpacing.value <= LayoutPacks.MAX_LABEL_SMALL_LETTER_SPACING + 0.01f,
@@ -2252,6 +2331,11 @@ class SkinControlProfileComposeRobolectricTest {
                 } else {
                     resolved.cardSurface.copy(alpha = 1f)
                 }
+                val backgroundOpaque = if (colorScheme.background.alpha < 1f) {
+                    ColorContrast.blend(surfaceOpaque, colorScheme.background, colorScheme.background.alpha)
+                } else {
+                    colorScheme.background.copy(alpha = 1f)
+                }
                 val surfaceContainerOpaque = if (colorScheme.surfaceContainer.alpha < 1f) {
                     ColorContrast.blend(surfaceOpaque, colorScheme.surfaceContainer, colorScheme.surfaceContainer.alpha)
                 } else {
@@ -2262,11 +2346,18 @@ class SkinControlProfileComposeRobolectricTest {
                 } else {
                     colorScheme.surfaceContainerHigh.copy(alpha = 1f)
                 }
+                val surfaceContainerHighestOpaque = if (colorScheme.surfaceContainerHighest.alpha < 1f) {
+                    ColorContrast.blend(surfaceOpaque, colorScheme.surfaceContainerHighest, colorScheme.surfaceContainerHighest.alpha)
+                } else {
+                    colorScheme.surfaceContainerHighest.copy(alpha = 1f)
+                }
                 val parentEnvelope = listOf(
                     cardSurfaceOpaque,
+                    backgroundOpaque,
                     surfaceOpaque,
                     surfaceContainerOpaque,
                     surfaceContainerHighOpaque,
+                    surfaceContainerHighestOpaque,
                 )
 
                 for (checked in listOf(false, true)) {
@@ -3466,12 +3557,30 @@ class SkinControlProfileComposeRobolectricTest {
         }
 
         val locales = listOf("en", "fr", "es", "ar")
+        val expectedBannerByLocale = mapOf(
+            "en" to "[ LINKPOINT OS // SIGN IN ]",
+            "fr" to "[ LINKPOINT OS // CONNEXION ]",
+            "es" to "[ LINKPOINT OS // ENTRAR ]",
+            "ar" to "[ LINKPOINT OS // تسجيل الدخول ]",
+        )
+        val expectedSpokenByLocale = mapOf(
+            "en" to "LINKPOINT OS — SIGN IN",
+            "fr" to "LINKPOINT OS — CONNEXION",
+            "es" to "LINKPOINT OS — ENTRAR",
+            "ar" to "LINKPOINT OS — تسجيل الدخول",
+        )
         val widths = listOf(320.dp, 220.dp)
         val crtStates = listOf(true, false)
         for (localeTag in locales) {
             val expectedCtx = localizedContextFor(localeTag)
             val isRtl = expectedCtx.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
             val expectedTitle = expectedCtx.getString(R.string.shell_login_linkpoint_os_sign_in)
+            assertEquals(
+                "locale=$localeTag expected localized Pip-Boy banner string",
+                expectedBannerByLocale.getValue(localeTag),
+                expectedTitle,
+            )
+            val expectedSpoken = expectedSpokenByLocale.getValue(localeTag)
             for (crtEnabled in crtStates) {
                 val expectedBadge = expectedCtx.getString(
                     if (crtEnabled) R.string.shell_login_crt_on else R.string.shell_login_crt_off,
@@ -3501,6 +3610,26 @@ class SkinControlProfileComposeRobolectricTest {
                     val trailingNode = composeRule.onNodeWithText(expectedBadge, useUnmergedTree = true)
                     val _ = leadingNode.assertExists()
                     val _ = trailingNode.assertExists()
+
+                    val spokenDescriptions = leadingNode
+                        .fetchSemanticsNode()
+                        .config
+                        .getOrNull(SemanticsProperties.ContentDescription)
+                        .orEmpty()
+                    assertEquals(
+                        "$ctx leading title must expose clean TalkBack ContentDescription",
+                        listOf(expectedSpoken),
+                        spokenDescriptions,
+                    )
+                    val spokenLabel = spokenDescriptions.single()
+                    assertTrue(
+                        "$ctx spoken TalkBack label '$spokenLabel' must be non-blank, trimmed, and free of [, ], and //",
+                        spokenLabel.isNotBlank() &&
+                            spokenLabel == spokenLabel.trim() &&
+                            '[' !in spokenLabel &&
+                            ']' !in spokenLabel &&
+                            "//" !in spokenLabel,
+                    )
 
                     val leadingResults = mutableListOf<TextLayoutResult>()
                     val _ = leadingNode

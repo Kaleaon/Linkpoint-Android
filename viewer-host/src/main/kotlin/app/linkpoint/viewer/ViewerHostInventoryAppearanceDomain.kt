@@ -202,6 +202,11 @@ interface ViewerHostInventoryAppearanceDomain {
     fun refreshAttachmentsForRecovery(): app.linkpoint.core.AvatarHealthActionResult
     fun forceAppearanceUpdateForRecovery(): app.linkpoint.core.AvatarHealthActionResult
     fun fullAvatarResetForRecovery(onResetSkeleton: () -> Unit): app.linkpoint.core.AvatarHealthActionResult
+    suspend fun runCharacterTestForRecovery(
+        gender: app.linkpoint.core.model.CharacterTestGender,
+        saveBackup: Boolean = true,
+        onResetSkeleton: () -> Unit = {},
+    ): app.linkpoint.core.AvatarHealthActionResult
     fun selectAoSet(setId: String)
     fun createAoSet(name: String)
     fun renameAoSet(setId: String, newName: String)
@@ -571,6 +576,16 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
             }
             val _ = job.start()
             return job
+        }
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal suspend fun awaitPendingLookbookWriteJobsForTesting() {
+        val snapshot = synchronized(lookbookWriteJobsLock) {
+            pendingLookbookWriteJobsByAccount.values.flatten()
+        }
+        for (job in snapshot) {
+            job.join()
         }
     }
 
@@ -1188,6 +1203,19 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
     /** Run full one-tap avatar recovery: pause AO, stop & revoke, reset skeleton, refresh attachments, and rebake. */
     override fun fullAvatarResetForRecovery(onResetSkeleton: () -> Unit): app.linkpoint.core.AvatarHealthActionResult = with(host) {
         fullAvatarResetForRecoveryImpl(onResetSkeleton)
+    }
+
+    /** Run Character Test avatar reset: pause AO, stop & revoke, optional backup, wear starter avatar, reset skeleton, and rebake. */
+    override suspend fun runCharacterTestForRecovery(
+        gender: app.linkpoint.core.model.CharacterTestGender,
+        saveBackup: Boolean,
+        onResetSkeleton: () -> Unit,
+    ): app.linkpoint.core.AvatarHealthActionResult = with(host) {
+        runCharacterTestForRecoveryImpl(
+            gender = gender,
+            saveBackup = saveBackup,
+            onResetSkeleton = onResetSkeleton,
+        )
 
         // ---- Animation Explorer --------------------------------------------------------------------
     }

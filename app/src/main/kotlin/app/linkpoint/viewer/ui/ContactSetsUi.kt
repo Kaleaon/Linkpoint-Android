@@ -69,10 +69,10 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.resolveThemedCardContentPadding
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import java.util.Locale
@@ -356,14 +356,15 @@ internal fun ContactSetsManagerContent(
 
             is ContactSetManagerMode.EditSet -> {
                 val existing = currentMode.existing
-                var name by remember(existing?.id) { mutableStateOf(existing?.name.orEmpty()) }
-                var selectedColor by remember(existing?.id) {
+                val existingSetId = existing?.id
+                var name by remember(existingSetId) { mutableStateOf(existing?.name.orEmpty()) }
+                var selectedColor by remember(existingSetId) {
                     mutableLongStateOf(existing?.colorArgb ?: ContactSets.DEFAULT_COLOR_ARGB)
                 }
-                var notifyPresence by remember(existing?.id) {
+                var notifyPresence by remember(existingSetId) {
                     mutableStateOf(existing?.notifyPresence ?: true)
                 }
-                var sortByOnline by remember(existing?.id) {
+                var sortByOnline by remember(existingSetId) {
                     mutableStateOf(existing?.sortByOnline ?: true)
                 }
                 Column(
@@ -421,8 +422,9 @@ internal fun ContactSetsManagerContent(
                                 modifier = Modifier
                                     .size(48.dp)
                                     .clip(swatchShape)
-                                    .audioClickable(
+                                    .themedAudioClickable(
                                         role = Role.Button,
+                                        shape = swatchShape,
                                         sound = UiInteractionSound.SELECTION_TICK,
                                     ) { selectedColor = argb }
                                     .semantics {
@@ -454,7 +456,7 @@ internal fun ContactSetsManagerContent(
                                         Icon(
                                             imageVector = LinkpointIcons.Status.Confirm,
                                             contentDescription = null,
-                                            tint = contactSetSwatchCheckTint(swatchColor, cs.onPrimary, cs.onSurface),
+                                            tint = contactSetSwatchCheckTint(swatchColor, cs.onPrimary, cs.onSurface, textFloor = look.textFloor),
                                             modifier = Modifier.size(18.dp),
                                         )
                                     }

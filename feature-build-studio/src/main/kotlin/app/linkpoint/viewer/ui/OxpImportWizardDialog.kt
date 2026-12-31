@@ -474,7 +474,7 @@ fun OxpImportWizardDialog(
                     )
                     Text(
                         text = viewerStringResource("world_oxp_import_rez_button", "Import & Rez"),
-                        modifier = Modifier.padding(start = 6.dp),
+                        modifier = Modifier.padding(start = LocalLinkpointLook.current.densityTokens.compactSpacing),
                     )
                 }
             }
@@ -1028,7 +1028,7 @@ private fun OxpImportCrossGridAssetsSection(
                     )
                     Text(
                         text = viewerStringResource("world_oxp_import_refresh_quote", "Refresh Quote"),
-                        modifier = Modifier.padding(start = 6.dp),
+                        modifier = Modifier.padding(start = LocalLinkpointLook.current.densityTokens.compactSpacing),
                     )
                 }
             }

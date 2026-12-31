@@ -25,6 +25,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PackFontRegistry
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SectionTitleDividerKind
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -148,6 +149,8 @@ class ThemedToolPanelStyleTest {
 
                     NavChrome.LEFT_RAIL -> PanelDividerStyle.ART_DECO_RULE
 
+                    NavChrome.STARGATE_COMMAND -> PanelDividerStyle.STARGATE_TACTICAL_RULE
+
                     NavChrome.LCARS_SPLIT_FRAME,
                     NavChrome.TOP_PIVOT,
                     NavChrome.WIN95_CLASSIC,
@@ -230,9 +233,28 @@ class ThemedToolPanelStyleTest {
         assertTrue("PSP XMB must have elevatedChrome = true", pspStyle.elevatedChrome)
         assertEquals(PanelLeadingBadge.PSP_DOT, pspStyle.leadingBadge)
         assertEquals(
-            "PSP XMB HeadStyle.PIVOT must use headlineSmall light typography",
-            typo.headlineSmall.copy(fontWeight = FontWeight.Light),
+            "PSP XMB HeadStyle.PIVOT must use headlineSmall light typography with 0.4.sp tracking",
+            typo.headlineSmall.copy(
+                fontWeight = FontWeight.Light,
+                letterSpacing = LayoutPacks.PSP_XMB.headerLetterSpacing.sp,
+            ),
             pspStyle.titleStyle,
+        )
+
+        // Metro must honor HeadStyle.PIVOT light typography with -0.25.sp tracking and lowercase formatting
+        val metroStyle = stylesByKey.getValue(LayoutPacks.METRO.key)
+        assertEquals(
+            "Metro HeadStyle.PIVOT must use headlineSmall light typography with -0.25.sp tracking",
+            typo.headlineSmall.copy(
+                fontWeight = FontWeight.Light,
+                letterSpacing = (-0.25).sp,
+            ),
+            metroStyle.titleStyle,
+        )
+        assertEquals(
+            "Metro must format panel titles in lowercase",
+            "nearby chat",
+            metroStyle.formatTitle("Nearby Chat"),
         )
 
         // Win95 and Winamp use BEVEL shadowPolicy
@@ -1204,6 +1226,11 @@ class ThemedToolPanelStyleTest {
         assertEquals("INVENTORY", style.formatTitle("Inventory"))
         assertEquals(pack.headerLetterSpacing.sp, style.titleStyle.letterSpacing)
         assertNull(sectionTitleDividerStyle(NavChrome.LEFT_RAIL))
+        assertNull(sectionTitleDividerStyle(NavChrome.STARGATE_COMMAND))
+        assertEquals(
+            SectionTitleDividerKind.STARGATE_TACTICAL_RULE,
+            LookResolver.sectionTitleChromeFor(NavChrome.STARGATE_COMMAND).dividerKind,
+        )
         assertEquals(ThemedDividerStyle.DOUBLE_EDITORIAL, sectionTitleDividerStyle(NavChrome.BOTTOM_EDITORIAL))
         assertEquals(ThemedDividerStyle.SINGLE, sectionTitleDividerStyle(NavChrome.WIN95_CLASSIC))
         assertEquals(ThemedDividerStyle.SINGLE, sectionTitleDividerStyle(NavChrome.SWISS_GRID))
@@ -2525,28 +2552,78 @@ class ThemedToolPanelStyleTest {
         assertEquals(20f, clamped.bottomLeftPx, 0.001f)
         assertEquals(0f, clamped.bottomRightPx, 0.001f)
 
-        // Docked bottom sheet (sheetTopShapeFor): top corners cut, bottom 0.dp edges omitted
+        // Docked bottom sheet (sheetTopShapeFor): asymmetric topEnd-only 8.dp cut, flat topStart and bottom 0.dp edges,
+        // automatically mirrored between LTR (topRight) and RTL (topLeft)
         val topSheetRadii = resolveSheetShaderCornerRadii(
             pack = LayoutPacks.CYBERPUNK,
             shape = sheetTopShapeFor(LayoutPacks.CYBERPUNK),
         )
+        assertEquals(0.dp, topSheetRadii.topStart)
+        assertEquals(8.dp, topSheetRadii.topEnd)
         assertEquals(0.dp, topSheetRadii.bottomStart)
         assertEquals(0.dp, topSheetRadii.bottomEnd)
-        assertTrue(topSheetRadii.topStart > 0.dp && topSheetRadii.topEnd > 0.dp)
-        for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
-            val topOnly = resolveCyberpunkCornerCuts(
-                cutSize = 8.dp,
-                cornerRadii = topSheetRadii,
-                layoutDirection = direction,
-                widthPx = 200f,
-                heightPx = 120f,
-                density = density,
-            )
-            assertTrue(topOnly.topLeftPx > 0f)
-            assertTrue(topOnly.topRightPx > 0f)
-            assertEquals(0f, topOnly.bottomLeftPx, 0.001f)
-            assertEquals(0f, topOnly.bottomRightPx, 0.001f)
-        }
+
+        val topOnlyLtr = resolveCyberpunkCornerCuts(
+            cutSize = 8.dp,
+            cornerRadii = topSheetRadii,
+            layoutDirection = LayoutDirection.Ltr,
+            widthPx = 200f,
+            heightPx = 120f,
+            density = density,
+        )
+        assertEquals(0f, topOnlyLtr.topLeftPx, 0.001f)
+        assertEquals(16f, topOnlyLtr.topRightPx, 0.001f)
+        assertEquals(0f, topOnlyLtr.bottomLeftPx, 0.001f)
+        assertEquals(0f, topOnlyLtr.bottomRightPx, 0.001f)
+
+        val topOnlyRtl = resolveCyberpunkCornerCuts(
+            cutSize = 8.dp,
+            cornerRadii = topSheetRadii,
+            layoutDirection = LayoutDirection.Rtl,
+            widthPx = 200f,
+            heightPx = 120f,
+            density = density,
+        )
+        assertEquals(16f, topOnlyRtl.topLeftPx, 0.001f)
+        assertEquals(0f, topOnlyRtl.topRightPx, 0.001f)
+        assertEquals(0f, topOnlyRtl.bottomLeftPx, 0.001f)
+        assertEquals(0f, topOnlyRtl.bottomRightPx, 0.001f)
+
+        // Cyberpunk trailing side sheet (sheetLeadingEdgeShapeFor): asymmetric bottomStart-only 8.dp cut,
+        // bottomLeft in LTR and mirrored to bottomRight in RTL
+        val cyberpunkSideRadii = resolveSheetShaderCornerRadii(
+            pack = LayoutPacks.CYBERPUNK,
+            shape = sheetLeadingEdgeShapeFor(LayoutPacks.CYBERPUNK),
+        )
+        assertEquals(
+            SurfaceCornerRadii(topStart = 0.dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 8.dp),
+            cyberpunkSideRadii,
+        )
+        val cyberpunkSideLtr = resolveCyberpunkCornerCuts(
+            cutSize = 8.dp,
+            cornerRadii = cyberpunkSideRadii,
+            layoutDirection = LayoutDirection.Ltr,
+            widthPx = 200f,
+            heightPx = 120f,
+            density = density,
+        )
+        assertEquals(0f, cyberpunkSideLtr.topLeftPx, 0.001f)
+        assertEquals(0f, cyberpunkSideLtr.topRightPx, 0.001f)
+        assertEquals(16f, cyberpunkSideLtr.bottomLeftPx, 0.001f)
+        assertEquals(0f, cyberpunkSideLtr.bottomRightPx, 0.001f)
+
+        val cyberpunkSideRtl = resolveCyberpunkCornerCuts(
+            cutSize = 8.dp,
+            cornerRadii = cyberpunkSideRadii,
+            layoutDirection = LayoutDirection.Rtl,
+            widthPx = 200f,
+            heightPx = 120f,
+            density = density,
+        )
+        assertEquals(0f, cyberpunkSideRtl.topLeftPx, 0.001f)
+        assertEquals(0f, cyberpunkSideRtl.topRightPx, 0.001f)
+        assertEquals(0f, cyberpunkSideRtl.bottomLeftPx, 0.001f)
+        assertEquals(16f, cyberpunkSideRtl.bottomRightPx, 0.001f)
 
         // Trailing side sheet (sheetLeadingEdgeShapeFor): start corners in LTR, mirrored to right corners in RTL
         val leadingEdgeRadii = SurfaceCornerRadii(

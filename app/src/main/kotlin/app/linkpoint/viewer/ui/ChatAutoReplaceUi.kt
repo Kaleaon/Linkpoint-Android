@@ -38,6 +38,46 @@ import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
 import kotlinx.coroutines.delay
 
 private const val AUTO_REPLACE_UNDO_TIMEOUT_MS = 6_000L
+private const val MAX_PENDING_TEXT_DISPATCHES = 32
+
+private class ExternalTextSyncState(
+    var lastObservedExternalText: String,
+    var lastDispatchedText: String? = null,
+    val pendingDispatches: ArrayDeque<String> = ArrayDeque(),
+) {
+    fun recordDispatch(dispatched: String) {
+        lastDispatchedText = dispatched
+        if (pendingDispatches.lastOrNull() != dispatched) {
+            if (pendingDispatches.size >= MAX_PENDING_TEXT_DISPATCHES) {
+                val _ = pendingDispatches.removeFirst()
+            }
+            pendingDispatches.addLast(dispatched)
+        }
+    }
+
+    fun consumeInFlightMatch(externalText: String): Boolean {
+        val matchIndex = pendingDispatches.indexOf(externalText)
+        if (matchIndex < 0) return false
+        repeat(matchIndex + 1) {
+            val _ = pendingDispatches.removeFirst()
+        }
+        return true
+    }
+
+    fun consumeBlankEcho(activeBlankText: String) {
+        while (pendingDispatches.isNotEmpty() && pendingDispatches.first() != activeBlankText) {
+            val _ = pendingDispatches.removeFirst()
+        }
+        if (pendingDispatches.firstOrNull() == activeBlankText) {
+            val _ = pendingDispatches.removeFirst()
+        }
+    }
+
+    fun clearPending() {
+        lastDispatchedText = null
+        pendingDispatches.clear()
+    }
+}
 
 /**
  * Coordinates live word-boundary auto-replace, IME composing-span deferral, one-tap Undo,
@@ -51,6 +91,7 @@ internal class ChatAutoReplaceController(
     val onUndo: () -> Unit,
     val expandForSend: (String) -> String,
     val resetTransientState: () -> Unit,
+    val clearFieldValue: () -> Unit = {},
 )
 
 @Composable
@@ -70,13 +111,28 @@ internal fun rememberChatAutoReplaceController(
     }
     var pendingUndo by remember(resetKey) { mutableStateOf<AutoReplaceEdit?>(null) }
     var suppressed by remember(resetKey) { mutableStateOf<AutoReplaceSuppression?>(null) }
+    val syncState = remember(resetKey) {
+        ExternalTextSyncState(lastObservedExternalText = text)
+    }
 
-    // Synchronize when external state updates the draft (e.g. clear on send, dictation, draft switch).
-    if (fieldValue.text != text) {
-        fieldValue = TextFieldValue(text = text, selection = TextRange(text.length))
-        if (text.isEmpty()) {
-            pendingUndo = null
-            suppressed = null
+    // Reconcile only genuine external state changes (e.g. clear on send, dictation, smart reply,
+    // SLURL drop, or draft switch). Ignore stale async draft emissions and empty echoes for active
+    // whitespace-only drafts pruned by ChatDraftStore.
+    if (text != syncState.lastObservedExternalText) {
+        syncState.lastObservedExternalText = text
+        val isInFlightEcho = syncState.consumeInFlightMatch(text)
+        val isBlankDraftEcho = text.isEmpty() &&
+            fieldValue.text.isBlank() &&
+            fieldValue.text == syncState.lastDispatchedText
+        if (isBlankDraftEcho) {
+            syncState.consumeBlankEcho(fieldValue.text)
+        } else if (!isInFlightEcho && fieldValue.text != text) {
+            fieldValue = TextFieldValue(text = text, selection = TextRange(text.length))
+            syncState.clearPending()
+            if (text.isEmpty()) {
+                pendingUndo = null
+                suppressed = null
+            }
         }
     }
 
@@ -106,6 +162,11 @@ internal fun rememberChatAutoReplaceController(
         { raw -> isViewerChatBarCommandInput(raw, commandLineEnabled) }
     }
 
+    val dispatchText: (String) -> Unit = { updatedText ->
+        syncState.recordDispatch(updatedText)
+        onTextChange(updatedText)
+    }
+
     val handleValueChange: (TextFieldValue) -> Unit = { incoming ->
         val previousText = fieldValue.text
         val currentSuppression = suppressed?.takeIf { sup ->
@@ -119,8 +180,8 @@ internal fun rememberChatAutoReplaceController(
         // Never mutate text while an Android IME composing span is active.
         if (incoming.composition != null) {
             fieldValue = incoming
-            if (incoming.text != text) {
-                onTextChange(incoming.text)
+            if (incoming.text != previousText) {
+                dispatchText(incoming.text)
             }
         } else {
             // Intercept exact :shortcode: completion before ChatAutoReplaceEngine runs so the closing
@@ -140,11 +201,11 @@ internal fun rememberChatAutoReplaceController(
                 )
                 pendingUndo = null
                 host.recordRecentEmoji(emojiCommit.entry.shortcode)
-                onTextChange(emojiCommit.text)
+                dispatchText(emojiCommit.text)
             } else if (!autoReplaceEnabled || autoReplaceLists.isEmpty()) {
                 fieldValue = incoming
-                if (incoming.text != text) {
-                    onTextChange(incoming.text)
+                if (incoming.text != previousText) {
+                    dispatchText(incoming.text)
                 }
             } else {
                 val edit = ChatAutoReplaceEngine.tryLiveReplace(
@@ -163,14 +224,14 @@ internal fun rememberChatAutoReplaceController(
                         selection = TextRange(edit.cursorPosition),
                     )
                     pendingUndo = edit
-                    onTextChange(edit.text)
+                    dispatchText(edit.text)
                 } else {
                     fieldValue = incoming
-                    if (incoming.text != text) {
+                    if (incoming.text != previousText) {
                         if (pendingUndo != null && incoming.text.length < previousText.length) {
                             pendingUndo = null
                         }
-                        onTextChange(incoming.text)
+                        dispatchText(incoming.text)
                     }
                 }
             }
@@ -189,7 +250,7 @@ internal fun rememberChatAutoReplaceController(
                 keyword = edit.originalKeyword,
             )
             pendingUndo = null
-            onTextChange(edit.originalText)
+            dispatchText(edit.originalText)
         }
     }
 
@@ -209,16 +270,24 @@ internal fun rememberChatAutoReplaceController(
     }
 
     val replaceFieldValue: (TextFieldValue) -> Unit = { updated ->
+        val previousText = fieldValue.text
         fieldValue = updated
         pendingUndo = null
-        if (updated.text != text) {
-            onTextChange(updated.text)
+        if (updated.text != previousText || updated.text != text) {
+            dispatchText(updated.text)
         }
     }
 
     val resetTransient: () -> Unit = {
         pendingUndo = null
         suppressed = null
+    }
+
+    val clearFieldValue: () -> Unit = {
+        fieldValue = TextFieldValue("")
+        pendingUndo = null
+        suppressed = null
+        syncState.clearPending()
     }
 
     return ChatAutoReplaceController(
@@ -229,6 +298,7 @@ internal fun rememberChatAutoReplaceController(
         onUndo = handleUndo,
         expandForSend = expandForSend,
         resetTransientState = resetTransient,
+        clearFieldValue = clearFieldValue,
     )
 }
 

@@ -32,7 +32,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -52,6 +51,8 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
+
+private const val RULE_AND_RAIL_COMPRESSED_LINE_HEIGHT_FACTOR = 0.8125f
 
 /**
  * 4. Metro / Zune HD: authentic Windows Phone 7 & Zune HD typographic panorama shell —
@@ -362,30 +363,6 @@ internal fun MetroPivotShell(
                         state.isUltraCompactWidth ||
                             shouldFoldBalanceIntoOverflow(windowClass.widthDp.toInt())
                     val pivotItems = state.navLayout.pivotItems
-                    val moreBadgeCount = state.badgeCount(NavDestination.MORE)
-                    val overflowActions = metroOverflowMenuActions(
-                        state = state,
-                        includeHeaderActions = false,
-                        pivotItems = pivotItems,
-                    )
-                    val activeOverflowLabel = if (state.selectedDestination !in pivotItems) {
-                        localizedTabLabel(state.selectedDestination)
-                    } else {
-                        null
-                    }
-                    val unreadLabel = if (moreBadgeCount > 0) {
-                        pluralStringResource(
-                            R.plurals.shell_tab_unread_count,
-                            moreBadgeCount,
-                            moreBadgeCount,
-                        )
-                    } else {
-                        null
-                    }
-                    val overflowStateDescription = formatMetroOverflowStateDescription(
-                        activeOverflowLabel = activeOverflowLabel,
-                        unreadLabel = unreadLabel,
-                    )
                     ShellBottomBarContainer(
                         minHeight = compactAppBarMinHeight,
                         color = cs.surfaceContainerLow,
@@ -394,28 +371,10 @@ internal fun MetroPivotShell(
                         modifier = Modifier.testTag("shell_metro_appbar"),
                     ) {
                         MetroCompactAppBarRow(
-                            statusText = formatMetroCompactAppBarStatusText(
-                                destinationLabel = localizedTabLabel(
-                                    state.selectedDestination,
-                                    ShellTabLabelCasing.LOWERCASE,
-                                ),
-                                balance = state.balance,
-                                compactWorldMode = compactWorldMode,
-                                balanceFoldedIntoHeaderOverflow = balanceFoldedIntoHeaderOverflow,
-                            ),
-                            actions = overflowActions,
-                            overflowStateDescription = overflowStateDescription,
-                            moreBadgeCount = moreBadgeCount,
-                            trailingActions = if (compactWorldMode) {
-                                {
-                                    HeaderActionIcons(
-                                        state = state,
-                                        forceCollapseSecondary = true,
-                                    )
-                                }
-                            } else {
-                                null
-                            },
+                            state = state,
+                            compactWorldMode = compactWorldMode,
+                            balanceFoldedIntoHeaderOverflow = balanceFoldedIntoHeaderOverflow,
+                            pivotItems = pivotItems,
                         )
                     }
                 }
@@ -494,10 +453,8 @@ internal fun RuleAndRailShell(
                 overflowFadeColor = cs.surfaceContainerLow,
             ) {
                 val isCompressed = fitMetrics.compressionPass > 0
-                val allowCompressedTwoLines = canWrapCompressedLabel(
-                    iconHeight = 18.dp,
-                    verticalPadding = 6.dp,
-                )
+                val baseLabelLineHeight = resolveUnscaledRailLabelLineHeightDp(MaterialTheme.typography.labelSmall.lineHeight)
+                val compressedTwoLineLabelHeight = (baseLabelLineHeight.value * RULE_AND_RAIL_COMPRESSED_LINE_HEIGHT_FACTOR).dp
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -544,6 +501,21 @@ internal fun RuleAndRailShell(
                 for (dest in state.navLayout.wideItems) {
                     val active = state.isWideDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
+                    val badgeClearanceHeight = if (badgeCount > 0) {
+                        resolveShellTabBadgeClearance(
+                            fontScale = effectiveFontScale,
+                            iconSize = 18.dp,
+                            badgeCount = badgeCount,
+                        ).top
+                    } else {
+                        0.dp
+                    }
+                    val allowCompressedTwoLines = canWrapCompressedLabel(
+                        iconHeight = 18.dp,
+                        verticalPadding = 6.dp,
+                        lineHeight = compressedTwoLineLabelHeight,
+                        badgeClearanceHeight = badgeClearanceHeight,
+                    )
                     Row(
                         modifier =
                         Modifier
@@ -609,7 +581,11 @@ internal fun RuleAndRailShell(
                             val railTabStyle = if (isCompressed) {
                                 baseLabelStyle.copy(
                                     letterSpacing = 0.2.sp,
-                                    lineHeight = if (allowCompressedTwoLines) (baseLabelStyle.lineHeight.value * 0.8125f).sp else baseLabelStyle.lineHeight,
+                                    lineHeight = if (allowCompressedTwoLines) {
+                                        (baseLabelLineHeight.value * RULE_AND_RAIL_COMPRESSED_LINE_HEIGHT_FACTOR).sp
+                                    } else {
+                                        baseLabelStyle.lineHeight
+                                    },
                                 )
                             } else {
                                 baseLabelStyle
@@ -757,11 +733,12 @@ internal fun RuleAndRailShell(
                     topDividerStyle = ThemedDividerStyle.DOUBLE_EDITORIAL,
                     modifier = Modifier.testTag("shell_rule_rail_bar"),
                 ) {
-                    ThemedHorizontalDivider(
+                    ArtDecoRuleHeaderDivider(
                         modifier = Modifier.testTag("shell_rule_rail_bottom_divider"),
-                        thickness = chromeRuleWidth,
-                        color = railAccentColor,
-                        style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                        metallic = LocalLinkpoint.current.metallic,
+                        fallbackAccent = railAccentColor,
+                        showSteppedTicks = true,
+                        surfaceBackground = cs.surfaceContainerLow,
                     )
                     val barHorizontalPadding = (spacingUnit * 0.25f).coerceIn(0.dp, 4.dp)
                     val activeCompactTabContentColor = ColorContrast.bestOnColor(
@@ -788,7 +765,7 @@ internal fun RuleAndRailShell(
                         selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
                         contentPadding = PaddingValues(
                             start = barHorizontalPadding,
-                            top = LocalLinkpointDensity.current.microSpacing,
+                            top = LocalLinkpointDensity.current.microSpacing.coerceAtLeast(4.dp),
                             end = barHorizontalPadding,
                         ),
                         horizontalArrangement = Arrangement.SpaceEvenly,

@@ -368,10 +368,9 @@ class VoiceCaptionSpatialOverlayRobolectricTest {
                 zenMode = false,
                 capturing360 = false,
                 dockedViewportHostActive = false,
-                hud2dEditLayoutMode = false,
                 showArPassthroughHud = false,
                 imeVisible = true,
-                anyOverlayOpen = false,
+                anyNonEditOverlayOpen = false,
             )
         }
         composeRule.waitForIdle()

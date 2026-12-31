@@ -362,6 +362,7 @@ internal fun LcarsTopHeaderBand(ctx: LcarsSplitFrameContext) {
                             endCapWidth = lcars.sweepEndCapWidth,
                             endCapShape = look.navIndicatorShape,
                             showSweepBar = !isWorldMode,
+                            lockSpineWidth = true,
                             elbowLabelTestTag = "shell_lcars_elbow_label",
                             modifier = Modifier
                                 .padding(
@@ -565,6 +566,7 @@ internal fun LcarsStartRailSpine(
                                     worldBadgeHorizontalPadding = (lcars.worldBadgeHorizontalPadding * 0.5f).coerceAtMost(4.dp),
                                     worldBadgeVerticalPadding = railBadgeVerticalPadding,
                                 ),
+                                maxWidth = spineWidth,
                             )
                         },
                     )
@@ -613,7 +615,7 @@ internal fun LcarsStartRailSpine(
                         modifier =
                         Modifier
                             .fillMaxWidth()
-                            .heightIn(min = clampedTerminatorHeight)
+                            .heightIn(min = clampedTerminatorHeight, max = clampedTerminatorHeight)
                             .clip(lcars.lowerSpineCapShape)
                             .background(lcarsColors.lowerSpineBackground)
                             .padding(
@@ -627,6 +629,9 @@ internal fun LcarsStartRailSpine(
                             style = terminatorLabelStyle,
                             fontWeight = FontWeight.SemiBold,
                             color = lcarsColors.lowerSpineForeground,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                             testTagValue = "shell_lcars_lower_spine_terminator",
                             recordDecorativeLabel = true,
                             recordTextLayout = true,

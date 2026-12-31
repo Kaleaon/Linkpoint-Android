@@ -78,7 +78,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.DialogFooterDividerKind
 import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LocalAeroGlossHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -521,7 +523,7 @@ fun sheetDragHandleStyleFor(pack: LayoutPack): SheetDragHandleStyle = when (pack
 
 /**
  * Resolves the clip shape for [SheetDragHandleStyle.ROUNDED_PILL] via [ResolvedLook.badgeShape]
- * and [SheetDragHandleStyle.CHAMFERED_BAR] via [LookResolver.sheetChamferDragHandleShape],
+ * and [SheetDragHandleStyle.CHAMFERED_BAR] via [LookResolver.sheetChamferDragHandleShapeFor],
  * keeping pack-native geometry routed through [LookResolver].
  */
 fun sheetDragHandleShapeFor(
@@ -530,7 +532,7 @@ fun sheetDragHandleShapeFor(
 ): Shape? = when (style) {
     SheetDragHandleStyle.ROUNDED_PILL -> resolvedLook.badgeShape
 
-    SheetDragHandleStyle.CHAMFERED_BAR -> LookResolver.sheetChamferDragHandleShape
+    SheetDragHandleStyle.CHAMFERED_BAR -> LookResolver.sheetChamferDragHandleShapeFor(resolvedLook)
 
     SheetDragHandleStyle.SHARP_BAR,
     SheetDragHandleStyle.LCARS_DUAL_CAPSULE,
@@ -580,7 +582,10 @@ fun ThemedSheetDragHandle(
                 Modifier
                     .width(44.dp)
                     .height(4.dp)
-                    .clip(sheetDragHandleShapeFor(style, resolvedLook) ?: LookResolver.sheetChamferDragHandleShape)
+                    .clip(
+                        sheetDragHandleShapeFor(style, resolvedLook)
+                            ?: LookResolver.sheetChamferDragHandleShapeFor(resolvedLook),
+                    )
                     .background(color),
             )
 
@@ -790,12 +795,14 @@ fun ThemedDockedSheetSurface(
         suppressTonalElevation = tokens.panelStyle.suppressTonalElevation,
     )
 
-    val isFrostedHost = resolveChromeSurfaceDecorationKind(
+    val decorationKind = resolveChromeSurfaceDecorationKind(
         pack = pack,
         hasContainerColorOverride = false,
         glassEnabled = glassEnabled,
         highContrast = resolvedLook.highContrast,
-    ) == ChromeSurfaceDecorationKind.FROSTED
+    )
+    val isFrostedHost = decorationKind == ChromeSurfaceDecorationKind.FROSTED
+    val isAeroGlossHost = decorationKind == ChromeSurfaceDecorationKind.GLOSS
 
     Surface(
         modifier = baseSurfaceModifier,
@@ -856,7 +863,10 @@ fun ThemedDockedSheetSurface(
                 colorScheme = cs,
                 fallback = LocalTonalContainerTier.current,
             )
-            CompositionLocalProvider(LocalTonalContainerTier provides sheetTonalTier) {
+            CompositionLocalProvider(
+                LocalTonalContainerTier provides sheetTonalTier,
+                LocalAeroGlossHost provides isAeroGlossHost,
+            ) {
                 FrostedBackdropScope(
                     active = isFrostedHost,
                     containerTint = cs.surfaceContainerHigh,
@@ -864,7 +874,14 @@ fun ThemedDockedSheetSurface(
                     glassAlpha = 0.88f,
                     refractionStrength = 0.95f,
                 ) {
-                    content()
+                    GlossedBackdropScope(
+                        active = isAeroGlossHost,
+                        containerColor = cs.surfaceContainerHigh,
+                        rawContentColor = tokens.contentColor,
+                        containerAlpha = cs.surfaceContainerHigh.alpha,
+                    ) {
+                        content()
+                    }
                 }
             }
         }
@@ -1203,6 +1220,7 @@ private fun ThemedBottomSheetImpl(
     val currentSoftKeyRegistry by rememberUpdatedState(softKeyRegistry)
     val currentSheetCloseSoftKeyLabel by rememberUpdatedState(sheetCloseSoftKeyLabel)
     val currentResolvedLook by rememberUpdatedState(resolvedLook)
+    val currentTokens by rememberUpdatedState(tokens)
 
     val movableSheetSurfaceContent = remember {
         movableContentOf<SheetSurfaceSlotParams> { params ->
@@ -1211,6 +1229,7 @@ private fun ThemedBottomSheetImpl(
                     app.linkpoint.viewer.ui.SoftKeyAction(
                         label = currentSheetCloseSoftKeyLabel,
                         sound = null,
+                        allowDuringTextInput = true,
                         onInvoke = currentHandleDismissRequest,
                     )
                 } else {
@@ -1226,6 +1245,8 @@ private fun ThemedBottomSheetImpl(
                 LocalAdaptiveSheetSpec provides currentAdaptiveSpec,
                 LocalInsideModalWindow provides true,
                 LocalEmbeddedInFloater provides false,
+                LocalEmbeddedInPanelSpine provides false,
+                LocalPanelSpineHeaderHeightReporter provides null,
                 LocalTonalContainerTier provides modalSheetTonalTier,
             ) {
                 var panelHasFocus by remember { mutableStateOf(false) }
@@ -1317,27 +1338,123 @@ private fun ThemedBottomSheetImpl(
                                 content = currentContent,
                             )
                         } else {
-                            CompositionLocalProvider(LocalPanelHeaderFocusRequester provides currentHeaderFocusRequester) {
-                                val maxMeasure = if (applyReadingMeasure) {
-                                    currentResolvedLook.measure
-                                } else {
-                                    null
-                                }
-                                val bodyScrollState = rememberScrollState()
-                                val activeFooter = currentFooter
-                                var measuredFooterHeightPx by remember { mutableIntStateOf(0) }
-                                val footerChrome: (@Composable () -> Unit)? = activeFooter?.let { footerContent ->
-                                    {
-                                        val densityTokens = currentResolvedLook.densityTokens
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .onSizeChanged { measuredFooterHeightPx = it.height },
+                            val panelStyle = panelChromeStyle(
+                                pack = LocalLinkpointLayout.current,
+                                accentColor = currentAccentColor,
+                                colorScheme = MaterialTheme.colorScheme,
+                                typography = MaterialTheme.typography,
+                                extra = LocalLinkpoint.current,
+                                resolvedLook = currentResolvedLook,
+                                glassEnabled = LocalGlassEffectsEnabled.current,
+                            )
+                            PanelSpineContainer(
+                                spine = panelStyle.spine,
+                                accentColor = currentAccentColor,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f, fill = false),
+                            ) { spineContentModifier ->
+                                CompositionLocalProvider(LocalPanelHeaderFocusRequester provides currentHeaderFocusRequester) {
+                                    val maxMeasure = if (applyReadingMeasure) {
+                                        currentResolvedLook.measure
+                                    } else {
+                                        null
+                                    }
+                                    val bodyScrollState = rememberScrollState()
+                                    val activeFooter = currentFooter
+                                    var measuredFooterHeightPx by remember { mutableIntStateOf(0) }
+                                    val footerChrome: (@Composable () -> Unit)? = activeFooter?.let { footerContent ->
+                                        {
+                                            val densityTokens = currentResolvedLook.densityTokens
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .onSizeChanged { measuredFooterHeightPx = it.height },
+                                            ) {
+                                                val sheetPack = LocalLinkpointLayout.current
+                                                if (
+                                                    currentResolvedLook.dialogFooterChrome.dividerKind ==
+                                                    DialogFooterDividerKind.ART_DECO_RULE ||
+                                                    sheetPack.navChrome == NavChrome.LEFT_RAIL
+                                                ) {
+                                                    ArtDecoRuleHeaderDivider(
+                                                        modifier = Modifier.testTag("bottom_sheet_footer_divider"),
+                                                        metallic = LocalLinkpoint.current.metallic,
+                                                        fallbackAccent = currentAccentColor,
+                                                        showSteppedTicks = true,
+                                                        surfaceBackground = currentTokens.opaqueSurfaceRef,
+                                                    )
+                                                } else {
+                                                    ThemedHorizontalDivider(
+                                                        modifier = Modifier.testTag("bottom_sheet_footer_divider"),
+                                                        style = resolveToolChromeFooterDividerStyle(sheetPack.navChrome),
+                                                    )
+                                                }
+                                                Box(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    contentAlignment = Alignment.TopCenter,
+                                                ) {
+                                                    Column(
+                                                        modifier = Modifier
+                                                            .then(
+                                                                if (maxMeasure != null) {
+                                                                    Modifier.widthIn(max = maxMeasure)
+                                                                } else {
+                                                                    Modifier
+                                                                },
+                                                            )
+                                                            .fillMaxWidth()
+                                                            .padding(
+                                                                horizontal = densityTokens.screenPadding,
+                                                                vertical = densityTokens.itemSpacing,
+                                                            ),
+                                                        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                                                    ) {
+                                                        CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
+                                                            footerContent()
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    BoxWithConstraints(
+                                        modifier = spineContentModifier.fillMaxWidth(),
+                                        contentAlignment = Alignment.TopCenter,
+                                    ) {
+                                        val hasBoundedHeight = constraints.hasBoundedHeight
+                                        val effectiveMinBodyHeight = resolveEffectiveCompactMinBodyHeight(
+                                            compactMinBodyHeight = currentCompactMinBodyHeight,
+                                            compactBodyHeaderReserve = currentCompactBodyHeaderReserve,
+                                        )
+                                        val minBodyHeightPx = with(LocalDensity.current) { effectiveMinBodyHeight.roundToPx() }
+                                        val effectiveFooterHeightPx = if (footerChrome != null) measuredFooterHeightPx else 0
+                                        val rawUseCompactUnifiedScroll = currentCompactHeightScrollAdaptive &&
+                                            hasBoundedHeight &&
+                                            (constraints.maxHeight - effectiveFooterHeightPx) < minBodyHeightPx
+                                        val useCompactUnifiedScroll = rememberLatchedCompactScroll(
+                                            rawEnabled = rawUseCompactUnifiedScroll,
+                                            canLatch = currentCompactHeightScrollAdaptive && hasBoundedHeight,
+                                        )
+                                        val inheritedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+                                        CompositionLocalProvider(
+                                            LocalCompactChromeUnifiedScroll provides (inheritedUnifiedScroll || useCompactUnifiedScroll),
                                         ) {
-                                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                                            Box(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                contentAlignment = Alignment.TopCenter,
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .then(
+                                                        // verticalScroll crashes under infinite max height
+                                                        // (unbounded dialog/bottom-sheet hosts in compact
+                                                        // landscape, tabletop and flip configs); only
+                                                        // scroll when the host bounds our height.
+                                                        if (hasBoundedHeight && useCompactUnifiedScroll) {
+                                                            Modifier.verticalScroll(bodyScrollState)
+                                                        } else {
+                                                            Modifier
+                                                        },
+                                                    ),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
                                             ) {
                                                 Column(
                                                     modifier = Modifier
@@ -1349,85 +1466,27 @@ private fun ThemedBottomSheetImpl(
                                                             },
                                                         )
                                                         .fillMaxWidth()
-                                                        .padding(
-                                                            horizontal = densityTokens.screenPadding,
-                                                            vertical = densityTokens.itemSpacing,
+                                                        .then(
+                                                            if (!useCompactUnifiedScroll && footerChrome != null) {
+                                                                Modifier.weight(1f, fill = false)
+                                                            } else {
+                                                                Modifier
+                                                            },
+                                                        )
+                                                        .then(
+                                                            if (hasBoundedHeight &&
+                                                                !useCompactUnifiedScroll &&
+                                                                currentScrollableBody
+                                                            ) {
+                                                                Modifier.verticalScroll(bodyScrollState)
+                                                            } else {
+                                                                Modifier
+                                                            },
                                                         ),
-                                                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                                                ) {
-                                                    CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
-                                                        footerContent()
-                                                    }
-                                                }
+                                                    content = currentContent,
+                                                )
+                                                footerChrome?.invoke()
                                             }
-                                        }
-                                    }
-                                }
-                                BoxWithConstraints(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .weight(1f, fill = false),
-                                    contentAlignment = Alignment.TopCenter,
-                                ) {
-                                    val hasBoundedHeight = constraints.hasBoundedHeight
-                                    val effectiveMinBodyHeight = resolveEffectiveCompactMinBodyHeight(
-                                        compactMinBodyHeight = currentCompactMinBodyHeight,
-                                        compactBodyHeaderReserve = currentCompactBodyHeaderReserve,
-                                    )
-                                    val minBodyHeightPx = with(LocalDensity.current) { effectiveMinBodyHeight.roundToPx() }
-                                    val effectiveFooterHeightPx = if (footerChrome != null) measuredFooterHeightPx else 0
-                                    val useCompactUnifiedScroll = currentCompactHeightScrollAdaptive &&
-                                        hasBoundedHeight &&
-                                        (constraints.maxHeight - effectiveFooterHeightPx) < minBodyHeightPx
-                                    CompositionLocalProvider(
-                                        LocalCompactChromeUnifiedScroll provides useCompactUnifiedScroll,
-                                    ) {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .then(
-                                                    // verticalScroll crashes under infinite max height
-                                                    // (unbounded dialog/bottom-sheet hosts in compact
-                                                    // landscape, tabletop and flip configs); only
-                                                    // scroll when the host bounds our height.
-                                                    if (hasBoundedHeight && useCompactUnifiedScroll) {
-                                                        Modifier.verticalScroll(bodyScrollState)
-                                                    } else {
-                                                        Modifier
-                                                    },
-                                                ),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                        ) {
-                                            Column(
-                                                modifier = Modifier
-                                                    .then(
-                                                        if (maxMeasure != null) {
-                                                            Modifier.widthIn(max = maxMeasure)
-                                                        } else {
-                                                            Modifier
-                                                        },
-                                                    )
-                                                    .fillMaxWidth()
-                                                    .then(
-                                                        if (!useCompactUnifiedScroll && footerChrome != null) {
-                                                            Modifier.weight(1f, fill = false)
-                                                        } else {
-                                                            Modifier
-                                                        },
-                                                    )
-                                                    .then(
-                                                        if (hasBoundedHeight &&
-                                                            !useCompactUnifiedScroll &&
-                                                            currentScrollableBody
-                                                        ) {
-                                                            Modifier.verticalScroll(bodyScrollState)
-                                                        } else {
-                                                            Modifier
-                                                        },
-                                                    ),
-                                                content = currentContent,
-                                            )
-                                            footerChrome?.invoke()
                                         }
                                     }
                                 }

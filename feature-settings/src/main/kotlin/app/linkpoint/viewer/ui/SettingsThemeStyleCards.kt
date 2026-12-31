@@ -35,6 +35,7 @@ import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -44,9 +45,10 @@ import app.linkpoint.viewer.theme.PresetGroupHeaderIndicator
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.theme.localizedName
-import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.LcarsPillCap
+import app.linkpoint.viewer.ui.components.LocalThemedSurfaceBackdropColor
 import app.linkpoint.viewer.ui.components.PipBoyDecorativeGlyph
+import app.linkpoint.viewer.ui.components.StargateChevronBadge
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
@@ -183,7 +185,7 @@ fun PresetGroupHeaderStrip(
         modifier
             .fillMaxWidth()
             .semantics(mergeDescendants = true) { heading() }
-            .padding(top = 6.dp, bottom = 2.dp),
+            .padding(top = LocalLinkpointLook.current.densityTokens.compactSpacing, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
@@ -217,11 +219,11 @@ fun PresetGroupHeaderStrip(
             }
 
             PresetGroupHeaderIndicator.STARGATE_CHEVRON -> {
-                Box(
-                    Modifier
-                        .size(width = 14.dp, height = 6.dp)
-                        .clip(ChamferedCornerShape(2.dp))
-                        .background(groupAccent),
+                StargateChevronBadge(
+                    accentColor = groupAccent,
+                    surfaceBackground = LocalThemedSurfaceBackdropColor.current ?: cs.surface,
+                    highContrast = LocalHighContrastEnabled.current || look.highContrast,
+                    testTag = "preset_group_indicator_stargate_chevron",
                 )
             }
 
@@ -381,7 +383,7 @@ fun PresetGroupHeaderStrip(
                 }
             }
         }
-        Spacer(Modifier.width(4.dp))
+        Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.microSpacing))
         SettingsAccentBadge(
             text = viewerPluralStringResource("settings_settings_theme_style_preset_count_badge", "%1\$d preset", "%1\$d presets", count, count),
             accent = groupAccent,

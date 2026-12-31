@@ -136,6 +136,8 @@ interface ViewerHostNotificationsDomain {
     fun currentNotificationPrivacyPolicy(): NotificationPrivacyPolicy
     fun currentWearCompanionPrivacyPolicy(): WearCompanionPrivacyPolicy
     val pendingShortcutAction: MutableStateFlow<PendingShortcutAction?>
+    val pendingBiometricAccountSwitch: MutableStateFlow<SavedAccountProfile?>
+    fun consumePendingBiometricAccountSwitch(profile: SavedAccountProfile? = null)
     val pendingCrossGridReminderTeleport: MutableStateFlow<CrossGridReminderTeleportPrompt?>
     val pendingAgentActionPrompt: MutableStateFlow<PendingUriAgentAction?>
     var toneRotationDispatcher: kotlinx.coroutines.CoroutineDispatcher
@@ -223,7 +225,10 @@ interface ViewerHostNotificationsDomain {
     fun startCompanionAccount(profile: SavedAccountProfile): CompanionStartResult
     fun reconnectCompanionAccount(profile: SavedAccountProfile): CompanionStartResult
     fun disconnectCompanionAccount(accountScope: String)
-    fun promoteCompanionToPrimary(profile: SavedAccountProfile)
+    fun promoteCompanionToPrimary(
+        profile: SavedAccountProfile,
+        biometricVerified: Boolean = false,
+    )
     fun selectCompanionReplyTarget(
         accountScope: String,
         peerId: UUID,
@@ -506,6 +511,14 @@ internal class ViewerHostNotificationsDomainImpl(
                 session.postErrorNotice(
                     message = message,
                     expectedUserError = true,
+                )
+            }
+        },
+        canOpenInventory = { with(host) { !rlvaEnabled.value || session.rlva.canOpenInventory() } },
+        formatInventoryLockedNotice = {
+            with(host) {
+                LocalizedContextProvider.wrap(app).getString(
+                    ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_RLVA_INVENTORY_LOCKED_MESSAGE),
                 )
             }
         },
@@ -842,6 +855,15 @@ internal class ViewerHostNotificationsDomainImpl(
 
     /** Disconnected launcher shortcut action (Teleport Home / Favorite Landmark) queued until login. */
     override val pendingShortcutAction = MutableStateFlow<PendingShortcutAction?>(null)
+
+    /** Pending saved-account switch from a launcher shortcut awaiting foreground biometric verification. */
+    override val pendingBiometricAccountSwitch = MutableStateFlow<SavedAccountProfile?>(null)
+
+    override fun consumePendingBiometricAccountSwitch(profile: SavedAccountProfile?) {
+        if (profile == null || pendingBiometricAccountSwitch.value == profile) {
+            pendingBiometricAccountSwitch.value = null
+        }
+    }
 
     override val pendingCrossGridReminderTeleport = MutableStateFlow<CrossGridReminderTeleportPrompt?>(null)
 
@@ -1535,8 +1557,11 @@ internal class ViewerHostNotificationsDomainImpl(
      * Promotes a monitored companion alt to the active 3D primary session by cleanly disconnecting
      * its headless companion session first and then running [switchToSavedAccount].
      */
-    override fun promoteCompanionToPrimary(profile: SavedAccountProfile) = with(host) {
-        promoteCompanionToPrimaryImpl(profile)
+    override fun promoteCompanionToPrimary(
+        profile: SavedAccountProfile,
+        biometricVerified: Boolean,
+    ) = with(host) {
+        promoteCompanionToPrimaryImpl(profile, biometricVerified = biometricVerified)
     }
 
     /** Selects an IM reply recipient for the specified companion alt. */

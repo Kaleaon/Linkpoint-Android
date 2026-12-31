@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChamferMode
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
@@ -22,6 +23,7 @@ import kotlin.math.ceil
 
 internal const val HOVER_TEXT_PILL_ALPHA: Float = 0.82f
 internal const val NAMEPLATE_PILL_ALPHA: Float = 0.86f
+internal const val COMMAND_PROMPT_MIN_CHAT_BUBBLE_OPACITY: Float = 0.60f
 internal const val PROJECTED_LABEL_TEXT_CACHE_SIZE: Int = 128
 internal const val HOVER_TEXT_COLOR_CACHE_MAX_ENTRIES: Int = 128
 
@@ -47,6 +49,7 @@ internal data class ProjectedWorldLabelFrameStyle(
     val aquaIsLight: Boolean = false,
     val nameplateEnvelope: List<Color> = emptyList(),
     val hoverEnvelope: List<Color> = emptyList(),
+    val chamferMode: ChamferMode = ChamferMode.NONE,
 )
 
 internal fun resolveProjectedWorldLabelFrameStyle(
@@ -90,6 +93,7 @@ internal fun resolveProjectedWorldLabelFrameStyle(
                 bubbleCornerDp = 0.dp,
                 nameplateCornerDp = 0.dp,
                 hoverCornerDp = 0.dp,
+                chamferMode = resolveHudOverlayChamferMode(layout, look),
             )
         }
 
@@ -130,7 +134,8 @@ internal fun resolveProjectedWorldLabelFrameStyle(
                 backgrounds = resolveProjectedOverlayBackdropEnvelope(nameplateFill) +
                     resolveProjectedOverlayBackdropEnvelope(hoverFill),
                 minRatio = look.chromeFloor,
-            ).copy(alpha = borderAlpha)
+                borderAlpha = borderAlpha,
+            )
             ProjectedWorldLabelFrameStyle(
                 cornerStyle = HudOverlayCornerStyle.ROUNDED,
                 nameplateFill = nameplateFill,
@@ -358,7 +363,12 @@ internal fun resolveProjectedBubbleChromeColors(
     val effectiveGlassEnabled = glassEnabled && !look.highContrast
     val aeroHighlightOrNull = if (frameStyle.useAeroGloss) frameStyle.aeroHighlight else null
     val voiceOpacity = maxOf(clampedBubbleOpacity, 0.88f)
-    val effectiveChatOpacity = resolveProjectedOverlaySurfaceAlpha(look, glassEnabled, clampedBubbleOpacity)
+    val chatOpacity = if (look.isCommandPromptChrome) {
+        maxOf(clampedBubbleOpacity, COMMAND_PROMPT_MIN_CHAT_BUBBLE_OPACITY)
+    } else {
+        clampedBubbleOpacity
+    }
+    val effectiveChatOpacity = resolveProjectedOverlaySurfaceAlpha(look, glassEnabled, chatOpacity)
     val effectiveVoiceOpacity = resolveProjectedOverlaySurfaceAlpha(look, glassEnabled, voiceOpacity)
     val chatTokens = if (frameStyle.useFrostedGlass && effectiveGlassEnabled) {
         resolveLiquidGlassCanvasTokens(
@@ -492,6 +502,13 @@ internal fun resolveProjectedBubbleChromeColors(
             fillColor = chatBubbleBaseFill,
             minRatio = look.chromeFloor,
         ).copy(alpha = if (effectiveGlassEnabled) look.hudOverlayBorderAlpha.coerceIn(0f, 1f) else 1f)
+
+        look.isCommandPromptChrome -> resolveProjectedOverlayBorderColor(
+            rawBorder = frameStyle.borderColor.copy(alpha = 1f),
+            fillColor = chatBubbleBaseFill,
+            minRatio = look.chromeFloor,
+            borderAlpha = if (effectiveGlassEnabled) look.hudOverlayBorderAlpha.coerceIn(0f, 1f) else 1f,
+        )
 
         else -> extraColors.trackOutline.copy(
             alpha = if (effectiveGlassEnabled) look.hudOverlayBorderAlpha.coerceIn(0f, 1f) else 1f,

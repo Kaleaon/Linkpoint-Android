@@ -84,6 +84,14 @@ class AccessibleControlsTest {
             File("viewer-theme/$relativePath"),
             File("../viewer-ui-state/$relativePath"),
             File("viewer-ui-state/$relativePath"),
+            File("../viewer-ui-components/$relativePath"),
+            File("viewer-ui-components/$relativePath"),
+            File("../viewer-host-ui/$relativePath"),
+            File("viewer-host-ui/$relativePath"),
+            File("../feature-settings/$relativePath"),
+            File("feature-settings/$relativePath"),
+            File("../feature-build-studio/$relativePath"),
+            File("feature-build-studio/$relativePath"),
         )
         return candidates.firstOrNull { it.exists() } ?: File("app/$relativePath")
     }
@@ -377,6 +385,65 @@ class AccessibleControlsTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun teleportMilestoneColorsMeetHighContrastAndOpaqueFillAcrossAll1344PaletteByLayoutCombinations() {
+        assertEquals(64, Palettes.ALL.size)
+        assertEquals(21, LayoutPacks.ALL.size)
+        val failures = mutableListOf<String>()
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val scheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
+                for ((reached, failed) in listOf(false to false, true to false, true to true)) {
+                    val tag = "${palette.key}×${layout.key} (reached=$reached, failed=$failed)"
+                    val colors =
+                        AccessibleControlsDefaults.resolveTeleportMilestoneColors(
+                            reached = reached,
+                            isFailed = failed,
+                            surface = scheme.surface,
+                            surfaceVariant = scheme.surfaceVariant,
+                            onSurface = scheme.onSurface,
+                            onSurfaceVariant = scheme.onSurfaceVariant,
+                            primary = scheme.primary,
+                            error = scheme.error,
+                            outlineVariant = scheme.outlineVariant,
+                            highContrast = true,
+                        )
+                    if (reached) {
+                        if (colors.itemBackground.alpha < 1f) {
+                            failures += "$tag reached itemBackground alpha=${colors.itemBackground.alpha} (< 1.0)"
+                        }
+                        if (colors.itemBackground != colors.effectiveBackground) {
+                            failures += "$tag reached itemBackground != effectiveBackground"
+                        }
+                    } else if (colors.itemBackground != Color.Transparent) {
+                        failures += "$tag unreached itemBackground != Transparent"
+                    }
+                    val textRatio = ColorContrast.contrastRatio(colors.textTint, colors.effectiveBackground)
+                    val iconRatio = ColorContrast.contrastRatio(colors.iconTint, colors.effectiveBackground)
+                    val borderSurfaceRatio = ColorContrast.contrastRatio(colors.borderColor, scheme.surface)
+                    val borderInnerRatio = ColorContrast.contrastRatio(colors.borderColor, colors.effectiveBackground)
+
+                    if (textRatio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT) {
+                        failures += "$tag text=${"%.2f".format(textRatio)}:1 (< 7.0)"
+                    }
+                    if (iconRatio < ColorContrast.WCAG_HIGH_CONTRAST_CHROME) {
+                        failures += "$tag icon=${"%.2f".format(iconRatio)}:1 (< 4.5)"
+                    }
+                    if (borderSurfaceRatio < ColorContrast.WCAG_HIGH_CONTRAST_CHROME) {
+                        failures += "$tag borderVsSurface=${"%.2f".format(borderSurfaceRatio)}:1 (< 4.5)"
+                    }
+                    if (borderInnerRatio < ColorContrast.WCAG_HIGH_CONTRAST_CHROME) {
+                        failures += "$tag borderVsInner=${"%.2f".format(borderInnerRatio)}:1 (< 4.5)"
+                    }
+                }
+            }
+        }
+        assertTrue(
+            "Teleport milestone High Contrast violations (${failures.size}):\n${failures.take(20).joinToString("\n")}",
+            failures.isEmpty(),
+        )
     }
 
     @Test
@@ -1919,8 +1986,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioObjectTab.kt" to 2,
                 "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt" to 1,
                 "src/main/kotlin/app/linkpoint/viewer/ui/EstateToolsSection.kt" to 1,
-                // Source editor in LslScriptEditorDialog.kt; find, replace, and go-to-line in LslScriptEditorToolbars.kt.
-                "src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt" to 1,
+                // Find, replace, and go-to-line in LslScriptEditorToolbars.kt; source editor in LslScriptEditorDialog.kt uses autoWorldTextInputFocus().
                 "src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorToolbars.kt" to 3,
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt" to 3,
             )
@@ -1951,6 +2017,12 @@ class AccessibleControlsTest {
                     "Expected $expectedCount worldTextInputFocus sites in ${file.name}",
                     expectedCount,
                     actualCount,
+                )
+            }
+            if (file.name == "LslScriptEditorDialog.kt") {
+                assertTrue(
+                    "Expected LslScriptEditorDialog.kt BasicTextField to apply Modifier.autoWorldTextInputFocus()",
+                    source.contains(".autoWorldTextInputFocus()"),
                 )
             }
             if (file.name == "DesktopChromeControls.kt") {
@@ -2025,6 +2097,64 @@ class AccessibleControlsTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun masterAudioMuteColorsMeetHighContrastAndOpaqueFillAcrossAllPaletteByLayoutCombinations() {
+        assertEquals(64, Palettes.ALL.size)
+        assertEquals(21, LayoutPacks.ALL.size)
+        val failures = mutableListOf<String>()
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val scheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
+                for (muted in listOf(false, true)) {
+                    for (floating in listOf(false, true)) {
+                        val tag = "${palette.key}×${layout.key} (muted=$muted, floating=$floating)"
+                        val colors =
+                            AccessibleControlsDefaults.resolveMasterAudioMuteColors(
+                                muted = muted,
+                                surface = scheme.surface,
+                                surfaceContainer = scheme.surfaceContainerHigh,
+                                primary = scheme.primary,
+                                primaryContainer = scheme.primaryContainer,
+                                onPrimaryContainer = scheme.onPrimaryContainer,
+                                onSurfaceVariant = scheme.onSurfaceVariant,
+                                error = scheme.error,
+                                outlineVariant = scheme.outlineVariant,
+                                tonalFloating = floating,
+                                highContrast = true,
+                            )
+                        if (colors.containerColor.alpha < 1f) {
+                            failures += "$tag containerColor alpha=${colors.containerColor.alpha} (< 1.0)"
+                        }
+                        if (colors.containerColor != colors.effectiveBackground) {
+                            failures += "$tag containerColor != effectiveBackground"
+                        }
+                        val iconRatio = ColorContrast.contrastRatio(colors.iconTint, colors.effectiveBackground)
+                        val borderSurfaceRatio = ColorContrast.contrastRatio(colors.borderColor, scheme.surface)
+                        val borderInnerRatio =
+                            ColorContrast.contrastRatio(
+                                colors.borderColor,
+                                colors.effectiveBackground,
+                            )
+
+                        if (iconRatio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT) {
+                            failures += "$tag icon=${"%.2f".format(iconRatio)}:1 (< 7.0)"
+                        }
+                        if (borderSurfaceRatio < ColorContrast.WCAG_HIGH_CONTRAST_CHROME) {
+                            failures += "$tag borderVsSurface=${"%.2f".format(borderSurfaceRatio)}:1 (< 4.5)"
+                        }
+                        if (borderInnerRatio < ColorContrast.WCAG_HIGH_CONTRAST_CHROME) {
+                            failures += "$tag borderVsInner=${"%.2f".format(borderInnerRatio)}:1 (< 4.5)"
+                        }
+                    }
+                }
+            }
+        }
+        assertTrue(
+            "Master audio mute High Contrast violations (${failures.size}):\n${failures.take(20).joinToString("\n")}",
+            failures.isEmpty(),
+        )
     }
 
     @Test
@@ -2118,7 +2248,7 @@ class AccessibleControlsTest {
         val buildStudioFile = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt")
         assertTrue(buildStudioFile.exists())
         val source = buildStudioFile.readText() + "\n" +
-            KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "ResponsiveAxisTripleRow")
+            KotlinPackageSourceLookup.readSymbolSourceAcrossModules("app.linkpoint.viewer.ui", "ResponsiveAxisTripleRow")
 
         assertTrue(
             "BuildStudioSheet should use a ScrollableTabRow variant or scrollable ThemedSegmentedSubViewBar",

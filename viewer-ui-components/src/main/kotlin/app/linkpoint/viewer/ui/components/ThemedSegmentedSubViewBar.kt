@@ -63,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -264,6 +265,21 @@ fun computeSegmentedBarWidthsPx(
 }
 
 /**
+ * Computes the physical left x-offset in pixels for a Pip-Boy vertical inter-tab divider.
+ * In LTR, dividers sit on the physical right (logical trailing) edge of each non-last segment.
+ * In RTL, segments are mirrored so the logical trailing edge is at physical x = 0.
+ * Narrow or zero-width segments clamp to 0f to prevent negative draw coordinates.
+ */
+internal fun resolvePipBoySegmentDividerLeftPx(
+    segmentWidthPx: Float,
+    strokeWidthPx: Float,
+    layoutDirection: LayoutDirection,
+): Float = when (layoutDirection) {
+    LayoutDirection.Ltr -> (segmentWidthPx - strokeWidthPx).coerceAtLeast(0f)
+    LayoutDirection.Rtl -> 0f
+}
+
+/**
  * Minimum touch height for a segmented tab: never below 48dp, whatever
  * explicit height a caller asks for or density token a look supplies;
  * a larger explicit height or density token still wins.
@@ -368,12 +384,12 @@ fun resolveFrostedSegmentedBarBorders(
     val outerBorder = ColorContrast.ensureMinContrastAgainstAll(
         fg = outlineVariant,
         backgrounds = inactiveEnvelope,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = look.chromeFloor,
     )
     val activeBorder = ColorContrast.ensureMinContrastAgainstAll(
         fg = primary,
         backgrounds = activeEnvelope,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = look.chromeFloor,
     )
     return FrostedSegmentedBarBorders(
         outerBorder = outerBorder,
@@ -441,16 +457,16 @@ fun resolveFrostedSegmentedPillStyle(
     var resolvedActiveContent = ColorContrast.ensureMinContrastAgainstAll(
         fg = activeContent,
         backgrounds = activePillEnvelope,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = look.textFloor,
     )
     var resolvedActiveBorder = ColorContrast.ensureMinContrastAgainstAll(
         fg = colorScheme.primary,
         backgrounds = activePillEnvelope,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = look.chromeFloor,
     )
     val meetsAtBaseAlpha = activePillEnvelope.all { bg ->
-        ColorContrast.contrastRatio(resolvedActiveContent, bg) >= ColorContrast.WCAG_AA_TEXT &&
-            ColorContrast.contrastRatio(resolvedActiveBorder, bg) >= ColorContrast.WCAG_AA_CHROME
+        ColorContrast.contrastRatio(resolvedActiveContent, bg) >= look.textFloor &&
+            ColorContrast.contrastRatio(resolvedActiveBorder, bg) >= look.chromeFloor
     }
     if (!meetsAtBaseAlpha) {
         var lo = ColorContrast.LIQUID_GLASS_SEGMENTED_ACTIVE_ALPHA
@@ -463,16 +479,16 @@ fun resolveFrostedSegmentedPillStyle(
             val candidateContent = ColorContrast.ensureMinContrastAgainstAll(
                 fg = activeContent,
                 backgrounds = candidateEnvelope,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = look.textFloor,
             )
             val candidateBorder = ColorContrast.ensureMinContrastAgainstAll(
                 fg = colorScheme.primary,
                 backgrounds = candidateEnvelope,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = look.chromeFloor,
             )
             val ok = candidateEnvelope.all { bg ->
-                ColorContrast.contrastRatio(candidateContent, bg) >= ColorContrast.WCAG_AA_TEXT &&
-                    ColorContrast.contrastRatio(candidateBorder, bg) >= ColorContrast.WCAG_AA_CHROME
+                ColorContrast.contrastRatio(candidateContent, bg) >= look.textFloor &&
+                    ColorContrast.contrastRatio(candidateBorder, bg) >= look.chromeFloor
             }
             if (ok) {
                 hi = mid
@@ -486,18 +502,18 @@ fun resolveFrostedSegmentedPillStyle(
         resolvedActiveContent = ColorContrast.ensureMinContrastAgainstAll(
             fg = activeContent,
             backgrounds = activePillEnvelope,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = look.textFloor,
         )
         resolvedActiveBorder = ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.primary,
             backgrounds = activePillEnvelope,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = look.chromeFloor,
         )
     }
     val resolvedInactiveContent = ColorContrast.ensureMinContrastAgainstAll(
         fg = inactiveContent,
         backgrounds = trackEnvelope,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = look.textFloor,
     )
     return FrostedSegmentedPillStyle(
         activeFill = activeFill,
@@ -666,12 +682,12 @@ fun resolveSegmentedSelectorVisualTokens(
     val stargateActiveLockBarColor = ColorContrast.ensureMinContrast(
         fg = activeContent,
         bg = activeContainer.copy(alpha = 1f),
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = look.chromeFloor,
     )
     val stargateInactiveLockBarColor = ColorContrast.ensureMinContrast(
         fg = colorScheme.outlineVariant,
         bg = stargateOpaqueContainerColor,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = look.chromeFloor,
     )
     val containerShape = when {
         isPipBoy -> RectangleShape
@@ -1212,12 +1228,22 @@ fun <T> ThemedSegmentedSelector(
                             isPipBoy -> if (index < options.lastIndex) {
                                 val pipBoyDividerColor = tokens.pipBoyDividerColor
                                 Modifier.drawBehind {
-                                    val strokePx = pipBoyRuleWidth.toPx()
-                                    drawRect(
-                                        color = pipBoyDividerColor,
-                                        topLeft = Offset(size.width - strokePx, 0f),
-                                        size = Size(strokePx, size.height),
-                                    )
+                                    val drawnWidthPx = pipBoyRuleWidth.toPx()
+                                        .coerceIn(0f, size.width.coerceAtLeast(0f))
+                                    if (drawnWidthPx > 0f && size.height > 0f) {
+                                        drawRect(
+                                            color = pipBoyDividerColor,
+                                            topLeft = Offset(
+                                                x = resolvePipBoySegmentDividerLeftPx(
+                                                    segmentWidthPx = size.width,
+                                                    strokeWidthPx = drawnWidthPx,
+                                                    layoutDirection = layoutDirection,
+                                                ),
+                                                y = 0f,
+                                            ),
+                                            size = Size(drawnWidthPx, size.height),
+                                        )
+                                    }
                                 }
                             } else {
                                 Modifier

@@ -80,6 +80,36 @@
     <string name="automation_add_step_button">Aggiungi passaggio alla routine</string>
     <string name="automation_add_step_section_title">Aggiungi passaggio</string>
     <string name="automation_back_cd">Indietro</string>
+    <string name="automation_banner_fallback_parcel">parcella</string>
+    <string name="automation_banner_fallback_region">regione</string>
+    <string name="automation_banner_trigger_app_background">%1$s è stato eseguito al passaggio dell\'app in background</string>
+    <string name="automation_banner_trigger_battery_saver">%1$s è stato eseguito all\'attivazione del risparmio energetico</string>
+    <string name="automation_banner_trigger_bt_connected">%1$s è stato eseguito alla connessione dell\'audio Bluetooth</string>
+    <string name="automation_banner_trigger_bt_connected_device">%1$s è stato eseguito alla connessione dell\'audio Bluetooth (%2$s)</string>
+    <string name="automation_banner_trigger_bt_disconnected">%1$s è stato eseguito alla disconnessione dell\'audio Bluetooth</string>
+    <string name="automation_banner_trigger_car_connected">%1$s è stato eseguito alla connessione ad Android Auto</string>
+    <string name="automation_banner_trigger_car_disconnected">%1$s è stato eseguito alla disconnessione da Android Auto</string>
+    <plurals name="automation_banner_trigger_crowd_count_high">
+        <item quantity="one">%1$s è stato eseguito quando la folla vicina ha raggiunto %2$d avatar</item>
+        <item quantity="many">%1$s è stato eseguito quando la folla vicina ha raggiunto %2$d avatar</item>
+        <item quantity="other">%1$s è stato eseguito quando la folla vicina ha raggiunto %2$d avatar</item>
+    </plurals>
+    <plurals name="automation_banner_trigger_crowd_count_low">
+        <item quantity="one">%1$s è stato eseguito quando la folla vicina è scesa a %2$d avatar</item>
+        <item quantity="many">%1$s è stato eseguito quando la folla vicina è scesa a %2$d avatar</item>
+        <item quantity="other">%1$s è stato eseguito quando la folla vicina è scesa a %2$d avatar</item>
+    </plurals>
+    <string name="automation_banner_trigger_friend_nearby">%1$s è stato eseguito quando un amico corrispondente è arrivato nelle vicinanze</string>
+    <string name="automation_banner_trigger_friend_online">%1$s è stato eseguito quando un amico corrispondente è tornato online</string>
+    <string name="automation_banner_trigger_network_cellular">%1$s è stato eseguito al passaggio ai dati mobili</string>
+    <string name="automation_banner_trigger_network_wifi">%1$s è stato eseguito alla connessione al Wi-Fi</string>
+    <string name="automation_banner_trigger_parcel_enter">%1$s è stato eseguito entrando in %2$s</string>
+    <string name="automation_banner_trigger_power_battery_saver">%1$s è stato eseguito per il risparmio energetico</string>
+    <string name="automation_banner_trigger_power_thermal_throttle">%1$s è stato eseguito per limitazione termica</string>
+    <string name="automation_banner_trigger_region_enter">%1$s è stato eseguito all\'arrivo in %2$s</string>
+    <string name="automation_banner_trigger_region_maturity_enter">%1$s è stato eseguito entrando in una regione %2$s</string>
+    <string name="automation_banner_trigger_schedule_window_start">%1$s è stato eseguito nella fascia programmata %2$s</string>
+    <string name="automation_banner_trigger_thermal_throttle">%1$s è stato eseguito per limitazione termica</string>
     <string name="automation_builder_edit_title">Modifica routine</string>
     <string name="automation_builder_new_title">Nuova routine</string>
     <string name="automation_builtin_routines_heading">Routine integrate</string>
@@ -169,7 +199,10 @@
     <string name="automation_maturity_any">Qualsiasi classificazione</string>
     <string name="automation_maturity_general">Generale</string>
     <string name="automation_maturity_moderate">Moderato</string>
+    <string name="automation_maturity_offline">Fuori linea</string>
     <string name="automation_maturity_tiers_label">Livelli di classificazione</string>
+    <string name="automation_maturity_unknown">Sconosciuta</string>
+    <string name="automation_maturity_water">Acqua</string>
     <string name="automation_move_down_cd">Sposta giù</string>
     <string name="automation_move_up_cd">Sposta su</string>
     <string name="automation_new_button">Nuova</string>
@@ -242,10 +275,10 @@
     <string name="automation_trigger_desc_background">Attivazione: Quando l’app passa in background (ritardo %1$d s.)</string>
     <string name="automation_trigger_desc_battery">Attivazione: Quando si attiva Risparmio batteria</string>
     <string name="automation_trigger_desc_battery_or_thermal">Attivazione: A Risparmio batteria o limitazione termica</string>
-    <string name="automation_trigger_desc_bt_connected">Attivazione: Alla connessione dell\’audio Bluetooth</string>
-    <string name="automation_trigger_desc_bt_connected_device">Attivazione: Alla connessione dell\’audio Bluetooth (%1$s)</string>
-    <string name="automation_trigger_desc_bt_disconnected">Attivazione: Alla disconnessione dell\’audio Bluetooth</string>
-    <string name="automation_trigger_desc_bt_disconnected_device">Attivazione: Alla disconnessione dell\’audio Bluetooth (%1$s)</string>
+    <string name="automation_trigger_desc_bt_connected">Attivazione: Alla connessione dell’audio Bluetooth</string>
+    <string name="automation_trigger_desc_bt_connected_device">Attivazione: Alla connessione dell’audio Bluetooth (%1$s)</string>
+    <string name="automation_trigger_desc_bt_disconnected">Attivazione: Alla disconnessione dell’audio Bluetooth</string>
+    <string name="automation_trigger_desc_bt_disconnected_device">Attivazione: Alla disconnessione dell’audio Bluetooth (%1$s)</string>
     <string name="automation_trigger_desc_car_connected">Quando Android Auto si connette</string>
     <string name="automation_trigger_desc_car_disconnected">Quando Android Auto si disconnette</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Trigger: Folla raggiunge %1$d+ avatar</string>
@@ -399,6 +432,7 @@
     <string name="enum_build_studio_tab_permissions">Permessi</string>
     <string name="enum_build_studio_tab_shape">Forma</string>
     <string name="enum_build_studio_tab_texture">Trama</string>
+    <string name="enum_camera_mode_flycam">Fotocamera libera</string>
     <string name="enum_camera_mode_focus">Orbita libera</string>
     <string name="enum_camera_mode_free_pan">Panoramica camera</string>
     <string name="enum_camera_mode_mouselook">Sguardo libero</string>
@@ -1165,6 +1199,7 @@
         <item quantity="other">Visualizzazione delle prime %1$d di %2$d texture</item>
     </plurals>
     <string name="texture_console_vram_summary">Memoria video %1$s / %2$s MB (%3$s)</string>
+    <string name="try_on_notice_crowd_diet_active">Ripristina il tuo outfit dalla modalità leggera prima di avviare una prova.</string>
     <string name="unpack_banner_done_title">%1$s scompattato</string>
     <string name="unpack_banner_error_title">Impossibile scompattare %1$s</string>
     <string name="unpack_banner_unconfirmed_title">Copia non confermata — scatola lasciata nel mondo</string>
@@ -1257,12 +1292,14 @@
     <string name="unpack_verifying_progress">Verifica elementi copiati (%1$d/%2$d)…</string>
     <string name="venue_profile_auto_revert_summary">Ripristina le impostazioni precedenti all’uscita</string>
     <string name="venue_profile_auto_revert_title">Ripristina automaticamente all’uscita dalla parcella</string>
+    <string name="venue_profile_banner_applied">Profilo del luogo applicato per %1$s</string>
     <string name="venue_profile_banner_keep">Mantieni</string>
+    <string name="venue_profile_banner_reverted">Impostazioni ripristinate dopo aver lasciato %1$s</string>
     <string name="venue_profile_close_cd">Chiudi profilo luogo</string>
     <string name="venue_profile_complexity_k_arc">%1$d mila ARC</string>
     <string name="venue_profile_complexity_unlimited">Illimitato</string>
     <string name="venue_profile_delete_cd">Elimina profilo luogo</string>
-    <string name="venue_profile_device_caps_note">I limiti attivi di dati, batteria o temperatura del dispositivo restano applicati come soglie massime.</string>
+    <string name="venue_profile_device_caps_note">I limiti attivi di fascia hardware, dati, batteria o temperatura del dispositivo restano applicati come soglie massime.</string>
     <string name="venue_profile_graphics_custom">Personalizzato</string>
     <string name="venue_profile_graphics_value">%1$s · %2$d m disegno</string>
     <string name="venue_profile_location_subtitle">%1$s · %2$s</string>
@@ -1782,6 +1819,20 @@
         <item quantity="many">Controlli catturati</item>
         <item quantity="other">Controlli catturati</item>
     </plurals>
+    <string name="world_avatar_health_character_test_backup_summary">Salva in I miei outfit prima del ripristino</string>
+    <string name="world_avatar_health_character_test_backup_title">Salva prima un backup dell\'outfit attuale</string>
+    <string name="world_avatar_health_character_test_blocked_crowd_diet">Ripristina Crowd Diet prima di eseguire il test personaggio.</string>
+    <string name="world_avatar_health_character_test_blocked_try_on">Termina o annulla la prova prima di eseguire il test personaggio.</string>
+    <string name="world_avatar_health_character_test_cancel_button">Annulla</string>
+    <string name="world_avatar_health_character_test_confirm_button">Ripristina avatar</string>
+    <string name="world_avatar_health_character_test_description">Sostituisci il tuo outfit attuale con un avatar iniziale pulito dalla Libreria per risolvere gli stati nuvola.</string>
+    <string name="world_avatar_health_character_test_dialog_body_female">Questo sostituisce la cartella Outfit attuale e gli allegati indossati con l\'avatar iniziale femminile pulito della Libreria.</string>
+    <string name="world_avatar_health_character_test_dialog_body_male">Questo sostituisce la cartella Outfit attuale e gli allegati indossati con l\'avatar iniziale maschile pulito della Libreria.</string>
+    <string name="world_avatar_health_character_test_dialog_title_female">Ripristinare l\'avatar femminile predefinito?</string>
+    <string name="world_avatar_health_character_test_dialog_title_male">Ripristinare l\'avatar maschile predefinito?</string>
+    <string name="world_avatar_health_character_test_female_button">Test Donna</string>
+    <string name="world_avatar_health_character_test_male_button">Test Uomo</string>
+    <string name="world_avatar_health_character_test_title">Test personaggio (Avatar predefinito)</string>
     <string name="world_avatar_health_close_cd">Chiudi Salute avatar</string>
     <string name="world_avatar_health_complexity_detach">Stacca</string>
     <string name="world_avatar_health_complexity_empty">Nessun oggetto indossato sul corpo rilevato.</string>
@@ -2082,6 +2133,7 @@
     <string name="world_build_redo_kind_cd">Ripristina %1$s</string>
     <string name="world_build_refresh_contents_cd">Aggiorna contenuti</string>
     <string name="world_build_remove_item_cd">Rimuovi elemento</string>
+    <string name="world_build_rez_platform_chip">Rezza piattaforma (%1$sm)</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">Land Impact stimato (indicativo): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">Solo stima indicativa; GetObjectCost del simulatore è autorevole quando connesso.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Pesi indicativi — Download: %1$s · Fisica: %2$s · Server: %3$s</string>
@@ -2340,6 +2392,11 @@
         <item quantity="other">Aggiornamento dei contenuti multimediali non riuscito su %1$d prim.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">Esegui di nuovo la riconciliazione per riprovare gli aggiornamenti incompleti.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_flag_finalizations">
+        <item quantity="one">I flag fisici/temporanei sono stati saltati su %1$d prim.</item>
+        <item quantity="many">I flag fisici/temporanei sono stati saltati su %1$d prim.</item>
+        <item quantity="other">I flag fisici/temporanei sono stati saltati su %1$d prim.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="one">%1$d linkset è stato saltato perché un prim è ancora collegato a un\'altra radice.</item>
         <item quantity="many">%1$d linkset sono stati saltati perché un prim è ancora collegato a un\'altra radice.</item>
@@ -2627,6 +2684,10 @@
     <string name="world_build_studio_flag_physical">Fisico</string>
     <string name="world_build_studio_flag_shadows">Ombre</string>
     <string name="world_build_studio_flag_temporary">Temporaneo</string>
+    <string name="world_build_studio_flip_h">Capovolgi H</string>
+    <string name="world_build_studio_flip_h_cd">Capovolgi texture orizzontalmente</string>
+    <string name="world_build_studio_flip_v">Capovolgi V</string>
+    <string name="world_build_studio_flip_v_cd">Capovolgi texture verticalmente</string>
     <string name="world_build_studio_fullbright">Piena luce</string>
     <string name="world_build_studio_glossiness">Lucidità</string>
     <string name="world_build_studio_glow">Bagliore</string>
@@ -2968,6 +3029,11 @@
     <string name="world_build_studio_remove_from_object_title">Rimuovere dall\'oggetto?</string>
     <string name="world_build_studio_repeat_u">Ripeti U</string>
     <string name="world_build_studio_repeat_v">Ripeti V</string>
+    <string name="world_build_studio_repeats_per_meter">Ripetizioni per metro</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">Tutte le facce · dimensioni per faccia</string>
+    <string name="world_build_studio_repeats_per_meter_apply">Applica</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">Faccia %1$sm × %2$sm</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">Inserisci un valore tra 0,01 e 100</string>
     <string name="world_build_studio_revolutions">Giri</string>
     <string name="world_build_studio_rgb_channels">R %1$d  V %2$d  B %3$d</string>
     <string name="world_build_studio_rot_x">Rot. X</string>
@@ -3155,6 +3221,7 @@
     <string name="world_build_studio_status_object_uuid_unavailable">UUID oggetto non disponibile</string>
     <string name="world_build_studio_status_removed_item">Rimosso %1$s</string>
     <string name="world_build_studio_status_rezzed_foliage">%1$s creato</string>
+    <string name="world_build_studio_status_rezzed_platform">Piattaforma da %1$sm rezzata sotto l\'avatar</string>
     <string name="world_build_studio_status_rezzed_preset">%1$s materializzato 2 m avanti</string>
     <string name="world_build_studio_status_rezzed_random_grass">Erba casuale creata</string>
     <string name="world_build_studio_status_rezzed_random_tree">Albero casuale creato</string>
@@ -3264,6 +3331,7 @@
     <string name="world_cam_pitch_down_cd">Inclina telecamera verso il basso</string>
     <string name="world_cam_pitch_up_cd">Inclina telecamera verso l\'alto</string>
     <string name="world_cam_reset_pill_cd">%1$s, riporta la fotocamera dietro l\'avatar</string>
+    <string name="world_cam_reset_pill_flycam">Fotocamera libera · Ripristina</string>
     <string name="world_cam_reset_pill_following">Seguendo %1$s · Ripristina</string>
     <string name="world_cam_reset_pill_orbit">Orbita libera · Ripristina</string>
     <string name="world_cam_reset_pill_pan">Panoramica · Ripristina</string>
@@ -3273,6 +3341,7 @@
     <string name="world_cam_section_presets">Preset angolazione</string>
     <string name="world_cam_sheet_close_cd">Chiudi controlli telecamera</string>
     <string name="world_cam_sheet_title">Telecamera e sospensione</string>
+    <string name="world_cam_state_flycam">Fotocamera libera attiva</string>
     <string name="world_cam_state_following">Seguendo %1$s</string>
     <string name="world_cam_state_orbit">Orbita libera attiva</string>
     <string name="world_cam_state_pan">Panoramica attiva</string>
@@ -3292,6 +3361,7 @@
     <string name="world_chat_error_invalid_slash_command">Comando slash non valido: %1$s</string>
     <string name="world_chat_error_no_nearby_resident">Nessun residente vicino corrisponde a \"%1$s\"</string>
     <string name="world_chat_error_region_lookup_failed">Ricerca della regione non riuscita</string>
+    <string name="world_chat_error_rez_platform_failed">Impossibile rezzare la piattaforma</string>
     <string name="world_chat_error_teleport_altitude_not_started">Impossibile avviare il teletrasporto in quota</string>
     <string name="world_chat_error_teleport_camera_not_started">Impossibile avviare il teletrasporto alla telecamera</string>
     <string name="world_chat_error_teleport_ground_not_started">Impossibile avviare il teletrasporto a terra</string>
@@ -3313,6 +3383,7 @@
     <string name="world_chat_error_usage_mapto">Uso: %1$smapto &lt;regione&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">Inserisci un messaggio dopo /%1$s</string>
     <string name="world_chat_error_usage_message_command">Uso: /%1$s &lt;messaggio&gt;</string>
+    <string name="world_chat_error_usage_rezplat" tools:ignore="TypographyDashes">Uso: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">Uso: /roll [private] &lt;NdS[+/-M]&gt; (es. /roll 1d20+4)</string>
     <string name="world_chat_error_usage_tp">Uso: /tp x y [z] o /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">Uso: %1$stp2 &lt;nome del residente&gt;</string>
@@ -3336,6 +3407,7 @@
     <string name="world_chat_status_landmark_created">Segnalibro creato</string>
     <string name="world_chat_status_landmark_created_named">Segnalibro \"%1$s\" creato</string>
     <string name="world_chat_status_looking_at">Guardando %1$s</string>
+    <string name="world_chat_status_rez_platform">Piattaforma da %1$sm rezzata sotto l\'avatar</string>
     <string name="world_chat_status_teleport_altitude">Teletrasporto alla quota %1$d m</string>
     <string name="world_chat_status_teleport_camera">Teletrasporto alla telecamera (%1$d, %2$d, %3$d)</string>
     <string name="world_chat_status_teleport_coords">Teletrasporto a %1$d, %2$d, %3$d</string>
@@ -3898,11 +3970,13 @@
     <string name="world_inline_cam_orbit">ORBITA</string>
     <string name="world_inline_cam_orbit_cd">Passa alla modalità orbita</string>
     <string name="world_inline_gfx_battery_cd">Modalità batteria: %1$s. Tocca per cambiare.</string>
+    <string name="world_inline_gfx_battery_disabled_cd">Modalità batteria: %1$s. Gestito da %2$s.</string>
     <string name="world_inline_gfx_battery_full">PIENA</string>
     <string name="world_inline_gfx_battery_full_simple">Piena potenza</string>
     <string name="world_inline_gfx_battery_label">BATTERIA</string>
     <string name="world_inline_gfx_battery_saver">RISPARMIO</string>
     <string name="world_inline_gfx_battery_saver_simple">Modalità risparmio</string>
+    <string name="world_inline_gfx_disabled_cd">%1$s: %2$s. Attualmente non disponibile.</string>
     <string name="world_inline_gfx_draw_cd">Distanza di visuale: %1$s. Tocca per cambiare.</string>
     <string name="world_inline_gfx_draw_cd_simple">Distanza visiva: %1$s. Tocca per cambiare.</string>
     <string name="world_inline_gfx_draw_label">DISTANZA</string>
@@ -3911,12 +3985,14 @@
     <string name="world_inline_gfx_fps_cd_simple">Frequenza fotogrammi: %1$s. Tocca per cambiare.</string>
     <string name="world_inline_gfx_fps_label">FPS</string>
     <string name="world_inline_gfx_fps_label_simple">FOTOGRAMMI</string>
+    <string name="world_inline_gfx_policy_capped_cd">%1$s Limitato da %2$s.</string>
     <string name="world_inline_gfx_quality_cd">Qualità grafica: %1$s. Tocca per cambiare.</string>
     <string name="world_inline_gfx_quality_label">QUALITÀ</string>
     <string name="world_inline_gfx_quality_label_simple">GRAFICA</string>
     <string name="world_inline_gfx_shadows_all">TUTTE</string>
     <string name="world_inline_gfx_shadows_all_simple">Tutte</string>
     <string name="world_inline_gfx_shadows_cd">Ombre: %1$s. Tocca per cambiare.</string>
+    <string name="world_inline_gfx_shadows_disabled_cd">Ombre: %1$s. Non disponibile a causa di %2$s.</string>
     <string name="world_inline_gfx_shadows_label">OMBRE</string>
     <string name="world_inline_gfx_shadows_off">NO</string>
     <string name="world_inline_gfx_shadows_off_simple">Disattivate</string>
@@ -4943,6 +5019,24 @@
     <string name="world_parcel_flag_restrict_pushobject">Limita la spinta</string>
     <string name="world_parcel_flag_use_access_list">Limita l\'accesso all\'elenco consentito</string>
     <string name="world_parcel_flag_use_ban_list">Applica l\'elenco dei bannati</string>
+    <string name="world_parcel_highlight_banner_clear">Rimuovi</string>
+    <string name="world_parcel_highlight_banner_clear_cd">Rimuovi evidenziazione 3D degli oggetti della parcella</string>
+    <plurals name="world_parcel_highlight_banner_default">
+        <item quantity="one">Evidenziazione di %1$d oggetti della parcella</item>
+        <item quantity="many">Evidenziazione di %1$d oggetti della parcella</item>
+        <item quantity="other">Evidenziazione di %1$d oggetti della parcella</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_label_objects">
+        <item quantity="one">Evidenziato: %1$s · %2$d oggetti</item>
+        <item quantity="many">Evidenziato: %1$s · %2$d oggetti</item>
+        <item quantity="other">Evidenziato: %1$s · %2$d oggetti</item>
+    </plurals>
+    <string name="world_parcel_highlight_banner_label_only">Evidenziato: %1$s</string>
+    <plurals name="world_parcel_highlight_banner_label_prims">
+        <item quantity="many">Evidenziato: %1$s · %2$d prim</item>
+        <item quantity="one">Evidenziato: %1$s · %2$d prim</item>
+        <item quantity="other">Evidenziato: %1$s · %2$d prim</item>
+    </plurals>
     <string name="world_parcel_section_allowed_banned">Residenti consentiti e bannati</string>
     <string name="world_parcel_section_rights_flags">Diritti e flag particella</string>
     <string name="world_parcel_section_terraform_brush">Pennello terraformazione (intorno all\'avatar)</string>
@@ -5031,6 +5125,10 @@
     <string name="world_phototools_dof_track_subject_cd">Traccia soggetto a fuoco</string>
     <string name="world_phototools_dof_unlock_focus">Sblocca</string>
     <string name="world_phototools_exposure_label">Esposizione</string>
+    <string name="world_phototools_flycam_auto_level_summary">Livella dolcemente l\'inclinazione della fotocamera in volo</string>
+    <string name="world_phototools_flycam_auto_level_title">Autolivellamento orizzonte</string>
+    <string name="world_phototools_flycam_feathering">Smorzamento fotocamera libera</string>
+    <string name="world_phototools_flycam_speed">Velocità fotocamera libera</string>
     <string name="world_phototools_focus_distance_label">Distanza di messa a fuoco</string>
     <string name="world_phototools_fog_density">Densità nebbia</string>
     <string name="world_phototools_force_sky_aurora_preview">Forza anteprima aurora celeste</string>
@@ -5380,7 +5478,9 @@
     <string name="world_poser_reset_all_avatars_undo">Tutte le pose e gli scostamenti degli avatar sono stati azzerati</string>
     <string name="world_poser_reset_all_undo">Tutte le ossa in posa dell\'avatar reimpostate</string>
     <string name="world_poser_reset_joint_chip">Ripristina articolazione</string>
+    <string name="world_poser_reset_joint_undo">Articolazione %1$s ripristinata</string>
     <string name="world_poser_reset_target">Ripristina bersaglio</string>
+    <string name="world_poser_reset_target_undo">Posa e spostamento dell\'avatar di destinazione azzerati</string>
     <string name="world_poser_save">Salva</string>
     <string name="world_poser_save_group_preset_name">Nome preset di gruppo</string>
     <string name="world_poser_save_pose_name">Nome posa da salvare</string>
@@ -5402,6 +5502,7 @@
     <string name="world_poser_target_self">Io (Proprio)</string>
     <string name="world_poser_timeline_add_keyframe">Aggiungi fotogramma chiave</string>
     <string name="world_poser_timeline_delete_keyframe">Elimina</string>
+    <string name="world_poser_timeline_delete_keyframe_undo">Fotogramma chiave eliminato</string>
     <string name="world_poser_timeline_duplicate_keyframe">Duplica</string>
     <string name="world_poser_timeline_empty_hint">Aggiungi fotogrammi chiave o registra una clip dalla fotocamera per creare un\'animazione Second Life (fino a 60 s).</string>
     <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$s s</string>
@@ -5457,6 +5558,9 @@
     <string name="world_quick_prefs_disable_camera_constraints_title">Disattiva vincoli fotocamera</string>
     <string name="world_quick_prefs_double_tap_land_section">Doppio tocco sul terreno</string>
     <string name="world_quick_prefs_double_tap_land_summary">Tocca due volte il terreno o le superfici nella vista 3D per camminare o teletrasportarti localmente</string>
+    <string name="world_quick_prefs_flycam_enabled_title">Modalità fotocamera libera</string>
+    <string name="world_quick_prefs_flycam_feathering_title">Smorzamento fotocamera libera</string>
+    <string name="world_quick_prefs_flycam_speed_title">Velocità fotocamera libera</string>
     <string name="world_quick_prefs_graphics_advanced_section">Qualità, complessità ed energia</string>
     <string name="world_quick_prefs_graphics_perf">Grafica e prestazioni</string>
     <string name="world_quick_prefs_gyro_look_summary">Inclina il telefono per guardarti intorno in modalità portatile</string>
@@ -5600,7 +5704,9 @@
     <string name="world_script_debug_command_placeholder">Comando sul can. %1$d…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">Copiato negli appunti</string>
-    <string name="world_script_debug_copy_line_cd">Copia riga di errore</string>
+    <string name="world_script_debug_copy_entry_cd">Copia %1$s da %2$s alle %3$s</string>
+    <string name="world_script_debug_copy_entry_unnamed_cd">Copia %1$s alle %2$s</string>
+    <string name="world_script_debug_copy_outbound_cd">Copia comando in uscita sul canale %1$d alle %2$s</string>
     <string name="world_script_debug_empty_body">Gli errori di runtime LSL e gli avvisi DEBUG_CHANNEL appaiono qui invece che nella chat locale.</string>
     <string name="world_script_debug_empty_filtered_body">Nessun messaggio corrisponde al filtro selezionato.</string>
     <string name="world_script_debug_empty_title">Nessun errore di script</string>
@@ -5635,6 +5741,7 @@
     <string name="world_script_debug_tag_error">[Errore]</string>
     <string name="world_script_debug_tag_object">[Oggetto]</string>
     <string name="world_script_debug_tag_owner_say">[Proprietario]</string>
+    <string name="world_script_debug_tag_runtime_error">[Errore di runtime]</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="one">%1$d di %2$d byte</item>
         <item quantity="many">%1$d di %2$d byte</item>

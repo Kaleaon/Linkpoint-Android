@@ -15,6 +15,7 @@ import app.linkpoint.core.net.AutoReconnectController
 import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.tools.PairingPayload
+import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
@@ -178,7 +179,10 @@ interface ViewerHostAccountGridDomain {
     ): SavedAccountProfile?
     fun openAltMonitorSheet(accountScope: String? = null)
     fun closeAltMonitorSheet()
-    fun switchToSavedAccount(profile: SavedAccountProfile)
+    fun switchToSavedAccount(
+        profile: SavedAccountProfile,
+        biometricVerified: Boolean = false,
+    )
 }
 
 internal class ViewerHostAccountGridDomainImpl(
@@ -697,6 +701,10 @@ internal class ViewerHostAccountGridDomainImpl(
             contacts.value = prefs.loadContacts(targetKey)
             chatTranslationAutoThreadIds.value = prefs.loadChatTranslationAutoThreadIds(targetKey)
             chatAiOptOutThreadIds.value = prefs.loadChatAiOptOutThreadIds(targetKey)
+            val reloadedCustomUiSoundUuids = AudioSettings.loadCustomUiSoundUuids(prefs, targetKey)
+            val updatedAudio = audioSettings.value.copy(customUiSoundUuids = reloadedCustomUiSoundUuids)
+            audioSettings.value = updatedAudio
+            uiSounds.onSettingsChanged(updatedAudio)
             reloadPersistedGroupChatSilence(targetKey, clearUntilRelog = clearUntilRelogGroupSnoozes)
             val reloadedRlvaOwners = prefs.loadRlvaTrustedOwners(targetKey)
             rlvaTrustedOwners.value = reloadedRlvaOwners
@@ -836,6 +844,7 @@ internal class ViewerHostAccountGridDomainImpl(
             pendingInboundUpload.value = null
             pendingInboundTextShare.value = null
             pendingShortcutAction.value = null
+            pendingBiometricAccountSwitch.value = null
             shortcutOutfitEquipCoordinator.cancelPending()
             eventReadyKitCoordinator.cancelAll()
         }
@@ -1178,7 +1187,10 @@ internal class ViewerHostAccountGridDomainImpl(
      * Keystore password exists and grid ToS is already accepted, signs right in automatically,
      * otherwise lands on LoginScreen pre-filled for that alt.
      */
-    override fun switchToSavedAccount(profile: SavedAccountProfile) = with(host) {
-        switchToSavedAccountImpl(profile)
+    override fun switchToSavedAccount(
+        profile: SavedAccountProfile,
+        biometricVerified: Boolean,
+    ) = with(host) {
+        switchToSavedAccountImpl(profile, biometricVerified = biometricVerified)
     }
 }

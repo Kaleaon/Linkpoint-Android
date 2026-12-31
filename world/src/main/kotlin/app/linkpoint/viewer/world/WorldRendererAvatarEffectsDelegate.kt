@@ -13,6 +13,7 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_NEAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.MAX_A11Y_SCENE_DISTANCE
 import app.linkpoint.viewer.world.WorldRenderer.Companion.MAX_VIRTUAL_SCENE_NODES
 import app.linkpoint.viewer.world.WorldRenderer.Companion.WHITE_APPEARANCE
+import app.linkpoint.viewer.world.shared.AvatarVisibilityFilter
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
@@ -286,15 +287,27 @@ internal class WorldRendererAvatarEffectsDelegate(
             if (avatars.isEmpty() && animesh.isEmpty() && animatedDrawnIds.isEmpty()) return
             val avatarQuality = resolveAvatarQualityPolicy()
             val isolatedLocalId = renderDebugFilter.isolatedLocalId
+            val worldDrawDist = effectiveDrawDistanceMeters()
+            val avatarSkinDrawCeiling = WorldRenderOptimization.resolveFrustumFarDistanceMeters(
+                effectiveWorldDrawDistanceMeters = worldDrawDist,
+                effectiveAvatarDrawDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+            )
             val worldSkinDistances = WorldRenderOptimization.resolveAvatarSkinDistances(
                 deviceTier = deviceTier,
                 budgetTier = currentBudget.tier,
                 batterySaverEnabled = effectiveBatterySaver,
-                drawDistanceMeters = effectiveDrawDistanceMeters(),
+                drawDistanceMeters = worldDrawDist,
                 baseCpuDistanceMeters = AVATAR_SKIN_DISTANCE,
                 baseGpuDistanceMeters = AVATAR_GPU_SKIN_DISTANCE,
             )
-            val avatarSkinDistances = worldSkinDistances.clampedToMaxDistance(avatarQuality.effectiveAvatarDrawDistanceMeters)
+            val avatarSkinDistances = WorldRenderOptimization.resolveAvatarSkinDistances(
+                deviceTier = deviceTier,
+                budgetTier = currentBudget.tier,
+                batterySaverEnabled = effectiveBatterySaver,
+                drawDistanceMeters = avatarSkinDrawCeiling,
+                baseCpuDistanceMeters = AVATAR_SKIN_DISTANCE,
+                baseGpuDistanceMeters = AVATAR_GPU_SKIN_DISTANCE,
+            ).clampedToMaxDistance(avatarQuality.effectiveAvatarDrawDistanceMeters)
             if (!posesAlreadyUpdated) {
                 val effectiveMaxArc = effectiveMaxAvatarComplexity()
                 lastEffectiveMaxAvatarComplexity = effectiveMaxArc
@@ -319,7 +332,10 @@ internal class WorldRendererAvatarEffectsDelegate(
                     frustumCuller = frustumCuller,
                     batterySaverEnabled = effectiveBatterySaver,
                     governorTier = currentBudget.tier,
-                    maxSkinDistanceMeters = worldSkinDistances.activeDistanceMeters(effectiveGpuSkinningEnabled),
+                    maxSkinDistanceMeters = maxOf(
+                        worldSkinDistances.activeDistanceMeters(effectiveGpuSkinningEnabled),
+                        avatarSkinDistances.activeDistanceMeters(effectiveGpuSkinningEnabled),
+                    ),
                     nameLookup = attachmentNameLookup,
                     effectiveMaxAvatarComplexity = effectiveMaxArc,
                     faceCountLookup = attachmentFaceCountLookup,
@@ -335,6 +351,14 @@ internal class WorldRendererAvatarEffectsDelegate(
                     secondaryVisibility = secondaryPassVisibility,
                     maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
                     isolatedLocalId = isolatedLocalId,
+                    avatarVisibilityFilter = AvatarVisibilityFilter(
+                        renderFriendsOnly = renderDebugFilter.renderFriendsOnly,
+                        friendAvatarIds = friendAvatarIds,
+                        maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+                        isolatedLocalId = isolatedLocalId,
+                        selfLocalId = ownLocalId,
+                        ownAvatarId = session.selfId,
+                    ),
                 )
             }
             ownerTransformCache.beginFrame()
@@ -1070,6 +1094,17 @@ internal class WorldRendererAvatarEffectsDelegate(
                 filter = renderDebugFilter,
                 cameraPos = Vec3(camPos[0], camPos[1], camPos[2]),
                 maxDrawDistanceMeters = effectiveDrawDistanceMeters(),
+                nowNanos = now,
+            )
+            parcelHighlightOverlayRenderer.sync(
+                engine = engine,
+                scene = scene,
+                tm = tm,
+                materials = materials,
+                lighting = lighting,
+                highlightedLocalIds = parcelHighlightedLocalIds,
+                cameraPos = Vec3(camPos[0], camPos[1], camPos[2]),
+                deviceTier = deviceTier,
                 nowNanos = now,
             )
             val metaCamPos = Vec3(camPos[0], camPos[1], camPos[2])

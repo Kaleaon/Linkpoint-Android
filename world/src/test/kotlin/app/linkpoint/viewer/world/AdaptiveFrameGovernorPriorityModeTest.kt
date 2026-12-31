@@ -26,9 +26,14 @@ class AdaptiveFrameGovernorPriorityModeTest {
         assertEquals(1.0f, protectAvatars.avatarComplexityScale, 1e-6f)
         assertEquals(1.0f, protectAvatars.crowdCapScale, 1e-6f)
         assertEquals(1.0f, protectAvatars.avatarLodScaleMultiplier, 1e-6f)
+        assertEquals(1.0f, protectAvatars.avatarDrawDistanceScale, 1e-6f)
         assertTrue(
             "PROTECT_AVATARS must keep avatarLodScaleMultiplier higher than BALANCED",
             protectAvatars.avatarLodScaleMultiplier > balancedDefault.avatarLodScaleMultiplier,
+        )
+        assertTrue(
+            "PROTECT_AVATARS must keep avatarDrawDistanceScale higher than BALANCED",
+            protectAvatars.avatarDrawDistanceScale > balancedDefault.avatarDrawDistanceScale,
         )
         assertTrue(
             "PROTECT_AVATARS must reduce drawDistanceScale more than BALANCED",
@@ -82,6 +87,11 @@ class AdaptiveFrameGovernorPriorityModeTest {
             "PROTECT_WORLD must reduce avatarLodScaleMultiplier more than BALANCED",
             protectWorld.avatarLodScaleMultiplier < balancedDefault.avatarLodScaleMultiplier,
         )
+        assertEquals(0.65f, protectWorld.avatarDrawDistanceScale, 1e-6f)
+        assertTrue(
+            "PROTECT_WORLD must reduce avatarDrawDistanceScale more than BALANCED",
+            protectWorld.avatarDrawDistanceScale < balancedDefault.avatarDrawDistanceScale,
+        )
     }
 
     @Test
@@ -94,6 +104,7 @@ class AdaptiveFrameGovernorPriorityModeTest {
             )
             assertEquals(priority, fullSnap.degradationPriority)
             assertEquals(1.0f, fullSnap.drawDistanceScale, 1e-6f)
+            assertEquals(1.0f, fullSnap.avatarDrawDistanceScale, 1e-6f)
             assertEquals(1.0f, fullSnap.drawnObjectsScale, 1e-6f)
             assertEquals(1.0f, fullSnap.lodScaleMultiplier, 1e-6f)
             assertEquals(1.0f, fullSnap.avatarLodScaleMultiplier, 1e-6f)
@@ -122,6 +133,10 @@ class AdaptiveFrameGovernorPriorityModeTest {
 
         assertTrue(protectAvatarsConserve.avatarComplexityScale > balancedConserve.avatarComplexityScale)
         assertTrue(protectAvatarsConserve.avatarLodScaleMultiplier > balancedConserve.avatarLodScaleMultiplier)
+        assertEquals(0.85f, protectAvatarsConserve.avatarDrawDistanceScale, 1e-6f)
+        assertEquals(0.60f, balancedConserve.avatarDrawDistanceScale, 1e-6f)
+        assertEquals(0.48f, protectWorldConserve.avatarDrawDistanceScale, 1e-6f)
+        assertTrue(protectAvatarsConserve.avatarDrawDistanceScale > balancedConserve.avatarDrawDistanceScale)
         assertTrue(protectAvatarsConserve.drawDistanceScale < balancedConserve.drawDistanceScale)
         assertTrue(protectAvatarsConserve.drawnObjectsScale < balancedConserve.drawnObjectsScale)
         assertTrue(protectAvatarsConserve.lodScaleMultiplier < balancedConserve.lodScaleMultiplier)
@@ -132,6 +147,7 @@ class AdaptiveFrameGovernorPriorityModeTest {
         assertTrue(protectWorldConserve.avatarComplexityScale < balancedConserve.avatarComplexityScale)
         assertTrue(protectWorldConserve.crowdCapScale < balancedConserve.crowdCapScale)
         assertTrue(protectWorldConserve.avatarLodScaleMultiplier < balancedConserve.avatarLodScaleMultiplier)
+        assertTrue(protectWorldConserve.avatarDrawDistanceScale < balancedConserve.avatarDrawDistanceScale)
     }
 
     @Test
@@ -156,13 +172,17 @@ class AdaptiveFrameGovernorPriorityModeTest {
         assertEquals(1.0f, updated.avatarComplexityScale, 1e-6f)
         assertEquals(1.0f, updated.crowdCapScale, 1e-6f)
         assertEquals(1.0f, updated.avatarLodScaleMultiplier, 1e-6f)
+        assertEquals(1.0f, updated.avatarDrawDistanceScale, 1e-6f)
         assertTrue(updated.lodScaleMultiplier < elevated.lodScaleMultiplier)
+        assertTrue(updated.drawDistanceScale < elevated.drawDistanceScale)
         assertEquals(updated, governor.currentSnapshot)
 
         val protectWorld = governor.updateDegradationPriority(GovernorDegradationPriority.PROTECT_WORLD)
         assertEquals(AdaptiveFrameGovernor.BudgetTier.BALANCED, protectWorld.tier)
         assertTrue(protectWorld.avatarLodScaleMultiplier < elevated.avatarLodScaleMultiplier)
+        assertTrue(protectWorld.avatarDrawDistanceScale < elevated.avatarDrawDistanceScale)
         assertTrue(protectWorld.lodScaleMultiplier > elevated.lodScaleMultiplier)
+        assertTrue(protectWorld.drawDistanceScale > elevated.drawDistanceScale)
         assertEquals(protectWorld, governor.currentSnapshot)
     }
 

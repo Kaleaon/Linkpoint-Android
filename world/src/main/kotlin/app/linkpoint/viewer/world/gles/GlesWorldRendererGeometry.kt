@@ -25,6 +25,7 @@ import app.linkpoint.viewer.world.GlesRiggedMeshCacheKey
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.gles.GlesWorldRenderer.GlesDynamicGeometryStepper
 import app.linkpoint.viewer.world.shared.AvatarLoadPhase
+import app.linkpoint.viewer.world.shared.RegionObjectKey
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
 import app.linkpoint.viewer.world.shared.SharedFlexiblePrimPolicy
@@ -1191,7 +1192,7 @@ internal fun GlesWorldRenderer.stepDynamicGeometry(
  */
 internal fun GlesWorldRenderer.stepAvatarReveals(
     tex: GlesTextureCache,
-    outAffectedIds: MutableSet<Long>,
+    outAffectedKeys: MutableSet<RegionObjectKey>,
 ) {
     avatarRevealCoordinator.copyLoadingOrRevealingAvatarIds(scratchRevealAvatarIds)
     if (scratchRevealAvatarIds.isEmpty()) return
@@ -1235,9 +1236,9 @@ internal fun GlesWorldRenderer.stepAvatarReveals(
             governorTier = governorTier,
         )
         if (nextSnap.phase != prevPhase) {
-            val _ = outAffectedIds.add(avatarId)
+            val _ = outAffectedKeys.add(RegionObjectKey(0L, avatarId))
             if (prevPhase == AvatarLoadPhase.LOADING || nextSnap.phase == AvatarLoadPhase.LOADING) {
-                collectOwnedRiggedAttachments(avatarId, outAffectedIds)
+                collectOwnedRiggedAttachments(avatarId, outAffectedKeys)
             }
         }
     }
@@ -1245,9 +1246,9 @@ internal fun GlesWorldRenderer.stepAvatarReveals(
 
 internal inline fun GlesWorldRenderer.rebuildAffectedObjects(
     tex: GlesTextureCache,
-    affectedIds: Set<Long>,
+    affectedKeys: Set<RegionObjectKey>,
     abortWhenCacheDirty: Boolean,
-    commit: (Long, List<GlesDrawItem<GlesMeshBuffer>>) -> Unit,
+    commit: (RegionObjectKey, List<GlesDrawItem<GlesMeshBuffer>>) -> Unit,
 ) {
     val fogEye = lastCameraPose.eye
     val budget = currentBudget
@@ -1256,22 +1257,31 @@ internal inline fun GlesWorldRenderer.rebuildAffectedObjects(
     val maxDim = textureFetcher.maxDimension
     val highlightTransparent = renderDebugFilter.highlightTransparent
 
-    var extraAttachments: ArrayList<Long>? = null
+    var extraAttachments: ArrayList<RegionObjectKey>? = null
     isRebuildingObjectDrawItems = true
     try {
-        for (localId in affectedIds) {
-            val d = drawn[localId]
-            val o = session.scene.get(localId)
+        for (key in affectedKeys) {
+            val isRootRegion = key.regionHandle == 0L
+            val d: GlesDrawnObject?
+            val sourceScene: app.linkpoint.core.scene.SceneStore?
+            if (isRootRegion) {
+                d = drawn[key.localId]
+                sourceScene = session.scene
+            } else {
+                d = neighborDrawn[key]
+                sourceScene = session.worldRegions.get(key.regionHandle)?.sceneOrNull
+            }
+            val o = sourceScene?.get(key.localId)
             if (d == null || o == null || d.hiddenByOcclusion) {
-                pendingTextureIndex.clearObject(localId)
-                commit(localId, emptyList())
+                pendingTextureIndex.clearObject(key)
+                commit(key, emptyList())
                 continue
             }
-            val prevAvatarPhase = if (o.isAvatar) avatarRevealCoordinator.snapshotFor(localId).phase else null
+            val prevAvatarPhase = if (isRootRegion && o.isAvatar) avatarRevealCoordinator.snapshotFor(key.localId).phase else null
             scratchObjectDrawItems.clear()
             val _ = buildDrawItemsForObject(
                 tex = tex,
-                localId = localId,
+                localId = key.localId,
                 d = d,
                 o = o,
                 fogEye = fogEye,
@@ -1281,26 +1291,36 @@ internal inline fun GlesWorldRenderer.rebuildAffectedObjects(
                 maxDim = maxDim,
                 highlightTransparent = highlightTransparent,
                 outItems = scratchObjectDrawItems,
+                regionHandle = key.regionHandle,
+                sourceScene = sourceScene,
             )
+            if (!isRootRegion) {
+                for (i in scratchObjectDrawItems.indices) {
+                    if (scratchObjectDrawItems[i].castShadows) {
+                        scratchObjectDrawItems[i] = scratchObjectDrawItems[i].copy(castShadows = false)
+                    }
+                }
+            }
             if (abortWhenCacheDirty && retainedDrawCache.isDirty) return
-            commit(localId, scratchObjectDrawItems)
-            if (prevAvatarPhase == AvatarLoadPhase.LOADING &&
-                avatarRevealCoordinator.snapshotFor(localId).phase != AvatarLoadPhase.LOADING
+            commit(key, scratchObjectDrawItems)
+            if (isRootRegion &&
+                prevAvatarPhase == AvatarLoadPhase.LOADING &&
+                avatarRevealCoordinator.snapshotFor(key.localId).phase != AvatarLoadPhase.LOADING
             ) {
-                val list = extraAttachments ?: ArrayList<Long>().also { extraAttachments = it }
-                collectOwnedRiggedAttachments(localId, list)
+                val list = extraAttachments ?: ArrayList<RegionObjectKey>().also { extraAttachments = it }
+                collectOwnedRiggedAttachments(key.localId, list)
             }
         }
         extraAttachments?.let { attachments ->
             for (i in attachments.indices) {
-                val attId = attachments[i]
-                if (attId in affectedIds) continue
-                val d = drawn[attId] ?: continue
-                val o = session.scene.get(attId) ?: continue
+                val attKey = attachments[i]
+                if (attKey in affectedKeys) continue
+                val d = drawn[attKey.localId] ?: continue
+                val o = session.scene.get(attKey.localId) ?: continue
                 scratchObjectDrawItems.clear()
                 val _ = buildDrawItemsForObject(
                     tex = tex,
-                    localId = attId,
+                    localId = attKey.localId,
                     d = d,
                     o = o,
                     fogEye = fogEye,
@@ -1312,7 +1332,7 @@ internal inline fun GlesWorldRenderer.rebuildAffectedObjects(
                     outItems = scratchObjectDrawItems,
                 )
                 if (abortWhenCacheDirty && retainedDrawCache.isDirty) return
-                commit(attId, scratchObjectDrawItems)
+                commit(attKey, scratchObjectDrawItems)
             }
         }
     } finally {

@@ -39,6 +39,8 @@ on:
           - dense-pbr
           - crowded-avatars
           - teleport-churn
+          - heavy-combined
+          - region-crossing
       device_model:
         description: 'Firebase Test Lab physical ARM64 device model (e.g. panther = Pixel 7)'
         required: false
@@ -441,6 +443,7 @@ jobs:
       contents: read
     outputs:
       run_baseline_profile: ${{ steps.schedule-gate.outputs.run_profile }}
+      allowed_workloads: ${{ steps.canonical-workloads.outputs.allowed_workloads }}
     steps:
       - name: Check weekly schedule gate for baseline profile refresh
         id: schedule-gate
@@ -458,6 +461,14 @@ jobs:
           ref: ${{ needs.ftl-preflight.outputs.target_sha || github.sha }}
           persist-credentials: false
           fetch-depth: 2
+
+      - name: Resolve canonical workload filter list
+        id: canonical-workloads
+        run: |
+          set -euo pipefail
+          ALLOWED_WORKLOADS_JSON="$(python3 tools/ci/canonical_workload_matrix.py --extra all --extra local)"
+          echo "allowed_workloads=${ALLOWED_WORKLOADS_JSON}" >> "${GITHUB_OUTPUT}"
+          echo "Resolved allowed macrobenchmark workload filters: ${ALLOWED_WORKLOADS_JSON}"
 
       - name: Set up JDK 21
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -905,6 +916,7 @@ jobs:
           DEVICE_TIMEOUT: ${{ inputs.device_timeout || '20m' }}
           BACKEND_FILTER: ${{ inputs.backend || 'all' }}
           WORKLOAD_FILTER: ${{ inputs.workload || 'all' }}
+          ALLOWED_WORKLOADS_JSON: ${{ needs.build-benchmark-apks.outputs.allowed_workloads }}
           MIN_SAMPLES: ${{ inputs.refresh_baselines && inputs.min_samples || '5' }}
         run: |
           set -euo pipefail
@@ -927,13 +939,22 @@ jobs:
               exit 1
               ;;
           esac
-          case "${WORKLOAD_FILTER}" in
-            all|local|sparse-baseline|dense-pbr|crowded-avatars|teleport-churn) ;;
-            *)
-              echo "::error::Invalid workload filter '${WORKLOAD_FILTER}'."
-              exit 1
-              ;;
-          esac
+          python3 -c '
+          import json, os, sys
+          workload_filter = os.environ.get("WORKLOAD_FILTER", "")
+          raw_allowed = os.environ.get("ALLOWED_WORKLOADS_JSON", "")
+          try:
+              allowed = json.loads(raw_allowed)
+          except json.JSONDecodeError:
+              print(f"::error::Invalid ALLOWED_WORKLOADS_JSON payload {raw_allowed!r}; cannot validate workload filter {workload_filter!r}.")
+              sys.exit(1)
+          if not isinstance(allowed, list) or not allowed or not all(isinstance(item, str) and item for item in allowed):
+              print(f"::error::Malformed ALLOWED_WORKLOADS_JSON payload {raw_allowed!r}; cannot validate workload filter {workload_filter!r}.")
+              sys.exit(1)
+          if workload_filter not in allowed:
+              print(f"::error::Invalid workload filter {workload_filter!r}. Allowed values: " + ", ".join(allowed) + ".")
+              sys.exit(1)
+          '
           if [[ ! "${MIN_SAMPLES}" =~ ^[1-9][0-9]?$ ]]; then
             echo "::error::Invalid min_samples '${MIN_SAMPLES}'. Must be an integer from 1 to 99."
             exit 1
@@ -1164,6 +1185,7 @@ jobs:
               --require-run-provenance \
               --require-max-spread \
               --require-renderer-trace-baselines \
+              --require-scene-rez-baselines \
               "${CANDIDATE_ALIGNMENT_ARGS[@]}"
           elif [ "${REFRESH_BASELINES}" = "true" ] && [ "${STEP_OUTCOME}" = "success" ]; then
             echo "::error::Expected candidate macrobenchmark baseline artifact in refresh_baselines=true mode."

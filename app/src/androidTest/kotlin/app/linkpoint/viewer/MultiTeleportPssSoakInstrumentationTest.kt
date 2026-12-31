@@ -1221,7 +1221,7 @@ class MultiTeleportPssSoakInstrumentationTest {
         snapshotResidency: () -> RendererMemoryResidency,
         localGrid: AndroidLoopbackMultiRegionGrid? = null,
         expectedRegion: AndroidLoopbackMultiRegionGrid.SoakRegion? = null,
-        timeoutMs: Long = 30_000L,
+        timeoutMs: Long = RegionSettlePolicy.DEFAULT_TIMEOUT_MS,
         frameFixtureRegion: () -> Unit,
         frameDiagnostics: () -> String = { "" },
     ) {
@@ -1233,6 +1233,11 @@ class MultiTeleportPssSoakInstrumentationTest {
         val expectedMeshIds = expectedRegion?.meshAssetIds?.map { it.toString() }
         val expectedTexIds = expectedRegion?.primTextureIds?.map { it.toString() }
         val isSoftwareEmulator = ThermalStabilityInstrumentationTest.isSoftwareEmulatorBuild()
+        val settlePolicy = RegionSettlePolicy.resolve(
+            isSoftwareEmulator = isSoftwareEmulator,
+            expectedTextureCount = expectedTexIds?.size ?: 0,
+            baseTimeoutMs = timeoutMs,
+        )
         val pollIntervalMs = if (isSoftwareEmulator) 200L else 100L
         val appDeviceTier = if (isSoftwareEmulator) {
             ApplicationProvider.getApplicationContext<LinkpointApp>().deviceTier
@@ -1252,10 +1257,19 @@ class MultiTeleportPssSoakInstrumentationTest {
             )
             host.meshes.updateTierLimits(AssetStreamingTier.CONSTRAINED)
         }
+        val progressTracker = RegionSettlePolicy.ProgressTracker(
+            config = settlePolicy,
+            startTimeMs = System.currentTimeMillis(),
+            trackAssetProgress = localGrid != null && expectedRegion != null,
+        )
+        var lastEvaluation = RegionSettlePolicy.Evaluation(
+            status = RegionSettlePolicy.Status.CONTINUE,
+            elapsedMs = 0L,
+            idleMs = 0L,
+        )
         try {
-            val deadline = System.currentTimeMillis() + timeoutMs
             var fixtureFramed = localGrid == null || expectedRegion == null
-            while (System.currentTimeMillis() < deadline) {
+            while (true) {
                 val currentRegion = host.session.region.value
                 val sceneSize = host.session.scene.snapshot().size
                 if (!fixtureFramed && expectedRegion != null &&
@@ -1289,6 +1303,15 @@ class MultiTeleportPssSoakInstrumentationTest {
                     Thread.sleep(350L)
                     return
                 }
+                lastEvaluation = progressTracker.evaluate(
+                    nowMs = System.currentTimeMillis(),
+                    fixtureFramed = fixtureFramed,
+                    textureRequestCount = localGrid?.textureRequests?.size ?: 0,
+                    meshRequestCount = localGrid?.meshRequests?.size ?: 0,
+                )
+                if (lastEvaluation.shouldAbort) {
+                    break
+                }
                 Thread.sleep(pollIntervalMs)
             }
         } finally {
@@ -1320,24 +1343,42 @@ class MultiTeleportPssSoakInstrumentationTest {
         } else {
             -1
         }
+        val missingPrimTextureCount = if (expectedTexIds != null && texRequestedCount >= 0) {
+            (expectedTexIds.size - texRequestedCount).coerceAtLeast(0)
+        } else {
+            -1
+        }
+        val poolStats = runCatching { host.sharedRenderPool.stats() }.getOrNull()
         val frameInfo = frameDiagnostics()
+        val abortReason = if (lastEvaluation.status == RegionSettlePolicy.Status.STALLED) {
+            "Stalled waiting to settle"
+        } else {
+            "Timed out waiting to settle"
+        }
         android.util.Log.i(
             "PssSoakSuite",
-            "settle-timeout expected=$expectedRegionName actual=$actual " +
+            "settle-timeout reason=${lastEvaluation.status} expected=$expectedRegionName actual=$actual " +
+                "effectiveTimeoutMs=${settlePolicy.effectiveTimeoutMs} elapsedMs=${lastEvaluation.elapsedMs} " +
+                "idleMs=${lastEvaluation.idleMs} missingPrimTextures=$missingPrimTextureCount " +
                 "sceneSize=$sceneSize/$minSceneSize residency=$residency " +
                 "capsSettled=$capsSettled regionMeshRequested=$meshRequestedCount/${expectedMeshIds?.size ?: -1} " +
                 "regionTexRequested=$texRequestedCount/${expectedTexIds?.size ?: -1} " +
                 "totalTex=${localGrid?.textureRequests?.size ?: -1} " +
                 "totalMesh=${localGrid?.meshRequests?.size ?: -1} " +
+                "sharedRenderPoolStats=$poolStats " +
                 frameInfo,
         )
         fail(
-            "Timed out waiting to settle in $expectedRegionName " +
-                "(actual=$actual, sceneSize=$sceneSize/$minSceneSize, residency=$residency, " +
+            "$abortReason in $expectedRegionName " +
+                "(reason=${lastEvaluation.status}, effectiveTimeoutMs=${settlePolicy.effectiveTimeoutMs}, " +
+                "elapsedMs=${lastEvaluation.elapsedMs}, idleMs=${lastEvaluation.idleMs}, " +
+                "missingPrimTextures=$missingPrimTextureCount, actual=$actual, " +
+                "sceneSize=$sceneSize/$minSceneSize, residency=$residency, " +
                 "capsSettled=$capsSettled, regionMeshRequested=$meshRequestedCount/${expectedMeshIds?.size ?: -1}, " +
                 "regionTexRequested=$texRequestedCount/${expectedTexIds?.size ?: -1}, " +
                 "totalTex=${localGrid?.textureRequests?.size ?: -1}, " +
-                "totalMesh=${localGrid?.meshRequests?.size ?: -1}, $frameInfo)",
+                "totalMesh=${localGrid?.meshRequests?.size ?: -1}, " +
+                "sharedRenderPoolStats=$poolStats, $frameInfo)",
         )
     }
 

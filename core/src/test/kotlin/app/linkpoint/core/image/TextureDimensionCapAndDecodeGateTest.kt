@@ -247,6 +247,75 @@ class TextureDimensionCapAndDecodeGateTest {
     }
 
     @Test
+    fun downsampleToMaxDimensionFiltersSrgbColorInLinearLightAcrossChannelCounts() {
+        // 1-channel (sRGB luminance): 2x2 black/white checkerboard averages to linear 0.5 -> sRGB ~188.
+        val c1 = J2kImage(
+            width = 2,
+            height = 2,
+            components = 1,
+            data = byteArrayOf(0, 0xFF.toByte(), 0xFF.toByte(), 0),
+        )
+        val c1Srgb = TextureOps.downsampleToMaxDimension(c1, targetMaxDimension = 1, usage = TextureUsage.SRGB_COLOR)
+        assertEquals(1, c1Srgb.width)
+        assertEquals(1, c1Srgb.height)
+        assertEquals(1, c1Srgb.components)
+        val c1Lum = c1Srgb.data[0].toInt() and 0xFF
+        assertTrue("Expected 1ch sRGB luminance near 188, got $c1Lum", c1Lum in 186..190)
+        val c1Linear = TextureOps.downsampleToMaxDimension(c1, targetMaxDimension = 1, usage = TextureUsage.LINEAR_DATA)
+        assertEquals(128, c1Linear.data[0].toInt() and 0xFF)
+
+        // 2-channel (sRGB luminance + linear alpha).
+        val c2 = J2kImage(
+            width = 2,
+            height = 2,
+            components = 2,
+            data = byteArrayOf(
+                0,
+                100.toByte(),
+                0xFF.toByte(),
+                200.toByte(),
+                0xFF.toByte(),
+                100.toByte(),
+                0,
+                200.toByte(),
+            ),
+        )
+        val c2Srgb = TextureOps.downsampleToMaxDimension(c2, targetMaxDimension = 1, usage = TextureUsage.SRGB_COLOR)
+        assertEquals(2, c2Srgb.components)
+        val c2Lum = c2Srgb.data[0].toInt() and 0xFF
+        val c2Alpha = c2Srgb.data[1].toInt() and 0xFF
+        assertTrue("Expected 2ch sRGB luminance near 188, got $c2Lum", c2Lum in 186..190)
+        assertEquals(150, c2Alpha)
+
+        // 3-channel (sRGB RGB).
+        val black3 = byteArrayOf(0, 0, 0)
+        val white3 = byteArrayOf(0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte())
+        val c3 = J2kImage(width = 2, height = 2, components = 3, data = black3 + white3 + white3 + black3)
+        val c3Srgb = TextureOps.downsampleToMaxDimension(c3, targetMaxDimension = 1, usage = TextureUsage.SRGB_COLOR)
+        assertEquals(3, c3Srgb.components)
+        for (k in 0..2) {
+            val v = c3Srgb.data[k].toInt() and 0xFF
+            assertTrue("Expected 3ch sRGB channel $k near 188, got $v", v in 186..190)
+        }
+        val c3Linear = TextureOps.downsampleToMaxDimension(c3, targetMaxDimension = 1, usage = TextureUsage.LINEAR_DATA)
+        for (k in 0..2) {
+            assertEquals(128, c3Linear.data[k].toInt() and 0xFF)
+        }
+
+        // 4-channel (sRGB RGB + linear alpha).
+        val blackA0 = byteArrayOf(0, 0, 0, 0)
+        val whiteA255 = byteArrayOf(0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte())
+        val c4 = J2kImage(width = 2, height = 2, components = 4, data = blackA0 + whiteA255 + whiteA255 + blackA0)
+        val c4Srgb = TextureOps.downsampleToMaxDimension(c4, targetMaxDimension = 1, usage = TextureUsage.SRGB_COLOR)
+        assertEquals(4, c4Srgb.components)
+        for (k in 0..2) {
+            val v = c4Srgb.data[k].toInt() and 0xFF
+            assertTrue("Expected 4ch sRGB channel $k near 188, got $v", v in 186..190)
+        }
+        assertEquals(128, c4Srgb.data[3].toInt() and 0xFF)
+    }
+
+    @Test
     fun headerCodInspectionPreventsFalsePreviewFlagsAndRedundantRedecodesForLowDwtAssets() = runBlocking {
         val scope = liveIoTestScope()
         try {

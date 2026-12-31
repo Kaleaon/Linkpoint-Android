@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.TestTimeoutRule
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -148,6 +149,53 @@ class GraphicsPresetMatchingTest {
         assertEquals(
             GraphicsPreset.ULTRA.level,
             GraphicsPresetMatching.nearestPresetLevel(unlimitedAttachments, scope = GraphicsPresetApplyScope.AVATAR_ONLY),
+        )
+    }
+
+    @Test
+    fun matchingWorldPresetIgnoresAvatarControlsAndExcludesAntiAliasingOnOpenGlEs() {
+        val base = GraphicsPreset.HIGH.toSnapshot()
+        val withCustomAvatars = base.copy(
+            gpuSkinningEnabled = !base.gpuSkinningEnabled,
+            maxAvatarComplexity = 75_000,
+            maxNonImpostorAvatars = 6,
+            avatarLodFactor = 2.0f,
+            avatarPbrMaterialsMode = AvatarPbrMaterialsMode.OFF,
+            avatarDrawDistanceMeters = 48f,
+            maxAttachmentsPerAvatar = 12,
+            avatarPhysicsDetail = 0.25f,
+        )
+
+        assertNull(WorldRenderOptimization.matchingPreset(withCustomAvatars))
+        assertEquals(
+            GraphicsPreset.HIGH,
+            WorldRenderOptimization.matchingWorldPreset(
+                snapshot = withCustomAvatars,
+                activeBackend = RenderEngineBackend.FILAMENT,
+            ),
+        )
+
+        val differingAa = if (base.antiAliasingMode == AntiAliasingMode.NONE) {
+            AntiAliasingMode.MSAA_4X
+        } else {
+            AntiAliasingMode.NONE
+        }
+        val withDifferentAa = withCustomAvatars.copy(antiAliasingMode = differingAa)
+
+        assertNull(
+            "Filament must treat differing anti-aliasing as customized",
+            WorldRenderOptimization.matchingWorldPreset(
+                snapshot = withDifferentAa,
+                activeBackend = RenderEngineBackend.FILAMENT,
+            ),
+        )
+        assertEquals(
+            "OpenGL ES must exclude anti-aliasing when matching world presets",
+            GraphicsPreset.HIGH,
+            WorldRenderOptimization.matchingWorldPreset(
+                snapshot = withDifferentAa,
+                activeBackend = RenderEngineBackend.OPENGL_ES,
+            ),
         )
     }
 }

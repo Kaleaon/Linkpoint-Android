@@ -1126,10 +1126,11 @@ internal class WorldRendererEnvironmentDelegate(
                 thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.conserveMode,
                 deviceTier = deviceTier,
                 gpuOverloaded = powerPolicy.gpuOverloaded,
-                presetLevel = currentGraphicsPreset().level,
                 fxaaSupported = postProcessingSupported,
                 postProcessingSupported = postProcessingSupported,
                 cubemapCaptureActive = cubemapCaptureActive,
+                terrainTriplanarRequested = terrainTriplanarEnabled,
+                volumetricCloudsRequested = volumetricCloudsEnabled,
             ).requiresPostProcessing
             val vignettePlan = FilamentRenderPolicy.resolveVignette(
                 enabled = grade.vignetteEnabled && !cubemapCaptureActive,
@@ -1407,7 +1408,6 @@ internal class WorldRendererEnvironmentDelegate(
         with(host) {
             syncAnisotropy()
             val powerPolicy = currentPowerLoadPolicy()
-            val effectiveTier = currentGraphicsPreset().level
             val motionVectorsSupported = engine.activeFeatureLevel >= Engine.FeatureLevel.FEATURE_LEVEL_1
             val sunBudget = currentBudget
             val sunGpuOverloaded = powerPolicy.gpuOverloaded || sunBudget.sunCascadeReduction > 0
@@ -1426,7 +1426,6 @@ internal class WorldRendererEnvironmentDelegate(
                 deviceTier = deviceTier,
             )
             val viewQuality = FilamentRenderPolicy.resolveViewQuality(
-                presetLevel = effectiveTier,
                 dynamicSkyIbl = effectiveDynamicSkyIbl,
                 deviceTier = deviceTier,
                 powerPolicy = powerPolicy,
@@ -1450,7 +1449,6 @@ internal class WorldRendererEnvironmentDelegate(
                 bloomEnabled = appliedBloomEnabled,
                 deviceTier = deviceTier,
                 gpuOverloaded = powerPolicy.gpuOverloaded,
-                presetLevel = effectiveTier,
                 motionVectorsSupported = motionVectorsSupported,
                 stereoActive = stereoPreviewEnabled,
                 fxaaSupported = postProcessingSupported,

@@ -6,6 +6,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
@@ -14,35 +15,47 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Pure-JVM WCAG 2.1 SC 1.4.11 (3.0:1 non-text contrast) unit tests for
- * [resolveSpatialPinBadgeAccentColor] across light `aero` and dark `aero_aurora` / `aurora`
- * sheet and card surfaces under both unglossed and Frutiger Aero glossed rendering.
+ * Pure-JVM WCAG non-text contrast unit tests for [resolveSpatialPinBadgeAccentColor] across:
+ * - light `aero` and dark `aero_aurora` / `aurora` sheet and card surfaces under unglossed and
+ *   Frutiger Aero glossed rendering (`3.0:1`),
+ * - all 64 canonical palettes under `LayoutPacks.POLISHED` in standard mode (`3.0:1`) across both
+ *   frosted sheet (`0.88f` / `0.95f`) and frosted card (`0.82f` / `0.85f`) composite envelopes,
+ * - all 64 canonical palettes under `LayoutPacks.POLISHED` in High Contrast mode (`4.5:1`), and
+ * - transparent-surface and glass-disabled (`frostedEnvelope = emptyList()`) fallbacks.
  */
 class SpatialPinBadgeContrastTest {
 
+    private companion object {
+        const val SHEET_GLASS_ALPHA = 0.88f
+        const val SHEET_GLASS_REFRACTION = 0.95f
+    }
+
     private val aeroPack = LayoutPacks.FRUTIGER_AERO
+    private val polishedPack = LayoutPacks.POLISHED
 
     @Test
     fun allSpatialPinPresetsMeetWcagAaChromeOnLightAeroSheetAndCardSurfaces() {
         val palette = Palettes.byKey("aero")
         val cs = buildLinkpointColorScheme(palette, aeroPack)
         val extra = buildLinkpointExtraColors(palette, aeroPack, cs)
-        val look = LookResolver.resolve(aeroPack, cs, extra)
+        val glossLook = LookResolver.resolve(aeroPack, cs, extra)
+        val standardLook = glossLook.copy(surfaceTreatment = SurfaceTreatment.STANDARD)
         val highlight = ColorContrast.specularHighlightFor(cs)
         val surfaces = listOf(
             "sheet.surfaceContainerHigh" to cs.surfaceContainerHigh,
-            "card.cardSurface" to look.cardSurface,
+            "card.cardSurface" to glossLook.cardSurface,
         )
 
         val failures = mutableListOf<String>()
         for (pinColor in SpatialPinColor.entries) {
             for ((surfaceName, surface) in surfaces) {
                 for (isGloss in listOf(false, true)) {
+                    val activeLook = if (isGloss) glossLook else standardLook
                     val resolved = resolveSpatialPinBadgeAccentColor(
                         pinColor = pinColor,
                         containerSurface = surface,
                         colorScheme = cs,
-                        isGloss = isGloss,
+                        look = activeLook,
                     )
                     assertNotEquals(
                         "Expected light aero to calibrate ${pinColor.name} on $surfaceName (isGloss=$isGloss)",
@@ -90,22 +103,24 @@ class SpatialPinBadgeContrastTest {
             val palette = Palettes.byKey(paletteKey)
             val cs = buildLinkpointColorScheme(palette, aeroPack)
             val extra = buildLinkpointExtraColors(palette, aeroPack, cs)
-            val look = LookResolver.resolve(aeroPack, cs, extra)
+            val glossLook = LookResolver.resolve(aeroPack, cs, extra)
+            val standardLook = glossLook.copy(surfaceTreatment = SurfaceTreatment.STANDARD)
             val highlight = ColorContrast.specularHighlightFor(cs)
             val surfaces = listOf(
                 "sheet.surfaceContainerHigh" to cs.surfaceContainerHigh,
-                "card.cardSurface" to look.cardSurface,
+                "card.cardSurface" to glossLook.cardSurface,
             )
 
             for (pinColor in SpatialPinColor.entries) {
                 val raw = Color(pinColor.argb)
                 for ((surfaceName, surface) in surfaces) {
                     for (isGloss in listOf(false, true)) {
+                        val activeLook = if (isGloss) glossLook else standardLook
                         val resolved = resolveSpatialPinBadgeAccentColor(
                             pinColor = pinColor,
                             containerSurface = surface,
                             colorScheme = cs,
-                            isGloss = isGloss,
+                            look = activeLook,
                         )
                         assertEquals(
                             "Dark palette '$paletteKey' must keep ${pinColor.name} unchanged on $surfaceName (isGloss=$isGloss)",
@@ -148,21 +163,25 @@ class SpatialPinBadgeContrastTest {
     fun transparentCardSurfaceFallsBackToColorSchemeSurface() {
         val palette = Palettes.byKey("aero")
         val cs = buildLinkpointColorScheme(palette, aeroPack)
+        val extra = buildLinkpointExtraColors(palette, aeroPack, cs)
+        val glossLook = LookResolver.resolve(aeroPack, cs, extra)
+        val standardLook = glossLook.copy(surfaceTreatment = SurfaceTreatment.STANDARD)
         val highlight = ColorContrast.specularHighlightFor(cs)
 
         for (pinColor in SpatialPinColor.entries) {
             for (isGloss in listOf(false, true)) {
+                val activeLook = if (isGloss) glossLook else standardLook
                 val fromTransparent = resolveSpatialPinBadgeAccentColor(
                     pinColor = pinColor,
                     containerSurface = Color.Transparent,
                     colorScheme = cs,
-                    isGloss = isGloss,
+                    look = activeLook,
                 )
                 val fromSurface = resolveSpatialPinBadgeAccentColor(
                     pinColor = pinColor,
                     containerSurface = cs.surface,
                     colorScheme = cs,
-                    isGloss = isGloss,
+                    look = activeLook,
                 )
                 assertEquals(
                     "Color.Transparent must match cs.surface fallback for ${pinColor.name} (isGloss=$isGloss)",
@@ -193,6 +212,168 @@ class SpatialPinBadgeContrastTest {
                     )
                 }
             }
+        }
+    }
+
+    @Test
+    fun all64PalettesMeetWcagAaChromeOnPolishedGlassFrostedSheetAndCardEnvelopes() {
+        assertEquals(64, Palettes.ALL.size)
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, polishedPack, highContrast = false)
+            val extra = buildLinkpointExtraColors(palette, polishedPack, cs, highContrast = false)
+            val look = LookResolver.resolve(polishedPack, cs, extra, palette.effects, highContrast = false)
+
+            assertEquals(
+                "${palette.key} Polished Glass standard mode must use FROSTED treatment",
+                SurfaceTreatment.FROSTED,
+                look.surfaceTreatment,
+            )
+            assertEquals(
+                "${palette.key} standard mode chromeFloor must be 3.0",
+                ColorContrast.WCAG_AA_CHROME,
+                look.chromeFloor,
+                0.001,
+            )
+            assertTrue(
+                "${palette.key} frostedCardEnvelope must be non-empty",
+                look.frostedCardEnvelope.isNotEmpty(),
+            )
+
+            val sheetEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+                baseSurface = cs.surfaceContainerHigh,
+                alpha = SHEET_GLASS_ALPHA,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = SHEET_GLASS_REFRACTION,
+                overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+                overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+                overlayBlendMode = look.paletteOverlayBlendMode,
+                minTextContrast = look.textFloor,
+            )
+            val cardSurface = if (look.cardSurface == Color.Transparent) cs.surface else look.cardSurface
+
+            val hosts = listOf(
+                Triple("sheet(0.88/0.95)", cs.surfaceContainerHigh, sheetEnvelope),
+                Triple("card(0.82/0.85)", cardSurface, look.frostedCardEnvelope),
+            )
+
+            for (pinColor in SpatialPinColor.entries) {
+                for ((hostName, containerSurface, envelope) in hosts) {
+                    val resolved = resolveSpatialPinBadgeAccentColor(
+                        pinColor = pinColor,
+                        containerSurface = containerSurface,
+                        colorScheme = cs,
+                        look = look,
+                        frostedEnvelope = envelope,
+                    )
+                    val checkedSurfaces = (listOf(containerSurface.copy(alpha = 1f)) + envelope.map { it.copy(alpha = 1f) }).distinct()
+                    for ((idx, bg) in checkedSurfaces.withIndex()) {
+                        val borderRatio = ColorContrast.contrastRatio(resolved, bg)
+                        if (borderRatio < look.chromeFloor) {
+                            failures += "${palette.key} ${pinColor.name} $hostName[$idx] border: ${"%.2f".format(borderRatio)} < 3.00"
+                        }
+                        val tintedFill = ColorContrast.blend(bg, resolved, SPATIAL_PIN_BADGE_FILL_ALPHA)
+                        val iconRatio = ColorContrast.contrastRatio(resolved, tintedFill)
+                        if (iconRatio < look.chromeFloor) {
+                            failures += "${palette.key} ${pinColor.name} $hostName[$idx] icon-on-18%-fill: ${"%.2f".format(iconRatio)} < 3.00"
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Polished Glass frosted spatial pin badge contrast failures (${failures.size}):\n${failures.take(25).joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun all64PalettesMeetHighContrastChromeFloorOnPolishedGlassSheetAndCardSurfaces() {
+        assertEquals(64, Palettes.ALL.size)
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, polishedPack, highContrast = true)
+            val extra = buildLinkpointExtraColors(palette, polishedPack, cs, highContrast = true)
+            val look = LookResolver.resolve(polishedPack, cs, extra, palette.effects, highContrast = true)
+
+            assertEquals(
+                "${palette.key} High Contrast must downgrade FROSTED to STANDARD",
+                SurfaceTreatment.STANDARD,
+                look.surfaceTreatment,
+            )
+            assertTrue(
+                "${palette.key} High Contrast must clear frostedCardEnvelope",
+                look.frostedCardEnvelope.isEmpty(),
+            )
+            assertEquals(
+                "${palette.key} High Contrast chromeFloor must be 4.5",
+                ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                look.chromeFloor,
+                0.001,
+            )
+
+            val cardSurface = if (look.cardSurface == Color.Transparent) cs.surface else look.cardSurface
+            val surfaces = listOf(
+                "sheet.surfaceContainerHigh" to cs.surfaceContainerHigh,
+                "card.cardSurface" to cardSurface,
+            )
+
+            for (pinColor in SpatialPinColor.entries) {
+                for ((surfaceName, containerSurface) in surfaces) {
+                    val resolved = resolveSpatialPinBadgeAccentColor(
+                        pinColor = pinColor,
+                        containerSurface = containerSurface,
+                        colorScheme = cs,
+                        look = look,
+                    )
+                    val bg = containerSurface.copy(alpha = 1f)
+                    val borderRatio = ColorContrast.contrastRatio(resolved, bg)
+                    if (borderRatio < look.chromeFloor) {
+                        failures += "${palette.key} ${pinColor.name} $surfaceName HC border: ${"%.2f".format(borderRatio)} < 4.50"
+                    }
+                    val tintedFill = ColorContrast.blend(bg, resolved, SPATIAL_PIN_BADGE_FILL_ALPHA)
+                    val iconRatio = ColorContrast.contrastRatio(resolved, tintedFill)
+                    if (iconRatio < look.chromeFloor) {
+                        failures += "${palette.key} ${pinColor.name} $surfaceName HC icon-on-18%-fill: ${"%.2f".format(iconRatio)} < 4.50"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Polished Glass High Contrast spatial pin badge failures (${failures.size}):\n${failures.take(25).joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun emptyFrostedEnvelopeFallsBackToBaseSurfaceAndEnforcesChromeFloor() {
+        val darkPalette = Palettes.byKey("aurora")
+        val darkCs = buildLinkpointColorScheme(darkPalette, polishedPack, highContrast = false)
+        val darkExtra = buildLinkpointExtraColors(darkPalette, polishedPack, darkCs, highContrast = false)
+        val darkLook = LookResolver.resolve(polishedPack, darkCs, darkExtra, darkPalette.effects, highContrast = false)
+
+        for (pinColor in SpatialPinColor.entries) {
+            val resolved = resolveSpatialPinBadgeAccentColor(
+                pinColor = pinColor,
+                containerSurface = darkCs.surfaceContainerHigh,
+                colorScheme = darkCs,
+                look = darkLook,
+                frostedEnvelope = emptyList(),
+            )
+            assertEquals(
+                "Dark opaque fallback must preserve ${pinColor.name} when glass effects are disabled",
+                Color(pinColor.argb),
+                resolved,
+            )
+            val bg = darkCs.surfaceContainerHigh.copy(alpha = 1f)
+            assertTrue(ColorContrast.contrastRatio(resolved, bg) >= darkLook.chromeFloor)
+            val fillBg = ColorContrast.blend(bg, resolved, SPATIAL_PIN_BADGE_FILL_ALPHA)
+            assertTrue(ColorContrast.contrastRatio(resolved, fillBg) >= darkLook.chromeFloor)
         }
     }
 }

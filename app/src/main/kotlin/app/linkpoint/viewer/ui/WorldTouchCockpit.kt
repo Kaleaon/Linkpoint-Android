@@ -15,12 +15,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
@@ -91,6 +93,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.themedBorderTint
+import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.CyberpunkTelemetryHeaderRule
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.PipBoyHeaderTelemetryRule
@@ -289,9 +292,17 @@ fun WorldTouchCockpit(
     }
 
     val rootFrameStyle = resolveWorldTouchCockpitRootFrameStyle(navChrome = pack.navChrome)
+    val topLeadingClearance = LocalShellTopLeadingClearance.current
+    val topLeadingClearanceDp = if (topLeadingClearance.isActive) {
+        val topSafeAreaDp = with(density) { WindowInsets.safeDrawing.getTop(this).toDp() }
+        topLeadingClearance.resolveUnconsumedTopClearanceDp(topSafeAreaDp)
+    } else {
+        0.dp
+    }
 
     ThemedSurface(
         modifier = modifier
+            .then(if (topLeadingClearanceDp > 0.dp) Modifier.padding(top = topLeadingClearanceDp) else Modifier)
             .fillMaxSize()
             .then(
                 when {
@@ -345,7 +356,16 @@ fun WorldTouchCockpit(
                     }
                     .testTag("world_touch_cockpit_header"),
             )
-            ThemedHorizontalDivider(color = dividerColor)
+            if (isArtDeco) {
+                ArtDecoRuleHeaderDivider(
+                    fallbackAccent = cs.primary,
+                    showSteppedTicks = true,
+                    surfaceBackground = look.viewportOverlaySurface,
+                    modifier = Modifier.testTag("world_touch_cockpit_art_deco_header_divider"),
+                )
+            } else {
+                ThemedHorizontalDivider(color = dividerColor)
+            }
             TouchCockpitTabStrip(
                 selectedTab = activeTab,
                 onSelectTab = selectTab,
@@ -679,6 +699,7 @@ private fun TouchCockpitHeader(
     val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
     val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
     val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
+    val isArtDeco = pack.navChrome == NavChrome.LEFT_RAIL
     val pipBoyAccent = if (isPipBoy) {
         resolvePipBoyTacticalAccentColor(
             accentColor = cs.primary,
@@ -778,6 +799,13 @@ private fun TouchCockpitHeader(
                         .fillMaxWidth()
                         .height(4.dp)
                         .testTag("world_touch_cockpit_cyberpunk_telemetry_rule"),
+                )
+            } else if (isArtDeco) {
+                ArtDecoRuleHeaderDivider(
+                    fallbackAccent = contentCs.primary,
+                    showSteppedTicks = true,
+                    surfaceBackground = look.viewportOverlaySurface,
+                    modifier = Modifier.testTag("world_touch_cockpit_art_deco_header_rule"),
                 )
             }
             Row(

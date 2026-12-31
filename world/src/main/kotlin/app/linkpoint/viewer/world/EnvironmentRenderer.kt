@@ -964,8 +964,19 @@ class EnvironmentRenderer(
         waterDriver.rebindNormalMapSamplers()
     }
 
+    /**
+     * Unbind the interactive water ripple texture from region water materials and retire the GPU
+     * ripple texture and native staging ring via deferred destruction.
+     */
+    fun releaseWaterRipples() {
+        rippleField.release { waterDriver.bindRippleField(null, 0f, 0f, 0f, 0f) }
+    }
+
     /** Update region water geometry, camera-follow flag, and wave displacement scale when [DeviceTier] changes. */
     fun updateDeviceTier(tier: DeviceTier) {
+        if (tier == DeviceTier.CONSTRAINED) {
+            releaseWaterRipples()
+        }
         val inst = if (waterEntity != 0) engine.renderableManager.getInstance(waterEntity) else 0
         val changed = waterMeshState.updateDeviceTier(
             tier = tier,

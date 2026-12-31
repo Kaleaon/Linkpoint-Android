@@ -1329,6 +1329,8 @@ class StudioPlanRezCoordinator(
                 unconfirmedLinkLocalIds.isEmpty()
 
             // Phase 5: Apply deferred physics/temporary flags after linking (or immediately for single-prim builds).
+            val appliedFlagFinalizedLocalIds = HashSet<Long>()
+            val skippedFlagFinalizationLocalIds = HashSet<Long>()
             for ((localId, flags) in deferredFlagFinalizations) {
                 currentCoroutineContext().ensureActive()
                 if (session.state.value != ConnectionState.CONNECTED ||
@@ -1340,6 +1342,16 @@ class StudioPlanRezCoordinator(
                         interruptionReason = StudioPlanRezInterruptionReason.ConnectionLost,
                     )
                 }
+                if (localId in unconfirmedLinkLocalIds || localId in unconfirmedDelinkLocalIds) {
+                    val _ = skippedFlagFinalizationLocalIds.add(localId)
+                    continue
+                }
+                val expectedFullId = expectedPhase4Ids[localId]
+                val liveFullId = session.scene.get(localId)?.fullId
+                if (expectedFullId == null || liveFullId != expectedFullId) {
+                    val _ = skippedFlagFinalizationLocalIds.add(localId)
+                    continue
+                }
                 session.updateObjectFlags(
                     localId = localId,
                     usePhysics = flags.usePhysics,
@@ -1347,6 +1359,7 @@ class StudioPlanRezCoordinator(
                     isPhantom = flags.isPhantom,
                     castShadows = flags.castShadows,
                 )
+                val _ = appliedFlagFinalizedLocalIds.add(localId)
             }
 
             // Capture final canonical world-space live hashes after Phase 4 delinking/linking and
@@ -1355,14 +1368,22 @@ class StudioPlanRezCoordinator(
                 compensatedUnchangedLocalIds.isNotEmpty() ||
                 confirmedLinkedLocalIds.isNotEmpty() ||
                 delinkedLocalIds.isNotEmpty() ||
-                deferredFlagFinalizations.isNotEmpty()
+                appliedFlagFinalizedLocalIds.isNotEmpty() ||
+                skippedFlagFinalizationLocalIds.isNotEmpty()
             ) {
-                val flagFinalizedLocalIds = if (deferredFlagFinalizations.isNotEmpty()) {
-                    deferredFlagFinalizations.mapTo(HashSet()) { it.first }
-                } else {
-                    emptySet()
-                }
+                val flagFinalizedLocalIds = appliedFlagFinalizedLocalIds
                 for ((projectPrimId, liveLocalId) in liveLocalIdsByProjectPrim) {
+                    if (liveLocalId in skippedFlagFinalizationLocalIds) {
+                        val existingRecord = manifestPrims[projectPrimId]
+                        if (existingRecord != null && existingRecord.lastSyncedPropertyHash.isNotEmpty()) {
+                            manifestPrims[projectPrimId] = existingRecord.copy(
+                                lastSyncedPropertyHash = "",
+                                updatedAtUtc = Instant.now().toString(),
+                            )
+                            manifestDirty = true
+                        }
+                        continue
+                    }
                     if (liveLocalId in unconfirmedDelinkLocalIds || liveLocalId in unconfirmedLinkLocalIds) {
                         continue
                     }
@@ -1424,6 +1445,7 @@ class StudioPlanRezCoordinator(
                 skippedLinksetCount = skippedLinksetCount,
                 failedMaterialPrimCount = failedMaterialPrimIds.size,
                 failedMediaPrimCount = failedMediaPrimIds.size,
+                skippedFlagFinalizationCount = skippedFlagFinalizationLocalIds.size,
             )
         }
 

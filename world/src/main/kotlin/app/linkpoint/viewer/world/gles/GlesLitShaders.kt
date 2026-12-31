@@ -770,7 +770,7 @@ internal object GlesLitShaders {
                                 viewDir,
                                 pDir,
                                 uLightColorInt[i].rgb * (att * 2.2),
-                                albedoLin,
+                                directDiffuseAlbedo,
                                 metallic,
                                 roughness,
                                 F0,
@@ -935,15 +935,24 @@ internal object GlesLitShaders {
             } else {
                 ", viewDir"
             }
-        val pbrTransmissionBlock =
+        val directDiffuseAlbedoExpr =
+            if (constrained) {
+                "albedoLin"
+            } else {
+                "directDiffuseAlbedo"
+            }
+        val pbrTransmissionSampleBlock =
             if (constrained) {
                 ""
             } else {
                 "\n" +
                     """
+                    float transmission = 0.0;
+                    float volumeThickness = 0.0;
+                    float transmissionFallbackAlpha = 1.0;
                     if (uLegacySpecularMode <= 0.5 && uTransmissionParams.x > 0.001) {
-                        float transmission = clamp(uTransmissionParams.x, 0.0, 1.0);
-                        float volumeThickness = max(uTransmissionParams.y, 0.0);
+                        transmission = clamp(uTransmissionParams.x, 0.0, 1.0);
+                        volumeThickness = max(uTransmissionParams.y, 0.0);
                         if (uTransmissionMapParams.x > 0.5 && uTransmissionMapParams.z > 0.5) {
                             float ttMask = floor(uTransmissionMapParams.z + 0.5);
                             if (mod(ttMask, 2.0) > 0.5) {
@@ -958,48 +967,81 @@ internal object GlesLitShaders {
                             }
                         }
                         transmission *= (1.0 - metallic);
-                        if (transmission > 0.001) {
-                            float eta = 1.0 / clampedIor;
-                            vec3 refractDir = refract(-viewDir, n, eta);
-                            if (dot(refractDir, refractDir) < 0.0001) {
-                                refractDir = -viewDir;
-                            } else {
-                                refractDir = normalize(refractDir);
-                            }
-                            float effectiveThickness = max(volumeThickness, 0.01);
-                            vec3 transmittance = exp(-max(uVolumeAbsorption, vec3(0.0)) * effectiveThickness);
-                            vec3 transmissionTint = albedoLin * transmittance;
-                            vec3 transmittedColor;
-                            if (uTransmissionParams.z > 0.5) {
-                                float rayDist = (volumeThickness > 0.001)
-                                    ? min(volumeThickness, 2.0)
-                                    : (0.12 * clamp(clampedIor - 1.0, 0.0, 1.5));
-                                highp vec4 refractClip = uViewProj * vec4(vWorldPos + refractDir * rayDist, 1.0);
-                                highp vec2 refractUv = clamp(
-                                    refractClip.xy / max(refractClip.w, 1e-4) * 0.5 + 0.5,
-                                    vec2(0.002),
-                                    vec2(0.998)
-                                );
-                                vec3 refractedScene = texture(uRefractColorTex, refractUv).rgb;
-                                if (roughness > 0.08) {
-                                    float blurStep = roughness * roughness * 0.012;
-                                    vec3 blurAccum = refractedScene * 0.4;
-                                    blurAccum += texture(uRefractColorTex, clamp(refractUv + vec2(blurStep, 0.0), vec2(0.002), vec2(0.998))).rgb * 0.15;
-                                    blurAccum += texture(uRefractColorTex, clamp(refractUv - vec2(blurStep, 0.0), vec2(0.002), vec2(0.998))).rgb * 0.15;
-                                    blurAccum += texture(uRefractColorTex, clamp(refractUv + vec2(0.0, blurStep), vec2(0.002), vec2(0.998))).rgb * 0.15;
-                                    blurAccum += texture(uRefractColorTex, clamp(refractUv - vec2(0.0, blurStep), vec2(0.002), vec2(0.998))).rgb * 0.15;
-                                    refractedScene = blurAccum;
-                                }
-                                transmittedColor = refractedScene * transmissionTint;
-                            } else {
-                                vec3 iblRefract = (uIblParams.x > 0.5)
-                                    ? (textureLod(uIblEnvMap, refractDir, roughness * uIblMaxMip).rgb * iblScale * ao)
-                                    : ambEnv;
-                                transmittedColor = iblRefract * transmissionTint;
-                                base.a = clamp(base.a * (1.0 - transmission * 0.85), 0.12, 1.0);
-                            }
-                            envCombined = (envCombined - envDiff * transmission) + transmittedColor * transmission * (vec3(1.0) - Fenv);
+                        if (transmission > 0.001 && uTransmissionParams.z <= 0.5) {
+                            transmissionFallbackAlpha = clamp(base.a * (1.0 - transmission * 0.85), 0.12, 1.0);
+                            base.a = transmissionFallbackAlpha;
+                            gFogInscatterAlpha *= transmissionFallbackAlpha;
                         }
+                    }
+                    vec3 directDiffuseAlbedo = albedoLin * ((1.0 - transmission) * transmissionFallbackAlpha);
+                    """.trimIndent().prependIndent("                    ")
+            }
+        val pbrTransmissionBlock =
+            if (constrained) {
+                ""
+            } else {
+                "\n" +
+                    """
+                    if (transmission > 0.001) {
+                        float eta = 1.0 / clampedIor;
+                        vec3 refractDir = refract(-viewDir, n, eta);
+                        if (dot(refractDir, refractDir) < 0.0001) {
+                            refractDir = -viewDir;
+                        } else {
+                            refractDir = normalize(refractDir);
+                        }
+                        float effectiveThickness = max(volumeThickness, 0.01);
+                        vec3 transmittance = exp(-max(uVolumeAbsorption, vec3(0.0)) * effectiveThickness);
+                        vec3 transmissionTint = albedoLin * transmittance;
+                        vec3 transmittedColor;
+                        if (uTransmissionParams.z > 0.5) {
+                            float rayDist = (volumeThickness > 0.001)
+                                ? min(volumeThickness, 2.0)
+                                : (0.12 * clamp(clampedIor - 1.0, 0.0, 1.5));
+                            highp vec4 refractClip = uViewProj * vec4(vWorldPos + refractDir * rayDist, 1.0);
+                            highp vec2 refractUv = clamp(
+                                refractClip.xy / max(refractClip.w, 1e-4) * 0.5 + 0.5,
+                                vec2(0.002),
+                                vec2(0.998)
+                            );
+                            vec3 refractedScene = texture(uRefractColorTex, refractUv).rgb;
+                            if (uToneMapEnabled > 0.5) {
+                                refractedScene = srgbToLinear(clamp(refractedScene, 0.0, 1.0));
+                            } else {
+                                refractedScene = max(refractedScene, vec3(0.0));
+                            }
+                            if (roughness > 0.08) {
+                                float blurStep = roughness * roughness * 0.012;
+                                vec3 blurAccum = refractedScene * 0.4;
+                                vec3 s0 = texture(uRefractColorTex, clamp(refractUv + vec2(blurStep, 0.0), vec2(0.002), vec2(0.998))).rgb;
+                                vec3 s1 = texture(uRefractColorTex, clamp(refractUv - vec2(blurStep, 0.0), vec2(0.002), vec2(0.998))).rgb;
+                                vec3 s2 = texture(uRefractColorTex, clamp(refractUv + vec2(0.0, blurStep), vec2(0.002), vec2(0.998))).rgb;
+                                vec3 s3 = texture(uRefractColorTex, clamp(refractUv - vec2(0.0, blurStep), vec2(0.002), vec2(0.998))).rgb;
+                                if (uToneMapEnabled > 0.5) {
+                                    s0 = srgbToLinear(clamp(s0, 0.0, 1.0));
+                                    s1 = srgbToLinear(clamp(s1, 0.0, 1.0));
+                                    s2 = srgbToLinear(clamp(s2, 0.0, 1.0));
+                                    s3 = srgbToLinear(clamp(s3, 0.0, 1.0));
+                                } else {
+                                    s0 = max(s0, vec3(0.0));
+                                    s1 = max(s1, vec3(0.0));
+                                    s2 = max(s2, vec3(0.0));
+                                    s3 = max(s3, vec3(0.0));
+                                }
+                                blurAccum += (s0 + s1 + s2 + s3) * 0.15;
+                                refractedScene = blurAccum;
+                            }
+                            transmittedColor = refractedScene * transmissionTint;
+                        } else {
+                            vec3 iblRefract = (uIblParams.x > 0.5)
+                                ? (textureLod(uIblEnvMap, refractDir, roughness * uIblMaxMip).rgb * iblScale * ao)
+                                : ambEnv;
+                            transmittedColor = iblRefract * transmissionTint;
+                        }
+                        envCombined = max(
+                            envCombined - envDiff * (1.0 - (1.0 - transmission) * transmissionFallbackAlpha),
+                            vec3(0.0)
+                        ) + transmittedColor * (transmission * transmissionFallbackAlpha) * (vec3(1.0) - Fenv);
                     }
                     """.trimIndent().prependIndent("                    ")
             }
@@ -1260,9 +1302,9 @@ internal object GlesLitShaders {
                     gFogInscatterAlpha = pbrPremulScale;
                     if (uEmissiveMask > 0.5) {
                         emissive += albedoLin * tex.a;
-                    }
+                    }$pbrTransmissionSampleBlock
                     vec3 sunRadiance = uLightColor * (2.2 * shadow);
-                    vec3 direct = evalPbrLightF0(n, viewDir, lDir, sunRadiance, albedoLin, metallic, roughness, F0);$sunClearcoatSheenBlock$pbrSunSubsurfaceBlock
+                    vec3 direct = evalPbrLightF0(n, viewDir, lDir, sunRadiance, $directDiffuseAlbedoExpr, metallic, roughness, F0);$sunClearcoatSheenBlock$pbrSunSubsurfaceBlock
                     for (int i = 0; i < $maxEs3PointLights; i++) {
                         if (i >= uLightCount) break;
                         highp vec3 toLight = uLightPosRange[i].xyz - vWorldPos;
@@ -1278,7 +1320,7 @@ internal object GlesLitShaders {
                         vWorldPos,
                         n,
                         viewDir,
-                        albedoLin,
+                        $directDiffuseAlbedoExpr,
                         metallic,
                         roughness,
                         F0,
