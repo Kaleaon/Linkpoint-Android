@@ -2340,9 +2340,9 @@
     <string name="world_tools_parcel_budget">Бюджет участка</string>
     <string name="world_tools_pip">Картинка в картинке</string>
     <string name="world_tools_pip_on">Картинка в картинке · ВКЛ</string>
-    <string name="world_tools_quick_routines">Быстрые сценарии</string>
+    <string name="world_tools_quick_routines">Быстрые настройки</string>
     <string name="world_tools_quick_touch">Быстрое касание</string>
-    <string name="world_tools_section_more">Открыть в «Ещё»</string>
+    <string name="world_tools_section_more">Другие инструменты</string>
     <string name="world_tools_section_quick_tools">Быстрые инструменты</string>
     <string name="world_tools_snapshot">Снимок</string>
     <string name="world_tools_stats">Статистика</string>

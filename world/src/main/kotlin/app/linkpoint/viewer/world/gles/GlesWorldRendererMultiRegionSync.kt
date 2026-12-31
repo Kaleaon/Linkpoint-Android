@@ -7,6 +7,7 @@ import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.StaticInstancingPolicy
+import app.linkpoint.viewer.world.effectiveWorldLodFactor
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.MultiRegionRenderPolicy
 import app.linkpoint.viewer.world.shared.RegionObjectKey
@@ -64,7 +65,7 @@ internal fun GlesWorldRenderer.syncNeighborObjects(
     var created = 0
     var mutated = false
     val maxCreatePerSync = (currentBudget.maxCreatePerSync / 2).coerceAtLeast(2)
-    val effectiveLod = (lodFactor * currentBudget.lodScaleMultiplier).coerceAtLeast(0.25f)
+    val effectiveLod = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier, deviceTier)
 
     for (candidate in candidates) {
         val key = candidate.key

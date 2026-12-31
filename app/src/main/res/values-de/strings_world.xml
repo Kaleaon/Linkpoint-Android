@@ -2772,6 +2772,10 @@
     <string name="world_tools_rlva_count">RLVa (%1$d)</string>
     <string name="world_tools_section_safety">Sicherheit &amp; Integrationen</string>
     <string name="world_tools_sheet_title">Weltweite Werkzeuge</string>
+    <string name="world_tools_teleport_history_back">Zurück</string>
+    <string name="world_tools_teleport_history_open_full">Vollständigen Verlauf öffnen</string>
+    <string name="world_tools_teleport_history_rlva_blocked">Teleport offline oder durch RLVa gesperrt</string>
+    <string name="world_tools_teleport_history_title">Teleport-Verlauf</string>
     <string name="world_touch_cockpit_disconnected_state">Getrennt</string>
     <string name="world_touch_cockpit_exit">Kino beenden</string>
     <string name="world_touch_cockpit_exit_cd">Kinomodus beenden und 3D-Welt wieder auf diesem Bildschirm anzeigen</string>
