@@ -217,32 +217,48 @@ fun cyberpunkTacticalColors(
     surfaceBackground: Color = colorScheme.surfaceContainerLow,
     highContrast: Boolean = false,
 ): CyberpunkTacticalColors {
-    val bg = surfaceBackground.copy(alpha = 1f)
+    val fallbackSurface = colorScheme.surface.copy(alpha = 1f)
+    val contrastBackgrounds = when {
+        surfaceBackground == Color.Unspecified ||
+            surfaceBackground == Color.Transparent ||
+            surfaceBackground.alpha <= 0f -> listOf(fallbackSurface)
+
+        surfaceBackground.alpha < 1f -> listOf(
+            surfaceBackground.copy(alpha = 1f),
+            ColorContrast.compositeOver(
+                foreground = surfaceBackground,
+                background = fallbackSurface,
+            ),
+        )
+
+        else -> listOf(surfaceBackground.copy(alpha = 1f))
+    }
+    val bg = contrastBackgrounds.last()
     val chromeFloor = ColorContrast.chromeFloor(highContrast)
     val textFloor = ColorContrast.textFloor(highContrast)
-    val border = ColorContrast.ensureMinContrast(
+    val border = ColorContrast.ensureMinContrastAgainstAll(
         fg = accentColor,
-        bg = bg,
+        backgrounds = contrastBackgrounds,
         minRatio = chromeFloor,
     )
-    val tick = ColorContrast.ensureMinContrast(
+    val tick = ColorContrast.ensureMinContrastAgainstAll(
         fg = accentColor,
-        bg = bg,
+        backgrounds = contrastBackgrounds,
         minRatio = chromeFloor,
     )
-    val telemetryActive = ColorContrast.ensureMinContrast(
+    val telemetryActive = ColorContrast.ensureMinContrastAgainstAll(
         fg = accentColor,
-        bg = bg,
+        backgrounds = contrastBackgrounds,
         minRatio = chromeFloor,
     )
-    val telemetryIdle = ColorContrast.ensureMinContrast(
+    val telemetryIdle = ColorContrast.ensureMinContrastAgainstAll(
         fg = colorScheme.secondary,
-        bg = bg,
+        backgrounds = contrastBackgrounds,
         minRatio = chromeFloor,
     )
-    val divider = ColorContrast.ensureMinContrast(
+    val divider = ColorContrast.ensureMinContrastAgainstAll(
         fg = accentColor,
-        bg = bg,
+        backgrounds = contrastBackgrounds,
         minRatio = chromeFloor,
     )
     val labelColor = ColorContrast.bestOnColor(
@@ -262,6 +278,79 @@ fun cyberpunkTacticalColors(
 }
 
 /**
+ * Contrast-verified top corner tick, bottom corner tick, and top-edge wireframe tick colors for
+ * [cyberpunkTacticalFrame] when a surface has a distinct top header/titlebar background.
+ */
+@Immutable
+data class CyberpunkTacticalFrameColors(
+    val topBorderColor: Color,
+    val bottomBorderColor: Color,
+    val tickColor: Color,
+)
+
+/**
+ * Resolves WCAG 2.2 AA (`>= 3.0:1`, or `>= 4.5:1` in High Contrast) colors for
+ * [cyberpunkTacticalFrame], contrasting top corner ticks and top-edge wireframe ticks against
+ * [topSurfaceColor] (when provided, composited over the resolved opaque container color when
+ * translucent) and bottom corner ticks against [containerColor].
+ */
+fun resolveCyberpunkTacticalFrameColors(
+    accentColor: Color,
+    containerColor: Color,
+    colorScheme: ColorScheme,
+    topSurfaceColor: Color? = null,
+    highContrast: Boolean = false,
+): CyberpunkTacticalFrameColors {
+    val bottomColors = cyberpunkTacticalColors(
+        colorScheme = colorScheme,
+        accentColor = accentColor,
+        surfaceBackground = containerColor,
+        highContrast = highContrast,
+    )
+    if (topSurfaceColor == null || topSurfaceColor == Color.Unspecified) {
+        return CyberpunkTacticalFrameColors(
+            topBorderColor = bottomColors.border,
+            bottomBorderColor = bottomColors.border,
+            tickColor = bottomColors.tick,
+        )
+    }
+    val fallbackSurface = colorScheme.surface.copy(alpha = 1f)
+    val resolvedOpaqueContainer = when {
+        containerColor == Color.Unspecified ||
+            containerColor == Color.Transparent ||
+            containerColor.alpha <= 0f -> fallbackSurface
+
+        containerColor.alpha < 1f -> ColorContrast.compositeOver(
+            foreground = containerColor,
+            background = fallbackSurface,
+        )
+
+        else -> containerColor.copy(alpha = 1f)
+    }
+    val opaqueTopBg = when {
+        topSurfaceColor == Color.Transparent || topSurfaceColor.alpha <= 0f -> resolvedOpaqueContainer
+
+        topSurfaceColor.alpha < 1f -> ColorContrast.compositeOver(
+            foreground = topSurfaceColor,
+            background = resolvedOpaqueContainer,
+        )
+
+        else -> topSurfaceColor.copy(alpha = 1f)
+    }
+    val topColors = cyberpunkTacticalColors(
+        colorScheme = colorScheme,
+        accentColor = accentColor,
+        surfaceBackground = opaqueTopBg,
+        highContrast = highContrast,
+    )
+    return CyberpunkTacticalFrameColors(
+        topBorderColor = topColors.border,
+        bottomBorderColor = bottomColors.border,
+        tickColor = topColors.tick,
+    )
+}
+
+/**
  * Draws crisp Cyberpunk chamfered neon corner ticks and optional top-edge wireframe accent
  * ticks around a HUD surface, cockpit container, or profile card without altering layout bounds.
  */
@@ -273,11 +362,13 @@ fun Modifier.cyberpunkTacticalFrame(
     strokeWidth: Dp = 2.dp,
     showTopEdgeTicks: Boolean = true,
     cornerRadii: SurfaceCornerRadii? = null,
+    topBorderColor: Color = borderColor,
 ): Modifier = cyberpunkCornerTicks(
     color = borderColor,
     cutSize = cutSize,
     armLength = armLength,
     strokeWidth = strokeWidth,
+    topColor = topBorderColor,
     cornerRadii = cornerRadii,
 ).drawWithCache {
     onDrawWithContent {
@@ -328,7 +419,8 @@ fun Modifier.cyberpunkTacticalFrame(
 
 /**
  * Convenience overload of [cyberpunkTacticalFrame] that resolves WCAG 2.2 AA tactical border and
- * wireframe tick colors against [containerColor] via [cyberpunkTacticalColors].
+ * wireframe tick colors against [containerColor] (and optionally [topSurfaceColor] for top corner
+ * ticks and top-edge wireframe ticks) via [resolveCyberpunkTacticalFrameColors].
  */
 fun Modifier.cyberpunkTacticalFrameForSurface(
     accentColor: Color,
@@ -340,21 +432,24 @@ fun Modifier.cyberpunkTacticalFrameForSurface(
     showTopEdgeTicks: Boolean = true,
     cornerRadii: SurfaceCornerRadii? = null,
     highContrast: Boolean = false,
+    topSurfaceColor: Color? = null,
 ): Modifier {
-    val tacticalColors = cyberpunkTacticalColors(
-        colorScheme = colorScheme,
+    val frameColors = resolveCyberpunkTacticalFrameColors(
         accentColor = accentColor,
-        surfaceBackground = containerColor,
+        containerColor = containerColor,
+        colorScheme = colorScheme,
+        topSurfaceColor = topSurfaceColor,
         highContrast = highContrast,
     )
     return cyberpunkTacticalFrame(
-        borderColor = tacticalColors.border,
-        tickColor = tacticalColors.tick,
+        borderColor = frameColors.bottomBorderColor,
+        tickColor = frameColors.tickColor,
         cutSize = cutSize,
         armLength = armLength,
         strokeWidth = strokeWidth,
         showTopEdgeTicks = showTopEdgeTicks,
         cornerRadii = cornerRadii,
+        topBorderColor = frameColors.topBorderColor,
     )
 }
 
@@ -764,6 +859,7 @@ fun Modifier.chromeSurfaceFrame(
             showTopEdgeTicks = showTopEdgeTicks,
             cornerRadii = cornerRadii,
             highContrast = highContrast,
+            topSurfaceColor = topSurfaceColor,
         )
     } else {
         this
