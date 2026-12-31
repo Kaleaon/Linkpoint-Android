@@ -1076,7 +1076,7 @@ _INLINE_RAW_BEVEL3D_EXEMPTION_RE = re.compile(
 )
 
 _THEMED_SURFACE_CALL_RE = re.compile(r"\bThemedSurface\s*\(")
-_PANEL_SURFACE_ROLE_RE = re.compile(r"\brole\s*=\s*ThemedSurfaceRole\.PANEL\b")
+_PANEL_SURFACE_ROLE_RE = re.compile(r"\brole\s*=\s*ThemedSurfaceRole\.(?:PANEL|VIEWPORT_OVERLAY)\b")
 _PANEL_SURFACE_OVERRIDE_ARG_RE = re.compile(r"\b(shape|borderColor)\s*=")
 
 _ON_CONTAINER_COPY_CALL_START_RE = re.compile(
@@ -2899,7 +2899,7 @@ def find_root_panel_surface_override_violations(
     violations: list[str] = []
     if require_panel_role and _PANEL_SURFACE_ROLE_RE.search(masked) is None:
         violations.append(
-            f"{display_path}:1: expected root ThemedSurface with ThemedSurfaceRole.PANEL"
+            f"{display_path}:1: expected root ThemedSurface with ThemedSurfaceRole.PANEL or VIEWPORT_OVERLAY"
         )
     line_starts = _compute_line_starts(raw_lines)
     for match in _THEMED_SURFACE_CALL_RE.finditer(masked):

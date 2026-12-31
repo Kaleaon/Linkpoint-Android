@@ -846,7 +846,7 @@ private fun TouchCockpitHeader(
                 }
             }
             val hudToggleInteractionSource = remember { MutableInteractionSource() }
-            ThemedSurface(
+            ThemedSurface( // guardrail-allow-non-overlay-surface: inner HUD toggle tile inside TouchCockpitHeader
                 role = ThemedSurfaceRole.TILE,
                 shape = look.chipShape,
                 containerColor = contentCs.surfaceContainerHigh,
@@ -1014,7 +1014,7 @@ private fun CameraTrackpadPane(
                 )
             }
             ThemedSurface(
-                role = ThemedSurfaceRole.PANEL,
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 shape = look.panelShape,
                 containerColor = cs.surfaceContainerLow,
                 tonalElevation = 0.dp,
@@ -1860,7 +1860,7 @@ private fun TouchCockpitPostureRow(
                 )
             }
             if (!driveState.rlvaCanAlwaysRun) {
-                ThemedSurface(
+                ThemedSurface( // guardrail-allow-non-overlay-surface: inner RLVa lock badge on always-run toggle
                     role = ThemedSurfaceRole.BADGE,
                     containerColor = cs.surfaceContainerHigh,
                     modifier = Modifier

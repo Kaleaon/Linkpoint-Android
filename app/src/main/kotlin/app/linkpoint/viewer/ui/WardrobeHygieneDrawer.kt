@@ -84,7 +84,8 @@ internal fun WardrobeHygieneDrawer(
     onScanRemainingFolders: (() -> Unit)? = null,
     onOpenFullInventoryHygiene: (() -> Unit)? = null,
 ) {
-    val density = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     var expandedCategory by remember { mutableStateOf<HygieneCategory?>(null) }
     var pendingCleanup by remember { mutableStateOf<PendingHygieneCleanup?>(null) }
 
@@ -130,7 +131,8 @@ internal fun WardrobeHygieneDrawer(
     )
 
     ThemedSurface(
-        role = ThemedSurfaceRole.PANEL,
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+        containerColor = look.panelSurface,
         modifier = modifier
             .fillMaxWidth()
             .predictiveBackSheetPreview(
@@ -169,7 +171,7 @@ internal fun WardrobeHygieneDrawer(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    ThemedSurface(
+                    ThemedSurface( // guardrail-allow-non-overlay-surface: inner issue count badge inside WardrobeHygieneDrawer
                         shape = LocalLinkpointLook.current.badgeShape,
                         containerColor = if (report.totalIssueCount > 0) {
                             contentCs.tertiaryContainer

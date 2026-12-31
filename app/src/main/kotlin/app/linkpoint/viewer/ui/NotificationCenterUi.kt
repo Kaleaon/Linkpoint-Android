@@ -180,6 +180,7 @@ fun NotificationCenterDrawer(
     onOpenNotificationSettings: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val hostSnack = LocalSnackbarHostState.current
     val localSnack = remember { SnackbarHostState() }
     val snack = hostSnack ?: localSnack
@@ -210,8 +211,9 @@ fun NotificationCenterDrawer(
                 .cappedFractionalWidth(fraction = 0.88f, maxWidth = 420.dp),
         ) {
             ThemedSurface(
-                role = ThemedSurfaceRole.PANEL,
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 shape = LocalLinkpointLayout.current.startDockedDrawerShape(),
+                containerColor = look.panelSurface,
                 modifier = Modifier
                     .fillMaxSize()
                     .safeAreaChromePadding()
@@ -303,7 +305,7 @@ internal fun NotificationHubSummaryBanner(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(sectionSpacing),
     ) {
-        ThemedSurface(
+        ThemedSurface( // guardrail-allow-non-overlay-surface: inner summary card inside NotificationHubSummaryBanner
             role = ThemedSurfaceRole.CARD,
             containerColor = cs.surfaceContainerLow,
             modifier = Modifier
@@ -415,7 +417,7 @@ internal fun NotificationHubSummaryBanner(
 
         // Compact Do Not Disturb row
         val dndInteractionSource = remember { MutableInteractionSource() }
-        ThemedSurface(
+        ThemedSurface( // guardrail-allow-non-overlay-surface: inner DND toggle card inside NotificationHubSummaryBanner
             role = ThemedSurfaceRole.CARD,
             containerColor = cs.surfaceContainerLow,
             modifier = Modifier

@@ -722,7 +722,7 @@ internal fun MaterialEditorContent(
 
             val editorSurface = rememberMovableSlot(transitionKey = bounds.isBoundedTabletModal) { surfaceModifier ->
                 ThemedSurface(
-                    role = ThemedSurfaceRole.PANEL,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                     shape = if (bounds.isBoundedTabletModal) modalShape else RectangleShape,
                     containerColor = cs.background,
                     contentColor = cs.onBackground,

@@ -19,14 +19,17 @@ import org.junit.Test
  * Guardrail tests for [app.linkpoint.viewer.ui.components.ThemedViewportOverlay] and
  * [ThemedSurfaceRole.VIEWPORT_OVERLAY]:
  *
- * 1. Verifies that all nine migrated floating 3D overlays resolve non-null contrast-clamped
- *    1dp borders in Metro standard mode and 2dp borders meeting the high-contrast chrome floor
- *    in Metro high-contrast mode across canonical palettes.
- * 2. Verifies that Metro flat border suppression for non-floating `CARD` and `TILE` surfaces
- *    remains untouched.
+ * 1. Verifies that all migrated floating 3D overlays (HUD overlays plus floating modal drawers,
+ *    tablet dialogs, map inspector sheet, and cockpit camera trackpad) resolve non-null
+ *    contrast-clamped 1dp borders in Metro standard mode and 2dp borders meeting the high-contrast
+ *    chrome floor in Metro high-contrast mode across canonical palettes.
+ * 2. Verifies that edge-to-edge full-screen/full-width opt-outs (`useDefaultBorder = false`)
+ *    stay borderless while bounded modals and docked drawers resolve Metro overlay borders, and
+ *    that Metro flat border suppression for non-floating `CARD` and `TILE` surfaces remains intact.
  * 3. Runs [ViewportOverlayRoleScanner] across monitored viewport overlay files to ensure zero
  *    unallowlisted raw `ThemedSurface(...)` calls omit `ThemedSurfaceRole.VIEWPORT_OVERLAY`, and
- *    verifies that the scanner rejects simulated raw non-overlay calls.
+ *    verifies that the scanner rejects simulated raw non-overlay calls while honoring inline
+ *    exemptions.
  */
 class ViewportOverlayBorderGuardrailTest {
 
@@ -143,6 +146,42 @@ class ViewportOverlayBorderGuardrailTest {
                 name = "WorldMapCanvasAndTiles.map_search_error",
                 containerColor = bannerSurface,
                 borderColor = cs.error,
+            ),
+            // 11. MaterialEditorDialog bounded tablet modal (inherits look.viewportOverlayBorder)
+            OverlayStyleCase(
+                name = "MaterialEditorDialog.tabletModal",
+                containerColor = cs.background,
+                borderColor = null,
+            ),
+            // 12. PlacesDrawerModalOverlay slide-over drawer (inherits look.viewportOverlayBorder)
+            OverlayStyleCase(
+                name = "PlacesDrawerModalOverlay.drawer",
+                containerColor = look.panelSurface,
+                borderColor = null,
+            ),
+            // 13. NotificationCenterUi slide-over drawer (inherits look.viewportOverlayBorder)
+            OverlayStyleCase(
+                name = "NotificationCenterUi.drawer",
+                containerColor = look.panelSurface,
+                borderColor = null,
+            ),
+            // 14. WardrobeHygieneDrawer modal drawer (inherits look.viewportOverlayBorder)
+            OverlayStyleCase(
+                name = "WardrobeHygieneDrawer.drawer",
+                containerColor = look.panelSurface,
+                borderColor = null,
+            ),
+            // 15. MapInspectorUi floating inspector sheet (inherits look.viewportOverlayBorder)
+            OverlayStyleCase(
+                name = "MapInspectorUi.sheet",
+                containerColor = cs.surfaceContainerLow,
+                borderColor = null,
+            ),
+            // 16. WorldTouchCockpit floating camera trackpad (inherits look.viewportOverlayBorder)
+            OverlayStyleCase(
+                name = "WorldTouchCockpit.cameraTrackpad",
+                containerColor = cs.surfaceContainerLow,
+                borderColor = null,
             ),
         )
     }
@@ -299,7 +338,77 @@ class ViewportOverlayBorderGuardrailTest {
     }
 
     @Test
+    fun edgeToEdgePhoneAndFullWidthModalOverlaysSuppressDefaultBorderInMetro() {
+        val pack = LayoutPacks.METRO
+        for (highContrast in listOf(false, true)) {
+            val expectedWidth = if (highContrast) 2.dp else 1.dp
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, pack, scheme = cs, highContrast = highContrast)
+                val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+
+                val boundedMaterialEditor = resolveThemedSurfaceStyle(
+                    look = look,
+                    colorScheme = cs,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                    containerColor = cs.background,
+                    useDefaultBorder = true,
+                    allowBorderlessInBrutalist = false,
+                    allowSurfaceTreatment = false,
+                )
+                assertNotNull("${palette.key} (HC=$highContrast): bounded MaterialEditorDialog must resolve border", boundedMaterialEditor.border)
+                assertEquals(expectedWidth, boundedMaterialEditor.border?.width)
+
+                val fullScreenMaterialEditor = resolveThemedSurfaceStyle(
+                    look = look,
+                    colorScheme = cs,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                    containerColor = cs.background,
+                    useDefaultBorder = false,
+                    allowBorderlessInBrutalist = true,
+                    allowSurfaceTreatment = false,
+                )
+                assertNull("${palette.key} (HC=$highContrast): full-screen MaterialEditorDialog must stay borderless", fullScreenMaterialEditor.border)
+
+                val dockedPlacesDrawer = resolveThemedSurfaceStyle(
+                    look = look,
+                    colorScheme = cs,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                    containerColor = look.panelSurface,
+                    useDefaultBorder = true,
+                )
+                assertNotNull("${palette.key} (HC=$highContrast): slide-over PlacesDrawerModalOverlay must resolve border", dockedPlacesDrawer.border)
+                assertEquals(expectedWidth, dockedPlacesDrawer.border?.width)
+
+                val fullWidthPlacesDrawer = resolveThemedSurfaceStyle(
+                    look = look,
+                    colorScheme = cs,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                    containerColor = look.panelSurface,
+                    useDefaultBorder = false,
+                )
+                assertNull("${palette.key} (HC=$highContrast): full-width PlacesDrawerModalOverlay must stay borderless", fullWidthPlacesDrawer.border)
+            }
+        }
+    }
+
+    @Test
     fun monitoredViewportOverlayFilesHaveNoUnallowlistedNonOverlayThemedSurfaceCalls() {
+        val expectedZeroCeilingFiles = listOf(
+            "MapInspectorUi.kt",
+            "MaterialEditorDialog.kt",
+            "NotificationCenterUi.kt",
+            "PlacesDrawerModalOverlay.kt",
+            "WardrobeHygieneDrawer.kt",
+            "WorldTouchCockpit.kt",
+        )
+        for (file in expectedZeroCeilingFiles) {
+            assertEquals(
+                "Expected $file to be monitored with zero non-overlay allowlist ceiling",
+                0,
+                ViewportOverlayRoleScanner.MONITORED_FILES_ALLOWLIST[file],
+            )
+        }
         val uiRoots = ViewportOverlayRoleScanner.resolveUiRoots()
         val violations = ViewportOverlayRoleScanner.scanDirectories(uiRoots)
         assertTrue(
@@ -338,6 +447,12 @@ class ViewportOverlayBorderGuardrailTest {
                 ) {
                     Text("Scrim")
                 }
+                // Compliant: explicit inline exemption for legitimate inner surface
+                ThemedSurface( // guardrail-allow-non-overlay-surface: inner badge inside floating drawer
+                    role = ThemedSurfaceRole.BADGE,
+                ) {
+                    Text("InnerBadge")
+                }
                 // Violation 1: default CARD role omitted
                 ThemedSurface(
                     shape = look.badgeShape,
@@ -363,9 +478,9 @@ class ViewportOverlayBorderGuardrailTest {
 
         val violations = ViewportOverlayRoleScanner.scanSource("SimulatedOverlay.kt", sample)
         assertEquals("Expected exactly 3 non-overlay violations, got: $violations", 3, violations.size)
-        assertEquals(27, violations[0].lineNumber)
-        assertEquals(34, violations[1].lineNumber)
-        assertEquals(41, violations[2].lineNumber)
+        assertEquals(33, violations[0].lineNumber)
+        assertEquals(40, violations[1].lineNumber)
+        assertEquals(47, violations[2].lineNumber)
     }
 
     @Test

@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
@@ -41,6 +42,7 @@ internal fun PlacesDrawerModalOverlay(
     content: @Composable (dismissOverlay: () -> Unit) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val hostSnack = LocalSnackbarHostState.current
     val localSnack = remember { SnackbarHostState() }
     val snack = hostSnack ?: localSnack
@@ -83,8 +85,10 @@ internal fun PlacesDrawerModalOverlay(
                 ),
         ) {
             ThemedSurface(
-                role = ThemedSurfaceRole.PANEL,
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 shape = if (isFullWidth) RectangleShape else LocalLinkpointLayout.current.startDockedDrawerShape(),
+                containerColor = look.panelSurface,
+                useDefaultBorder = !isFullWidth,
                 modifier = Modifier
                     .fillMaxSize()
                     .safeAreaChromePadding()

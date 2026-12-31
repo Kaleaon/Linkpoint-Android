@@ -3273,6 +3273,26 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         )
         self.assertEqual(
             len(
+                find_root_panel_surface_override_violations(
+                    "ThemedSurface(role = ThemedSurfaceRole.VIEWPORT_OVERLAY, shape = look.cardShape) {}\n",
+                    "WardrobeHygieneDrawer.kt",
+                    require_panel_role=True,
+                )
+            ),
+            1,
+        )
+        self.assertEqual(
+            len(
+                find_root_panel_surface_override_violations(
+                    "ThemedSurface(role = ThemedSurfaceRole.VIEWPORT_OVERLAY, containerColor = look.panelSurface) {}\n",
+                    "WardrobeHygieneDrawer.kt",
+                    require_panel_role=True,
+                )
+            ),
+            0,
+        )
+        self.assertEqual(
+            len(
                 find_themed_button_on_container_low_alpha_text_violations(
                     "ThemedButton(onClick = {}) {\n    Text(\"x\", color = cs.onPrimaryContainer.copy(alpha = 0.6f))\n}\n",
                     "S.kt",
