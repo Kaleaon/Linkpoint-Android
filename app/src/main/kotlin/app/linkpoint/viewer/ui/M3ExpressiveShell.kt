@@ -421,6 +421,7 @@ internal fun M3ExpressiveShell(
                     shape = bodySheetShape,
                     containerColor = cs.background,
                     useDefaultBorder = false,
+                    allowBorderlessInBrutalist = true,
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
                     applySurfaceTreatment = false,
