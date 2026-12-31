@@ -20,7 +20,9 @@ import app.linkpoint.core.model.TeleportHistoryState
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.PhotoLookFilter
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.data.OfflineOutboxItemStatus
 import app.linkpoint.viewer.data.OfflineOutboxResult
@@ -170,6 +172,45 @@ class McpAndImRlvaGateRegressionTest {
 
         assertTrue("Expected isError=true for set_weather under @setenv=n", result.isError)
         assertEquals("Weather settings must remain unchanged under @setenv=n", before, host.auroraWeather.weatherSettings.value)
+    }
+
+    @Test
+    fun mcpSetCinematicLookEnforcesSetEnvRestriction() = runTest {
+        val host = newHost("set_cinematic_look")
+        host.setRlvaEnabled(true)
+        val collarId = UUID.randomUUID()
+        val _ = host.session.rlva.processCommand(collarId, "Collar", "@setenv=n")
+        val before = host.cinematicLook.value
+        val bridge = McpSessionBridgeImpl(host)
+
+        val blocked = bridge.executeTool(
+            "set_cinematic_look",
+            buildJsonObject {
+                put("filter", PhotoLookFilter.NOIR.name)
+                put("backdrop", StudioBackdropMode.STUDIO_BLACK.name)
+                put("dofEnabled", true)
+            },
+        )
+
+        assertTrue("Expected isError=true for set_cinematic_look under @setenv=n", blocked.isError)
+        assertTrue(
+            "Expected @setenv explanation in error text, got: ${blocked.text}",
+            blocked.text.contains("@setenv"),
+        )
+        assertEquals("Cinematic look must remain unchanged under @setenv=n", before, host.cinematicLook.value)
+
+        // Lifting @setenv=n re-enables set_cinematic_look.
+        val _ = host.session.rlva.processCommand(collarId, "Collar", "@setenv=y")
+        val allowed = bridge.executeTool(
+            "set_cinematic_look",
+            buildJsonObject {
+                put("filter", PhotoLookFilter.NOIR.name)
+                put("backdrop", StudioBackdropMode.STUDIO_BLACK.name)
+            },
+        )
+        assertFalse("Expected set_cinematic_look to succeed after @setenv=y, got ${allowed.text}", allowed.isError)
+        assertEquals(PhotoLookFilter.NOIR, host.cinematicLook.value.lookFilter)
+        assertEquals(StudioBackdropMode.STUDIO_BLACK, host.cinematicLook.value.studioBackdrop)
     }
 
     @Test
