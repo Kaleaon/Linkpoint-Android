@@ -56,11 +56,15 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointMotion
+import app.linkpoint.viewer.theme.MetallicEffect
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.ArtDecoMetallicStyle
 import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -75,12 +79,15 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
+import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberThemedChromeSurfaceDecoration
+import app.linkpoint.viewer.ui.components.resolveArtDecoMetallicStyle
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
@@ -119,6 +126,25 @@ internal fun resolveNonWorldSplitHingeSpacerColor(
     Color.Transparent
 } else {
     Color.Unspecified
+}
+
+internal fun resolveNonWorldSplitArtDecoStyle(
+    navChrome: NavChrome,
+    metallic: MetallicEffect?,
+    fallbackAccent: Color,
+    surfaceBackground: Color,
+    reducedMotion: Boolean = false,
+    highContrast: Boolean = false,
+): ArtDecoMetallicStyle? = if (navChrome == NavChrome.LEFT_RAIL) {
+    resolveArtDecoMetallicStyle(
+        metallic = metallic,
+        fallbackAccent = fallbackAccent,
+        reducedMotion = reducedMotion,
+        highContrast = highContrast,
+        surfaceBackground = surfaceBackground,
+    )
+} else {
+    null
 }
 
 /**
@@ -549,9 +575,12 @@ internal fun NonWorldSplitHost(
     val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
     val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
     val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
+    val isArtDeco = pack.navChrome == NavChrome.LEFT_RAIL
     val useFrostedChrome = resolveFrostedSplitChrome(
         pack = pack,
         glassEnabled = glassEnabled,
@@ -576,6 +605,14 @@ internal fun NonWorldSplitHost(
     } else {
         null
     }
+    val artDecoStyle = resolveNonWorldSplitArtDecoStyle(
+        navChrome = pack.navChrome,
+        metallic = lp.metallic,
+        fallbackAccent = cs.primary,
+        surfaceBackground = look.panelSurface,
+        reducedMotion = reducedMotion,
+        highContrast = look.highContrast,
+    )
     var localExplicitMode by remember(effectiveDestination) { mutableStateOf(false) }
     var lastObservedPaneMode by remember(effectiveDestination) { mutableStateOf(paneMode) }
     if (hasExplicitPaneMode == null && paneMode != lastObservedPaneMode) {
@@ -616,7 +653,7 @@ internal fun NonWorldSplitHost(
     }
 
     val sidePaneToggleRail: @Composable () -> Unit = {
-        val railBackground = if (isStargate || isCyberpunk) look.panelSurface else cs.surfaceContainerLow
+        val railBackground = if (isStargate || isCyberpunk || isArtDeco) look.panelSurface else cs.surfaceContainerLow
         val toggleFrameStyle = resolveNonWorldSplitToggleFrameStyle(navChrome = pack.navChrome)
         val toggleShape = toggleFrameStyle.shape
         val railSurfaceModifier = if (useFrostedChrome) {
@@ -652,6 +689,8 @@ internal fun NonWorldSplitHost(
                 showTopEdgeTicks = false,
                 highContrast = look.highContrast,
             )
+
+            artDecoStyle != null -> Modifier.artDecoSteppedFrame(style = artDecoStyle)
 
             else -> Modifier
         }
@@ -715,7 +754,10 @@ internal fun NonWorldSplitHost(
                         tint = if (useFrostedChrome) {
                             LocalContentColor.current
                         } else {
-                            stargateColors?.labelColor ?: cyberpunkColors?.labelColor ?: contentCs.onSurfaceVariant
+                            stargateColors?.labelColor
+                                ?: cyberpunkColors?.labelColor
+                                ?: artDecoStyle?.solidColor
+                                ?: contentCs.onSurfaceVariant
                         },
                     )
                 }
@@ -724,7 +766,7 @@ internal fun NonWorldSplitHost(
     }
 
     val sidePaneToggleBar: @Composable () -> Unit = {
-        val barBackground = if (isStargate || isCyberpunk) look.panelSurface else cs.surfaceContainerLow
+        val barBackground = if (isStargate || isCyberpunk || isArtDeco) look.panelSurface else cs.surfaceContainerLow
         val toggleFrameStyle = resolveNonWorldSplitToggleFrameStyle(navChrome = pack.navChrome)
         val toggleShape = toggleFrameStyle.shape
         val barSurfaceModifier = if (useFrostedChrome) {
@@ -760,6 +802,8 @@ internal fun NonWorldSplitHost(
                 showTopEdgeTicks = false,
                 highContrast = look.highContrast,
             )
+
+            artDecoStyle != null -> Modifier.artDecoSteppedFrame(style = artDecoStyle)
 
             else -> Modifier
         }
@@ -823,7 +867,10 @@ internal fun NonWorldSplitHost(
                         tint = if (useFrostedChrome) {
                             LocalContentColor.current
                         } else {
-                            stargateColors?.labelColor ?: cyberpunkColors?.labelColor ?: frostedCs.onSurfaceVariant
+                            stargateColors?.labelColor
+                                ?: cyberpunkColors?.labelColor
+                                ?: artDecoStyle?.solidColor
+                                ?: frostedCs.onSurfaceVariant
                         },
                     )
                 }
@@ -831,8 +878,9 @@ internal fun NonWorldSplitHost(
         }
     }
 
-    val verticalBorderColor = stargateColors?.divider ?: cyberpunkColors?.divider ?: Color.Unspecified
-    val horizontalHingeDividerColor = stargateColors?.divider ?: cyberpunkColors?.divider ?: Color.Unspecified
+    val artDecoDividerColor = artDecoStyle?.perimeterColor ?: artDecoStyle?.solidColor
+    val verticalBorderColor = stargateColors?.divider ?: cyberpunkColors?.divider ?: artDecoDividerColor ?: Color.Unspecified
+    val horizontalHingeDividerColor = stargateColors?.divider ?: cyberpunkColors?.divider ?: artDecoDividerColor ?: Color.Unspecified
     val hingeSpacerModifier = when {
         stargateColors != null -> Modifier.stargateTacticalFrame(
             borderColor = stargateColors.border,
@@ -849,6 +897,8 @@ internal fun NonWorldSplitHost(
             showTopEdgeTicks = false,
             highContrast = look.highContrast,
         )
+
+        artDecoStyle != null -> Modifier.artDecoSteppedFrame(style = artDecoStyle)
 
         else -> Modifier
     }
