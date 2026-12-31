@@ -284,6 +284,8 @@ class WorldInputController(
     companion object {
         const val HARDWARE_ACTIVE_TIMEOUT_MS: Long = 10_000L
         private const val FALLBACK_GAMEPAD_DEVICE_KEY: Int = 0
+        private const val ANALOG_TRIGGER_PRESS_THRESHOLD: Float = 0.55f
+        private const val ANALOG_TRIGGER_RELEASE_THRESHOLD: Float = 0.40f
 
         /** Camera zoom distance change in meters per vertical mouse scroll tick (`AXIS_VSCROLL = 1.0`). */
         const val MOUSE_SCROLL_ZOOM_METERS_PER_TICK: Float = 0.8f
@@ -1069,8 +1071,24 @@ class WorldInputController(
         state.hatRightHeld = updateVirtualPadButton(state, deviceKey, state.hatRightHeld, hatX > 0.5f, KeyEvent.KEYCODE_DPAD_RIGHT, canDispatchVirtual, gamepadDeviceId)
         state.hatUpHeld = updateVirtualPadButton(state, deviceKey, state.hatUpHeld, hatY < -0.5f, KeyEvent.KEYCODE_DPAD_UP, canDispatchVirtual, gamepadDeviceId)
         state.hatDownHeld = updateVirtualPadButton(state, deviceKey, state.hatDownHeld, hatY > 0.5f, KeyEvent.KEYCODE_DPAD_DOWN, canDispatchVirtual, gamepadDeviceId)
-        state.l2AxisHeld = updateVirtualPadButton(state, deviceKey, state.l2AxisHeld, if (state.l2AxisHeld) clampedRawLeftTrigger >= 0.40f else clampedRawLeftTrigger >= 0.55f, KeyEvent.KEYCODE_BUTTON_L2, canDispatchVirtual, gamepadDeviceId)
-        state.r2AxisHeld = updateVirtualPadButton(state, deviceKey, state.r2AxisHeld, if (state.r2AxisHeld) clampedRawRightTrigger >= 0.40f else clampedRawRightTrigger >= 0.55f, KeyEvent.KEYCODE_BUTTON_R2, canDispatchVirtual, gamepadDeviceId)
+        state.l2AxisHeld = updateVirtualPadButton(
+            state,
+            deviceKey,
+            state.l2AxisHeld,
+            if (state.l2AxisHeld) clampedRawLeftTrigger >= ANALOG_TRIGGER_RELEASE_THRESHOLD else clampedRawLeftTrigger >= ANALOG_TRIGGER_PRESS_THRESHOLD,
+            KeyEvent.KEYCODE_BUTTON_L2,
+            canDispatchVirtual,
+            gamepadDeviceId,
+        )
+        state.r2AxisHeld = updateVirtualPadButton(
+            state,
+            deviceKey,
+            state.r2AxisHeld,
+            if (state.r2AxisHeld) clampedRawRightTrigger >= ANALOG_TRIGGER_RELEASE_THRESHOLD else clampedRawRightTrigger >= ANALOG_TRIGGER_PRESS_THRESHOLD,
+            KeyEvent.KEYCODE_BUTTON_R2,
+            canDispatchVirtual,
+            gamepadDeviceId,
+        )
 
         if (!canControlWorld) {
             return canCapture
@@ -1693,7 +1711,7 @@ class WorldInputController(
         val transientSprint = forwardTapSprintLatched && cfg.tapTapHoldRun && forwardHeld && fwd > 0.01f
         val rightTriggerPressed = cfg.gamepadEnabled &&
             r2Action == WorldAction.ZOOM_IN &&
-            (aggregated.anyR2AxisHeld || aggregated.anyDigitalR2Held || aggregated.rightTrigger >= 0.55f)
+            (aggregated.anyR2AxisHeld || aggregated.anyDigitalR2Held || aggregated.rawRightTrigger >= ANALOG_TRIGGER_PRESS_THRESHOLD)
         synchronized(hardwareActiveLock) {
             val isHardwareActive = computeHardwareActive()
             _hardwareActive.value = isHardwareActive

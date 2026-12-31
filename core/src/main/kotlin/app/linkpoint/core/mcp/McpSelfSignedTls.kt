@@ -22,14 +22,15 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLServerSocket
 
 /**
- * Ephemeral self-signed X.509 v3 TLS server identity for non-loopback [McpLocalServer] listeners.
+ * Ephemeral self-signed X.509 v3 TLS server identity for non-loopback LAN listeners
+ * (such as [McpLocalServer], [app.linkpoint.core.sim.LocalGridServer], and local handoff).
  *
  * Uses only standard Java / Android API 26+ `java.security` and `javax.net.ssl` APIs (no external
  * crypto dependencies). Generates an ECDSA P-256 (`secp256r1`) key pair and certificate containing
  * a `SubjectAlternativeName` for the bound IP address, plus a colon-separated SHA-256 fingerprint
- * surfaced in the UI for client pinning.
+ * surfaced for client certificate pinning.
  */
-internal class McpTlsServerIdentity(
+class McpTlsServerIdentity(
     val certificate: X509Certificate,
     val sslContext: SSLContext,
     val sha256Fingerprint: String,
@@ -44,7 +45,7 @@ internal class McpTlsServerIdentity(
     }
 }
 
-internal object McpSelfSignedTls {
+object McpSelfSignedTls {
     private val OID_ECDSA_WITH_SHA256 = intArrayOf(1, 2, 840, 10045, 4, 3, 2)
     private val OID_COMMON_NAME = intArrayOf(2, 5, 4, 3)
     private val OID_KEY_USAGE = intArrayOf(2, 5, 29, 15)
