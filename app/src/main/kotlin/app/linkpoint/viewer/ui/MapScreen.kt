@@ -29,7 +29,6 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
-import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.TeleportPresentationMode
@@ -262,11 +261,7 @@ internal class MapUiState(
     var lastSearchQuery by mutableStateOf<String?>(null)
     var searchError by mutableStateOf<String?>(null)
     var activeSearchJob by mutableStateOf<Job?>(null)
-    var showBookmarkDialog by mutableStateOf(false)
-    var landmarkQrToShare by mutableStateOf<Pair<String, String>?>(null)
-    var landmarkToEdit by mutableStateOf<Pair<InventoryItem, InventoryItem>?>(null)
-    var landmarkToDelete by mutableStateOf<Pair<InventoryItem, InventoryItem>?>(null)
-    var isMutatingLandmark by mutableStateOf(false)
+    val landmarkDialogs: LandmarkDialogsState = LandmarkDialogsState()
     var overlayLayers by mutableStateOf(initialOverlayLayers)
     var showLegendSheet by mutableStateOf(false)
     var showMapControlsSheet by mutableStateOf(false)
@@ -377,6 +372,7 @@ internal fun MapScreen(
     val resolvedLandmarks by host.session.resolvedLandmarks.collectAsStateWithLifecycle()
     val favoriteLandmarks by host.session.favoriteLandmarks.collectAsStateWithLifecycle()
     val allLandmarks by host.session.allLandmarks.collectAsStateWithLifecycle()
+    val placesSnapshot by host.session.placesInventorySnapshot.collectAsStateWithLifecycle()
     val activeBeacon by host.activeBeacon.collectAsStateWithLifecycle()
     val trackedFriend by host.session.trackedFriendLocation.collectAsStateWithLifecycle()
     val teleportState by host.session.teleportSession.collectAsStateWithLifecycle()
@@ -443,18 +439,12 @@ internal fun MapScreen(
     var isInspectorExpanded by rememberSaveable { mutableStateOf(false) }
     var jumpGridXInput by rememberSaveable { mutableStateOf("") }
     var jumpGridYInput by rememberSaveable { mutableStateOf("") }
-    var bookmarkNameInput by rememberSaveable { mutableStateOf("") }
-    var bookmarkPinToFavorites by rememberSaveable { mutableStateOf(true) }
     with(uiState) {
         LaunchedEffect(minTileSizePx) {
             if (viewport.tileSizePx < minTileSizePx) {
                 viewport = viewport.copy(tileSizePx = minTileSizePx)
             }
         }
-        val landmarkUpdatedMsg = stringResource(R.string.world_places_landmark_updated)
-        val landmarkUpdateFailedMsg = stringResource(R.string.world_places_landmark_update_failed)
-        val landmarkDeletedMsg = stringResource(R.string.world_places_landmark_deleted)
-        val landmarkDeleteFailedMsg = stringResource(R.string.world_places_landmark_delete_failed)
         val landmarkUnresolvedMsg = stringResource(R.string.world_places_landmark_unresolved)
         val landmarkReadOnlyMsg = stringResource(R.string.world_places_landmark_readonly)
 
@@ -739,14 +729,19 @@ internal fun MapScreen(
             userTypedSearchQuery = null
         }
         val openBookmarkDialog: () -> Unit = {
-            bookmarkNameInput = buildMapBookmarkDefaultName(
+            val defaultName = buildMapBookmarkDefaultName(
                 context = context,
                 region = r,
                 agentPosition = host.session.agentPosition.value,
                 parcelName = host.session.parcel.value?.name,
             )
-            bookmarkPinToFavorites = true
-            showBookmarkDialog = true
+            val tree = placesSnapshot.landmarkTree
+            landmarkDialogs.openCreate(
+                name = defaultName,
+                description = "",
+                pinToFavorites = true,
+                targetFolderId = tree.rootFolderId ?: tree.destinationFolders.firstOrNull()?.folderId,
+            )
         }
         val triggerTeleport: () -> Unit = {
             scope.launch {
@@ -884,8 +879,10 @@ internal fun MapScreen(
                     displayLandmarks = displayLandmarks,
                     syncSelectedCoords = syncSelectedCoords,
                     activeMapItemTypes = activeMapItemTypes,
-                    onBookmarkNameInputChange = { bookmarkNameInput = it },
-                    onBookmarkPinToFavoritesChange = { bookmarkPinToFavorites = it },
+                    onBookmarkNameInputChange = {
+                        landmarkDialogs.createNameInput = it.take(PlacesUiLogic.MAX_LANDMARK_NAME_LENGTH)
+                    },
+                    onBookmarkPinToFavoritesChange = { landmarkDialogs.createPinToFavorites = it },
                     isCompactPortrait = compactPortrait,
                     isExpanded = if (compactPortrait) isInspectorExpanded else true,
                     onExpandedChange = { isInspectorExpanded = it },
@@ -1081,26 +1078,12 @@ internal fun MapScreen(
             }
         }
 
-        if (showBookmarkDialog) {
-            MapBookmarkDialog(
-                host = host,
-                isConnected = isConnected,
-                disconnectedMsg = disconnectedMsg,
-                scope = scope,
-                snack = snack,
-                bookmarkNameInput = bookmarkNameInput,
-                onBookmarkNameInputChange = { bookmarkNameInput = it },
-                bookmarkPinToFavorites = bookmarkPinToFavorites,
-                onBookmarkPinToFavoritesChange = { bookmarkPinToFavorites = it },
-                onDismiss = { showBookmarkDialog = false },
-            )
-        }
-
         MapScreenDialogs(
             host = host,
-            context = context,
             uiState = uiState,
             isConnected = isConnected,
+            hasTrashFolder = placesSnapshot.hasTrashFolder,
+            landmarkTree = placesSnapshot.landmarkTree,
             disconnectedMsg = disconnectedMsg,
             scope = scope,
             snack = snack,
@@ -1109,10 +1092,6 @@ internal fun MapScreen(
             onJumpGridXInputChange = { jumpGridXInput = it },
             jumpGridYInput = jumpGridYInput,
             onJumpGridYInputChange = { jumpGridYInput = it },
-            landmarkUpdatedMsg = landmarkUpdatedMsg,
-            landmarkUpdateFailedMsg = landmarkUpdateFailedMsg,
-            landmarkDeletedMsg = landmarkDeletedMsg,
-            landmarkDeleteFailedMsg = landmarkDeleteFailedMsg,
         )
     }
 }
