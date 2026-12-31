@@ -74,6 +74,7 @@ import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -567,7 +568,7 @@ fun OfflineBuildStudioScreen(
 
     val viewportPane: @Composable (Modifier, Boolean) -> Unit = { paneModifier, fillViewportHeight ->
         OfflineBuildStudioViewportPane(
-            paneModifier = paneModifier,
+            modifier = paneModifier,
             fillViewportHeight = fillViewportHeight,
             screenState = screenState,
             state = state,
@@ -1100,7 +1101,7 @@ private fun OfflineBuildStudioDialogs(
 
 @Composable
 private fun OfflineBuildStudioViewportPane(
-    paneModifier: Modifier,
+    modifier: Modifier,
     fillViewportHeight: Boolean,
     screenState: OfflineBuildStudioScreenState,
     state: OfflineBuildStudioState,
@@ -1138,7 +1139,7 @@ private fun OfflineBuildStudioViewportPane(
     val resources = ctx.resources
 
     Column(
-        modifier = paneModifier,
+        modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
     ) {
         val viewportModifier = if (fillViewportHeight) {
@@ -1491,15 +1492,21 @@ private fun OfflineBuildStudioLayoutScaffold(
     ) {
         CompositionLocalProvider(LocalBuildStudioFocusCoordinator provides focusCoordinator) {
             if (useUnifiedCompactScroll) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(inspectorScrollState)
-                        .testTag("offline_build_split_compact"),
-                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                HingeSafeModalFrame(
+                    modifier = Modifier.fillMaxSize(),
+                    fillWindowWhenUnconstrained = true,
+                    paneTestTag = "hinge_safe_offline_build_studio_pane",
                 ) {
-                    movableViewportPane(Modifier.fillMaxWidth(), false)
-                    movableInspectorPane(Modifier.fillMaxWidth(), false)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(inspectorScrollState)
+                            .testTag("offline_build_split_compact"),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        movableViewportPane(Modifier.fillMaxWidth(), false)
+                        movableInspectorPane(Modifier.fillMaxWidth(), false)
+                    }
                 }
             } else {
                 FoldableTwoPaneScaffold(
@@ -1520,10 +1527,14 @@ private fun OfflineBuildStudioLayoutScaffold(
                     stackVerticallyWhenCompact = true,
                     compactVerticalSpacing = density.listSpacing,
                     primaryContent = { paneModifier ->
-                        movableViewportPane(paneModifier, fillViewportHeight)
+                        Box(modifier = paneModifier.testTag("hinge_safe_offline_build_viewport_pane")) {
+                            movableViewportPane(Modifier.fillMaxSize(), fillViewportHeight)
+                        }
                     },
                     secondaryContent = { paneModifier ->
-                        movableInspectorPane(paneModifier, true)
+                        Box(modifier = paneModifier.testTag("hinge_safe_offline_build_inspector_pane")) {
+                            movableInspectorPane(Modifier.fillMaxSize(), true)
+                        }
                     },
                 )
             }

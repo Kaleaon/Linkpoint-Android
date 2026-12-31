@@ -2240,7 +2240,7 @@
     <string name="settings_mcp_confirm_rotate_token_message">現在のBearerトークンを即座に無効化します。接続されたMCPクライアントは、新しいトークンを再接続する必要があります。</string>
     <string name="settings_mcp_confirm_rotate_token_title">MCPベアラートークンを回転しますか?</string>
     <string name="settings_mcp_connection_block_http_header">Linkpoint MCP接続 - このブロック全体をエージェントに貼り付けてください</string>
-    <string name="settings_mcp_connection_block_http_how_to_connect_line">接続方法: 上記の Authorization ヘッダーを付けてエンドポイントへ JSON-RPC 2.0 をPOSTします。最初に MCP initialize リクエスト（プロトコル 2025-03-26）を送り、次に tools/list を送ります。</string>
+    <string name="settings_mcp_connection_block_http_how_to_connect_line" tools:ignore="TypographyDashes">接続方法: 上記の Authorization ヘッダーを付けてエンドポイントへ JSON-RPC 2.0 をPOSTします。最初に MCP initialize リクエスト（プロトコル 2025-03-26）を送り、次に tools/list を送ります。</string>
     <string name="settings_mcp_connection_block_http_rules_line">ルール: LinkpointでMCPが有効な間のみ動作します。この端末でのツール権限や承認プロンプトが適用される場合があり、緊急停止スイッチですべて停止します。トークンはパスワードと同様に扱い、共有やログ出力をしないでください。</string>
     <string name="settings_mcp_connection_block_http_token_lifecycle_line">Bearer トークンはMCPをオンにするたびに新しく生成され、MCPをオフにするとこのブロックは無効になります。</string>
     <string name="settings_mcp_connection_block_problem_local_only_endpoint">このエンドポイントはこの端末または自宅Wi-Fi内からのみ接続可能で、インターネットからは接続できません - インターネットWSSリレー範囲（PC不要で端末から発信）または公開httpsトンネルを選択してください</string>
