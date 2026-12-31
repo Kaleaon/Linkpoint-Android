@@ -436,8 +436,6 @@ object LinkpointIcons {
             get() = Icons.Filled.Straighten
         val SwapVertical: ImageVector
             get() = Icons.Filled.SwapVert
-        val TargetFocus: ImageVector
-            get() = Icons.Filled.CenterFocusStrong
         val TouchInteract: ImageVector
             get() = Icons.Filled.TouchApp
         val Transform: ImageVector

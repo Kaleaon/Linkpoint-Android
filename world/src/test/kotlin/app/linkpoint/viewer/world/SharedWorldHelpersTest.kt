@@ -769,6 +769,195 @@ class SharedWorldHelpersTest {
     }
 
     @Test
+    fun `SharedPredictivePreloadCoordinator forwards PredictivePreloadPolicy through BackgroundFramePrepWorker`() {
+        val worker = BackgroundFramePrepWorker("test-shared-preload-policy")
+        val preloader = PredictiveTexturePreloader(minIntervalMs = 0L)
+        val pool = SharedRenderResourcePool()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(404, ByteArray(0))
+        }
+        val fetcher = TextureFetcher(http, scope, { "https://sim.test/GetTexture" }, maxDimension = 64)
+        val scene = SceneStore()
+        val pose = CameraPose(Vec3(0f, 0f, 20f), Vec3(1f, 0f, 20f), Vec3(0f, 0f, 1f), 60f)
+
+        val worldLegacyTex = UUID.randomUUID()
+        val worldMatId = UUID.randomUUID()
+        val worldMatBaseTex = UUID.randomUUID()
+
+        val friendId = UUID.randomUUID()
+        val friendBakedTex = UUID.randomUUID()
+        val friendMatId = UUID.randomUUID()
+        val friendAttBaseTex = UUID.randomUUID()
+        val friendAttNormalTex = UUID.randomUUID()
+
+        val strangerId = UUID.randomUUID()
+        val strangerBakedTex = UUID.randomUUID()
+        val jellyFriendId = UUID.randomUUID()
+        val jellyFriendBakedTex = UUID.randomUUID()
+
+        scene.putForTest(
+            SimObject(
+                localId = 1L,
+                fullId = UUID.randomUUID(),
+                position = Vec3(-8f, 0f, 20f),
+                textures = TextureEntry(
+                    default = FaceAppearance(worldLegacyTex, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    faces = emptyMap(),
+                ),
+                materialIds = listOf(worldMatId),
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 10L,
+                fullId = friendId,
+                pcode = PCode.AVATAR,
+                position = Vec3(-9f, 0f, 20f),
+                textures = TextureEntry(
+                    default = FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    faces = mapOf(
+                        AvatarTextureSlots.HEAD_BAKED to
+                            FaceAppearance(friendBakedTex, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    ),
+                ),
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 11L,
+                fullId = UUID.randomUUID(),
+                parentId = 10L,
+                attachmentPoint = 1,
+                materialIds = listOf(friendMatId),
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 20L,
+                fullId = strangerId,
+                pcode = PCode.AVATAR,
+                position = Vec3(-7f, 1f, 20f),
+                textures = TextureEntry(
+                    default = FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    faces = mapOf(
+                        AvatarTextureSlots.HEAD_BAKED to
+                            FaceAppearance(strangerBakedTex, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    ),
+                ),
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 30L,
+                fullId = jellyFriendId,
+                pcode = PCode.AVATAR,
+                position = Vec3(-7f, -1f, 20f),
+                textures = TextureEntry(
+                    default = FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    faces = mapOf(
+                        AvatarTextureSlots.HEAD_BAKED to
+                            FaceAppearance(jellyFriendBakedTex, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    ),
+                ),
+            ),
+        )
+
+        val materials = mapOf(
+            worldMatId to GltfMaterial(textures = mapOf(TextureSlot.BASE_COLOR to worldMatBaseTex)),
+            friendMatId to GltfMaterial(
+                textures = mapOf(
+                    TextureSlot.BASE_COLOR to friendAttBaseTex,
+                    TextureSlot.NORMAL to friendAttNormalTex,
+                ),
+            ),
+        )
+        val policy = PredictivePreloadPolicy(
+            worldPbrEnabled = false,
+            worldSecondaryMapsAllowed = true,
+            avatarPbrEnabled = true,
+            avatarSecondaryMapsAllowed = false,
+            avatarDrawDistanceMeters = 20f,
+            renderFriendsOnly = true,
+            friendAvatarIds = setOf(friendId, jellyFriendId),
+            jellyDolledAvatarLocalIds = setOf(30L),
+        )
+
+        val coordinator = SharedPredictivePreloadCoordinator(
+            bgPrepWorker = worker,
+            preloader = preloader,
+            scene = scene,
+            selfIdProvider = { null },
+            sharedPool = pool,
+            textureFetcher = fetcher,
+            peekMaterial = materials::get,
+            maxWarmQueueSize = 16,
+        )
+
+        try {
+            val recordedHints = HashMap<UUID, PredictiveTextureUsageHint>()
+            coordinator.scheduleAsync(
+                nowNanos = 1_000_000L,
+                allowed = true,
+                enabled = true,
+                pose = pose,
+                aspect = 1.5f,
+                fovDegrees = 60f,
+                drawDistanceMeters = 96f,
+                batterySaver = false,
+                isResidentFull = { false },
+                policy = policy,
+            )
+            assertTrue(worker.awaitPredictivePreloadIdleForTest(3_000L))
+
+            val _ = coordinator.run(
+                nowNanos = 2_000_000L,
+                allowed = true,
+                enabled = true,
+                pose = pose,
+                aspect = 1.5f,
+                fovDegrees = 60f,
+                drawDistanceMeters = 96f,
+                batterySaver = false,
+                isResidentFull = { false },
+                warmReadyPrefetches = { 0 },
+                warmPreviewMip = { false },
+                isResident = { false },
+                recordPrefetchUsageHint = { id, hint -> recordedHints[id] = hint },
+                warmPreviewMipWithUsageHint = { _, _ -> true },
+                policy = policy,
+            )
+
+            assertTrue("World legacy diffuse must be queued", worldLegacyTex in recordedHints)
+            assertFalse("World PBR base color must be gated off by policy", worldMatBaseTex in recordedHints)
+            assertTrue("Friend baked texture must be queued", friendBakedTex in recordedHints)
+            assertTrue("Friend attachment PBR base color must be queued independently of world PBR", friendAttBaseTex in recordedHints)
+            assertFalse("Friend attachment secondary normal must be suppressed by policy", friendAttNormalTex in recordedHints)
+            assertFalse("Non-friend avatar must be filtered by renderFriendsOnly", strangerBakedTex in recordedHints)
+            assertFalse("JellyDolled remote avatar must be filtered by policy", jellyFriendBakedTex in recordedHints)
+        } finally {
+            coordinator.clearAll()
+            worker.shutdown()
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun `SharedPredictivePreloadCoordinator propagates color hints for Filament and keeps LINEAR for GLES with zero duplicate uploads`() {
         data class FakeTex(val id: Int, val isPreview: Boolean, val dim: Int)
         val nextHandle = java.util.concurrent.atomic.AtomicInteger(1)

@@ -1818,6 +1818,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_custom_profile">— Profil personnalisé —</string>
     <string name="shell_login_custom_region_or_slurl">Région personnalisée ou SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // ACCÈS GRILLE</string>
+    <string name="shell_login_delete_active_custom_grid_error">Déconnectez-vous ou annulez la reconnexion avant de supprimer une grille personnalisée active.</string>
     <string name="shell_login_delete_grid_cd">Supprimer %1$s</string>
     <string name="shell_login_destination">Destination: %1$s</string>
     <string name="shell_login_edit_grid_cd">Modifier %1$s</string>
@@ -1902,6 +1903,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_start_custom_placeholder">Région personnalisée ou SLurl</string>
     <string name="shell_login_start_favorites">Favoris</string>
     <string name="shell_login_start_recent_locations">Lieux récents</string>
+    <string name="shell_login_start_region_prefix">Région : %1$s</string>
     <string name="shell_login_swiss_grid_access">01 · ACCÈS AU GRID</string>
     <string name="shell_login_tab_sign_in">Connexion</string>
     <string name="shell_login_tab_splash_destinations">Accueil et destinations</string>
@@ -2135,8 +2137,6 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_root_tp_back">TP Retour</string>
     <string name="shell_root_tp_forward">TP Transférer</string>
     <string name="shell_root_uid">UID: %1$s</string>
-    <string name="shell_root_voice_menu_item">Voix (%1$s)</string>
-    <string name="shell_root_voice_status_cd">Commandes vocales</string>
     <string name="shell_saf_open_destination_failed">Impossible d’ouvrir le fichier de destination</string>
     <string name="shell_script_debug_clipboard_label">Débogage de script</string>
     <string name="shell_side_pane_hide">Masquer le panneau latéral</string>
@@ -2241,10 +2241,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">Les régions que vous téléportez ou que vous arrivez apparaissent ici.</string>
     <string name="shell_teleport_history_dropd_search_region_or_coords">Région de recherche ou coords…</string>
     <string name="shell_teleport_history_dropd_show_all">Afficher tout (%1$s)</string>
-    <string name="shell_topbar_account_hub">Espace compte (%1$s)</string>
     <string name="shell_topbar_notifications_count">Notifications (%1$d)</string>
-    <string name="shell_topbar_teleport_back">Téléportation précédente</string>
-    <string name="shell_topbar_teleport_forward">Téléportation suivante</string>
     <string name="shell_undo_action">Annuler</string>
     <string name="shell_update_available_body">Vous êtes sur v%1$s. Les téléchargements de la nouvelle compilation à partir des versions et des installations de GitHub du projet sont conservés.</string>
     <string name="shell_update_available_title">Mise à jour disponible</string>
@@ -2302,8 +2299,6 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="split_detail_action_pin">Épingler</string>
     <string name="split_detail_action_rez">Déployer</string>
     <string name="split_detail_action_unpin">Désépingler</string>
-    <string name="split_detail_chat_no_messages">Aucun message récent dans cette discussion.</string>
-    <string name="split_detail_chat_reply_hint">Répondre à la discussion…</string>
     <string name="split_detail_empty_inventory">Sélectionnez un élément d\'inventaire pour inspecter ses permissions et actions.</string>
     <string name="split_detail_empty_mute_list">Sélectionnez un résident, un objet ou un son bloqué pour inspecter les règles de sourdine.</string>
     <string name="split_detail_empty_objects">Sélectionnez un objet proche pour inspecter ses détails et actions.</string>
@@ -2386,4 +2381,6 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="tab_transactions">Transactions</string>
     <string name="tab_world">Monde</string>
     <string name="tab_world_rail">Monde 3D</string>
+    <string name="time_picker_switch_to_dial_cd">Passer au cadran d\'horloge</string>
+    <string name="time_picker_switch_to_input_cd">Passer à la saisie texte</string>
 </resources>

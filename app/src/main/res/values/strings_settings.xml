@@ -649,6 +649,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">Head-tracked spatial audio enabled for supported headsets</string>
     <string name="settings_audio_voice_master_note">Controls world audio, music, and parcel media.</string>
     <string name="settings_audio_voice_master_volume_label">Master Volume</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">Mute 3D world audio, parcel music, and parcel media when switching apps</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">Mute audio when minimized</string>
     <string name="settings_audio_voice_open_mixer_button">Open Live Sound Mixer</string>
     <string name="settings_audio_voice_open_ui_sounds_button">Open UI Sounds &amp; Previews</string>
     <string name="settings_audio_voice_open_voice_button">Open Voice Mixer &amp; Routing</string>
@@ -988,7 +990,7 @@
     <string name="settings_chat_auto_split_long_messages_summary_on">Split messages over 1,023 bytes on word boundaries into ordered packets</string>
     <string name="settings_chat_auto_split_long_messages_title">Auto-split long messages</string>
     <string name="settings_chat_bar_command_line_summary_off">Require a leading slash for chat bar commands; bare words send to local chat</string>
-    <string name="settings_chat_bar_command_line_summary_on">Run Firestorm commands (gth, gtp, flr, tp2cam, dd, cao, calc) without a leading slash</string>
+    <string name="settings_chat_bar_command_line_summary_on">Run Firestorm commands (gth, gtp, flr, tp2cam, rezplat, dd, cao, calc) without a leading slash</string>
     <string name="settings_chat_bar_command_line_title">Chat bar command line</string>
     <string name="settings_chat_behavior_panel_title">Chat Behavior &amp; Input</string>
     <string name="settings_chat_behavior_subtitle_auto_replace">Auto-replace</string>
@@ -1022,6 +1024,8 @@
     <string name="settings_chat_play_typing_animation_summary_off">Off — avatar keeps its current pose while typing in local chat</string>
     <string name="settings_chat_play_typing_animation_summary_on">Enabled — play avatar typing animation while typing in local chat</string>
     <string name="settings_chat_play_typing_animation_title">Play typing animation</string>
+    <string name="settings_chat_rez_platform_size_summary">Default width in meters used by /rezplat and Build Studio</string>
+    <string name="settings_chat_rez_platform_size_title">Default platform size</string>
     <string name="settings_chat_send_im_typing_indicators_summary_off">Off — hide your typing indicator during 1-to-1 instant messages</string>
     <string name="settings_chat_send_im_typing_indicators_summary_on">Enabled — notify the other resident when you are typing in 1-to-1 instant messages</string>
     <string name="settings_chat_send_im_typing_indicators_title">Send IM typing notifications</string>
@@ -1129,11 +1133,6 @@
     <string name="settings_compact_density_summary_off">Layout default spacing — turn on for tighter margins and list spacing across all layouts</string>
     <string name="settings_compact_density_summary_on">Enabled — tighter margins and list spacing across all layouts while keeping 48dp touch targets</string>
     <string name="settings_compact_density_title">Compact density mode</string>
-    <string name="settings_compact_groups_pin_summary_off">Keep the default 6-item compact bottom bar (Chat, Friends, Map, 3D World, Inventory, More).</string>
-    <string name="settings_compact_groups_pin_summary_on">Groups replaces %1$s in the 6-item compact bottom bar.</string>
-    <string name="settings_compact_groups_pin_title">Pin Groups to compact bottom bar</string>
-    <string name="settings_compact_groups_slot_label">Compact bar slot to replace with Groups</string>
-    <string name="settings_compact_groups_slot_replace">Replace %1$s</string>
     <string name="settings_connection_auto_reconnect_summary_off">Off — a dropped connection stays logged out until you sign in again</string>
     <string name="settings_connection_auto_reconnect_summary_on">Active — if the connection drops or you switch networks, Linkpoint logs back in at your last location automatically</string>
     <string name="settings_connection_auto_reconnect_title">Auto-Reconnect After Network Change</string>
@@ -1256,6 +1255,8 @@
     <string name="settings_controller_stick_deflection_right">right %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">up %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s, %2$s Alternate Key</string>
+    <string name="settings_controls_automatic_fly_summary">Hold Jump while grounded to start flying, or hold Crouch while flying to land</string>
+    <string name="settings_controls_automatic_fly_title">Hold jump or crouch to fly</string>
     <string name="settings_controls_binding_add_alt">+ Alt</string>
     <string name="settings_controls_binding_bound">Bound</string>
     <string name="settings_controls_binding_pad_none">Pad —</string>
@@ -1306,6 +1307,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · %2$s Gamepad</string>
     <string name="settings_controls_subtitle_haptics_active">Tactile haptics active · %1$s SL Controls</string>
     <string name="settings_controls_subtitle_haptics_off">Tactile haptics off · %1$s SL Controls</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">Double-tap and hold Forward on keyboard or controller to sprint temporarily</string>
+    <string name="settings_controls_tap_tap_hold_run_title">Tap-tap-hold to run</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_summary_off">Use the two-pane split cockpit on 1440dp and wider screens</string>
@@ -2899,13 +2902,13 @@
     <string name="settings_proxy_close_cd">Close proxy settings</string>
     <string name="settings_proxy_error_http_host_empty">Enter an HTTP proxy host.</string>
     <string name="settings_proxy_error_http_host_invalid">HTTP proxy host “%1$s” is not a valid hostname or IP address.</string>
-    <string name="settings_proxy_error_http_port_invalid">HTTP proxy port must be between %1$d and %2$d.</string>
+    <string name="settings_proxy_error_http_port_invalid">Enter an HTTP proxy port in the range %1$d–%2$d.</string>
     <string name="settings_proxy_error_other_http_requires_http">Enable HTTP Proxy to route other HTTP traffic through it.</string>
     <string name="settings_proxy_error_other_http_requires_socks5">Enable SOCKS5 UDP Proxy to route other HTTP traffic through SOCKS5.</string>
     <string name="settings_proxy_error_socks5_credentials_too_long">SOCKS5 username and password must each be at most %1$d UTF-8 bytes.</string>
     <string name="settings_proxy_error_socks5_host_empty">Enter a SOCKS5 proxy host.</string>
     <string name="settings_proxy_error_socks5_host_invalid">SOCKS5 proxy host “%1$s” is not a valid hostname or IP address.</string>
-    <string name="settings_proxy_error_socks5_port_invalid">SOCKS5 proxy port must be between %1$d and %2$d.</string>
+    <string name="settings_proxy_error_socks5_port_invalid">Enter a SOCKS5 proxy port in the range %1$d–%2$d.</string>
     <string name="settings_proxy_error_socks5_username_empty">Enter a SOCKS5 username or switch authentication to None.</string>
     <string name="settings_proxy_host_label">Host</string>
     <string name="settings_proxy_http_enable_summary">Optional separate proxy for web and asset requests</string>
@@ -3293,12 +3296,12 @@
     <string name="settings_voice_shortcuts_phrase_upload_texture">"Hey Google, upload texture in Linkpoint"</string>
     <string name="settings_voice_shortcuts_section_core">Core Voice Commands</string>
     <string name="settings_voice_shortcuts_section_synced">Synced Routines &amp; Landmarks</string>
-    <string name="settings_voice_shortcuts_status_never">Not synced yet · %1$d static commands ready</string>
-    <string name="settings_voice_shortcuts_status_paused">Dynamic shortcut sync is paused · %1$d static commands active</string>
-    <string name="settings_voice_shortcuts_status_synced">Last synced %1$s · %2$d static, %3$d dynamic</string>
+    <string name="settings_voice_shortcuts_status_never">Not synced yet · Static commands ready (%1$d)</string>
+    <string name="settings_voice_shortcuts_status_paused">Dynamic shortcut sync paused · Active static commands (%1$d)</string>
+    <string name="settings_voice_shortcuts_status_synced">Last synced %1$s · Static (%2$d) · Dynamic (%3$d)</string>
     <string name="settings_voice_shortcuts_subtitle_paused">Google Assistant · Dynamic sync paused</string>
     <string name="settings_voice_shortcuts_subtitle_ready">Google Assistant · Ready to sync</string>
-    <string name="settings_voice_shortcuts_subtitle_synced">Google Assistant · %1$d dynamic synced</string>
+    <string name="settings_voice_shortcuts_subtitle_synced">Google Assistant · Dynamic shortcuts synced (%1$d)</string>
     <string name="settings_voice_shortcuts_sync_dynamic_summary">Share favorite landmarks and Quick Routines with Assistant</string>
     <string name="settings_voice_shortcuts_sync_dynamic_title">Sync dynamic shortcuts</string>
     <string name="settings_voice_shortcuts_sync_now_button">Sync Shortcuts Now</string>
@@ -3349,7 +3352,7 @@
     <string name="sound_notif_dnd_rotation_guard_open_settings">Open Channel Settings</string>
     <string name="sound_notif_dnd_rotation_guard_title">Do Not Disturb override will reset</string>
     <string name="sound_notif_os_settings">OS Settings</string>
-    <string name="sound_notif_panel_subtitle">5 unified Android channels</string>
+    <string name="sound_notif_panel_subtitle">15 unified Android channels</string>
     <string name="sound_notif_panel_title">Notification Alerts &amp; Tones</string>
     <string name="sound_notif_picker_title">Choose tone for %1$s</string>
     <string name="sound_notif_preview">Preview</string>
@@ -3426,7 +3429,6 @@
     <string name="sound_ui_preview_teleport">Teleport</string>
     <string name="sound_ui_reset_button">Reset</string>
     <string name="sound_ui_source_android_tone">Android tone</string>
-    <string name="sound_ui_source_android_tone_silent">Android tone · Silent</string>
     <string name="sound_ui_source_custom">Custom SL Sound</string>
     <string name="sound_ui_source_custom_named">Custom SL Sound · %1$s</string>
     <string name="sound_ui_source_default_chime">Default chime</string>

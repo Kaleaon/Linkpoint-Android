@@ -694,6 +694,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">الصوت المكاني بتتبع الرأس مفعل لسماعات الرأس المدعومة</string>
     <string name="settings_audio_voice_master_note">يتحكم في صوت العالم والموسيقى ووسائط القطعة.</string>
     <string name="settings_audio_voice_master_volume_label">مستوى الصوت الرئيسي</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">كتم صوت العالم ثلاثي الأبعاد وموسيقى القطعة ووسائطها عند التبديل بين التطبيقات</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">كتم الصوت عند التصغير</string>
     <string name="settings_audio_voice_open_mixer_button">فتح مازج الصوت المباشر</string>
     <string name="settings_audio_voice_open_ui_sounds_button">فتح أصوات الواجهة والمعاينات</string>
     <string name="settings_audio_voice_open_voice_button">فتح مازج الصوت والتوجيه</string>
@@ -1089,7 +1091,7 @@
     <string name="settings_chat_auto_split_long_messages_summary_on">تقسيم الرسائل التي تتجاوز 1,023 بايت عند حدود الكلمات إلى حزم مرتبة</string>
     <string name="settings_chat_auto_split_long_messages_title">تقسيم الرسائل الطويلة تلقائيًا</string>
     <string name="settings_chat_bar_command_line_summary_off">طلب شرطة مائلة في البداية لأوامر الدردشة؛ تُرسل الكلمات العادية إلى الدردشة المحلية</string>
-    <string name="settings_chat_bar_command_line_summary_on">تشغيل أوامر Firestorm (gth و gtp و flr و tp2cam و dd و cao و calc) بدون شرطة مائلة</string>
+    <string name="settings_chat_bar_command_line_summary_on">تشغيل أوامر Firestorm (gth و gtp و flr و tp2cam و rezplat و dd و cao و calc) بدون شرطة مائلة</string>
     <string name="settings_chat_bar_command_line_title">سطر أوامر شريط الدردشة</string>
     <string name="settings_chat_behavior_panel_title">سلوك الدردشة والإدخال</string>
     <string name="settings_chat_behavior_subtitle_auto_replace">الاستبدال التلقائي</string>
@@ -1120,6 +1122,8 @@
     <string name="settings_chat_play_typing_animation_summary_off">متوقف — يحتفظ الأفاتار بوضعيته الحالية أثناء الكتابة في الدردشة المحلية</string>
     <string name="settings_chat_play_typing_animation_summary_on">مفعّل — تشغيل حركة الكتابة للأفاتار أثناء الكتابة في الدردشة المحلية</string>
     <string name="settings_chat_play_typing_animation_title">تشغيل حركة الكتابة</string>
+    <string name="settings_chat_rez_platform_size_summary">العرض الافتراضي بالأمتار المستخدم مع /rezplat و Build Studio</string>
+    <string name="settings_chat_rez_platform_size_title">الحجم الافتراضي للمنصة</string>
     <string name="settings_chat_send_im_typing_indicators_summary_off">متوقف — إخفاء مؤشر الكتابة أثناء الرسائل الفورية الفردية</string>
     <string name="settings_chat_send_im_typing_indicators_summary_on">مفعّل — إعلام المستخدم الآخر عند الكتابة في الرسائل الفورية الفردية</string>
     <string name="settings_chat_send_im_typing_indicators_title">إرسال إشعارات الكتابة في الرسائل الفورية</string>
@@ -1255,11 +1259,6 @@
     <string name="settings_compact_density_summary_off">التباعد الافتراضي للتخطيط — فعّله للحصول على هوامش وتباعد قوائم أكثر إحكامًا في جميع التخطيطات</string>
     <string name="settings_compact_density_summary_on">مفعّل — هوامش وتباعد قوائم أكثر إحكامًا في جميع التخطيطات مع الحفاظ على أهداف لمس بحجم 48dp</string>
     <string name="settings_compact_density_title">وضع الكثافة المدمجة</string>
-    <string name="settings_compact_groups_pin_summary_off">الاحتفاظ بالشريط السفلي المضغوط الافتراضي المكون من 6 عناصر.</string>
-    <string name="settings_compact_groups_pin_summary_on">تحل المجموعات محل %1$s في الشريط السفلي المضغوط المكون من 6 عناصر.</string>
-    <string name="settings_compact_groups_pin_title">تثبيت المجموعات في الشريط السفلي المضغوط</string>
-    <string name="settings_compact_groups_slot_label">الخانة التي تستبدلها المجموعات في الشريط المضغوط</string>
-    <string name="settings_compact_groups_slot_replace">استبدال %1$s</string>
     <string name="settings_connection_auto_reconnect_summary_off">هناك اتصال مسقط يبقى مُسجلاً حتى تُوقع مُجدداً</string>
     <string name="settings_connection_auto_reconnect_summary_on">نشط، إذا تَسْقطُ الإتّصالَ أَو تَتغيّرُ الشبكاتَ، Linkpoint يَعُودُ في موقعِكَ الأخيرِ تلقائياً</string>
     <string name="settings_connection_auto_reconnect_title">إعادة الاتصال التلقائي بعد تغيير الشبكة</string>
@@ -1382,6 +1381,8 @@
     <string name="settings_controller_stick_deflection_right">يمين %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">أعلى %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s، المفتاح البديل لـ %2$s</string>
+    <string name="settings_controls_automatic_fly_summary">اضغط مطولاً على القفز على الأرض لبدء الطيران، أو على الجلوس أثناء الطيران للهبوط</string>
+    <string name="settings_controls_automatic_fly_title">الضغط المطوّل على القفز أو الجلوس للطيران</string>
     <string name="settings_controls_binding_add_alt">+ بديل</string>
     <string name="settings_controls_binding_bound">مرتبط</string>
     <string name="settings_controls_binding_pad_none">وحدة تحكم —</string>
@@ -1432,6 +1433,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · وحدة تحكم %2$s</string>
     <string name="settings_controls_subtitle_haptics_active">الاهتزاز اللمسي نشط · تحكم SL (%1$s)</string>
     <string name="settings_controls_subtitle_haptics_off">الاهتزاز اللمسي متوقف · تحكم SL (%1$s)</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">انقر مرتين مع الاستمرار على التقدم في لوحة المفاتيح أو وحدة التحكم للركض مؤقتاً</string>
+    <string name="settings_controls_tap_tap_hold_run_title">النقر المزدوج مع الاستمرار للجري</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_summary_off">استخدم قمرة القيادة المقسمة إلى جزأين على الشاشات بعرض 1440dp فأكثر</string>
@@ -3644,7 +3647,7 @@
     <string name="sound_notif_dnd_rotation_guard_open_settings">فتح إعدادات القناة</string>
     <string name="sound_notif_dnd_rotation_guard_title">سيتم إعادة تعيين تجاوز وضع عدم الإزعاج</string>
     <string name="sound_notif_os_settings">إعدادات النظام</string>
-    <string name="sound_notif_panel_subtitle">5 قنوات Android موحدة</string>
+    <string name="sound_notif_panel_subtitle">15 قناة Android موحدة</string>
     <string name="sound_notif_panel_title">تنبيهات الإشعارات والنغمات</string>
     <string name="sound_notif_picker_title">اختر نغمة لـ %1$s</string>
     <string name="sound_notif_preview">معاينة</string>
@@ -3720,7 +3723,6 @@
     <string name="sound_ui_preview_teleport">انتقال فوري</string>
     <string name="sound_ui_reset_button">إعادة تعيين</string>
     <string name="sound_ui_source_android_tone">نغمة النظام</string>
-    <string name="sound_ui_source_android_tone_silent">نغمة النظام · صامت</string>
     <string name="sound_ui_source_custom">صوت &#x2066;SL&#x2069; مخصص</string>
     <string name="sound_ui_source_custom_named">صوت &#x2066;SL&#x2069; مخصص · %1$s</string>
     <string name="sound_ui_source_default_chime">النغمة الافتراضية</string>

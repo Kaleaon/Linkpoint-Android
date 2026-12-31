@@ -47,6 +47,7 @@ DEFAULT_GRADLE_PHASES: tuple[tuple[str, tuple[str, ...]], ...] = (
             ":viewer-theme:compileDebugKotlin",
             ":viewer-ui-state:compileDebugKotlin",
             ":viewer-ui-components:compileDebugKotlin",
+            ":viewer-host-ui:compileDebugKotlin",
             ":feature-build-studio:compileDebugKotlin",
             ":feature-settings:compileDebugKotlin",
             ":app:compileDebugKotlin",
@@ -66,6 +67,7 @@ DEFAULT_GRADLE_PHASES: tuple[tuple[str, tuple[str, ...]], ...] = (
             ":viewer-theme:testDebugUnitTest",
             ":viewer-ui-state:testDebugUnitTest",
             ":viewer-ui-components:testDebugUnitTest",
+            ":viewer-host-ui:testDebugUnitTest",
             ":feature-build-studio:testDebugUnitTest",
             ":feature-settings:testDebugUnitTest",
             ":app:testDebugUnitTest",
@@ -85,6 +87,7 @@ DEFAULT_GRADLE_PHASES: tuple[tuple[str, tuple[str, ...]], ...] = (
             ":viewer-theme:lintDebug",
             ":viewer-ui-state:lintDebug",
             ":viewer-ui-components:lintDebug",
+            ":viewer-host-ui:lintDebug",
             ":feature-build-studio:lintDebug",
             ":feature-settings:lintDebug",
             ":app:lintDebug",
@@ -106,6 +109,7 @@ DEFAULT_COMBINED_PHASE: tuple[str, tuple[str, ...]] = (
         ":viewer-theme:compileDebugKotlin",
         ":viewer-ui-state:compileDebugKotlin",
         ":viewer-ui-components:compileDebugKotlin",
+        ":viewer-host-ui:compileDebugKotlin",
         ":feature-build-studio:compileDebugKotlin",
         ":feature-settings:compileDebugKotlin",
         ":app:compileDebugKotlin",
@@ -117,6 +121,7 @@ DEFAULT_COMBINED_PHASE: tuple[str, tuple[str, ...]] = (
         ":viewer-theme:testDebugUnitTest",
         ":viewer-ui-state:testDebugUnitTest",
         ":viewer-ui-components:testDebugUnitTest",
+        ":viewer-host-ui:testDebugUnitTest",
         ":feature-build-studio:testDebugUnitTest",
         ":feature-settings:testDebugUnitTest",
         ":app:testDebugUnitTest",
@@ -128,6 +133,7 @@ DEFAULT_COMBINED_PHASE: tuple[str, tuple[str, ...]] = (
         ":viewer-theme:lintDebug",
         ":viewer-ui-state:lintDebug",
         ":viewer-ui-components:lintDebug",
+        ":viewer-host-ui:lintDebug",
         ":feature-build-studio:lintDebug",
         ":feature-settings:lintDebug",
         ":app:lintDebug",
@@ -560,7 +566,7 @@ def read_cgroup_telemetry(
     return info.peak_bytes, info.anon_bytes
 
 
-def sample_processes_procfs(proc_root: Path = Path("/proc")) -> list[ProcessSample]:
+def sample_processes_procfs(proc_root: Path = Path("/proc"), *, first_pid: int | None = None) -> list[ProcessSample]:
     """Read running processes and RSS/swap directly from Linux ``/proc/<pid>/status``."""
     samples: list[ProcessSample] = []
     try:
@@ -568,6 +574,9 @@ def sample_processes_procfs(proc_root: Path = Path("/proc")) -> list[ProcessSamp
     except OSError:
         return samples
 
+    # The phase may finish while we scan unrelated processes on a busy host.
+    if first_pid is not None:
+        entries.sort(key=lambda entry: entry.name != str(first_pid))
     for entry in entries:
         if not entry.name.isdigit():
             continue
@@ -677,7 +686,10 @@ def run_monitored_phase(
         nonlocal peak_rss_kib, peak_swap_kib, peak_footprint_kib
         nonlocal peak_cgroup_bytes, peak_cgroup_current_bytes, peak_cgroup_anon_bytes
         nonlocal peak_processes, sample_count
-        all_procs = process_sampler()
+        if process_sampler is sample_system_processes and Path("/proc").is_dir():
+            all_procs = sample_processes_procfs(first_pid=proc.pid)
+        else:
+            all_procs = process_sampler()
         tracked = select_tracked_processes(
             all_procs,
             proc.pid,

@@ -476,6 +476,13 @@ interface ViewerSessionWorldApi {
 
     /** Run full one-tap avatar recovery: stop animations, revoke permissions, reset skeleton, refresh attachments, and rebake. */
     fun fullAvatarReset(onResetSkeleton: () -> Unit = {}): AvatarHealthActionResult
+
+    /** Run Character Test avatar reset: replace Current Outfit Folder with a clean Library starter avatar, reset skeleton, and rebake. */
+    suspend fun runCharacterTest(
+        gender: CharacterTestGender,
+        saveBackup: Boolean = true,
+        onResetSkeleton: () -> Unit = {},
+    ): AvatarHealthActionResult
     fun setDoNotDisturb(enabled: Boolean)
     fun markWebLinkOpened(id: String)
     fun scriptPermissionRefId(prompt: ScriptPermissionPrompt): String
