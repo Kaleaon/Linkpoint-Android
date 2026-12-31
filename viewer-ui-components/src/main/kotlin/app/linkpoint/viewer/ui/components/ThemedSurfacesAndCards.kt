@@ -255,6 +255,43 @@ fun resolveThemedCardRuleStyle(
     )
 }
 
+/**
+ * Calibrates a resolved card start accent bar color against the card's effective surface (or full
+ * frosted composite envelope when [frostedCardSpec] is active) so the drawn bar meets
+ * [ResolvedLook.chromeFloor]. Returns [Color.Transparent] when no visible accent bar is requested.
+ */
+fun resolveThemedCardAccentBarDrawColor(
+    accentColor: Color,
+    look: ResolvedLook,
+    containerColor: Color?,
+    colorScheme: ColorScheme,
+    hostBackdropColor: Color? = null,
+    frostedCardSpec: FrostedSurfaceTreatmentSpec? = null,
+): Color {
+    if (accentColor == Color.Transparent || accentColor == Color.Unspecified || accentColor.alpha <= 0f) {
+        return Color.Transparent
+    }
+    val contrastBg = resolveEffectiveHostBackdropColor(
+        containerColor = containerColor,
+        parentBackdropColor = hostBackdropColor,
+        fallbackSurface = colorScheme.surface,
+    )
+    val frostedEnvelope = frostedCardSpec?.compositeEnvelope
+    return if (frostedEnvelope != null && frostedEnvelope.isNotEmpty()) {
+        ColorContrast.ensureMinContrastAgainstAll(
+            fg = accentColor,
+            backgrounds = frostedEnvelope + contrastBg,
+            minRatio = look.chromeFloor,
+        )
+    } else {
+        ColorContrast.ensureMinContrast(
+            fg = accentColor,
+            bg = contrastBg,
+            minRatio = look.chromeFloor,
+        )
+    }
+}
+
 fun Modifier.drawTopHairlineRule(
     width: Dp,
     color: Color,
@@ -1199,7 +1236,7 @@ fun Modifier.themedBorder(
 
 /**
  * Semantic look-driven card surface reading [LocalLinkpointLook] for shape, surface color,
- * WCAG-verified content color, border, elevation, left accent bar (`CAP` / `FLAT`),
+ * WCAG-verified content color, border, elevation, start accent bar (`CAP` / `FLAT` / accented `SOFT`),
  * top hairline rule (`RULE`), and bottom hairline rule (`QUIET`).
  *
  * When [onClick] is supplied, guarantees >= 48dp touch target height and `Role.Button`
@@ -1316,50 +1353,6 @@ fun ThemedCard(
     val topRuleWidth = ruleStyle.topRuleWidth
     val bottomRuleWidth = ruleStyle.bottomRuleWidth
     val ruleColor = ruleStyle.ruleColor
-    val decorationModifier = Modifier.drawWithContent {
-        drawContent()
-        if (accentWidth > 0.dp && resolvedAccentColor != Color.Transparent) {
-            val barPx = accentWidth.toPx()
-            val xOffset = if (layoutDirection == LayoutDirection.Rtl) size.width - barPx else 0f
-            drawRect(
-                color = resolvedAccentColor,
-                topLeft = Offset(xOffset, 0f),
-                size = Size(barPx, size.height),
-            )
-        }
-        if (accentOutlineWidth > 0.dp && resolvedAccentOutlineColor != Color.Transparent) {
-            val strokePx = accentOutlineWidth.toPx()
-            val halfStroke = strokePx / 2f
-            val insetWidth = (size.width - strokePx).coerceAtLeast(0f)
-            val insetHeight = (size.height - strokePx).coerceAtLeast(0f)
-            if (insetWidth > 0f && insetHeight > 0f) {
-                val radiusPx = (layout.cornerMedium.toPx() - halfStroke).coerceAtLeast(0f)
-                drawRoundRect(
-                    color = resolvedAccentOutlineColor,
-                    topLeft = Offset(halfStroke, halfStroke),
-                    size = Size(insetWidth, insetHeight),
-                    cornerRadius = CornerRadius(radiusPx, radiusPx),
-                    style = Stroke(width = strokePx),
-                )
-            }
-        }
-        if (topRuleWidth > 0.dp) {
-            val rulePx = topRuleWidth.toPx()
-            drawRect(
-                color = ruleColor,
-                topLeft = Offset.Zero,
-                size = Size(size.width, rulePx),
-            )
-        }
-        if (bottomRuleWidth > 0.dp) {
-            val rulePx = bottomRuleWidth.toPx()
-            drawRect(
-                color = ruleColor,
-                topLeft = Offset(0f, size.height - rulePx),
-                size = Size(size.width, rulePx),
-            )
-        }
-    }
 
     val asymmetricCornerRadii = resolveThemedSurfaceCornerRadii(resolvedShape)
     val uniformCornerRadius = resolveThemedSurfaceUniformCornerRadius(resolvedShape) ?: layout.cornerMedium
@@ -1445,6 +1438,63 @@ fun ThemedCard(
         parentBackdropColor = parentHostBackdrop,
         fallbackSurface = cs.surface,
     )
+    val drawnAccentColor = resolveThemedCardAccentBarDrawColor(
+        accentColor = resolvedAccentColor,
+        look = look,
+        containerColor = resolvedContainer,
+        colorScheme = cs,
+        hostBackdropColor = parentHostBackdrop,
+        frostedCardSpec = frostedCardSpec,
+    )
+    val effectiveAccentWidth = if (accentWidth > 0.dp && drawnAccentColor != Color.Transparent) {
+        accentWidth
+    } else {
+        0.dp
+    }
+    val decorationModifier = Modifier.drawWithContent {
+        drawContent()
+        if (effectiveAccentWidth > 0.dp && drawnAccentColor != Color.Transparent) {
+            val barPx = effectiveAccentWidth.toPx()
+            val xOffset = if (layoutDirection == LayoutDirection.Rtl) size.width - barPx else 0f
+            drawRect(
+                color = drawnAccentColor,
+                topLeft = Offset(xOffset, 0f),
+                size = Size(barPx, size.height),
+            )
+        }
+        if (accentOutlineWidth > 0.dp && resolvedAccentOutlineColor != Color.Transparent) {
+            val strokePx = accentOutlineWidth.toPx()
+            val halfStroke = strokePx / 2f
+            val insetWidth = (size.width - strokePx).coerceAtLeast(0f)
+            val insetHeight = (size.height - strokePx).coerceAtLeast(0f)
+            if (insetWidth > 0f && insetHeight > 0f) {
+                val radiusPx = (layout.cornerMedium.toPx() - halfStroke).coerceAtLeast(0f)
+                drawRoundRect(
+                    color = resolvedAccentOutlineColor,
+                    topLeft = Offset(halfStroke, halfStroke),
+                    size = Size(insetWidth, insetHeight),
+                    cornerRadius = CornerRadius(radiusPx, radiusPx),
+                    style = Stroke(width = strokePx),
+                )
+            }
+        }
+        if (topRuleWidth > 0.dp) {
+            val rulePx = topRuleWidth.toPx()
+            drawRect(
+                color = ruleColor,
+                topLeft = Offset.Zero,
+                size = Size(size.width, rulePx),
+            )
+        }
+        if (bottomRuleWidth > 0.dp) {
+            val rulePx = bottomRuleWidth.toPx()
+            drawRect(
+                color = ruleColor,
+                topLeft = Offset(0f, size.height - rulePx),
+                size = Size(size.width, rulePx),
+            )
+        }
+    }
 
     val body: @Composable () -> Unit = {
         FrostedSurfaceContentTheme(frostedSpec = frostedCardSpec, colorScheme = cs) {
@@ -1453,7 +1503,7 @@ fun ThemedCard(
                     .fillMaxWidth()
                     .then(cardTreatmentModifier)
                     .then(decorationModifier)
-                    .padding(start = accentWidth)
+                    .padding(start = effectiveAccentWidth)
                     .padding(resolvedContentPadding),
             ) {
                 if (becomesFrostedHost) {
