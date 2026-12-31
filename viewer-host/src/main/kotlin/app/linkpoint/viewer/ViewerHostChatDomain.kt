@@ -703,7 +703,7 @@ internal class ViewerHostChatDomainImpl(
     /** Firestorm-compatible bare chat bar command line toggle (default on). */
     override val chatBarCommandLineEnabled = MutableStateFlow(prefs.chatBarCommandLineEnabled)
 
-    /** Default platform width in meters for `/rezplat` and Build Studio (default 5 m, range 5..64 m). */
+    /** Default platform width in meters for `/rezplat` and Build Studio Rez Platform (5..64m, default 5m). */
     override val rezPlatformSizeMeters = MutableStateFlow(prefs.rezPlatformSizeMeters)
 
     /** Firestorm-compatible MU* pose expansion (`:` / `:'` -> `/me `) toggle (default on). */
@@ -1076,8 +1076,7 @@ internal class ViewerHostChatDomainImpl(
 
     override fun setRezPlatformSizeMeters(meters: Float) {
         with(host) {
-            val clamped = (if (meters.isFinite()) meters else Prefs.DEFAULT_REZ_PLATFORM_SIZE_METERS)
-                .coerceIn(Prefs.MIN_REZ_PLATFORM_SIZE_METERS, Prefs.MAX_REZ_PLATFORM_SIZE_METERS)
+            val clamped = Prefs.clampRezPlatformSizeMeters(meters)
             prefs.rezPlatformSizeMeters = clamped
             rezPlatformSizeMeters.value = clamped
         }
