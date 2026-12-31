@@ -54,6 +54,7 @@ import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.util.LocaleCollation
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -684,6 +685,7 @@ fun InspectAvatarAttachmentsSheetContent(
         lpColors = lp,
         severity = severity,
         containerSurface = cs.surfaceContainerLow,
+        brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
     )
     val severityLabel = when (severity) {
         AvatarComplexitySeverity.OVER_LIMIT -> stringResource(UiComponentsR.string.world_action_arc_triage_over_limit)

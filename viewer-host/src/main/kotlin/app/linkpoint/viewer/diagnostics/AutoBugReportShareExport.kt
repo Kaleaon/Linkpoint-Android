@@ -10,7 +10,6 @@ import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportFormatter
 import app.linkpoint.core.diagnostics.BugReportSanitizer
 import app.linkpoint.viewer.diagnostics.AutoBugReporter.Companion.findActivity
-import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.security.SensitiveClipboard
 import kotlinx.coroutines.launch
 import java.io.File

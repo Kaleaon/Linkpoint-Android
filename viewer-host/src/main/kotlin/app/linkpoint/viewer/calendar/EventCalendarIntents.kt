@@ -17,7 +17,6 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.core.tools.ViewerUriAction
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.data.RentLeaseRecord
-import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.shareCalendarIcs
 import java.time.Instant

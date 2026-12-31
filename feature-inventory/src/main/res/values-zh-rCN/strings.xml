@@ -883,6 +883,20 @@
     <plurals name="world_avatar_health_captured_controls">
         <item quantity="other">已接管控制</item>
     </plurals>
+    <string name="world_avatar_health_character_test_backup_summary">重置前保存到“我的装扮”</string>
+    <string name="world_avatar_health_character_test_backup_title">先备份当前装扮</string>
+    <string name="world_avatar_health_character_test_blocked_crowd_diet">运行角色测试前请先恢复人群瘦身。</string>
+    <string name="world_avatar_health_character_test_blocked_try_on">运行角色测试前请先完成或撤销试穿。</string>
+    <string name="world_avatar_health_character_test_cancel_button">取消</string>
+    <string name="world_avatar_health_character_test_confirm_button">重置化身</string>
+    <string name="world_avatar_health_character_test_description">将当前装扮替换为资源库中的干净初始化身以修复云雾状态。</string>
+    <string name="world_avatar_health_character_test_dialog_body_female">这会将您当前的装扮文件夹和佩戴的附件替换为资源库中干净的女性初始化身。</string>
+    <string name="world_avatar_health_character_test_dialog_body_male">这会将您当前的装扮文件夹和佩戴的附件替换为资源库中干净的男性初始化身。</string>
+    <string name="world_avatar_health_character_test_dialog_title_female">重置为默认女性化身？</string>
+    <string name="world_avatar_health_character_test_dialog_title_male">重置为默认男性化身？</string>
+    <string name="world_avatar_health_character_test_female_button">测试女性</string>
+    <string name="world_avatar_health_character_test_male_button">测试男性</string>
+    <string name="world_avatar_health_character_test_title">角色测试（默认化身）</string>
     <string name="world_avatar_health_close_cd">关闭化身状态</string>
     <string name="world_avatar_health_complexity_detach">卸下</string>
     <string name="world_avatar_health_complexity_empty">未检测到已穿戴的身体附件。</string>

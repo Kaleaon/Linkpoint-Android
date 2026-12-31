@@ -284,7 +284,9 @@ object LoginStartSelectorLogic {
             matchFavorite(start, favorites)?.let { return it.title }
             matchRecent(start, recents)?.let { return it.subtitle }
             selectedDest?.let { return it.toDisplayLabel() }
-            return "Region: " + start.removePrefix("uri:").replace("&", " ")
+            val regionLabel = start.removePrefix("uri:").replace("&", " ")
+            return context?.getString(UiStateR.string.shell_login_start_region_prefix, regionLabel)
+                ?: "Region: $regionLabel"
         }
         return selectedDest?.toDisplayLabel()
             ?: context?.getString(UiStateR.string.shell_login_last_location)

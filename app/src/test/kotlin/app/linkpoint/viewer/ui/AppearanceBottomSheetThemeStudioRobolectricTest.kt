@@ -1694,7 +1694,13 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         // High-contrast mode keeps both Brutalist frames rendered
         highContrastOverride = true
         composeRule.waitForIdle()
+        val _ = composeRule.onNode(hasScrollToNodeAction())
+            .performScrollToNode(hasTestTag("appearance_live_preview_brutalist_frame"))
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("appearance_live_preview_brutalist_frame").assertIsDisplayed()
+        val _ = composeRule.onNode(hasScrollToNodeAction())
+            .performScrollToNode(hasTestTag("appearance_layout_packs_recessed_container"))
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("appearance_layout_packs_recessed_container").assertIsDisplayed()
 
         // Switching away from Brutalist removes the Brutalist preview frame tag while keeping the picker container

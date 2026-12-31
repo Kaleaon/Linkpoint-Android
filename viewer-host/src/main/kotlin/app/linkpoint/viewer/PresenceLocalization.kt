@@ -8,7 +8,6 @@ import app.linkpoint.core.tools.PresenceAutoReplyMode
 import app.linkpoint.core.tools.PresenceNoticeFormatter
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.PresenceTransitionReason
-import app.linkpoint.viewer.host.ViewerHostBridge
 
 @StringRes
 fun PresenceStatus.labelRes(): Int = when (this) {

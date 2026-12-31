@@ -425,6 +425,9 @@ internal fun resolveStringResChunk9(name: String): Int = when (name) {
     "offline_build_sub_object_section_title" -> R.string.offline_build_sub_object_section_title
     "offline_build_sub_object_selection_hint" -> R.string.offline_build_sub_object_selection_hint
     "offline_build_sub_object_selection_summary" -> R.string.offline_build_sub_object_selection_summary
+    "offline_build_sub_object_unsupported_foliage" -> R.string.offline_build_sub_object_unsupported_foliage
+    "offline_build_sub_object_unsupported_geometry" -> R.string.offline_build_sub_object_unsupported_geometry
+    "offline_build_sub_object_unsupported_loading" -> R.string.offline_build_sub_object_unsupported_loading
     "offline_dressing_room_light_neutral_daylight" -> BuildStudioR.string.offline_dressing_room_light_neutral_daylight
     "offline_dressing_room_light_rim_drama" -> BuildStudioR.string.offline_dressing_room_light_rim_drama
     "offline_dressing_room_light_soft_studio" -> BuildStudioR.string.offline_dressing_room_light_soft_studio
@@ -604,6 +607,8 @@ internal fun resolveStringResChunk9(name: String): Int = when (name) {
     "settings_audio_voice_head_tracked_summary_on" -> R.string.settings_audio_voice_head_tracked_summary_on
     "settings_audio_voice_master_note" -> R.string.settings_audio_voice_master_note
     "settings_audio_voice_master_volume_label" -> R.string.settings_audio_voice_master_volume_label
+    "settings_audio_voice_mute_when_minimized_summary" -> R.string.settings_audio_voice_mute_when_minimized_summary
+    "settings_audio_voice_mute_when_minimized_title" -> R.string.settings_audio_voice_mute_when_minimized_title
     "settings_audio_voice_open_mixer_button" -> R.string.settings_audio_voice_open_mixer_button
     "settings_audio_voice_open_ui_sounds_button" -> R.string.settings_audio_voice_open_ui_sounds_button
     "settings_audio_voice_open_voice_button" -> R.string.settings_audio_voice_open_voice_button
@@ -923,6 +928,8 @@ internal fun resolveStringResChunk11(name: String): Int = when (name) {
     "settings_chat_play_typing_animation_summary_off" -> SettingsR.string.settings_chat_play_typing_animation_summary_off
     "settings_chat_play_typing_animation_summary_on" -> SettingsR.string.settings_chat_play_typing_animation_summary_on
     "settings_chat_play_typing_animation_title" -> R.string.settings_chat_play_typing_animation_title
+    "settings_chat_rez_platform_size_summary" -> R.string.settings_chat_rez_platform_size_summary
+    "settings_chat_rez_platform_size_title" -> R.string.settings_chat_rez_platform_size_title
     "settings_chat_send_im_typing_indicators_summary_off" -> SettingsR.string.settings_chat_send_im_typing_indicators_summary_off
     "settings_chat_send_im_typing_indicators_summary_on" -> SettingsR.string.settings_chat_send_im_typing_indicators_summary_on
     "settings_chat_send_im_typing_indicators_title" -> R.string.settings_chat_send_im_typing_indicators_title
@@ -1096,6 +1103,8 @@ internal fun resolveStringResChunk12(name: String): Int = when (name) {
     "settings_controller_stick_deflection_right" -> R.string.settings_controller_stick_deflection_right
     "settings_controller_stick_deflection_up" -> R.string.settings_controller_stick_deflection_up
     "settings_controls_alternate_key_cd" -> R.string.settings_controls_alternate_key_cd
+    "settings_controls_automatic_fly_summary" -> R.string.settings_controls_automatic_fly_summary
+    "settings_controls_automatic_fly_title" -> R.string.settings_controls_automatic_fly_title
     "settings_controls_binding_add_alt" -> R.string.settings_controls_binding_add_alt
     "settings_controls_binding_bound" -> R.string.settings_controls_binding_bound
     "settings_controls_binding_pad_none" -> R.string.settings_controls_binding_pad_none
@@ -1146,6 +1155,8 @@ internal fun resolveStringResChunk12(name: String): Int = when (name) {
     "settings_controls_subtitle_gamepad" -> R.string.settings_controls_subtitle_gamepad
     "settings_controls_subtitle_haptics_active" -> R.string.settings_controls_subtitle_haptics_active
     "settings_controls_subtitle_haptics_off" -> R.string.settings_controls_subtitle_haptics_off
+    "settings_controls_tap_tap_hold_run_summary" -> R.string.settings_controls_tap_tap_hold_run_summary
+    "settings_controls_tap_tap_hold_run_title" -> R.string.settings_controls_tap_tap_hold_run_title
     "settings_controls_unit_multiplier" -> WorldToolsR.string.settings_controls_unit_multiplier
     "settings_controls_unit_rad_per_sec" -> R.string.settings_controls_unit_rad_per_sec
     "settings_desktop_floaters_summary_off" -> SettingsR.string.settings_desktop_floaters_summary_off
@@ -1298,19 +1309,19 @@ internal fun resolveStringResChunk13(name: String): Int = when (name) {
     "settings_graphics_atmospheric_sky_summary_off" -> WorldToolsR.string.settings_graphics_atmospheric_sky_summary_off
     "settings_graphics_avatar_differs_from_tier" -> R.string.settings_graphics_avatar_differs_from_tier
     "settings_graphics_avatar_draw_distance_label" -> WorldToolsR.string.settings_graphics_avatar_draw_distance_label
-    "settings_graphics_avatar_draw_distance_match_world" -> R.string.settings_graphics_avatar_draw_distance_match_world
+    "settings_graphics_avatar_draw_distance_match_world" -> SettingsR.string.settings_graphics_avatar_draw_distance_match_world
     "settings_graphics_avatar_draw_distance_summary" -> R.string.settings_graphics_avatar_draw_distance_summary
-    "settings_graphics_avatar_draw_distance_summary_ceiling" -> R.string.settings_graphics_avatar_draw_distance_summary_ceiling
+    "settings_graphics_avatar_draw_distance_summary_ceiling" -> SettingsR.string.settings_graphics_avatar_draw_distance_summary_ceiling
     "settings_graphics_avatar_draw_distance_tick_range" -> R.string.settings_graphics_avatar_draw_distance_tick_range
     "settings_graphics_avatar_lod_label" -> WorldToolsR.string.settings_graphics_avatar_lod_label
-    "settings_graphics_avatar_lod_match_world" -> R.string.settings_graphics_avatar_lod_match_world
+    "settings_graphics_avatar_lod_match_world" -> SettingsR.string.settings_graphics_avatar_lod_match_world
     "settings_graphics_avatar_lod_summary" -> R.string.settings_graphics_avatar_lod_summary
-    "settings_graphics_avatar_lod_summary_ceiling" -> R.string.settings_graphics_avatar_lod_summary_ceiling
+    "settings_graphics_avatar_lod_summary_ceiling" -> SettingsR.string.settings_graphics_avatar_lod_summary_ceiling
     "settings_graphics_avatar_lod_tick_range" -> R.string.settings_graphics_avatar_lod_tick_range
     "settings_graphics_avatar_pbr_mode_label" -> WorldToolsR.string.settings_graphics_avatar_pbr_mode_label
     "settings_graphics_avatar_pbr_mode_summary" -> R.string.settings_graphics_avatar_pbr_mode_summary
-    "settings_graphics_avatar_pbr_mode_summary_ceiling" -> R.string.settings_graphics_avatar_pbr_mode_summary_ceiling
-    "settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2" -> R.string.settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2
+    "settings_graphics_avatar_pbr_mode_summary_ceiling" -> SettingsR.string.settings_graphics_avatar_pbr_mode_summary_ceiling
+    "settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2" -> SettingsR.string.settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2
     "settings_graphics_avatar_physics_label" -> R.string.settings_graphics_avatar_physics_label
     "settings_graphics_avatar_physics_summary" -> R.string.settings_graphics_avatar_physics_summary
     "settings_graphics_avatar_physics_summary_off" -> R.string.settings_graphics_avatar_physics_summary_off
@@ -1376,7 +1387,7 @@ internal fun resolveStringResChunk13(name: String): Int = when (name) {
     "settings_graphics_effects_budget_ultra" -> SettingsR.string.settings_graphics_effects_budget_ultra
     "settings_graphics_fog_density_label" -> R.string.settings_graphics_fog_density_label
     "settings_graphics_fog_density_summary" -> R.string.settings_graphics_fog_density_summary
-    "settings_graphics_fps_value" -> R.string.settings_graphics_fps_value
+    "settings_graphics_fps_value" -> SettingsR.string.settings_graphics_fps_value
     "settings_graphics_game_mode_badge" -> R.string.settings_graphics_game_mode_badge
     "settings_graphics_game_mode_battery" -> SettingsR.string.settings_graphics_game_mode_battery
     "settings_graphics_game_mode_custom" -> SettingsR.string.settings_graphics_game_mode_custom
@@ -1418,10 +1429,10 @@ internal fun resolveStringResChunk13(name: String): Int = when (name) {
     "settings_graphics_max_attachments_per_avatar_auto" -> R.string.settings_graphics_max_attachments_per_avatar_auto
     "settings_graphics_max_attachments_per_avatar_label" -> WorldToolsR.string.settings_graphics_max_attachments_per_avatar_label
     "settings_graphics_max_attachments_per_avatar_summary" -> R.string.settings_graphics_max_attachments_per_avatar_summary
-    "settings_graphics_max_attachments_per_avatar_summary_ceiling" -> R.string.settings_graphics_max_attachments_per_avatar_summary_ceiling
-    "settings_graphics_max_attachments_per_avatar_tick_auto" -> R.string.settings_graphics_max_attachments_per_avatar_tick_auto
+    "settings_graphics_max_attachments_per_avatar_summary_ceiling" -> SettingsR.string.settings_graphics_max_attachments_per_avatar_summary_ceiling
+    "settings_graphics_max_attachments_per_avatar_tick_auto" -> SettingsR.string.settings_graphics_max_attachments_per_avatar_tick_auto
     "settings_graphics_max_attachments_per_avatar_tick_range" -> R.string.settings_graphics_max_attachments_per_avatar_tick_range
-    "settings_graphics_max_attachments_per_avatar_unlimited" -> R.string.settings_graphics_max_attachments_per_avatar_unlimited
+    "settings_graphics_max_attachments_per_avatar_unlimited" -> SettingsR.string.settings_graphics_max_attachments_per_avatar_unlimited
     "settings_graphics_max_non_impostor_avatars_auto" -> R.string.settings_graphics_max_non_impostor_avatars_auto
     "settings_graphics_max_non_impostor_avatars_label" -> WorldToolsR.string.settings_graphics_max_non_impostor_avatars_label
     "settings_graphics_max_non_impostor_avatars_summary" -> R.string.settings_graphics_max_non_impostor_avatars_summary

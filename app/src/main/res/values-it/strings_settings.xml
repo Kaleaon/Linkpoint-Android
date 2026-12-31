@@ -245,6 +245,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">Audio spaziale con tracciamento della testa attivo per cuffie compatibili</string>
     <string name="settings_audio_voice_master_note">Controlla audio del mondo, musica e media della parcella.</string>
     <string name="settings_audio_voice_master_volume_label">Volume principale</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">Disattiva audio 3D del mondo, musica e media della parcella quando cambi app</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">Disattiva audio se ridotto a icona</string>
     <string name="settings_audio_voice_open_mixer_button">Apri mixer audio dal vivo</string>
     <string name="settings_audio_voice_open_ui_sounds_button">Apri suoni interfaccia e anteprime</string>
     <string name="settings_audio_voice_open_voice_button">Apri mixer vocale e routing</string>
@@ -543,6 +545,8 @@
     <string name="settings_chat_font_size_medium">Medio</string>
     <string name="settings_chat_font_size_small">Piccolo</string>
     <string name="settings_chat_play_typing_animation_title">Riproduci animazione di digitazione</string>
+    <string name="settings_chat_rez_platform_size_summary">Larghezza predefinita in metri usata da /rezplat e Build Studio</string>
+    <string name="settings_chat_rez_platform_size_title">Dimensione predefinita piattaforma</string>
     <string name="settings_chat_send_im_typing_indicators_title">Invia notifiche di digitazione IM</string>
     <string name="settings_chat_send_local_typing_indicators_title">Invia stato di digitazione in chat locale</string>
     <string name="settings_chat_text_colors_reset">Ripristina predefiniti del tema</string>
@@ -692,6 +696,8 @@
     <string name="settings_controller_stick_deflection_right">destra %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">su %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s, tasto alternativo per %2$s</string>
+    <string name="settings_controls_automatic_fly_summary">Tieni premuto Salta a terra per iniziare a volare, oppure tieni premuto Accovacciati in volo per atterrare</string>
+    <string name="settings_controls_automatic_fly_title">Tieni premuto salta o accovacciati per volare</string>
     <string name="settings_controls_binding_add_alt">+ Altern.</string>
     <string name="settings_controls_binding_bound">Assegnato</string>
     <string name="settings_controls_binding_pad_none">Controller —</string>
@@ -735,6 +741,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · Gamepad %2$s</string>
     <string name="settings_controls_subtitle_haptics_active">Feedback tattile attivo · Controlli SL %1$s</string>
     <string name="settings_controls_subtitle_haptics_off">Feedback tattile disattivato · Controlli SL %1$s</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">Premi due volte e tieni premuto Avanti su tastiera o controller per scattare temporaneamente</string>
+    <string name="settings_controls_tap_tap_hold_run_title">Doppio tocco e tieni premuto per correre</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_title">Finestre mobili desktop</string>
     <string name="settings_dev_activate_3d_hud">Attiva HUD diagnostico 3D</string>
@@ -796,17 +804,11 @@
     <string name="settings_graphics_adaptive_exposure_title">Esposizione adattiva</string>
     <string name="settings_graphics_atmospheric_sky">Illuminazione atmosferica / dinamica del cielo</string>
     <string name="settings_graphics_avatar_differs_from_tier">Le impostazioni avatar differiscono dal livello %1$s.</string>
-    <string name="settings_graphics_avatar_draw_distance_match_world">Come il mondo</string>
     <string name="settings_graphics_avatar_draw_distance_summary">Limita la distanza per gli avatar remoti e i loro allegati senza ridurre la distanza di disegno del mondo. Il tuo avatar resta sempre visibile.</string>
-    <string name="settings_graphics_avatar_draw_distance_summary_ceiling">La distanza di disegno del mondo, il regolatore dei fotogrammi o RLVa stanno attualmente limitando la distanza attiva degli avatar remoti.</string>
     <string name="settings_graphics_avatar_draw_distance_tick_range">16–512 metri</string>
-    <string name="settings_graphics_avatar_lod_match_world">Come il mondo</string>
     <string name="settings_graphics_avatar_lod_summary">Fattore LOD mesh indipendente per corpi avatar e allegati (0.5x–4.0x). Valori inferiori riducono il carico geometrico della folla senza degradare le costruzioni del mondo.</string>
-    <string name="settings_graphics_avatar_lod_summary_ceiling">La fascia del dispositivo, la protezione termica o il risparmio energetico stanno limitando il dettaglio mesh attivo degli avatar.</string>
     <string name="settings_graphics_avatar_lod_tick_range">0,5×–4,0×</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">Controlla i materiali glTF 2.0 PBR sugli allegati avatar indipendentemente da prim e terreno del mondo. Colore base salta le mappe normale, ORM ed emissiva.</string>
-    <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">La fascia del dispositivo, la protezione termica o il risparmio energetico stanno disattivando le mappe PBR secondarie sugli avatar.</string>
-    <string name="settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2">Disattivato automaticamente sui driver Vulkan inferiori a 1.2 — gli allegati dell’avatar usano materiali Blinn-Phong legacy.</string>
     <string name="settings_graphics_avatar_physics_label">Fisica dell\'avatar</string>
     <string name="settings_graphics_avatar_physics_summary">Simulazione in tempo reale di rimbalzo e oscillazione per i wearable fisici dell\'avatar (seno, pancia, glutei).</string>
     <string name="settings_graphics_avatar_physics_summary_off">Disattivata (0%) — volumi di collisione statici.</string>
@@ -855,7 +857,6 @@
     <string name="settings_graphics_dynamic_res_summary_thermal">Gestito dalla protezione termica — scala di rendering 3D ridotta per mantenere sicure le temperature del dispositivo</string>
     <string name="settings_graphics_fog_density_label">Densità nebbia atmosferica</string>
     <string name="settings_graphics_fog_density_summary">Regola la foschia atmosferica in base all\'altezza e la diffusione solare direzionale</string>
-    <string name="settings_graphics_fps_value">%1$d fot/s</string>
     <string name="settings_graphics_game_mode_badge">Modalità gioco: %1$s</string>
     <string name="settings_graphics_god_rays">Raggi crepuscolari di sole e luna</string>
     <string name="settings_graphics_god_rays_intensity_label">Intensità raggi solari</string>
@@ -880,10 +881,7 @@
         <item quantity="other">%1$d allegati</item>
     </plurals>
     <string name="settings_graphics_max_attachments_per_avatar_summary">Limita gli allegati corporei renderizzati per avatar remoto, dando priorità a corpi mesh con rig e agli elementi più grandi. Il tuo avatar e gli amici sempre visibili sono esclusi.</string>
-    <string name="settings_graphics_max_attachments_per_avatar_summary_ceiling">La fascia del dispositivo, la protezione termica o il risparmio energetico stanno limitando il tetto di allegati per avatar.</string>
-    <string name="settings_graphics_max_attachments_per_avatar_tick_auto">Autom.</string>
     <string name="settings_graphics_max_attachments_per_avatar_tick_range">1–64</string>
-    <string name="settings_graphics_max_attachments_per_avatar_unlimited">Illimitato</string>
     <string name="settings_graphics_max_non_impostor_avatars_auto">Automatico (fascia dispositivo)</string>
     <plurals name="settings_graphics_max_non_impostor_avatars_count">
         <item quantity="one">%1$d avatar attivo</item>
@@ -1603,7 +1601,7 @@
     <string name="sound_notif_dnd_rotation_guard_open_settings">Apri impostazioni canale</string>
     <string name="sound_notif_dnd_rotation_guard_title">Ignora Non disturbare verrà reimpostato</string>
     <string name="sound_notif_os_settings">Impostazioni OS</string>
-    <string name="sound_notif_panel_subtitle">5 canali Android unificati</string>
+    <string name="sound_notif_panel_subtitle">15 canali Android unificati</string>
     <string name="sound_notif_panel_title">Avvisi e toni di notifica</string>
     <string name="sound_notif_picker_title">Scegli tono per %1$s</string>
     <string name="sound_notif_preview">Anteprima</string>

@@ -88,6 +88,9 @@
     <string name="hud_visibility_voice_captions_summary">Живые субтитры речи на экране во время голосовых сеансов</string>
     <string name="hud_visibility_voice_captions_title">Живые голосовые субтитры</string>
     <string name="offline_build_asset_picker_textures_only">Автономный просмотр поддерживает только локальные текстуры.</string>
+    <string name="offline_build_sub_object_unsupported_foliage">Объекты растительности нельзя преобразовать в редактируемые меши.</string>
+    <string name="offline_build_sub_object_unsupported_geometry">Неподдерживаемая геометрия меша</string>
+    <string name="offline_build_sub_object_unsupported_loading">Геометрия меша или скульпта должна полностью загрузиться перед преобразованием в редактируемый меш.</string>
     <string name="offline_grid_cached_grids_title">Кэшированные гриды</string>
     <string name="phototools_action_stage_avatars">Расставить аватаров</string>
     <string name="phototools_action_stage_avatars_count">Расставить аватаров (%1$d)</string>
@@ -397,19 +400,24 @@
     <string name="world_area_search_empty_selection">Объект ещё не выбран. Выберите объект в разделе «Рядом» или осмотрите ближайший.</string>
     <string name="world_area_search_filter_all">Все</string>
     <string name="world_area_search_filter_click_action_any">Любое</string>
+    <string name="world_area_search_filter_conflict_cleared_status">Фильтр «%1$s» снял «%2$s».</string>
     <string name="world_area_search_filter_creator_placeholder">Имя создателя или UUID…</string>
     <string name="world_area_search_filter_description_placeholder">Содержит текст описания…</string>
     <string name="world_area_search_filter_display_header">Отображение и радиус</string>
     <string name="world_area_search_filter_distance_header">Расстояние (м)</string>
+    <string name="world_area_search_filter_exclude_flag_cd">Исключить: %1$s</string>
     <string name="world_area_search_filter_exclude_header">Исключить</string>
     <string name="world_area_search_filter_group_placeholder">Название группы или UUID…</string>
+    <string name="world_area_search_filter_include_flag_cd">Включить: %1$s</string>
     <string name="world_area_search_filter_max_distance">Макс. (м)</string>
     <string name="world_area_search_filter_min_distance">Мин. (м)</string>
     <string name="world_area_search_filter_mine">Мои</string>
     <string name="world_area_search_filter_my_objects">Мои объекты</string>
     <string name="world_area_search_filter_object_flags_header">Флаги объекта</string>
     <string name="world_area_search_filter_owner_placeholder">Имя владельца или UUID…</string>
+    <string name="world_area_search_filter_range_header">Радиус</string>
     <string name="world_area_search_filter_reset">Сбросить фильтры</string>
+    <string name="world_area_search_filter_sort_header">Порядок сортировки</string>
     <string name="world_area_search_filter_temp">Врем.</string>
     <string name="world_area_search_filters_subtitle">Фильтр по флагам, действию клика, расстоянию, метаданным и продаже</string>
     <string name="world_area_search_filters_title">Фильтры поиска по области</string>
@@ -574,6 +582,7 @@
     <string name="world_build_array_source_preset">Из заготовки</string>
     <string name="world_build_array_source_section">Источник</string>
     <string name="world_build_array_source_selected">Из выбранного прима</string>
+    <string name="world_build_array_status_commit_failed">Не удалось применить созданный массив.</string>
     <string name="world_build_array_stepper_decrease_cd">Уменьшить %1$s</string>
     <string name="world_build_array_stepper_increase_cd">Увеличить %1$s</string>
     <string name="world_build_array_warning_span_unlinked">Размах (%1$s м) превышает лимит связывания %2$s м — примы будут созданы несвязанными.</string>
@@ -595,13 +604,41 @@
     <string name="world_build_edit_kind_pbr_material">PBR-материал</string>
     <string name="world_build_edit_kind_shape">Форма</string>
     <string name="world_build_foliage_grass">Трава</string>
+    <string name="world_build_foliage_grass_species_0">Трава 0</string>
+    <string name="world_build_foliage_grass_species_1">Трава 1</string>
+    <string name="world_build_foliage_grass_species_2">Трава 2</string>
+    <string name="world_build_foliage_grass_species_3">Трава 3</string>
+    <string name="world_build_foliage_grass_species_4">Трава 4</string>
+    <string name="world_build_foliage_grass_species_5">Подлесок 1</string>
     <string name="world_build_foliage_species_label">Вид</string>
     <string name="world_build_foliage_species_random">Случайный</string>
     <string name="world_build_foliage_tree">Дерево</string>
+    <string name="world_build_foliage_tree_species_0">Сосна 1</string>
+    <string name="world_build_foliage_tree_species_1">Дуб</string>
+    <string name="world_build_foliage_tree_species_10">Плюмерия</string>
+    <string name="world_build_foliage_tree_species_11">Зимняя сосна 1</string>
+    <string name="world_build_foliage_tree_species_12">Зимняя осина</string>
+    <string name="world_build_foliage_tree_species_13">Зимняя сосна 2</string>
+    <string name="world_build_foliage_tree_species_14">Эвкалипт</string>
+    <string name="world_build_foliage_tree_species_15">Папоротник</string>
+    <string name="world_build_foliage_tree_species_16">Взморник</string>
+    <string name="world_build_foliage_tree_species_17">Морской меч</string>
+    <string name="world_build_foliage_tree_species_18">Ламинария 1</string>
+    <string name="world_build_foliage_tree_species_19">Пляжная трава 1</string>
+    <string name="world_build_foliage_tree_species_2">Тропический куст 1</string>
+    <string name="world_build_foliage_tree_species_20">Ламинария 2</string>
+    <string name="world_build_foliage_tree_species_3">Пальма 1</string>
+    <string name="world_build_foliage_tree_species_4">Кизил</string>
+    <string name="world_build_foliage_tree_species_5">Тропический куст 2</string>
+    <string name="world_build_foliage_tree_species_6">Пальма 2</string>
+    <string name="world_build_foliage_tree_species_7">Кипарис 1</string>
+    <string name="world_build_foliage_tree_species_8">Кипарис 2</string>
+    <string name="world_build_foliage_tree_species_9">Сосна 2</string>
     <string name="world_build_import_oxp_linkset">Импорт связки (.oxp)</string>
     <string name="world_build_redo_kind_applied">Повторено изменение: %1$s</string>
     <string name="world_build_refresh_contents_cd">Обновить содержимое</string>
     <string name="world_build_remove_item_cd">Удалить элемент</string>
+    <string name="world_build_rez_platform_chip">Создать платформу (%1$s м)</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">Оценка Land Impact (справочно): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">Только справочная оценка; при подключении официальным значением является GetObjectCost симулятора.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Справочные веса — Загрузка: %1$s · Физика: %2$s · Сервер: %3$s</string>
@@ -634,6 +671,12 @@
     <string name="world_build_rez_studio_plan_budget_label">Целевой бюджет: %1$d LI (осталось %2$d)</string>
     <string name="world_build_rez_studio_plan_budget_over_warning">Справочная оценка (~%1$d LI) превышает целевой бюджет (%2$d LI) на %3$d LI.</string>
     <string name="world_build_rez_studio_plan_cancel_button">Отмена</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_resumable_summary">
+        <item quantity="one">Создание отменено. Сохранён %1$d прим. Нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="few">Создание отменено. Сохранено %1$d прима. Нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="many">Создание отменено. Сохранено %1$d примов. Нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="other">Создание отменено. Сохранено %1$d примов. Нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="one">Создание отменено. В мире уже создан %1$d прим. Удалите частично созданные примы перед повтором.</item>
         <item quantity="few">Создание отменено. В мире уже создано %1$d прима. Удалите частично созданные примы перед повтором.</item>
@@ -664,6 +707,12 @@
     <string name="world_build_rez_studio_plan_delete_remote_toggle_summary">Отвязать и удалить убранные примы из региона; если выключено, они только удаляются из манифеста синхронизации.</string>
     <string name="world_build_rez_studio_plan_empty_hint">Выберите сохранённый файл PrimForge Studio (.pfs), чтобы проверить права участка и стоимость загрузки.</string>
     <string name="world_build_rez_studio_plan_external_import_isolated_notice">Импортированные файлы .pfs по умолчанию создают новую копию, чтобы не перезаписывать существующие постройки.</string>
+    <plurals name="world_build_rez_studio_plan_failed_resumable_summary">
+        <item quantity="one">Ошибка создания (%2$s). Сохранён %1$d прим. Нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="few">Ошибка создания (%2$s). Сохранено %1$d прима. Нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="many">Ошибка создания (%2$s). Сохранено %1$d примов. Нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="other">Ошибка создания (%2$s). Сохранено %1$d примов. Нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Ошибка создания (%2$s). В мире уже создан %1$d прим.</item>
         <item quantity="few">Ошибка создания (%2$s). В мире уже создано %1$d прима.</item>
@@ -671,6 +720,12 @@
         <item quantity="other">Ошибка создания (%2$s). В мире уже создано %1$d примов.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_here">Создать план студии здесь</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_resumable_summary">
+        <item quantity="one">Соединение потеряно (%2$s). Сохранён %1$d прим. Подключитесь снова и нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="few">Соединение потеряно (%2$s). Сохранено %1$d прима. Подключитесь снова и нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="many">Соединение потеряно (%2$s). Сохранено %1$d примов. Подключитесь снова и нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="other">Соединение потеряно (%2$s). Сохранено %1$d примов. Подключитесь снова и нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="one">Соединение потеряно (%2$s). В мире уже создан %1$d прим. Удалите частично созданные примы перед повтором.</item>
         <item quantity="few">Соединение потеряно (%2$s). В мире уже создано %1$d прима. Удалите частично созданные примы перед повтором.</item>
@@ -712,6 +767,7 @@
         <item quantity="many">%1$d примов были удалены из этого плана с момента последней синхронизации.</item>
         <item quantity="other">%1$d примов были удалены из этого плана с момента последней синхронизации.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_resume_button">Продолжить создание</string>
     <string name="world_build_rez_studio_plan_rez_button">Создать план</string>
     <string name="world_build_rez_studio_plan_section_external_import">Идентификатор импортированного проекта</string>
     <string name="world_build_rez_studio_plan_section_plan">Выбранный план</string>
@@ -1363,6 +1419,7 @@
     <string name="world_build_studio_specular_color">Цвет блика</string>
     <string name="world_build_studio_specular_map">Карта бликов</string>
     <string name="world_build_studio_specular_uv">UV бликов</string>
+    <string name="world_build_studio_status_rezzed_platform">Платформа %1$s м создана под аватаром</string>
     <string name="world_build_studio_surface_reflectance">Отражение поверхности</string>
     <string name="world_build_studio_swatch_channel_blinn_phong">Блинн-Фонг</string>
     <string name="world_build_studio_swatch_channel_diffuse">Диффузный</string>

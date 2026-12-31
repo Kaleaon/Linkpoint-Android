@@ -13,7 +13,6 @@ import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.viewer.data.savePasswordEnabled
 import app.linkpoint.viewer.data.tosAccepted
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
-import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.ui.BulkUploadSpooler
 import app.linkpoint.viewer.ui.OfflineColladaExportHelper
 import app.linkpoint.viewer.update.UpdateController

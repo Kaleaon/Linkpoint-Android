@@ -7,7 +7,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -74,11 +73,11 @@ import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedRadioChipGroup
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -1227,21 +1226,17 @@ fun SettingsScreen(
                                         if (rlvaEnabled) {
                                             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                                             ThemedSectionTitle(viewerStringResource("settings_rlva_owner_verification_title", "Command Owner Verification"))
-                                            FlowRow(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                                            ThemedRadioChipGroup(
+                                                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                                                verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
                                             ) {
-                                                ThemedChip(
+                                                RadioChip(
                                                     selected = rlvaOwnerVerificationMode == RlvaOwnerVerificationMode.OWNER_ONLY,
                                                     onClick = { host.setRlvaOwnerVerificationMode(RlvaOwnerVerificationMode.OWNER_ONLY) },
                                                     label = { Text(viewerStringResource("settings_rlva_mode_owner_only", "Owner Only")) },
-                                                    modifier =
-                                                    Modifier
-                                                        .defaultMinSize(minHeight = 48.dp)
-                                                        .testTag("settings_rlva_mode_owner_only"),
+                                                    modifier = Modifier.testTag("settings_rlva_mode_owner_only"),
                                                 )
-                                                ThemedChip(
+                                                RadioChip(
                                                     selected = rlvaOwnerVerificationMode == RlvaOwnerVerificationMode.TRUSTED_OWNERS,
                                                     onClick = {
                                                         host.setRlvaOwnerVerificationMode(
@@ -1249,19 +1244,13 @@ fun SettingsScreen(
                                                         )
                                                     },
                                                     label = { Text(viewerStringResource("settings_rlva_mode_trusted_owners", "Trusted Owners")) },
-                                                    modifier =
-                                                    Modifier
-                                                        .defaultMinSize(minHeight = 48.dp)
-                                                        .testTag("settings_rlva_mode_trusted_owners"),
+                                                    modifier = Modifier.testTag("settings_rlva_mode_trusted_owners"),
                                                 )
-                                                ThemedChip(
+                                                RadioChip(
                                                     selected = rlvaOwnerVerificationMode == RlvaOwnerVerificationMode.ALLOW_ALL,
                                                     onClick = { host.setRlvaOwnerVerificationMode(RlvaOwnerVerificationMode.ALLOW_ALL) },
                                                     label = { Text(viewerStringResource("settings_rlva_mode_allow_all", "Allow All")) },
-                                                    modifier =
-                                                    Modifier
-                                                        .defaultMinSize(minHeight = 48.dp)
-                                                        .testTag("settings_rlva_mode_allow_all"),
+                                                    modifier = Modifier.testTag("settings_rlva_mode_allow_all"),
                                                 )
                                             }
                                             Text(

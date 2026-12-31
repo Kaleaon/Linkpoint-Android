@@ -840,13 +840,13 @@ class AdaptiveActionBarPrimitivesComposeRobolectricTest {
                     headingBounds.right <= sheetBounds.right + 1f &&
                     headingBounds.width > 0f,
             )
-            val expectedInnerWidthPx = (widthDp - 32) * composeRule.density.density
+            // PanelChromeHeader reserves 48dp for the close button + 12dp gap beside the title.
+            val expectedHeaderTitleMaxWidthPx = (widthDp - 32 - 60) * composeRule.density.density
             assertTrue(
-                "Filters heading must receive full uncrushed inner width (>= $expectedInnerWidthPx) and stay single-line at $widthLabel/${fontScale}x: " +
+                "Filters heading must receive uncrushed header width (>= $expectedHeaderTitleMaxWidthPx) and stay single-line at $widthLabel/${fontScale}x: " +
                     "bounds=$headingBounds, constraint=${headingLayouts.firstOrNull()?.layoutInput?.constraints?.maxWidth}, lines=${headingLayouts.firstOrNull()?.lineCount}",
-                headingBounds.width >= expectedInnerWidthPx - 1f &&
-                    headingLayouts.isNotEmpty() &&
-                    headingLayouts.first().layoutInput.constraints.maxWidth >= expectedInnerWidthPx - 1f &&
+                headingLayouts.isNotEmpty() &&
+                    headingLayouts.first().layoutInput.constraints.maxWidth >= expectedHeaderTitleMaxWidthPx - 1f &&
                     headingLayouts.first().lineCount == 1,
             )
 

@@ -71,6 +71,16 @@
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_title">컨택트 시트</string>
     <string name="contacts_open_link_failed">이 링크를 열 수 있는 앱이 없습니다.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">활성 RLVa 제한으로 인해 캐릭터 테스트가 차단되었습니다.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">RLVa에 의해 캐릭터 테스트가 차단되었습니다: %1$s</string>
+    <string name="core_avatar_health_character_test_complete">캐릭터 테스트 완료: %1$s 적용 및 외형 재베이크를 완료했습니다.</string>
+    <string name="core_avatar_health_character_test_complete_with_backup">캐릭터 테스트 완료: 백업 \"%2$s\" 저장 후 %1$s 적용 및 외형 재베이크를 완료했습니다.</string>
+    <string name="core_avatar_health_character_test_failed">현재 의상을 교체하지 않고 캐릭터 테스트에 실패했습니다.</string>
+    <string name="core_avatar_health_character_test_failed_detail">캐릭터 테스트 실패: %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">기본 여성 아바타로 초기화하는 중…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">기본 남성 아바타로 초기화하는 중…</string>
+    <string name="core_avatar_health_character_test_missing_female">Library/Clothing/Initial Outfits에서 기본 여성 스타터 아바타를 찾을 수 없습니다.</string>
+    <string name="core_avatar_health_character_test_missing_male">Library/Clothing/Initial Outfits에서 기본 남성 스타터 아바타를 찾을 수 없습니다.</string>
     <string name="desktop_camera_hud_close_cd">카메라 컨트롤 HUD 닫기</string>
     <string name="desktop_camera_hud_mode_look">시점</string>
     <string name="desktop_camera_hud_mode_orb">궤도</string>
@@ -867,7 +877,6 @@
     <string name="system_dialog_category_simulator_alert">시뮬레이터 알림</string>
     <string name="system_dialog_category_teleport_lure">텔레포트 초대</string>
     <string name="system_dialog_category_teleport_request">텔레포트 요청</string>
-    <string name="system_dialog_estate_message_announcement">에스테이트 메시지: %1$s. %2$s</string>
     <string name="system_dialog_group_enrollment_fee_free">가입비: %1$s (무료 가입)</string>
     <string name="system_dialog_group_enrollment_fee_paid">가입비: %1$s (가입 시 청구됨)</string>
     <string name="system_dialog_offer_accept">수락</string>

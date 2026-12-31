@@ -745,6 +745,7 @@ Región: %4$s · Tema: %5$s/%6$s · Materiales: %7$d</string>
     <string name="shell_login_custom_profile">— Perfil personalizado —</string>
     <string name="shell_login_custom_region_or_slurl">Región personalizada o SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // AUTENTICACIÓN DE RED</string>
+    <string name="shell_login_delete_active_custom_grid_error">Desconecta o cancela la reconexión antes de eliminar una cuadrícula personalizada activa.</string>
     <string name="shell_login_delete_grid_cd">Eliminar %1$s</string>
     <string name="shell_login_destination">Destino: %1$s</string>
     <string name="shell_login_edit_grid_cd">Editar %1$s</string>
@@ -1043,4 +1044,6 @@ Región: %4$s · Tema: %5$s/%6$s · Materiales: %7$d</string>
     <string name="system_dialog_experience_permission_announcement">Solicitud de permiso de experiencia para %1$s, propietario %2$s. %3$s</string>
     <string name="system_dialog_experience_permission_explanation">Permitir esta experiencia deja que sus scripts animen tu avatar, adjunten objetos temporales, controlen tu cámara y te teletransporten sin volver a preguntar.</string>
     <string name="tab_objects">Objetos</string>
+    <string name="time_picker_switch_to_dial_cd">Cambiar al selector de reloj</string>
+    <string name="time_picker_switch_to_input_cd">Cambiar a entrada de texto</string>
 </resources>

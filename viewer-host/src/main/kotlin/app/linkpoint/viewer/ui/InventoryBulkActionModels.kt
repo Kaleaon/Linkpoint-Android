@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.annotation.StringRes
 import app.linkpoint.core.model.InventoryItem
-import app.linkpoint.viewer.host.ViewerHostBridge
 import java.util.UUID
 
 /**

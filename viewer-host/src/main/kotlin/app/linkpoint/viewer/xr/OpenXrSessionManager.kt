@@ -13,7 +13,6 @@ import androidx.annotation.StringRes
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.getPackageInfoCompat
-import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.queryIntentServicesCompat
 import app.linkpoint.viewer.resolveActiveDisplayRotation
 import kotlinx.coroutines.flow.MutableStateFlow

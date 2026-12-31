@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.feature.settings.R as SettingsR
 import app.linkpoint.viewer.host.R as ViewerHostR
 import android.app.Activity
@@ -631,6 +632,7 @@ fun NotificationAlertsAndTonesPanel(
     val notifyRadarAlerts by host.notifyRadarAlerts.collectAsStateWithLifecycle()
     val notifyMcpApprovals by host.notifyMcpApprovals.collectAsStateWithLifecycle()
     val notifyEventReminders by host.notifyEventReminders.collectAsStateWithLifecycle()
+    val notifyScheduledGroupNotices by host.notifyScheduledGroupNotices.collectAsStateWithLifecycle()
     val keywordAlertConfig by host.keywordAlertConfig.collectAsStateWithLifecycle()
     val notifyIncomingVoiceCalls by host.notifyIncomingVoiceCalls.collectAsStateWithLifecycle()
     val notifyMissedVoiceCalls by host.notifyMissedVoiceCalls.collectAsStateWithLifecycle()
@@ -1011,6 +1013,13 @@ fun NotificationAlertsAndTonesPanel(
             enabled = notifyEventReminders,
             onEnabledChange = host::setNotifyEventReminders,
         ),
+        NotificationCategoryRowSpec(
+            channel = BackgroundNotificationChannel.SCHEDULED_GROUP_NOTICES,
+            titleRes = ViewerResourceBridge.stringResByName("notif_channel_scheduled_group_notices_name", "Scheduled Group Notices"),
+            descRes = ViewerResourceBridge.stringResByName("notif_channel_scheduled_group_notices_desc", "Offline reminders for scheduled group notices ready to send after reconnecting"),
+            enabled = notifyScheduledGroupNotices,
+            onEnabledChange = host::setNotifyScheduledGroupNotices,
+        ),
     )
 
     val incomingVoiceTitle = viewerStringResource("sound_notif_channel_voice_incoming_call_title", "Incoming Voice Calls")
@@ -1021,7 +1030,7 @@ fun NotificationAlertsAndTonesPanel(
 
     ThemedToolPanel(
         title = viewerStringResource("sound_notif_panel_title", "Notification Alerts & Tones"),
-        subtitle = viewerStringResource("sound_notif_panel_subtitle", "5 unified Android channels"),
+        subtitle = viewerStringResource("sound_notif_panel_subtitle", "15 unified Android channels"),
         modifier = Modifier.testTag(SOUND_NOTIFICATIONS_PANEL_KEY),
         collapsible = collapsible,
         expanded = expanded,

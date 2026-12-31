@@ -382,6 +382,7 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
         lastDispatchedAvatarYaw = host.session.bodyYawRadians
         cameraTurnPulseActive = false
         decoupledYawState.reset(lastDispatchedAvatarYaw)
+        val automaticFlyTracker = AutomaticFlyHoldTracker()
         var lastTickNs: Long? = null
         while (true) {
             val stepMs = if (host.batterySaverEnabled.value || renderer.stats.targetFps <= 35) 33L else 16L
@@ -513,13 +514,38 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
             }
             val hwTurn = analogTurnDirection(remappedHw.turnAxis)
 
+            val autoFlyTransition = automaticFlyTracker.step(
+                enabled = cfg.automaticFly,
+                connected = host.session.state.value == ConnectionState.CONNECTED,
+                isSeated = host.session.isSeated.value,
+                isFlying = currentFly,
+                hasVerticalScriptCapture = currentScriptControls.hasVerticalCapture,
+                hwUp = hwUp,
+                elapsedMs = tickStep.elapsedMs,
+            )
+            if (autoFlyTransition != null) {
+                val nextFly = autoFlyTransition == AutomaticFlyTransition.START_FLYING
+                host.session.setFlying(nextFly)
+                val applied = host.session.isFlying.value == nextFly
+                if (applied && !nextFly) {
+                    upStepJob?.cancel()
+                    stepUp = 0
+                }
+                resolveDiscreteWorldActionSound(
+                    action = WorldAction.TOGGLE_FLY,
+                    executed = applied,
+                    nextToggleState = nextFly,
+                )?.let(performUiAudio)
+            }
+            val effectiveFly = host.session.isFlying.value
+
             val fwd = if (hwFwd != 0) hwFwd else touchFwd
             val strafe = if (hwStrafe != 0) hwStrafe else touchStrafe
             val vertical = if (hwUp != 0) hwUp else touchUp
             val explicitTurn = if (hwTurn != 0) hwTurn else touchTurn
             val rlvaCanTempRunNow = !host.rlvaEnabled.value || host.session.rlva.canTempRun()
             val rlvaCanAlwaysRunNow = !host.rlvaEnabled.value || host.session.rlva.canAlwaysRun()
-            val transientFast = stick.active && stick.runDetent && rlvaCanTempRunNow
+            val transientFast = ((stick.active && stick.runDetent) || curAxes.transientSprint) && rlvaCanTempRunNow
             val fastMove = transientFast || (host.session.alwaysRun.value && rlvaCanAlwaysRunNow)
             val primaryFireActive = resolvePrimaryFireActive(
                 touchFirePressed = touchFirePressed,
@@ -533,7 +559,7 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                 strafe != lastStrafe ||
                 vertical != lastUp ||
                 explicitTurn != lastTurn ||
-                currentFly != lastFly ||
+                effectiveFly != lastFly ||
                 fastMove != lastFast ||
                 isMouselook != lastMouselook ||
                 isMouselook != host.session.isMouselookActive ||
@@ -561,7 +587,7 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                 lastStrafe = strafe
                 lastUp = vertical
                 lastTurn = explicitTurn
-                lastFly = currentFly
+                lastFly = effectiveFly
                 lastFast = fastMove
                 lastMouselook = isMouselook
                 lastPrimaryFire = primaryFireActive
@@ -573,7 +599,7 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                     strafe = strafe,
                     up = vertical,
                     yaw = step.avatarYaw,
-                    fly = currentFly,
+                    fly = effectiveFly,
                     fast = transientFast,
                     turn = step.effectiveTurn,
                     mouselook = isMouselook,
@@ -582,7 +608,7 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                 )
                 decoupledYawState.onDispatched(step.avatarYaw)
             } else if (!autoPilotIdle) {
-                lastFly = currentFly
+                lastFly = effectiveFly
                 lastFast = fastMove
                 lastMouselook = isMouselook
                 cameraTurnPulseActive = false
@@ -599,8 +625,83 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
 }
 
 internal const val MAX_WORLD_INPUT_STEP_MS: Long = 100L
+internal const val AUTOMATIC_FLY_HOLD_THRESHOLD_MS: Long = 500L
 private const val WORLD_INPUT_NANOS_PER_MS: Long = 1_000_000L
 private const val WORLD_INPUT_NANOS_PER_SEC: Float = 1_000_000_000f
+
+internal enum class AutomaticFlyTransition {
+    START_FLYING,
+    STOP_FLYING,
+}
+
+/**
+ * Pure hold-duration state tracker for Second Life "Automatic Fly" behavior:
+ * - Holding Jump (`hwUp > 0`) for [thresholdMs] while grounded emits [AutomaticFlyTransition.START_FLYING].
+ * - Holding Crouch (`hwUp < 0`) for [thresholdMs] while flying emits [AutomaticFlyTransition.STOP_FLYING].
+ *
+ * Each transition latches until `hwUp` returns to `0`, preventing repeated triggers while the key or
+ * controller button remains held.
+ */
+internal class AutomaticFlyHoldTracker(
+    private val thresholdMs: Long = AUTOMATIC_FLY_HOLD_THRESHOLD_MS,
+) {
+    private var heldDirection: Int = 0
+    private var heldDurationMs: Long = 0L
+    private var latchedUntilRelease: Boolean = false
+
+    fun reset() {
+        heldDirection = 0
+        heldDurationMs = 0L
+        latchedUntilRelease = false
+    }
+
+    fun step(
+        enabled: Boolean,
+        connected: Boolean,
+        isSeated: Boolean,
+        isFlying: Boolean,
+        hasVerticalScriptCapture: Boolean,
+        hwUp: Int,
+        elapsedMs: Long,
+    ): AutomaticFlyTransition? {
+        val dir = hwUp.coerceIn(-1, 1)
+        if (dir == 0) {
+            reset()
+            return null
+        }
+        if (!enabled || !connected || isSeated || hasVerticalScriptCapture) {
+            heldDirection = 0
+            heldDurationMs = 0L
+            return null
+        }
+        if (latchedUntilRelease) {
+            return null
+        }
+        val desiredTransition = when {
+            dir > 0 && !isFlying -> AutomaticFlyTransition.START_FLYING
+            dir < 0 && isFlying -> AutomaticFlyTransition.STOP_FLYING
+            else -> null
+        }
+        if (desiredTransition == null) {
+            heldDirection = 0
+            heldDurationMs = 0L
+            return null
+        }
+        val safeElapsedMs = elapsedMs.coerceAtLeast(0L)
+        if (heldDirection != dir) {
+            heldDirection = dir
+            heldDurationMs = safeElapsedMs
+        } else {
+            heldDurationMs += safeElapsedMs
+        }
+        if (heldDurationMs >= thresholdMs) {
+            latchedUntilRelease = true
+            heldDurationMs = 0L
+            return desiredTransition
+        }
+        return null
+    }
+}
 
 internal data class WorldInputLoopStep(
     val elapsedMs: Long,

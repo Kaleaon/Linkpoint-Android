@@ -168,6 +168,7 @@
     <string name="shell_login_home">Zuhause</string>
     <string name="shell_login_last_location">Letzter Standort</string>
     <string name="shell_login_start_custom_placeholder">Benutzerdefinierte Region oder SLurl</string>
+    <string name="shell_login_start_region_prefix">Startregion: %1$s</string>
     <string name="shell_redo_action">Wiederholen</string>
     <string name="shell_split_cockpit_pane_search">Suche</string>
     <string name="shell_split_cockpit_pane_sound">Ton</string>

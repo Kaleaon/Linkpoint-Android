@@ -77,6 +77,16 @@
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_title">Provino fotografico</string>
     <string name="contacts_open_link_failed">Nessuna app disponibile per aprire questo link.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">Test personaggio bloccato dalle restrizioni RLVa attive.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">Test personaggio bloccato da RLVa: %1$s</string>
+    <string name="core_avatar_health_character_test_complete">Test personaggio completato: applicato %1$s e aspetto rigenerato.</string>
+    <string name="core_avatar_health_character_test_complete_with_backup">Test personaggio completato: salvato backup \"%2$s\", applicato %1$s e aspetto rigenerato.</string>
+    <string name="core_avatar_health_character_test_failed">Test personaggio non riuscito senza sostituire l\'outfit attuale.</string>
+    <string name="core_avatar_health_character_test_failed_detail">Test personaggio non riuscito: %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">Ripristino dell\'avatar femminile predefinito…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">Ripristino dell\'avatar maschile predefinito…</string>
+    <string name="core_avatar_health_character_test_missing_female">Impossibile trovare un avatar iniziale femminile predefinito in Library/Clothing/Initial Outfits.</string>
+    <string name="core_avatar_health_character_test_missing_male">Impossibile trovare un avatar iniziale maschile predefinito in Library/Clothing/Initial Outfits.</string>
     <string name="desktop_camera_hud_close_cd">Chiudi HUD controlli fotocamera</string>
     <string name="desktop_camera_hud_mode_look">VISTA</string>
     <string name="desktop_camera_hud_mode_orb">ORBITA</string>
@@ -919,7 +929,6 @@
     <string name="system_dialog_category_simulator_alert">AVVISO DEL SIMULATORE</string>
     <string name="system_dialog_category_teleport_lure">INVITO TELETRASPORTO</string>
     <string name="system_dialog_category_teleport_request">RICHIESTA DI TELETRASPORTO</string>
-    <string name="system_dialog_estate_message_announcement">Messaggio di tenuta: %1$s. %2$s</string>
     <string name="system_dialog_group_enrollment_fee_free">Quota di iscrizione: %1$s (Gratuito)</string>
     <string name="system_dialog_group_enrollment_fee_paid">Quota di iscrizione: %1$s (addebitata all\'adesione)</string>
     <string name="system_dialog_offer_accept">Accetta</string>

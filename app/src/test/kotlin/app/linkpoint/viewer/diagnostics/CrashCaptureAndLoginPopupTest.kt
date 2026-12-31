@@ -639,11 +639,11 @@ class CrashCaptureAndLoginPopupTest {
 
     @Test
     fun bugReportAndLoginUiEnforceThemeTouchTargetsAndAccessibilityGuardrails() {
-        val bugUiSrc = loadPackage("app", "app.linkpoint.viewer.ui")
-        val bugUiOnly = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = "CrashDetectedDialog")
+        val bugUiSrc = loadPackage("feature-settings", "app.linkpoint.viewer.ui")
+        val bugUiOnly = KotlinPackageSourceLookup.readPackageSource("feature-settings", "app.linkpoint.viewer.ui", symbolName = "CrashDetectedDialog")
         val meshUiSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = "MeshAssetIntegrityScannerPanel")
         val loginSrc = bugUiSrc
-        val loginOnly = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = "LoginScreen")
+        val loginOnly = KotlinPackageSourceLookup.readPackageSource("feature-settings", "app.linkpoint.viewer.ui", symbolName = "LoginScreen")
         val rootSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val errorRecoverySrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = "ErrorRecoveryBanner")
 
@@ -717,10 +717,10 @@ class CrashCaptureAndLoginPopupTest {
         // (via ThemedFlowActionRow). Pin the footer region (Send button to the
         // end of BugReportCard) so the assertion cannot pass on rows above it.
         val footerRegion =
-            bugUiSrc
+            bugUiOnly
                 .substringAfter(
                     "bug_card_send_github_",
-                ).substringBefore("internal fun resolveLivePacketLoss(")
+                ).substringBefore("fun resolveLivePacketLoss(")
         assertTrue(
             "Bug report card footer must reflow via ThemedFlowActionRow at flip width",
             footerRegion.contains("ThemedFlowActionRow("),
@@ -779,7 +779,10 @@ class CrashCaptureAndLoginPopupTest {
         val stringsShell = readAppLocaleCatalogText("src/main/res/values/strings_shell.xml")
         assertTrue(
             "LoginScreen must expose Send bug report label",
-            loginSrc.contains("R.plurals.shell_login_send_bug_report_saved") &&
+            (
+                loginSrc.contains("R.plurals.shell_login_send_bug_report_saved") ||
+                    loginSrc.contains("\"shell_login_send_bug_report_saved\"")
+                ) &&
                 stringsShell.contains("name=\"shell_login_send_bug_report_saved\"") &&
                 stringsShell.contains("Send bug report"),
         )

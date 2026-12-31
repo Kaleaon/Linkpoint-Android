@@ -243,6 +243,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">Head-tracked spatial audio enabled for supported headsets</string>
     <string name="settings_audio_voice_master_note">Controls world audio, music, and parcel media.</string>
     <string name="settings_audio_voice_master_volume_label">Master Volume</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">Mute 3D world audio, parcel music, and parcel media when switching apps</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">Mute audio when minimized</string>
     <string name="settings_audio_voice_open_mixer_button">Open Live Sound Mixer</string>
     <string name="settings_audio_voice_open_ui_sounds_button">Open UI Sounds &amp; Previews</string>
     <string name="settings_audio_voice_open_voice_button">Open Voice Mixer &amp; Routing</string>
@@ -532,6 +534,8 @@
     <string name="settings_chat_font_size_medium">Medium</string>
     <string name="settings_chat_font_size_small">Small</string>
     <string name="settings_chat_play_typing_animation_title">Play typing animation</string>
+    <string name="settings_chat_rez_platform_size_summary">Default width in meters used by /rezplat and Build Studio</string>
+    <string name="settings_chat_rez_platform_size_title">Default platform size</string>
     <string name="settings_chat_send_im_typing_indicators_title">Send IM typing notifications</string>
     <string name="settings_chat_send_local_typing_indicators_title">Send local chat typing status</string>
     <string name="settings_chat_text_colors_reset">Reset to Theme Defaults</string>
@@ -674,6 +678,8 @@
     <string name="settings_controller_stick_deflection_right">right %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">up %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s, %2$s Alternate Key</string>
+    <string name="settings_controls_automatic_fly_summary">Hold Jump while grounded to start flying, or hold Crouch while flying to land</string>
+    <string name="settings_controls_automatic_fly_title">Hold jump or crouch to fly</string>
     <string name="settings_controls_binding_add_alt">+ Alt</string>
     <string name="settings_controls_binding_bound">Bound</string>
     <string name="settings_controls_binding_pad_none">Pad —</string>
@@ -717,6 +723,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · %2$s Gamepad</string>
     <string name="settings_controls_subtitle_haptics_active">Tactile haptics active · %1$s SL Controls</string>
     <string name="settings_controls_subtitle_haptics_off">Tactile haptics off · %1$s SL Controls</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">Double-tap and hold Forward on keyboard or controller to sprint temporarily</string>
+    <string name="settings_controls_tap_tap_hold_run_title">Tap-tap-hold to run</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_title">Desktop floaters</string>
     <string name="settings_dev_activate_3d_hud">Activate 3D Diagnostic HUD</string>
@@ -778,17 +786,11 @@
     <string name="settings_graphics_adaptive_exposure_title">Adaptive Exposure</string>
     <string name="settings_graphics_atmospheric_sky">Atmospheric / Dynamic Sky Lighting</string>
     <string name="settings_graphics_avatar_differs_from_tier">Avatar settings differ from %1$s tier.</string>
-    <string name="settings_graphics_avatar_draw_distance_match_world">Match World</string>
     <string name="settings_graphics_avatar_draw_distance_summary">Caps distance for remote avatars and their attachments without reducing world draw distance. Your own avatar always stays visible.</string>
-    <string name="settings_graphics_avatar_draw_distance_summary_ceiling">World draw distance, frame governor, or RLVa is currently capping the active remote avatar distance.</string>
     <string name="settings_graphics_avatar_draw_distance_tick_range">16–512 m</string>
-    <string name="settings_graphics_avatar_lod_match_world">Match World</string>
     <string name="settings_graphics_avatar_lod_summary">Independent mesh LOD factor for avatar bodies and attachments (0.5x–4.0x). Lower reduces crowd geometry load without degrading world builds.</string>
-    <string name="settings_graphics_avatar_lod_summary_ceiling">Device tier, thermal protection, or Battery Saver is currently capping active avatar mesh detail.</string>
     <string name="settings_graphics_avatar_lod_tick_range">0.5x–4.0x</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">Controls glTF 2.0 PBR materials on avatar attachments independently of world prims and terrain. Base Color skips normal, ORM, and emissive maps.</string>
-    <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">Device tier, thermal protection, or Battery Saver is currently disabling secondary PBR maps on avatars.</string>
-    <string name="settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2">Auto-disabled on Vulkan drivers below 1.2 — avatar attachments use legacy Blinn-Phong materials.</string>
     <string name="settings_graphics_avatar_physics_label">Avatar Physics</string>
     <string name="settings_graphics_avatar_physics_summary">Real-time bounce and sway simulation for avatar physics wearables (breast, belly, butt).</string>
     <string name="settings_graphics_avatar_physics_summary_off">Disabled (0%) — static collision volumes.</string>
@@ -837,7 +839,6 @@
     <string name="settings_graphics_dynamic_res_summary_thermal">Managed by thermal protection — 3D render scale reduced to keep device temperatures safe</string>
     <string name="settings_graphics_fog_density_label">Atmospheric Fog Density</string>
     <string name="settings_graphics_fog_density_summary">Scales height-aware atmospheric haze and directional sun inscatter</string>
-    <string name="settings_graphics_fps_value">%1$d FPS</string>
     <string name="settings_graphics_game_mode_badge">Game Mode: %1$s</string>
     <string name="settings_graphics_god_rays">Sun &amp; Moon God Rays</string>
     <string name="settings_graphics_god_rays_intensity_label">God-Ray Intensity</string>
@@ -861,10 +862,7 @@
         <item quantity="other">%1$d attachments</item>
     </plurals>
     <string name="settings_graphics_max_attachments_per_avatar_summary">Caps rendered body attachments per remote avatar, prioritizing rigged mesh bodies and largest items. Self avatar and always-show friends are exempt.</string>
-    <string name="settings_graphics_max_attachments_per_avatar_summary_ceiling">Device tier, thermal protection, or Battery Saver is currently clamping the per-avatar attachment cap.</string>
-    <string name="settings_graphics_max_attachments_per_avatar_tick_auto">Auto</string>
     <string name="settings_graphics_max_attachments_per_avatar_tick_range">1–64</string>
-    <string name="settings_graphics_max_attachments_per_avatar_unlimited">Unlimited</string>
     <string name="settings_graphics_max_non_impostor_avatars_auto">Auto (Device Tier)</string>
     <plurals name="settings_graphics_max_non_impostor_avatars_count">
         <item quantity="one">%1$d avatar</item>
@@ -1570,7 +1568,7 @@
     <string name="sound_notif_dnd_rotation_guard_open_settings">Open Channel Settings</string>
     <string name="sound_notif_dnd_rotation_guard_title">Do Not Disturb override will reset</string>
     <string name="sound_notif_os_settings">OS Settings</string>
-    <string name="sound_notif_panel_subtitle">5 unified Android channels</string>
+    <string name="sound_notif_panel_subtitle">15 unified Android channels</string>
     <string name="sound_notif_panel_title">Notification Alerts &amp; Tones</string>
     <string name="sound_notif_picker_title">Choose tone for %1$s</string>
     <string name="sound_notif_preview">Preview</string>

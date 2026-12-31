@@ -67,7 +67,7 @@ object NotecardDraftIo {
     val dispatcher: CoroutineDispatcher
         get() = dispatcherOverride ?: defaultDispatcher
 
-    internal fun withDispatcherOverrideForTest(
+    fun withDispatcherOverrideForTest(
         dispatcher: CoroutineDispatcher,
         block: () -> Unit,
     ) {

@@ -17,7 +17,6 @@ import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.viewer.data.*
-import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.viewer.net.OkHttpViewerHttp

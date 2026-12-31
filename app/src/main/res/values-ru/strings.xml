@@ -80,6 +80,16 @@
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_title">Контрольный лист</string>
     <string name="contacts_open_link_failed">Нет приложения для открытия этой ссылки.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">Тест персонажа заблокирован активными ограничениями RLVa.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">Тест персонажа заблокирован RLVa: %1$s</string>
+    <string name="core_avatar_health_character_test_complete">Тест персонажа завершён: применён %1$s и обновлён внешний вид.</string>
+    <string name="core_avatar_health_character_test_complete_with_backup">Тест персонажа завершён: сохранена копия \"%2$s\", применён %1$s и обновлён внешний вид.</string>
+    <string name="core_avatar_health_character_test_failed">Тест персонажа завершился ошибкой; текущий наряд не изменён.</string>
+    <string name="core_avatar_health_character_test_failed_detail">Ошибка теста персонажа: %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">Сброс на женский аватар по умолчанию…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">Сброс на мужской аватар по умолчанию…</string>
+    <string name="core_avatar_health_character_test_missing_female">Не удалось найти стандартный женский стартовый аватар в Library/Clothing/Initial Outfits.</string>
+    <string name="core_avatar_health_character_test_missing_male">Не удалось найти стандартный мужской стартовый аватар в Library/Clothing/Initial Outfits.</string>
     <string name="desktop_camera_hud_close_cd">Закрыть панель управления камерой</string>
     <string name="desktop_camera_hud_mode_look">ОБЗОР</string>
     <string name="desktop_camera_hud_mode_orb">ОРБИТА</string>
@@ -945,7 +955,6 @@
     <string name="system_dialog_category_simulator_alert">УВЕДОМЛЕНИЕ СИМУЛЯТОРА</string>
     <string name="system_dialog_category_teleport_lure">ПРИГЛАШЕНИЕ НА ТЕЛЕПОРТ</string>
     <string name="system_dialog_category_teleport_request">ЗАПРОС ТЕЛЕПОРТАЦИИ</string>
-    <string name="system_dialog_estate_message_announcement">Сообщение владения: %1$s. %2$s</string>
     <string name="system_dialog_group_enrollment_fee_free">Вступительный взнос: %1$s (Бесплатно)</string>
     <string name="system_dialog_group_enrollment_fee_paid">Вступительный взнос: %1$s (списывается при вступлении)</string>
     <string name="system_dialog_offer_accept">Принять</string>

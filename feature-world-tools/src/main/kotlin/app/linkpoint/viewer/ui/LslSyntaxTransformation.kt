@@ -26,7 +26,7 @@ class LslSyntaxSpanCache {
     private var cachedCommentColor: Color = Color.Unspecified
     private var cachedSpans: List<AnnotatedString.Range<SpanStyle>> = emptyList()
 
-    internal var lexCount: Int = 0
+    var lexCount: Int = 0
         private set
 
     fun getOrLex(

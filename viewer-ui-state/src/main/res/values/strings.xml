@@ -168,6 +168,7 @@
     <string name="shell_login_home">Home</string>
     <string name="shell_login_last_location">Last location</string>
     <string name="shell_login_start_custom_placeholder">Custom region or SLurl</string>
+    <string name="shell_login_start_region_prefix">Region: %1$s</string>
     <string name="shell_redo_action">Redo</string>
     <string name="shell_split_cockpit_pane_search">Search</string>
     <string name="shell_split_cockpit_pane_sound">Sound</string>

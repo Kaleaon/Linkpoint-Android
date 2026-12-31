@@ -7,7 +7,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -56,10 +55,10 @@ import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedRadioChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -236,10 +235,9 @@ fun NavigationLayoutEditorContent(
         if (chromeMode != RenderedNavChromeMode.START_RAIL) {
             ThemedSectionTitle(viewerStringResource("settings_nav_layout_compact_slots_title", "Compact Bar Slots"))
 
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ThemedRadioChipGroup(
+                horizontalSpacing = density.listSpacing,
+                verticalSpacing = density.listSpacing,
             ) {
                 val compactSlotRange =
                     NavigationLayoutSettings.MIN_COMPACT_PRIMARY_SLOTS..NavigationLayoutSettings.MAX_COMPACT_PRIMARY_SLOTS
@@ -251,7 +249,7 @@ fun NavigationLayoutEditorContent(
                         slots,
                         slots,
                     )
-                    ThemedChip(
+                    RadioChip(
                         selected = normalized.compactPrimarySlots == slots,
                         onClick = {
                             pendingSwapKey = null
@@ -265,9 +263,7 @@ fun NavigationLayoutEditorContent(
                             )
                         },
                         label = { Text(label) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("settings_nav_layout_compact_slots_$slots"),
+                        modifier = Modifier.testTag("settings_nav_layout_compact_slots_$slots"),
                     )
                 }
             }
@@ -420,14 +416,13 @@ fun NavigationLayoutEditorContent(
 
         ThemedSectionTitle(viewerStringResource("settings_nav_layout_presets_title", "Workflow Presets"))
 
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ThemedRadioChipGroup(
+            horizontalSpacing = density.listSpacing,
+            verticalSpacing = density.listSpacing,
         ) {
             for (preset in NavigationLayoutPreset.entries) {
                 val label = stringResource(presetLabelRes(preset))
-                ThemedChip(
+                RadioChip(
                     selected = activePreset == preset,
                     onClick = {
                         pendingSwapKey = null
@@ -441,7 +436,6 @@ fun NavigationLayoutEditorContent(
                     },
                     label = { Text(label) },
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
                         .then(
                             if (preset == NavigationLayoutPreset.DEFAULT) {
                                 Modifier.focusRequester(defaultPresetFocusRequester)

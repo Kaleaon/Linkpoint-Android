@@ -86,6 +86,16 @@
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_title">لوحة الصور المصغّرة</string>
     <string name="contacts_open_link_failed">لا يتوفر تطبيق لفتح هذا الرابط.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">تم حظر اختبار الشخصية بواسطة قيود RLVa النشطة.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">تم حظر اختبار الشخصية بواسطة RLVa: %1$s</string>
+    <string name="core_avatar_health_character_test_complete">اكتمل اختبار الشخصية: تم تطبيق %1$s وإعادة معالجة المظهر.</string>
+    <string name="core_avatar_health_character_test_complete_with_backup">اكتمل اختبار الشخصية: تم حفظ نسخة احتياطية \"%2$s\" وتطبيق %1$s وإعادة معالجة المظهر.</string>
+    <string name="core_avatar_health_character_test_failed">فشل اختبار الشخصية دون استبدال زيك الحالي.</string>
+    <string name="core_avatar_health_character_test_failed_detail">فشل اختبار الشخصية: %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">جارٍ إعادة التعيين إلى الأفاتار الأنثوي الافتراضي…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">جارٍ إعادة التعيين إلى الأفاتار الذكوري الافتراضي…</string>
+    <string name="core_avatar_health_character_test_missing_female">تعذر العثور على أفاتار أنثوي افتراضي في Library/Clothing/Initial Outfits.</string>
+    <string name="core_avatar_health_character_test_missing_male">تعذر العثور على أفاتار ذكوري افتراضي في Library/Clothing/Initial Outfits.</string>
     <string name="desktop_camera_hud_close_cd">إغلاق لوحة تحكم الكاميرا</string>
     <string name="desktop_camera_hud_mode_look">نظر</string>
     <string name="desktop_camera_hud_mode_orb">مدار</string>
@@ -997,7 +1007,6 @@
     <string name="system_dialog_category_simulator_alert">تنبيه المحاكي</string>
     <string name="system_dialog_category_teleport_lure">دعوة انتقال فوري</string>
     <string name="system_dialog_category_teleport_request">طلب انتقال فوري</string>
-    <string name="system_dialog_estate_message_announcement">رسالة العقار: %1$s. %2$s</string>
     <string name="system_dialog_group_enrollment_fee_free">رسوم الانضمام: %1$s (الانضمام مجاني)</string>
     <string name="system_dialog_group_enrollment_fee_paid">رسوم الانضمام: %1$s (تُخصم عند الانضمام)</string>
     <string name="system_dialog_offer_accept">قبول</string>

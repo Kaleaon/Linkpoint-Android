@@ -7,7 +7,6 @@ import android.os.Build
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.fragment.app.FragmentActivity
-import app.linkpoint.viewer.host.ViewerHostBridge
 
 /** Pure decision returned by [BiometricGatePolicy] before invoking [BiometricPrompt]. */
 sealed interface GateDecision {

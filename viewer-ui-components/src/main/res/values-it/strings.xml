@@ -3617,6 +3617,7 @@
     <string name="split_detail_label_region">Regione</string>
     <string name="system_dialog_anonymous_resident">Un residente</string>
     <string name="system_dialog_block_object">Blocca oggetto</string>
+    <string name="system_dialog_estate_message_announcement">Messaggio di tenuta: %1$s. %2$s</string>
     <string name="system_dialog_experience_allow">Consenti</string>
     <string name="system_dialog_experience_allow_cd">Consenti l\'esperienza %1$s (Proprietario: %2$s)</string>
     <string name="system_dialog_experience_block">Blocca</string>
@@ -3906,6 +3907,7 @@
     <string name="world_chat_error_invalid_slash_command">Comando slash non valido: %1$s</string>
     <string name="world_chat_error_no_nearby_resident">Nessun residente vicino corrisponde a \"%1$s\"</string>
     <string name="world_chat_error_region_lookup_failed">Ricerca della regione non riuscita</string>
+    <string name="world_chat_error_rez_platform_failed">Impossibile rezzare la piattaforma</string>
     <string name="world_chat_error_teleport_altitude_not_started">Impossibile avviare il teletrasporto in quota</string>
     <string name="world_chat_error_teleport_camera_not_started">Impossibile avviare il teletrasporto alla telecamera</string>
     <string name="world_chat_error_teleport_ground_not_started">Impossibile avviare il teletrasporto a terra</string>
@@ -3927,6 +3929,7 @@
     <string name="world_chat_error_usage_mapto">Uso: %1$smapto &lt;regione&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">Inserisci un messaggio dopo /%1$s</string>
     <string name="world_chat_error_usage_message_command">Uso: /%1$s &lt;messaggio&gt;</string>
+    <string name="world_chat_error_usage_rezplat">Uso: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">Uso: /roll [private] &lt;NdS[+/-M]&gt; (es. /roll 1d20+4)</string>
     <string name="world_chat_error_usage_tp">Uso: /tp x y [z] o /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">Uso: %1$stp2 &lt;nome del residente&gt;</string>
@@ -3943,6 +3946,7 @@
     <string name="world_chat_status_landmark_created">Segnalibro creato</string>
     <string name="world_chat_status_landmark_created_named">Segnalibro \"%1$s\" creato</string>
     <string name="world_chat_status_looking_at">Guardando %1$s</string>
+    <string name="world_chat_status_rez_platform">Piattaforma da %1$sm rezzata sotto l\'avatar</string>
     <string name="world_chat_status_teleport_altitude">Teletrasporto alla quota %1$d m</string>
     <string name="world_chat_status_teleport_camera">Teletrasporto alla telecamera (%1$d, %2$d, %3$d)</string>
     <string name="world_chat_status_teleport_coords">Teletrasporto a %1$d, %2$d, %3$d</string>

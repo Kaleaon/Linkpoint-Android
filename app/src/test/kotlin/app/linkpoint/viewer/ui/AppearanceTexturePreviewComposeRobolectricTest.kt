@@ -398,16 +398,15 @@ class AppearanceTexturePreviewComposeRobolectricTest {
             val baseShirt = LLWearable.createDefault(WearableType.SHIRT, "Test Shirt")
                 .withTexture(AvatarTextureSlots.UPPER_SHIRT, shirtTexEntry.id)
             host.appearanceDraft.onWearableLoaded(WearableType.SHIRT, baseShirt, shirtItemId)
-            val _ = host.appearanceDraft.onWearableEdited(
-                WearableType.SHIRT,
-                baseShirt,
-                host.appearanceDraft.state.value.params,
-                shirtItemId,
-            )
 
             composeRule.setContent {
                 LinkpointTheme(palette = Palettes.ALL.first()) {
-                    AppearanceEditorTab(host = host)
+                    AppearanceEditorTab(
+                        host = host,
+                        fetchWornWearableAction = { type, _ ->
+                            if (type == WearableType.SHIRT) baseShirt else null
+                        },
+                    )
                 }
             }
             composeRule.waitForIdle()

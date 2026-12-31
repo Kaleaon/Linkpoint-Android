@@ -62,7 +62,7 @@ class MinimapParcelOverlayCache {
     var renderCount: Int = 0
         private set
 
-    internal val currentAndroidBitmap: Bitmap?
+    val currentAndroidBitmap: Bitmap?
         get() = cachedAndroidBitmap
 
     fun getOrRender(
@@ -186,7 +186,7 @@ class MinimapParcelOverlayCache {
     }
 
     companion object {
-        internal const val MAX_DIMENSION_CONSTRAINED_PX = 256
-        internal const val MAX_DIMENSION_STANDARD_PX = 512
+        const val MAX_DIMENSION_CONSTRAINED_PX = 256
+        const val MAX_DIMENSION_STANDARD_PX = 512
     }
 }

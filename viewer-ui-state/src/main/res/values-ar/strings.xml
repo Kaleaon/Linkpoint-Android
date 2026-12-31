@@ -168,6 +168,7 @@
     <string name="shell_login_home">البيت</string>
     <string name="shell_login_last_location">آخر موقع</string>
     <string name="shell_login_start_custom_placeholder">منطقة مخصصة أو SLurl</string>
+    <string name="shell_login_start_region_prefix">المنطقة: %1$s</string>
     <string name="shell_redo_action">إعادة</string>
     <string name="shell_split_cockpit_pane_search">بحث</string>
     <string name="shell_split_cockpit_pane_sound">الصوتيات</string>

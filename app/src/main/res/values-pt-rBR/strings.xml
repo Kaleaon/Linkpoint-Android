@@ -77,6 +77,16 @@
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_title">Folha de contato</string>
     <string name="contacts_open_link_failed">Nenhum aplicativo disponível para abrir este link.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">Teste de personagem bloqueado por restrições RLVa ativas.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">Teste de personagem bloqueado pelo RLVa: %1$s</string>
+    <string name="core_avatar_health_character_test_complete">Teste de personagem concluído: %1$s aplicado e aparência atualizada.</string>
+    <string name="core_avatar_health_character_test_complete_with_backup">Teste de personagem concluído: backup \"%2$s\" salvo, %1$s aplicado e aparência atualizada.</string>
+    <string name="core_avatar_health_character_test_failed">Falha no teste de personagem sem substituir seu visual atual.</string>
+    <string name="core_avatar_health_character_test_failed_detail">Falha no teste de personagem: %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">Redefinindo para o avatar feminino padrão…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">Redefinindo para o avatar masculino padrão…</string>
+    <string name="core_avatar_health_character_test_missing_female">Não foi possível encontrar um avatar inicial feminino padrão em Library/Clothing/Initial Outfits.</string>
+    <string name="core_avatar_health_character_test_missing_male">Não foi possível encontrar um avatar inicial masculino padrão em Library/Clothing/Initial Outfits.</string>
     <string name="desktop_camera_hud_close_cd">Fechar HUD de controles da câmera</string>
     <string name="desktop_camera_hud_mode_look">OLHAR</string>
     <string name="desktop_camera_hud_mode_orb">ÓRBITA</string>
@@ -919,7 +929,6 @@
     <string name="system_dialog_category_simulator_alert">ALERTA DO SIMULADOR</string>
     <string name="system_dialog_category_teleport_lure">CONVITE DE TELEPORTE</string>
     <string name="system_dialog_category_teleport_request">SOLICITAÇÃO DE TELEPORTE</string>
-    <string name="system_dialog_estate_message_announcement">Mensagem da propriedade: %1$s. %2$s</string>
     <string name="system_dialog_group_enrollment_fee_free">Taxa de inscrição: %1$s (Grátis para entrar)</string>
     <string name="system_dialog_group_enrollment_fee_paid">Taxa de inscrição: %1$s (cobrada ao entrar)</string>
     <string name="system_dialog_offer_accept">Aceitar</string>

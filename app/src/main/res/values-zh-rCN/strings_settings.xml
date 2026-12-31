@@ -235,6 +235,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">为受支持的耳机启用头部追踪空间音频</string>
     <string name="settings_audio_voice_master_note">控制世界音效、音乐和地块媒体音量。</string>
     <string name="settings_audio_voice_master_volume_label">主音量</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">切换应用时静音 3D 世界音效、地块音乐和地块媒体</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">最小化时静音</string>
     <string name="settings_audio_voice_open_mixer_button">打开实时混音器</string>
     <string name="settings_audio_voice_open_ui_sounds_button">打开界面音效与预览</string>
     <string name="settings_audio_voice_open_voice_button">打开语音混音与路由</string>
@@ -509,6 +511,8 @@
     <string name="settings_chat_font_size_medium">中</string>
     <string name="settings_chat_font_size_small">小</string>
     <string name="settings_chat_play_typing_animation_title">播放打字动画</string>
+    <string name="settings_chat_rez_platform_size_summary">/rezplat 和 Build Studio 使用的默认宽度（米）</string>
+    <string name="settings_chat_rez_platform_size_title">默认平台尺寸</string>
     <string name="settings_chat_send_im_typing_indicators_title">发送私聊输入通知</string>
     <string name="settings_chat_send_local_typing_indicators_title">发送本地聊天输入状态</string>
     <string name="settings_chat_text_colors_reset">重置为主题默认</string>
@@ -644,6 +648,8 @@
     <string name="settings_controller_stick_deflection_right">向右 %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">向上 %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s，%2$s 备用按键</string>
+    <string name="settings_controls_automatic_fly_summary">在地面长按跳跃开始飞行，或在飞行时长按下蹲降落</string>
+    <string name="settings_controls_automatic_fly_title">长按跳跃或下蹲以飞行</string>
     <string name="settings_controls_binding_add_alt">+ 备选</string>
     <string name="settings_controls_binding_bound">已绑定</string>
     <string name="settings_controls_binding_pad_none">手柄 —</string>
@@ -687,6 +693,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · %2$s 手柄</string>
     <string name="settings_controls_subtitle_haptics_active">触觉振动已开启 · %1$s SL 控制</string>
     <string name="settings_controls_subtitle_haptics_off">触觉振动已关闭 · %1$s SL 控制</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">在键盘或手柄上双击并按住前进键以临时冲刺</string>
+    <string name="settings_controls_tap_tap_hold_run_title">双击并按住以奔跑</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_title">桌面浮动窗口</string>
     <string name="settings_dev_activate_3d_hud">启用 3D 诊断 HUD</string>
@@ -748,17 +756,11 @@
     <string name="settings_graphics_adaptive_exposure_title">自适应曝光</string>
     <string name="settings_graphics_atmospheric_sky">大气 / 动态天空光照</string>
     <string name="settings_graphics_avatar_differs_from_tier">虚拟形象设置与 %1$s 档位不同。</string>
-    <string name="settings_graphics_avatar_draw_distance_match_world">与世界一致</string>
     <string name="settings_graphics_avatar_draw_distance_summary">限制远处化身及其附着物的显示距离，而不降低世界绘制距离。您自己的化身始终可见。</string>
-    <string name="settings_graphics_avatar_draw_distance_summary_ceiling">当前世界视距、帧率调控器或 RLVa 正在限制远程化身的实际可见距离。</string>
     <string name="settings_graphics_avatar_draw_distance_tick_range">16–512 米</string>
-    <string name="settings_graphics_avatar_lod_match_world">与世界一致</string>
     <string name="settings_graphics_avatar_lod_summary">针对化身身体和附着物的独立网格 LOD 系数 (0.5倍–4.0倍)。调低可减轻人群几何负载，同时不降低世界建筑质量。</string>
-    <string name="settings_graphics_avatar_lod_summary_ceiling">当前设备分级、温控保护或省电模式正在限制生效的化身网格细节。</string>
     <string name="settings_graphics_avatar_lod_tick_range">0.5倍–4.0倍</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">独立于世界图元和地形控制化身附着物上的 glTF 2.0 PBR 材质。仅基础颜色会跳过法线、ORM 和自发光贴图。</string>
-    <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">当前设备分级、温控保护或省电模式正在禁用化身次级 PBR 贴图。</string>
-    <string name="settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2">在低于 1.2 的 Vulkan 驱动上已自动禁用 — 化身附着物使用传统 Blinn-Phong 材质。</string>
     <string name="settings_graphics_avatar_physics_label">虚拟形象物理</string>
     <string name="settings_graphics_avatar_physics_summary">虚拟形象物理穿戴物（胸部、腹部、臀部）的实时弹跳与晃动模拟。</string>
     <string name="settings_graphics_avatar_physics_summary_off">已禁用 (0%) — 静态碰撞体积。</string>
@@ -807,7 +809,6 @@
     <string name="settings_graphics_dynamic_res_summary_thermal">由温控保护接管 — 已降低 3D 渲染缩放以保持设备温度安全</string>
     <string name="settings_graphics_fog_density_label">大气雾浓度</string>
     <string name="settings_graphics_fog_density_summary">按高度缩放薄雾与定向太阳散射</string>
-    <string name="settings_graphics_fps_value">%1$d 帧/秒</string>
     <string name="settings_graphics_game_mode_badge">游戏模式：%1$s</string>
     <string name="settings_graphics_god_rays">日月体积光束</string>
     <string name="settings_graphics_god_rays_intensity_label">丁达尔光束强度</string>
@@ -830,10 +831,7 @@
         <item quantity="other">%1$d 个附着物</item>
     </plurals>
     <string name="settings_graphics_max_attachments_per_avatar_summary">限制每个远处化身渲染的身体附着物数量，优先保留绑定网格身体和较大物品。您自己的化身和始终显示的好友不受限制。</string>
-    <string name="settings_graphics_max_attachments_per_avatar_summary_ceiling">当前设备分级、温控保护或省电模式正在限制每个化身的附着物上限。</string>
-    <string name="settings_graphics_max_attachments_per_avatar_tick_auto">自动</string>
     <string name="settings_graphics_max_attachments_per_avatar_tick_range">1–64</string>
-    <string name="settings_graphics_max_attachments_per_avatar_unlimited">无限制</string>
     <string name="settings_graphics_max_non_impostor_avatars_auto">自动 (设备分级)</string>
     <plurals name="settings_graphics_max_non_impostor_avatars_count">
         <item quantity="other">%1$d 个化身</item>
@@ -1513,7 +1511,7 @@
     <string name="sound_notif_dnd_rotation_guard_open_settings">打开渠道设置</string>
     <string name="sound_notif_dnd_rotation_guard_title">忽略勿扰模式将被重置</string>
     <string name="sound_notif_os_settings">系统设置</string>
-    <string name="sound_notif_panel_subtitle">5 个统一的 Android 渠道</string>
+    <string name="sound_notif_panel_subtitle">15 个统一的 Android 渠道</string>
     <string name="sound_notif_panel_title">通知提醒与提示音</string>
     <string name="sound_notif_picker_title">为 %1$s 选择提示音</string>
     <string name="sound_notif_preview">试听</string>

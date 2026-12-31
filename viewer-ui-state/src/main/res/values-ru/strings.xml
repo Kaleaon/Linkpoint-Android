@@ -168,6 +168,7 @@
     <string name="shell_login_home">Дом</string>
     <string name="shell_login_last_location">Последнее место</string>
     <string name="shell_login_start_custom_placeholder">Свой регион или SLurl</string>
+    <string name="shell_login_start_region_prefix">Регион: %1$s</string>
     <string name="shell_redo_action">Повторить</string>
     <string name="shell_split_cockpit_pane_search">Поиск</string>
     <string name="shell_split_cockpit_pane_sound">Звук</string>

@@ -5,7 +5,6 @@ import app.linkpoint.core.chat.OocBracketStyle
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.viewer.data.PersonaChatRange
 import app.linkpoint.viewer.data.RoleplayPersona
-import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.ui.FormattedOutfitActionOutcome
 import app.linkpoint.viewer.ui.LocalChatRange
 import app.linkpoint.viewer.ui.UiText

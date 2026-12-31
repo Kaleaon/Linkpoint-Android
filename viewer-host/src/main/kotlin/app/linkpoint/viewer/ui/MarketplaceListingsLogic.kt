@@ -7,7 +7,6 @@ import app.linkpoint.core.inventory.MarketplaceListing
 import app.linkpoint.core.inventory.MarketplaceListingStatus
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
-import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.util.Locale
 import java.util.UUID

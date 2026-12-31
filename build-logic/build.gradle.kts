@@ -60,6 +60,7 @@ dependencies {
         testImplementation(gradleTestKit())
         testImplementation("com.android.tools.build:gradle-api:${libs.versions.agp.get()}")
         testImplementation("org.jetbrains.kotlin:kotlin-gradle-plugin:${libs.versions.kotlin.get()}")
+        testImplementation("org.jetbrains.kotlin:compose-compiler-gradle-plugin:${libs.versions.kotlin.get()}")
     }
 }
 

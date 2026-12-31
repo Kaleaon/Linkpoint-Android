@@ -883,6 +883,20 @@
     <plurals name="world_avatar_health_captured_controls">
         <item quantity="other">取得済みコントロール</item>
     </plurals>
+    <string name="world_avatar_health_character_test_backup_summary">リセット前にマイアウトフィットへ保存します</string>
+    <string name="world_avatar_health_character_test_backup_title">先に現在のアウトフィットをバックアップ</string>
+    <string name="world_avatar_health_character_test_blocked_crowd_diet">キャラクターテストの前にクラウドダイエットを復元してください。</string>
+    <string name="world_avatar_health_character_test_blocked_try_on">キャラクターテストの前に試着を終了または元に戻してください。</string>
+    <string name="world_avatar_health_character_test_cancel_button">キャンセル</string>
+    <string name="world_avatar_health_character_test_confirm_button">アバターをリセット</string>
+    <string name="world_avatar_health_character_test_description">現在のアウトフィットをライブラリの初期アバターに置き換えて雲状態を修復します。</string>
+    <string name="world_avatar_health_character_test_dialog_body_female">現在のアウトフィットフォルダと装着中のアタッチメントを、ライブラリの初期女性アバターに置き換えます。</string>
+    <string name="world_avatar_health_character_test_dialog_body_male">現在のアウトフィットフォルダと装着中のアタッチメントを、ライブラリの初期男性アバターに置き換えます。</string>
+    <string name="world_avatar_health_character_test_dialog_title_female">デフォルトの女性アバターにリセットしますか？</string>
+    <string name="world_avatar_health_character_test_dialog_title_male">デフォルトの男性アバターにリセットしますか？</string>
+    <string name="world_avatar_health_character_test_female_button">女性テスト</string>
+    <string name="world_avatar_health_character_test_male_button">男性テスト</string>
+    <string name="world_avatar_health_character_test_title">キャラクターテスト（デフォルトアバター）</string>
     <string name="world_avatar_health_close_cd">アバター状態を閉じる</string>
     <string name="world_avatar_health_complexity_detach">取り外す</string>
     <string name="world_avatar_health_complexity_empty">装着中のボディ用アタッチメントは検出されませんでした。</string>

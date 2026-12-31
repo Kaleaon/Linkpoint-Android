@@ -74,10 +74,21 @@ fun resolveThemedSurfaceBackdropPolicy(
         eligibleForBackdrop &&
         glassEnabled &&
         surfaceTreatment.usesShaderBackdrop()
-    val contrastRef = if (resolvedContainerColor == Color.Transparent) {
-        colorScheme.surface
+    val brutalistOpaqueContainer = if (
+        chromeProfile == ChromeProfile.BRUTALIST &&
+        resolvedContainerColor != Color.Transparent &&
+        resolvedContainerColor != Color.Unspecified &&
+        resolvedContainerColor.alpha > 0f &&
+        resolvedContainerColor.alpha < 1f
+    ) {
+        ColorContrast.compositeOver(resolvedContainerColor, colorScheme.surface.copy(alpha = 1f)).copy(alpha = 1f)
     } else {
-        resolvedContainerColor.copy(alpha = 1f)
+        null
+    }
+    val contrastRef = when {
+        resolvedContainerColor == Color.Transparent -> colorScheme.surface
+        brutalistOpaqueContainer != null -> brutalistOpaqueContainer
+        else -> resolvedContainerColor.copy(alpha = 1f)
     }
     val isLightBackdrop = ColorContrast.relativeLuminance(contrastRef) >= 0.35
     val isNeutralSurfaceContainer = resolvedContainerColor != Color.Transparent &&
@@ -96,6 +107,8 @@ fun resolveThemedSurfaceBackdropPolicy(
             !glassEnabled &&
             eligibleForBackdrop ->
             resolvedContainerColor.copy(alpha = 1f)
+
+        brutalistOpaqueContainer != null -> brutalistOpaqueContainer
 
         else -> resolvedContainerColor
     }

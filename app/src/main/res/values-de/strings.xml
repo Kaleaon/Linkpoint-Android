@@ -74,6 +74,16 @@
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_title">Kontaktbogen</string>
     <string name="contacts_open_link_failed">Keine App zum Öffnen dieses Links verfügbar.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">Charaktertest durch aktive RLVa-Einschränkungen blockiert.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">Charaktertest durch RLVa blockiert: %1$s</string>
+    <string name="core_avatar_health_character_test_complete">Charaktertest abgeschlossen: %1$s angewendet und Aussehen neu berechnet.</string>
+    <string name="core_avatar_health_character_test_complete_with_backup">Charaktertest abgeschlossen: Sicherung \"%2$s\" gespeichert, %1$s angewendet und Aussehen neu berechnet.</string>
+    <string name="core_avatar_health_character_test_failed">Charaktertest fehlgeschlagen, ohne dein aktuelles Outfit zu ersetzen.</string>
+    <string name="core_avatar_health_character_test_failed_detail">Charaktertest fehlgeschlagen: %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">Standard-Avatar (weiblich) wird wiederhergestellt…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">Standard-Avatar (männlich) wird wiederhergestellt…</string>
+    <string name="core_avatar_health_character_test_missing_female">Kein weiblicher Standard-Starter-Avatar in Library/Clothing/Initial Outfits gefunden.</string>
+    <string name="core_avatar_health_character_test_missing_male">Kein männlicher Standard-Starter-Avatar in Library/Clothing/Initial Outfits gefunden.</string>
     <string name="desktop_camera_hud_close_cd">Kamera-Steuerungs-HUD schließen</string>
     <string name="desktop_camera_hud_mode_look">BLICK</string>
     <string name="desktop_camera_hud_mode_orb">ORBIT</string>
@@ -893,7 +903,6 @@
     <string name="system_dialog_category_simulator_alert">SIMULATORMELDUNG</string>
     <string name="system_dialog_category_teleport_lure">TELEPORT-EINLADUNG</string>
     <string name="system_dialog_category_teleport_request">TELEPORT-ANFRAGE</string>
-    <string name="system_dialog_estate_message_announcement">Estate-Nachricht: %1$s. %2$s</string>
     <string name="system_dialog_group_enrollment_fee_free">Beitrittsgebühr: %1$s (Kostenloser Beitritt)</string>
     <string name="system_dialog_group_enrollment_fee_paid">Beitrittsgebühr: %1$s (wird beim Beitritt abgebucht)</string>
     <string name="system_dialog_offer_accept">Annehmen</string>

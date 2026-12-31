@@ -260,6 +260,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">الصوت المكاني بتتبع الرأس مفعل لسماعات الرأس المدعومة</string>
     <string name="settings_audio_voice_master_note">يتحكم في صوت العالم والموسيقى ووسائط القطعة.</string>
     <string name="settings_audio_voice_master_volume_label">مستوى الصوت الرئيسي</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">كتم صوت العالم ثلاثي الأبعاد وموسيقى القطعة ووسائطها عند التبديل بين التطبيقات</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">كتم الصوت عند التصغير</string>
     <string name="settings_audio_voice_open_mixer_button">فتح مازج الصوت المباشر</string>
     <string name="settings_audio_voice_open_ui_sounds_button">فتح أصوات الواجهة والمعاينات</string>
     <string name="settings_audio_voice_open_voice_button">فتح مازج الصوت والتوجيه</string>
@@ -594,6 +596,8 @@
     <string name="settings_chat_font_size_medium">متوسط</string>
     <string name="settings_chat_font_size_small">صغير</string>
     <string name="settings_chat_play_typing_animation_title">تشغيل حركة الكتابة</string>
+    <string name="settings_chat_rez_platform_size_summary">العرض الافتراضي بالأمتار المستخدم مع /rezplat و Build Studio</string>
+    <string name="settings_chat_rez_platform_size_title">الحجم الافتراضي للمنصة</string>
     <string name="settings_chat_send_im_typing_indicators_title">إرسال إشعارات الكتابة في الرسائل الفورية</string>
     <string name="settings_chat_send_local_typing_indicators_title">إرسال حالة الكتابة في الدردشة المحلية</string>
     <string name="settings_chat_text_colors_reset">إعادة تعيين إلى افتراضيات السمة</string>
@@ -764,6 +768,8 @@
     <string name="settings_controller_stick_deflection_right">يمين %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">أعلى %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s، المفتاح البديل لـ %2$s</string>
+    <string name="settings_controls_automatic_fly_summary">اضغط مطولاً على القفز على الأرض لبدء الطيران، أو على الجلوس أثناء الطيران للهبوط</string>
+    <string name="settings_controls_automatic_fly_title">الضغط المطوّل على القفز أو الجلوس للطيران</string>
     <string name="settings_controls_binding_add_alt">+ بديل</string>
     <string name="settings_controls_binding_bound">مرتبط</string>
     <string name="settings_controls_binding_pad_none">وحدة تحكم —</string>
@@ -807,6 +813,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · وحدة تحكم %2$s</string>
     <string name="settings_controls_subtitle_haptics_active">الاهتزاز اللمسي نشط · تحكم SL (%1$s)</string>
     <string name="settings_controls_subtitle_haptics_off">الاهتزاز اللمسي متوقف · تحكم SL (%1$s)</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">انقر مرتين مع الاستمرار على التقدم في لوحة المفاتيح أو وحدة التحكم للركض مؤقتاً</string>
+    <string name="settings_controls_tap_tap_hold_run_title">النقر المزدوج مع الاستمرار للجري</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_title">نوافذ سطح المكتب العائمة</string>
     <string name="settings_dev_activate_3d_hud">تفعيل شاشة تشخيص ثلاثية الأبعاد (HUD)</string>
@@ -868,17 +876,11 @@
     <string name="settings_graphics_adaptive_exposure_title">التعريض التكيفي</string>
     <string name="settings_graphics_atmospheric_sky">إضاءة السماء الجوية / الديناميكية</string>
     <string name="settings_graphics_avatar_differs_from_tier">تختلف إعدادات الأفاتار عن مستوى %1$s.</string>
-    <string name="settings_graphics_avatar_draw_distance_match_world">مطابقة العالم</string>
     <string name="settings_graphics_avatar_draw_distance_summary">يحدّ المسافة للأفاتارات البعيدة ومرفقاتها دون تقليل مسافة رسم العالم. يظل أفاتارك مرئياً دائماً.</string>
-    <string name="settings_graphics_avatar_draw_distance_summary_ceiling">تقوم مسافة رسم العالم أو منظّم الإطارات أو RLVa حاليًا بتقييد مسافة عرض الأفاتار البعيد النشطة.</string>
     <string name="settings_graphics_avatar_draw_distance_tick_range">16–512 م</string>
-    <string name="settings_graphics_avatar_lod_match_world">مطابقة العالم</string>
     <string name="settings_graphics_avatar_lod_summary">عامل تفاصيل شبكة مستقل لأجسام الأفاتارات ومرفقاتها (0.5x–4.0x). القيم الأقل تقلل حمل هندسة الحشود دون إضعاف مباني العالم.</string>
-    <string name="settings_graphics_avatar_lod_summary_ceiling">فئة الجهاز أو الحماية الحرارية أو موفر البطارية تحدّ حالياً من تفاصيل شبكة الأفاتار النشطة.</string>
     <string name="settings_graphics_avatar_lod_tick_range">0.5–4.0 ضعف</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">يتحكم بمواد glTF 2.0 PBR على مرفقات الأفاتار بشكل مستقل عن كائنات العالم والتضاريس. خيار اللون الأساسي يتخطى خرائط Normal وORM والانبعاث.</string>
-    <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">فئة الجهاز أو الحماية الحرارية أو موفر البطارية تعطل حالياً خرائط PBR الثانوية على الأفاتارات.</string>
-    <string name="settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2">معطل تلقائياً على برامج تشغيل Vulkan الأقدم من 1.2 — تستخدم ملحقات الأفاتار مواد Blinn-Phong التقليدية.</string>
     <string name="settings_graphics_avatar_physics_label">فيزياء الأفاتار</string>
     <string name="settings_graphics_avatar_physics_summary">محاكاة الارتداد والتمايل الفوري لملحقات فيزياء الأفاتار (الصدر والبطن والأرداف).</string>
     <string name="settings_graphics_avatar_physics_summary_off">معطل (0%) — أحجام تصادم ثابتة.</string>
@@ -927,7 +929,6 @@
     <string name="settings_graphics_dynamic_res_summary_thermal">تديره الحماية الحرارية — تم تقليل مقياس التصيير ثلاثي الأبعاد للحفاظ على حرارة آمنة للجهاز</string>
     <string name="settings_graphics_fog_density_label">كثافة الضباب الجوي</string>
     <string name="settings_graphics_fog_density_summary">يضبط الضباب الجوي حسب الارتفاع وتشتت ضوء الشمس</string>
-    <string name="settings_graphics_fps_value">%1$d إ/ث</string>
     <string name="settings_graphics_game_mode_badge">وضع الألعاب: %1$s</string>
     <string name="settings_graphics_god_rays">أشعة الشمس والقمر الحجمية</string>
     <string name="settings_graphics_god_rays_intensity_label">شدة أشعة الشمس</string>
@@ -955,10 +956,7 @@
         <item quantity="other">%1$d مرفق</item>
     </plurals>
     <string name="settings_graphics_max_attachments_per_avatar_summary">يحدّ مرفقات الجسم المعروضة لكل أفاتار بعيد، مع إعطاء الأولوية لأجسام الشبكة المجهزة والعناصر الأكبر. يُستثنى أفاتارك والأصدقاء المعروضون دائماً.</string>
-    <string name="settings_graphics_max_attachments_per_avatar_summary_ceiling">فئة الجهاز أو الحماية الحرارية أو موفر البطارية تحدّ حالياً من سقف المرفقات لكل أفاتار.</string>
-    <string name="settings_graphics_max_attachments_per_avatar_tick_auto">تلقائي</string>
     <string name="settings_graphics_max_attachments_per_avatar_tick_range">1–64</string>
-    <string name="settings_graphics_max_attachments_per_avatar_unlimited">غير محدود</string>
     <string name="settings_graphics_max_non_impostor_avatars_auto">تلقائي (فئة الجهاز)</string>
     <plurals name="settings_graphics_max_non_impostor_avatars_count">
         <item quantity="zero">%1$d أفاتار</item>
@@ -1738,7 +1736,7 @@
     <string name="sound_notif_dnd_rotation_guard_open_settings">فتح إعدادات القناة</string>
     <string name="sound_notif_dnd_rotation_guard_title">سيتم إعادة تعيين تجاوز وضع عدم الإزعاج</string>
     <string name="sound_notif_os_settings">إعدادات النظام</string>
-    <string name="sound_notif_panel_subtitle">5 قنوات Android موحدة</string>
+    <string name="sound_notif_panel_subtitle">15 قناة Android موحدة</string>
     <string name="sound_notif_panel_title">تنبيهات الإشعارات والنغمات</string>
     <string name="sound_notif_picker_title">اختر نغمة لـ %1$s</string>
     <string name="sound_notif_preview">معاينة</string>

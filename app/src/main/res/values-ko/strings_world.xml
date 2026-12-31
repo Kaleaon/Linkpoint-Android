@@ -88,6 +88,9 @@
     <string name="hud_visibility_voice_captions_summary">음성 세션 중 화면에 표시되는 실시간 음성 자막</string>
     <string name="hud_visibility_voice_captions_title">음성 실시간 자막</string>
     <string name="offline_build_asset_picker_textures_only">오프라인 탐색은 로컬 텍스처만 지원합니다.</string>
+    <string name="offline_build_sub_object_unsupported_foliage">식물 오브젝트는 편집 가능한 메시로 변환할 수 없습니다.</string>
+    <string name="offline_build_sub_object_unsupported_geometry">지원되지 않는 메시 지오메트리</string>
+    <string name="offline_build_sub_object_unsupported_loading">편집 가능한 메시로 변환하기 전에 메시 또는 스컬프트 지오메트리 로드가 완료되어야 합니다.</string>
     <string name="offline_grid_cached_grids_title">캐시된 그리드</string>
     <string name="phototools_action_stage_avatars">아바타 배치</string>
     <string name="phototools_action_stage_avatars_count">아바타 배치 (%1$d)</string>
@@ -349,19 +352,24 @@
     <string name="world_area_search_empty_selection">아직 선택된 오브젝트가 없습니다. 주변 목록에서 선택하거나 가장 가까운 오브젝트를 검사하세요.</string>
     <string name="world_area_search_filter_all">전체</string>
     <string name="world_area_search_filter_click_action_any">모두</string>
+    <string name="world_area_search_filter_conflict_cleared_status">%1$s 선택으로 %2$s 필터가 해제되었습니다.</string>
     <string name="world_area_search_filter_creator_placeholder">제작자 이름 또는 UUID…</string>
     <string name="world_area_search_filter_description_placeholder">설명 텍스트 포함…</string>
     <string name="world_area_search_filter_display_header">표시 및 범위</string>
     <string name="world_area_search_filter_distance_header">거리 (m)</string>
+    <string name="world_area_search_filter_exclude_flag_cd">%1$s 제외</string>
     <string name="world_area_search_filter_exclude_header">제외</string>
     <string name="world_area_search_filter_group_placeholder">그룹 이름 또는 UUID…</string>
+    <string name="world_area_search_filter_include_flag_cd">%1$s 포함</string>
     <string name="world_area_search_filter_max_distance">최대 (m)</string>
     <string name="world_area_search_filter_min_distance">최소 (m)</string>
     <string name="world_area_search_filter_mine">내 것</string>
     <string name="world_area_search_filter_my_objects">내 오브젝트</string>
     <string name="world_area_search_filter_object_flags_header">오브젝트 플래그</string>
     <string name="world_area_search_filter_owner_placeholder">소유자 이름 또는 UUID…</string>
+    <string name="world_area_search_filter_range_header">범위</string>
     <string name="world_area_search_filter_reset">필터 초기화</string>
+    <string name="world_area_search_filter_sort_header">정렬 순서</string>
     <string name="world_area_search_filter_temp">임시</string>
     <string name="world_area_search_filters_subtitle">플래그, 클릭 동작, 거리, 메타데이터 및 판매로 필터링</string>
     <string name="world_area_search_filters_title">영역 검색 필터</string>
@@ -484,6 +492,7 @@
     <string name="world_build_array_source_preset">프리셋에서</string>
     <string name="world_build_array_source_section">원본</string>
     <string name="world_build_array_source_selected">선택한 프림에서</string>
+    <string name="world_build_array_status_commit_failed">생성된 배열을 커밋하지 못했습니다.</string>
     <string name="world_build_array_stepper_decrease_cd">%1$s 감소</string>
     <string name="world_build_array_stepper_increase_cd">%1$s 증가</string>
     <string name="world_build_array_warning_span_unlinked">최대 폭(%1$s m)이 링크 제한 %2$s m를 초과하여 링크 없이 생성됩니다.</string>
@@ -505,13 +514,41 @@
     <string name="world_build_edit_kind_pbr_material">PBR 재질</string>
     <string name="world_build_edit_kind_shape">모양</string>
     <string name="world_build_foliage_grass">풀</string>
+    <string name="world_build_foliage_grass_species_0">잔디 0</string>
+    <string name="world_build_foliage_grass_species_1">잔디 1</string>
+    <string name="world_build_foliage_grass_species_2">잔디 2</string>
+    <string name="world_build_foliage_grass_species_3">잔디 3</string>
+    <string name="world_build_foliage_grass_species_4">잔디 4</string>
+    <string name="world_build_foliage_grass_species_5">덤불 1</string>
     <string name="world_build_foliage_species_label">종류</string>
     <string name="world_build_foliage_species_random">무작위</string>
     <string name="world_build_foliage_tree">나무</string>
+    <string name="world_build_foliage_tree_species_0">소나무 1</string>
+    <string name="world_build_foliage_tree_species_1">참나무</string>
+    <string name="world_build_foliage_tree_species_10">플루메리아</string>
+    <string name="world_build_foliage_tree_species_11">겨울 소나무 1</string>
+    <string name="world_build_foliage_tree_species_12">겨울 사시나무</string>
+    <string name="world_build_foliage_tree_species_13">겨울 소나무 2</string>
+    <string name="world_build_foliage_tree_species_14">유칼립투스</string>
+    <string name="world_build_foliage_tree_species_15">고사리</string>
+    <string name="world_build_foliage_tree_species_16">거머리말</string>
+    <string name="world_build_foliage_tree_species_17">바다칼풀</string>
+    <string name="world_build_foliage_tree_species_18">다시마 1</string>
+    <string name="world_build_foliage_tree_species_19">해변 풀 1</string>
+    <string name="world_build_foliage_tree_species_2">열대 관목 1</string>
+    <string name="world_build_foliage_tree_species_20">다시마 2</string>
+    <string name="world_build_foliage_tree_species_3">야자수 1</string>
+    <string name="world_build_foliage_tree_species_4">층층나무</string>
+    <string name="world_build_foliage_tree_species_5">열대 관목 2</string>
+    <string name="world_build_foliage_tree_species_6">야자수 2</string>
+    <string name="world_build_foliage_tree_species_7">사이프러스 1</string>
+    <string name="world_build_foliage_tree_species_8">사이프러스 2</string>
+    <string name="world_build_foliage_tree_species_9">소나무 2</string>
     <string name="world_build_import_oxp_linkset">링크셋 가져오기 (.oxp)</string>
     <string name="world_build_redo_kind_applied">%1$s 편집을 다시 실행함</string>
     <string name="world_build_refresh_contents_cd">콘텐츠 새로고침</string>
     <string name="world_build_remove_item_cd">항목 제거</string>
+    <string name="world_build_rez_platform_chip">플랫폼 레즈 (%1$sm)</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">추정 랜드 임팩트(참고): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">참고용 추정치입니다. 연결 시 시뮬레이터의 GetObjectCost가 공식 값입니다.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">참고 가중치 — 다운로드: %1$s · 물리: %2$s · 서버: %3$s</string>
@@ -538,6 +575,9 @@
     <string name="world_build_rez_studio_plan_budget_label">목표 예산: %1$d LI (%2$d 남음)</string>
     <string name="world_build_rez_studio_plan_budget_over_warning">참고 추정치(~%1$d LI)가 목표 예산(%2$d LI)을 %3$d LI 초과합니다.</string>
     <string name="world_build_rez_studio_plan_cancel_button">취소</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_resumable_summary">
+        <item quantity="other">레즈가 취소되었습니다. 프림 %1$d개가 저장되었습니다. 레즈 재개를 눌러 프림이나 업로드 수수료를 중복하지 않고 계속하세요.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="other">레즈가 취소되었습니다. 이미 인월드에 프림 %1$d개가 레즈되었습니다. 다시 시도하기 전에 일부 레즈된 프림을 삭제하세요.</item>
     </plurals>
@@ -559,10 +599,16 @@
     <string name="world_build_rez_studio_plan_delete_remote_toggle_summary">제거된 프림의 링크를 해제하고 리전에서 삭제합니다. 끄면 동기화 매니페스트에서만 추적 해제됩니다.</string>
     <string name="world_build_rez_studio_plan_empty_hint">저장된 PrimForge Studio(.pfs) 파일을 선택해 레즈 전에 구획 권한과 업로드 비용을 확인하세요.</string>
     <string name="world_build_rez_studio_plan_external_import_isolated_notice">가져온 .pfs 파일은 기존 라이브 빌드를 덮어쓰지 않도록 기본적으로 새 복사본으로 레즈됩니다.</string>
+    <plurals name="world_build_rez_studio_plan_failed_resumable_summary">
+        <item quantity="other">레즈에 실패했습니다(%2$s). 프림 %1$d개가 저장되었습니다. 레즈 재개를 눌러 프림이나 업로드 수수료를 중복하지 않고 계속하세요.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="other">레즈 실패 (%2$s). 이미 인월드에 프림 %1$d개가 레즈되었습니다.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_here">여기에 스튜디오 플랜 레즈</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_resumable_summary">
+        <item quantity="other">연결이 끊어졌습니다(%2$s). 프림 %1$d개가 저장되었습니다. 다시 연결한 뒤 레즈 재개를 눌러 프림이나 업로드 수수료를 중복하지 않고 계속하세요.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="other">연결이 끊어졌습니다 (%2$s). 이미 인월드에 프림 %1$d개가 레즈되었습니다. 다시 시도하기 전에 일부 레즈된 프림을 삭제하세요.</item>
     </plurals>
@@ -589,6 +635,7 @@
     <plurals name="world_build_rez_studio_plan_removed_prims_count">
         <item quantity="other">마지막 동기화 이후 이 계획에서 프림 %1$d개가 제거되었습니다.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_resume_button">레즈 재개</string>
     <string name="world_build_rez_studio_plan_rez_button">플랜 레즈</string>
     <string name="world_build_rez_studio_plan_section_external_import">가져온 프로젝트 ID</string>
     <string name="world_build_rez_studio_plan_section_plan">선택한 플랜</string>
@@ -1183,6 +1230,7 @@
     <string name="world_build_studio_specular_color">스페큘러 색상</string>
     <string name="world_build_studio_specular_map">스페큘러 맵</string>
     <string name="world_build_studio_specular_uv">스페큘러 UV</string>
+    <string name="world_build_studio_status_rezzed_platform">아바타 발아래에 %1$sm 플랫폼을 레즈했습니다</string>
     <string name="world_build_studio_surface_reflectance">표면 반사율</string>
     <string name="world_build_studio_swatch_channel_blinn_phong">블린-퐁</string>
     <string name="world_build_studio_swatch_channel_diffuse">디퓨즈</string>

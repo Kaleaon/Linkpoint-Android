@@ -200,7 +200,7 @@ internal fun McpSessionBridgeImpl.triggerBugReportTool(arguments: JsonObject): M
     )
 }
 
-internal fun McpSessionBridgeImpl.buildSocialSummaryJson(): String {
+fun McpSessionBridgeImpl.buildSocialSummaryJson(): String {
     val session = host.session
     val friends = session.friends.value
     return buildJsonObject {
@@ -337,6 +337,9 @@ internal fun McpSessionBridgeImpl.buildRenderStatsJson(): String {
             skipFrameSpuriousCount = stats.skipFrameSpuriousCount,
             skipFrameDisplayStuffedCount = stats.skipFrameDisplayStuffedCount,
             skipFrameReclaimMemoryCount = stats.skipFrameReclaimMemoryCount,
+            pboStagingBytes = stats.pboStagingBytes.coerceAtLeast(0L),
+            pboUploadCount = stats.pboUploadCount.coerceAtLeast(0L),
+            pboCpuFallbackCount = stats.pboCpuFallbackCount.coerceAtLeast(0L),
         )
         val cameraEye = host.currentCameraEyePosition() ?: Vec3.ZERO
         SceneDiagnosticsSnapshot(
@@ -411,6 +414,9 @@ internal fun McpSessionBridgeImpl.buildRenderStatsJson(): String {
         put("reflectionsRebuilds", stats.reflectionsRebuilds)
         put("vsyncStatus", stats.vsyncStatus)
         put("maxRenderScalePercent", stats.maxRenderScalePercent)
+        put("pboStagingBytes", stats.pboStagingBytes.coerceAtLeast(0L))
+        put("pboUploadCount", stats.pboUploadCount.coerceAtLeast(0L))
+        put("pboCpuFallbackCount", stats.pboCpuFallbackCount.coerceAtLeast(0L))
     }.toString()
 }
 
@@ -600,7 +606,7 @@ internal fun McpSessionBridgeImpl.buildRegionJson(): String {
     }.toString()
 }
 
-internal fun McpSessionBridgeImpl.buildNearbyAvatarsJson(): String {
+fun McpSessionBridgeImpl.buildNearbyAvatarsJson(): String {
     val s = host.session
     val privacy = RlvaPrivacyRedactor.resolve(host.rlvaEnabled.value, s.rlva)
     val list = host.visibleNearby.value

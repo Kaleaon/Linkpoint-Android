@@ -237,10 +237,16 @@ VIEWER_UI_STATE_MAIN_KOTLIN_REL_PATH = Path("viewer-ui-state/src/main/kotlin")
 VIEWER_UI_COMPONENTS_MAIN_KOTLIN_REL_PATH = Path("viewer-ui-components/src/main/kotlin")
 FEATURE_BUILD_STUDIO_MAIN_KOTLIN_REL_PATH = Path("feature-build-studio/src/main/kotlin")
 FEATURE_SETTINGS_MAIN_KOTLIN_REL_PATH = Path("feature-settings/src/main/kotlin")
+FEATURE_INVENTORY_MAIN_KOTLIN_REL_PATH = Path("feature-inventory/src/main/kotlin")
+FEATURE_SOCIAL_MAIN_KOTLIN_REL_PATH = Path("feature-social/src/main/kotlin")
+FEATURE_WORLD_TOOLS_MAIN_KOTLIN_REL_PATH = Path("feature-world-tools/src/main/kotlin")
 COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS = (
     VIEWER_UI_COMPONENTS_MAIN_KOTLIN_REL_PATH,
     FEATURE_BUILD_STUDIO_MAIN_KOTLIN_REL_PATH,
     FEATURE_SETTINGS_MAIN_KOTLIN_REL_PATH,
+    FEATURE_INVENTORY_MAIN_KOTLIN_REL_PATH,
+    FEATURE_SOCIAL_MAIN_KOTLIN_REL_PATH,
+    FEATURE_WORLD_TOOLS_MAIN_KOTLIN_REL_PATH,
 )
 NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS = (
     WORLD_MAIN_KOTLIN_REL_PATH,
@@ -498,17 +504,25 @@ WORLD_HUD_DRAWER_ALLOWED_FILES: frozenset[str] = frozenset(
         "app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedBottomSheet.kt",
         "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedBottomSheet.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/CommandPaletteSheet.kt",
+        "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/CommandPaletteSheet.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/InspectAvatarAttachmentsSheet.kt",
+        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InspectAvatarAttachmentsSheet.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/LocalMeshManagerSheet.kt",
         "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/LocalMeshManagerSheet.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/SpatialPinSheets.kt",
+        "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/SpatialPinSheets.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt",
+        "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudBottomControlsOverlay.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapCanvasAndTiles.kt",
+        "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapCanvasAndTiles.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapLegendSheet.kt",
+        "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapLegendSheet.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldOverlaySheetHost.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldToolsMenuSheet.kt",
+        "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldToolsMenuSheet.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldWornHudSheets.kt",
+        "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldWornHudSheets.kt",
     }
 )
 
@@ -1969,20 +1983,32 @@ def find_branded_loading_state_violations(main_sources: Mapping[str, str]) -> li
         if alias_call.search(source):
             errors.append(f"{path}: Material loading fallback calls are forbidden (skin-native dispatch is exhaustive)")
 
+    def _resolve_ui_source(name: str) -> str:
+        candidates = (
+            ui_prefix + name,
+            f"viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/{name}",
+            f"feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/{name}",
+            f"feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/{name}",
+            f"feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/{name}",
+            f"feature-social/src/main/kotlin/app/linkpoint/viewer/ui/{name}",
+            f"feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/{name}",
+        )
+        return next((candidate for candidate in candidates if candidate in main_sources), candidates[0])
+
     info_paths = [
-        ui_prefix + name for name in (
+        _resolve_ui_source(name) for name in (
             "InfoScreens.kt", "InventoryScreen.kt", "GroupsScreen.kt", "InventoryHeaderAndBreadcrumbs.kt"
         )
     ]
-    profile = ui_prefix + "ProfileScreen.kt"
+    profile = _resolve_ui_source("ProfileScreen.kt")
     profile_extras_paths = [
-        ui_prefix + name for name in (
+        _resolve_ui_source(name) for name in (
             "ProfileExtrasDialog.kt",
             "ProfileExtrasCoreTabs.kt",
             "ProfileExtrasPicksAndClassifiedsTabs.kt",
         )
     ]
-    recovery = ui_prefix + "ErrorRecoveryComponents.kt"
+    recovery = _resolve_ui_source("ErrorRecoveryComponents.kt")
     secondary_paths = [*info_paths, profile, *profile_extras_paths, recovery]
     # A synthetic or sparse module fixture may contain none of these screens.
     # Once any is present, require the entire original secondary-view contract.

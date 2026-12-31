@@ -525,7 +525,7 @@ class LinkpointWearableListenerService : WearableListenerService() {
     private fun resolveViewerHost(): ViewerHost? = ViewerHostBridge.hostOrNull(application)
 }
 
-internal suspend fun executeRemoteWearOutfit(
+suspend fun executeRemoteWearOutfit(
     context: Context,
     host: ViewerHost,
     folderId: UUID,

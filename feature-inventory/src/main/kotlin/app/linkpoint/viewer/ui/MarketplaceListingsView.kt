@@ -768,7 +768,7 @@ private fun MarketplaceListingCard(
 private fun MarketplaceStatusBadge(status: MarketplaceListingStatus) {
     val (bgColor, fgColor, labelRes) = when (status) {
         MarketplaceListingStatus.ACTIVE -> Triple(
-            MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f),
+            MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.SECONDARY),
             MaterialTheme.colorScheme.secondary,
             InventoryR.string.inventory_marketplace_status_active,
         )

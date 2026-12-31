@@ -88,6 +88,9 @@
     <string name="hud_visibility_voice_captions_summary">ترجمة نصية مباشرة للكلام على الشاشة أثناء الجلسات الصوتية</string>
     <string name="hud_visibility_voice_captions_title">الترجمة الصوتية المباشرة</string>
     <string name="offline_build_asset_picker_textures_only">يدعم التصفح دون اتصال القوام المحلي فقط.</string>
+    <string name="offline_build_sub_object_unsupported_foliage">لا يمكن تحويل كائنات النباتات إلى شبكات قابلة للتعديل.</string>
+    <string name="offline_build_sub_object_unsupported_geometry">هندسة شبكة غير مدعومة</string>
+    <string name="offline_build_sub_object_unsupported_loading">يجب أن يكتمل تحميل هندسة الشبكة أو النحت قبل التحويل إلى شبكة قابلة للتعديل.</string>
     <string name="offline_grid_cached_grids_title">الشبكات المخزنة مؤقتًا</string>
     <string name="phototools_action_stage_avatars">تنظيم الأفاتارات</string>
     <string name="phototools_action_stage_avatars_count">تنظيم الأفاتارات (%1$d)</string>
@@ -429,19 +432,24 @@
     <string name="world_area_search_empty_selection">لم يتم تحديد أي كائن بعد. اختر كائنًا من العناصر القريبة أو افحص أقرب كائن.</string>
     <string name="world_area_search_filter_all">الكل</string>
     <string name="world_area_search_filter_click_action_any">أي إجراء</string>
+    <string name="world_area_search_filter_conflict_cleared_status">أدى %1$s إلى إلغاء %2$s.</string>
     <string name="world_area_search_filter_creator_placeholder">اسم المنشئ أو UUID…</string>
     <string name="world_area_search_filter_description_placeholder">يحتوي على نص الوصف…</string>
     <string name="world_area_search_filter_display_header">العرض والنطاق</string>
     <string name="world_area_search_filter_distance_header">المسافة (م)</string>
+    <string name="world_area_search_filter_exclude_flag_cd">استبعاد %1$s</string>
     <string name="world_area_search_filter_exclude_header">استبعاد</string>
     <string name="world_area_search_filter_group_placeholder">اسم المجموعة أو UUID…</string>
+    <string name="world_area_search_filter_include_flag_cd">تضمين %1$s</string>
     <string name="world_area_search_filter_max_distance">الأقصى (م)</string>
     <string name="world_area_search_filter_min_distance">الأدنى (م)</string>
     <string name="world_area_search_filter_mine">ملكي</string>
     <string name="world_area_search_filter_my_objects">أغراضي</string>
     <string name="world_area_search_filter_object_flags_header">علامات الكائن</string>
     <string name="world_area_search_filter_owner_placeholder">اسم المالك أو UUID…</string>
+    <string name="world_area_search_filter_range_header">النطاق</string>
     <string name="world_area_search_filter_reset">إعادة تعيين الفلاتر</string>
+    <string name="world_area_search_filter_sort_header">ترتيب الفرز</string>
     <string name="world_area_search_filter_temp">مؤقت</string>
     <string name="world_area_search_filters_subtitle">تصفية حسب العلامات وإجراء النقر والمسافة والبيانات الوصفية والبيع</string>
     <string name="world_area_search_filters_title">فلاتر البحث في المنطقة</string>
@@ -634,6 +642,7 @@
     <string name="world_build_array_source_preset">من قالب جاهز</string>
     <string name="world_build_array_source_section">المصدر</string>
     <string name="world_build_array_source_selected">من المجسم المحدد</string>
+    <string name="world_build_array_status_commit_failed">تعذر حفظ المصفوفة المُنشأة.</string>
     <string name="world_build_array_stepper_decrease_cd">تقليل %1$s</string>
     <string name="world_build_array_stepper_increase_cd">زيادة %1$s</string>
     <string name="world_build_array_warning_span_unlinked">الامتداد (%1$s م) يتجاوز حد الربط %2$s م — سيتم إنشاء المجسمات دون ربط.</string>
@@ -655,13 +664,41 @@
     <string name="world_build_edit_kind_pbr_material">مادة PBR</string>
     <string name="world_build_edit_kind_shape">الشكل</string>
     <string name="world_build_foliage_grass">عشب</string>
+    <string name="world_build_foliage_grass_species_0">عشب 0</string>
+    <string name="world_build_foliage_grass_species_1">عشب 1</string>
+    <string name="world_build_foliage_grass_species_2">عشب 2</string>
+    <string name="world_build_foliage_grass_species_3">عشب 3</string>
+    <string name="world_build_foliage_grass_species_4">عشب 4</string>
+    <string name="world_build_foliage_grass_species_5">نباتات أرضية 1</string>
     <string name="world_build_foliage_species_label">النوع</string>
     <string name="world_build_foliage_species_random">عشوائي</string>
     <string name="world_build_foliage_tree">شجرة</string>
+    <string name="world_build_foliage_tree_species_0">صنوبر 1</string>
+    <string name="world_build_foliage_tree_species_1">بلوط</string>
+    <string name="world_build_foliage_tree_species_10">بلوميريا</string>
+    <string name="world_build_foliage_tree_species_11">صنوبر شتوي 1</string>
+    <string name="world_build_foliage_tree_species_12">حور شتوي</string>
+    <string name="world_build_foliage_tree_species_13">صنوبر شتوي 2</string>
+    <string name="world_build_foliage_tree_species_14">أوكالبتوس</string>
+    <string name="world_build_foliage_tree_species_15">سرخس</string>
+    <string name="world_build_foliage_tree_species_16">عشب بحري</string>
+    <string name="world_build_foliage_tree_species_17">سيف البحر</string>
+    <string name="world_build_foliage_tree_species_18">عشب البحر العملاق 1</string>
+    <string name="world_build_foliage_tree_species_19">عشب الشاطئ 1</string>
+    <string name="world_build_foliage_tree_species_2">شجيرة استوائية 1</string>
+    <string name="world_build_foliage_tree_species_20">عشب البحر العملاق 2</string>
+    <string name="world_build_foliage_tree_species_3">نخلة 1</string>
+    <string name="world_build_foliage_tree_species_4">قرانيا</string>
+    <string name="world_build_foliage_tree_species_5">شجيرة استوائية 2</string>
+    <string name="world_build_foliage_tree_species_6">نخلة 2</string>
+    <string name="world_build_foliage_tree_species_7">سرو 1</string>
+    <string name="world_build_foliage_tree_species_8">سرو 2</string>
+    <string name="world_build_foliage_tree_species_9">صنوبر 2</string>
     <string name="world_build_import_oxp_linkset">استيراد مجموعة (.oxp)</string>
     <string name="world_build_redo_kind_applied">تمت إعادة تعديل %1$s</string>
     <string name="world_build_refresh_contents_cd">تحديث المحتويات</string>
     <string name="world_build_remove_item_cd">إزالة العنصر</string>
+    <string name="world_build_rez_platform_chip">إنشاء منصة (%1$s م)</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">تأثير الأرض التقديري (إرشادي): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">تقدير إرشادي فقط؛ قيمة GetObjectCost من المحاكي هي المعتمدة عند الاتصال.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">الأوزان الإرشادية — التنزيل: %1$s · الفيزياء: %2$s · الخادم: %3$s</string>
@@ -698,6 +735,14 @@
     <string name="world_build_rez_studio_plan_budget_label">الميزانية المستهدفة: %1$d LI (المتبقي %2$d)</string>
     <string name="world_build_rez_studio_plan_budget_over_warning">التقدير الإرشادي (~%1$d LI) يتجاوز الميزانية المستهدفة (%2$d LI) بمقدار %3$d LI.</string>
     <string name="world_build_rez_studio_plan_cancel_button">إلغاء</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_resumable_summary">
+        <item quantity="zero">تم إلغاء الإنشاء. تم حفظ %1$d كائن. اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="one">تم إلغاء الإنشاء. تم حفظ كائن واحد (%1$d). اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="two">تم إلغاء الإنشاء. تم حفظ كائنين (%1$d). اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="few">تم إلغاء الإنشاء. تم حفظ %1$d كائنات. اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="many">تم إلغاء الإنشاء. تم حفظ %1$d كائنًا. اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="other">تم إلغاء الإنشاء. تم حفظ %1$d كائن. اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="zero">تم إلغاء الإنشاء. لم يتم إنشاء أي كائن في العالم (%1$d).</item>
         <item quantity="one">تم إلغاء الإنشاء. تم إنشاء كائن واحد (%1$d) في العالم بالفعل. احذف الكائنات الجزئية قبل إعادة المحاولة.</item>
@@ -734,6 +779,14 @@
     <string name="world_build_rez_studio_plan_delete_remote_toggle_summary">فك ارتباط وحذف الكائنات المُزالة من المنطقة؛ عند الإيقاف يتم إلغاء تتبعها فقط من بيان المزامنة.</string>
     <string name="world_build_rez_studio_plan_empty_hint">اختر ملف PrimForge Studio (.pfs) محفوظًا لفحص أهلية القطعة ورسوم الرفع قبل الإنشاء.</string>
     <string name="world_build_rez_studio_plan_external_import_isolated_notice">تقوم ملفات .pfs المستوردة افتراضيًا بإنشاء نسخة جديدة حتى لا يتم استبدال الأبنية الحية الموجودة.</string>
+    <plurals name="world_build_rez_studio_plan_failed_resumable_summary">
+        <item quantity="zero">فشل الإنشاء (%2$s). تم حفظ %1$d كائن. اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="one">فشل الإنشاء (%2$s). تم حفظ كائن واحد (%1$d). اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="two">فشل الإنشاء (%2$s). تم حفظ كائنين (%1$d). اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="few">فشل الإنشاء (%2$s). تم حفظ %1$d كائنات. اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="many">فشل الإنشاء (%2$s). تم حفظ %1$d كائنًا. اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="other">فشل الإنشاء (%2$s). تم حفظ %1$d كائن. اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="zero">فشل الإنشاء (%2$s). لم يتم إنشاء أي كائن في العالم (%1$d).</item>
         <item quantity="one">فشل الإنشاء (%2$s). تم إنشاء كائن واحد (%1$d) في العالم.</item>
@@ -743,6 +796,14 @@
         <item quantity="other">فشل الإنشاء (%2$s). تم إنشاء %1$d كائن في العالم.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_here">إنشاء خطة الاستوديو هنا</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_resumable_summary">
+        <item quantity="zero">انقطع الاتصال (%2$s). تم حفظ %1$d كائن. أعد الاتصال ثم اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="one">انقطع الاتصال (%2$s). تم حفظ كائن واحد (%1$d). أعد الاتصال ثم اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="two">انقطع الاتصال (%2$s). تم حفظ كائنين (%1$d). أعد الاتصال ثم اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="few">انقطع الاتصال (%2$s). تم حفظ %1$d كائنات. أعد الاتصال ثم اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="many">انقطع الاتصال (%2$s). تم حفظ %1$d كائنًا. أعد الاتصال ثم اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="other">انقطع الاتصال (%2$s). تم حفظ %1$d كائن. أعد الاتصال ثم اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="zero">انقطع الاتصال (%2$s). لم يتم إنشاء أي كائن في العالم (%1$d). احذف الكائنات الجزئية قبل إعادة المحاولة.</item>
         <item quantity="one">انقطع الاتصال (%2$s). تم إنشاء كائن واحد (%1$d) في العالم. احذف الكائنات الجزئية قبل إعادة المحاولة.</item>
@@ -794,6 +855,7 @@
         <item quantity="many">تمت إزالة %1$d كائنًا من هذه الخطة منذ آخر مزامنة.</item>
         <item quantity="other">تمت إزالة %1$d كائن من هذه الخطة منذ آخر مزامنة.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_resume_button">استئناف الإنشاء</string>
     <string name="world_build_rez_studio_plan_rez_button">إنشاء الخطة</string>
     <string name="world_build_rez_studio_plan_section_external_import">هوية المشروع المستورد</string>
     <string name="world_build_rez_studio_plan_section_plan">الخطة المحددة</string>
@@ -1483,6 +1545,7 @@
     <string name="world_build_studio_specular_color">لون الانعكاس</string>
     <string name="world_build_studio_specular_map">خريطة الانعكاس</string>
     <string name="world_build_studio_specular_uv">إحداثيات UV للانعكاس</string>
+    <string name="world_build_studio_status_rezzed_platform">تم إنشاء منصة %1$s م أسفل الأفاتار</string>
     <string name="world_build_studio_surface_reflectance">انعكاس السطح</string>
     <string name="world_build_studio_swatch_channel_blinn_phong">تظليل بلين-فونغ</string>
     <string name="world_build_studio_swatch_channel_diffuse">انتشار لوني</string>

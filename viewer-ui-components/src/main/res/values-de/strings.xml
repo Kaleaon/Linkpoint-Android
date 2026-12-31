@@ -3504,6 +3504,7 @@
     <string name="split_detail_label_region">Region</string>
     <string name="system_dialog_anonymous_resident">Ein Bewohner</string>
     <string name="system_dialog_block_object">Objekt blockieren</string>
+    <string name="system_dialog_estate_message_announcement">Estate-Nachricht: %1$s. %2$s</string>
     <string name="system_dialog_experience_allow">Zulassen</string>
     <string name="system_dialog_experience_allow_cd">Erlebnis %1$s zulassen (Eigentümer: %2$s)</string>
     <string name="system_dialog_experience_block">Blockieren</string>
@@ -3777,6 +3778,7 @@
     <string name="world_chat_error_invalid_slash_command">Ungültiger Slash-Befehl: %1$s</string>
     <string name="world_chat_error_no_nearby_resident">Kein Bewohner in der Nähe passend zu \"%1$s\"</string>
     <string name="world_chat_error_region_lookup_failed">Regionssuche fehlgeschlagen</string>
+    <string name="world_chat_error_rez_platform_failed">Plattform konnte nicht gerezzt werden</string>
     <string name="world_chat_error_teleport_altitude_not_started">Höhenteleport konnte nicht gestartet werden</string>
     <string name="world_chat_error_teleport_camera_not_started">Kamera-Teleport konnte nicht gestartet werden</string>
     <string name="world_chat_error_teleport_ground_not_started">Bodenteleport konnte nicht gestartet werden</string>
@@ -3798,6 +3800,7 @@
     <string name="world_chat_error_usage_mapto">Verwendung: %1$smapto &lt;Region&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">Nachricht nach /%1$s eingeben</string>
     <string name="world_chat_error_usage_message_command">Verwendung: /%1$s &lt;Nachricht&gt;</string>
+    <string name="world_chat_error_usage_rezplat">Verwendung: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">Verwendung: /roll [private] &lt;NdS[+/-M]&gt; (z. B. /roll 1d20+4)</string>
     <string name="world_chat_error_usage_tp">Verwendung: /tp x y [z] oder /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">Verwendung: %1$stp2 &lt;Name des Bewohners&gt;</string>
@@ -3814,6 +3817,7 @@
     <string name="world_chat_status_landmark_created">Landmarke erstellt</string>
     <string name="world_chat_status_landmark_created_named">Landmarke \"%1$s\" erstellt</string>
     <string name="world_chat_status_looking_at">Blicke auf %1$s</string>
+    <string name="world_chat_status_rez_platform">%1$sm-Plattform unter Avatar gerezzt</string>
     <string name="world_chat_status_teleport_altitude">Teleportiere auf Höhe %1$d m</string>
     <string name="world_chat_status_teleport_camera">Teleportiere zur Kamera (%1$d, %2$d, %3$d)</string>
     <string name="world_chat_status_teleport_coords">Teleportiere nach %1$d, %2$d, %3$d</string>

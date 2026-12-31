@@ -762,6 +762,7 @@
     <string name="shell_login_custom_profile">— Другой профиль —</string>
     <string name="shell_login_custom_region_or_slurl">Свой регион или SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // АВТОРИЗАЦИЯ ГРИДА</string>
+    <string name="shell_login_delete_active_custom_grid_error">Отключитесь или отмените переподключение перед удалением активного пользовательского грида.</string>
     <string name="shell_login_delete_grid_cd">Удалить %1$s</string>
     <string name="shell_login_destination">Назначение: %1$s</string>
     <string name="shell_login_edit_grid_cd">Изменить %1$s</string>
@@ -1067,4 +1068,6 @@
     <string name="system_dialog_experience_permission_announcement">Запрос разрешения опыта для %1$s, владелец %2$s. %3$s</string>
     <string name="system_dialog_experience_permission_explanation">Разрешение этого опыта позволяет его скриптам анимировать ваш аватар, прикреплять временные объекты, управлять камерой и телепортировать вас без повторного запроса.</string>
     <string name="tab_objects">Объекты</string>
+    <string name="time_picker_switch_to_dial_cd">Переключиться на циферблат</string>
+    <string name="time_picker_switch_to_input_cd">Переключиться на текстовый ввод</string>
 </resources>

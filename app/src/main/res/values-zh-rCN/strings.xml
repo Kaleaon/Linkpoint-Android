@@ -71,6 +71,16 @@
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_title">样片表</string>
     <string name="contacts_open_link_failed">没有可用于打开此链接的应用。</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">角色测试被当前的 RLVa 限制阻止。</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">角色测试被 RLVa 阻止：%1$s</string>
+    <string name="core_avatar_health_character_test_complete">角色测试完成：已应用 %1$s 并重新烘焙外观。</string>
+    <string name="core_avatar_health_character_test_complete_with_backup">角色测试完成：已保存备份“%2$s”，应用 %1$s 并重新烘焙外观。</string>
+    <string name="core_avatar_health_character_test_failed">角色测试失败，未替换您当前的装扮。</string>
+    <string name="core_avatar_health_character_test_failed_detail">角色测试失败：%1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">正在重置为默认女性化身…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">正在重置为默认男性化身…</string>
+    <string name="core_avatar_health_character_test_missing_female">在 Library/Clothing/Initial Outfits 中找不到默认女性初始化身。</string>
+    <string name="core_avatar_health_character_test_missing_male">在 Library/Clothing/Initial Outfits 中找不到默认男性初始化身。</string>
     <string name="desktop_camera_hud_close_cd">关闭相机控制 HUD</string>
     <string name="desktop_camera_hud_mode_look">视角</string>
     <string name="desktop_camera_hud_mode_orb">环绕</string>
@@ -867,7 +877,6 @@
     <string name="system_dialog_category_simulator_alert">模拟器提醒</string>
     <string name="system_dialog_category_teleport_lure">传送邀请</string>
     <string name="system_dialog_category_teleport_request">传送请求</string>
-    <string name="system_dialog_estate_message_announcement">庄园消息：%1$s。%2$s</string>
     <string name="system_dialog_group_enrollment_fee_free">入会费：%1$s（免费加入）</string>
     <string name="system_dialog_group_enrollment_fee_paid">入会费：%1$s（加入时扣除）</string>
     <string name="system_dialog_offer_accept">接受</string>

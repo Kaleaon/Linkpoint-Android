@@ -9,7 +9,6 @@ import app.linkpoint.core.net.ProxyConfig
 import app.linkpoint.core.net.ProxyReachabilityTester
 import app.linkpoint.core.net.ProxyTestResult
 import app.linkpoint.viewer.data.*
-import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.net.CellularDataSaverMode
 import app.linkpoint.viewer.net.CellularDataSaverPolicy
 import kotlinx.coroutines.Dispatchers

@@ -235,6 +235,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">対応ヘッドセットでヘッドトラッキング空間オーディオを有効化</string>
     <string name="settings_audio_voice_master_note">ワールド音声、音楽、土地メディアの音量を調整します。</string>
     <string name="settings_audio_voice_master_volume_label">マスター音量</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">アプリ切り替え時に3Dワールド音声、土地の音楽、土地メディアをミュートします</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">最小化時にオーディオをミュート</string>
     <string name="settings_audio_voice_open_mixer_button">ライブサウンドミキサーを開く</string>
     <string name="settings_audio_voice_open_ui_sounds_button">UIサウンドとプレビューを開く</string>
     <string name="settings_audio_voice_open_voice_button">ボイスミキサーとルーティングを開く</string>
@@ -509,6 +511,8 @@
     <string name="settings_chat_font_size_medium">中</string>
     <string name="settings_chat_font_size_small">小</string>
     <string name="settings_chat_play_typing_animation_title">タイピングアニメーションを再生</string>
+    <string name="settings_chat_rez_platform_size_summary">/rezplat と Build Studio で使用するデフォルト幅（メートル）</string>
+    <string name="settings_chat_rez_platform_size_title">デフォルトのプラットフォームサイズ</string>
     <string name="settings_chat_send_im_typing_indicators_title">IM入力通知を送信</string>
     <string name="settings_chat_send_local_typing_indicators_title">ローカルチャットの入力状態を送信</string>
     <string name="settings_chat_text_colors_reset">テーマの既定にリセット</string>
@@ -644,6 +648,8 @@
     <string name="settings_controller_stick_deflection_right">右 %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">上 %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s、%2$s のサブキー</string>
+    <string name="settings_controls_automatic_fly_summary">地上でジャンプを長押しすると飛行開始、飛行中にしゃがみを長押しすると着地します</string>
+    <string name="settings_controls_automatic_fly_title">ジャンプまたはしゃがみ長押しで飛行</string>
     <string name="settings_controls_binding_add_alt">+ 代替</string>
     <string name="settings_controls_binding_bound">割り当て済み</string>
     <string name="settings_controls_binding_pad_none">パッド —</string>
@@ -687,6 +693,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · %2$sゲームパッド</string>
     <string name="settings_controls_subtitle_haptics_active">触覚フィードバック有効 · %1$s SL操作</string>
     <string name="settings_controls_subtitle_haptics_off">触覚フィードバック無効 · %1$s SL操作</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">キーボードやコントローラーで前進を2回押して長押しすると一時的にダッシュします</string>
+    <string name="settings_controls_tap_tap_hold_run_title">2回押し長押しで走る</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_title">デスクトップフローター</string>
     <string name="settings_dev_activate_3d_hud">3D 診断 HUD を有効化</string>
@@ -748,17 +756,11 @@
     <string name="settings_graphics_adaptive_exposure_title">アダプティブ露出</string>
     <string name="settings_graphics_atmospheric_sky">大気 / 動的スカイライティング</string>
     <string name="settings_graphics_avatar_differs_from_tier">アバター設定が %1$s ティアと異なります。</string>
-    <string name="settings_graphics_avatar_draw_distance_match_world">ワールドに合わせる</string>
     <string name="settings_graphics_avatar_draw_distance_summary">ワールド描画距離を縮めずに遠方のアバターと装着品の描画距離を制限します。自分のアバターは常に表示されます。</string>
-    <string name="settings_graphics_avatar_draw_distance_summary_ceiling">ワールド描画距離、フレームガバナー、またはRLVaにより、現在リモートアバターの有効描画距離が制限されています。</string>
     <string name="settings_graphics_avatar_draw_distance_tick_range">16–512 メートル</string>
-    <string name="settings_graphics_avatar_lod_match_world">ワールドに合わせる</string>
     <string name="settings_graphics_avatar_lod_summary">アバター本体と装着品に独立したメッシュ LOD 係数 (0.5倍–4.0倍) を設定します。値を下げるとワールド建造物の品質を落とさず混雑時のジオメトリ負荷を軽減できます。</string>
-    <string name="settings_graphics_avatar_lod_summary_ceiling">現在、デバイス性能帯、温度保護、またはバッテリーセーバーによって有効なアバターメッシュ詳細が制限されています。</string>
     <string name="settings_graphics_avatar_lod_tick_range">0.5倍–4.0倍</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">ワールドのプリムや地形とは独立してアバター装着品の glTF 2.0 PBR マテリアルを制御します。ベースカラーでは法線・ORM・発光マップを省略します。</string>
-    <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">現在、デバイス性能帯、温度保護、またはバッテリーセーバーによってアバターの補助 PBR マップが無効になっています。</string>
-    <string name="settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2">Vulkan 1.2 未満のドライバーでは自動的に無効化され、アバターのアタッチメントには従来の Blinn-Phong マテリアルが使用されます。</string>
     <string name="settings_graphics_avatar_physics_label">アバター物理</string>
     <string name="settings_graphics_avatar_physics_summary">アバター物理ウェアラブル（胸・腹部・臀部）のリアルタイムな揺れをシミュレートします。</string>
     <string name="settings_graphics_avatar_physics_summary_off">無効 (0%) — 静的なコリジョンボリューム。</string>
@@ -807,7 +809,6 @@
     <string name="settings_graphics_dynamic_res_summary_thermal">熱保護により管理中 — 端末温度を安全に保つため 3D 描画スケールを縮小しています</string>
     <string name="settings_graphics_fog_density_label">大気フォグ密度</string>
     <string name="settings_graphics_fog_density_summary">高度に応じた大気のもやと太陽光の散乱を調整します</string>
-    <string name="settings_graphics_fps_value">%1$d フレーム/秒</string>
     <string name="settings_graphics_game_mode_badge">ゲームモード: %1$s</string>
     <string name="settings_graphics_god_rays">太陽と月のゴッドレイ</string>
     <string name="settings_graphics_god_rays_intensity_label">ゴッドレイの強さ</string>
@@ -830,10 +831,7 @@
         <item quantity="other">%1$d 件の装着品</item>
     </plurals>
     <string name="settings_graphics_max_attachments_per_avatar_summary">遠方アバターごとに描画する装着品数を制限し、リグ付きメッシュボディや大きなアイテムを優先します。自分のアバターと常に表示するフレンドは対象外です。</string>
-    <string name="settings_graphics_max_attachments_per_avatar_summary_ceiling">現在、デバイス性能帯、温度保護、またはバッテリーセーバーによってアバターごとの装着品上限が制限されています。</string>
-    <string name="settings_graphics_max_attachments_per_avatar_tick_auto">自動</string>
     <string name="settings_graphics_max_attachments_per_avatar_tick_range">1–64</string>
-    <string name="settings_graphics_max_attachments_per_avatar_unlimited">無制限</string>
     <string name="settings_graphics_max_non_impostor_avatars_auto">自動 (デバイス性能帯)</string>
     <plurals name="settings_graphics_max_non_impostor_avatars_count">
         <item quantity="other">%1$d 体のアバター</item>
@@ -1513,7 +1511,7 @@
     <string name="sound_notif_dnd_rotation_guard_open_settings">チャンネル設定を開く</string>
     <string name="sound_notif_dnd_rotation_guard_title">サイレントモードのオーバーライドがリセットされます</string>
     <string name="sound_notif_os_settings">OS設定</string>
-    <string name="sound_notif_panel_subtitle">5つの統合Androidチャンネル</string>
+    <string name="sound_notif_panel_subtitle">15個の統合Androidチャンネル</string>
     <string name="sound_notif_panel_title">通知アラートと通知音</string>
     <string name="sound_notif_picker_title">%1$sの通知音を選択</string>
     <string name="sound_notif_preview">試聴</string>

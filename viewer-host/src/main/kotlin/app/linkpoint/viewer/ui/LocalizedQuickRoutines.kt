@@ -9,7 +9,6 @@ import app.linkpoint.core.mcp.QuickRoutineRunner
 import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.mcp.QuickRoutineStep
 import app.linkpoint.viewer.TriggerSource
-import app.linkpoint.viewer.host.ViewerHostBridge
 
 /**
  * Typed `@StringRes` mappings for [BuiltInRoutines] names, summaries, and step labels.

@@ -168,6 +168,7 @@
     <string name="shell_login_home">内容</string>
     <string name="shell_login_last_location">最后一个位置</string>
     <string name="shell_login_start_custom_placeholder">自定义区域或 SLurl</string>
+    <string name="shell_login_start_region_prefix">区域：%1$s</string>
     <string name="shell_redo_action">重做</string>
     <string name="shell_split_cockpit_pane_search">搜索</string>
     <string name="shell_split_cockpit_pane_sound">声音</string>

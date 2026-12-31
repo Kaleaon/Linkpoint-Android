@@ -22,7 +22,6 @@ import app.linkpoint.core.worlds.PlanetParams
 import app.linkpoint.core.worlds.WorldSession
 import app.linkpoint.viewer.ViewerHost.Companion.DEFAULT_BACKGROUND_WORLD_TEARDOWN_GRACE_MS
 import app.linkpoint.viewer.data.*
-import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.ui.BuildStudioTab

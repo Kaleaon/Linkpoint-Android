@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,8 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
@@ -47,8 +48,11 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointHeading
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -222,26 +226,29 @@ fun ExternalTeleportConfirmDialog(host: ViewerHost) {
             )
         } else {
             suitcaseCopyNotice?.let { notice ->
-                Text(
+                ThemedInlineStatusText(
                     text = notice,
                     style = MaterialTheme.typography.labelSmall,
                     color = contentCs.primary,
+                    liveRegionMode = LiveRegionMode.Polite,
                     modifier = Modifier.testTag("hypergrid_copy_to_suitcase_notice"),
                 )
             }
         }
         if (!isConnected) {
-            Text(
+            ThemedInlineStatusText(
                 text = stringResource(WorldToolsR.string.shell_root_teleport_blocked_disconnected),
                 style = MaterialTheme.typography.bodySmall,
                 color = contentCs.error,
+                liveRegionMode = LiveRegionMode.Assertive,
                 modifier = Modifier.testTag("external_teleport_blocked_reason"),
             )
         } else if (!canTeleportLocation) {
-            Text(
+            ThemedInlineStatusText(
                 text = stringResource(WorldToolsR.string.shell_root_teleport_blocked_rlva),
                 style = MaterialTheme.typography.bodySmall,
                 color = contentCs.error,
+                liveRegionMode = LiveRegionMode.Assertive,
                 modifier = Modifier.testTag("external_teleport_blocked_reason"),
             )
         }
@@ -321,11 +328,17 @@ fun HypergridHopWarningCard(
                     text = stringResource(WorldToolsR.string.hypergrid_hop_warning_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .linkpointHeading()
+                        .testTag("hypergrid_hop_warning_title"),
                 )
             }
             Text(
                 text = stringResource(WorldToolsR.string.hypergrid_hop_warning_body, LocaleFormatters.isolateBidi(audit.targetGridHost)),
                 style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier
+                    .linkpointAssertiveAlert()
+                    .testTag("hypergrid_hop_warning_body"),
             )
             for (finding in visibleFindings) {
                 val issueLabel = when {
@@ -347,14 +360,10 @@ fun HypergridHopWarningCard(
                         text = finding.displayName,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = issueLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -388,15 +397,15 @@ fun HypergridHopWarningCard(
                             WorldToolsR.string.hypergrid_hop_copy_eligible,
                             LocaleFormatters.formatInteger(eligibleCount),
                         ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
             suitcaseCopyNotice?.let { notice ->
-                Text(
+                ThemedInlineStatusText(
                     text = notice,
                     style = MaterialTheme.typography.labelSmall,
+                    color = LocalContentColor.current,
+                    liveRegionMode = LiveRegionMode.Polite,
                     modifier = Modifier.testTag("hypergrid_copy_to_suitcase_notice"),
                 )
             }

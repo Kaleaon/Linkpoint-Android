@@ -9,7 +9,6 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.viewer.data.InventoryColorLabel
 import app.linkpoint.viewer.data.InventoryItemTagEntry
-import app.linkpoint.viewer.host.ViewerHostBridge
 import java.util.UUID
 
 /** Typed, `@StringRes`-backed reasons why an inventory folder or item cannot be shared. */

@@ -971,6 +971,20 @@
         <item quantity="many">Contrôles capturés</item>
         <item quantity="other">Contrôles capturés</item>
     </plurals>
+    <string name="world_avatar_health_character_test_backup_summary">Enregistre dans Mes tenues avant la réinitialisation</string>
+    <string name="world_avatar_health_character_test_backup_title">Sauvegarder la tenue actuelle d\'abord</string>
+    <string name="world_avatar_health_character_test_blocked_crowd_diet">Restaurez le mode allégé avant de lancer le test de personnage.</string>
+    <string name="world_avatar_health_character_test_blocked_try_on">Terminez ou annulez l\'essayage avant de lancer le test de personnage.</string>
+    <string name="world_avatar_health_character_test_cancel_button">Annuler</string>
+    <string name="world_avatar_health_character_test_confirm_button">Réinitialiser l\'avatar</string>
+    <string name="world_avatar_health_character_test_description">Remplacez votre tenue actuelle par un avatar de départ propre de la Bibliothèque pour corriger l\'état nuage.</string>
+    <string name="world_avatar_health_character_test_dialog_body_female">Cela remplace votre dossier Tenue actuelle et vos attachements portés par l\'avatar de départ féminin propre de la Bibliothèque.</string>
+    <string name="world_avatar_health_character_test_dialog_body_male">Cela remplace votre dossier Tenue actuelle et vos attachements portés par l\'avatar de départ masculin propre de la Bibliothèque.</string>
+    <string name="world_avatar_health_character_test_dialog_title_female">Réinitialiser vers l\'avatar féminin par défaut ?</string>
+    <string name="world_avatar_health_character_test_dialog_title_male">Réinitialiser vers l\'avatar masculin par défaut ?</string>
+    <string name="world_avatar_health_character_test_female_button">Test Femme</string>
+    <string name="world_avatar_health_character_test_male_button">Test Homme</string>
+    <string name="world_avatar_health_character_test_title">Test de personnage (Avatar par défaut)</string>
     <string name="world_avatar_health_close_cd">Fermer Santé de l\'avatar</string>
     <string name="world_avatar_health_complexity_detach">Détacher</string>
     <string name="world_avatar_health_complexity_empty">Aucun objet attaché au corps détecté.</string>

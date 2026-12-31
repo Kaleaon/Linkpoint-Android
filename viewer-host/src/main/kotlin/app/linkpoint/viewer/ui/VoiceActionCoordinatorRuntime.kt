@@ -4,7 +4,6 @@ import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import app.linkpoint.core.voice.VoiceActionResult
 import app.linkpoint.core.voice.VoiceFailure
-import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope

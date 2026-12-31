@@ -88,6 +88,9 @@
     <string name="hud_visibility_voice_captions_summary">音声セッション中に画面上へ表示するライブ音声字幕</string>
     <string name="hud_visibility_voice_captions_title">音声ライブ字幕</string>
     <string name="offline_build_asset_picker_textures_only">オフラインブラウズはローカルテクスチャのみに対応しています。</string>
+    <string name="offline_build_sub_object_unsupported_foliage">植物オブジェクトは編集可能メッシュに変換できません。</string>
+    <string name="offline_build_sub_object_unsupported_geometry">未対応のメッシュジオメトリ</string>
+    <string name="offline_build_sub_object_unsupported_loading">編集可能メッシュに変換する前に、メッシュまたはスカルプトのジオメトリ読み込みを完了してください。</string>
     <string name="offline_grid_cached_grids_title">キャッシュ済みグリッド</string>
     <string name="phototools_action_stage_avatars">アバター配置</string>
     <string name="phototools_action_stage_avatars_count">アバター配置 (%1$d)</string>
@@ -349,19 +352,24 @@
     <string name="world_area_search_empty_selection">オブジェクトが選択されていません。近くのリストから選ぶか、最も近いオブジェクトを確認してください。</string>
     <string name="world_area_search_filter_all">すべて</string>
     <string name="world_area_search_filter_click_action_any">すべて</string>
+    <string name="world_area_search_filter_conflict_cleared_status">%1$sにより%2$sを解除しました。</string>
     <string name="world_area_search_filter_creator_placeholder">作成者名またはUUID…</string>
     <string name="world_area_search_filter_description_placeholder">説明テキストを含む…</string>
     <string name="world_area_search_filter_display_header">表示と範囲</string>
     <string name="world_area_search_filter_distance_header">距離 (m)</string>
+    <string name="world_area_search_filter_exclude_flag_cd">%1$sを除外</string>
     <string name="world_area_search_filter_exclude_header">除外</string>
     <string name="world_area_search_filter_group_placeholder">グループ名またはUUID…</string>
+    <string name="world_area_search_filter_include_flag_cd">%1$sを含める</string>
     <string name="world_area_search_filter_max_distance">最大 (m)</string>
     <string name="world_area_search_filter_min_distance">最小 (m)</string>
     <string name="world_area_search_filter_mine">自分</string>
     <string name="world_area_search_filter_my_objects">自分のオブジェクト</string>
     <string name="world_area_search_filter_object_flags_header">オブジェクトフラグ</string>
     <string name="world_area_search_filter_owner_placeholder">所有者名またはUUID…</string>
+    <string name="world_area_search_filter_range_header">範囲</string>
     <string name="world_area_search_filter_reset">フィルターをリセット</string>
+    <string name="world_area_search_filter_sort_header">並び順</string>
     <string name="world_area_search_filter_temp">一時</string>
     <string name="world_area_search_filters_subtitle">フラグ、クリック動作、距離、メタデータ、販売で絞り込み</string>
     <string name="world_area_search_filters_title">エリア検索フィルター</string>
@@ -484,6 +492,7 @@
     <string name="world_build_array_source_preset">プリセットから</string>
     <string name="world_build_array_source_section">生成元</string>
     <string name="world_build_array_source_selected">選択中のプリムから</string>
+    <string name="world_build_array_status_commit_failed">生成された配列を確定できませんでした。</string>
     <string name="world_build_array_stepper_decrease_cd">%1$sを減らす</string>
     <string name="world_build_array_stepper_increase_cd">%1$sを増やす</string>
     <string name="world_build_array_warning_span_unlinked">最大幅 (%1$s m) がリンク上限 %2$s m を超えているため、リンクせずに生成されます。</string>
@@ -505,13 +514,41 @@
     <string name="world_build_edit_kind_pbr_material">PBRマテリアル</string>
     <string name="world_build_edit_kind_shape">形状</string>
     <string name="world_build_foliage_grass">草</string>
+    <string name="world_build_foliage_grass_species_0">草 0</string>
+    <string name="world_build_foliage_grass_species_1">草 1</string>
+    <string name="world_build_foliage_grass_species_2">草 2</string>
+    <string name="world_build_foliage_grass_species_3">草 3</string>
+    <string name="world_build_foliage_grass_species_4">草 4</string>
+    <string name="world_build_foliage_grass_species_5">下草 1</string>
     <string name="world_build_foliage_species_label">種類</string>
     <string name="world_build_foliage_species_random">ランダム</string>
     <string name="world_build_foliage_tree">木</string>
+    <string name="world_build_foliage_tree_species_0">マツ 1</string>
+    <string name="world_build_foliage_tree_species_1">オーク</string>
+    <string name="world_build_foliage_tree_species_10">プルメリア</string>
+    <string name="world_build_foliage_tree_species_11">冬のマツ 1</string>
+    <string name="world_build_foliage_tree_species_12">冬のヤマナラシ</string>
+    <string name="world_build_foliage_tree_species_13">冬のマツ 2</string>
+    <string name="world_build_foliage_tree_species_14">ユーカリ</string>
+    <string name="world_build_foliage_tree_species_15">シダ</string>
+    <string name="world_build_foliage_tree_species_16">アマモ</string>
+    <string name="world_build_foliage_tree_species_17">シーソード</string>
+    <string name="world_build_foliage_tree_species_18">コンブ 1</string>
+    <string name="world_build_foliage_tree_species_19">海浜草 1</string>
+    <string name="world_build_foliage_tree_species_2">熱帯低木 1</string>
+    <string name="world_build_foliage_tree_species_20">コンブ 2</string>
+    <string name="world_build_foliage_tree_species_3">ヤシ 1</string>
+    <string name="world_build_foliage_tree_species_4">ハナミズキ</string>
+    <string name="world_build_foliage_tree_species_5">熱帯低木 2</string>
+    <string name="world_build_foliage_tree_species_6">ヤシ 2</string>
+    <string name="world_build_foliage_tree_species_7">イトスギ 1</string>
+    <string name="world_build_foliage_tree_species_8">イトスギ 2</string>
+    <string name="world_build_foliage_tree_species_9">マツ 2</string>
     <string name="world_build_import_oxp_linkset">リンクセットをインポート (.oxp)</string>
     <string name="world_build_redo_kind_applied">%1$s の編集をやり直しました</string>
     <string name="world_build_refresh_contents_cd">コンテンツを更新</string>
     <string name="world_build_remove_item_cd">アイテムを削除</string>
+    <string name="world_build_rez_platform_chip">プラットフォームをRez (%1$sm)</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">推定ランドインパクト (参考): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">参考推定値のみです。接続時はシミュレーターの GetObjectCost が正式値です。</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">参考ウェイト — ダウンロード: %1$s · 物理: %2$s · サーバー: %3$s</string>
@@ -538,6 +575,9 @@
     <string name="world_build_rez_studio_plan_budget_label">目標予算: %1$d LI (残り %2$d)</string>
     <string name="world_build_rez_studio_plan_budget_over_warning">参考推定値 (~%1$d LI) が目標予算 (%2$d LI) を %3$d LI 超過しています。</string>
     <string name="world_build_rez_studio_plan_cancel_button">キャンセル</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_resumable_summary">
+        <item quantity="other">Rezをキャンセルしました。%1$d 個のプリムが保存されています。「Rezを再開」をタップすると、プリムやアップロード料金を重複させずに続行できます。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="other">Rezをキャンセルしました。すでに %1$d 個のプリムがインワールドにRezされています。再試行する前に部分的なプリムを削除してください。</item>
     </plurals>
@@ -559,10 +599,16 @@
     <string name="world_build_rez_studio_plan_delete_remote_toggle_summary">削除されたプリムのリンクを解除してリージョンから削除します。オフの場合は同期マニフェストから追跡を解除するだけです。</string>
     <string name="world_build_rez_studio_plan_empty_hint">保存済みのPrimForge Studio（.pfs）ファイルを選択し、Rez前に区画の権限とアップロード料金を確認してください。</string>
     <string name="world_build_rez_studio_plan_external_import_isolated_notice">インポートした .pfs ファイルは既存のビルドを上書きしないよう、既定で新しいコピーとしてレズされます。</string>
+    <plurals name="world_build_rez_studio_plan_failed_resumable_summary">
+        <item quantity="other">Rezに失敗しました（%2$s）。%1$d 個のプリムが保存されています。「Rezを再開」をタップすると、プリムやアップロード料金を重複させずに続行できます。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="other">Rezに失敗しました（%2$s）。すでに %1$d 個のプリムがインワールドにRezされています。</item>
     </plurals>
     <string name="world_build_rez_studio_plan_here">スタジオプランをここにRez</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_resumable_summary">
+        <item quantity="other">接続が切れました（%2$s）。%1$d 個のプリムが保存されています。再接続してから「Rezを再開」をタップすると、プリムやアップロード料金を重複させずに続行できます。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="other">接続が切断されました（%2$s）。すでに %1$d 個のプリムがインワールドにRezされています。再試行する前に部分的なプリムを削除してください。</item>
     </plurals>
@@ -589,6 +635,7 @@
     <plurals name="world_build_rez_studio_plan_removed_prims_count">
         <item quantity="other">前回の同期以降、このプランから %1$d 個のプリムが削除されました。</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_resume_button">Rezを再開</string>
     <string name="world_build_rez_studio_plan_rez_button">プランをRez</string>
     <string name="world_build_rez_studio_plan_section_external_import">インポートされたプロジェクトID</string>
     <string name="world_build_rez_studio_plan_section_plan">選択中のプラン</string>
@@ -1183,6 +1230,7 @@
     <string name="world_build_studio_specular_color">スペキュラーカラー</string>
     <string name="world_build_studio_specular_map">スペキュラーマップ</string>
     <string name="world_build_studio_specular_uv">スペキュラー UV</string>
+    <string name="world_build_studio_status_rezzed_platform">アバターの足元に%1$smのプラットフォームをRezしました</string>
     <string name="world_build_studio_surface_reflectance">表面反射率</string>
     <string name="world_build_studio_swatch_channel_blinn_phong">ブリン・フォン</string>
     <string name="world_build_studio_swatch_channel_diffuse">ディフューズ</string>

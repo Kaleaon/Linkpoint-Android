@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.viewer.host.R as ViewerHostR
-import app.linkpoint.viewer.host.ViewerHostBridge
 
 /** Five unified social sections hosted inside `PeopleHubScreen`. */
 enum class PeopleHubTab(@param:androidx.annotation.StringRes val labelRes: Int) {

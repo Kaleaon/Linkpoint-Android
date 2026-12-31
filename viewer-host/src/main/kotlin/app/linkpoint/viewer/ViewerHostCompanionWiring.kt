@@ -13,7 +13,6 @@ import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.viewer.data.*
-import app.linkpoint.viewer.host.ViewerHostBridge
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.update

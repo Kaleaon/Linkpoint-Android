@@ -119,10 +119,12 @@
         <item quantity="many">Доступно: %1$d</item>
         <item quantity="other">Доступно: %1$d</item>
     </plurals>
+    <string name="wear_offer_accept_cd">Принять «%1$s» от %2$s</string>
     <string name="wear_offer_confirm_group_fee_body">Вступить в %1$s за L$%2$d?</string>
     <string name="wear_offer_confirm_group_fee_title">Вступить в платную группу?</string>
     <string name="wear_offer_confirm_lure_body">Принять телепорт от %1$s?</string>
     <string name="wear_offer_confirm_lure_title">Принять телепорт?</string>
+    <string name="wear_offer_decline_cd">Отклонить «%1$s» от %2$s</string>
     <string name="wear_offer_kind_conference">Конференция</string>
     <string name="wear_offer_kind_friend">Друг</string>
     <string name="wear_offer_kind_group">Группа</string>

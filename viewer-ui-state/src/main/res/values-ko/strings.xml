@@ -168,6 +168,7 @@
     <string name="shell_login_home">홈</string>
     <string name="shell_login_last_location">호텔 위치</string>
     <string name="shell_login_start_custom_placeholder">사용자 지정 리전 또는 SLurl</string>
+    <string name="shell_login_start_region_prefix">지역: %1$s</string>
     <string name="shell_redo_action">다시 실행</string>
     <string name="shell_split_cockpit_pane_search">검색</string>
     <string name="shell_split_cockpit_pane_sound">사운드</string>

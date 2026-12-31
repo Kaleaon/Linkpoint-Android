@@ -10,7 +10,6 @@ import app.linkpoint.viewer.PrivacyShieldPolicy
 import app.linkpoint.viewer.PrivacyShieldRedactedSpokenStrings
 import app.linkpoint.viewer.chat.ChatDigestUiState
 import app.linkpoint.viewer.chat.ChatIntelligenceController
-import app.linkpoint.viewer.host.ViewerHostBridge
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

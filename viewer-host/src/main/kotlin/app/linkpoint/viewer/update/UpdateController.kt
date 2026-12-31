@@ -13,7 +13,6 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.updateDeferredInstall
 import app.linkpoint.viewer.data.updateLastCheckMs
 import app.linkpoint.viewer.data.updateSkippedTag
-import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.ui.UiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher

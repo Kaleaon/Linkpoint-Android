@@ -88,6 +88,9 @@
     <string name="hud_visibility_voice_captions_summary">Subtítulos de voz en vivo en pantalla durante sesiones de voz</string>
     <string name="hud_visibility_voice_captions_title">Subtítulos de voz en vivo</string>
     <string name="offline_build_asset_picker_textures_only">La exploración sin conexión solo admite texturas locales.</string>
+    <string name="offline_build_sub_object_unsupported_foliage">Los objetos de follaje no pueden convertirse en mallas editables.</string>
+    <string name="offline_build_sub_object_unsupported_geometry">Geometría de malla no compatible</string>
+    <string name="offline_build_sub_object_unsupported_loading">La geometría de malla o escultura debe terminar de cargarse antes de convertirla en una malla editable.</string>
     <string name="offline_grid_cached_grids_title">Grids en caché</string>
     <string name="phototools_action_stage_avatars">Colocar avatares</string>
     <string name="phototools_action_stage_avatars_count">Colocar avatares (%1$d)</string>
@@ -381,19 +384,24 @@
     <string name="world_area_search_empty_selection">Aún no hay ningún objeto seleccionado. Elige un objeto en Cercanos o inspecciona el más cercano.</string>
     <string name="world_area_search_filter_all">Todo</string>
     <string name="world_area_search_filter_click_action_any">Cualquiera</string>
+    <string name="world_area_search_filter_conflict_cleared_status">%1$s desactivó %2$s.</string>
     <string name="world_area_search_filter_creator_placeholder">Nombre del creador o UUID…</string>
     <string name="world_area_search_filter_description_placeholder">Contiene texto de descripción…</string>
     <string name="world_area_search_filter_display_header">Vista y alcance</string>
     <string name="world_area_search_filter_distance_header">Distancia (m)</string>
+    <string name="world_area_search_filter_exclude_flag_cd">Excluir %1$s</string>
     <string name="world_area_search_filter_exclude_header">Excluir</string>
     <string name="world_area_search_filter_group_placeholder">Nombre del grupo o UUID…</string>
+    <string name="world_area_search_filter_include_flag_cd">Incluir %1$s</string>
     <string name="world_area_search_filter_max_distance">Máx. (m)</string>
     <string name="world_area_search_filter_min_distance">Mín. (m)</string>
     <string name="world_area_search_filter_mine">Míos</string>
     <string name="world_area_search_filter_my_objects">Mis objetos</string>
     <string name="world_area_search_filter_object_flags_header">Indicadores de objeto</string>
     <string name="world_area_search_filter_owner_placeholder">Nombre del propietario o UUID…</string>
+    <string name="world_area_search_filter_range_header">Alcance</string>
     <string name="world_area_search_filter_reset">Restablecer filtros</string>
+    <string name="world_area_search_filter_sort_header">Orden de clasificación</string>
     <string name="world_area_search_filter_temp">Temporal</string>
     <string name="world_area_search_filters_subtitle">Filtrar por indicadores, acción al hacer clic, distancia, metadatos y venta</string>
     <string name="world_area_search_filters_title">Filtros de búsqueda de área</string>
@@ -544,6 +552,7 @@
     <string name="world_build_array_source_preset">Desde preajuste</string>
     <string name="world_build_array_source_section">Origen</string>
     <string name="world_build_array_source_selected">Desde prim seleccionado</string>
+    <string name="world_build_array_status_commit_failed">No se pudo confirmar el arreglo generado.</string>
     <string name="world_build_array_stepper_decrease_cd">Disminuir %1$s</string>
     <string name="world_build_array_stepper_increase_cd">Aumentar %1$s</string>
     <string name="world_build_array_warning_span_unlinked">El alcance (%1$s m) supera el límite de enlace de %2$s m — se generarán sin enlazar.</string>
@@ -565,13 +574,41 @@
     <string name="world_build_edit_kind_pbr_material">Material PBR</string>
     <string name="world_build_edit_kind_shape">Forma</string>
     <string name="world_build_foliage_grass">Hierba</string>
+    <string name="world_build_foliage_grass_species_0">Césped 0</string>
+    <string name="world_build_foliage_grass_species_1">Césped 1</string>
+    <string name="world_build_foliage_grass_species_2">Césped 2</string>
+    <string name="world_build_foliage_grass_species_3">Césped 3</string>
+    <string name="world_build_foliage_grass_species_4">Césped 4</string>
+    <string name="world_build_foliage_grass_species_5">Sotobosque 1</string>
     <string name="world_build_foliage_species_label">Especie</string>
     <string name="world_build_foliage_species_random">Aleatorio</string>
     <string name="world_build_foliage_tree">Árbol</string>
+    <string name="world_build_foliage_tree_species_0">Pino 1</string>
+    <string name="world_build_foliage_tree_species_1">Roble</string>
+    <string name="world_build_foliage_tree_species_10">Frangipani</string>
+    <string name="world_build_foliage_tree_species_11">Pino invernal 1</string>
+    <string name="world_build_foliage_tree_species_12">Álamo invernal</string>
+    <string name="world_build_foliage_tree_species_13">Pino invernal 2</string>
+    <string name="world_build_foliage_tree_species_14">Eucalipto</string>
+    <string name="world_build_foliage_tree_species_15">Helecho</string>
+    <string name="world_build_foliage_tree_species_16">Zostera</string>
+    <string name="world_build_foliage_tree_species_17">Espada marina</string>
+    <string name="world_build_foliage_tree_species_18">Alga kelp 1</string>
+    <string name="world_build_foliage_tree_species_19">Hierba de playa 1</string>
+    <string name="world_build_foliage_tree_species_2">Arbusto tropical 1</string>
+    <string name="world_build_foliage_tree_species_20">Alga kelp 2</string>
+    <string name="world_build_foliage_tree_species_3">Palmera 1</string>
+    <string name="world_build_foliage_tree_species_4">Cornejo</string>
+    <string name="world_build_foliage_tree_species_5">Arbusto tropical 2</string>
+    <string name="world_build_foliage_tree_species_6">Palmera 2</string>
+    <string name="world_build_foliage_tree_species_7">Ciprés 1</string>
+    <string name="world_build_foliage_tree_species_8">Ciprés 2</string>
+    <string name="world_build_foliage_tree_species_9">Pino 2</string>
     <string name="world_build_import_oxp_linkset">Importar enlace (.oxp)</string>
     <string name="world_build_redo_kind_applied">Edición de %1$s rehecha</string>
     <string name="world_build_refresh_contents_cd">Actualizar contenidos</string>
     <string name="world_build_remove_item_cd">Eliminar elemento</string>
+    <string name="world_build_rez_platform_chip">Crear plataforma (%1$sm)</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">Impacto en terreno est. (orientativo): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">Solo estimación orientativa; GetObjectCost del simulador es oficial al conectarse.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Pesos orientativos — Descarga: %1$s · Física: %2$s · Servidor: %3$s</string>
@@ -602,6 +639,11 @@
     <string name="world_build_rez_studio_plan_budget_label">Presupuesto objetivo: %1$d LI (%2$d restantes)</string>
     <string name="world_build_rez_studio_plan_budget_over_warning">La estimación orientativa (~%1$d LI) supera el presupuesto objetivo (%2$d LI) por %3$d LI.</string>
     <string name="world_build_rez_studio_plan_cancel_button">Cancelar</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_resumable_summary">
+        <item quantity="one">Creación cancelada. %1$d prim guardado. Toca Reanudar creación para continuar sin duplicar prims ni cargos de subida.</item>
+        <item quantity="many">Creación cancelada. %1$d prims guardados. Toca Reanudar creación para continuar sin duplicar prims ni cargos de subida.</item>
+        <item quantity="other">Creación cancelada. %1$d prims guardados. Toca Reanudar creación para continuar sin duplicar prims ni cargos de subida.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="one">Creación cancelada. Ya se creó %1$d prim en el mundo. Elimina los prims parciales antes de reintentar.</item>
         <item quantity="many">Creación cancelada. Ya se crearon %1$d prims en el mundo. Elimina los prims parciales antes de reintentar.</item>
@@ -629,12 +671,22 @@
     <string name="world_build_rez_studio_plan_delete_remote_toggle_summary">Desenlazar y eliminar los prims quitados de la región; si está desactivado, solo se quitan del manifiesto de sincronización.</string>
     <string name="world_build_rez_studio_plan_empty_hint">Selecciona un archivo PrimForge Studio (.pfs) guardado para revisar los permisos de la parcela y las tarifas de subida.</string>
     <string name="world_build_rez_studio_plan_external_import_isolated_notice">Los archivos .pfs importados crean una copia nueva de forma predeterminada para no sobrescribir construcciones activas.</string>
+    <plurals name="world_build_rez_studio_plan_failed_resumable_summary">
+        <item quantity="one">Error al crear (%2$s). %1$d prim guardado. Toca Reanudar creación para continuar sin duplicar prims ni cargos de subida.</item>
+        <item quantity="many">Error al crear (%2$s). %1$d prims guardados. Toca Reanudar creación para continuar sin duplicar prims ni cargos de subida.</item>
+        <item quantity="other">Error al crear (%2$s). %1$d prims guardados. Toca Reanudar creación para continuar sin duplicar prims ni cargos de subida.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Error al crear (%2$s). Ya se creó %1$d prim en el mundo.</item>
         <item quantity="many">Error al crear (%2$s). Ya se crearon %1$d prims en el mundo.</item>
         <item quantity="other">Error al crear (%2$s). Ya se crearon %1$d prims en el mundo.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_here">Crear plan de estudio aquí</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_resumable_summary">
+        <item quantity="one">Conexión perdida (%2$s). %1$d prim guardado. Reconéctate y toca Reanudar creación para continuar sin duplicar prims ni cargos de subida.</item>
+        <item quantity="many">Conexión perdida (%2$s). %1$d prims guardados. Reconéctate y toca Reanudar creación para continuar sin duplicar prims ni cargos de subida.</item>
+        <item quantity="other">Conexión perdida (%2$s). %1$d prims guardados. Reconéctate y toca Reanudar creación para continuar sin duplicar prims ni cargos de subida.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="one">Conexión perdida (%2$s). Ya se creó %1$d prim en el mundo. Elimina los prims parciales antes de reintentar.</item>
         <item quantity="many">Conexión perdida (%2$s). Ya se crearon %1$d prims en el mundo. Elimina los prims parciales antes de reintentar.</item>
@@ -671,6 +723,7 @@
         <item quantity="many">Se quitaron %1$d prims de este plan desde la última sincronización.</item>
         <item quantity="other">Se quitaron %1$d prims de este plan desde la última sincronización.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_resume_button">Reanudar creación</string>
     <string name="world_build_rez_studio_plan_rez_button">Crear plan</string>
     <string name="world_build_rez_studio_plan_section_external_import">Identidad del proyecto importado</string>
     <string name="world_build_rez_studio_plan_section_plan">Plan seleccionado</string>
@@ -1303,6 +1356,7 @@
     <string name="world_build_studio_specular_color">Color especular</string>
     <string name="world_build_studio_specular_map">Mapa especular</string>
     <string name="world_build_studio_specular_uv">UV especular</string>
+    <string name="world_build_studio_status_rezzed_platform">Plataforma de %1$sm creada bajo el avatar</string>
     <string name="world_build_studio_surface_reflectance">Reflectancia de superficie</string>
     <string name="world_build_studio_swatch_channel_blinn_phong">Material Blinn-Phong</string>
     <string name="world_build_studio_swatch_channel_diffuse">Difuso</string>

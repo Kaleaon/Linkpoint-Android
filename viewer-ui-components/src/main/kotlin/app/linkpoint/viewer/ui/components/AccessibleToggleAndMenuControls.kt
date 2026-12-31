@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui.components
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -62,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -101,6 +101,7 @@ fun MasterAudioMuteButton(
         outlineVariant = cs.outlineVariant,
         tonalFloating = tonalFloating,
         overlaySurfaceAlpha = look.hudOverlaySurfaceAlpha,
+        brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
     )
     val interactionSource = remember { MutableInteractionSource() }
     val isRetroBevel = look.usesRetroBevelChrome()

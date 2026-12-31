@@ -118,6 +118,7 @@ fun NotificationsSettingsPanel(
     val notifyRadarAlerts by host.notifyRadarAlerts.collectAsStateWithLifecycle()
     val notifyMcpApprovals by host.notifyMcpApprovals.collectAsStateWithLifecycle()
     val notifyEventReminders by host.notifyEventReminders.collectAsStateWithLifecycle()
+    val notifyScheduledGroupNotices by host.notifyScheduledGroupNotices.collectAsStateWithLifecycle()
     val radarAlertChatRange by host.radarAlertChatRange.collectAsStateWithLifecycle()
     val radarAlertDrawDistance by host.radarAlertDrawDistance.collectAsStateWithLifecycle()
     val radarAlertRegion by host.radarAlertRegion.collectAsStateWithLifecycle()
@@ -214,7 +215,7 @@ fun NotificationsSettingsPanel(
             BackgroundNotificationChannel.KEYWORD_ALERTS -> keywordAlertConfig.enabled
             BackgroundNotificationChannel.MCP_APPROVALS -> notifyMcpApprovals
             BackgroundNotificationChannel.EVENT_REMINDERS -> notifyEventReminders
-            BackgroundNotificationChannel.SCHEDULED_GROUP_NOTICES -> true
+            BackgroundNotificationChannel.SCHEDULED_GROUP_NOTICES -> notifyScheduledGroupNotices
         }
         if (!enabled) return@mapNotNull null
         when (channel) {

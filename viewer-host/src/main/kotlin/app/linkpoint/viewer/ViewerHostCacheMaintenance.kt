@@ -5,7 +5,6 @@ import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.groups.ScheduledGroupNoticeWorkScheduler
-import app.linkpoint.viewer.host.ViewerHostBridge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch

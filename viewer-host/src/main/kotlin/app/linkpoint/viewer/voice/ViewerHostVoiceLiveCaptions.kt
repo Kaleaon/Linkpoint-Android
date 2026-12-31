@@ -10,7 +10,6 @@ import app.linkpoint.viewer.data.voiceLiveCaptionsLayoutMode
 import app.linkpoint.viewer.data.voiceLiveCaptionsSpokenLanguageTag
 import app.linkpoint.viewer.data.voiceLiveCaptionsTranslationEnabled
 import app.linkpoint.viewer.data.voiceLiveCaptionsVerticalOffset
-import app.linkpoint.viewer.host.ViewerHostBridge
 
 fun ViewerHost.createVoiceLiveCaptionController(): VoiceLiveCaptionController = VoiceLiveCaptionController(
     context = app,

@@ -595,6 +595,7 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
     }
     DisposableEffect(renderer, cameraPassthroughState.active) {
         if (cameraPassthroughState.active) {
+            selectedPick = null
             renderer.onCameraPassthroughRecenter = {
                 gyroViewfinder.recenter()
             }

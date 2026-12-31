@@ -671,6 +671,16 @@ internal fun resolveStringResChunk3(name: String): Int = when (name) {
     "core_appearance_success_synced_to_grid" -> UiComponentsR.string.core_appearance_success_synced_to_grid
     "core_appearance_upload_shape" -> UiComponentsR.string.core_appearance_upload_shape
     "core_appearance_upload_wearable" -> UiComponentsR.string.core_appearance_upload_wearable
+    "core_avatar_health_character_test_blocked_rlva" -> R.string.core_avatar_health_character_test_blocked_rlva
+    "core_avatar_health_character_test_blocked_rlva_detail" -> R.string.core_avatar_health_character_test_blocked_rlva_detail
+    "core_avatar_health_character_test_complete" -> R.string.core_avatar_health_character_test_complete
+    "core_avatar_health_character_test_complete_with_backup" -> R.string.core_avatar_health_character_test_complete_with_backup
+    "core_avatar_health_character_test_failed" -> R.string.core_avatar_health_character_test_failed
+    "core_avatar_health_character_test_failed_detail" -> R.string.core_avatar_health_character_test_failed_detail
+    "core_avatar_health_character_test_in_progress_female" -> R.string.core_avatar_health_character_test_in_progress_female
+    "core_avatar_health_character_test_in_progress_male" -> R.string.core_avatar_health_character_test_in_progress_male
+    "core_avatar_health_character_test_missing_female" -> R.string.core_avatar_health_character_test_missing_female
+    "core_avatar_health_character_test_missing_male" -> R.string.core_avatar_health_character_test_missing_male
     "core_avatar_health_full_reset_complete" -> UiComponentsR.string.core_avatar_health_full_reset_complete
     "core_avatar_health_no_animation_selected" -> UiComponentsR.string.core_avatar_health_no_animation_selected
     "core_avatar_health_offline" -> UiComponentsR.string.core_avatar_health_offline

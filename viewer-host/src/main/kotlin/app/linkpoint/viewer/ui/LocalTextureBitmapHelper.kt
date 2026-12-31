@@ -17,7 +17,6 @@ import app.linkpoint.core.image.LocalTexturePngCodec
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.core.image.TextureData
-import app.linkpoint.viewer.host.ViewerHostBridge
 import java.io.ByteArrayOutputStream
 import java.io.FilterInputStream
 import java.io.IOException

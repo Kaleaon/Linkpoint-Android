@@ -250,6 +250,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">Пространственный звук с отслеживанием головы для совместимых наушников</string>
     <string name="settings_audio_voice_master_note">Управляет звуком мира, музыкой и медиа участка.</string>
     <string name="settings_audio_voice_master_volume_label">Общая громкость</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">Отключать 3D-звук мира, музыку и медиа участка при переключении приложений</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">Отключать звук при сворачивании</string>
     <string name="settings_audio_voice_open_mixer_button">Открыть аудиомикшер</string>
     <string name="settings_audio_voice_open_ui_sounds_button">Открыть звуки интерфейса и предпросмотр</string>
     <string name="settings_audio_voice_open_voice_button">Открыть голосовой микшер и маршрутизацию</string>
@@ -560,6 +562,8 @@
     <string name="settings_chat_font_size_medium">Средний</string>
     <string name="settings_chat_font_size_small">Мелкий</string>
     <string name="settings_chat_play_typing_animation_title">Анимация набора текста</string>
+    <string name="settings_chat_rez_platform_size_summary">Ширина в метрах по умолчанию для /rezplat и Build Studio</string>
+    <string name="settings_chat_rez_platform_size_title">Размер платформы по умолчанию</string>
     <string name="settings_chat_send_im_typing_indicators_title">Уведомления о наборе в ЛС</string>
     <string name="settings_chat_send_local_typing_indicators_title">Передавать статус набора в локальном чате</string>
     <string name="settings_chat_text_colors_reset">Сбросить к цветам темы</string>
@@ -716,6 +720,8 @@
     <string name="settings_controller_stick_deflection_right">вправо %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">вверх %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s, дополнительная клавиша для %2$s</string>
+    <string name="settings_controls_automatic_fly_summary">Удерживайте Прыжок на земле, чтобы взлететь, или Приседание в полёте, чтобы приземлиться</string>
+    <string name="settings_controls_automatic_fly_title">Удержание прыжка или приседания для полёта</string>
     <string name="settings_controls_binding_add_alt">+ Альт.</string>
     <string name="settings_controls_binding_bound">Назначено</string>
     <string name="settings_controls_binding_pad_none">Геймпад —</string>
@@ -759,6 +765,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · Геймпад %2$s</string>
     <string name="settings_controls_subtitle_haptics_active">Тактильный отклик включён · Управление SL: %1$s</string>
     <string name="settings_controls_subtitle_haptics_off">Тактильный отклик выключен · Управление SL: %1$s</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">Дважды нажмите и удерживайте Вперёд на клавиатуре или геймпаде для временного спринта</string>
+    <string name="settings_controls_tap_tap_hold_run_title">Двойное нажатие с удержанием для бега</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_title">Плавающие окна рабочего стола</string>
     <string name="settings_dev_activate_3d_hud">Включить 3D-диагностический HUD</string>
@@ -820,17 +828,11 @@
     <string name="settings_graphics_adaptive_exposure_title">Адаптивная экспозиция</string>
     <string name="settings_graphics_atmospheric_sky">Атмосферное / динамическое освещение неба</string>
     <string name="settings_graphics_avatar_differs_from_tier">Настройки аватаров отличаются от уровня %1$s.</string>
-    <string name="settings_graphics_avatar_draw_distance_match_world">Как в мире</string>
     <string name="settings_graphics_avatar_draw_distance_summary">Ограничивает дальность отображения других аватаров и их вложений без уменьшения дальности прорисовки мира. Ваш собственный аватар всегда остаётся видимым.</string>
-    <string name="settings_graphics_avatar_draw_distance_summary_ceiling">Дальность прорисовки мира, регулятор кадров или RLVa сейчас ограничивают активную дистанцию отображения удалённых аватаров.</string>
     <string name="settings_graphics_avatar_draw_distance_tick_range">16–512 м</string>
-    <string name="settings_graphics_avatar_lod_match_world">Как в мире</string>
     <string name="settings_graphics_avatar_lod_summary">Независимый коэффициент LOD мешей для тел и вложений аватаров (0.5x–4.0x). Меньшее значение снижает нагрузку от толпы без ухудшения объектов мира.</string>
-    <string name="settings_graphics_avatar_lod_summary_ceiling">Класс устройства, термозащита или энергосбережение сейчас ограничивают активную детализацию мешей аватаров.</string>
     <string name="settings_graphics_avatar_lod_tick_range">0,5–4,0 крат</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">Управляет материалами glTF 2.0 PBR на вложениях аватаров независимо от примов и ландшафта мира. Базовый цвет пропускает карты нормалей, ORM и свечения.</string>
-    <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">Класс устройства, термозащита или энергосбережение сейчас отключают вторичные PBR-карты на аватарах.</string>
-    <string name="settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2">Автоматически отключено на драйверах Vulkan ниже 1.2 — вложения аватаров используют классические материалы Blinn-Phong.</string>
     <string name="settings_graphics_avatar_physics_label">Физика аватара</string>
     <string name="settings_graphics_avatar_physics_summary">Симуляция упругости и покачивания в реальном времени для физики аватара (грудь, живот, ягодицы).</string>
     <string name="settings_graphics_avatar_physics_summary_off">Отключено (0%) — статичные объёмы столкновений.</string>
@@ -879,7 +881,6 @@
     <string name="settings_graphics_dynamic_res_summary_thermal">Управляется тепловой защитой — масштаб 3D-рендеринга снижен для поддержания безопасной температуры устройства</string>
     <string name="settings_graphics_fog_density_label">Плотность атмосферного тумана</string>
     <string name="settings_graphics_fog_density_summary">Регулирует высотную дымку и направленное рассеяние солнечного света</string>
-    <string name="settings_graphics_fps_value">%1$d к/с</string>
     <string name="settings_graphics_game_mode_badge">Игровой режим: %1$s</string>
     <string name="settings_graphics_god_rays">Лучи солнца и луны</string>
     <string name="settings_graphics_god_rays_intensity_label">Интенсивность солнечных лучей</string>
@@ -905,10 +906,7 @@
         <item quantity="other">%1$d вложения</item>
     </plurals>
     <string name="settings_graphics_max_attachments_per_avatar_summary">Ограничивает число отображаемых вложений на каждом стороннем аватаре, отдавая приоритет риггированным меш-телам и крупным предметам. Ваш аватар и всегда отображаемые друзья исключены.</string>
-    <string name="settings_graphics_max_attachments_per_avatar_summary_ceiling">Класс устройства, термозащита или энергосбережение сейчас ограничивают предел вложений на аватар.</string>
-    <string name="settings_graphics_max_attachments_per_avatar_tick_auto">Авто</string>
     <string name="settings_graphics_max_attachments_per_avatar_tick_range">1–64</string>
-    <string name="settings_graphics_max_attachments_per_avatar_unlimited">Без ограничений</string>
     <string name="settings_graphics_max_non_impostor_avatars_auto">Авто (класс устройства)</string>
     <plurals name="settings_graphics_max_non_impostor_avatars_count">
         <item quantity="one">%1$d аватар</item>
@@ -1648,7 +1646,7 @@
     <string name="sound_notif_dnd_rotation_guard_open_settings">Настройки канала</string>
     <string name="sound_notif_dnd_rotation_guard_title">Настройка «Игнорировать Не беспокоить» сбросится</string>
     <string name="sound_notif_os_settings">Настройки ОС</string>
-    <string name="sound_notif_panel_subtitle">5 единых каналов Android</string>
+    <string name="sound_notif_panel_subtitle">15 единых каналов Android</string>
     <string name="sound_notif_panel_title">Оповещения и звуки уведомлений</string>
     <string name="sound_notif_picker_title">Выбрать звук для «%1$s»</string>
     <string name="sound_notif_preview">Прослушать</string>

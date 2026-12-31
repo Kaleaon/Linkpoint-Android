@@ -396,7 +396,7 @@ private fun TrackedRegionCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(
-                        start = if (isOffline) density.cardPadding + offlineAccentWidth else density.cardPadding,
+                        start = if (isOffline) density.cardPadding + density.compactSpacing else density.cardPadding,
                         top = density.cardPadding,
                         end = density.cardPadding,
                         bottom = density.cardPadding,

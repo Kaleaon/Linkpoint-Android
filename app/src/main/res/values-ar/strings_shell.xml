@@ -796,6 +796,7 @@
     <string name="shell_login_custom_profile">— ملف شخصي مخصّص —</string>
     <string name="shell_login_custom_region_or_slurl">منطقة مخصصة أو رابط SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // مصادقة الشبكة</string>
+    <string name="shell_login_delete_active_custom_grid_error">اقطع الاتصال أو ألغِ إعادة الاتصال قبل حذف شبكة مخصصة نشطة.</string>
     <string name="shell_login_delete_grid_cd">حذف %1$s</string>
     <string name="shell_login_destination">الوجهة: %1$s</string>
     <string name="shell_login_edit_grid_cd">تعديل %1$s</string>
@@ -1115,4 +1116,6 @@
     <string name="system_dialog_experience_permission_announcement">طلب إذن للتجربة %1$s، المالك %2$s. %3$s</string>
     <string name="system_dialog_experience_permission_explanation">السماح لهذه التجربة يتيح لبرامجها النصية تحريك صورتك الرمزية وإرفاق كائنات مؤقتة والتحكم في الكاميرا ونقلك فوريًا دون طلب الإذن مرة أخرى.</string>
     <string name="tab_objects">الكائنات</string>
+    <string name="time_picker_switch_to_dial_cd">التبديل إلى قرص الساعة</string>
+    <string name="time_picker_switch_to_input_cd">التبديل إلى الإدخال النصي</string>
 </resources>

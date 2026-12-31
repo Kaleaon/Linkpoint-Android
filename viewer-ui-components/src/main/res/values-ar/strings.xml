@@ -3956,6 +3956,7 @@
     <string name="split_detail_label_region">المنطقة</string>
     <string name="system_dialog_anonymous_resident">أحد المقيمين</string>
     <string name="system_dialog_block_object">حظر الكائن</string>
+    <string name="system_dialog_estate_message_announcement">رسالة العقار: %1$s. %2$s</string>
     <string name="system_dialog_experience_allow">سماح</string>
     <string name="system_dialog_experience_allow_cd">السماح للتجربة %1$s (المالك: %2$s)</string>
     <string name="system_dialog_experience_block">حظر</string>
@@ -4293,6 +4294,7 @@
     <string name="world_chat_error_invalid_slash_command">أمر شرطة مائلة غير صالح: %1$s</string>
     <string name="world_chat_error_no_nearby_resident">لا يوجد مقيم قريب يطابق \"%1$s\"</string>
     <string name="world_chat_error_region_lookup_failed">فشل البحث عن المنطقة</string>
+    <string name="world_chat_error_rez_platform_failed">تعذر إنشاء المنصة</string>
     <string name="world_chat_error_teleport_altitude_not_started">تعذر بدء الانتقال الفوري إلى الارتفاع</string>
     <string name="world_chat_error_teleport_camera_not_started">تعذر بدء الانتقال الفوري إلى الكاميرا</string>
     <string name="world_chat_error_teleport_ground_not_started">تعذر بدء الانتقال الفوري إلى الأرض</string>
@@ -4314,6 +4316,7 @@
     <string name="world_chat_error_usage_mapto">الاستخدام: %1$smapto &lt;منطقة&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">أدخل رسالة بعد /%1$s</string>
     <string name="world_chat_error_usage_message_command">الاستخدام: /%1$s &lt;رسالة&gt;</string>
+    <string name="world_chat_error_usage_rezplat">الاستخدام: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">الاستخدام: /roll [private] &lt;NdS[+/-M]&gt; (مثال: /roll 1d20+4)</string>
     <string name="world_chat_error_usage_tp">الاستخدام: /tp x y [z] أو /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">الاستخدام: %1$stp2 &lt;اسم المقيم&gt;</string>
@@ -4330,6 +4333,7 @@
     <string name="world_chat_status_landmark_created">تم إنشاء العلامة</string>
     <string name="world_chat_status_landmark_created_named">تم إنشاء العلامة \"%1$s\"</string>
     <string name="world_chat_status_looking_at">جارٍ النظر إلى %1$s</string>
+    <string name="world_chat_status_rez_platform">تم إنشاء منصة %1$s م أسفل الأفاتار</string>
     <string name="world_chat_status_teleport_altitude">جارٍ الانتقال الفوري إلى ارتفاع %1$d م</string>
     <string name="world_chat_status_teleport_camera">جارٍ الانتقال الفوري إلى الكاميرا (%1$d، %2$d، %3$d)</string>
     <string name="world_chat_status_teleport_coords">جارٍ الانتقال الفوري إلى %1$d، %2$d، %3$d</string>

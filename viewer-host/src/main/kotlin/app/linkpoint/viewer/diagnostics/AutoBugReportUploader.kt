@@ -12,7 +12,6 @@ import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.diagnostics.AutoBugReporter.SingleUploadResult
 import app.linkpoint.viewer.diagnostics.AutoBugReporter.UploadBatchResult
 import app.linkpoint.viewer.diagnostics.AutoBugReporter.UploadOutcome
-import app.linkpoint.viewer.host.ViewerHostBridge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch

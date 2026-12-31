@@ -168,6 +168,7 @@
     <string name="shell_login_home">ホーム &gt;</string>
     <string name="shell_login_last_location">最終位置</string>
     <string name="shell_login_start_custom_placeholder">カスタムリージョンまたはSLurl</string>
+    <string name="shell_login_start_region_prefix">リージョン: %1$s</string>
     <string name="shell_redo_action">やり直し</string>
     <string name="shell_split_cockpit_pane_search">検索</string>
     <string name="shell_split_cockpit_pane_sound">サウンド</string>

@@ -1335,10 +1335,9 @@ private fun WorldScreenState.WorldArOrStandardHudContent(
         zenMode = zenMode,
         capturing360 = capturing360,
         dockedViewportHostActive = state.base.dockedViewportHostActive,
-        hud2dEditLayoutMode = hud2dEditLayoutMode,
         showArPassthroughHud = state.base.showArPassthroughHud,
         imeVisible = imeVisible,
-        anyOverlayOpen = anyOverlayOpen,
+        anyNonEditOverlayOpen = anyNon2dEditOverlayOpen,
     )
     LaunchedEffect(host.soundController, radarSuppressed, effectiveShowEdgeVoiceCaptionPills) {
         host.soundController.setRadarOverlaySuppressed(radarSuppressed)

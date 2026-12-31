@@ -78,10 +78,10 @@ object ViewerResourceBridge {
         }
 
     fun install(
-        stringProvider: ViewerHostStringResourceProvider,
-        pluralProvider: ViewerHostPluralResourceProvider,
-        drawableProvider: ViewerHostDrawableResourceProvider,
-        mipmapProvider: ViewerHostMipmapResourceProvider,
+        stringProvider: ViewerHostStringResourceProvider? = null,
+        pluralProvider: ViewerHostPluralResourceProvider? = null,
+        drawableProvider: ViewerHostDrawableResourceProvider? = null,
+        mipmapProvider: ViewerHostMipmapResourceProvider? = null,
         isKnownPaletteKey: (String) -> Boolean = { true },
     ) {
         stringProviderImpl = stringProvider
@@ -89,7 +89,7 @@ object ViewerResourceBridge {
         drawableProviderImpl = drawableProvider
         mipmapProviderImpl = mipmapProvider
         isKnownPaletteKeyImpl = isKnownPaletteKey
-        installed = true
+        installed = stringProvider != null || pluralProvider != null || drawableProvider != null || mipmapProvider != null
         appBridgeDiscoveryAttempted = true
     }
 

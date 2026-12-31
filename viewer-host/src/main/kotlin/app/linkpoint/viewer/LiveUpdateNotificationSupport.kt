@@ -21,7 +21,6 @@ import app.linkpoint.core.tools.TeleportRallyState
 import app.linkpoint.core.tools.TeleportRallyTracker
 import app.linkpoint.viewer.calendar.EventCalendarIntents
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
-import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.ui.UiText
 import app.linkpoint.viewer.ui.UploadQuoteState
 import kotlinx.coroutines.CancellationException

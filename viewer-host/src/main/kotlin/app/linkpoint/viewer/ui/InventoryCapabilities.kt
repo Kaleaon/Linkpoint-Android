@@ -6,7 +6,6 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
-import app.linkpoint.viewer.host.ViewerHostBridge
 import java.util.UUID
 
 /** Primary single-tap behavior on an [InventoryItem]. */

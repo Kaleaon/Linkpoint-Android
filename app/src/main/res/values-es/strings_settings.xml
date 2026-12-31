@@ -245,6 +245,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">Audio espacial con seguimiento de cabeza activado para auriculares compatibles</string>
     <string name="settings_audio_voice_master_note">Controla el audio del mundo, la música y los medios de parcela.</string>
     <string name="settings_audio_voice_master_volume_label">Volumen maestro</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">Silenciar el audio 3D del mundo, la música y los medios de parcela al cambiar de app</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">Silenciar audio al minimizar</string>
     <string name="settings_audio_voice_open_mixer_button">Abrir mezclador de sonido en vivo</string>
     <string name="settings_audio_voice_open_ui_sounds_button">Abrir sonidos de interfaz y vistas previas</string>
     <string name="settings_audio_voice_open_voice_button">Abrir mezclador de voz y enrutamiento</string>
@@ -543,6 +545,8 @@
     <string name="settings_chat_font_size_medium">Mediano</string>
     <string name="settings_chat_font_size_small">Pequeño</string>
     <string name="settings_chat_play_typing_animation_title">Reproducir animación de escritura</string>
+    <string name="settings_chat_rez_platform_size_summary">Ancho predeterminado en metros usado por /rezplat y Build Studio</string>
+    <string name="settings_chat_rez_platform_size_title">Tamaño predeterminado de plataforma</string>
     <string name="settings_chat_send_im_typing_indicators_title">Enviar notificaciones de escritura en MI</string>
     <string name="settings_chat_send_local_typing_indicators_title">Enviar estado de escritura del chat local</string>
     <string name="settings_chat_text_colors_reset">Restablecer valores del tema</string>
@@ -692,6 +696,8 @@
     <string name="settings_controller_stick_deflection_right">derecha %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">arriba %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s, tecla alternativa de %2$s</string>
+    <string name="settings_controls_automatic_fly_summary">Mantén Saltar en el suelo para empezar a volar, o mantén Agacharse al volar para aterrizar</string>
+    <string name="settings_controls_automatic_fly_title">Mantener saltar o agacharse para volar</string>
     <string name="settings_controls_binding_add_alt">+ Altern.</string>
     <string name="settings_controls_binding_bound">Asignado</string>
     <string name="settings_controls_binding_pad_none">Mando —</string>
@@ -735,6 +741,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · Mando %2$s</string>
     <string name="settings_controls_subtitle_haptics_active">Háptica táctil activa · Controles SL %1$s</string>
     <string name="settings_controls_subtitle_haptics_off">Háptica táctil desactivada · Controles SL %1$s</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">Pulsa dos veces y mantén Adelante en el teclado o mando para esprintar temporalmente</string>
+    <string name="settings_controls_tap_tap_hold_run_title">Doble toque y mantener para correr</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_title">Ventanas flotantes de escritorio</string>
     <string name="settings_dev_activate_3d_hud">Activar HUD de diagnóstico 3D</string>
@@ -796,17 +804,11 @@
     <string name="settings_graphics_adaptive_exposure_title">Exposición adaptable</string>
     <string name="settings_graphics_atmospheric_sky">Iluminación atmosférica / dinámica del cielo</string>
     <string name="settings_graphics_avatar_differs_from_tier">Los ajustes de avatar difieren del nivel %1$s.</string>
-    <string name="settings_graphics_avatar_draw_distance_match_world">Igualar mundo</string>
     <string name="settings_graphics_avatar_draw_distance_summary">Limita la distancia de avatares remotos y sus adjuntos sin reducir la distancia de dibujo del mundo. Tu propio avatar siempre permanece visible.</string>
-    <string name="settings_graphics_avatar_draw_distance_summary_ceiling">La distancia de dibujado del mundo, el regulador de fotogramas o RLVa limitan actualmente la distancia activa de avatares remotos.</string>
     <string name="settings_graphics_avatar_draw_distance_tick_range">16–512 metros</string>
-    <string name="settings_graphics_avatar_lod_match_world">Igualar mundo</string>
     <string name="settings_graphics_avatar_lod_summary">Factor LOD de malla independiente para cuerpos de avatar y adjuntos (0.5x–4.0x). Un valor menor reduce la carga geométrica en multitudes sin degradar construcciones del mundo.</string>
-    <string name="settings_graphics_avatar_lod_summary_ceiling">La categoría del dispositivo, la protección térmica o el ahorro de batería están limitando actualmente el detalle activo de malla de avatares.</string>
     <string name="settings_graphics_avatar_lod_tick_range">0,5×–4,0×</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">Controla los materiales glTF 2.0 PBR en adjuntos de avatar independientemente de prims y terreno del mundo. Color base omite los mapas normal, ORM y emisivo.</string>
-    <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">La categoría del dispositivo, la protección térmica o el ahorro de batería están desactivando actualmente los mapas PBR secundarios en avatares.</string>
-    <string name="settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2">Desactivado automáticamente en controladores Vulkan inferiores a 1.2 — los adjuntos del avatar usan materiales Blinn-Phong heredados.</string>
     <string name="settings_graphics_avatar_physics_label">Física del avatar</string>
     <string name="settings_graphics_avatar_physics_summary">Simulación en tiempo real de rebote y balanceo para prendas de física del avatar (pecho, abdomen, glúteos).</string>
     <string name="settings_graphics_avatar_physics_summary_off">Desactivado (0%) — volúmenes de colisión estáticos.</string>
@@ -855,7 +857,6 @@
     <string name="settings_graphics_dynamic_res_summary_thermal">Gestionado por la protección térmica — escala de renderizado 3D reducida para mantener seguras las temperaturas del dispositivo</string>
     <string name="settings_graphics_fog_density_label">Densidad de niebla atmosférica</string>
     <string name="settings_graphics_fog_density_summary">Ajusta la neblina atmosférica según la altura y la dispersión solar direccional</string>
-    <string name="settings_graphics_fps_value">%1$d IPS</string>
     <string name="settings_graphics_game_mode_badge">Modo juego: %1$s</string>
     <string name="settings_graphics_god_rays">Rayos crepusculares de sol y luna</string>
     <string name="settings_graphics_god_rays_intensity_label">Intensidad de rayos solares</string>
@@ -880,10 +881,7 @@
         <item quantity="other">%1$d adjuntos</item>
     </plurals>
     <string name="settings_graphics_max_attachments_per_avatar_summary">Limita los adjuntos corporales renderizados por avatar remoto, priorizando cuerpos de malla con esqueleto y los elementos más grandes. Tu propio avatar y los amigos siempre visibles quedan exentos.</string>
-    <string name="settings_graphics_max_attachments_per_avatar_summary_ceiling">La categoría del dispositivo, la protección térmica o el ahorro de batería están limitando actualmente el tope de adjuntos por avatar.</string>
-    <string name="settings_graphics_max_attachments_per_avatar_tick_auto">Autom.</string>
     <string name="settings_graphics_max_attachments_per_avatar_tick_range">1–64</string>
-    <string name="settings_graphics_max_attachments_per_avatar_unlimited">Ilimitado</string>
     <string name="settings_graphics_max_non_impostor_avatars_auto">Automático (categoría del dispositivo)</string>
     <plurals name="settings_graphics_max_non_impostor_avatars_count">
         <item quantity="one">%1$d avatar activo</item>
@@ -1603,7 +1601,7 @@
     <string name="sound_notif_dnd_rotation_guard_open_settings">Abrir ajustes del canal</string>
     <string name="sound_notif_dnd_rotation_guard_title">Se restablecerá Omitir No molestar</string>
     <string name="sound_notif_os_settings">Ajustes del SO</string>
-    <string name="sound_notif_panel_subtitle">5 canales unificados de Android</string>
+    <string name="sound_notif_panel_subtitle">15 canales unificados de Android</string>
     <string name="sound_notif_panel_title">Alertas de notificación y tonos</string>
     <string name="sound_notif_picker_title">Elegir tono para %1$s</string>
     <string name="sound_notif_preview">Probar</string>

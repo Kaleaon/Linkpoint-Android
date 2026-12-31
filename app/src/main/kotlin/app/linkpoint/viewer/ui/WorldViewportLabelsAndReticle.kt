@@ -43,6 +43,7 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
     boxScope: BoxScope,
 ) {
     with(boxScope) {
+        val isolationState = viewportOverlayIsolationState
         val showRegionSpatialPins = shouldShowProjectedSpatialPins(
             privacyShieldActive = privacyShield.isActive,
             hasActiveRegionSpatialPins = activeRegionSpatialPins.isNotEmpty(),
@@ -51,17 +52,17 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
         // and beneath the RLVa vision-sphere scrim, center reticle, and HUD controls.
         ProjectedWorldLabelOverlay(
             labelsFlow = renderer.projectedWorldLabels,
-            visible = !zenMode &&
-                !capturing360 &&
-                (
-                    effectiveShowHoverText ||
-                        effectiveShowAvatarNameplates ||
-                        effectiveShowChatBubbles ||
-                        effectiveShowVoiceCaptionBubbles ||
-                        complexityXRayEnabled ||
-                        (objectBudgetXRayEnabled && !privacyShield.isActive) ||
-                        showRegionSpatialPins
-                    ),
+            visible = shouldShowProjectedWorldLabels(
+                isolationState = isolationState,
+                showHoverText = effectiveShowHoverText,
+                showAvatarNameplates = effectiveShowAvatarNameplates,
+                showChatBubbles = effectiveShowChatBubbles,
+                showVoiceCaptionBubbles = effectiveShowVoiceCaptionBubbles,
+                complexityXRayEnabled = complexityXRayEnabled,
+                objectBudgetXRayEnabled = objectBudgetXRayEnabled,
+                privacyShieldActive = privacyShield.isActive,
+                showRegionSpatialPins = showRegionSpatialPins,
+            ),
             allowAvatarNames = allowAvatarNames && !privacyShield.isActive,
             allowChatBubbles = effectiveShowChatBubbles,
             allowVoiceCaptionBubbles = effectiveShowVoiceCaptionBubbles,
@@ -89,19 +90,26 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
 
         ProjectedLookAtCrosshairOverlay(
             crosshairsFlow = renderer.projectedLookAtCrosshairs,
-            visible = !zenMode && !capturing360 && showLookAtCrosshairs,
+            visible = shouldShowProjectedLookAtCrosshairOverlay(
+                isolationState = isolationState,
+                showLookAtCrosshairs = showLookAtCrosshairs,
+            ),
             allowAvatarNames = allowAvatarNames && !privacyShield.isActive,
             showLines = showLookAtLines,
         )
 
         ProjectedPointAtBeamOverlay(
             beamsFlow = renderer.projectedPointAtBeams,
-            visible = !zenMode && !capturing360 && !privacyShield.isActive && showSelectionBeam,
+            visible = shouldShowProjectedPointAtBeamOverlay(
+                isolationState = isolationState,
+                privacyShieldActive = privacyShield.isActive,
+                showSelectionBeam = showSelectionBeam,
+            ),
         )
 
         ProjectedScriptErrorOverlay(
             badgesFlow = renderer.projectedScriptErrorBadges,
-            visible = !zenMode && !capturing360,
+            visible = shouldShowProjectedScriptErrorOverlay(isolationState = isolationState),
             onSelectObject = { objectId ->
                 selectedScriptDebugObjectId = objectId
                 host.session.markScriptDebugRead(objectId)
@@ -215,7 +223,10 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
         // Non-destructive Phototools viewfinder composition guides and live aspect-frame mask
         // drawn above WorldSurfaceView so PixelCopy captures never burn guides into saved images.
         PhototoolsCompositionOverlay(
-            visible = activeTool == ActiveWorldTool.PHOTOTOOLS && !capturing360,
+            visible = shouldShowPhototoolsCompositionOverlay(
+                activeTool = activeTool,
+                isolationState = isolationState,
+            ),
             guideMode = compositionGuideMode,
             showAspectFrameMask = showAspectFrameMask,
             resolution = selectedSnapshotResolution,
@@ -230,7 +241,7 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
         // Dual-ring center reticle crosshair in Mouselook or when using a game controller
         // (outer reticleHalo + inner primary ring holds >= 3.0:1 over both sunlit and dark 3D scenes).
         WorldCenterReticle(
-            capturing360 = capturing360,
+            isolationState = isolationState,
             isMouselook = renderer.cameraRig.mode == CameraMode.MOUSELOOK,
             hardwareActiveFlow = host.worldInput.hardwareActive,
         )
@@ -253,12 +264,17 @@ internal fun shouldShowProjectedSpatialPins(
 
 @Composable
 private fun BoxScope.WorldCenterReticle(
-    capturing360: Boolean,
+    isolationState: ViewportOverlayIsolationState,
     isMouselook: Boolean,
     hardwareActiveFlow: StateFlow<Boolean>,
 ) {
     val hardwareActive by hardwareActiveFlow.collectAsStateWithLifecycle()
-    if (!capturing360 && (isMouselook || hardwareActive)) {
+    if (shouldShowViewportCenterReticle(
+            isMouselook = isMouselook,
+            hardwareActive = hardwareActive,
+            isolationState = isolationState,
+        )
+    ) {
         val cs = MaterialTheme.colorScheme
         val lp = LocalLinkpoint.current
         val look = LocalLinkpointLook.current

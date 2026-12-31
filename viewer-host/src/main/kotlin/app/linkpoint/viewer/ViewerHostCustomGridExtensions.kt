@@ -29,7 +29,6 @@ import app.linkpoint.viewer.data.loadSavedAccounts
 import app.linkpoint.viewer.data.removeCustomGrid
 import app.linkpoint.viewer.data.savedPasswordCount
 import app.linkpoint.viewer.data.updateCustomGrid
-import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.search.AppSearchNamespaces
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow

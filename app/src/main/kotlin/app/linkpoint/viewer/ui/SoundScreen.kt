@@ -49,7 +49,6 @@ import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundEffectiveSource
@@ -262,6 +261,13 @@ fun SoundScreen(host: ViewerHost) {
                                 text = stringResource(R.string.world_sound_world_master_note),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            ThemedSwitchRow(
+                                title = stringResource(R.string.settings_audio_voice_mute_when_minimized_title),
+                                summary = stringResource(R.string.settings_audio_voice_mute_when_minimized_summary),
+                                checked = cfg.muteWhenMinimized,
+                                onCheckedChange = { muted -> host.setAudio { it.copy(muteWhenMinimized = muted) } },
+                                modifier = Modifier.testTag("sound_master_mute_when_minimized"),
                             )
                         }
                     }

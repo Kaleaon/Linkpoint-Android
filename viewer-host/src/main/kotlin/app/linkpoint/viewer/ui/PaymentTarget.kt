@@ -6,7 +6,6 @@ import androidx.annotation.StringRes
 import app.linkpoint.core.model.ObjectPayPrice
 import app.linkpoint.core.model.PaymentValidationResult
 import app.linkpoint.core.model.PaymentValidator
-import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.util.Locale
 import java.util.UUID

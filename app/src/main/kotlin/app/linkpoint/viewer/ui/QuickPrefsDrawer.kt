@@ -609,7 +609,7 @@ fun QuickPrefsDrawer(
                                 unlimitedLabel = unlimitedArcLabel,
                                 locale = activeLocale,
                             )
-                            val liveFpsSummary = stringResource(R.string.settings_graphics_fps_value, liveTargetFps)
+                            val liveFpsSummary = stringResource(SettingsR.string.settings_graphics_fps_value, liveTargetFps)
                             ThemedAccordionSection(
                                 title = stringResource(R.string.world_quick_prefs_graphics_advanced_section),
                                 icon = LinkpointIcons.System.Sliders,

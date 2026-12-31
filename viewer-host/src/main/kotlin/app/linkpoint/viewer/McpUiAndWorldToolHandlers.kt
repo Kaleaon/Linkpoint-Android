@@ -633,7 +633,7 @@ internal fun McpSessionBridgeImpl.sendSocialMessage(arguments: JsonObject): McpE
     }
 }
 
-internal suspend fun McpSessionBridgeImpl.wearOrDetachInventory(arguments: JsonObject): McpExecutionResult {
+suspend fun McpSessionBridgeImpl.wearOrDetachInventory(arguments: JsonObject): McpExecutionResult {
     val session = host.session
     return McpSessionBridgeImpl.executeWearOrDetachInventory(
         arguments = arguments,

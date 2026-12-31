@@ -240,6 +240,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">Kopfverfolgtes Raumklang-Audio für unterstützte Kopfhörer aktiviert</string>
     <string name="settings_audio_voice_master_note">Steuert Weltaudio, Musik und Parzellenmedien.</string>
     <string name="settings_audio_voice_master_volume_label">Gesamtlautstärke</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">3D-Weltaudio, Parzellenmusik und Parzellenmedien beim App-Wechsel stummschalten</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">Audio bei Minimierung stummschalten</string>
     <string name="settings_audio_voice_open_mixer_button">Live-Audiomixer öffnen</string>
     <string name="settings_audio_voice_open_ui_sounds_button">UI-Klänge &amp; Vorschauen öffnen</string>
     <string name="settings_audio_voice_open_voice_button">Sprachmixer &amp; Routing öffnen</string>
@@ -526,6 +528,8 @@
     <string name="settings_chat_font_size_medium">Mittel</string>
     <string name="settings_chat_font_size_small">Klein</string>
     <string name="settings_chat_play_typing_animation_title">Tipp-Animation abspielen</string>
+    <string name="settings_chat_rez_platform_size_summary">Standardbreite in Metern für /rezplat und Build Studio</string>
+    <string name="settings_chat_rez_platform_size_title">Standard-Plattformgröße</string>
     <string name="settings_chat_send_im_typing_indicators_title">IM-Tippbenachrichtigungen senden</string>
     <string name="settings_chat_send_local_typing_indicators_title">Tippstatus im lokalen Chat senden</string>
     <string name="settings_chat_text_colors_reset">Auf Design-Standards zurücksetzen</string>
@@ -668,6 +672,8 @@
     <string name="settings_controller_stick_deflection_right">rechts %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">nach oben %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s, alternative Taste für %2$s</string>
+    <string name="settings_controls_automatic_fly_summary">Springen am Boden gedrückt halten, um zu fliegen, oder Ducken im Flug gedrückt halten, um zu landen</string>
+    <string name="settings_controls_automatic_fly_title">Springen oder Ducken zum Fliegen halten</string>
     <string name="settings_controls_binding_add_alt">+ Altern.</string>
     <string name="settings_controls_binding_bound">Belegt</string>
     <string name="settings_controls_binding_pad_none">Controller —</string>
@@ -711,6 +717,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · %2$s-Gamepad</string>
     <string name="settings_controls_subtitle_haptics_active">Taktile Haptik aktiv · %1$s SL-Steuerung</string>
     <string name="settings_controls_subtitle_haptics_off">Taktile Haptik aus · %1$s SL-Steuerung</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">Vorwärts auf Tastatur oder Controller zweimal tippen und halten, um vorübergehend zu sprinten</string>
+    <string name="settings_controls_tap_tap_hold_run_title">Doppeltippen und halten zum Rennen</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_title">Desktop-Fenster</string>
     <string name="settings_dev_activate_3d_hud">3D-Diagnose-HUD aktivieren</string>
@@ -772,17 +780,11 @@
     <string name="settings_graphics_adaptive_exposure_title">Adaptive Belichtung</string>
     <string name="settings_graphics_atmospheric_sky">Atmosphärische / dynamische Himmelsbeleuchtung</string>
     <string name="settings_graphics_avatar_differs_from_tier">Avatar-Einstellungen weichen von der Stufe %1$s ab.</string>
-    <string name="settings_graphics_avatar_draw_distance_match_world">Wie Welt</string>
     <string name="settings_graphics_avatar_draw_distance_summary">Begrenzt die Sichtweite für entfernte Avatare und ihre Anhänge, ohne die Weltsichtweite zu verringern. Ihr eigener Avatar bleibt immer sichtbar.</string>
-    <string name="settings_graphics_avatar_draw_distance_summary_ceiling">Weltsichtweite, Frame-Regler oder RLVa begrenzen derzeit die aktive Sichtweite entfernter Avatare.</string>
     <string name="settings_graphics_avatar_draw_distance_tick_range">16–512 Meter</string>
-    <string name="settings_graphics_avatar_lod_match_world">Wie Welt</string>
     <string name="settings_graphics_avatar_lod_summary">Unabhängiger Mesh-LOD-Faktor für Avatarkörper und Anhänge (0.5x–4.0x). Niedrigere Werte senken die Geometrielast bei Menschenmengen ohne Weltbauten zu beeinträchtigen.</string>
-    <string name="settings_graphics_avatar_lod_summary_ceiling">Geräteklasse, Wärmeschutz oder Energiesparmodus begrenzen derzeit das aktive Avatar-Mesh-Detail.</string>
     <string name="settings_graphics_avatar_lod_tick_range">0,5×–4,0×</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">Steuert glTF-2.0-PBR-Materialien an Avatar-Anhängen unabhängig von Welt-Prims und Gelände. Grundfarbe überspringt Normal-, ORM- und Emissions-Maps.</string>
-    <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">Geräteklasse, Wärmeschutz oder Energiesparmodus deaktivieren derzeit sekundäre PBR-Maps auf Avataren.</string>
-    <string name="settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2">Bei Vulkan-Treibern unter 1.2 automatisch deaktiviert — Avatar-Anhänge verwenden klassische Blinn-Phong-Materialien.</string>
     <string name="settings_graphics_avatar_physics_label">Avatar-Physik</string>
     <string name="settings_graphics_avatar_physics_summary">Echtzeit-Federungs- und Schwingsimulation für Avatar-Physik-Wearables (Brust, Bauch, Gesäß).</string>
     <string name="settings_graphics_avatar_physics_summary_off">Deaktiviert (0 %) — statische Kollisionsvolumen.</string>
@@ -831,7 +833,6 @@
     <string name="settings_graphics_dynamic_res_summary_thermal">Vom Überhitzungsschutz verwaltet — 3D-Renderskalierung reduziert, um die Gerätetemperatur sicher zu halten</string>
     <string name="settings_graphics_fog_density_label">Atmosphärische Nebeldichte</string>
     <string name="settings_graphics_fog_density_summary">Skaliert höhenabhängigen Dunst und gerichtete Sonnenstreuung</string>
-    <string name="settings_graphics_fps_value">%1$d B/s</string>
     <string name="settings_graphics_game_mode_badge">Spielmodus: %1$s</string>
     <string name="settings_graphics_god_rays">Sonnen- &amp; Mond-Lichtstrahlen</string>
     <string name="settings_graphics_god_rays_intensity_label">Sonnenstrahlen-Intensität</string>
@@ -855,10 +856,7 @@
         <item quantity="other">%1$d Anhänge</item>
     </plurals>
     <string name="settings_graphics_max_attachments_per_avatar_summary">Begrenzt gerenderte Körperanhänge pro entferntem Avatar und priorisiert geriggte Mesh-Körper sowie größere Objekte. Ihr eigener Avatar und immer angezeigte Freunde sind ausgenommen.</string>
-    <string name="settings_graphics_max_attachments_per_avatar_summary_ceiling">Geräteklasse, Wärmeschutz oder Energiesparmodus begrenzen derzeit das Anhangslimit pro Avatar.</string>
-    <string name="settings_graphics_max_attachments_per_avatar_tick_auto">Autom.</string>
     <string name="settings_graphics_max_attachments_per_avatar_tick_range">1–64</string>
-    <string name="settings_graphics_max_attachments_per_avatar_unlimited">Unbegrenzt</string>
     <string name="settings_graphics_max_non_impostor_avatars_auto">Automatisch (Geräteklasse)</string>
     <plurals name="settings_graphics_max_non_impostor_avatars_count">
         <item quantity="one">%1$d Avatar-Profil</item>
@@ -1558,7 +1556,7 @@
     <string name="sound_notif_dnd_rotation_guard_open_settings">Kanaleinstellungen öffnen</string>
     <string name="sound_notif_dnd_rotation_guard_title">Bitte-nicht-stören-Ausnahme wird zurückgesetzt</string>
     <string name="sound_notif_os_settings">OS-Einstellungen</string>
-    <string name="sound_notif_panel_subtitle">5 einheitliche Android-Kanäle</string>
+    <string name="sound_notif_panel_subtitle">15 einheitliche Android-Kanäle</string>
     <string name="sound_notif_panel_title">Benachrichtigungshinweise &amp; Töne</string>
     <string name="sound_notif_picker_title">Ton wählen für %1$s</string>
     <string name="sound_notif_preview">Vorschau</string>

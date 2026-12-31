@@ -46,6 +46,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 import kotlinx.coroutines.delay
 import java.util.UUID
@@ -210,6 +211,11 @@ fun RegionRestartCountdownBanner(
         stringResource(UiComponentsR.string.system_dialog_region_restart_fallback)
     }
     val rawMessage = restartState.rawMessage.trim()
+    val announcementText = if (rawMessage.isNotEmpty()) {
+        stringResource(UiComponentsR.string.system_dialog_estate_message_announcement, headline, rawMessage)
+    } else {
+        null
+    }
 
     ThemedSurface(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
@@ -261,7 +267,15 @@ fun RegionRestartCountdownBanner(
                             color = surfaceCs.onSurface,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("region_restart_banner_headline"),
+                            modifier = Modifier
+                                .then(
+                                    if (rawMessage.isEmpty()) {
+                                        Modifier.linkpointAssertiveAlert()
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .testTag("region_restart_banner_headline"),
                         )
                         if (remainingSeconds != null) {
                             RegionRestartCountdownBadge(
@@ -278,6 +292,9 @@ fun RegionRestartCountdownBanner(
                             color = surfaceCs.onSurfaceVariant,
                             maxLines = 3,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .linkpointAssertiveAlert(announcement = announcementText)
+                                .testTag("region_restart_banner_message"),
                         )
                     }
                 }
@@ -512,10 +529,11 @@ fun NotificationRegionRestartEvacuationSection(
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
         if (remainingSeconds != null) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 val regionLabel = restartState?.regionName?.takeIf { it.isNotBlank() }
                 if (regionLabel != null) {
@@ -524,9 +542,7 @@ fun NotificationRegionRestartEvacuationSection(
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = cs.onSurface,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("notif_region_restart_region_title"),
                     )
                 }
                 RegionRestartCountdownBadge(
@@ -568,7 +584,6 @@ fun NotificationRegionRestartEvacuationSection(
                 onClick = onTeleportHome,
                 enabled = isConnected,
                 variant = if (selectedLandmark != null) ThemedButtonVariant.OUTLINED else ThemedButtonVariant.PRIMARY,
-                selected = selectedLandmark == null,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("notif_region_restart_teleport_home"),

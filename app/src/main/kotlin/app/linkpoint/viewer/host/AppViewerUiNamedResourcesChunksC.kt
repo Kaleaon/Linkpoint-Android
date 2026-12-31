@@ -1139,9 +1139,11 @@ internal fun resolveStringResChunk19(name: String): Int = when (name) {
     "shell_login_show_password_cd" -> SettingsR.string.shell_login_show_password_cd
     "shell_login_skeuomorph_grid_access" -> R.string.shell_login_skeuomorph_grid_access
     "shell_login_sound" -> R.string.shell_login_sound
+    "shell_login_delete_active_custom_grid_error" -> R.string.shell_login_delete_active_custom_grid_error
     "shell_login_start_at" -> R.string.shell_login_start_at
     "shell_login_start_favorites" -> R.string.shell_login_start_favorites
     "shell_login_start_recent_locations" -> R.string.shell_login_start_recent_locations
+    "shell_login_start_region_prefix" -> UiStateR.string.shell_login_start_region_prefix
     "shell_login_swiss_grid_access" -> R.string.shell_login_swiss_grid_access
     "shell_login_tab_sign_in" -> R.string.shell_login_tab_sign_in
     "shell_login_tab_splash_destinations" -> R.string.shell_login_tab_splash_destinations
@@ -1469,6 +1471,8 @@ internal fun resolveStringResChunk20(name: String): Int = when (name) {
     "theme_studio_void_override_banner_dark" -> R.string.theme_studio_void_override_banner_dark
     "theme_studio_void_override_banner_light" -> R.string.theme_studio_void_override_banner_light
     "theme_studio_void_override_layout_fallback" -> R.string.theme_studio_void_override_layout_fallback
+    "time_picker_switch_to_dial_cd" -> R.string.time_picker_switch_to_dial_cd
+    "time_picker_switch_to_input_cd" -> R.string.time_picker_switch_to_input_cd
     "try_on_action_copy_and_try_on" -> R.string.try_on_action_copy_and_try_on
     "unpack_done_with_wear_warning" -> UiComponentsR.string.unpack_done_with_wear_warning
     "upload_camera_capturing" -> R.string.upload_camera_capturing

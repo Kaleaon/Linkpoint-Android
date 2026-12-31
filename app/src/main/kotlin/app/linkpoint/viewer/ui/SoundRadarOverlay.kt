@@ -103,7 +103,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.util.UUID
-import kotlin.math.PI
 import kotlin.math.roundToInt
 
 internal const val SOUND_RADAR_OVERLAY_TEST_TAG = "world_sound_radar_overlay"
@@ -763,7 +762,7 @@ internal fun SoundRadarQuickMutePopover(
                     AdaptiveCardButtonAction(
                         label = muteStateDescription,
                         onClick = {
-                            LinkpointUiAudio.performToggle(performUiAudio, checked = !isMuted)
+                            LinkpointUiAudio.performToggle(performUiAudio, checked = isMuted)
                             onToggleSessionMute()
                         },
                         variant = if (isMuted) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.TONAL,

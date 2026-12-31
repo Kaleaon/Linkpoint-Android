@@ -8,7 +8,6 @@ import app.linkpoint.core.chat.ChatDigestMention
 import app.linkpoint.core.chat.NotificationCatchUpSummary
 import app.linkpoint.core.chat.SmartReplyKey
 import app.linkpoint.core.chat.SmartReplySuggestion
-import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.util.Locale
 

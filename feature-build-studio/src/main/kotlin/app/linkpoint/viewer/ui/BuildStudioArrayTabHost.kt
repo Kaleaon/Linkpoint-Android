@@ -323,7 +323,8 @@ private fun BuildStudioArrayTabController(
                     } else {
                         partialCreatedLocalIds = result.createdLocalIds.ifEmpty { trackedIds.toList() }
                         onStatus(
-                            result.errorMessage
+                            result.errorMessageRes?.let(resources::getString)
+                                ?: result.errorMessage
                                 ?: resources.getString(BuildStudioR.string.world_build_array_status_failed),
                             true,
                         )

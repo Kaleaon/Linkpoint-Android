@@ -92,7 +92,7 @@ internal fun RegionRestartEvacuationSheet(
         record.title.ifBlank { stringResource(UiComponentsR.string.system_dialog_region_restart_fallback) }
     }
     val bodyText = restartState?.rawMessage?.takeIf { it.isNotBlank() } ?: record.body
-    val announcementText = stringResource(R.string.system_dialog_estate_message_announcement, headline, bodyText)
+    val announcementText = stringResource(UiComponentsR.string.system_dialog_estate_message_announcement, headline, bodyText)
     val remainingSeconds = rememberRestartRemainingSeconds(
         restartAtMs = restartState?.restartAtMs,
         nowMsProvider = nowMsProvider,

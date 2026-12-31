@@ -711,6 +711,7 @@
     <string name="shell_login_custom_profile">— カスタムプロフィール —</string>
     <string name="shell_login_custom_region_or_slurl">カスタム領域またはSLurl …</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // グリッドオース</string>
+    <string name="shell_login_delete_active_custom_grid_error">アクティブなカスタムグリッドを削除する前に、切断するか再接続をキャンセルしてください。</string>
     <string name="shell_login_delete_grid_cd">%1$s を削除</string>
     <string name="shell_login_destination">宛先: %1$s</string>
     <string name="shell_login_edit_grid_cd">%1$s を編集</string>
@@ -995,4 +996,6 @@
     <string name="system_dialog_experience_permission_announcement">%1$s のエクスペリエンス権限リクエスト、オーナー %2$s。%3$s</string>
     <string name="system_dialog_experience_permission_explanation">このエクスペリエンスを許可すると、スクリプトが再確認なしでアバターのアニメーション、一時オブジェクトの装着、カメラ制御、テレポートを行えるようになります。</string>
     <string name="tab_objects">オブジェクト</string>
+    <string name="time_picker_switch_to_dial_cd">時計ダイヤルに切り替え</string>
+    <string name="time_picker_switch_to_input_cd">テキスト入力に切り替え</string>
 </resources>

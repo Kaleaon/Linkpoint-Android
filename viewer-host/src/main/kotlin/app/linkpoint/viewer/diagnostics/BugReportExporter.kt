@@ -11,7 +11,6 @@ import android.provider.MediaStore
 import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportFormatter
 import app.linkpoint.core.diagnostics.BugReportSanitizer
-import app.linkpoint.viewer.host.ViewerHostBridge
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter

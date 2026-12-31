@@ -75,6 +75,16 @@
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_title">Contact Sheet</string>
     <string name="contacts_open_link_failed">No app is available to open this link.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">Character Test blocked by active RLVa restrictions.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">Character Test blocked by RLVa: %1$s</string>
+    <string name="core_avatar_health_character_test_complete">Character Test complete: applied %1$s and rebaked appearance.</string>
+    <string name="core_avatar_health_character_test_complete_with_backup">Character Test complete: saved backup \"%2$s\", applied %1$s, and rebaked appearance.</string>
+    <string name="core_avatar_health_character_test_failed">Character Test failed without replacing your current outfit.</string>
+    <string name="core_avatar_health_character_test_failed_detail">Character Test failed: %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">Resetting to default female avatar…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">Resetting to default male avatar…</string>
+    <string name="core_avatar_health_character_test_missing_female">Could not find a default female starter avatar in Library/Clothing/Initial Outfits.</string>
+    <string name="core_avatar_health_character_test_missing_male">Could not find a default male starter avatar in Library/Clothing/Initial Outfits.</string>
     <string name="desktop_camera_hud_close_cd">Close camera controls HUD</string>
     <string name="desktop_camera_hud_mode_look">LOOK</string>
     <string name="desktop_camera_hud_mode_orb">ORB</string>
@@ -894,7 +904,6 @@
     <string name="system_dialog_category_simulator_alert">SIMULATOR ALERT</string>
     <string name="system_dialog_category_teleport_lure">TELEPORT LURE</string>
     <string name="system_dialog_category_teleport_request">TELEPORT REQUEST</string>
-    <string name="system_dialog_estate_message_announcement">Estate message: %1$s. %2$s</string>
     <string name="system_dialog_group_enrollment_fee_free">Enrollment fee: %1$s (Free to join)</string>
     <string name="system_dialog_group_enrollment_fee_paid">Enrollment fee: %1$s (charged upon joining)</string>
     <string name="system_dialog_offer_accept">Accept</string>
