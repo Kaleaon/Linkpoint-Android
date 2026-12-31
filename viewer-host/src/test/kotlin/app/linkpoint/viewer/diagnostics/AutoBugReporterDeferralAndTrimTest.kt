@@ -381,11 +381,69 @@ class AutoBugReporterDeferralAndTrimTest {
                         eventQueueAvgPollMs = 95.0f,
                         eventQueueMaxPollMs = 190L,
                         eventQueueIdleTimeouts = 6L,
+                        eventQueueErrorPollCount = 3L,
                     ),
                     assetTelemetry = AssetPipelineTelemetry(
-                        textures = AssetFetcherTelemetry(ramHits = 50L, misses = 10L, decodeCount = 10L, decodeAvgMs = 4.2f),
-                        meshes = AssetFetcherTelemetry(ramHits = 20L, misses = 5L, decodeCount = 5L, decodeAvgMs = 2.1f),
-                        sculpts = AssetFetcherTelemetry(ramHits = 4L, misses = 2L, decodeCount = 2L, decodeAvgMs = 3.75f),
+                        textures = AssetFetcherTelemetry(
+                            ramHits = 50L,
+                            misses = 10L,
+                            httpErrors = 4L,
+                            httpErrors429 = 2L,
+                            httpErrors5xx = 1L,
+                            httpErrors4xx = 1L,
+                            httpTimeouts = 3L,
+                            httpRetries = 5L,
+                            windowHttpRequests = 40L,
+                            windowHttpErrors = 4L,
+                            decodeCount = 10L,
+                            decodeAvgMs = 4.2f,
+                            decodeP50Ms = 3.5f,
+                            decodeP95Ms = 8.9f,
+                            httpFetchCount = 12L,
+                            httpFetchAvgMs = 41.25f,
+                            httpFetchP50Ms = 35.0f,
+                            httpFetchP95Ms = 82.5f,
+                        ),
+                        meshes = AssetFetcherTelemetry(
+                            ramHits = 20L,
+                            misses = 5L,
+                            httpErrors = 2L,
+                            httpErrors5xx = 2L,
+                            httpTimeouts = 1L,
+                            httpRetries = 2L,
+                            windowHttpRequests = 10L,
+                            windowHttpErrors = 1L,
+                            decodeCount = 5L,
+                            decodeAvgMs = 2.1f,
+                            decodeP50Ms = 1.9f,
+                            decodeP95Ms = 4.3f,
+                            httpFetchCount = 6L,
+                            httpFetchAvgMs = 24.5f,
+                            httpFetchP50Ms = 21.0f,
+                            httpFetchP95Ms = 49.0f,
+                        ),
+                        materials = AssetFetcherTelemetry(
+                            decodeCount = 3L,
+                            decodeAvgMs = 1.4f,
+                            decodeP50Ms = 1.2f,
+                            decodeP95Ms = 2.6f,
+                            httpFetchCount = 4L,
+                            httpFetchAvgMs = 14.0f,
+                            httpFetchP50Ms = 12.5f,
+                            httpFetchP95Ms = 22.0f,
+                        ),
+                        sculpts = AssetFetcherTelemetry(
+                            ramHits = 4L,
+                            misses = 2L,
+                            decodeCount = 2L,
+                            decodeAvgMs = 3.75f,
+                            decodeP50Ms = 3.1f,
+                            decodeP95Ms = 5.2f,
+                            httpFetchCount = 2L,
+                            httpFetchAvgMs = 18.75f,
+                            httpFetchP50Ms = 16.5f,
+                            httpFetchP95Ms = 29.0f,
+                        ),
                     ),
                     gpuTextureEvictions = 23L,
                     gpuTextureEvictedBytes = 8L * 1024L * 1024L,
@@ -408,10 +466,83 @@ class AutoBugReporterDeferralAndTrimTest {
             assertTrue("Missing agentTimeMs", exportedMarkdown.contains("agentTimeMs=2.60ms"))
             assertTrue("Missing imageTimeMs", exportedMarkdown.contains("imageTimeMs=0.90ms"))
             assertTrue("Missing EventQueue idleTimeouts", exportedMarkdown.contains("idleTimeouts=6"))
+            assertTrue("Missing EventQueue errorPolls", exportedMarkdown.contains("errorPolls=3"))
+            assertTrue(
+                "Missing categorized HTTP errors and windowErrRate",
+                exportedMarkdown.contains(
+                    "httpErrors=6 (429=2, 5xx=3, 4xx=1, timeouts=4, retries=7, windowErrRate=10.00%)",
+                ),
+            )
+            assertTrue(
+                "Missing texture decode percentiles",
+                exportedMarkdown.contains("textures=10 (4.20ms) [p50=3.50ms, p95=8.90ms]"),
+            )
             assertTrue("Missing sculpt decode summary", exportedMarkdown.contains("sculpts=2 (3.75ms)"))
+            assertTrue(
+                "Missing sculpt decode percentiles",
+                exportedMarkdown.contains("sculpts=2 (3.75ms) [p50=3.10ms, p95=5.20ms]"),
+            )
+            assertTrue(
+                "Missing httpFetch telemetry line",
+                exportedMarkdown.contains(
+                    "httpFetch: textures=12 (41.25ms) [p50=35.00ms, p95=82.50ms], " +
+                        "meshes=6 (24.50ms) [p50=21.00ms, p95=49.00ms], " +
+                        "materials=4 (14.00ms) [p50=12.50ms, p95=22.00ms], " +
+                        "sculpts=2 (18.75ms) [p50=16.50ms, p95=29.00ms]",
+                ),
+            )
             assertTrue("Missing VRAM evictions count", exportedMarkdown.contains("vramTextureEvictions=23"))
             assertTrue("Missing VRAM evicted MB", exportedMarkdown.contains("vramTextureEvictedMb=8.00MB"))
             assertFalse("Capability secret token must be sanitized", exportedMarkdown.contains("secret-token-12345"))
+        } finally {
+            val _ = reportsDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun exportSessionLogToDownloadsGuardsNonFiniteAssetLatenciesAndErrorRates() {
+        val reportsDir = Files.createTempDirectory("linkpoint-autobugreporter-nonfinite-test").toFile()
+        try {
+            var exportedMarkdown = ""
+            val reporter = AutoBugReporter(
+                context = null,
+                prefs = Prefs(SimpleInMemorySharedPreferences()),
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                downloadsExporter = { _, fileName, markdown ->
+                    exportedMarkdown = markdown
+                    BugReportSaveResult.Saved(fileName, "/tmp/$fileName")
+                },
+            )
+            reporter.contextProvider = {
+                AutoBugReporter.SessionContextSnapshot(
+                    gridName = "Second Life",
+                    regionName = "Sandbox",
+                    connectionState = "Connected",
+                    assetTelemetry = AssetPipelineTelemetry(
+                        textures = AssetFetcherTelemetry(
+                            ramHits = 5L,
+                            windowHttpErrorRate = Float.NaN,
+                            decodeCount = 3L,
+                            decodeAvgMs = 4.0f,
+                            decodeP50Ms = Float.NaN,
+                            decodeP95Ms = Float.POSITIVE_INFINITY,
+                            httpFetchCount = 2L,
+                            httpFetchAvgMs = Float.NaN,
+                            httpFetchP50Ms = Float.NEGATIVE_INFINITY,
+                            httpFetchP95Ms = Float.NaN,
+                        ),
+                    ),
+                )
+            }
+
+            val result = reporter.exportSessionLogToDownloads(ctx = null)
+            assertTrue("Expected Saved result, got $result", result is BugReportSaveResult.Saved)
+            assertFalse("Exported markdown must not contain NaN", exportedMarkdown.contains("NaN"))
+            assertFalse("Exported markdown must not contain Infinity", exportedMarkdown.contains("Infinity"))
+            assertTrue("Expected em-dash for non-finite windowErrRate", exportedMarkdown.contains("windowErrRate=—"))
+            assertTrue("Expected avg-only decode when percentiles are non-finite", exportedMarkdown.contains("textures=3 (4.00ms),"))
+            assertTrue("Expected em-dash for non-finite httpFetch", exportedMarkdown.contains("httpFetch: textures=—"))
         } finally {
             val _ = reportsDir.deleteRecursively()
         }
