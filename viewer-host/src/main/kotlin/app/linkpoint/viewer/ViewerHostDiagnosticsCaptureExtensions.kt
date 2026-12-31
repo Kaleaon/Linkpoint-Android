@@ -399,6 +399,11 @@ internal fun ViewerHost.trimMemoryImpl(tier: MemoryTrimTier) {
         sequence = _scriptEditorTrimEvent.value.sequence + 1L,
         tier = tier,
     )
+    _notecardEditorTrimEvent.value = MemoryTrimEvent(
+        sequence = _notecardEditorTrimEvent.value.sequence + 1L,
+        tier = tier,
+    )
+    notecardEditorSessions.trim(aggressive = aggressive)
     emitSharedMediaTrim(tier)
     _mapTileCacheTrimSignal.value += 1L
     _meshScanTrimSignal.value += 1L

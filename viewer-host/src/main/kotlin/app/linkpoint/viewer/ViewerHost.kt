@@ -519,6 +519,7 @@ class ViewerHost private constructor(
     internal val _oxpBackupTrimEvent get() = chatDomain._oxpBackupTrimEvent
     internal val _creativeToolTrimEvent get() = chatDomain._creativeToolTrimEvent
     internal val _scriptEditorTrimEvent get() = chatDomain._scriptEditorTrimEvent
+    internal val _notecardEditorTrimEvent get() = chatDomain._notecardEditorTrimEvent
     internal var criticalMessageSeenGridKey: String?
         get() = chatDomain.criticalMessageSeenGridKey
         set(value) {

@@ -590,6 +590,7 @@ internal fun ViewerHost.clearSessionTransientStateImpl(
     if (clearTransientUserStores) {
         chatDrafts.clearAll()
         scriptEditorDrafts.clear()
+        notecardEditorSessions.clear()
         chatSentHistory.clearAll()
         dismissedImThreads.clearAll()
         chatNavigationState.clearAll()
