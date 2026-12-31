@@ -224,22 +224,31 @@ internal fun AndroidSoundBackend.startBinauralChannelUnlocked(req: AndroidSoundB
     val left: Float
     val right: Float
     val pose: SpatialSourcePose?
+    val initialLoop: Boolean
     synchronized(lock) {
         if (released || suspended || channels[req.channel] !== req.chan) return
         left = req.chan.left
         right = req.chan.right
         pose = if (req.chan.nonSpatial) null else req.chan.pose
+        initialLoop = req.chan.loop
     }
     val started = activeMixer.startSource(
         channel = req.channel,
         pcmMono44k = req.pcm,
-        loop = req.chan.loop,
+        loop = initialLoop,
         fallbackLeft = left,
         fallbackRight = right,
         pose = pose,
         nonSpatial = req.chan.nonSpatial,
     )
     if (started) {
+        var latestLoop: Boolean? = null
+        synchronized(lock) {
+            if (!released && !suspended && channels[req.channel] === req.chan && req.chan.loop != initialLoop) {
+                latestLoop = req.chan.loop
+            }
+        }
+        latestLoop?.let { val _ = activeMixer.setSourceLoop(req.channel, it) }
         wakeRenderThread()
     } else {
         val finishedChannels = ArrayList<Int>(1)
