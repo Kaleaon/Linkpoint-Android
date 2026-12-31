@@ -1699,36 +1699,7 @@ class RlvaEngine(
     fun canAttachSharedFolder(
         folderPath: String,
         origin: RlvaMutationOrigin = RlvaMutationOrigin.USER,
-    ): Boolean {
-        if (!enabled) return true
-        val enforceManualSharedLocks = origin == RlvaMutationOrigin.USER
-        if (
-            (enforceManualSharedLocks && isRestricted("sharedwear")) ||
-            isRestricted("attach") ||
-            isRestricted("attachover") ||
-            isRestricted("attachall") ||
-            isRestricted("attachallover")
-        ) {
-            return false
-        }
-        val prefixes = folderPathPrefixes(folderPath)
-        if (prefixes.isNotEmpty()) {
-            val exact = prefixes.last()
-            if (isRestrictedExact("attach", exact) || isRestrictedExact("attachover", exact)) {
-                return false
-            }
-            for (prefix in prefixes) {
-                if (
-                    isRestrictedExact("attachall", prefix) ||
-                    isRestrictedExact("attachallover", prefix) ||
-                    (enforceManualSharedLocks && isRestrictedExact("sharedwear", prefix))
-                ) {
-                    return false
-                }
-            }
-        }
-        return true
-    }
+    ): Boolean = if (!enabled) true else rlvaCanAttachSharedFolder(store, folderPath, origin)
 
     /**
      * True if detaching items from `#RLV/<folderPath>` is permitted for [origin], evaluating
@@ -1749,69 +1720,18 @@ class RlvaEngine(
         folderPath: String,
         excludedObjectIds: Set<UUID>,
         origin: RlvaMutationOrigin = RlvaMutationOrigin.USER,
-    ): Boolean {
-        if (!enabled) return true
-        val enforceManualSharedLocks = origin == RlvaMutationOrigin.USER
-        if (
-            (enforceManualSharedLocks && isRestrictedKeyExcluding("sharedunwear", excludedObjectIds)) ||
-            isRestrictedKeyExcluding("detachall", excludedObjectIds)
-        ) {
-            return false
-        }
-        val prefixes = folderPathPrefixes(folderPath)
-        if (prefixes.isNotEmpty()) {
-            val exact = prefixes.last()
-            if (isRestrictedKeyExcluding("detach:$exact", excludedObjectIds)) {
-                return false
-            }
-            for (prefix in prefixes) {
-                if (
-                    isRestrictedKeyExcluding("detachall:$prefix", excludedObjectIds) ||
-                    (enforceManualSharedLocks && isRestrictedKeyExcluding("sharedunwear:$prefix", excludedObjectIds))
-                ) {
-                    return false
-                }
-            }
-        }
-        return true
-    }
+    ): Boolean = if (!enabled) true else rlvaCanDetachSharedFolderExcluding(store, folderPath, excludedObjectIds, origin)
 
     /** True if `#RLV/<folderPath>` has any active attach or detach folder lock for manual wearer actions. */
     fun isFolderLocked(folderPath: String): Boolean = !canAttachSharedFolder(folderPath, RlvaMutationOrigin.USER) ||
         !canDetachSharedFolder(folderPath, RlvaMutationOrigin.USER)
 
     /** True if any global or folder-targeted `#RLV` shared-folder lock is currently active. */
-    fun hasAnySharedFolderLock(): Boolean {
-        if (!enabled || store.isRestrictionsEmpty()) return false
-        if (isFolderLocked("")) return true
-        var found = false
-        store.forEachRestrictionKey { key ->
-            if (found) return@forEachRestrictionKey
-            val sepIdx = key.indexOf(':')
-            if (sepIdx <= 0) return@forEachRestrictionKey
-            val beh = key.substring(0, sepIdx)
-            val opt = key.substring(sepIdx + 1)
-            if (opt.isEmpty()) return@forEachRestrictionKey
-            when (beh) {
-                "attachover", "attachall", "attachallover", "detachall", "sharedwear", "sharedunwear" -> {
-                    found = true
-                }
-
-                "attach", "detach" -> {
-                    if (!WornAttachmentTracker.isKnownPointName(opt)) {
-                        found = true
-                    }
-                }
-            }
-        }
-        return found
-    }
+    fun hasAnySharedFolderLock(): Boolean = if (!enabled) false else rlvaHasAnySharedFolderLock(store)
 
     private fun isRestrictedKeyExcluding(key: String, excludedObjectIds: Set<UUID>): Boolean = store.hasRestrictionKeyExcluding(key, excludedObjectIds)
 
     private fun isRestrictedExact(behaviour: String, option: String): Boolean = store.hasRestrictionExact(behaviour, normalizeOption(option))
-
-    private fun folderPathPrefixes(folderPath: String): List<String> = rlvaFolderPathPrefixes(folderPath)
 
     /** Maximum allowed camera distance in meters (`@camdistmax` / `@setcam_distmax`), or null if unrestricted. */
     fun maxCameraDistanceMeters(): Float? = if (!enabled) null else resolveRlvaMaxCameraDistanceMeters(store)
