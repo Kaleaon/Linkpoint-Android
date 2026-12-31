@@ -605,6 +605,8 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_RADAR_ALERT_LOCAL_CHAT, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_RADAR_ALERT_TOAST, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_RADAR_ALERT_SOUND, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_RADAR_ALERT_YOUNG_AVATAR_ENABLED, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS, SettingsCategory.SOCIAL_AO, PrefValueType.INT))
         add(ExactPrefKeySpec(Prefs.KEY_FRIEND_PRESENCE_TOAST, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_FRIEND_PRESENCE_LOCAL_CHAT, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_FRIEND_PRESENCE_SOUND, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))

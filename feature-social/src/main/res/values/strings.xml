@@ -381,7 +381,15 @@
     <string name="pocket_mode_voice_route_hearing_aid">Hearing Aid</string>
     <string name="pocket_mode_voice_route_speaker">Speaker</string>
     <string name="pocket_mode_voice_standby">Voice Standby</string>
+    <string name="radar_alert_young_avatar_custom_days">Max account age</string>
+    <string name="radar_alert_young_avatar_days_short">%1$dd</string>
+    <string name="radar_alert_young_avatar_decrease_cd">Decrease max account age</string>
+    <string name="radar_alert_young_avatar_desc">Alert when a newly created account enters the region</string>
+    <string name="radar_alert_young_avatar_increase_cd">Increase max account age</string>
+    <string name="radar_alert_young_avatar_threshold_label">Alert threshold</string>
+    <string name="radar_alert_young_avatar_title">Young avatar alert</string>
     <string name="radar_alerts_section_delivery">Delivery</string>
+    <string name="radar_alerts_section_young_avatar">Young Avatar Alert</string>
     <string name="radar_alerts_section_zones">Alert Zones</string>
     <string name="radar_elevation_hidden" translatable="false">—</string>
     <string name="radar_elevation_level">LEVEL</string>

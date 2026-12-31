@@ -1292,6 +1292,7 @@
     <string name="radar_alert_sound_title">Звуковой сигнал</string>
     <string name="radar_alert_toast_title">Всплывающие уведомления</string>
     <string name="radar_alert_unknown_resident">Житель</string>
+    <string name="radar_alert_young_avatar">%1$s вошёл в регион (возраст аккаунта %2$d дн.)</string>
     <string name="radar_alerts_chip_label">Оповещения</string>
     <string name="radar_alerts_sheet_title">Оповещения радара</string>
     <string name="region_tracker_add_confirm">Отслеживать</string>

@@ -36,6 +36,9 @@ internal class ViewerSessionSocialDelegate(
     override val friends: StateFlow<List<Friend>> get() = with(session) { _friends }
     override val outgoingFriendRequests: StateFlow<Set<UUID>> get() = with(session) { _outgoingFriendRequests }
     override val radarPresenceEvents: SharedFlow<RadarPresenceEvent> by lazy(LazyThreadSafetyMode.PUBLICATION) { with(session) { _radarPresenceEvents.asSharedFlow() } }
+    override fun setYoungAvatarAlertConfig(enabled: Boolean, maxDays: Int) = with(session) {
+        setYoungAvatarAlertConfigImpl(enabled, maxDays)
+    }
     override val lureReplyEvents: SharedFlow<LureReplyEvent> by lazy(LazyThreadSafetyMode.PUBLICATION) { with(session) { _lureReplyEvents.asSharedFlow() } }
     override val recentPeople: StateFlow<List<RecentPerson>> by lazy(LazyThreadSafetyMode.PUBLICATION) { with(session) { _recentPeople.asStateFlow() } }
     override val balance: StateFlow<Int?> get() = with(session) { _balance }

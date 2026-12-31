@@ -394,7 +394,15 @@
     <string name="pocket_mode_voice_route_hearing_aid">Appareil auditif</string>
     <string name="pocket_mode_voice_route_speaker">Haut-parleur</string>
     <string name="pocket_mode_voice_standby">Voix en veille</string>
+    <string name="radar_alert_young_avatar_custom_days">Âge maximal du compte</string>
+    <string name="radar_alert_young_avatar_days_short">%1$d j</string>
+    <string name="radar_alert_young_avatar_decrease_cd">Diminuer l\'âge maximal du compte</string>
+    <string name="radar_alert_young_avatar_desc">Alerter lorsqu\'un compte récent entre dans la région</string>
+    <string name="radar_alert_young_avatar_increase_cd">Augmenter l\'âge maximal du compte</string>
+    <string name="radar_alert_young_avatar_threshold_label">Seuil d\'alerte</string>
+    <string name="radar_alert_young_avatar_title">Alerte avatar récent</string>
     <string name="radar_alerts_section_delivery">Diffusion</string>
+    <string name="radar_alerts_section_young_avatar">Alerte avatar récent</string>
     <string name="radar_alerts_section_zones">Zones d\'alerte</string>
     <string name="radar_elevation_level">NIVEAU</string>
     <string name="roleplay_dice_expression_hint">ex. 2d6+3 ou 1d20</string>

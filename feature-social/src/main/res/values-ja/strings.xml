@@ -366,7 +366,15 @@
     <string name="pocket_mode_voice_route_hearing_aid">補聴器</string>
     <string name="pocket_mode_voice_route_speaker">スピーカー</string>
     <string name="pocket_mode_voice_standby">ボイス待機中</string>
+    <string name="radar_alert_young_avatar_custom_days">最大アカウント歴</string>
+    <string name="radar_alert_young_avatar_days_short">%1$d日</string>
+    <string name="radar_alert_young_avatar_decrease_cd">最大アカウント歴を減らす</string>
+    <string name="radar_alert_young_avatar_desc">新規作成されたアカウントがリージョンに入ったときに通知</string>
+    <string name="radar_alert_young_avatar_increase_cd">最大アカウント歴を増やす</string>
+    <string name="radar_alert_young_avatar_threshold_label">アラートしきい値</string>
+    <string name="radar_alert_young_avatar_title">新規アバターアラート</string>
     <string name="radar_alerts_section_delivery">通知方法</string>
+    <string name="radar_alerts_section_young_avatar">新規アバターアラート</string>
     <string name="radar_alerts_section_zones">監視ゾーン</string>
     <string name="radar_elevation_level">レヴェル</string>
     <string name="roleplay_dice_expression_hint">例: 2d6+3 または 1d20</string>

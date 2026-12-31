@@ -201,6 +201,11 @@ data class NearbyAvatar(
     val z: Int,
     val distance: Double?,
     val regionHandle: Long = 0L,
+    val firstSeenMs: Long? = null,
+    val ageDays: Int? = null,
+    val isSitting: Boolean = false,
+    val isTyping: Boolean = false,
+    val isOnSameParcel: Boolean = false,
 )
 
 data class RegionInfo(

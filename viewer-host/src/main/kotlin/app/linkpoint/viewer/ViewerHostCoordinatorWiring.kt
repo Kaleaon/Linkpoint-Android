@@ -181,6 +181,8 @@ internal fun createViewerHostForegroundAlertRouter(runtime: ViewerHostRuntime, d
                         chatRangeEnabled = radarAlertChatRange.value,
                         drawDistanceEnabled = radarAlertDrawDistance.value,
                         regionEnabled = radarAlertRegion.value,
+                        youngAvatarEnabled = radarAlertYoungAvatarEnabled.value,
+                        canShowNames = !rlvaEnabled.value || session.rlva.canShowNames(),
                     )
                 }
             },
@@ -204,6 +206,8 @@ internal fun createViewerHostForegroundAlertRouter(runtime: ViewerHostRuntime, d
                         chatRangeEnabled = radarAlertChatRange.value,
                         drawDistanceEnabled = radarAlertDrawDistance.value,
                         regionEnabled = radarAlertRegion.value,
+                        youngAvatarEnabled = radarAlertYoungAvatarEnabled.value,
+                        canShowNames = !rlvaEnabled.value || session.rlva.canShowNames(),
                     )
                 }
             },

@@ -366,7 +366,15 @@
     <string name="pocket_mode_voice_route_hearing_aid">보청기</string>
     <string name="pocket_mode_voice_route_speaker">스피커</string>
     <string name="pocket_mode_voice_standby">음성 대기 중</string>
+    <string name="radar_alert_young_avatar_custom_days">최대 계정 연령</string>
+    <string name="radar_alert_young_avatar_days_short">%1$d일</string>
+    <string name="radar_alert_young_avatar_decrease_cd">최대 계정 연령 줄이기</string>
+    <string name="radar_alert_young_avatar_desc">새로 생성된 계정이 지역에 입장할 때 알림</string>
+    <string name="radar_alert_young_avatar_increase_cd">최대 계정 연령 늘리기</string>
+    <string name="radar_alert_young_avatar_threshold_label">알림 기준</string>
+    <string name="radar_alert_young_avatar_title">신규 아바타 알림</string>
     <string name="radar_alerts_section_delivery">전달 방식</string>
+    <string name="radar_alerts_section_young_avatar">신규 아바타 알림</string>
     <string name="radar_alerts_section_zones">알림 구역</string>
     <string name="radar_elevation_level">퀵메뉴</string>
     <string name="roleplay_dice_expression_hint">예: 2d6+3 또는 1d20</string>

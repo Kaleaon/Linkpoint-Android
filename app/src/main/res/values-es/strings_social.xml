@@ -456,8 +456,10 @@
     <string name="radar_action_estate_ban">Bloquear de la finca</string>
     <string name="radar_action_freeze">Congelar</string>
     <string name="radar_action_mute_owner">Silenciar propietario</string>
+    <string name="radar_age_alert_indicator">Alerta edad ≤ %1$d d</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
+    <string name="radar_avatar_age_days">Edad %1$s d</string>
     <plurals name="radar_avatar_census">
         <item quantity="one">%1$d avatar · %2$d en el campo de chat</item>
         <item quantity="many">Avatares %1$d · %2$d en el campo de chat</item>
@@ -469,6 +471,10 @@
         <item quantity="other">%1$d de %2$d avatares · %3$d en rango de chat</item>
     </plurals>
     <string name="radar_avatars_filtered_empty">Ningún avatar coincide con la búsqueda o el filtro actual.</string>
+    <string name="radar_badge_on_parcel">En parcela</string>
+    <string name="radar_badge_sitting">Sentado</string>
+    <string name="radar_badge_typing">Escribiendo</string>
+    <string name="radar_badge_young_avatar">Nuevo (%1$s d)</string>
     <string name="radar_band_chat">charla</string>
     <string name="radar_band_far">fuera de alcance</string>
     <string name="radar_band_shout">grito</string>
@@ -483,6 +489,7 @@
     <string name="radar_filter_heavy">Pesados</string>
     <string name="radar_filter_lights">Luces</string>
     <string name="radar_filter_same_altitude">Misma altitud</string>
+    <string name="radar_filter_same_parcel">Misma parcela</string>
     <string name="radar_filter_scripted">Con script</string>
     <string name="radar_jellydoll_toggle_enable">JellyDoll</string>
     <string name="radar_moderation_avatar_header">MODERADOR — PULSACIÓN LARGA</string>
@@ -516,12 +523,14 @@
     <string name="radar_search_avatars_placeholder">Buscar avatares…</string>
     <string name="radar_search_clear_cd">Borrar búsqueda</string>
     <string name="radar_search_objects_placeholder">Buscar objetos…</string>
+    <string name="radar_sort_age">Antigüedad</string>
     <string name="radar_sort_altitude">Altitud</string>
     <string name="radar_sort_chip_label">Ordenar: %1$s</string>
     <string name="radar_sort_complexity">Complejidad (ARC)</string>
     <string name="radar_sort_distance">Distancia</string>
     <string name="radar_sort_friends_first">Amigos primero</string>
     <string name="radar_sort_name">Nombre</string>
+    <string name="radar_sort_time_in_region">Tiempo en región</string>
     <string name="radar_toggle_moderation_action">Alternar acciones de moderación</string>
     <string name="region_restart_dismiss">DESCARTAR</string>
     <string name="region_restart_landmark_fallback_name">Punto de referencia</string>

@@ -95,6 +95,8 @@ interface ViewerHostNotificationsDomain {
     val notifyScheduledGroupNotices: MutableStateFlow<Boolean>
     val radarAlertChatRange: MutableStateFlow<Boolean>
     val radarAlertRegion: MutableStateFlow<Boolean>
+    val radarAlertYoungAvatarEnabled: MutableStateFlow<Boolean>
+    val radarAlertYoungAvatarMaxDays: MutableStateFlow<Int>
     val radarAlertLocalChat: MutableStateFlow<Boolean>
     val radarAlertToast: MutableStateFlow<Boolean>
     val friendPresenceToast: MutableStateFlow<Boolean>
@@ -181,6 +183,8 @@ interface ViewerHostNotificationsDomain {
     fun setNotifyScheduledGroupNotices(on: Boolean)
     fun setRadarAlertChatRange(on: Boolean)
     fun setRadarAlertRegion(on: Boolean)
+    fun setRadarAlertYoungAvatarEnabled(on: Boolean)
+    fun setRadarAlertYoungAvatarMaxDays(days: Int)
     fun setRadarAlertLocalChat(on: Boolean)
     fun setRadarAlertToast(on: Boolean)
     fun setFriendPresenceToast(on: Boolean)
@@ -573,6 +577,10 @@ internal class ViewerHostNotificationsDomainImpl(
 
     override val radarAlertRegion = MutableStateFlow(prefs.radarAlertRegion)
 
+    override val radarAlertYoungAvatarEnabled = MutableStateFlow(prefs.radarAlertYoungAvatarEnabled)
+
+    override val radarAlertYoungAvatarMaxDays = MutableStateFlow(prefs.radarAlertYoungAvatarMaxDays)
+
     override val radarAlertLocalChat = MutableStateFlow(prefs.radarAlertLocalChat)
 
     override val radarAlertToast = MutableStateFlow(prefs.radarAlertToast)
@@ -932,21 +940,27 @@ internal class ViewerHostNotificationsDomainImpl(
      */
     internal fun startRadarPresenceAlertRouting() {
         with(host) {
+            session.setYoungAvatarAlertConfig(
+                enabled = radarAlertYoungAvatarEnabled.value,
+                maxDays = radarAlertYoungAvatarMaxDays.value,
+            )
             val _ = scope.launch {
                 session.radarPresenceEvents.collect { event ->
+                    val rlvaActive = rlvaEnabled.value
+                    val canShowNames = !rlvaActive || session.rlva.canShowNames()
+                    val canShowLocation = !rlvaActive || session.rlva.canShowLocation()
                     if (RadarAlertFormatter.shouldSuppress(
                             event = event,
                             mutedIds = session.mutedIds.value,
                             chatRangeEnabled = radarAlertChatRange.value,
                             drawDistanceEnabled = radarAlertDrawDistance.value,
                             regionEnabled = radarAlertRegion.value,
+                            youngAvatarEnabled = radarAlertYoungAvatarEnabled.value,
+                            canShowNames = canShowNames,
                         )
                     ) {
                         return@collect
                     }
-                    val rlvaActive = rlvaEnabled.value
-                    val canShowNames = !rlvaActive || session.rlva.canShowNames()
-                    val canShowLocation = !rlvaActive || session.rlva.canShowLocation()
                     val strings = RadarAlertStrings.fromContext(app)
                     val message = RadarAlertFormatter.formatMessage(
                         event = event,
@@ -1279,6 +1293,32 @@ internal class ViewerHostNotificationsDomainImpl(
         with(host) {
             prefs.radarAlertRegion = on
             radarAlertRegion.value = on
+        }
+    }
+
+    override fun setRadarAlertYoungAvatarEnabled(on: Boolean) {
+        with(host) {
+            prefs.radarAlertYoungAvatarEnabled = on
+            radarAlertYoungAvatarEnabled.value = on
+            session.setYoungAvatarAlertConfig(
+                enabled = on,
+                maxDays = radarAlertYoungAvatarMaxDays.value,
+            )
+        }
+    }
+
+    override fun setRadarAlertYoungAvatarMaxDays(days: Int) {
+        with(host) {
+            val clamped = days.coerceIn(
+                Prefs.MIN_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS,
+                Prefs.MAX_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS,
+            )
+            prefs.radarAlertYoungAvatarMaxDays = clamped
+            radarAlertYoungAvatarMaxDays.value = clamped
+            session.setYoungAvatarAlertConfig(
+                enabled = radarAlertYoungAvatarEnabled.value,
+                maxDays = clamped,
+            )
         }
     }
 
