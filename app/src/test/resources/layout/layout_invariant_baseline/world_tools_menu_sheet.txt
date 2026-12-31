@@ -1,5 +1,3 @@
-world_tools_menu_sheet|overlay_catalog_foldable_book_600dp|text_visual_overflow|text='Avatar & Appearance'
-world_tools_menu_sheet|overlay_catalog_foldable_book_600dp|text_visual_overflow|text='Navigation & World'
 world_tools_menu_sheet|overlay_catalog_font_scale_1.5x|text_visual_overflow|text='Avatar & Appearance'
 world_tools_menu_sheet|overlay_catalog_font_scale_1.5x|text_visual_overflow|text='Navigation & World'
 world_tools_menu_sheet|overlay_catalog_tablet_768dp|text_visual_overflow|text='Avatar & Appearance'
