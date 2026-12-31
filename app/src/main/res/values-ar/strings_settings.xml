@@ -2694,6 +2694,7 @@
     <string name="settings_nav_layout_status_swap_source">محدد للتبديل · اختر وجهة أخرى</string>
     <string name="settings_nav_layout_status_top_pivot_and_rail">الشريط المحوري العلوي والجانبي العريض</string>
     <string name="settings_nav_layout_status_top_pivot_only">الشريط المحوري العلوي فقط</string>
+    <string name="settings_nav_layout_status_visible">مرئي</string>
     <string name="settings_nav_layout_status_wide_rail">الشريط الجانبي العريض</string>
     <string name="settings_nav_layout_swap_cancel_cd">إلغاء التبديل لـ %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">تبديل %1$s مع %2$s</string>

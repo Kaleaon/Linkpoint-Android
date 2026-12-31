@@ -2394,6 +2394,7 @@
     <string name="settings_nav_layout_status_swap_source">교체 대상으로 선택됨 · 다른 항목을 선택하세요</string>
     <string name="settings_nav_layout_status_top_pivot_and_rail">상단 피벗 및 와이드 레일</string>
     <string name="settings_nav_layout_status_top_pivot_only">상단 피벗 전용</string>
+    <string name="settings_nav_layout_status_visible">표시</string>
     <string name="settings_nav_layout_status_wide_rail">와이드 레일</string>
     <string name="settings_nav_layout_swap_cancel_cd">%1$s 위치 바꾸기 취소</string>
     <string name="settings_nav_layout_swap_complete_cd">%1$s과(와) %2$s 위치 바꾸기</string>

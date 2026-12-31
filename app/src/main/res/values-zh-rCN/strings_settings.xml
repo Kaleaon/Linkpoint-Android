@@ -2394,6 +2394,7 @@
     <string name="settings_nav_layout_status_swap_source">已选为互换项 · 请选择另一个导航项</string>
     <string name="settings_nav_layout_status_top_pivot_and_rail">顶部枢轴栏与宽侧边栏</string>
     <string name="settings_nav_layout_status_top_pivot_only">仅顶部枢轴栏</string>
+    <string name="settings_nav_layout_status_visible">可见</string>
     <string name="settings_nav_layout_status_wide_rail">宽侧边栏</string>
     <string name="settings_nav_layout_swap_cancel_cd">取消%1$s的位置互换</string>
     <string name="settings_nav_layout_swap_complete_cd">将%1$s与%2$s互换</string>
