@@ -114,7 +114,7 @@ fun AccountScopeBanner(
                     Spacer(Modifier.width(densityTokens.compactSpacing))
                     Text(
                         text = stringResource(UiComponentsR.string.account_scope_reset_action),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
