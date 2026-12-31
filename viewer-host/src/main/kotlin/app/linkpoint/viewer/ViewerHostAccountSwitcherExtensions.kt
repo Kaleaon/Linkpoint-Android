@@ -665,12 +665,15 @@ internal fun ViewerHost.disconnectCompanionAccountImpl(accountScope: String) {
     }
 }
 
-internal fun ViewerHost.promoteCompanionToPrimaryImpl(profile: SavedAccountProfile) {
+internal fun ViewerHost.promoteCompanionToPrimaryImpl(
+    profile: SavedAccountProfile,
+    biometricVerified: Boolean = false,
+) {
     altMonitorSheetOpen.value = false
     val accountScope = profile.normalizedIdentity()
     val _ = scope.launch {
         companionSessionManager.disconnectCompanion(accountScope)
-        switchToSavedAccount(profile)
+        switchToSavedAccount(profile, biometricVerified = biometricVerified)
     }
 }
 
@@ -694,7 +697,10 @@ internal fun ViewerHost.sendCompanionInstantMessageImpl(
     peerName = peerName,
 )
 
-internal fun ViewerHost.switchToSavedAccountImpl(profile: SavedAccountProfile) {
+internal fun ViewerHost.switchToSavedAccountImpl(
+    profile: SavedAccountProfile,
+    biometricVerified: Boolean = false,
+) {
     val previousScope = activeAccountKey()
     val targetScope = prefs.canonicalAccountScope(profile.gridKey, profile.residentName)
     if (previousScope != targetScope) {
@@ -723,7 +729,12 @@ internal fun ViewerHost.switchToSavedAccountImpl(profile: SavedAccountProfile) {
         prefs.startLocation = profile.startLocation
         prefs.remember = true
         prefs.gridKey = profile.gridKey
-        val pwd = prefs.savedPassword(profile.gridKey, profile.residentName)
+        val allowSavedPasswordRelease = !biometricSavedAccountUnlockEnabled.value || biometricVerified
+        val pwd = if (allowSavedPasswordRelease) {
+            prefs.savedPassword(profile.gridKey, profile.residentName)
+        } else {
+            ""
+        }
         val targetGrid = Grid.byKey(profile.gridKey, customGrids.value)
         if (pwd.isNotEmpty() && prefs.tosAccepted(targetGrid.key)) {
             val _ = syncActiveGridStateInMemory()
@@ -759,7 +770,12 @@ internal fun ViewerHost.switchToSavedAccountImpl(profile: SavedAccountProfile) {
         prefs.rememberedName = profile.residentName
         prefs.startLocation = profile.startLocation
         prefs.remember = true
-        val pwd = prefs.savedPassword(profile.gridKey, profile.residentName)
+        val allowSavedPasswordRelease = !biometricSavedAccountUnlockEnabled.value || biometricVerified
+        val pwd = if (allowSavedPasswordRelease) {
+            prefs.savedPassword(profile.gridKey, profile.residentName)
+        } else {
+            ""
+        }
         val targetGrid = Grid.byKey(profile.gridKey, customGrids.value)
         if (pwd.isNotEmpty() && prefs.tosAccepted(targetGrid.key)) {
             val _ = syncActiveGridStateInMemory()

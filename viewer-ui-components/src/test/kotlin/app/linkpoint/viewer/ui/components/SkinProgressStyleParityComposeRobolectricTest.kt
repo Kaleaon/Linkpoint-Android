@@ -318,7 +318,14 @@ class SkinProgressStyleParityComposeRobolectricTest {
         }
 
         // Verify Skeuomorph circular, Glass specular fallback, Reduced motion, RTL, and High Contrast
-        for (pack in listOf(LayoutPacks.SKEUOMORPH, LayoutPacks.LIQUID_GLASS, LayoutPacks.TERMINAL, LayoutPacks.SWISS)) {
+        val highContrastPacks = listOf(
+            LayoutPacks.SKEUOMORPH,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.TERMINAL,
+            LayoutPacks.SWISS,
+            LayoutPacks.COMPACT,
+        )
+        for (pack in highContrastPacks) {
             val hcStyle = LookResolver.controlProfileFor(pack, highContrast = true).progressStyle
             composeRule.runOnUiThread {
                 currentPack = pack
@@ -550,5 +557,61 @@ class SkinProgressStyleParityComposeRobolectricTest {
                     .config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
             )
         }
+    }
+
+    @Test
+    fun softRoundedCircularProgressRingRadiusReservesHighContrastBorderWithinBounds() {
+        val canvasSizesDp = listOf(40f, 24f, 16f)
+        val densities = listOf(1f, 2f, 3f)
+        for (density in densities) {
+            val highContrastBorderPx = (2f * density).coerceAtLeast(1f)
+            for (canvasSizeDp in canvasSizesDp) {
+                val radiusPx = (canvasSizeDp * density) / 2f
+                val strokePx = (4f * density).coerceAtMost(radiusPx * 0.42f).coerceAtLeast(2f * density)
+
+                val standardRingRadius = resolveSoftRoundedCircularProgressRingRadius(
+                    radiusPx = radiusPx,
+                    strokePx = strokePx,
+                    borderPx = 0f,
+                )
+                assertEquals(
+                    "Standard mode ringRadius should match radius - stroke / 2 for ${canvasSizeDp}dp @ ${density}x",
+                    (radiusPx - strokePx / 2f).coerceAtLeast(1f),
+                    standardRingRadius,
+                    0.001f,
+                )
+                assertTrue(
+                    "Standard mode outer track edge must stay within radiusPx for ${canvasSizeDp}dp @ ${density}x",
+                    standardRingRadius + strokePx / 2f <= radiusPx + 0.001f,
+                )
+
+                val hcRingRadius = resolveSoftRoundedCircularProgressRingRadius(
+                    radiusPx = radiusPx,
+                    strokePx = strokePx,
+                    borderPx = highContrastBorderPx,
+                )
+                assertTrue(
+                    "High Contrast outer border edge must stay within radiusPx for ${canvasSizeDp}dp @ ${density}x",
+                    hcRingRadius + strokePx / 2f + highContrastBorderPx / 2f <= radiusPx + 0.001f,
+                )
+                assertEquals(
+                    "High Contrast ringRadius should inset by borderPx for ${canvasSizeDp}dp @ ${density}x",
+                    (radiusPx - highContrastBorderPx - strokePx / 2f).coerceAtLeast(1f),
+                    hcRingRadius,
+                    0.001f,
+                )
+            }
+        }
+
+        // Very small canvases clamp to 1f to keep arc bounds valid
+        assertEquals(
+            1f,
+            resolveSoftRoundedCircularProgressRingRadius(
+                radiusPx = 2f,
+                strokePx = 2f,
+                borderPx = 2f,
+            ),
+            0.001f,
+        )
     }
 }

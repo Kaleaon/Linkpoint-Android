@@ -75,6 +75,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isFinite
 import androidx.compose.ui.unit.isSpecified
@@ -113,12 +114,14 @@ internal interface AdaptiveShellRailScope : ColumnScope {
         iconHeight: Dp = 18.dp,
         verticalPadding: Dp = 4.dp,
         lineHeight: Dp = SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT,
+        badgeClearanceHeight: Dp = 0.dp,
     ): Boolean = canWrapCompressedRailLabel(
         fitMetrics = fitMetrics,
         fontScale = fontScale,
         iconHeight = iconHeight,
         verticalPadding = verticalPadding,
         lineHeight = lineHeight,
+        badgeClearanceHeight = badgeClearanceHeight,
     )
 
     @Composable
@@ -128,6 +131,20 @@ internal interface AdaptiveShellRailScope : ColumnScope {
         applyMinHeight: Boolean = true,
         destination: NavDestination? = null,
     ): Modifier
+}
+
+/**
+ * Extracts an unscaled `Dp` line height from an `sp` [TextUnit] without multiplying by
+ * `LocalDensity.current.fontScale`, so rail budget and wrap-guard helpers can apply
+ * `effectiveFontScale` exactly once.
+ */
+internal fun resolveUnscaledRailLabelLineHeightDp(
+    lineHeight: TextUnit,
+    fallback: Dp = SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT,
+): Dp = if (lineHeight.isSp && lineHeight.value.isFinite() && lineHeight.value > 0f) {
+    lineHeight.value.dp
+} else {
+    sanitizeShellRailBudgetDp(fallback)
 }
 
 /**
