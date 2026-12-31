@@ -29,6 +29,10 @@ internal fun TextureFetcher.requestForDistanceDeferred(
     if (isNullUuid(id)) return null
     if (AvatarTextureSlots.isBomSentinel(id)) return null
     if (LocalTextureRegistry.isLocalTextureId(id)) return null
+    bakedTextureResolver?.invoke(id)?.let { baked ->
+        telemetry.recordRamHit()
+        return CompletableDeferred(Result.success(baked))
+    }
     val safeMax = maxDimension.coerceAtLeast(1)
     val usageMax = if (usage.isLuminanceBump) {
         minOf(safeMax, LegacySurfaceMaterial.DEFAULT_LUMINANCE_MAX_DIM)

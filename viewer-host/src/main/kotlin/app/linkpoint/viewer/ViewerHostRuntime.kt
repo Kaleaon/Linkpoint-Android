@@ -33,6 +33,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.NetworkMonitor
 import app.linkpoint.core.net.ProxyConfig
 import app.linkpoint.core.parcel.BanLineMode
+import app.linkpoint.core.resolveLocalBakedTextureData
 import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.FileStudioBuildSyncManifestStore
@@ -741,6 +742,7 @@ internal class ViewerHostRuntime(
         generateCpuMipChain = false,
         maxStagedRawBytes = memoryBudgetProfile.textureStagedRawBytes,
         localTextureResolver = { host.resolveLocalTextureData(it) },
+        bakedTextureResolver = { host.session.resolveLocalBakedTextureData(it) },
     )
 
     /** Shared Android OS audio policy gate (audio mode, ringer mode, DND, sound effects). */

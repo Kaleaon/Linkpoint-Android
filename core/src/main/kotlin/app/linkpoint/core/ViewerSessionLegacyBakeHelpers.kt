@@ -29,6 +29,8 @@ internal fun resolveLegacyBakedLayers(
     lastBakedTextures: MutableMap<Int, UUID>,
     lastBakeCacheHashes: MutableMap<Int, UUID>,
     failedLayers: MutableList<BakedTextureLayer>,
+    onBakedRgbaCommitted: ((uploadedId: UUID, bakedRgba: BakedRgbaBuffer, replacedId: UUID?) -> Unit)? = null,
+    onBakedSlotReplaced: ((replacedId: UUID?) -> Unit)? = null,
 ): LinkedHashMap<Int, UUID> {
     val resolvedBaked = LinkedHashMap<Int, UUID>()
 
@@ -49,23 +51,38 @@ internal fun resolveLegacyBakedLayers(
         val layer = BakedTextureLayer.fromBakeIndex(bakeIdx) ?: continue
         val preResolved = preResolvedByIndex[bakeIdx]
         if (preResolved != null) {
+            val prevId = lastBakedTextures.put(bakeIdx, preResolved)
             resolvedBaked[bakeIdx] = preResolved
-            lastBakedTextures[bakeIdx] = preResolved
             lastBakeCacheHashes[bakeIdx] = hashId
+            if (prevId != null && prevId != preResolved) {
+                onBakedSlotReplaced?.invoke(prevId)
+            }
             continue
         }
         val outcome = bakedOutcomesByIndex[bakeIdx] ?: continue
         if (outcome.emptyBom) {
+            val prevId = lastBakedTextures.put(bakeIdx, AvatarTextureSlots.IMG_INVISIBLE)
             resolvedBaked[bakeIdx] = AvatarTextureSlots.IMG_INVISIBLE
-            lastBakedTextures[bakeIdx] = AvatarTextureSlots.IMG_INVISIBLE
             lastBakeCacheHashes[bakeIdx] = hashId
+            if (prevId != null && prevId != AvatarTextureSlots.IMG_INVISIBLE) {
+                onBakedSlotReplaced?.invoke(prevId)
+            }
         } else if (outcome.clearToDefault) {
-            lastBakedTextures.remove(bakeIdx)
-            lastBakeCacheHashes.remove(bakeIdx)
+            val prevId = lastBakedTextures.remove(bakeIdx)
+            val _ = lastBakeCacheHashes.remove(bakeIdx)
+            if (prevId != null) {
+                onBakedSlotReplaced?.invoke(prevId)
+            }
         } else if (outcome.uploadedId != null) {
+            val prevId = lastBakedTextures.put(bakeIdx, outcome.uploadedId)
             resolvedBaked[bakeIdx] = outcome.uploadedId
-            lastBakedTextures[bakeIdx] = outcome.uploadedId
             lastBakeCacheHashes[bakeIdx] = hashId
+            val bakedRgba = outcome.bakedRgba
+            if (bakedRgba != null) {
+                onBakedRgbaCommitted?.invoke(outcome.uploadedId, bakedRgba, prevId)
+            } else if (prevId != null && prevId != outcome.uploadedId) {
+                onBakedSlotReplaced?.invoke(prevId)
+            }
         } else {
             failedLayers += layer
             preservePriorBaked(layer)
