@@ -90,11 +90,14 @@ internal fun RootMainZenShellHost(
                 zenKeypadActive,
                 LocalDensity.current,
             )
+            val zenErrorBannerActive = rememberErrorRecoveryBannerActive(host)
             CompositionLocalProvider(
                 LocalShellBottomChromeHeightDp provides zenBottomChromeHeightDp,
             ) {
                 Column(Modifier.keyboardSafeScaffoldBody(pad)) {
-                    ErrorRecoveryBanner(host, modifier = Modifier.safeTopBarPadding())
+                    if (zenErrorBannerActive) {
+                        ShellTopBarFrame(host = host) {}
+                    }
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         activeContent(destination, true, onExitZenMode)
                     }
