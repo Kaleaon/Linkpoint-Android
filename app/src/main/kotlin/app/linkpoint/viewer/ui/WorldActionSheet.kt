@@ -8,10 +8,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -462,6 +464,7 @@ internal class WorldActionSheetUiState(
     initialEditName: String,
     initialEditDesc: String,
     initialTrackingUnpack: Boolean,
+    showBackupObjectDialogState: MutableState<Boolean> = mutableStateOf(false),
 ) {
     var showDetails by mutableStateOf(false)
     var showMoreActions by mutableStateOf(false)
@@ -470,7 +473,7 @@ internal class WorldActionSheetUiState(
     var showBuildInventory by mutableStateOf(false)
     var showDangerModeration by mutableStateOf(false)
     var showBuyConfirm by mutableStateOf(false)
-    var showBackupObjectDialog by mutableStateOf(false)
+    var showBackupObjectDialog by showBackupObjectDialogState
     var showDeleteConfirm by mutableStateOf(false)
     var showPermanentDeleteDialog by mutableStateOf(false)
     var showReturnConfirmDialog by mutableStateOf(false)
@@ -494,11 +497,13 @@ internal fun rememberWorldActionSheetUiState(
     displayName: String,
     initialTrackingUnpack: Boolean,
 ): WorldActionSheetUiState {
-    val state = remember(hit) {
+    val showBackupObjectDialogState = rememberSaveable(hit.obj.localId) { mutableStateOf(false) }
+    val state = remember(hit, showBackupObjectDialogState) {
         WorldActionSheetUiState(
             initialEditName = propsName?.ifBlank { displayName } ?: displayName,
             initialEditDesc = propsDescription.orEmpty(),
             initialTrackingUnpack = initialTrackingUnpack,
+            showBackupObjectDialogState = showBackupObjectDialogState,
         )
     }
     LaunchedEffect(hit, propsName) {

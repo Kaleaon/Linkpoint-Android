@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.provider.DocumentsContract
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +41,7 @@ import app.linkpoint.core.scene.OxpExportSession
 import app.linkpoint.core.scene.ViewerSessionOxpExportAdapter
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.data.SafPendingActionStore
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -73,6 +72,26 @@ import java.io.BufferedOutputStream
 import java.io.IOException
 import java.io.OutputStream
 import app.linkpoint.feature.buildstudio.R as BuildStudioR
+
+/** Encodes compact Bundle-safe metadata for SAF `.oxp` backup exports across Activity recreation. */
+fun encodeObjectBackupExportMetadata(
+    targetLocalId: Long,
+    includeContents: Boolean,
+): String = "$targetLocalId:$includeContents"
+
+/** Decodes compact SAF `.oxp` backup export metadata, returning `null` if missing or malformed. */
+fun decodeObjectBackupExportMetadata(metadata: String?): Pair<Long, Boolean>? {
+    val raw = metadata?.takeIf { it.isNotBlank() } ?: return null
+    val separator = raw.indexOf(':')
+    if (separator <= 0 || separator >= raw.lastIndex) return null
+    val localId = raw.substring(0, separator).toLongOrNull() ?: return null
+    val includeContents = when (raw.substring(separator + 1)) {
+        "true" -> true
+        "false" -> false
+        else -> return null
+    }
+    return localId to includeContents
+}
 
 /**
  * Mobile modal dialog for auditing linkset export permissions and saving a Firestorm-compatible
@@ -131,7 +150,7 @@ fun ObjectBackupExportDialog(
         )
     }
 
-    var includeContents by remember { mutableStateOf(true) }
+    var includeContents by rememberSaveable { mutableStateOf(true) }
     var isAuditing by remember { mutableStateOf(true) }
     var auditReport by remember { mutableStateOf<OxpExportAuditReport?>(null) }
     var auditError by remember { mutableStateOf<String?>(null) }
@@ -160,14 +179,18 @@ fun ObjectBackupExportDialog(
         }
     }
 
-    val runExportToStream: (suspend (suspend (OutputStream) -> OxpExportOutcome) -> OxpExportOutcome?, (suspend () -> Unit)?) -> Unit =
-        { withOutputStream, cleanupPartial ->
-            val currentAudit = auditReport
-            if (!isExporting && currentAudit != null) {
+    val runExportToStream: (
+        suspend (suspend (OutputStream) -> OxpExportOutcome) -> OxpExportOutcome?,
+        (suspend () -> Unit)?,
+        Boolean,
+    ) -> Unit =
+        { withOutputStream, cleanupPartial, exportIncludeContents ->
+            if (!isExporting) {
                 isExporting = true
                 outcome = null
                 writeError = null
-                val currentName = currentAudit.rootName.ifBlank { fallbackName }
+                val initialAudit = auditReport?.takeIf { exportIncludeContents == includeContents }
+                val currentName = initialAudit?.rootName?.ifBlank { fallbackName } ?: fallbackName
                 progress = OxpExportProgress(
                     phase = OxpExportPhase.AUDITING_PROPERTIES,
                     currentStep = 0,
@@ -175,34 +198,38 @@ fun ObjectBackupExportDialog(
                     activeLabel = currentName,
                 )
                 activeJob = scope.launch {
+                    var completed = false
                     try {
+                        val currentAudit = initialAudit ?: coordinator.auditLinkset(
+                            targetLocalId = targetLocalId,
+                            includeContents = exportIncludeContents,
+                        ).also { refreshed ->
+                            if (exportIncludeContents == includeContents) {
+                                auditReport = refreshed
+                                auditError = null
+                                isAuditing = false
+                            }
+                        }
+                        if (!currentAudit.canExportAnything) {
+                            writeError = resources.getString(BuildStudioR.string.world_oxp_backup_open_output_error)
+                            return@launch
+                        }
                         val result = withContext(Dispatchers.IO) {
-                            var completed = false
-                            var openedStream = false
-                            try {
-                                withOutputStream { rawStream ->
-                                    openedStream = true
-                                    BufferedOutputStream(rawStream, 16 * 1024).use { buffered ->
-                                        val exportOutcome = coordinator.exportLinkset(
-                                            audit = currentAudit,
-                                            includeContents = includeContents,
-                                            output = buffered,
-                                            maxTotalExportBytes = resolvedTierDefaults.oxpExportMaxBytes,
-                                            maxEntryBytes = resolvedTierDefaults.oxpReadLimits.maxEntryBytes,
-                                            onProgress = { snapshot -> progress = snapshot },
-                                        )
-                                        if (exportOutcome is OxpExportOutcome.Completed) {
-                                            buffered.flush()
-                                            completed = true
-                                        }
-                                        exportOutcome
+                            withOutputStream { rawStream ->
+                                BufferedOutputStream(rawStream, 16 * 1024).use { buffered ->
+                                    val exportOutcome = coordinator.exportLinkset(
+                                        audit = currentAudit,
+                                        includeContents = exportIncludeContents,
+                                        output = buffered,
+                                        maxTotalExportBytes = resolvedTierDefaults.oxpExportMaxBytes,
+                                        maxEntryBytes = resolvedTierDefaults.oxpReadLimits.maxEntryBytes,
+                                        onProgress = { snapshot -> progress = snapshot },
+                                    )
+                                    if (exportOutcome is OxpExportOutcome.Completed) {
+                                        buffered.flush()
+                                        completed = true
                                     }
-                                }
-                            } finally {
-                                if (openedStream && !completed && cleanupPartial != null) {
-                                    withContext(NonCancellable + Dispatchers.IO) {
-                                        cleanupPartial()
-                                    }
+                                    exportOutcome
                                 }
                             }
                         }
@@ -230,18 +257,39 @@ fun ObjectBackupExportDialog(
                     } catch (e: Exception) {
                         writeError = e.toUserFacingError(context = context, logTag = "ObjectBackupExportDialog")
                     } finally {
+                        if (!completed && cleanupPartial != null) {
+                            withContext(NonCancellable + Dispatchers.IO) {
+                                cleanupPartial()
+                            }
+                        }
                         progress = null
                         activeJob = null
                         isExporting = false
                     }
                 }
+            } else if (cleanupPartial != null) {
+                val _ = scope.launch {
+                    withContext(NonCancellable + Dispatchers.IO) {
+                        cleanupPartial()
+                    }
+                }
             }
         }
 
-    val createDocumentLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    val createDocumentLauncher = rememberSafPendingCreateDocumentLauncher(
+        mimeType = "application/octet-stream",
+    ) { uri, _, metadata ->
+        val decoded = decodeObjectBackupExportMetadata(metadata)
+        if (decoded == null || decoded.first != targetLocalId) {
+            val _ = scope.launch {
+                withContext(NonCancellable + Dispatchers.IO) {
+                    val _ = SafPendingActionStore.deleteOrphanDocument(context, uri)
+                }
+                writeError = resources.getString(BuildStudioR.string.world_oxp_backup_open_output_error)
+            }
+            return@rememberSafPendingCreateDocumentLauncher
+        }
+        val (_, savedIncludeContents) = decoded
         runExportToStream(
             { writeTo ->
                 context.contentResolver.openOutputStream(uri, SafDocumentWriter.WRITE_TRUNCATE_MODE)?.use { raw ->
@@ -249,10 +297,9 @@ fun ObjectBackupExportDialog(
                 }
             },
             {
-                val _ = runCatching {
-                    DocumentsContract.deleteDocument(context.contentResolver, uri)
-                }
+                val _ = SafPendingActionStore.deleteOrphanDocument(context, uri)
             },
+            savedIncludeContents,
         )
     }
 
@@ -268,9 +315,13 @@ fun ObjectBackupExportDialog(
                     }
                 },
                 null,
+                includeContents,
             )
         } else {
-            val _ = createDocumentLauncher.safeLaunch(suggestedFileName) {
+            val _ = createDocumentLauncher.launchWithMetadataOnly(
+                suggestedFileName = suggestedFileName,
+                metadata = encodeObjectBackupExportMetadata(targetLocalId, includeContents),
+            ) {
                 writeError = resources.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
             }
         }

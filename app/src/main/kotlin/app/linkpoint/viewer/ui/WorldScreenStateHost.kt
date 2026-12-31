@@ -19,7 +19,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
@@ -213,50 +212,6 @@ internal data class WorldHudLayoutMetrics(
         get() = effectiveOneHandedMode.isActive
 }
 
-internal fun buildStudioTargetSaver(
-    resolveObject: (Long) -> SimObject?,
-    resolveWorldPosition: (SimObject) -> Vec3 = { it.position },
-): Saver<Pair<PickHit?, BuildStudioTab>?, Any> = Saver(
-    save = { target ->
-        if (target == null) {
-            emptyList<Any>()
-        } else {
-            val (hit, tab) = target
-            if (hit == null) {
-                listOf(false, tab.name)
-            } else {
-                listOf(true, tab.name, hit.obj.localId, hit.faceIndex)
-            }
-        }
-    },
-    restore = { saved ->
-        val list = saved as? List<*> ?: return@Saver null
-        if (list.size < 2) return@Saver null
-        val hasHit = list[0] as? Boolean ?: return@Saver null
-        val tabName = list[1] as? String ?: return@Saver null
-        val tab = runCatching { BuildStudioTab.valueOf(tabName) }.getOrNull() ?: return@Saver null
-        if (!hasHit) {
-            null to tab
-        } else {
-            if (list.size < 4) return@Saver null
-            val localId = (list[2] as? Number)?.toLong() ?: return@Saver null
-            val faceIndex = (list[3] as? Number)?.toInt() ?: -1
-            val obj = resolveObject(localId) ?: return@Saver null
-            val worldPos = resolveWorldPosition(obj)
-            PickHit(
-                obj = obj,
-                distance = 0f,
-                worldPoint = worldPos,
-                localPoint = Vec3.ZERO,
-                faceIndex = faceIndex,
-                uv = Vec3.ZERO,
-                isAvatar = false,
-                fullId = obj.fullId,
-            ) to tab
-        }
-    },
-)
-
 internal class WorldScreenState(
     val host: ViewerHost,
     val renderer: WorldRenderEngine,
@@ -289,6 +244,10 @@ internal class WorldScreenState(
     initialLifecycleResumed: Boolean,
     activeToolState: MutableState<ActiveWorldTool> = mutableStateOf(ActiveWorldTool.NONE),
     buildStudioTargetState: MutableState<Pair<PickHit?, BuildStudioTab>?> = mutableStateOf(null),
+    theaterCockpitTabState: MutableState<TouchCockpitTab> = mutableStateOf(TouchCockpitTab.TRACKPAD),
+    selectedPickState: MutableState<PickHit?> = mutableStateOf(null),
+    selectedPickPresentationState: MutableState<WorldPickPresentation> = mutableStateOf(WorldPickPresentation.ACTION_SHEET),
+    inspectAvatarAttachmentsTargetState: MutableState<InspectAvatarAttachmentsTarget?> = mutableStateOf(null),
 ) {
     var isActive by mutableStateOf(initialIsActive)
     var zenMode by mutableStateOf(false)
@@ -374,14 +333,14 @@ internal class WorldScreenState(
     var surfaceViewRef by mutableStateOf<WorldSurfaceView?>(null)
     var composeHudFocused by mutableStateOf(false)
     var surfaceHasViewFocus by mutableStateOf(true)
-    var theaterCockpitTab by mutableStateOf(TouchCockpitTab.TRACKPAD)
+    var theaterCockpitTab by theaterCockpitTabState
     var stereoHeadTrackingPaused by mutableStateOf(false)
     var touchFirePressed by mutableStateOf(false)
-    var selectedPick by mutableStateOf<PickHit?>(null)
-    var selectedPickPresentation by mutableStateOf(WorldPickPresentation.ACTION_SHEET)
+    var selectedPick by selectedPickState
+    var selectedPickPresentation by selectedPickPresentationState
     var sharedMediaTarget by mutableStateOf<SharedMediaTarget?>(null)
     var visualLensTarget by mutableStateOf<VisualLensSessionTarget?>(null)
-    var inspectAvatarAttachmentsTarget by mutableStateOf<InspectAvatarAttachmentsTarget?>(null)
+    var inspectAvatarAttachmentsTarget by inspectAvatarAttachmentsTargetState
     var arSpatialInspectorSubject by mutableStateOf<ArSpatialInspectorSubject?>(null)
     var activeRegionSpatialPins by mutableStateOf<List<SpatialPin>>(emptyList())
     var inspectedSpatialPinId by mutableStateOf<UUID?>(null)

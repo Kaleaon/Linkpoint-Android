@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -381,7 +382,7 @@ fun BuildStudioShapeTab(
     val shapePastedStatus = stringResource(BuildStudioR.string.world_build_studio_shape_pasted_status)
     val shapeCopyMeshUnsupportedMsg = stringResource(BuildStudioR.string.world_build_studio_shape_copy_mesh_unsupported)
     val shapeCopyInvalidSculptMsg = stringResource(BuildStudioR.string.world_build_studio_shape_copy_invalid_sculpt)
-    var showLocalMeshManager by remember(selectedObject.localId) { mutableStateOf(false) }
+    var showLocalMeshManager by rememberSaveable(selectedObject.localId) { mutableStateOf(false) }
     val hasLocalMeshOverride = (selectedObject.sculpt?.assetId ?: sculptInfo?.assetId)?.let(
         LocalMeshRegistry::isLocalMeshId,
     ) == true

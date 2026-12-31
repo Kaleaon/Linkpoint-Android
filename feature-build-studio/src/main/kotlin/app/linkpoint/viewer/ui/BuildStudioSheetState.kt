@@ -546,9 +546,9 @@ internal fun rememberBuildStudioSheetState(
     val canMutateContents = rlvaAllowsEdit && canMutateTaskContents(isConnected, inspectInfo, session.selfId, activeGroupId)
     val readOnlyObjectMsg = viewerStringResource("world_build_studio_features_read_only", "You do not have modify permission for this object.")
     val showDeleteConfirmState = remember(selectedObjectId) { mutableStateOf(false) }
-    val showRezStudioPlanWizardState = remember { mutableStateOf(false) }
-    val showOxpImportWizardState = remember { mutableStateOf(false) }
-    val showBackupObjectDialogState = remember(selectedObjectId) { mutableStateOf(false) }
+    val showRezStudioPlanWizardState = rememberSaveable { mutableStateOf(false) }
+    val showOxpImportWizardState = rememberSaveable { mutableStateOf(false) }
+    val showBackupObjectDialogState = rememberSaveable(selectedObjectId) { mutableStateOf(false) }
     val showGroupPickerState = remember(selectedObjectId) { mutableStateOf(false) }
     val showDeedConfirmState = remember(selectedObjectId) { mutableStateOf(false) }
     val showBulkContentPermissionsState = remember(selectedObjectId) { mutableStateOf(false) }
