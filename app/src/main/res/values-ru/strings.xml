@@ -1427,6 +1427,7 @@
     <string name="snapshot_preview_dest_profile_feed">Лента профиля</string>
     <string name="snapshot_preview_dest_profile_feed_name">Лента профиля Second Life</string>
     <string name="snapshot_preview_destination">Назначение: %1$s</string>
+    <string name="snapshot_preview_destination_group_label">Место экспорта</string>
     <string name="snapshot_preview_dimensions_summary">%1$d × %2$d · JPEG2000 (загрузка SL)  ·  %3$d × %4$d · %5$s</string>
     <string name="snapshot_preview_encoding_quote">Кодирование JPEG2000 и запрос стоимости…</string>
     <string name="snapshot_preview_fee_free">Стоимость: Бесплатно</string>
@@ -1470,6 +1471,8 @@
     <string name="snapshot_preview_flickr_verifier_placeholder">123–456–789</string>
     <string name="snapshot_preview_flickr_verifier_required">Введите код подтверждения от Flickr.</string>
     <string name="snapshot_preview_flickr_verify_action">Завершить вход</string>
+    <string name="snapshot_preview_format_group_label">Формат изображения</string>
+    <string name="snapshot_preview_framing_group_label">Кадрирование изображения</string>
     <string name="snapshot_preview_freeze_frame_label">Стоп-кадр</string>
     <string name="snapshot_preview_freeze_frame_summary">Приостановить движение локальных аватаров, частиц, воды и погоды при кадрировании</string>
     <string name="snapshot_preview_image_cd">Зафиксированный предпросмотр 3D-снимка</string>
@@ -1479,6 +1482,8 @@
     <string name="snapshot_preview_include_photographer_summary">Добавить имя вашего аватара в метаданные фото и рамку открытки</string>
     <string name="snapshot_preview_loop_badge">Петля</string>
     <string name="snapshot_preview_motion_badge">Движение</string>
+    <string name="snapshot_preview_motion_photo_disabled_animated_webp">Недоступно, пока включён анимированный WebP</string>
+    <string name="snapshot_preview_motion_photo_disabled_png">Недоступно для PNG; выберите JPEG или Ultra HDR</string>
     <string name="snapshot_preview_motion_photo_label">Живое фото</string>
     <string name="snapshot_preview_motion_photo_summary">Прикрепить недавний клип повтора для Google Фото и Галереи</string>
     <string name="snapshot_preview_name_label">Название снимка</string>
@@ -1508,6 +1513,7 @@
     <string name="snapshot_preview_profile_unavailable_disconnected">Войдите в регион Second Life, чтобы публиковать в ленте профиля.</string>
     <string name="snapshot_preview_profile_unavailable_grid">Публикация в ленте профиля недоступна в этой сети.</string>
     <string name="snapshot_preview_quoting">Расчёт стоимости…</string>
+    <string name="snapshot_preview_resolution_group_label">Разрешение снимка</string>
     <string name="snapshot_preview_retake">Переснять</string>
     <string name="snapshot_preview_save_device">Сохранить на устройство</string>
     <string name="snapshot_preview_share">Поделиться</string>
