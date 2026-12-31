@@ -47,6 +47,8 @@ object PhoneCatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     const val BUCKET_FLIP_PHONE_320DP = "flipPhone320dp"
     const val BUCKET_FLIP_PHONE_320DP_SHELL_CHROME = "flipPhone320dpShellChrome"
     const val BUCKET_COMPACT_PHONE_360DP_LIGHT = "compactPhone360dpLight"
+    const val BUCKET_STANDARD_PHONE_412DP_FONT_SCALE_1_5X = "standardPhone412dpFontScale150"
+    const val BUCKET_STANDARD_PHONE_412DP_FONT_SCALE_2_0X = "standardPhone412dpFontScale200"
     const val BUCKET_NAV_CHROME_PACK_PREFIX = "compactPhone360dpShellChromePack"
     const val BUCKET_LANDSCAPE_640DP_NAV_CHROME_PACK_PREFIX = "landscapePhone640dpShellChromePack"
     const val BUCKET_COMPACT_320DP_NAV_CHROME_PACK_PREFIX = "compactPhone320dpShellChromePack"
@@ -93,6 +95,8 @@ object PhoneCatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         BUCKET_FLIP_PHONE_320DP,
         BUCKET_FLIP_PHONE_320DP_SHELL_CHROME,
         BUCKET_COMPACT_PHONE_360DP_LIGHT,
+        BUCKET_STANDARD_PHONE_412DP_FONT_SCALE_1_5X,
+        BUCKET_STANDARD_PHONE_412DP_FONT_SCALE_2_0X,
     )
 
     /**
@@ -159,6 +163,10 @@ object PhoneCatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
             BUCKET_FLIP_PHONE_320DP_SHELL_CHROME -> REPRESENTATIVE_PHONE_SCREEN_IDS.filter { it != "login" }
 
             BUCKET_COMPACT_PHONE_360DP_LIGHT -> REPRESENTATIVE_PHONE_SCREEN_IDS
+
+            BUCKET_STANDARD_PHONE_412DP_FONT_SCALE_1_5X -> REPRESENTATIVE_PHONE_SCREEN_IDS
+
+            BUCKET_STANDARD_PHONE_412DP_FONT_SCALE_2_0X -> REPRESENTATIVE_PHONE_SCREEN_IDS
 
             BUCKET_STANDARD_PHONE_412DP_LIGHT -> STANDARD_PHONE_LIGHT_SCREEN_IDS
 
@@ -245,6 +253,7 @@ class PhoneCatalogVisualSnapshotTest {
         entries: List<CatalogScreenEntry>,
         config: FormFactorMatrixConfig,
     ) {
+        RuntimeEnvironment.setFontScale(config.fontScale)
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
 
         val deterministicZeroCacheOverview = app.host.cacheOverview.value.copy(
@@ -442,6 +451,40 @@ class PhoneCatalogVisualSnapshotTest {
                 useSplitHost = false,
                 useShellChrome = true,
                 palette = lightPalette,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
+    fun standardPhone412dpFontScale150RepresentativePhoneScreens() {
+        captureEntries(
+            entries = representativeEntries(PhoneCatalogVisualSnapshotSpec.BUCKET_STANDARD_PHONE_412DP_FONT_SCALE_1_5X),
+            config = FormFactorMatrixConfig(
+                name = PhoneCatalogVisualSnapshotSpec.BUCKET_STANDARD_PHONE_412DP_FONT_SCALE_1_5X,
+                viewportWidthDp = 412f,
+                viewportHeightDp = 915f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.5f,
+                useSplitHost = false,
+                useShellChrome = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
+    fun standardPhone412dpFontScale200RepresentativePhoneScreens() {
+        captureEntries(
+            entries = representativeEntries(PhoneCatalogVisualSnapshotSpec.BUCKET_STANDARD_PHONE_412DP_FONT_SCALE_2_0X),
+            config = FormFactorMatrixConfig(
+                name = PhoneCatalogVisualSnapshotSpec.BUCKET_STANDARD_PHONE_412DP_FONT_SCALE_2_0X,
+                viewportWidthDp = 412f,
+                viewportHeightDp = 915f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 2.0f,
+                useSplitHost = false,
+                useShellChrome = true,
             ),
         )
     }
