@@ -3379,6 +3379,11 @@
     <string name="world_build_studio_remove_from_object_title">أبتعد عن الجسم؟</string>
     <string name="world_build_studio_repeat_u">تكرار U</string>
     <string name="world_build_studio_repeat_v">الكرر الخامس</string>
+    <string name="world_build_studio_repeats_per_meter">التكرارات لكل متر</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">جميع الأوجه · أبعاد كل وجه</string>
+    <string name="world_build_studio_repeats_per_meter_apply">تطبيق</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">وجه %1$sم × %2$sم</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">أدخل قيمة بين 0.01 و100</string>
     <string name="world_build_studio_revolutions">الدورات</string>
     <string name="world_build_studio_rgb_channels">أحمر %1$d  أخضر %2$d  أزرق %3$d</string>
     <string name="world_build_studio_rot_x">دوران X</string>

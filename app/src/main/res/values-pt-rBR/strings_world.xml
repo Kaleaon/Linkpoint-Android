@@ -2983,6 +2983,11 @@
     <string name="world_build_studio_remove_from_object_title">Remover do objeto?</string>
     <string name="world_build_studio_repeat_u">Repita U.</string>
     <string name="world_build_studio_repeat_v">Repito, V.</string>
+    <string name="world_build_studio_repeats_per_meter">Repetições por metro</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">Todas as faces · dimensões por face</string>
+    <string name="world_build_studio_repeats_per_meter_apply">Aplicar</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">Face de %1$sm × %2$sm</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">Digite um valor entre 0,01 e 100</string>
     <string name="world_build_studio_revolutions">Voltas</string>
     <string name="world_build_studio_rgb_channels">V %1$d  Vd %2$d  A %3$d</string>
     <string name="world_build_studio_rot_x">Rot. X</string>

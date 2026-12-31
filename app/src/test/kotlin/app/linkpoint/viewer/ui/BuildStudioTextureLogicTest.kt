@@ -15,10 +15,13 @@ import app.linkpoint.core.scene.MaterialFaceState
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectMediaPlayback
+import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.TextureTransformOverride
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.resolveEditorState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -1376,5 +1379,140 @@ class BuildStudioTextureLogicTest {
                 inFlight = false,
             ),
         )
+    }
+
+    @Test
+    fun resolveFaceScaleAxesMatchesSecondLifeBoxExtrusionCircularMeshAndSculpt() {
+        val box = PrimParams(pathCurve = 0x10, profileCurve = 1)
+        // Top (0) & Bottom (5): X x Y
+        assertEquals(FaceScaleAxes.XY, BuildStudioTextureLogic.resolveFaceScaleAxes(box, 0))
+        assertEquals(FaceScaleAxes.XY, BuildStudioTextureLogic.resolveFaceScaleAxes(box, 5))
+        // Front (1) & Back (3): X x Z
+        assertEquals(FaceScaleAxes.XZ, BuildStudioTextureLogic.resolveFaceScaleAxes(box, 1))
+        assertEquals(FaceScaleAxes.XZ, BuildStudioTextureLogic.resolveFaceScaleAxes(box, 3))
+        // Right (2) & Left (4): Y x Z
+        assertEquals(FaceScaleAxes.YZ, BuildStudioTextureLogic.resolveFaceScaleAxes(box, 2))
+        assertEquals(FaceScaleAxes.YZ, BuildStudioTextureLogic.resolveFaceScaleAxes(box, 4))
+
+        // Cylinder (linear circle profile)
+        val cylinder = PrimParams(pathCurve = 0x10, profileCurve = 0)
+        assertEquals(FaceScaleAxes.XY, BuildStudioTextureLogic.resolveFaceScaleAxes(cylinder, 0))
+        assertEquals(FaceScaleAxes.XZ, BuildStudioTextureLogic.resolveFaceScaleAxes(cylinder, 1))
+        assertEquals(FaceScaleAxes.XY, BuildStudioTextureLogic.resolveFaceScaleAxes(cylinder, 2))
+
+        // Torus (circular path)
+        val torus = PrimParams(pathCurve = 0x20, profileCurve = 0)
+        assertEquals(FaceScaleAxes.YZ, BuildStudioTextureLogic.resolveFaceScaleAxes(torus, 0))
+
+        // Mesh & Sculpt fall back to (X, Y)
+        val meshSculpt = SculptInfo(assetId = tex1, type = 5)
+        val sculptPrim = SculptInfo(assetId = tex2, type = 1)
+        assertEquals(FaceScaleAxes.XY, BuildStudioTextureLogic.resolveFaceScaleAxes(box, 2, sculpt = meshSculpt))
+        assertEquals(FaceScaleAxes.XY, BuildStudioTextureLogic.resolveFaceScaleAxes(box, 2, sculpt = sculptPrim))
+    }
+
+    @Test
+    fun applyRepeatsPerMeterOnNonCubicBoxAllFacesComputesDistinctPerFaceRepeats() {
+        val box = PrimParams(pathCurve = 0x10, profileCurve = 1)
+        val scale = Vec3(4f, 2f, 1f)
+        val baseFace = FaceAppearance(
+            textureId = tex1,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        )
+        val te = TextureEntry(baseFace, emptyMap())
+
+        val updated = BuildStudioTextureLogic.applyRepeatsPerMeterToTextureEntry(
+            entry = te,
+            faceIdx = -1,
+            faceCount = 6,
+            scale = scale,
+            params = box,
+            repeatsPerMeter = 2f,
+        )
+
+        // Face 0 (top, X x Y): 4*2=8, 2*2=4
+        assertEquals(8f, updated.face(0).repeatU, 1e-4f)
+        assertEquals(4f, updated.face(0).repeatV, 1e-4f)
+        // Face 1 (front, X x Z): 4*2=8, 1*2=2
+        assertEquals(8f, updated.face(1).repeatU, 1e-4f)
+        assertEquals(2f, updated.face(1).repeatV, 1e-4f)
+        // Face 2 (right, Y x Z): 2*2=4, 1*2=2
+        assertEquals(4f, updated.face(2).repeatU, 1e-4f)
+        assertEquals(2f, updated.face(2).repeatV, 1e-4f)
+        // Face 3 (back, X x Z): 8, 2
+        assertEquals(8f, updated.face(3).repeatU, 1e-4f)
+        assertEquals(2f, updated.face(3).repeatV, 1e-4f)
+        // Face 4 (left, Y x Z): 4, 2
+        assertEquals(4f, updated.face(4).repeatU, 1e-4f)
+        assertEquals(2f, updated.face(4).repeatV, 1e-4f)
+        // Face 5 (bottom, X x Y): 8, 4
+        assertEquals(8f, updated.face(5).repeatU, 1e-4f)
+        assertEquals(4f, updated.face(5).repeatV, 1e-4f)
+    }
+
+    @Test
+    fun repeatsPerMeterValidationClampingAndDegenerateScaleFallback() {
+        assertNull(BuildStudioTextureLogic.parseRepeatsPerMeter(""))
+        assertNull(BuildStudioTextureLogic.parseRepeatsPerMeter("abc"))
+        assertNull(BuildStudioTextureLogic.parseRepeatsPerMeter("0"))
+        assertNull(BuildStudioTextureLogic.parseRepeatsPerMeter("-2"))
+        assertNull(BuildStudioTextureLogic.parseRepeatsPerMeter("101"))
+        assertEquals(2.5f, BuildStudioTextureLogic.parseRepeatsPerMeter("2.5")!!, 1e-4f)
+
+        val degenerate = BuildStudioTextureLogic.computeRepeatsFromRepeatsPerMeter(
+            scale = Vec3(0f, Float.NaN, -3f),
+            axes = FaceScaleAxes.XY,
+            repeatsPerMeter = 2f,
+        )
+        assertEquals(BuildStudioTextureLogic.DEFAULT_UV_REPEAT, degenerate.first, 1e-5f)
+        assertEquals(BuildStudioTextureLogic.DEFAULT_UV_REPEAT, degenerate.second, 1e-5f)
+
+        val clamped = BuildStudioTextureLogic.computeRepeatsFromRepeatsPerMeter(
+            scale = Vec3(10f, 0.001f, 1f),
+            axes = FaceScaleAxes.XY,
+            repeatsPerMeter = 20f,
+        )
+        assertEquals(BuildStudioTextureLogic.MAX_UV_REPEAT, clamped.first, 1e-5f)
+        assertEquals(BuildStudioTextureLogic.MIN_UV_REPEAT, clamped.second, 1e-5f)
+
+        assertEquals(
+            2f,
+            BuildStudioTextureLogic.estimateRepeatsPerMeter(8f, Vec3(4f, 2f, 1f), FaceScaleAxes.XY),
+            1e-4f,
+        )
+        assertEquals(
+            BuildStudioTextureLogic.DEFAULT_UV_REPEAT,
+            BuildStudioTextureLogic.estimateRepeatsPerMeter(8f, Vec3(0f, 2f, 1f), FaceScaleAxes.XY),
+            1e-4f,
+        )
+    }
+
+    @Test
+    fun preparePbrCommitWithTextureScaleUpdatesActiveTransformsAndPreservesOffsets() {
+        val existingTransform = TextureTransform(offsetU = 0.2f, offsetV = -0.3f, scaleU = 1f, scaleV = 1f, rotation = 0.75f)
+        val base = GltfMaterial(
+            textures = mapOf(TextureSlot.BASE_COLOR to tex1, TextureSlot.NORMAL to tex2),
+            transforms = mapOf(TextureSlot.NORMAL to existingTransform),
+        )
+        val state = resolveEditorState(base, null, materialId)
+        val plan = BuildStudioTextureLogic.preparePbrCommit(
+            editorState = state,
+            edit = MaterialEdit.TextureScale(scaleU = 6f, scaleV = 3f),
+            hasCapability = true,
+            commitInFlight = false,
+        )
+        assertTrue(plan is PbrCommitPlan.Ready)
+        val doc = (plan as PbrCommitPlan.Ready).document
+        assertEquals(6f, doc.transforms[TextureSlot.BASE_COLOR]!!.scaleU, 1e-5f)
+        assertEquals(3f, doc.transforms[TextureSlot.BASE_COLOR]!!.scaleV, 1e-5f)
+        val normalTf = doc.transforms[TextureSlot.NORMAL]!!
+        assertEquals(6f, normalTf.scaleU, 1e-5f)
+        assertEquals(3f, normalTf.scaleV, 1e-5f)
+        assertEquals(0.2f, normalTf.offsetU, 1e-5f)
+        assertEquals(-0.3f, normalTf.offsetV, 1e-5f)
+        assertEquals(0.75f, normalTf.rotation, 1e-5f)
     }
 }
