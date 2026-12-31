@@ -2733,13 +2733,25 @@ class LookTokenAndControlContractTest {
             val resolved = LookResolver.resolve(pack, scheme, extra)
 
             val defaultCard = resolveThemedBorderSpec(resolved)
-            val expectedDefaultWidth = if (resolved.usesRetroBevelChrome()) 0.dp else resolved.controlBorderWidth
+            val suppressByDefault = resolved.usesRetroBevelChrome() ||
+                (pack.look.card == CardStyle.TONAL && !resolved.highContrast)
+            val expectedDefaultWidth = if (suppressByDefault) 0.dp else resolved.controlBorderWidth
             assertEquals("${pack.key} default border width", expectedDefaultWidth, defaultCard.width)
             assertEquals("${pack.key} default border color", resolved.controlBorder, defaultCard.color)
             assertEquals("${pack.key} default card shape", resolved.cardShape, defaultCard.shape)
             if (resolved.usesRetroBevelChrome()) {
                 val optInCard = resolveThemedBorderSpec(resolved, allowOnRetroBevel = true)
                 assertEquals("${pack.key} allowOnRetroBevel border width", resolved.controlBorderWidth, optInCard.width)
+            }
+            if (pack.look.card == CardStyle.TONAL) {
+                val optInCard = resolveThemedBorderSpec(resolved, allowOnTonal = true)
+                assertEquals("${pack.key} allowOnTonal border width", resolved.controlBorderWidth, optInCard.width)
+
+                val hcScheme = buildLinkpointColorScheme(palette, pack, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(palette, pack)
+                val hcResolved = LookResolver.resolve(pack, hcScheme, hcExtra, highContrast = true)
+                val hcDefaultCard = resolveThemedBorderSpec(hcResolved)
+                assertEquals("${pack.key} high-contrast border width", hcResolved.controlBorderWidth, hcDefaultCard.width)
             }
 
             assertEquals("${pack.key} tile shape", resolved.tileShape, resolveThemedBorderSpec(resolved, role = ThemedSurfaceRole.TILE).shape)
@@ -2758,7 +2770,7 @@ class LookTokenAndControlContractTest {
                 width = 2.dp,
                 shape = CircleShape,
             )
-            val expectedOverrideWidth = if (resolved.usesRetroBevelChrome()) 0.dp else 2.dp
+            val expectedOverrideWidth = if (suppressByDefault) 0.dp else 2.dp
             assertEquals(expectedOverrideWidth, overridden.width)
             assertEquals(overrideColor, overridden.color)
             assertEquals(CircleShape, overridden.shape)
@@ -2769,6 +2781,16 @@ class LookTokenAndControlContractTest {
                     width = 2.dp,
                     shape = CircleShape,
                     allowOnRetroBevel = true,
+                )
+                assertEquals(2.dp, optInOverridden.width)
+            }
+            if (pack.look.card == CardStyle.TONAL) {
+                val optInOverridden = resolveThemedBorderSpec(
+                    look = resolved,
+                    color = overrideColor,
+                    width = 2.dp,
+                    shape = CircleShape,
+                    allowOnTonal = true,
                 )
                 assertEquals(2.dp, optInOverridden.width)
             }

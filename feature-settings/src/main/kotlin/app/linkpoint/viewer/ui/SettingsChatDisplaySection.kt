@@ -293,6 +293,7 @@ fun SettingsChatDisplaySection(
                                     color = if (isExpanded) contentCs.primary else contentCs.outlineVariant,
                                     width = if (isExpanded) look.emphasisBorderWidth(2.dp) else 1.dp,
                                     shape = swatchShape,
+                                    allowOnTonal = true,
                                 )
                                 .testTag("settings_chat_color_indicator_${source.storageKey}"),
                         )
@@ -358,6 +359,7 @@ fun SettingsChatDisplaySection(
                                                         color = contentCs.onSurface,
                                                         width = look.emphasisBorderWidth(2.5.dp),
                                                         shape = swatchShape,
+                                                        allowOnTonal = true,
                                                     )
                                                 } else {
                                                     Modifier

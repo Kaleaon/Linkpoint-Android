@@ -189,7 +189,12 @@ fun FeaturedDesignCombosStrip(
                                         .size(10.dp)
                                         .clip(LocalLinkpointLook.current.badgeShape)
                                         .background(swatch)
-                                        .themedBorder(color = cs.outlineVariant, width = 0.5.dp, shape = LocalLinkpointLook.current.badgeShape),
+                                        .themedBorder(
+                                            color = cs.outlineVariant,
+                                            width = 0.5.dp,
+                                            shape = LocalLinkpointLook.current.badgeShape,
+                                            allowOnTonal = true,
+                                        ),
                                 )
                             }
                         }
@@ -466,7 +471,12 @@ fun AppearanceColourPackSection(
                                 .size(14.dp)
                                 .clip(LocalLinkpointLook.current.badgeShape)
                                 .background(swatch)
-                                .themedBorder(color = contentCs.outlineVariant, width = 0.75.dp, shape = LocalLinkpointLook.current.badgeShape),
+                                .themedBorder(
+                                    color = contentCs.outlineVariant,
+                                    width = 0.75.dp,
+                                    shape = LocalLinkpointLook.current.badgeShape,
+                                    allowOnTonal = true,
+                                ),
                         )
                     }
                 }

@@ -143,7 +143,12 @@ fun SettingsHeroBanner(
                         .height(8.dp)
                         .clip(SettingsThemeStyle.badgeShape(layout))
                         .background(sw)
-                        .themedBorder(color = cs.outlineVariant, width = 0.5.dp, shape = SettingsThemeStyle.badgeShape(layout)),
+                        .themedBorder(
+                            color = cs.outlineVariant,
+                            width = 0.5.dp,
+                            shape = SettingsThemeStyle.badgeShape(layout),
+                            allowOnTonal = true,
+                        ),
                 )
             }
         }
@@ -374,7 +379,12 @@ fun PresetGroupHeaderStrip(
                                 .size(width = 16.dp, height = 8.dp)
                                 .clip(shape)
                                 .background(sw)
-                                .themedBorder(color = cs.outlineVariant, width = 0.75.dp, shape = shape),
+                                .themedBorder(
+                                    color = cs.outlineVariant,
+                                    width = 0.75.dp,
+                                    shape = shape,
+                                    allowOnTonal = true,
+                                ),
                         )
                     }
                 }

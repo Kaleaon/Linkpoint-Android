@@ -320,14 +320,24 @@ private fun BoxScope.WorldCenterReticle(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .size(20.dp)
-                    .themedBorder(color = lp.reticleHalo, width = 2.dp, shape = CircleShape)
+                    .themedBorder(
+                        color = lp.reticleHalo,
+                        width = 2.dp,
+                        shape = CircleShape,
+                        allowOnTonal = true,
+                    )
                     .testTag("world_mouselook_reticle"),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
                     modifier = Modifier
                         .size(16.dp)
-                        .themedBorder(color = cs.primary, width = 1.5.dp, shape = CircleShape),
+                        .themedBorder(
+                            color = cs.primary,
+                            width = 1.5.dp,
+                            shape = CircleShape,
+                            allowOnTonal = true,
+                        ),
                 )
             }
         }

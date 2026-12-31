@@ -760,7 +760,11 @@ fun NonMeshAssetInspectionCard(
                                 .size(24.dp)
                                 .clip(swatchShape)
                                 .background(swatchColor)
-                                .themedBorder(color = contentCs.outline, shape = swatchShape),
+                                .themedBorder(
+                                    color = contentCs.outline,
+                                    shape = swatchShape,
+                                    allowOnTonal = true,
+                                ),
                         )
                         Text(
                             text = stringResource(
