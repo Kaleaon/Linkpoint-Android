@@ -424,6 +424,7 @@ internal suspend fun ViewerHost.purgeUnusedGridStorageLocked(
     }
     landWatchdog.clearGridAndAwait(gridCacheKey)
     notecardDraftStore.clearGrid(gridCacheKey)
+    scriptRevisionStore.clearGrid(gridCacheKey)
     studioBuildSyncManifestStore.clearGrid(gridCacheKey)
     for (accountScope in exclusiveScopesToPurge) {
         studioBuildSyncManifestStore.clearAccount(accountScope)
@@ -598,6 +599,7 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
                                 performanceDeckController.clearAccount(accountScope)
                                 landWatchdog.clearAccountAndAwait(accountScope)
                                 notecardDraftStore.clearAccount(accountScope)
+                                scriptRevisionStore.clearAccount(accountScope)
                                 hopItineraryController.clearAccountAndAwait(accountScope)
                                 regionTrackerController.clearAccountAndAwait(accountScope)
                                 hypergridPassportController.clearAccountAndAwait(accountScope)
