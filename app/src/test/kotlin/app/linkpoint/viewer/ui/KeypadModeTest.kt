@@ -927,4 +927,26 @@ class KeypadModeTest {
         assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN, isImeVisible = false))
         assertEquals(1, leftInvoked)
     }
+
+    @Test
+    fun invokeWorldBaseRightSoftKeyRecentersDecoupledCameraBeforeExitingToChat() {
+        var recenterCount = 0
+        var exitChatCount = 0
+
+        invokeWorldBaseRightSoftKey(
+            isCameraDecoupled = true,
+            onRecenterCamera = { recenterCount++ },
+            onExitToChat = { exitChatCount++ },
+        )
+        assertEquals(1, recenterCount)
+        assertEquals(0, exitChatCount)
+
+        invokeWorldBaseRightSoftKey(
+            isCameraDecoupled = false,
+            onRecenterCamera = { recenterCount++ },
+            onExitToChat = { exitChatCount++ },
+        )
+        assertEquals(1, recenterCount)
+        assertEquals(1, exitChatCount)
+    }
 }
