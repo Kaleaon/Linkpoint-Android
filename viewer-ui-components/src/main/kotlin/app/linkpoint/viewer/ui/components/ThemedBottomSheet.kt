@@ -1429,9 +1429,13 @@ private fun ThemedBottomSheetImpl(
                                         )
                                         val minBodyHeightPx = with(LocalDensity.current) { effectiveMinBodyHeight.roundToPx() }
                                         val effectiveFooterHeightPx = if (footerChrome != null) measuredFooterHeightPx else 0
-                                        val useCompactUnifiedScroll = currentCompactHeightScrollAdaptive &&
+                                        val rawUseCompactUnifiedScroll = currentCompactHeightScrollAdaptive &&
                                             hasBoundedHeight &&
                                             (constraints.maxHeight - effectiveFooterHeightPx) < minBodyHeightPx
+                                        val useCompactUnifiedScroll = rememberLatchedCompactScroll(
+                                            rawEnabled = rawUseCompactUnifiedScroll,
+                                            canLatch = currentCompactHeightScrollAdaptive && hasBoundedHeight,
+                                        )
                                         val inheritedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
                                         CompositionLocalProvider(
                                             LocalCompactChromeUnifiedScroll provides (inheritedUnifiedScroll || useCompactUnifiedScroll),
