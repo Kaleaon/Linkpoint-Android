@@ -15,6 +15,15 @@ import app.linkpoint.viewer.world.shared.canRepackOrm
 import app.linkpoint.viewer.world.shared.hasDisallowedTextureId
 import app.linkpoint.viewer.world.shared.packOrmRgba
 import app.linkpoint.viewer.world.shared.resolveProgressiveOrm
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -1093,5 +1102,133 @@ class OrmRepackerAndFl2RoutingTest {
                 allowMaskedSubsurface = true,
             ),
         )
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun ormRepackCacheFetchesPairConcurrentlyCancelsSiblingOnNullDeduplicatesSameIdAndCancelsOnEvict() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val cacheScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val cache = OrmRepackCache(
+            maxEntries = 4,
+            maxBytes = 1024L * 1024L,
+            workerScope = cacheScope,
+            ownsScope = false,
+        )
+        try {
+            // 1. Distinct MR and occlusion textures must be fetched concurrently (rendezvous fails if serial).
+            val mrId = UUID.randomUUID()
+            val occId = UUID.randomUUID()
+            val mrStarted = CompletableDeferred<Unit>()
+            val occStarted = CompletableDeferred<Unit>()
+            val key = OrmRepackKey(mrId, occId, 8)
+            var readyCount = 0
+            assertNull(
+                cache.getOrEnqueue(
+                    key = key,
+                    fetchUncompressed = { id, _ ->
+                        if (id == occId) {
+                            val _ = occStarted.complete(Unit)
+                            mrStarted.await()
+                            makeRgbaTexture(2, 2) { _, _ -> intArrayOf(110, 0, 0, 255) }
+                        } else {
+                            val _ = mrStarted.complete(Unit)
+                            occStarted.await()
+                            makeRgbaTexture(2, 2) { _, _ -> intArrayOf(0, 75, 195, 255) }
+                        }
+                    },
+                    onReady = { readyCount++ },
+                ),
+            )
+            runCurrent()
+            assertTrue("Occlusion fetch must have started", occStarted.isCompleted)
+            assertTrue("MR fetch must have started concurrently", mrStarted.isCompleted)
+            assertEquals(1, readyCount)
+            val packed = checkNotNull(cache.get(key))
+            assertEquals(110, packed.data.levels[0][0].toInt() and 0xFF)
+            assertEquals(75, packed.data.levels[0][1].toInt() and 0xFF)
+            assertEquals(195, packed.data.levels[0][2].toInt() and 0xFF)
+
+            // 2. Returning null from either fetch cancels the sibling immediately without caching.
+            val failMrId = UUID.randomUUID()
+            val failOccId = UUID.randomUUID()
+            val failKey = OrmRepackKey(failMrId, failOccId, 8)
+            val siblingStarted = CompletableDeferred<Unit>()
+            var siblingCancelled = false
+            var failReadyCount = 0
+            assertNull(
+                cache.getOrEnqueue(
+                    key = failKey,
+                    fetchUncompressed = { id, _ ->
+                        if (id == failOccId) {
+                            siblingStarted.await()
+                            null
+                        } else {
+                            val _ = siblingStarted.complete(Unit)
+                            try {
+                                awaitCancellation()
+                            } finally {
+                                siblingCancelled = true
+                            }
+                        }
+                    },
+                    onReady = { failReadyCount++ },
+                ),
+            )
+            runCurrent()
+            assertTrue("Sibling MR fetch must cancel immediately when occlusion returns null", siblingCancelled)
+            assertEquals(0, failReadyCount)
+            assertNull(cache.get(failKey))
+
+            // 3. Same UUID with mismatched transforms issues only one fetchUncompressed call.
+            val sharedId = UUID.randomUUID()
+            val sameIdKey = OrmRepackKey(
+                mrTextureId = sharedId,
+                occlusionTextureId = sharedId,
+                targetMaxDimension = 8,
+                mrTransform = TextureTransform(),
+                occlusionTransform = TextureTransform(offsetU = 0.5f),
+            )
+            var sameIdFetchCount = 0
+            assertNull(
+                cache.getOrEnqueue(
+                    key = sameIdKey,
+                    fetchUncompressed = { id, _ ->
+                        assertEquals(sharedId, id)
+                        sameIdFetchCount++
+                        makeRgbaTexture(2, 2) { _, _ -> intArrayOf(90, 140, 210, 255) }
+                    },
+                ),
+            )
+            runCurrent()
+            assertEquals(1, sameIdFetchCount)
+            assertNotNull(cache.get(sameIdKey))
+
+            // 4. evictBySourceTextureId cancels both in-flight fetches cleanly.
+            val evictMrId = UUID.randomUUID()
+            val evictOccId = UUID.randomUUID()
+            val evictKey = OrmRepackKey(evictMrId, evictOccId, 8)
+            var evictCancelledCount = 0
+            assertNull(
+                cache.getOrEnqueue(
+                    key = evictKey,
+                    fetchUncompressed = { _, _ ->
+                        try {
+                            awaitCancellation()
+                        } finally {
+                            evictCancelledCount++
+                        }
+                    },
+                ),
+            )
+            runCurrent()
+            val _ = cache.evictBySourceTextureId(evictMrId)
+            runCurrent()
+            assertEquals(2, evictCancelledCount)
+            assertNull(cache.get(evictKey))
+        } finally {
+            cache.close()
+            cacheScope.cancel()
+        }
     }
 }

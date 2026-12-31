@@ -150,6 +150,7 @@ class OfflineBuildStudioRenderer(
     private val vsyncController = AdaptiveVSyncController()
     private val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
     private val performanceHintController = RenderPerformanceHintController.create(context)
+    internal val skipFrameStats = FilamentSkipFrameStatsTracker()
     private var appliedDisplayTelemetry: DisplayPowerTelemetry? = null
     internal var appliedRenderProfile: BuildStudioRenderProfile? = null
     private var vsyncDirty: Boolean = true
@@ -772,6 +773,16 @@ class OfflineBuildStudioRenderer(
         },
     )
 
+    private fun recordAndSkipFrame(
+        frameTimeNanos: Long,
+        hint: Renderer.SkipFrameHint,
+    ) {
+        val activeRenderer = renderer ?: return
+        if (destroyed) return
+        skipFrameStats.record(hint)
+        activeRenderer.skipFrame(frameTimeNanos, hint)
+    }
+
     private fun drainPendingTrim(fromStoppedHandler: Boolean = false) {
         if (destroyed) return
         val tier = pendingTrim.consumeTier() ?: return
@@ -779,6 +790,14 @@ class OfflineBuildStudioRenderer(
             destroy()
             return
         }
+        val _ = reclaimFilamentMemoryOnTrimIfNeeded(
+            destroyed = destroyed,
+            hasRenderer = renderer != null,
+            aggressive = tier.isAggressive,
+            fromStoppedHandler = fromStoppedHandler,
+            inFrame = false,
+            onSkipFrame = ::recordAndSkipFrame,
+        )
         val _ = trimCoordinator.drainTrim(
             tier = tier,
             host = trimHost,
@@ -988,6 +1007,15 @@ class OfflineBuildStudioRenderer(
             started = started,
             destroyed = destroyed,
             hasSurface = sc != null && r != null && v != null,
+            onSkippedFrame = { vsyncTimeNanos, reason ->
+                val _ = skipFilamentFrameIfAlive(
+                    destroyed = destroyed,
+                    hasRenderer = r != null,
+                    frameTimeNanos = vsyncTimeNanos,
+                    reason = reason,
+                    onSkipFrame = ::recordAndSkipFrame,
+                )
+            },
             renderFrame = {
                 val activeSc = sc ?: return@onDoFrame false
                 val activeRenderer = r ?: return@onDoFrame false

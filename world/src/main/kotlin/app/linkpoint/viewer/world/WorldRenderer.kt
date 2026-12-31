@@ -1568,7 +1568,10 @@ class WorldRenderer(
         timeoutMs: Long,
     ): HdrLinearFrame? = hudDelegate.captureHdrLinearFrame(maxEdgePx, timeoutMs)
 
-    override fun isOffscreenSnapshotEligible(): Boolean = hudDelegate.isOffscreenSnapshotEligible()
+    override fun isOffscreenSnapshotEligible(
+        batterySaverActive: Boolean,
+        thermalProtectionActive: Boolean,
+    ): Boolean = hudDelegate.isOffscreenSnapshotEligible(batterySaverActive, thermalProtectionActive)
 
     override fun resolveMaxOffscreenSnapshotDimensionPx(): Int = hudDelegate.resolveMaxOffscreenSnapshotDimensionPx()
 
