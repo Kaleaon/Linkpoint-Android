@@ -840,13 +840,6 @@ def baseline_has_calibrated_metadata(path: str, kind: str) -> bool:
 
 
 repo_root_str = str(repo_root)
-kotlin_file_size_args = ["--repo-root", repo_root_str]
-ratchet_base_sha = (
-    os.environ.get("PR_BASE_SHA", "").strip()
-    or os.environ.get("MERGE_GROUP_BASE_SHA", "").strip()
-)
-if ratchet_base_sha and set(ratchet_base_sha) != {"0"}:
-    kotlin_file_size_args.extend(["--base-ref", ratchet_base_sha])
 
 xml_localization_args = ["--repo-root", repo_root_str]
 if (repo_root / "wear/build.gradle.kts").is_file():
@@ -940,7 +933,7 @@ run_scanners_parallel(
         ("check_source_scraping_tests.py", ["--repo-root", repo_root_str]),
         ("check_ime_branch_swaps.py", ["--repo-root", repo_root_str]),
         ("check_kotlin_source_invariants.py", ["--repo-root", repo_root_str]),
-        ("check_kotlin_file_size.py", kotlin_file_size_args),
+        ("check_kotlin_file_size.py", ["--repo-root", repo_root_str]),
         ("check_compose_stability_conf.py", ["--repo-root", repo_root_str]),
         ("check_module_abi_guardrails.py", ["--repo-root", repo_root_str]),
         ("check_unused_kotlin_imports.py", ["--repo-root", repo_root_str]),
@@ -2485,9 +2478,9 @@ expected_sdk_cache_keys = [
   "android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v3",
   "android-sdk-linux-37.0-37.0.0-v3"
 ]
-workflow_paths = Dir.glob(File.join(repo_root, ".github", "workflows", "*.yml")).sort
+workflow_paths = Dir.glob(File.join(repo_root, ".github", "workflows", "*.{yml,yaml}")).sort
 errors << "workflows: no .github/workflows/*.yml files found" if workflow_paths.empty?
-action_paths = Dir.glob(File.join(repo_root, ".github", "actions", "*", "action.yml")).sort
+action_paths = Dir.glob(File.join(repo_root, ".github", "actions", "*", "action.{yml,yaml}")).sort
 
 # 3a. Reject duplicate YAML mapping keys inside the same mapping block across all workflows and composite actions.
 check_yaml_duplicate_keys = lambda do |node, rel_path|

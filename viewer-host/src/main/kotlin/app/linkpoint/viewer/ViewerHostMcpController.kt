@@ -11,8 +11,11 @@ import app.linkpoint.core.mcp.AutomationStorageCodec
 import app.linkpoint.core.mcp.BuiltInRoutines
 import app.linkpoint.core.mcp.McpAccessScope
 import app.linkpoint.core.mcp.McpApprovalChoice
+import app.linkpoint.core.mcp.McpAuditActor
 import app.linkpoint.core.mcp.McpAuditDecision
+import app.linkpoint.core.mcp.McpAuditEvent
 import app.linkpoint.core.mcp.McpExecutionResult
+import app.linkpoint.core.mcp.McpKillSwitchSource
 import app.linkpoint.core.mcp.McpPermissionProfile
 import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mcp.QuickRoutine
@@ -57,8 +60,8 @@ fun shouldStartMcpForegroundService(
 
 /**
  * Guards [McpBridgeService] foreground startup against Android 12+ background start restrictions,
- * resetting `prefs.mcpEnabled` to `false` and publishing [MCP_BACKGROUND_START_MESSAGE] when
- * denied from the background or when `startForegroundService` throws
+ * resetting `prefs.mcpEnabled` to `false` and publishing [McpRuntimeFailureReason.BackgroundStartRestricted]
+ * when denied from the background or when `startForegroundService` throws
  * [ForegroundServiceStartNotAllowedException].
  */
 fun startMcpForegroundService(
@@ -68,8 +71,6 @@ fun startMcpForegroundService(
     updateStatus: (McpRuntimeStatus) -> Unit,
     startForegroundService: () -> Unit,
     sdkInt: Int = Build.VERSION.SDK_INT,
-    backgroundStartMessage: String = MCP_BACKGROUND_START_MESSAGE,
-    foregroundServiceFailureMessage: String = "Could not start MCP foreground service",
 ) {
     if (!shouldStartMcpForegroundService(
             appInForeground = appInForeground,
@@ -78,7 +79,7 @@ fun startMcpForegroundService(
         )
     ) {
         setMcpEnabled(false)
-        updateStatus(McpRuntimeStatus.Failed(backgroundStartMessage))
+        updateStatus(McpRuntimeStatus.Failed(McpRuntimeFailureReason.BackgroundStartRestricted))
         return
     }
     try {
@@ -91,10 +92,12 @@ fun startMcpForegroundService(
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             e is ForegroundServiceStartNotAllowedException
         ) {
-            updateStatus(McpRuntimeStatus.Failed(backgroundStartMessage))
+            updateStatus(McpRuntimeStatus.Failed(McpRuntimeFailureReason.BackgroundStartRestricted))
         } else {
             updateStatus(
-                McpRuntimeStatus.Failed(e.message ?: foregroundServiceFailureMessage),
+                McpRuntimeStatus.Failed(
+                    McpRuntimeFailureReason.ForegroundServiceStartFailed(detail = e.message?.takeIf { it.isNotBlank() }),
+                ),
             )
         }
     }
@@ -208,7 +211,7 @@ class ViewerHostMcpController(
                     )
                 ) {
                     host.prefs.mcpEnabled = false
-                    McpRuntime.updateStatus(McpRuntimeStatus.Failed(MCP_BACKGROUND_START_MESSAGE))
+                    McpRuntime.updateStatus(McpRuntimeStatus.Failed(McpRuntimeFailureReason.BackgroundStartRestricted))
                     return
                 }
                 val launched = synchronized(startJobLock) {
@@ -258,7 +261,9 @@ class ViewerHostMcpController(
                                 host.prefs.mcpEnabled = false
                                 McpRuntime.updateStatus(
                                     McpRuntimeStatus.Failed(
-                                        e.message ?: "Could not start MCP foreground service",
+                                        McpRuntimeFailureReason.ForegroundServiceStartFailed(
+                                            detail = e.message?.takeIf { it.isNotBlank() },
+                                        ),
                                     ),
                                 )
                             }
@@ -452,7 +457,7 @@ class ViewerHostMcpController(
         host.prefs.mcpApprovalTimeoutMs = host.mcpPolicy.approvalTimeoutMs.value
     }
 
-    fun triggerMcpKillSwitch(source: String = "HUD") {
+    fun triggerMcpKillSwitch(source: McpKillSwitchSource = McpKillSwitchSource.WORLD_HUD) {
         host.automationRuleEngine.onKillSwitchTriggered()
         host.quickRoutineRunner.onKillSwitchTriggered()
         host.mcpPolicy.triggerKillSwitch(source) { host.mcpBridge.onKillSwitchTriggered() }
@@ -519,11 +524,9 @@ class ViewerHostMcpController(
     fun startQuickRoutine(routine: QuickRoutine): QuickRoutineStartResult {
         if (host.mcpPolicy.killSwitchEngaged.value) {
             host.mcpPolicy.recordAuditEvent(
-                clientName = QuickRoutineRunner.DEFAULT_CLIENT_NAME,
-                action = "ROUTINE_BLOCKED",
-                summary = "${routine.name} blocked by Emergency Kill Switch",
+                actor = McpAuditActor.QuickRoutine,
+                event = McpAuditEvent.RoutineBlockedByKillSwitch(routineName = routine.name),
                 decision = McpAuditDecision.KILLED,
-                note = QuickRoutineRunner.KILL_SWITCH_REASON,
             )
             host.bugReporter.recordBreadcrumb(
                 "mcp",
@@ -567,16 +570,15 @@ class ViewerHostMcpController(
         routineId: String,
         triggerSource: String,
         userInitiated: Boolean = false,
+        actor: McpAuditActor = McpAuditActor.fromClientName(triggerSource),
     ): Boolean {
         val cleanId = routineId.trim()
         if (cleanId.isEmpty()) return false
         if (host.mcpPolicy.killSwitchEngaged.value) {
             host.mcpPolicy.recordAuditEvent(
-                clientName = triggerSource,
-                action = "ROUTINE_TRIGGER",
-                summary = "Blocked routine '$cleanId' while Emergency Kill Switch is engaged",
+                actor = actor,
+                event = McpAuditEvent.RoutineTriggerBlockedByKillSwitch(routineId = cleanId),
                 decision = McpAuditDecision.KILLED,
-                note = QuickRoutineRunner.KILL_SWITCH_REASON,
             )
             host.bugReporter.recordBreadcrumb(
                 "routine",
@@ -587,11 +589,9 @@ class ViewerHostMcpController(
         val matched = host.allRoutinesState.value.firstOrNull { it.id.equals(cleanId, ignoreCase = true) }
         if (matched == null) {
             host.mcpPolicy.recordAuditEvent(
-                clientName = triggerSource,
-                action = "ROUTINE_TRIGGER",
-                summary = "Ignored unknown routine '$cleanId'",
+                actor = actor,
+                event = McpAuditEvent.RoutineTriggerNotFound(routineId = cleanId),
                 decision = McpAuditDecision.DENIED_BY_POLICY,
-                note = "Routine not found",
             )
             host.bugReporter.recordBreadcrumb(
                 "routine",
@@ -602,11 +602,12 @@ class ViewerHostMcpController(
         val disallowedStep = matched.steps.firstOrNull { !QuickRoutineRunner.isToolAllowedInRoutine(it.toolName) }
         if (disallowedStep != null) {
             host.mcpPolicy.recordAuditEvent(
-                clientName = triggerSource,
-                action = "ROUTINE_TRIGGER",
-                summary = "Blocked disallowed tool '${disallowedStep.toolName}' in routine '${matched.name}'",
+                actor = actor,
+                event = McpAuditEvent.RoutineTriggerDisallowedTool(
+                    routineName = matched.name,
+                    toolName = disallowedStep.toolName,
+                ),
                 decision = McpAuditDecision.DENIED_BY_POLICY,
-                note = "Tool is not allowed in Quick Routines",
             )
             return false
         }
@@ -833,11 +834,9 @@ class ViewerHostMcpController(
         restoreUndoSnapshot(snapshot)
         host.quickRoutineRunner.dismissStatus()
         host.mcpPolicy.recordAuditEvent(
-            clientName = QuickRoutineRunner.DEFAULT_CLIENT_NAME,
-            action = "ROUTINE_UNDO",
-            summary = "Restored viewer settings snapshot from before Quick Routine",
+            actor = McpAuditActor.QuickRoutine,
+            event = McpAuditEvent.RoutineUndo,
             decision = McpAuditDecision.ALLOWED,
-            note = "Transient actions such as avatar pose or movement stop are not rolled back.",
         )
         host.bugReporter.recordBreadcrumb(
             "mcp",
