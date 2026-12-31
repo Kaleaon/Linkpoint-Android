@@ -4405,8 +4405,19 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                     heightPx = heightPx,
                     density = density,
                 )
+                val geomHighContrast = computeTerminalWireframeGeometry(
+                    widthPx = widthPx,
+                    heightPx = heightPx,
+                    density = density,
+                    highContrast = true,
+                )
 
                 assertEquals(density, geom.strokePx, 0.01f)
+                assertEquals(2f * density, geomHighContrast.strokePx, 0.01f)
+                assertTrue(
+                    "High contrast stroke (${geomHighContrast.strokePx}) must be thicker than standard (${geom.strokePx}) at ${density}x",
+                    geomHighContrast.strokePx > geom.strokePx,
+                )
                 assertEquals(base.headerTopLeft.x * density, geom.headerTopLeft.x, 0.01f)
                 assertEquals(base.headerTopLeft.y * density, geom.headerTopLeft.y, 0.01f)
                 assertEquals(base.headerSize.width * density, geom.headerSize.width, 0.01f)
@@ -4427,6 +4438,18 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 assertTrue(
                     "Footer interior (${geom.footerSize.height - geom.strokePx}) must stay open above strokePx (${geom.strokePx}) at ${density}x",
                     geom.footerSize.height - geom.strokePx > geom.strokePx,
+                )
+                assertTrue(
+                    "High contrast header interior (${geomHighContrast.headerSize.height - geomHighContrast.strokePx}) must stay open above strokePx (${geomHighContrast.strokePx}) at ${widthDp}x${heightDp}dp ${density}x",
+                    geomHighContrast.headerSize.height - geomHighContrast.strokePx > geomHighContrast.strokePx,
+                )
+                assertTrue(
+                    "High contrast body interior (${geomHighContrast.bodySize.height - geomHighContrast.strokePx}) must stay open above strokePx (${geomHighContrast.strokePx}) at ${widthDp}x${heightDp}dp ${density}x",
+                    geomHighContrast.bodySize.height - geomHighContrast.strokePx > geomHighContrast.strokePx,
+                )
+                assertTrue(
+                    "High contrast footer interior (${geomHighContrast.footerSize.height - geomHighContrast.strokePx}) must stay open above strokePx (${geomHighContrast.strokePx}) at ${widthDp}x${heightDp}dp ${density}x",
+                    geomHighContrast.footerSize.height - geomHighContrast.strokePx > geomHighContrast.strokePx,
                 )
 
                 val headerBottom = geom.headerTopLeft.y + geom.headerSize.height
@@ -4461,30 +4484,67 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             }
         }
 
-        // Degenerate zero-size and narrow/short containers must never invert or produce negative dimensions.
-        for ((w, h, d) in listOf(Triple(0f, 0f, 3f), Triple(10f, 10f, 3f), Triple(30f, 24f, 3f), Triple(-5f, -5f, 4f))) {
-            val edge = computeTerminalWireframeGeometry(widthPx = w, heightPx = h, density = d)
-            assertTrue("Header width must be >= 0", edge.headerSize.width >= 0f)
-            assertTrue("Header height must be >= 0", edge.headerSize.height >= 0f)
-            assertTrue("Body width must be >= 0", edge.bodySize.width >= 0f)
-            assertTrue("Body height must be >= 0", edge.bodySize.height >= 0f)
-            assertTrue("Footer width must be >= 0", edge.footerSize.width >= 0f)
-            assertTrue("Footer height must be >= 0", edge.footerSize.height >= 0f)
-            assertTrue(
-                "Header bottom must not exceed body top",
-                edge.headerTopLeft.y + edge.headerSize.height <= edge.bodyTopLeft.y,
-            )
-            assertTrue(
-                "Body bottom must not exceed footer top",
-                edge.bodyTopLeft.y + edge.bodySize.height <= edge.footerTopLeft.y,
-            )
-            assertTrue(
-                "Footer prompt end X must be >= start X on narrow containers",
-                edge.footerPromptEnd.x >= edge.footerPromptStart.x,
-            )
+        // Frame stroke and interior grid colors must meet standard and High Contrast chrome floors across light and dark palettes.
+        val terminalLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.BOTTOM_TERMINAL }
+        val lightAndDarkPalettes = listOf(
+            Palettes.ALL.first { it.light },
+            Palettes.ALL.first { !it.light },
+        )
+        for (palette in lightAndDarkPalettes) {
+            val cs = buildLinkpointColorScheme(palette, terminalLayout)
+            for (highContrast in listOf(false, true)) {
+                val minFloor = ColorContrast.chromeFloor(highContrast)
+                for (selected in listOf(true, false)) {
+                    val colors = terminalWireframeColors(
+                        colorScheme = cs,
+                        selected = selected,
+                        frameBg = cs.background,
+                        highContrast = highContrast,
+                    )
+                    val frameRatio = ColorContrast.contrastRatio(colors.frameStrokeColor, cs.background)
+                    val gridRatio = ColorContrast.contrastRatio(colors.gridLineColor, cs.background)
+                    assertTrue(
+                        "Terminal frame stroke contrast ($frameRatio) must meet chromeFloor ($minFloor) for ${palette.key} (selected=$selected, hc=$highContrast)",
+                        frameRatio >= minFloor - 0.01,
+                    )
+                    assertTrue(
+                        "Terminal grid line contrast ($gridRatio) must meet chromeFloor ($minFloor) for ${palette.key} (selected=$selected, hc=$highContrast)",
+                        gridRatio >= minFloor - 0.01,
+                    )
+                }
+            }
         }
 
-        val terminalLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.BOTTOM_TERMINAL }
+        // Degenerate zero-size and narrow/short containers must never invert or produce negative dimensions.
+        for ((w, h, d) in listOf(Triple(0f, 0f, 3f), Triple(10f, 10f, 3f), Triple(30f, 24f, 3f), Triple(-5f, -5f, 4f))) {
+            for (highContrast in listOf(false, true)) {
+                val edge = computeTerminalWireframeGeometry(
+                    widthPx = w,
+                    heightPx = h,
+                    density = d,
+                    highContrast = highContrast,
+                )
+                assertTrue("Header width must be >= 0 (hc=$highContrast)", edge.headerSize.width >= 0f)
+                assertTrue("Header height must be >= 0 (hc=$highContrast)", edge.headerSize.height >= 0f)
+                assertTrue("Body width must be >= 0 (hc=$highContrast)", edge.bodySize.width >= 0f)
+                assertTrue("Body height must be >= 0 (hc=$highContrast)", edge.bodySize.height >= 0f)
+                assertTrue("Footer width must be >= 0 (hc=$highContrast)", edge.footerSize.width >= 0f)
+                assertTrue("Footer height must be >= 0 (hc=$highContrast)", edge.footerSize.height >= 0f)
+                assertTrue(
+                    "Header bottom must not exceed body top (hc=$highContrast)",
+                    edge.headerTopLeft.y + edge.headerSize.height <= edge.bodyTopLeft.y,
+                )
+                assertTrue(
+                    "Body bottom must not exceed footer top (hc=$highContrast)",
+                    edge.bodyTopLeft.y + edge.bodySize.height <= edge.footerTopLeft.y,
+                )
+                assertTrue(
+                    "Footer prompt end X must be >= start X on narrow containers (hc=$highContrast)",
+                    edge.footerPromptEnd.x >= edge.footerPromptStart.x,
+                )
+            }
+        }
+
         var selected by mutableStateOf(true)
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = terminalLayout) {

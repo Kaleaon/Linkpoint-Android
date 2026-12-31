@@ -230,9 +230,28 @@ class ThemedToolPanelStyleTest {
         assertTrue("PSP XMB must have elevatedChrome = true", pspStyle.elevatedChrome)
         assertEquals(PanelLeadingBadge.PSP_DOT, pspStyle.leadingBadge)
         assertEquals(
-            "PSP XMB HeadStyle.PIVOT must use headlineSmall light typography",
-            typo.headlineSmall.copy(fontWeight = FontWeight.Light),
+            "PSP XMB HeadStyle.PIVOT must use headlineSmall light typography with 0.4.sp tracking",
+            typo.headlineSmall.copy(
+                fontWeight = FontWeight.Light,
+                letterSpacing = LayoutPacks.PSP_XMB.headerLetterSpacing.sp,
+            ),
             pspStyle.titleStyle,
+        )
+
+        // Metro must honor HeadStyle.PIVOT light typography with -0.25.sp tracking and lowercase formatting
+        val metroStyle = stylesByKey.getValue(LayoutPacks.METRO.key)
+        assertEquals(
+            "Metro HeadStyle.PIVOT must use headlineSmall light typography with -0.25.sp tracking",
+            typo.headlineSmall.copy(
+                fontWeight = FontWeight.Light,
+                letterSpacing = (-0.25).sp,
+            ),
+            metroStyle.titleStyle,
+        )
+        assertEquals(
+            "Metro must format panel titles in lowercase",
+            "nearby chat",
+            metroStyle.formatTitle("Nearby Chat"),
         )
 
         // Win95 and Winamp use BEVEL shadowPolicy

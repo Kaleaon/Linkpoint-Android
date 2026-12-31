@@ -1,8 +1,11 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -69,6 +72,7 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveSheetPresentation
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -2093,5 +2097,197 @@ class PressChromeAlignmentRobolectricTest {
         composeRule.runOnIdle { compactHeight = true }
         composeRule.waitForIdle()
         composeRule.onNodeWithText(longSubtitle).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun pressCompactTranscriptListClampsTo520dpAndUsesZeroDpStackSpacing() {
+        val sampleMessages = listOf(
+            TranscriptMessage(
+                id = 1L,
+                timestampMs = 1_700_000_000_000L,
+                outgoing = false,
+                senderHeader = "Ada Lovelace",
+                bodyText = "First compact transcript message in Press editorial measure.",
+                senderId = UUID.fromString("00000000-0000-0000-0000-000000000101"),
+                actionSenderName = "Ada Lovelace",
+                isObject = false,
+                isHistorical = false,
+            ),
+            TranscriptMessage(
+                id = 2L,
+                timestampMs = 1_700_000_060_000L,
+                outgoing = false,
+                senderHeader = "Grace Hopper",
+                bodyText = "Second compact transcript message verifying 0dp hairline stack spacing.",
+                senderId = UUID.fromString("00000000-0000-0000-0000-000000000102"),
+                actionSenderName = "Grace Hopper",
+                isObject = false,
+                isHistorical = false,
+            ),
+        )
+
+        setPressContent {
+            CompositionLocalProvider(LocalCompactChromeUnifiedScroll provides true) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    TranscriptList(
+                        messages = sampleMessages,
+                        emptyMessage = "No messages",
+                        clipboardLabel = "Chat",
+                        rowTestTagPrefix = "compact_msg_",
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+
+        val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
+        val listBounds = composeRule.onNodeWithTag("chat_transcript_list")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertHorizontallyCenteredWithinMeasure(
+            bounds = listBounds,
+            rootBounds = rootBounds,
+            label = "Press compact TranscriptList",
+        )
+
+        val row1Bounds = composeRule.onNodeWithTag("compact_msg_1", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val row2HeaderBounds = composeRule.onNodeWithTag("compact_msg_actions_2", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val gapDp = row2HeaderBounds.top.value - row1Bounds.bottom.value
+        assertTrue(
+            "Expected adjacent Press compact TranscriptList items to have 0dp gap, got $gapDp dp",
+            abs(gapDp) <= 1f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun pressUnboundedAndEmptyTranscriptListClampTo520dpCentered() {
+        val sampleMessages = listOf(
+            TranscriptMessage(
+                id = 11L,
+                timestampMs = 1_700_000_000_000L,
+                outgoing = false,
+                senderHeader = "Alan Turing",
+                bodyText = "Unbounded-height transcript row inside verticalScroll parent.",
+                senderId = UUID.fromString("00000000-0000-0000-0000-000000000103"),
+                actionSenderName = "Alan Turing",
+                isObject = false,
+                isHistorical = false,
+            ),
+        )
+        var showEmpty by mutableStateOf(false)
+
+        setPressContent {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                TranscriptList(
+                    messages = if (showEmpty) emptyList() else sampleMessages,
+                    emptyMessage = "No transcript messages yet",
+                    clipboardLabel = "Chat",
+                    rowTestTagPrefix = "unbounded_msg_",
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
+        val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
+        val listBounds = composeRule.onNodeWithTag("chat_transcript_list")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertHorizontallyCenteredWithinMeasure(
+            bounds = listBounds,
+            rootBounds = rootBounds,
+            label = "Press unbounded TranscriptList",
+        )
+
+        composeRule.runOnIdle { showEmpty = true }
+        composeRule.waitForIdle()
+
+        val emptyTextBounds = composeRule.onNodeWithText("No transcript messages yet")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertWithinCenteredColumn(
+            bounds = emptyTextBounds,
+            rootBounds = rootBounds,
+            label = "Press empty TranscriptList state",
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun pressDesktopModalOverlayDialogClampsReadingModeTo520dpAndAllowsWideOptOut() {
+        RuntimeEnvironment.setQualifiers("w1280dp-h800dp-land")
+        var activeLayout by mutableStateOf(LayoutPacks.PRESS)
+        var applyReadingMeasure by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activeLayout) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    DesktopModalOverlayDialog(
+                        title = "Settings",
+                        onDismissRequest = {},
+                        applyReadingMeasure = applyReadingMeasure,
+                    ) {
+                        Text(
+                            text = "Desktop modal body",
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pressReadingBounds = composeRule.onNodeWithTag("desktop_modal_overlay_dialog")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Press reading-mode DesktopModalOverlayDialog width (${pressReadingBounds.width.value} dp) <= 520 dp",
+            pressReadingBounds.width.value in 480f..521f,
+        )
+
+        composeRule.runOnIdle { applyReadingMeasure = false }
+        composeRule.waitForIdle()
+
+        val pressWideOptOutBounds = composeRule.onNodeWithTag("desktop_modal_overlay_dialog")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Press wide opt-out DesktopModalOverlayDialog width (${pressWideOptOutBounds.width.value} dp) > 520 dp and <= 720 dp",
+            pressWideOptOutBounds.width.value > 520f + 1f && pressWideOptOutBounds.width.value <= 720f + 1f,
+        )
+
+        composeRule.runOnIdle {
+            activeLayout = LayoutPacks.DEFAULT
+            applyReadingMeasure = true
+        }
+        composeRule.waitForIdle()
+
+        val nonPressBounds = composeRule.onNodeWithTag("desktop_modal_overlay_dialog")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected non-Press DesktopModalOverlayDialog width (${nonPressBounds.width.value} dp) > 520 dp and <= 720 dp",
+            nonPressBounds.width.value > 520f + 1f && nonPressBounds.width.value <= 720f + 1f,
+        )
+    }
+
+    @Test
+    fun resolveDesktopMoreModalApplyReadingMeasureRespectsReadingAndWideTools() {
+        assertTrue(resolveDesktopMoreModalApplyReadingMeasure(null))
+        assertTrue(resolveDesktopMoreModalApplyReadingMeasure(MoreScreen.SETTINGS))
+        assertTrue(resolveDesktopMoreModalApplyReadingMeasure(MoreScreen.PROFILE))
+        assertTrue(resolveDesktopMoreModalApplyReadingMeasure(MoreScreen.DIAGNOSTICS))
+        assertFalse(resolveDesktopMoreModalApplyReadingMeasure(MoreScreen.INVENTORY))
+        assertFalse(resolveDesktopMoreModalApplyReadingMeasure(MoreScreen.OUTFITS))
+        assertFalse(resolveDesktopMoreModalApplyReadingMeasure(MoreScreen.PERFORMANCE_DECK))
     }
 }

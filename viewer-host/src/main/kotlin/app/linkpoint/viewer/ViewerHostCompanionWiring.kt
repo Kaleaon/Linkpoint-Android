@@ -19,6 +19,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal fun createViewerHostBackgroundKeepaliveScheduler(runtime: ViewerHostRuntime, domain: ViewerHostGraphicsCameraDomainImpl): BackgroundKeepaliveScheduler = with(runtime) {
     with(domain) {
@@ -70,6 +71,17 @@ internal fun createViewerHostBackgroundKeepaliveScheduler(runtime: ViewerHostRun
                             companionSessionManager.onBackgroundHeartbeatAndFlush(
                                 timeoutMs = BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS,
                             )
+                        }
+                        val _ = launch {
+                            try {
+                                val _ = withTimeoutOrNull(BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS) {
+                                    backgroundNotifications.flushPendingGroupDigestsAndAwaitIpc()
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Throwable) {
+                                // Isolate digest flush errors so primary and companion heartbeats are unaffected.
+                            }
                         }
                     }
                 }
