@@ -3,9 +3,11 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioState
+import app.linkpoint.viewer.audio.SleepTimerState
 import app.linkpoint.viewer.audio.StreamMeta
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.theme.CYBERPUNK_CHAMFER_CUT_SIZE
@@ -842,5 +844,152 @@ class ParcelAudioBarLogicTest {
                 ),
             )
         }
+    }
+
+    @Test
+    fun resolveLayoutPolicyDrivesCompactModeFromContainerWidthAndFontScale() {
+        val standardHorizontalPadding = 9.dp
+        val standardItemSpacing = 7.5.dp
+        val minTouchTarget = 48.dp
+        val inactiveTimer = SleepTimerState()
+
+        for (widthDp in listOf(336.dp, 360.dp, 393.dp, 411.dp)) {
+            for (fontScale in listOf(1.0f, 1.3f)) {
+                val policy = ParcelAudioBarLogic.resolveLayoutPolicy(
+                    containerWidthDp = widthDp,
+                    effectiveFontScale = fontScale,
+                    horizontalPadding = standardHorizontalPadding,
+                    itemSpacing = standardItemSpacing,
+                    minTouchTarget = minTouchTarget,
+                    badgeLabel = "LIVE",
+                    sleepTimerState = inactiveTimer,
+                )
+                assertTrue(
+                    "Expected compact=true for width=$widthDp at fontScale=$fontScale",
+                    policy.compact,
+                )
+            }
+        }
+
+        // Wide container stays non-compact at 1.0x and switches to compact when fontScale > 1.3f
+        val wideNormal = ParcelAudioBarLogic.resolveLayoutPolicy(
+            containerWidthDp = 600.dp,
+            effectiveFontScale = 1.0f,
+            horizontalPadding = standardHorizontalPadding,
+            itemSpacing = standardItemSpacing,
+            minTouchTarget = minTouchTarget,
+            badgeLabel = "LIVE",
+            sleepTimerState = inactiveTimer,
+        )
+        assertFalse(wideNormal.compact)
+        assertTrue(wideNormal.showInlineBadge)
+
+        val wideLargeFont = ParcelAudioBarLogic.resolveLayoutPolicy(
+            containerWidthDp = 600.dp,
+            effectiveFontScale = 1.35f,
+            horizontalPadding = standardHorizontalPadding,
+            itemSpacing = standardItemSpacing,
+            minTouchTarget = minTouchTarget,
+            badgeLabel = "LIVE",
+            sleepTimerState = inactiveTimer,
+        )
+        assertTrue(wideLargeFont.compact)
+        assertTrue(wideLargeFont.showInlineBadge)
+    }
+
+    @Test
+    fun resolveLayoutPolicyDefersInlineBadgeWhenCompactTitleBudgetDropsBelow72Dp() {
+        val floatingCapsulePadding = resolveParcelAudioBarHorizontalPadding(
+            baseHorizontalPadding = 9.dp,
+            floatingOverlay = true,
+            barCornerRadius = LayoutPacks.LIQUID_GLASS.cornerLarge,
+            minRowHeight = 48.dp,
+            verticalPadding = 5.dp,
+        )
+        val itemSpacing = 7.5.dp
+        val minTouchTarget = 48.dp
+        val activeTimer = SleepTimerState(
+            isActive = true,
+            remainingMs = 30 * 60_000L,
+            totalDurationMs = 30 * 60_000L,
+            fadeDurationMs = 30_000L,
+        )
+
+        // 336dp floating Liquid Glass at 1.3x with BUFFERING or active timer defers inline badge
+        val floatingBuffering = ParcelAudioBarLogic.resolveLayoutPolicy(
+            containerWidthDp = 336.dp,
+            effectiveFontScale = 1.3f,
+            horizontalPadding = floatingCapsulePadding,
+            itemSpacing = itemSpacing,
+            minTouchTarget = minTouchTarget,
+            badgeLabel = "BUFFERING",
+            sleepTimerState = SleepTimerState(),
+        )
+        assertTrue(floatingBuffering.compact)
+        assertFalse(floatingBuffering.showInlineBadge)
+
+        val floatingActiveTimer = ParcelAudioBarLogic.resolveLayoutPolicy(
+            containerWidthDp = 336.dp,
+            effectiveFontScale = 1.3f,
+            horizontalPadding = floatingCapsulePadding,
+            itemSpacing = itemSpacing,
+            minTouchTarget = minTouchTarget,
+            badgeLabel = "LIVE",
+            sleepTimerState = activeTimer,
+        )
+        assertTrue(floatingActiveTimer.compact)
+        assertFalse(floatingActiveTimer.showInlineBadge)
+
+        // 360dp docked at 1.0x with LIVE and inactive timer retains inline badge
+        val dockedLive = ParcelAudioBarLogic.resolveLayoutPolicy(
+            containerWidthDp = 360.dp,
+            effectiveFontScale = 1.0f,
+            horizontalPadding = 9.dp,
+            itemSpacing = itemSpacing,
+            minTouchTarget = minTouchTarget,
+            badgeLabel = "LIVE",
+            sleepTimerState = SleepTimerState(),
+        )
+        assertTrue(dockedLive.compact)
+        assertTrue(dockedLive.showInlineBadge)
+
+        // Unbounded width and explicit compactOverride behave deterministically
+        val unbounded = ParcelAudioBarLogic.resolveLayoutPolicy(
+            containerWidthDp = Dp.Infinity,
+            effectiveFontScale = 1.0f,
+            horizontalPadding = 9.dp,
+            itemSpacing = itemSpacing,
+            minTouchTarget = minTouchTarget,
+            badgeLabel = "LIVE",
+            sleepTimerState = SleepTimerState(),
+        )
+        assertFalse(unbounded.compact)
+        assertTrue(unbounded.showInlineBadge)
+
+        val forcedNonCompact = ParcelAudioBarLogic.resolveLayoutPolicy(
+            containerWidthDp = 336.dp,
+            effectiveFontScale = 1.3f,
+            horizontalPadding = floatingCapsulePadding,
+            itemSpacing = itemSpacing,
+            minTouchTarget = minTouchTarget,
+            badgeLabel = "BUFFERING",
+            sleepTimerState = activeTimer,
+            compactOverride = false,
+        )
+        assertFalse(forcedNonCompact.compact)
+        assertTrue(forcedNonCompact.showInlineBadge)
+
+        val forcedCompact = ParcelAudioBarLogic.resolveLayoutPolicy(
+            containerWidthDp = 600.dp,
+            effectiveFontScale = 1.0f,
+            horizontalPadding = 9.dp,
+            itemSpacing = itemSpacing,
+            minTouchTarget = minTouchTarget,
+            badgeLabel = "LIVE",
+            sleepTimerState = SleepTimerState(),
+            compactOverride = true,
+        )
+        assertTrue(forcedCompact.compact)
+        assertTrue(forcedCompact.showInlineBadge)
     }
 }
