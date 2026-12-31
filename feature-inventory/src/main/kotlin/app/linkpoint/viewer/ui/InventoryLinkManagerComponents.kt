@@ -43,7 +43,6 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.ViewerExtendedIcons
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
@@ -408,27 +407,27 @@ fun LinkManagerItemCard(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurfaceVariant,
-            )
-            ThemedButton(
-                onClick = onAction,
-                enabled = actionEnabled,
-                variant = ThemedButtonVariant.TEXT,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag(actionTestTag),
-            ) {
-                Text(actionLabel)
-            }
-        }
+        AdaptiveCompactEntityHeader(
+            title = {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurfaceVariant,
+                )
+            },
+            trailing = {
+                ThemedButton(
+                    onClick = onAction,
+                    enabled = actionEnabled,
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag(actionTestTag),
+                ) {
+                    Text(actionLabel)
+                }
+            },
+        )
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
             containerColor = cs.surfaceContainerHigh,
@@ -711,7 +710,7 @@ fun BrokenLinkRow(
                             .testTag("link_manager_replace_source_${entry.linkItem.id}"),
                     ) {
                         Icon(
-                            imageVector = ViewerExtendedIcons.SwapHoriz,
+                            imageVector = LinkpointIcons.Action.SwapHorizontal,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )

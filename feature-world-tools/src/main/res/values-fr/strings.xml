@@ -453,6 +453,7 @@
     <string name="land_watchdog_action_calendar">Calendrier</string>
     <string name="land_watchdog_action_delete">Supprimer</string>
     <string name="land_watchdog_action_edit">Modifier</string>
+    <string name="land_watchdog_action_error_dismiss_cd">Fermer le message d\'erreur</string>
     <string name="land_watchdog_action_teleport">Téléporter</string>
     <string name="land_watchdog_add_lease">Ajouter un bail</string>
     <string name="land_watchdog_add_lease_title">Ajouter un contrat de location</string>
@@ -460,12 +461,16 @@
     <string name="land_watchdog_add_tenant_title">Ajouter un bail locataire</string>
     <string name="land_watchdog_confirm_subtitle">Suivez cette boîte de location avec des rappels hors ligne 48 h, 24 h et 2 h avant l\'échéance.</string>
     <string name="land_watchdog_confirm_title">Location détectée</string>
+    <string name="land_watchdog_delete_confirm_body">Supprimer « %1$s » ? Ses alarmes de loyer hors ligne à 48 h, 24 h et 2 h seront annulées.</string>
+    <string name="land_watchdog_delete_confirm_title">Supprimer le bail ?</string>
+    <string name="land_watchdog_dialog_close">Fermer</string>
     <string name="land_watchdog_dismiss_cd">Ignorer l\'avertissement de quota de terrain</string>
     <string name="land_watchdog_edit_lease_title">Modifier le contrat de location</string>
     <string name="land_watchdog_edit_tenant_title">Modifier le bail locataire</string>
     <string name="land_watchdog_empty_title">Aucun bail suivi</string>
     <string name="land_watchdog_error_name_required">Saisissez le nom d\'une boîte de location ou d\'une parcelle.</string>
     <string name="land_watchdog_error_rent_amount_required">Saisissez un montant de loyer positif en L$.</string>
+    <string name="land_watchdog_error_teleport_failed">Impossible de lancer la téléportation. Vérifiez le SLURL de la boîte de loyer ou votre connexion à la grille.</string>
     <string name="land_watchdog_error_tenant_name_required">Saisissez le nom du locataire.</string>
     <string name="land_watchdog_error_tenant_uuid_invalid">Saisissez un UUID valide ou laissez vide.</string>
     <string name="land_watchdog_field_box_name">Nom de la boîte de location</string>
@@ -1132,6 +1137,7 @@
     <string name="settings_land_experiences_unsupported_title">Expériences non prises en charge ici</string>
     <string name="settings_parcel_admin_auto_return_apply">Appliquer</string>
     <string name="settings_parcel_admin_auto_return_label">Minutes de retour automatique (0 = désactivé)</string>
+    <string name="settings_parcel_admin_category_actions_title">Mettre en surbrillance et renvoyer par catégorie</string>
     <string name="settings_parcel_admin_no_object_owners">Aucun objet signalé sur cette parcelle pour le moment.</string>
     <string name="settings_parcel_admin_no_object_owners_title">Aucun objet sur la parcelle</string>
     <string name="settings_parcel_admin_object_owners_title">Propriétaires d\'objets</string>
@@ -1139,6 +1145,7 @@
     <string name="settings_parcel_admin_owner_group_prim_summary">Groupe · Prims : %1$d</string>
     <string name="settings_parcel_admin_refresh_owners">Actualiser</string>
     <string name="settings_parcel_admin_return_selected">Renvoyer la sélection (%1$d)</string>
+    <string name="settings_parcel_admin_show_owner_category">Afficher le propriétaire</string>
     <string name="settings_parcel_bounds_area">Surface sélectionnée : %1$s m²</string>
     <string name="settings_parcel_bounds_area_none">Surface sélectionnée : —</string>
     <string name="settings_sound_music_stream_summary">Moteur Media3 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS et .pls/.m3u</string>
@@ -1951,6 +1958,22 @@
     <string name="world_lsl_script_editor_file_save_preprocessed">Enregistrer le LSL prétraité…</string>
     <string name="world_lsl_script_editor_goto_action">Aller</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">Ligne n°</string>
+    <string name="world_lsl_script_editor_history_badge_compiled">Compilé</string>
+    <string name="world_lsl_script_editor_history_badge_failed">Échec de compilation</string>
+    <string name="world_lsl_script_editor_history_button">Historique des révisions et diff</string>
+    <string name="world_lsl_script_editor_history_compare_current">vs Brouillon actuel</string>
+    <string name="world_lsl_script_editor_history_compare_live">vs Source en ligne</string>
+    <string name="world_lsl_script_editor_history_current_vs_live">Brouillon actuel vs source en ligne</string>
+    <string name="world_lsl_script_editor_history_diff_identical">Aucune différence de ligne.</string>
+    <string name="world_lsl_script_editor_history_diff_summary">+%1$d / -%2$d</string>
+    <string name="world_lsl_script_editor_history_diff_truncated">Diff simplifié pour un script volumineux.</string>
+    <string name="world_lsl_script_editor_history_empty">Aucune révision enregistrée. Les modifications et compilations apparaîtront ici automatiquement.</string>
+    <string name="world_lsl_script_editor_history_kind_autosave">Sauvegarde auto</string>
+    <string name="world_lsl_script_editor_history_kind_post_compile">Point de compilation</string>
+    <string name="world_lsl_script_editor_history_kind_pre_save">Copie avant enregistrement</string>
+    <string name="world_lsl_script_editor_history_rollback">Restaurer</string>
+    <string name="world_lsl_script_editor_history_rolled_back">Révision restaurée dans l’éditeur. Enregistrez pour compiler ou annulez pour revenir.</string>
+    <string name="world_lsl_script_editor_history_title">Historique des révisions</string>
     <string name="world_lsl_script_editor_indent">Indenter</string>
     <string name="world_lsl_script_editor_jump_to_error_action">Aller à la ligne %1$d, colonne %2$d</string>
     <plurals name="world_lsl_script_editor_lint_advisory_banner_title">
@@ -1968,6 +1991,10 @@
     </plurals>
     <string name="world_lsl_script_editor_match_case">Respecter la casse</string>
     <string name="world_lsl_script_editor_outdent">Désindenter</string>
+    <string name="world_lsl_script_editor_recovered_draft_compare">Comparer</string>
+    <string name="world_lsl_script_editor_recovered_draft_dismiss">Ignorer</string>
+    <string name="world_lsl_script_editor_recovered_draft_restore">Restaurer</string>
+    <string name="world_lsl_script_editor_recovered_draft_title">Brouillon local enregistré disponible</string>
     <string name="world_lsl_script_editor_replace_toggle">Afficher/masquer les commandes de remplacement</string>
     <string name="world_lsl_script_editor_signature_hint_cd">Signature des paramètres : %1$s</string>
     <string name="world_lsl_script_editor_slua_unavailable">SLua n’est pas pris en charge sur cette région</string>
@@ -2051,6 +2078,19 @@
     <string name="world_perf_overlay_asset_http">HTTP : text. %1$s · maillage %2$s · mat. %3$s · sculpt %4$s</string>
     <string name="world_perf_overlay_asset_streamer">Flux : %1$s file · %2$s act · %3$s GPU (%4$sMB) · %5$s éch</string>
     <string name="world_perf_overlay_hide_cd">Masquer la superposition du moniteur de performances</string>
+    <string name="world_perf_overlay_mobile_health_data">Principal flux : %1$s · %2$s</string>
+    <string name="world_perf_overlay_mobile_health_preset_balanced">Équilibré</string>
+    <string name="world_perf_overlay_mobile_health_preset_strict">Strict</string>
+    <string name="world_perf_overlay_mobile_health_preset_ultra">Ultra</string>
+    <string name="world_perf_overlay_mobile_health_thermal">Température : %1$s</string>
+    <string name="world_perf_overlay_mobile_health_thermal_auto_off">Thermique auto : Non</string>
+    <string name="world_perf_overlay_mobile_health_thermal_auto_on">Thermique auto : Oui</string>
+    <string name="world_perf_overlay_mobile_health_thermal_cool">Frais</string>
+    <string name="world_perf_overlay_mobile_health_thermal_critical">Critique</string>
+    <string name="world_perf_overlay_mobile_health_thermal_hot">Chaud</string>
+    <string name="world_perf_overlay_mobile_health_thermal_stepdown">Réduction thermique : %1$s</string>
+    <string name="world_perf_overlay_mobile_health_thermal_warm">Tiède</string>
+    <string name="world_perf_overlay_mobile_health_title">Santé mobile</string>
     <string name="world_perf_overlay_network_eq">Ping : %1$s · EQ : %2$s (moy %3$s, max %4$s)</string>
     <string name="world_perf_overlay_network_sim">Sim : %1$s IPS · DT %2$s · Phys %3$s · Ag:%4$s Scr:%5$s</string>
     <string name="world_perf_overlay_network_sim_times">Temps : trame %1$s · rés %2$s · phys %3$s · scr %4$s · ag %5$s · img %6$s</string>
@@ -2145,6 +2185,8 @@
     <string name="world_shared_media_state_playing">Lecture en cours</string>
     <string name="world_shared_media_state_stopped">Arrêté</string>
     <string name="world_shared_media_url_placeholder">Saisir l\'URL du média</string>
+    <string name="world_sound_bookmark_confirm_delete_message">Supprime définitivement le favori de flux enregistré \"%1$s\".</string>
+    <string name="world_sound_bookmark_confirm_delete_title">Supprimer le favori de flux ?</string>
     <string name="world_sound_bookmark_dialog_add_title">Enregistrer le flux</string>
     <string name="world_sound_bookmark_dialog_rename_title">Renommer le favori</string>
     <string name="world_sound_bookmark_label_field">Nom du favori</string>

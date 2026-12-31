@@ -458,7 +458,7 @@ class ViewerHost private constructor(
     internal val pendingGridCacheJobs get() = runtime.pendingGridCacheJobs
     internal val inventorySnapshotJobsLock get() = runtime.inventorySnapshotJobsLock
     internal val pendingInventorySnapshotJobsByAccount get() = runtime.pendingInventorySnapshotJobsByAccount
-    internal fun trackInventorySnapshotWriteJob(accountScope: String, block: suspend (OfflineInventorySnapshotStore.WriteEpoch) -> Unit): Job = runtime.trackInventorySnapshotWriteJob(accountScope, block)
+    internal fun trackInventorySnapshotWriteJob(accountScope: String, isClosingSnapshot: Boolean = false, expectedWriteEpoch: OfflineInventorySnapshotStore.WriteEpoch? = null, block: suspend (OfflineInventorySnapshotStore.WriteEpoch) -> Unit): Job = runtime.trackInventorySnapshotWriteJob(accountScope, isClosingSnapshot, expectedWriteEpoch, block)
 
     @JvmName("clearSessionTransientState")
     internal fun clearSessionTransientState(userInitiated: Boolean, clearTransientUserStores: Boolean = userInitiated) = runtime.clearSessionTransientState(userInitiated, clearTransientUserStores, true)
@@ -470,6 +470,7 @@ class ViewerHost private constructor(
     internal fun resolveRoleplayAvatarId(): UUID? = runtime.resolveRoleplayAvatarId()
 
     internal val _cellularBudgetWarningActive get() = cacheLifecycleDomain._cellularBudgetWarningActive
+    internal val _cellularHourlyBudgetWarningActive get() = cacheLifecycleDomain._cellularHourlyBudgetWarningActive
     internal val _proxyConfig get() = cacheLifecycleDomain._proxyConfig
     internal fun commitProxyConfig(config: ProxyConfig): Pair<ProxyConfig, ProxyConfig> = cacheLifecycleDomain.commitProxyConfig(config)
     internal fun advanceCacheTopologyEpoch(): Long = cacheLifecycleDomain.advanceCacheTopologyEpoch()
@@ -488,9 +489,9 @@ class ViewerHost private constructor(
     internal val _nearbyAvatarComplexity get() = renderDomain._nearbyAvatarComplexity
     fun resolveSelfAvatarComplexity(rendererReport: AvatarComplexityReport? = _selfAvatarComplexity.value, localAttachmentProps: Map<UUID, ObjectPropertiesInfo>? = null): AvatarComplexityReport? = renderDomain.resolveSelfAvatarComplexity(rendererReport, localAttachmentProps)
     internal fun cancelPendingInventorySnapshotWritesForAccount(accountScope: String) = renderDomain.cancelPendingInventorySnapshotWritesForAccount(accountScope)
-    internal fun cancelPendingInventorySnapshotWritesForGrid(gridCacheKey: String) = renderDomain.cancelPendingInventorySnapshotWritesForGrid(gridCacheKey)
+    internal fun cancelPendingInventorySnapshotWritesForGrid(gridCacheKey: String, includeClosingSnapshots: Boolean = true) = renderDomain.cancelPendingInventorySnapshotWritesForGrid(gridCacheKey, includeClosingSnapshots)
     internal fun cancelAllPendingInventorySnapshotWrites() = renderDomain.cancelAllPendingInventorySnapshotWrites()
-    fun persistInventorySnapshotAsync(state: InventoryState, accountScope: String? = resolveActiveAccountScopeOrNull()): Job? = renderDomain.persistInventorySnapshotAsync(state, accountScope)
+    fun persistInventorySnapshotAsync(state: InventoryState, accountScope: String? = resolveLiveSessionAccountScopeOrNull(), persistenceScope: SessionPersistenceScope? = null, isClosingSnapshot: Boolean = false): Job? = renderDomain.persistInventorySnapshotAsync(state, accountScope, persistenceScope, isClosingSnapshot)
     fun prepareForOverlayRenderEngine(deviceTier: DeviceTier = deviceTierState.value, profile: MemoryBudgetProfile = memoryBudgetProfile, exclude: RenderMemoryTrimmable? = null): Boolean = renderDomain.prepareForOverlayRenderEngine(deviceTier, profile, exclude)
     internal val _cameraPassthroughTrimSignal get() = graphicsCameraDomain._cameraPassthroughTrimSignal
     internal val _desktopCameraHudVisible get() = graphicsCameraDomain._desktopCameraHudVisible
@@ -580,8 +581,8 @@ class ViewerHost private constructor(
     fun persistGroupNoticeDigestAsync(accountScope: String? = resolveActiveAccountScopeOrNull(), lastRefreshedAtMs: Long? = session.groupNoticeDigestRefresh.value.lastRefreshedAtMs, expectedEpoch: GroupNoticeDigestCacheStore.WriteEpoch? = null, delayMs: Long = 0L): Job? = socialPresenceDomain.persistGroupNoticeDigestAsync(accountScope, lastRefreshedAtMs, expectedEpoch, delayMs)
     internal fun startGroupNoticeChatLoggingBridge() = socialPresenceDomain.startGroupNoticeChatLoggingBridge()
     fun refreshPresenceConfigForLocale(refreshContext: Context = app) = socialPresenceDomain.refreshPresenceConfigForLocale(refreshContext)
-    fun updateFriendTeleportPolicy(autoAcceptFriendTp: Boolean = prefs.autoAcceptFriendTp, busyExemptFriendsFromTpDecline: Boolean = prefs.busyExemptFriendsFromTpDecline) = socialPresenceDomain.updateFriendTeleportPolicy(autoAcceptFriendTp, busyExemptFriendsFromTpDecline)
-    fun updatePresenceSettings(awayMessage: String, busyMessage: String, busyAutoDeclineTp: Boolean, busyAutoDeclineInventory: Boolean = prefs.busyAutoDeclineInventory, autoAwayTimeoutSeconds: Int = prefs.autoAwayTimeoutSeconds, autoAwayOnBackground: Boolean = prefs.autoAwayOnBackground, autoResponseEnabled: Boolean = prefs.autoResponseEnabled, autoResponseMessage: String = prefs.autoResponseMessage, autoResponseNonFriendsEnabled: Boolean = prefs.autoResponseNonFriendsEnabled, autoResponseNonFriendsMessage: String = prefs.autoResponseNonFriendsMessage, autoResponseMutedEnabled: Boolean = prefs.autoResponseMutedEnabled, autoResponseMutedMessage: String = prefs.autoResponseMutedMessage, autoAcceptFriendTp: Boolean = prefs.autoAcceptFriendTp, busyExemptFriendsFromTpDecline: Boolean = prefs.busyExemptFriendsFromTpDecline, syncAndroidDndToBusy: Boolean = prefs.syncAndroidDndToBusy, vipFriendsSkipAutoReply: Boolean = prefs.vipFriendsSkipAutoReply) = socialPresenceDomain.updatePresenceSettings(awayMessage, busyMessage, busyAutoDeclineTp, busyAutoDeclineInventory, autoAwayTimeoutSeconds, autoAwayOnBackground, autoResponseEnabled, autoResponseMessage, autoResponseNonFriendsEnabled, autoResponseNonFriendsMessage, autoResponseMutedEnabled, autoResponseMutedMessage, autoAcceptFriendTp, busyExemptFriendsFromTpDecline, syncAndroidDndToBusy, vipFriendsSkipAutoReply)
+    fun updateFriendTeleportPolicy(autoAcceptFriendTp: Boolean = prefs.autoAcceptFriendTpForAccount(activeAccountKey()), busyExemptFriendsFromTpDecline: Boolean = prefs.busyExemptFriendsFromTpDeclineForAccount(activeAccountKey())) = socialPresenceDomain.updateFriendTeleportPolicy(autoAcceptFriendTp, busyExemptFriendsFromTpDecline)
+    fun updatePresenceSettings(awayMessage: String, busyMessage: String, busyAutoDeclineTp: Boolean, busyAutoDeclineInventory: Boolean = prefs.busyAutoDeclineInventoryForAccount(activeAccountKey()), autoAwayTimeoutSeconds: Int = prefs.autoAwayTimeoutSecondsForAccount(activeAccountKey()), autoAwayOnBackground: Boolean = prefs.autoAwayOnBackgroundForAccount(activeAccountKey()), autoResponseEnabled: Boolean = prefs.autoResponseEnabledForAccount(activeAccountKey()), autoResponseMessage: String = prefs.autoResponseMessageForAccount(activeAccountKey()), autoResponseNonFriendsEnabled: Boolean = prefs.autoResponseNonFriendsEnabledForAccount(activeAccountKey()), autoResponseNonFriendsMessage: String = prefs.autoResponseNonFriendsMessageForAccount(activeAccountKey()), autoResponseMutedEnabled: Boolean = prefs.autoResponseMutedEnabledForAccount(activeAccountKey()), autoResponseMutedMessage: String = prefs.autoResponseMutedMessageForAccount(activeAccountKey()), autoAcceptFriendTp: Boolean = prefs.autoAcceptFriendTpForAccount(activeAccountKey()), busyExemptFriendsFromTpDecline: Boolean = prefs.busyExemptFriendsFromTpDeclineForAccount(activeAccountKey()), syncAndroidDndToBusy: Boolean = prefs.syncAndroidDndToBusyForAccount(activeAccountKey()), vipFriendsSkipAutoReply: Boolean = prefs.vipFriendsSkipAutoReplyForAccount(activeAccountKey())) = socialPresenceDomain.updatePresenceSettings(awayMessage, busyMessage, busyAutoDeclineTp, busyAutoDeclineInventory, autoAwayTimeoutSeconds, autoAwayOnBackground, autoResponseEnabled, autoResponseMessage, autoResponseNonFriendsEnabled, autoResponseNonFriendsMessage, autoResponseMutedEnabled, autoResponseMutedMessage, autoAcceptFriendTp, busyExemptFriendsFromTpDecline, syncAndroidDndToBusy, vipFriendsSkipAutoReply)
     internal fun updateContactSetsState(transform: (ContactSetState) -> ContactSetState) = socialPresenceDomain.updateContactSetsState(transform)
     internal val privacyShieldController get() = notificationsDomain.privacyShieldController
     internal val _pocketModeEnabled get() = notificationsDomain._pocketModeEnabled
@@ -644,8 +645,8 @@ class ViewerHost private constructor(
     internal fun cancelPendingLookbookWritesForAccount(accountScope: String) = inventoryAppearanceDomain.cancelPendingLookbookWritesForAccount(accountScope)
     internal fun cancelPendingLookbookWritesForGrid(gridCacheKey: String) = inventoryAppearanceDomain.cancelPendingLookbookWritesForGrid(gridCacheKey)
     internal fun cancelAllPendingLookbookWrites() = inventoryAppearanceDomain.cancelAllPendingLookbookWrites()
-    internal fun syncOutfitMetadataAsync(entries: List<CachedOutfitMetadata>, accountScope: String? = resolveActiveAccountScopeOrNull(), persistenceScope: SessionPersistenceScope? = null, pruneMissing: Boolean = true, excludedFolderIds: Set<UUID> = emptySet()): Job? = inventoryAppearanceDomain.syncOutfitMetadataAsync(entries, accountScope, persistenceScope, pruneMissing, excludedFolderIds)
-    fun recordCachedNotecardAsync(assetId: UUID, accountScope: String? = resolveActiveAccountScopeOrNull()): Job? = inventoryAppearanceDomain.recordCachedNotecardAsync(assetId, accountScope)
+    internal fun syncOutfitMetadataAsync(entries: List<CachedOutfitMetadata>, accountScope: String? = resolveLiveSessionAccountScopeOrNull(), persistenceScope: SessionPersistenceScope? = null, pruneMissing: Boolean = true, excludedFolderIds: Set<UUID> = emptySet()): Job? = inventoryAppearanceDomain.syncOutfitMetadataAsync(entries, accountScope, persistenceScope, pruneMissing, excludedFolderIds)
+    fun recordCachedNotecardAsync(assetId: UUID, accountScope: String? = resolveLiveSessionAccountScopeOrNull(), persistenceScope: SessionPersistenceScope? = null, requireActiveCacheGridMatch: Boolean = false): Job? = inventoryAppearanceDomain.recordCachedNotecardAsync(assetId, accountScope, persistenceScope, requireActiveCacheGridMatch)
     fun openAbuseReport(target: AbuseReportTarget = AbuseReportTarget()) = inventoryAppearanceDomain.openAbuseReport(target)
     fun computeCrowdDietPlan(preset: CrowdDietPreset = crowdDietController.state.value.preset, complexityReport: AvatarComplexityReport? = resolveSelfAvatarComplexity(), scriptReport: app.linkpoint.core.model.AttachmentResourcesReport? = null): CrowdDietPlan = inventoryAppearanceDomain.computeCrowdDietPlan(preset, complexityReport, scriptReport)
     suspend fun startCrowdDiet(preset: CrowdDietPreset = crowdDietController.state.value.preset, complexityReport: AvatarComplexityReport? = resolveSelfAvatarComplexity(), scriptReport: app.linkpoint.core.model.AttachmentResourcesReport? = null): CrowdDietStartResult = inventoryAppearanceDomain.startCrowdDiet(preset, complexityReport, scriptReport)
@@ -793,6 +794,8 @@ class ViewerHost private constructor(
     data class InventoryShareTarget(
         val recipientId: UUID,
         val recipientName: String,
+        val initialFolderId: UUID? = null,
+        val matchedListingFolderIds: List<UUID> = emptyList(),
     )
 
     /** Status feedback emitted after an inventory share attempt completes. */

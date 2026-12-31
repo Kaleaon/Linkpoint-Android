@@ -16,6 +16,7 @@ import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.scene.AnimFetcher
+import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.AvatarPoseTimelineState
 import app.linkpoint.core.scene.MiniMapSpatialPin
 import app.linkpoint.core.scene.MiniMapState
@@ -107,7 +108,10 @@ interface ViewerHostChatDomain {
     val chatIntelligenceController: ChatIntelligenceController
     val chatLogStore: app.linkpoint.viewer.data.ChatLogStore
     val notecardDraftStore: app.linkpoint.viewer.data.NotecardDraftStore
+    val scriptRevisionStore: app.linkpoint.viewer.data.ScriptRevisionStore
     val groupNoticeComposerStore: app.linkpoint.viewer.data.GroupNoticeComposerStore
+    val merchantReplyTemplateStore: app.linkpoint.viewer.data.MerchantReplyTemplateStore
+    val merchantReplyTemplates: MerchantReplyTemplateController
     val pendingSpatialPinImport: MutableStateFlow<PendingSpatialPinImport?>
     val localChatRange: StateFlow<LocalChatRange>
     val aoRuntime: MutableStateFlow<AoRuntimeState>
@@ -663,10 +667,26 @@ internal class ViewerHostChatDomainImpl(
         maxTotalBytes = prefs.deviceTierDefaults.notecardDraftMaxBytes,
     ).also { notecardDraftStoreRef = it }
 
+    /** Grid- and hashed-account-scoped persistent revision store for LSL/SLua scripts. */
+    override val scriptRevisionStore = ScriptRevisionStore(
+        rootDir = File(app.filesDir, ScriptRevisionStore.DIRECTORY_NAME),
+    ).also { runtime.scriptRevisionStoreRef = it }
+
     /** Grid- and account-scoped persistent store for group notice drafts, templates, and scheduled notices. */
     override val groupNoticeComposerStore = GroupNoticeComposerStore(
         rootDir = File(app.filesDir, GroupNoticeComposerStore.DIRECTORY_NAME),
     ).also { runtime.groupNoticeComposerStoreRef = it }
+
+    /** Grid- and account-scoped persistent store for reusable merchant IM support reply templates. */
+    override val merchantReplyTemplateStore = MerchantReplyTemplateStore(
+        rootDir = MerchantReplyTemplateStore.defaultRootDir(app),
+    )
+
+    override val merchantReplyTemplates = MerchantReplyTemplateController(
+        store = merchantReplyTemplateStore,
+        scope = scope,
+        ioDispatcher = runtime.persistenceIoDispatcher,
+    )
 
     override val pendingSpatialPinImport = MutableStateFlow<PendingSpatialPinImport?>(null)
 
@@ -1055,24 +1075,43 @@ internal class ViewerHostChatDomainImpl(
     }
 
     /**
-     * Re-evaluates runtime texture resolution caps and predictive preloader state from the active
-     * [cellularDataSaverMode], [cellularDataSaverPreset], and [isMeteredNetwork] without ever
-     * mutating saved user Wi-Fi preferences (`prefs.maxTextureDimension` or
-     * `prefs.predictiveTexturePreloading`).
+     * Re-evaluates runtime texture resolution caps, predictive preloader state, mesh streaming
+     * concurrency, parcel audio gating, and optional voice bitrate limits from the active
+     * [cellularDataSaverMode], [cellularDataSaverPreset], [isMeteredNetwork], and opt-in
+     * thermal-linked step-down without ever mutating saved user Wi-Fi preferences.
      */
     override fun syncCellularDataSaverRuntime() {
         with(host) {
-            val saverActive = CellularDataSaverPolicy.isActive(
+            val userSaverActive = CellularDataSaverPolicy.isActive(
                 mode = cellularDataSaverMode.value,
                 isMeteredNetwork = networkMonitor.isMetered.value,
             )
-            _cellularDataSaverActive.value = saverActive
-            val targetDimension = CellularDataSaverPolicy.effectiveMaxTextureDimension(
-                savedDimension = prefs.maxTextureDimension,
-                saverActive = saverActive,
-                preset = cellularDataSaverPreset.value,
+            val thermalState = runtime.thermalPresetCoordinator.evaluate(
+                telemetry = latestWorldStats.value.thermalGovernor,
+                nowMs = android.os.SystemClock.elapsedRealtime(),
+                thermalCoordinationEnabled = cellularThermalCoordinationEnabled.value,
+                userSaverActive = userSaverActive,
+                userPreset = cellularDataSaverPreset.value,
             )
-            applyRuntimeMaxTextureDimension(targetDimension)
+            runtime._thermalPresetState.value = thermalState
+            _cellularDataSaverActive.value = thermalState.effectiveSaverActive
+            runtime._effectiveCellularDataSaverPreset.value = thermalState.effectivePreset
+
+            val baseStreamingTier = AssetStreamingTier.fromDeviceTier(deviceTierState.value)
+            val resolved = CellularDataSaverPolicy.resolveRuntime(
+                savedMaxTextureDimension = prefs.maxTextureDimension,
+                savedPredictivePreloading = prefs.predictiveTexturePreloading,
+                baseMeshMaxConcurrent = baseStreamingTier.meshMaxConcurrent,
+                baseMeshMaxDecodeConcurrent = baseStreamingTier.meshMaxDecodeConcurrent,
+                saverActive = thermalState.effectiveSaverActive,
+                preset = thermalState.effectivePreset,
+            )
+            applyRuntimeMaxTextureDimension(resolved.maxTextureDimension)
+            meshes.updateRuntimeConcurrencyLimits(
+                maxConcurrent = resolved.meshMaxConcurrent,
+                maxDecodeConcurrent = resolved.meshMaxDecodeConcurrent,
+            )
+            voiceEngine.setMaxAudioBitrateBps(resolved.maxVoiceBitrateBps)
         }
     }
 
@@ -1136,14 +1175,14 @@ internal class ViewerHostChatDomainImpl(
 
     override fun setChatAutoReplaceEnabled(on: Boolean) {
         with(host) {
-            prefs.chatAutoReplaceEnabled = on
+            prefs.setChatAutoReplaceEnabledForAccount(activeAccountKey(), on)
             chatAutoReplaceEnabled.value = on
         }
     }
 
     override fun setChatAutoReplaceLists(lists: List<AutoReplaceList>) {
         with(host) {
-            prefs.saveChatAutoReplaceLists(lists)
+            prefs.saveChatAutoReplaceLists(lists, activeAccountKey())
             chatAutoReplaceLists.value = lists
         }
     }
