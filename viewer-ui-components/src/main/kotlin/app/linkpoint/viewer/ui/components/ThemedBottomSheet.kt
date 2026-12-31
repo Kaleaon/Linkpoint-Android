@@ -79,6 +79,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LocalAeroGlossHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -790,12 +791,14 @@ fun ThemedDockedSheetSurface(
         suppressTonalElevation = tokens.panelStyle.suppressTonalElevation,
     )
 
-    val isFrostedHost = resolveChromeSurfaceDecorationKind(
+    val decorationKind = resolveChromeSurfaceDecorationKind(
         pack = pack,
         hasContainerColorOverride = false,
         glassEnabled = glassEnabled,
         highContrast = resolvedLook.highContrast,
-    ) == ChromeSurfaceDecorationKind.FROSTED
+    )
+    val isFrostedHost = decorationKind == ChromeSurfaceDecorationKind.FROSTED
+    val isAeroGlossHost = decorationKind == ChromeSurfaceDecorationKind.GLOSS
 
     Surface(
         modifier = baseSurfaceModifier,
@@ -856,7 +859,10 @@ fun ThemedDockedSheetSurface(
                 colorScheme = cs,
                 fallback = LocalTonalContainerTier.current,
             )
-            CompositionLocalProvider(LocalTonalContainerTier provides sheetTonalTier) {
+            CompositionLocalProvider(
+                LocalTonalContainerTier provides sheetTonalTier,
+                LocalAeroGlossHost provides isAeroGlossHost,
+            ) {
                 FrostedBackdropScope(
                     active = isFrostedHost,
                     containerTint = cs.surfaceContainerHigh,

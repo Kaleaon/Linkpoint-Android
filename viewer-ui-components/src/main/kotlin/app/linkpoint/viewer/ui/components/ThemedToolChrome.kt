@@ -89,6 +89,7 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalAeroGlossHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -1366,11 +1367,7 @@ fun ThemedToolPanel(
             flatOverlayChrome = style.flatOverlayChrome,
             suppressTonalElevation = style.suppressTonalElevation,
         )
-        val isFrostedHost = resolveChromeSurfaceDecorationKind(
-            pack = pack,
-            glassEnabled = glassEnabled,
-            highContrast = resolvedLook.highContrast,
-        ) == ChromeSurfaceDecorationKind.FROSTED
+        val decorationKind = resolveChromeSurfaceDecorationKind(pack, glassEnabled = glassEnabled, highContrast = resolvedLook.highContrast)
         ThemedSurface(
             modifier = surfaceModifier,
             role = ThemedSurfaceRole.PANEL,
@@ -1387,9 +1384,10 @@ fun ThemedToolPanel(
             val contentCs = MaterialTheme.colorScheme
             CompositionLocalProvider(
                 LocalTonalContainerTier provides resolveTonalSurfaceTier(resolvedLook.panelSurface, contentCs, LocalTonalContainerTier.current),
+                LocalAeroGlossHost provides (decorationKind == ChromeSurfaceDecorationKind.GLOSS),
             ) {
                 FrostedBackdropScope(
-                    active = isFrostedHost,
+                    active = decorationKind == ChromeSurfaceDecorationKind.FROSTED,
                     containerTint = contentCs.surfaceContainerHigh,
                     rawContentColor = style.bodyContentColor.takeIf { it != Color.Unspecified } ?: contentCs.onSurface,
                     glassAlpha = 0.82f,
