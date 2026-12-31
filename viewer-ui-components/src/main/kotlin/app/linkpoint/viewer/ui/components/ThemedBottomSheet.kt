@@ -1327,6 +1327,7 @@ private fun ThemedBottomSheetImpl(
                 } else {
                     null
                 },
+                priority = app.linkpoint.viewer.ui.SoftKeyPriority.MODAL,
             )
             val modalSheetTonalTier = resolveTonalSurfaceTier(
                 containerColor = tokens.opaqueSurfaceRef,

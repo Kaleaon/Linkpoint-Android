@@ -1,0 +1,610 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroidSize
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.CameraSnapPreset
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
+import app.linkpoint.viewer.ui.components.pipBoyTacticalPanelFrame
+import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
+import app.linkpoint.viewer.world.ViewportTouchController
+import kotlin.math.abs
+
+@Composable
+internal fun CameraTrackpadPane(
+    cameraRig: CameraRig,
+    bodyYawRadiansProvider: () -> Float,
+    showWornHuds: Boolean,
+    worldKeyboardFocusActive: Boolean,
+    driveState: TouchCockpitDriveState,
+    driveCallbacks: TouchCockpitDriveCallbacks,
+    driveInteractions: TouchCockpitDriveInteractions,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val layout = LocalLinkpointLayout.current
+    val performHaptic = rememberHapticPerformer()
+    val isPipBoy = layout.navChrome == NavChrome.PIP_BOY
+    val pipBoyTrackpadAccent = if (isPipBoy) {
+        resolvePipBoyTacticalAccentColor(
+            accentColor = cs.primary,
+            surfaceBackground = cs.surfaceContainerLow,
+            highContrast = look.highContrast,
+        )
+    } else {
+        cs.primary
+    }
+    val trackpadCd = stringResource(R.string.world_touch_cockpit_trackpad_cd)
+    val performUiAudio = rememberUiAudioPerformer()
+    val orbitLeftLabel = stringResource(R.string.world_touch_cockpit_orbit_left)
+    val orbitRightLabel = stringResource(R.string.world_touch_cockpit_orbit_right)
+    val orbitUpLabel = stringResource(R.string.world_touch_cockpit_orbit_up)
+    val orbitDownLabel = stringResource(R.string.world_touch_cockpit_orbit_down)
+    val zoomInLabel = stringResource(R.string.world_touch_cockpit_zoom_in)
+    val zoomOutLabel = stringResource(R.string.world_touch_cockpit_zoom_out)
+    val resetCameraLabel = stringResource(R.string.world_touch_cockpit_preset_reset)
+
+    val orbitLeft = { cameraRig.handleTouchDrag(deltaXPx = -TRACKPAD_KEY_ORBIT_STEP_PX, deltaYPx = 0f) }
+    val orbitRight = { cameraRig.handleTouchDrag(deltaXPx = TRACKPAD_KEY_ORBIT_STEP_PX, deltaYPx = 0f) }
+    val orbitUp = { cameraRig.handleTouchDrag(deltaXPx = 0f, deltaYPx = -TRACKPAD_KEY_ORBIT_STEP_PX) }
+    val orbitDown = { cameraRig.handleTouchDrag(deltaXPx = 0f, deltaYPx = TRACKPAD_KEY_ORBIT_STEP_PX) }
+    val zoomIn = { cameraRig.zoom(-TRACKPAD_ZOOM_STEP_METERS) }
+    val zoomOut = { cameraRig.zoom(TRACKPAD_ZOOM_STEP_METERS) }
+    val resetCamera = { cameraRig.resetToDefault(bodyYawRadiansProvider()) }
+
+    val latestDriveCallbacks by rememberUpdatedState(driveCallbacks)
+    LaunchedEffect(driveState.inputEnabled) {
+        if (!driveState.inputEnabled) {
+            latestDriveCallbacks.onTouchJoystickStateChange(TouchJoystickState.NEUTRAL)
+            latestDriveCallbacks.onCancelVerticalStep()
+            latestDriveCallbacks.onTouchFirePressedChange(false)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            latestDriveCallbacks.onTouchJoystickStateChange(TouchJoystickState.NEUTRAL)
+            latestDriveCallbacks.onCancelVerticalStep()
+            latestDriveCallbacks.onTouchFirePressedChange(false)
+        }
+    }
+
+    Column(
+        modifier = modifier.padding(LocalLinkpointDensity.current.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (driveState.thumbstickPlacement != ThumbstickPlacement.RIGHT) {
+                TouchCockpitDrivePadColumn(
+                    driveState = driveState,
+                    driveCallbacks = driveCallbacks,
+                    driveInteractions = driveInteractions,
+                )
+            }
+            ThemedSurface(
+                role = ThemedSurfaceRole.PANEL,
+                shape = look.panelShape,
+                containerColor = cs.surfaceContainerLow,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(look.panelShape)
+                    .pipBoyTacticalPanelFrame(
+                        enabled = isPipBoy,
+                        color = pipBoyTrackpadAccent,
+                    )
+                    .linkpointDpadCapture(
+                        shape = look.panelShape,
+                        enabled = driveState.inputEnabled,
+                        captureEnabled = driveState.inputEnabled && !worldKeyboardFocusActive,
+                        onCapturedKeyEvent = { event ->
+                            if (!driveState.inputEnabled || worldKeyboardFocusActive) return@linkpointDpadCapture false
+                            if (event.type != KeyEventType.KeyDown) return@linkpointDpadCapture false
+                            when (classifyKeypadZoomKey(event.key, event.type)) {
+                                KeypadZoomAction.ZOOM_IN -> {
+                                    zoomIn()
+                                    return@linkpointDpadCapture true
+                                }
+
+                                KeypadZoomAction.ZOOM_OUT -> {
+                                    zoomOut()
+                                    return@linkpointDpadCapture true
+                                }
+
+                                null -> Unit
+                            }
+                            when (event.key) {
+                                Key.DirectionLeft -> {
+                                    orbitLeft()
+                                    true
+                                }
+
+                                Key.DirectionRight -> {
+                                    orbitRight()
+                                    true
+                                }
+
+                                Key.DirectionUp -> {
+                                    orbitUp()
+                                    true
+                                }
+
+                                Key.DirectionDown -> {
+                                    orbitDown()
+                                    true
+                                }
+
+                                else -> false
+                            }
+                        },
+                    )
+                    .pointerInput(cameraRig, driveState.inputEnabled) {
+                        if (!driveState.inputEnabled) return@pointerInput
+                        awaitEachGesture {
+                            val _ = awaitFirstDown(requireUnconsumed = false)
+                            val gestureStartedInMouselook = cameraRig.mode == CameraMode.MOUSELOOK
+                            var multiTouchSeen = currentEvent.changes.count { it.pressed } >= 2
+                            var twoFingerPanAccumX = 0f
+                            var twoFingerPanAccumY = 0f
+                            var twoFingerPanEngaged = false
+                            var pinchSpreadAccumPx = 0f
+                            var pinchSeen = false
+                            var mouselookExitAccumMeters = 0f
+                            do {
+                                val event = awaitPointerEvent()
+                                val canceled = event.changes.any { it.isConsumed }
+                                if (canceled) break
+                                val pressedCount = event.changes.count { it.pressed }
+                                val pointerTopologyStable = event.changes.none { it.pressed != it.previousPressed }
+                                if (pressedCount >= 2) {
+                                    multiTouchSeen = true
+                                    if (!pointerTopologyStable) {
+                                        mouselookExitAccumMeters = 0f
+                                        if (!pinchSeen) {
+                                            pinchSpreadAccumPx = 0f
+                                        }
+                                        if (!twoFingerPanEngaged) {
+                                            twoFingerPanAccumX = 0f
+                                            twoFingerPanAccumY = 0f
+                                        }
+                                    } else {
+                                        val zoom = event.calculateZoom()
+                                        val pan = event.calculatePan()
+                                        val currentCentroidSize = event.calculateCentroidSize(useCurrent = true)
+                                        val previousCentroidSize = event.calculateCentroidSize(useCurrent = false)
+                                        if (!twoFingerPanEngaged) {
+                                            if (!pinchSeen && currentCentroidSize.isFinite() && previousCentroidSize.isFinite()) {
+                                                pinchSpreadAccumPx += currentCentroidSize - previousCentroidSize
+                                                if (abs(pinchSpreadAccumPx) > TRACKPAD_PINCH_DEADZONE_PX) {
+                                                    // A pinch wins over centroid drift until every finger lifts.
+                                                    pinchSeen = true
+                                                    twoFingerPanAccumX = 0f
+                                                    twoFingerPanAccumY = 0f
+                                                }
+                                            }
+                                            if (pinchSeen && zoom.isFinite() && zoom > 0f && abs(zoom - 1f) > 0.001f) {
+                                                val deltaMeters = ViewportTouchController.pinchRatioToDeltaMeters(
+                                                    currentDistance = cameraRig.distance,
+                                                    pinchRatio = zoom,
+                                                )
+                                                if (deltaMeters.isFinite()) {
+                                                    if (cameraRig.mode == CameraMode.MOUSELOOK) {
+                                                        if (deltaMeters > 0f) {
+                                                            mouselookExitAccumMeters += deltaMeters
+                                                            if (mouselookExitAccumMeters > TRACKPAD_MOUSELOOK_EXIT_THRESHOLD_METERS) {
+                                                                val exitDelta = mouselookExitAccumMeters
+                                                                mouselookExitAccumMeters = 0f
+                                                                cameraRig.zoom(exitDelta)
+                                                            }
+                                                        } else {
+                                                            mouselookExitAccumMeters = 0f
+                                                        }
+                                                    } else {
+                                                        mouselookExitAccumMeters = 0f
+                                                        cameraRig.zoom(deltaMeters)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        if (!pinchSeen && !gestureStartedInMouselook && cameraRig.mode != CameraMode.MOUSELOOK) {
+                                            if (
+                                                pan.x.isFinite() &&
+                                                pan.y.isFinite() &&
+                                                (abs(pan.x) > 0.01f || abs(pan.y) > 0.01f)
+                                            ) {
+                                                if (!twoFingerPanEngaged) {
+                                                    twoFingerPanAccumX += pan.x
+                                                    twoFingerPanAccumY += pan.y
+                                                    val distSq =
+                                                        twoFingerPanAccumX * twoFingerPanAccumX +
+                                                            twoFingerPanAccumY * twoFingerPanAccumY
+                                                    val deadzoneSq =
+                                                        TRACKPAD_TWO_FINGER_PAN_DEADZONE_PX *
+                                                            TRACKPAD_TWO_FINGER_PAN_DEADZONE_PX
+                                                    if (distSq > deadzoneSq) {
+                                                        twoFingerPanEngaged = true
+                                                        pinchSpreadAccumPx = 0f
+                                                        cameraRig.handleTwoFingerPan(pan.x, pan.y)
+                                                    }
+                                                } else {
+                                                    cameraRig.handleTwoFingerPan(pan.x, pan.y)
+                                                }
+                                            }
+                                        } else {
+                                            twoFingerPanAccumX = 0f
+                                            twoFingerPanAccumY = 0f
+                                            twoFingerPanEngaged = false
+                                        }
+                                    }
+                                    event.changes.forEach { change ->
+                                        if (change.positionChanged()) {
+                                            change.consume()
+                                        }
+                                    }
+                                } else {
+                                    mouselookExitAccumMeters = 0f
+                                    if (!pinchSeen) {
+                                        pinchSpreadAccumPx = 0f
+                                    }
+                                    twoFingerPanAccumX = 0f
+                                    twoFingerPanAccumY = 0f
+                                    twoFingerPanEngaged = false
+                                    if (pressedCount == 1 && !multiTouchSeen) {
+                                        if (pointerTopologyStable) {
+                                            val pan = event.calculatePan()
+                                            if (
+                                                pan.x.isFinite() &&
+                                                pan.y.isFinite() &&
+                                                (abs(pan.x) > 0.01f || abs(pan.y) > 0.01f)
+                                            ) {
+                                                cameraRig.handleTouchDrag(
+                                                    deltaXPx = pan.x,
+                                                    deltaYPx = pan.y,
+                                                )
+                                                event.changes.forEach { change ->
+                                                    if (change.positionChanged()) {
+                                                        change.consume()
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } else if (pressedCount == 1) {
+                                        event.changes.forEach { change ->
+                                            if (change.positionChanged()) {
+                                                change.consume()
+                                            }
+                                        }
+                                    }
+                                }
+                            } while (pressedCount > 0)
+                        }
+                    }
+                    .semantics {
+                        contentDescription = trackpadCd
+                        if (driveState.inputEnabled) {
+                            customActions = listOf(
+                                audioCustomAccessibilityAction(orbitLeftLabel, performUiAudio) {
+                                    orbitLeft()
+                                    true
+                                },
+                                audioCustomAccessibilityAction(orbitRightLabel, performUiAudio) {
+                                    orbitRight()
+                                    true
+                                },
+                                audioCustomAccessibilityAction(orbitUpLabel, performUiAudio) {
+                                    orbitUp()
+                                    true
+                                },
+                                audioCustomAccessibilityAction(orbitDownLabel, performUiAudio) {
+                                    orbitDown()
+                                    true
+                                },
+                                audioCustomAccessibilityAction(zoomInLabel, performUiAudio) {
+                                    zoomIn()
+                                    true
+                                },
+                                audioCustomAccessibilityAction(zoomOutLabel, performUiAudio) {
+                                    zoomOut()
+                                    true
+                                },
+                                audioCustomAccessibilityAction(resetCameraLabel, performUiAudio) {
+                                    resetCamera()
+                                    true
+                                },
+                            )
+                        } else {
+                            disabled()
+                        }
+                    }
+                    .testTag("world_touch_cockpit_trackpad_surface"),
+            ) {
+                val contentCs = MaterialTheme.colorScheme
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(LocalLinkpointDensity.current.cardPadding),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.TouchInteract,
+                            contentDescription = null,
+                            tint = contentCs.primary,
+                            modifier = Modifier.size(28.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.world_touch_cockpit_trackpad_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = contentCs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = stringResource(R.string.world_touch_cockpit_trackpad_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = contentCs.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(
+                                if (showWornHuds) {
+                                    R.string.world_touch_cockpit_hud_visible_badge
+                                } else {
+                                    R.string.world_touch_cockpit_hud_free_badge
+                                },
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = contentCs.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            if (driveState.thumbstickPlacement == ThumbstickPlacement.RIGHT) {
+                TouchCockpitDrivePadColumn(
+                    driveState = driveState,
+                    driveCallbacks = driveCallbacks,
+                    driveInteractions = driveInteractions,
+                )
+            }
+        }
+
+        // Integrated locomotion & posture action strip (Jump/Crouch or Up/Down while flying, Fly, Always Run, Ground Sit)
+        TouchCockpitPostureRow(
+            driveState = driveState,
+            driveCallbacks = driveCallbacks,
+            driveInteractions = driveInteractions,
+            borderWidth = look.controlBorderWidth,
+        )
+
+        ThemedFlowActionRow {
+            ThemedButton(
+                onClick = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    orbitLeft()
+                },
+                enabled = driveState.inputEnabled,
+                variant = ThemedButtonVariant.TONAL,
+                shape = look.chipShape,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("world_touch_cockpit_orbit_left"),
+            ) {
+                Icon(LinkpointIcons.Nav.ChevronLeft, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
+                Text(orbitLeftLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            ThemedButton(
+                onClick = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    orbitRight()
+                },
+                enabled = driveState.inputEnabled,
+                variant = ThemedButtonVariant.TONAL,
+                shape = look.chipShape,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("world_touch_cockpit_orbit_right"),
+            ) {
+                Icon(LinkpointIcons.Nav.ChevronRight, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
+                Text(orbitRightLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            ThemedButton(
+                onClick = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    orbitUp()
+                },
+                enabled = driveState.inputEnabled,
+                variant = ThemedButtonVariant.TONAL,
+                shape = look.chipShape,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("world_touch_cockpit_orbit_up"),
+            ) {
+                Icon(LinkpointIcons.Nav.ChevronUp, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
+                Text(orbitUpLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            ThemedButton(
+                onClick = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    orbitDown()
+                },
+                enabled = driveState.inputEnabled,
+                variant = ThemedButtonVariant.TONAL,
+                shape = look.chipShape,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("world_touch_cockpit_orbit_down"),
+            ) {
+                Icon(LinkpointIcons.Nav.ChevronDown, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
+                Text(orbitDownLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            ThemedButton(
+                onClick = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    zoomIn()
+                },
+                enabled = driveState.inputEnabled,
+                variant = ThemedButtonVariant.TONAL,
+                shape = look.chipShape,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("world_touch_cockpit_zoom_in"),
+            ) {
+                Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
+                Text(zoomInLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            ThemedButton(
+                onClick = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    zoomOut()
+                },
+                enabled = driveState.inputEnabled,
+                variant = ThemedButtonVariant.TONAL,
+                shape = look.chipShape,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("world_touch_cockpit_zoom_out"),
+            ) {
+                Icon(LinkpointIcons.Action.Decrease, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
+                Text(zoomOutLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            ThemedButton(
+                onClick = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    cameraRig.snapToPreset(CameraSnapPreset.BEHIND, bodyYawRadiansProvider())
+                },
+                enabled = driveState.inputEnabled,
+                variant = ThemedButtonVariant.OUTLINED,
+                shape = look.chipShape,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("world_touch_cockpit_preset_behind"),
+            ) {
+                Text(stringResource(R.string.world_touch_cockpit_preset_behind), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            ThemedButton(
+                onClick = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    cameraRig.snapToPreset(CameraSnapPreset.FRONT, bodyYawRadiansProvider())
+                },
+                enabled = driveState.inputEnabled,
+                variant = ThemedButtonVariant.OUTLINED,
+                shape = look.chipShape,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("world_touch_cockpit_preset_front"),
+            ) {
+                Text(stringResource(R.string.world_touch_cockpit_preset_front), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            ThemedButton(
+                onClick = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    cameraRig.snapToPreset(CameraSnapPreset.OVERHEAD, bodyYawRadiansProvider())
+                },
+                enabled = driveState.inputEnabled,
+                variant = ThemedButtonVariant.OUTLINED,
+                shape = look.chipShape,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("world_touch_cockpit_preset_overhead"),
+            ) {
+                Text(stringResource(R.string.world_touch_cockpit_preset_overhead), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            ThemedButton(
+                onClick = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    resetCamera()
+                },
+                enabled = driveState.inputEnabled,
+                variant = ThemedButtonVariant.OUTLINED,
+                shape = look.chipShape,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("world_touch_cockpit_preset_reset"),
+            ) {
+                Text(resetCameraLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
