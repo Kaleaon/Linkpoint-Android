@@ -1258,6 +1258,28 @@ object Messages {
         items: List<InventoryItem>,
     ): Outgoing = inventoryDescendentsImpl(folderId, ownerId, version, descendents, folders, items)
 
+    /**
+     * Encode `InventoryDescendents` (Low 278) into one or more UDP-safe packets bounded by
+     * [maxDatagramBytes] and the 255-entry wire limit while preserving the total [descendents] count.
+     */
+    fun inventoryDescendentsChunks(
+        folderId: UUID,
+        ownerId: UUID,
+        version: Int,
+        descendents: Int,
+        folders: List<InventoryFolder>,
+        items: List<InventoryItem>,
+        maxDatagramBytes: Int = 1_200,
+    ): List<Outgoing> = inventoryDescendentsChunksImpl(
+        folderId = folderId,
+        ownerId = ownerId,
+        version = version,
+        descendents = descendents,
+        folders = folders,
+        items = items,
+        maxDatagramBytes = maxDatagramBytes,
+    )
+
     // ---- Object Inspect, Rename, Buy ----
 
     fun objectBuy(
