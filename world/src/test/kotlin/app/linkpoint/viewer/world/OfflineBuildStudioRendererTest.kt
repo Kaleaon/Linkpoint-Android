@@ -216,6 +216,7 @@ class OfflineBuildStudioRendererTest {
         val prefs = object : RenderBackendPrefs {
             override var cachedGpuRenderer: String = ""
             override var cachedGpuRendererFingerprint: String = ""
+            override var cachedGpuMaxTextureSize: Int = 0
             override var vulkanAutoFallbackFingerprint: String = ""
             override var vulkanAutoFallbackAppVersion: String = ""
             override var vulkanAutoFallbackReason: String = ""
