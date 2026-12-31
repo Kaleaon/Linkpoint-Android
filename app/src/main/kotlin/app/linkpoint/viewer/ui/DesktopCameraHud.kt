@@ -110,6 +110,7 @@ internal fun resolveStargateCameraHudChevronActiveIndex(camMode: CameraMode): In
     CameraMode.MOUSELOOK -> 5
     CameraMode.FOCUS -> 4
     CameraMode.FREE_PAN -> 6
+    CameraMode.FLYCAM -> 3
 }
 
 /**

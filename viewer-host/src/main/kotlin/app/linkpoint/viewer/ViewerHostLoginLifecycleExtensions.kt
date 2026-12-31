@@ -36,6 +36,7 @@ import app.linkpoint.viewer.net.CoilImageHttpGuard
 import app.linkpoint.viewer.security.LoginCredentialCodec
 import app.linkpoint.viewer.security.LoginCredentialPolicy
 import app.linkpoint.viewer.security.PendingCredentialSave
+import app.linkpoint.viewer.ui.BulkUploadSpooler
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -530,6 +531,7 @@ internal fun ViewerHost.clearSessionTransientStateImpl(
         chatSentHistory.clearAll()
         dismissedImThreads.clearAll()
         chatNavigationState.clearAll()
+        disposeBulkUploadState()
         if (userInitiated || pendingInboundTextShare.value?.isSessionScoped == true) {
             pendingInboundTextShare.value = null
         }
@@ -622,6 +624,20 @@ internal fun ViewerHost.clearSessionTransientStateImpl(
     clearAllSessionLocalPreviews()
     TerrainComposition.clearNoiseCache()
     WorldPicker.trimMemory(aggressive = true)
+}
+
+internal fun ViewerHost.disposeBulkUploadState() {
+    ViewerHostBridge.disposeBulkUploadController(this)
+    val leftoverSpoolPath = activeBulkUploadSpoolDirPath
+    activeBulkUploadSpoolDirPath = null
+    if (!leftoverSpoolPath.isNullOrBlank()) {
+        val _ = BulkUploadSpooler.deleteSessionDir(leftoverSpoolPath)
+    }
+    val leftoverBatchPath = activeBulkUploadBatchDirPath
+    activeBulkUploadBatchDirPath = null
+    if (!leftoverBatchPath.isNullOrBlank()) {
+        val _ = InboundShareStager.deleteBatchDirectory(leftoverBatchPath)
+    }
 }
 
 internal fun ViewerHost.clearSessionNotifications() {

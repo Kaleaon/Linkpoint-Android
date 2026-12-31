@@ -1081,10 +1081,9 @@ private suspend fun ViewerSession.applyWearOutfitPlan(
                     recordOptimisticCofRemoval = false,
                 )
             }
-            for (id in sceneOnlyRlvaReleaseIds) {
-                rlva.releaseObject(id)
-            }
-            if (rlva.enabled) {
+            if (sceneOnlyRlvaReleaseIds.isNotEmpty()) {
+                releaseRlvaObjectsAndDispatch(sceneOnlyRlvaReleaseIds, publishOnlyWhenEnabled = true)
+            } else if (rlva.enabled) {
                 publishRlvaRestrictionsState()
             }
         }

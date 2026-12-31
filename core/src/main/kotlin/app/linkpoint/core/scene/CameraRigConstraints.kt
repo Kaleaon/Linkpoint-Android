@@ -335,6 +335,7 @@ internal fun CameraRig.reconcileModeWithDistanceLimits() {
             focusTarget = null
             freeOffset = Vec3.ZERO
             clearPendingAnchors()
+            flycam.resetVelocities()
         }
     } else if (!isMouselookAllowed() && mode == CameraMode.MOUSELOOK) {
         mode = CameraMode.ORBIT
@@ -348,6 +349,7 @@ internal fun CameraRig.reconcileModeWithDistanceLimits() {
         focusTarget = null
         freeOffset = Vec3.ZERO
         clearPendingAnchors()
+        flycam.resetVelocities()
     }
 }
 

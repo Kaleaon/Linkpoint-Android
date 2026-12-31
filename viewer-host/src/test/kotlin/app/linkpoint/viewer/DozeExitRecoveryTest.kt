@@ -596,4 +596,99 @@ class DozeExitRecoveryTest {
             sc.cancel()
         }
     }
+
+    @Test
+    fun dozeExitCoordinatorFlushesPendingDigestsUnderBoundedWakeLockWhenOnlineAndSkipsWhenOffline(): Unit = runTest {
+        val sc = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        var wakeHeld = false
+        val wakeAcquireCalls = AtomicInteger(0)
+        var wakeReleased = CompletableDeferred<Unit>()
+        val fakeWakeLock = object : WakeLockHandle {
+            override val isHeld: Boolean get() = wakeHeld
+            override fun acquire(timeoutMs: Long) {
+                wakeHeld = true
+                val _ = wakeAcquireCalls.incrementAndGet()
+            }
+
+            override fun release() {
+                wakeHeld = false
+                val _ = wakeReleased.complete(Unit)
+            }
+        }
+        val locks = PowerAndWifiLockManager(
+            wifiLockFactory = { null },
+            wakeLockFactory = { fakeWakeLock },
+            clockMs = { 1_000L },
+        )
+
+        var isOnline = true
+        var failDigestFlush = false
+        val events = CopyOnWriteArrayList<String>()
+        val digestHeldStates = CopyOnWriteArrayList<Boolean>()
+
+        val coordinator = DozeExitRecoveryCoordinator(
+            scope = sc,
+            connectionStateProvider = { ConnectionState.CONNECTED },
+            wakeAutoReconnect = {},
+            withWakeLock = { reason, timeoutMs, block ->
+                locks.withWakeLock(reason, timeoutMs) {
+                    block()
+                }
+            },
+            probeSession = { events += "probe" },
+            isOnlineProvider = { isOnline },
+            onEvictHttpConnections = { events += "evict" },
+            onVoiceHandover = { events += "voice" },
+            onParcelAudioReconnect = { events += "parcel_audio" },
+            onFlushPendingDigests = {
+                events += "flush_digests"
+                digestHeldStates += locks.isWakeLockHeld
+                if (failDigestFlush) {
+                    throw IllegalStateException("Simulated digest IPC failure")
+                }
+            },
+        )
+
+        try {
+            // 1. Online + CONNECTED: invokes onFlushPendingDigests inside the bounded wake lock.
+            coordinator.onDozeExited()
+            withTimeout(1_000L) { wakeReleased.await() }
+            withTimeout(1_000L) {
+                sc.coroutineContext[kotlinx.coroutines.Job]?.children?.forEach { it.join() }
+            }
+            assertEquals(listOf("evict", "probe", "voice", "parcel_audio", "flush_digests"), events)
+            assertEquals(listOf(true), digestHeldStates)
+            assertEquals(1, wakeAcquireCalls.get())
+            assertFalse(locks.isWakeLockHeld)
+
+            // 2. Non-cancellation exception in onFlushPendingDigests is isolated and still releases wake lock.
+            events.clear()
+            digestHeldStates.clear()
+            failDigestFlush = true
+            wakeReleased = CompletableDeferred()
+            coordinator.onDozeExited()
+            withTimeout(1_000L) { wakeReleased.await() }
+            withTimeout(1_000L) {
+                sc.coroutineContext[kotlinx.coroutines.Job]?.children?.forEach { it.join() }
+            }
+            assertEquals(listOf("evict", "probe", "voice", "parcel_audio", "flush_digests"), events)
+            assertEquals(listOf(true), digestHeldStates)
+            assertEquals(2, wakeAcquireCalls.get())
+            assertFalse(locks.isWakeLockHeld)
+
+            // 3. Offline + CONNECTED: skips wake lock and does not invoke onFlushPendingDigests.
+            events.clear()
+            digestHeldStates.clear()
+            failDigestFlush = false
+            isOnline = false
+            coordinator.onDozeExited()
+            assertTrue(events.isEmpty())
+            assertTrue(digestHeldStates.isEmpty())
+            assertEquals(2, wakeAcquireCalls.get())
+            assertFalse(locks.isWakeLockHeld)
+        } finally {
+            locks.releaseAll()
+            sc.cancel()
+        }
+    }
 }

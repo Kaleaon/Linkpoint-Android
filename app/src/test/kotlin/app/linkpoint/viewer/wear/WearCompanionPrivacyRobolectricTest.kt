@@ -11,6 +11,7 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.OutfitsInventorySnapshot
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.model.SessionActionResult
 import app.linkpoint.core.tools.RlvaRestriction
 import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.core.wear.WearCompanionKeys
@@ -725,7 +726,7 @@ class WearCompanionPrivacyRobolectricTest {
             onToggleVoiceMute = {},
             readMutedAfterToggle = { false },
             onSetPresenceStatus = {},
-            onTeleportHome = { false },
+            onTeleportHome = { SessionActionResult.Skipped("unused") },
         )
         assertTrue(result.executed)
         assertTrue(WearPresencePublisher.watchConnected.value)
