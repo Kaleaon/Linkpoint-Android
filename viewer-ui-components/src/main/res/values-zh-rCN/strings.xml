@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_dpad_capture_active">已捕获控件。使用方向键调整，按返回键退出。</string>
+    <string name="account_scope_grid_subtitle">%1$s · 更改仅适用于此账号</string>
+    <string name="account_scope_reset_action">重置此账号设置</string>
+    <string name="account_scope_saved_for">已为 %1$s 保存</string>
     <string name="alpha_body_map_action_next_zone">下一个身体区域</string>
     <string name="alpha_body_map_action_previous_zone">上一个身体区域</string>
     <string name="alpha_body_map_action_toggle_zone">切换%1$s</string>
@@ -1303,7 +1306,7 @@
     <string name="enum_classified_category_property_rental">房产租赁</string>
     <string name="enum_classified_category_special_attraction">特色景点</string>
     <string name="enum_classified_category_wanted">求购/征集</string>
-    <string name="enum_grid_search_land_type_all">全部( A)</string>
+    <string name="enum_grid_search_land_type_all">全部</string>
     <string name="enum_grid_search_land_type_auction">拍卖</string>
     <string name="enum_grid_search_land_type_estate">私人领地</string>
     <string name="enum_grid_search_land_type_mainland">主大陆</string>
@@ -1385,7 +1388,7 @@
     <string name="enum_mute_type_group">组</string>
     <string name="enum_notification_filter_tab_actionable">可处理</string>
     <string name="enum_notification_filter_tab_alerts">提醒</string>
-    <string name="enum_notification_filter_tab_all">全部( A)</string>
+    <string name="enum_notification_filter_tab_all">全部</string>
     <string name="enum_parcel_category_adult">成人 (A)</string>
     <string name="enum_parcel_category_arts">艺术与文化</string>
     <string name="enum_parcel_category_business">商业</string>
@@ -1631,6 +1634,7 @@
     <string name="inventory_hygiene_badge_keep">保留</string>
     <string name="inventory_hygiene_badge_no_copy_protected">不可复制 · 受保护</string>
     <string name="inventory_hygiene_badge_worn_protected">已穿戴 · 受保护</string>
+    <string name="inventory_hygiene_batch_limit_notice">当前显示前 %1$d / %2$d 项 — 清理此批次后将显示其余结果。</string>
     <string name="inventory_hygiene_bloat_counts">%1$s · %2$s</string>
     <string name="inventory_hygiene_bloat_empty">暂无可排行的非空个人文件夹。</string>
     <string name="inventory_hygiene_bloat_rank">#%1$d</string>
@@ -1936,6 +1940,16 @@
     <string name="parcel_audio_bar_play_cd">播放地块音乐</string>
     <string name="parcel_audio_bar_retry_cd">重试地块音乐流</string>
     <string name="parcel_audio_bar_unmuted_state">未静音</string>
+    <string name="parcel_video_bar_mute_cd">静音或取消静音地块视频</string>
+    <string name="parcel_video_bar_pause_cd">在世界中暂停地块视频</string>
+    <string name="parcel_video_bar_play_cd">在世界中播放地块视频</string>
+    <string name="parcel_video_bar_pop_out_cd">在 2D 播放器中打开地块视频</string>
+    <string name="parcel_video_bar_status_blocked">地块媒体 · 已阻止</string>
+    <string name="parcel_video_bar_status_buffering">地块媒体 · 正在缓冲</string>
+    <string name="parcel_video_bar_status_paused">地块媒体 · 已暂停</string>
+    <string name="parcel_video_bar_status_playing">地块媒体 · 正在播放</string>
+    <string name="parcel_video_bar_status_stopped">地块媒体 · 已就绪</string>
+    <string name="parcel_video_bar_title_fallback">地块视频</string>
     <string name="quick_reply_channel_group_im">群组</string>
     <string name="quick_reply_channel_private_im">私聊</string>
     <string name="quick_reply_dismiss">关闭</string>
@@ -2153,9 +2167,9 @@
     </plurals>
     <string name="settings_outfit_bom_dialogs_links_all_currently_worn_body">将当前已穿戴的身体部件、可穿戴物、BoM 图层和附件链接到「我的装扮」中的新文件夹。</string>
     <string name="settings_outfit_bom_dialogs_outfit_name">外接名称</string>
-    <string name="settings_outfit_bom_dialogs_rename">重命名( E)</string>
+    <string name="settings_outfit_bom_dialogs_rename">重命名</string>
     <string name="settings_outfit_bom_dialogs_rename_outfit">重命名外接点</string>
-    <string name="settings_outfit_bom_dialogs_save_and_wear_shape">保存并穿戴( W)</string>
+    <string name="settings_outfit_bom_dialogs_save_and_wear_shape">保存并穿戴</string>
     <string name="settings_outfit_bom_dialogs_save_current_outfit">保存当前外观</string>
     <string name="settings_outfit_bom_dialogs_save_outfit">保存外配对</string>
     <string name="settings_outfit_bom_dialogs_save_shape_desc">在身体部件中创建一个新的可修改体型可穿戴物，穿戴它，并请求服务器端外观烘焙。</string>

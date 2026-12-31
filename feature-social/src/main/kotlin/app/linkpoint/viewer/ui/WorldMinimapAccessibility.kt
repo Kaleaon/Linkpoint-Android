@@ -335,11 +335,13 @@ object MinimapAccessibility {
 }
 
 class MinimapPerfProbe {
+    var hudCompositions: Int = 0
     var overlayCompositions: Int = 0
     var headerCompositions: Int = 0
     var menuCompositions: Int = 0
     var bottomChipsCompositions: Int = 0
     var radarCanvasDraws: Int = 0
+    var lastDrawnObjectDotCount: Int = 0
     var parcelGridRenders: Int = 0
     var parcelOverlayDraws: Int = 0
     var parcelOverlayClears: Int = 0

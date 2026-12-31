@@ -144,12 +144,54 @@ fun evaluateQuickReplySend(
  */
 class QuickReplyToastController(
     private val draftStore: ChatDraftStore? = null,
+    toastTtlMs: Long = QuickReplyToastPolicy.TOAST_TTL_MS,
+    unfocusGraceMs: Long = UNFOCUS_GRACE_MS,
 ) {
     private val lock = Any()
     private val _items = MutableStateFlow<List<QuickReplyToastItem>>(emptyList())
     val items: StateFlow<List<QuickReplyToastItem>> = _items.asStateFlow()
 
     private val lastShownAtByCoalesceKey = HashMap<String, Long>()
+    private var toastTtlMs: Long = toastTtlMs.coerceAtLeast(0L)
+    private var unfocusGraceMs: Long = unfocusGraceMs.coerceAtLeast(0L)
+
+    /**
+     * Updates the accessibility-resolved TTL and unfocus grace durations and adjusts
+     * expiry timestamps on any currently visible toasts so cards shown before the host
+     * composed also honor extended or indefinite ([Long.MAX_VALUE]) timeouts.
+     */
+    fun setTimeouts(
+        toastTtlMs: Long,
+        unfocusGraceMs: Long,
+    ) {
+        synchronized(lock) {
+            val safeTtl = toastTtlMs.coerceAtLeast(0L)
+            val safeGrace = unfocusGraceMs.coerceAtLeast(0L)
+            val ttlChanged = this.toastTtlMs != safeTtl
+            this.toastTtlMs = safeTtl
+            this.unfocusGraceMs = safeGrace
+            if (!ttlChanged && _items.value.isEmpty()) return
+            val current = _items.value
+            if (current.isEmpty()) return
+            var changed = false
+            val updated = current.map { item ->
+                val nextExpiresAt = when {
+                    safeTtl == Long.MAX_VALUE -> Long.MAX_VALUE
+                    item.expiresAtMs == Long.MAX_VALUE -> QuickReplyToastPolicy.computeExpiresAtMs(item.lastShownAtMs, safeTtl)
+                    else -> maxOf(item.expiresAtMs, QuickReplyToastPolicy.computeExpiresAtMs(item.lastShownAtMs, safeTtl))
+                }
+                if (nextExpiresAt != item.expiresAtMs) {
+                    changed = true
+                    item.copy(expiresAtMs = nextExpiresAt)
+                } else {
+                    item
+                }
+            }
+            if (changed) {
+                _items.value = updated
+            }
+        }
+    }
 
     fun offer(
         candidate: QuickReplyToastCandidate,
@@ -161,12 +203,18 @@ class QuickReplyToastController(
     ): QuickReplyToastOfferResult = synchronized(lock) {
         pruneExpiredLocked(context.nowMs)
         val current = _items.value
+        val effectiveTtlMs = if (context.toastTtlMs != QuickReplyToastPolicy.TOAST_TTL_MS) {
+            context.toastTtlMs
+        } else {
+            this.toastTtlMs
+        }
         val decision = QuickReplyToastPolicy.decide(
             candidate,
             context.copy(
                 visibleCoalesceKeys = current.mapTo(mutableSetOf()) { it.coalesceKey },
                 lastShownAtByCoalesceKey = HashMap(lastShownAtByCoalesceKey),
                 visibleToastCount = current.size,
+                toastTtlMs = effectiveTtlMs,
             ),
         )
         when (decision.action) {
@@ -270,26 +318,36 @@ class QuickReplyToastController(
         coalesceKey: String,
         focused: Boolean,
         nowMs: Long,
+        unfocusGraceMs: Long? = null,
     ) {
         synchronized(lock) {
+            val effectiveGraceMs = (unfocusGraceMs ?: this.unfocusGraceMs).coerceAtLeast(0L)
             _items.value = _items.value.map { item ->
                 if (item.coalesceKey != coalesceKey) {
                     item
                 } else if (focused) {
                     item.copy(replyFocused = true)
                 } else {
-                    // Leaving the reply field with nothing typed gets a
-                    // short grace instead of expiring mid-glance; a
-                    // typed draft keeps expiry paused on its own.
+                    // Leaving the card with nothing typed gets a short
+                    // grace instead of expiring mid-glance; a typed draft
+                    // keeps expiry paused on its own.
                     val hasDraft = item.draft.isNotBlank() ||
                         !item.draftKey()?.let { draftStore?.draftFor(it) }.isNullOrBlank()
+                    val nextExpiresAt = when {
+                        hasDraft -> item.expiresAtMs
+
+                        effectiveGraceMs == Long.MAX_VALUE ||
+                            this.toastTtlMs == Long.MAX_VALUE ||
+                            item.expiresAtMs == Long.MAX_VALUE -> Long.MAX_VALUE
+
+                        else -> maxOf(
+                            item.expiresAtMs,
+                            QuickReplyToastPolicy.computeExpiresAtMs(nowMs, effectiveGraceMs),
+                        )
+                    }
                     item.copy(
                         replyFocused = false,
-                        expiresAtMs = if (!hasDraft) {
-                            maxOf(item.expiresAtMs, nowMs + UNFOCUS_GRACE_MS)
-                        } else {
-                            item.expiresAtMs
-                        },
+                        expiresAtMs = nextExpiresAt,
                     )
                 }
             }
@@ -411,7 +469,12 @@ class QuickReplyToastController(
 
     private fun pruneExpiredLocked(nowMs: Long): List<QuickReplyToastItem> {
         val current = _items.value
-        val (expired, kept) = current.partition { !isExpiryPausedLocked(it) && it.expiresAtMs <= nowMs }
+        val (expired, kept) = current.partition {
+            toastTtlMs != Long.MAX_VALUE &&
+                !isExpiryPausedLocked(it) &&
+                it.expiresAtMs != Long.MAX_VALUE &&
+                it.expiresAtMs <= nowMs
+        }
         if (expired.isNotEmpty()) {
             _items.value = kept
         }
@@ -430,7 +493,10 @@ class QuickReplyToastController(
 
     /** When the next unprotected toast expires, or null if none will. */
     fun nextExpiryMs(): Long? = synchronized(lock) {
-        _items.value.filterNot { isExpiryPausedLocked(it) }.minOfOrNull { it.expiresAtMs }
+        if (toastTtlMs == Long.MAX_VALUE) return@synchronized null
+        _items.value
+            .filterNot { isExpiryPausedLocked(it) || it.expiresAtMs == Long.MAX_VALUE }
+            .minOfOrNull { it.expiresAtMs }
     }
 
     private fun isExpiryPausedLocked(item: QuickReplyToastItem): Boolean {

@@ -40,11 +40,14 @@ import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.chatFontSize
 import app.linkpoint.viewer.chatTextColors
+import app.linkpoint.viewer.clockDisplayMode
 import app.linkpoint.viewer.data.ChatColorSource
 import app.linkpoint.viewer.data.ChatDisplayPrefs
 import app.linkpoint.viewer.data.ChatFontSize
+import app.linkpoint.viewer.data.ClockDisplayMode
 import app.linkpoint.viewer.resetChatTextColors
 import app.linkpoint.viewer.setChatFontSize
+import app.linkpoint.viewer.setClockDisplayMode
 import app.linkpoint.viewer.setShowChatTimestampSeconds
 import app.linkpoint.viewer.setShowChatTimestamps
 import app.linkpoint.viewer.showChatTimestampSeconds
@@ -64,6 +67,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.time.Clock
+import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.Locale
@@ -598,5 +603,75 @@ class ChatDisplayPreferencesComposeRobolectricTest {
 
         assertNotNull(resolvedExpected)
         val _ = composeRule.onNodeWithText("Mini feed owner say.", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun settingsClockDisplayModeChipsUpdateHostPreference() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setShowChatTimestamps(true)
+        host.setClockDisplayMode(ClockDisplayMode.LOCAL)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Column(
+                    Modifier
+                        .width(411.dp)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    SettingsChatDisplaySection(host = host)
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("settings_clock_display_mode_slt").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(ClockDisplayMode.SLT, host.clockDisplayMode.value)
+
+        val _ = composeRule.onNodeWithTag("settings_clock_display_mode_both").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(ClockDisplayMode.BOTH, host.clockDisplayMode.value)
+
+        val _ = composeRule.onNodeWithTag("settings_clock_display_mode_local").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(ClockDisplayMode.LOCAL, host.clockDisplayMode.value)
+    }
+
+    @Test
+    fun transcriptListRendersInlineSltConversionChipForTaggedTime() {
+        val fixedClock = Clock.fixed(
+            Instant.parse("2026-01-15T18:00:00Z"),
+            ZoneId.of("America/New_York"),
+        )
+        val messages = listOf(
+            TranscriptMessage(
+                id = 77L,
+                senderId = UUID.randomUUID(),
+                senderHeader = "DJ Nova",
+                actionSenderName = "DJ Nova",
+                bodyText = "Live set starts at 7pm SLT!",
+                outgoing = false,
+                timestampMs = fixedClock.millis(),
+                isObject = false,
+                isHistorical = false,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                TranscriptList(
+                    messages = messages,
+                    emptyMessage = "Empty",
+                    clipboardLabel = "Chat",
+                    rowTestTagPrefix = "slt_row_",
+                    readOnly = false,
+                    clockDisplayMode = ClockDisplayMode.SLT,
+                    clock = fixedClock,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("chat_slt_chip_77_slt_time_chip_0").assertIsDisplayed()
     }
 }

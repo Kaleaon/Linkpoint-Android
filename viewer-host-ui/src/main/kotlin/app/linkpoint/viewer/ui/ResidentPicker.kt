@@ -7,7 +7,7 @@ import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.util.LocaleCollation
-import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import java.util.UUID
 import kotlin.math.roundToInt
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
@@ -192,8 +192,8 @@ fun residentSuggestionSourceLabels(): ResidentSuggestionSourceLabels = ResidentS
     directoryOffline = stringResource(
         UiComponentsR.string.social_resident_source_directory_offline,
     ),
-    nearby = stringResource(ViewerResourceBridge.stringResByName("social_people_hub_tab_nearby", "Nearby")),
-    friend = stringResource(ViewerResourceBridge.stringResByName("social_people_badge_friend", "Friend")),
+    nearby = viewerStringResource("social_people_hub_tab_nearby", "Nearby"),
+    friend = viewerStringResource("social_people_badge_friend", "Friend"),
 )
 
 /** Display name for a resident, never blank and never a raw UUID. */
