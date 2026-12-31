@@ -869,12 +869,15 @@ fun ThemedHudSurface(
         suppressTonalElevation = style.suppressTonalElevation,
     )
 
-    val isFrostedHost = resolveChromeSurfaceDecorationKind(
+    val decorationKind = resolveChromeSurfaceDecorationKind(
         pack = pack,
         hasContainerColorOverride = containerColorOverride != null,
         glassEnabled = glassEnabled,
         highContrast = resolvedLook.highContrast,
-    ) == ChromeSurfaceDecorationKind.FROSTED
+    )
+    val isFrostedHost = decorationKind == ChromeSurfaceDecorationKind.FROSTED
+    val isGlossHost = decorationKind == ChromeSurfaceDecorationKind.GLOSS
+    val glossContainerColor = containerColorOverride ?: cs.surfaceContainerHigh
 
     ThemedSurface(
         modifier = surfaceModifier,
@@ -896,23 +899,30 @@ fun ThemedHudSurface(
             glassAlpha = 0.82f,
             refractionStrength = 0.95f,
         ) {
-            if (showTopStrip && style.topStripHeight > 0.dp) {
-                val topStripBg = if (effectiveContainerColor.alpha > 0f) {
-                    effectiveContainerColor
+            GlossedBackdropScope(
+                active = isGlossHost,
+                containerColor = glossContainerColor,
+                rawContentColor = contentColor,
+                containerAlpha = glossContainerColor.alpha,
+            ) {
+                if (showTopStrip && style.topStripHeight > 0.dp) {
+                    val topStripBg = if (effectiveContainerColor.alpha > 0f) {
+                        effectiveContainerColor
+                    } else {
+                        containerColorOverride ?: style.containerColor
+                    }
+                    val clampedTopStripColor = resolveHudSurfaceTopStripColor(
+                        accentColor = accentColor,
+                        surfaceBackground = topStripBg,
+                        chromeFloor = resolvedLook.chromeFloor,
+                    )
+                    Column {
+                        Box(Modifier.fillMaxWidth().height(style.topStripHeight).background(clampedTopStripColor))
+                        content()
+                    }
                 } else {
-                    containerColorOverride ?: style.containerColor
-                }
-                val clampedTopStripColor = resolveHudSurfaceTopStripColor(
-                    accentColor = accentColor,
-                    surfaceBackground = topStripBg,
-                    chromeFloor = resolvedLook.chromeFloor,
-                )
-                Column {
-                    Box(Modifier.fillMaxWidth().height(style.topStripHeight).background(clampedTopStripColor))
                     content()
                 }
-            } else {
-                content()
             }
         }
     }

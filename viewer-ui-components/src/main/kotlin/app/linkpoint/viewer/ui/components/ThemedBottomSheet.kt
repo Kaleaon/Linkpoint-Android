@@ -790,12 +790,14 @@ fun ThemedDockedSheetSurface(
         suppressTonalElevation = tokens.panelStyle.suppressTonalElevation,
     )
 
-    val isFrostedHost = resolveChromeSurfaceDecorationKind(
+    val decorationKind = resolveChromeSurfaceDecorationKind(
         pack = pack,
         hasContainerColorOverride = false,
         glassEnabled = glassEnabled,
         highContrast = resolvedLook.highContrast,
-    ) == ChromeSurfaceDecorationKind.FROSTED
+    )
+    val isFrostedHost = decorationKind == ChromeSurfaceDecorationKind.FROSTED
+    val isGlossHost = decorationKind == ChromeSurfaceDecorationKind.GLOSS
 
     Surface(
         modifier = baseSurfaceModifier,
@@ -864,7 +866,14 @@ fun ThemedDockedSheetSurface(
                     glassAlpha = 0.88f,
                     refractionStrength = 0.95f,
                 ) {
-                    content()
+                    GlossedBackdropScope(
+                        active = isGlossHost,
+                        containerColor = cs.surfaceContainerHigh,
+                        rawContentColor = tokens.contentColor,
+                        containerAlpha = cs.surfaceContainerHigh.alpha,
+                    ) {
+                        content()
+                    }
                 }
             }
         }

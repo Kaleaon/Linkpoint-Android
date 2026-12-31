@@ -1616,22 +1616,32 @@ fun ThemedDialog(
                         shadowElevation = elevation.shadow,
                     ) {
                         CompositionLocalProvider(LocalTonalContainerTier provides dialogTonalTier) {
+                            val decorationKind = resolveChromeSurfaceDecorationKind(
+                                pack = pack,
+                                glassEnabled = glassEnabled,
+                                highContrast = resolvedLook.highContrast,
+                            )
+                            val glossContainerColor = resolvedSurfaceColor.takeIf { it != Color.Transparent }
+                                ?: cs.surfaceContainerHigh
                             FrostedBackdropScope(
-                                active = resolveChromeSurfaceDecorationKind(
-                                    pack = pack,
-                                    glassEnabled = glassEnabled,
-                                    highContrast = resolvedLook.highContrast,
-                                ) == ChromeSurfaceDecorationKind.FROSTED,
+                                active = decorationKind == ChromeSurfaceDecorationKind.FROSTED,
                                 containerTint = cs.surfaceContainerHigh,
                                 rawContentColor = resolvedContentColor,
                                 glassAlpha = 0.88f,
                                 refractionStrength = 0.95f,
                             ) {
-                                PanelSpineContainer(
-                                    spine = style.spine,
-                                    accentColor = accentColor,
-                                    content = dialogColumn,
-                                )
+                                GlossedBackdropScope(
+                                    active = decorationKind == ChromeSurfaceDecorationKind.GLOSS,
+                                    containerColor = glossContainerColor,
+                                    rawContentColor = resolvedContentColor,
+                                    containerAlpha = glossContainerColor.alpha,
+                                ) {
+                                    PanelSpineContainer(
+                                        spine = style.spine,
+                                        accentColor = accentColor,
+                                        content = dialogColumn,
+                                    )
+                                }
                             }
                         }
                     }
