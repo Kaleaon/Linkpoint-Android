@@ -817,7 +817,12 @@ fun buildLinkpointColorScheme(
     )
 
     val tert = ColorContrast.ensureMinContrastAgainstAll(palette.color("sec2"), textSurfaces, textFloor)
-    val onTert = ColorContrast.bestOnColor(tert, rawBg, ink, textFloor)
+    val onTert = ColorContrast.bestOnColor(
+        tert,
+        colorSchemeOverrides?.onTertiary?.let(::Color) ?: rawBg,
+        ink,
+        textFloor,
+    )
 
     val rawTertContainer = colorSchemeOverrides?.tertiaryContainer?.let(::Color) ?: if (effectiveLight) {
         ColorContrast.blend(tert, rawSurf, 0.78f)
@@ -921,9 +926,24 @@ fun buildLinkpointColorScheme(
 
     val surfVariant = surfaces.surfVariant
 
-    val inverseSurface = ink
-    val inverseOnSurface = ColorContrast.bestOnColor(inverseSurface, rawBg, rawSurf, textFloor)
-    val inversePrimary = ColorContrast.ensureMinContrast(pri, inverseSurface, textFloor)
+    val inverseSurface = colorSchemeOverrides?.inverseSurface?.let { rawInverseSurfaceArgb ->
+        clampHighContrastSurface(
+            Color(rawInverseSurfaceArgb).copy(alpha = 1f),
+            effectiveLight = !effectiveLight,
+            highContrast = highContrast,
+        )
+    } ?: ink
+    val inverseOnSurface = ColorContrast.bestOnColor(
+        inverseSurface,
+        colorSchemeOverrides?.inverseOnSurface?.let(::Color) ?: rawBg,
+        if (colorSchemeOverrides?.inverseOnSurface != null) rawBg else rawSurf,
+        textFloor,
+    )
+    val inversePrimary = ColorContrast.ensureMinContrast(
+        colorSchemeOverrides?.inversePrimary?.let { Color(it).copy(alpha = 1f) } ?: pri,
+        inverseSurface,
+        textFloor,
+    )
 
     val base = if (effectiveLight) lightColorScheme() else darkColorScheme()
     return base.copy(

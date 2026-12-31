@@ -174,6 +174,19 @@ object BuildStudioUvCanvasAccessibility {
         onReset: () -> Unit,
     ): Boolean {
         if (!enabled || type != KeyEventType.KeyDown) return false
+        when (classifyKeypadZoomKey(key, type)) {
+            KeypadZoomAction.ZOOM_IN -> {
+                onStepRepeat(BuildStudioTextureLogic.UV_REPEAT_STEP)
+                return true
+            }
+
+            KeypadZoomAction.ZOOM_OUT -> {
+                onStepRepeat(-BuildStudioTextureLogic.UV_REPEAT_STEP)
+                return true
+            }
+
+            null -> Unit
+        }
         return when (key) {
             Key.DirectionLeft -> if (isCaptured) {
                 onStepOffset(-BuildStudioTextureLogic.UV_OFFSET_STEP, 0f)
@@ -201,16 +214,6 @@ object BuildStudioUvCanvasAccessibility {
                 true
             } else {
                 false
-            }
-
-            Key.Equals, Key.Plus, Key.NumPadAdd -> {
-                onStepRepeat(BuildStudioTextureLogic.UV_REPEAT_STEP)
-                true
-            }
-
-            Key.Minus, Key.NumPadSubtract -> {
-                onStepRepeat(-BuildStudioTextureLogic.UV_REPEAT_STEP)
-                true
             }
 
             Key.LeftBracket, Key.Q -> {
