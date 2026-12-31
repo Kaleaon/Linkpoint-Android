@@ -31,6 +31,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 
 /**
@@ -1017,6 +1018,7 @@ fun Modifier.bevel3DFrame(
     strokeWidth: Dp = 1.25.dp,
     cornerRadius: Dp = 0.dp,
     bottomCornerRadius: Dp = cornerRadius,
+    isLightSurface: Boolean? = null,
 ): Modifier = this then Bevel3DFrameElement(
     sunken = sunken,
     lightEdge = lightEdge,
@@ -1027,6 +1029,7 @@ fun Modifier.bevel3DFrame(
     strokeWidth = strokeWidth,
     cornerRadius = cornerRadius,
     bottomCornerRadius = bottomCornerRadius,
+    isLightSurface = isLightSurface,
 )
 
 data class Bevel3DFrameElement(
@@ -1039,6 +1042,7 @@ data class Bevel3DFrameElement(
     val strokeWidth: Dp,
     val cornerRadius: Dp,
     val bottomCornerRadius: Dp,
+    val isLightSurface: Boolean? = null,
 ) : ModifierNodeElement<Bevel3DFrameNode>() {
 
     override fun create(): Bevel3DFrameNode = Bevel3DFrameNode(
@@ -1051,6 +1055,7 @@ data class Bevel3DFrameElement(
         strokeWidth = strokeWidth,
         cornerRadius = cornerRadius,
         bottomCornerRadius = bottomCornerRadius,
+        isLightSurface = isLightSurface,
     )
 
     override fun update(node: Bevel3DFrameNode) {
@@ -1064,6 +1069,7 @@ data class Bevel3DFrameElement(
             strokeWidth = strokeWidth,
             cornerRadius = cornerRadius,
             bottomCornerRadius = bottomCornerRadius,
+            isLightSurface = isLightSurface,
         )
     }
 
@@ -1078,6 +1084,7 @@ data class Bevel3DFrameElement(
         properties["strokeWidth"] = strokeWidth
         properties["cornerRadius"] = cornerRadius
         properties["bottomCornerRadius"] = bottomCornerRadius
+        properties["isLightSurface"] = isLightSurface
     }
 }
 
@@ -1088,6 +1095,22 @@ data class ResolvedBevel3DColors(
     val innerDark: Color,
 )
 
+fun bevel3DHostSurfaceEnvelope(colorScheme: ColorScheme): List<Color> = listOf(
+    colorScheme.background,
+    colorScheme.surface,
+    colorScheme.surfaceContainerHigh,
+    colorScheme.surfaceContainerHighest,
+)
+
+fun resolveBevel3DStrokeWidth(
+    baseStrokeWidth: Dp,
+    highContrast: Boolean,
+): Dp = if (highContrast && baseStrokeWidth > 0.dp) {
+    baseStrokeWidth.coerceAtLeast(2.dp)
+} else {
+    baseStrokeWidth
+}
+
 fun resolveBevel3DColors(
     isLight: Boolean,
     specularHighlight: Color,
@@ -1097,22 +1120,49 @@ fun resolveBevel3DColors(
     darkEdge: Color? = null,
     innerLight: Color? = null,
     innerDark: Color? = null,
-): ResolvedBevel3DColors = if (isLight) {
-    ResolvedBevel3DColors(
-        outerLight = lightEdge ?: specularHighlight.copy(alpha = 0.72f),
-        outerDark = darkEdge ?: scrim.copy(alpha = 0.58f),
-        innerLight = innerLight ?: specularHighlight.copy(alpha = 0.34f),
-        innerDark = innerDark ?: scrim.copy(alpha = 0.28f),
-    )
-} else {
-    ResolvedBevel3DColors(
-        outerLight = lightEdge
-            ?: ColorContrast.blend(surfaceBright, specularHighlight, 0.35f).copy(alpha = 0.72f),
-        outerDark = darkEdge ?: scrim.copy(alpha = 0.92f),
-        innerLight = innerLight
-            ?: ColorContrast.blend(surfaceBright, specularHighlight, 0.18f).copy(alpha = 0.42f),
-        innerDark = innerDark ?: scrim.copy(alpha = 0.56f),
-    )
+    hostSurfaces: List<Color> = emptyList(),
+    highContrast: Boolean = false,
+): ResolvedBevel3DColors {
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    return if (isLight) {
+        val rawOuterDark = darkEdge ?: scrim.copy(alpha = 0.58f)
+        val calibratedOuterDark = if (darkEdge == null && hostSurfaces.isNotEmpty()) {
+            ColorContrast.resolveInteractiveBorderColor(
+                borderColor = rawOuterDark,
+                backgrounds = hostSurfaces,
+                minRatio = chromeFloor,
+                clampOpaque = true,
+            )
+        } else {
+            rawOuterDark
+        }
+        ResolvedBevel3DColors(
+            outerLight = lightEdge ?: specularHighlight.copy(alpha = 0.72f),
+            outerDark = calibratedOuterDark,
+            innerLight = innerLight ?: specularHighlight.copy(alpha = 0.34f),
+            innerDark = innerDark ?: scrim.copy(alpha = 0.28f),
+        )
+    } else {
+        val rawOuterLight = lightEdge
+            ?: ColorContrast.blend(surfaceBright, specularHighlight, 0.35f).copy(alpha = 0.72f)
+        val calibratedOuterLight = if (lightEdge == null && hostSurfaces.isNotEmpty()) {
+            ColorContrast.resolveInteractiveBorderColor(
+                borderColor = rawOuterLight,
+                backgrounds = hostSurfaces,
+                minRatio = chromeFloor,
+                clampOpaque = true,
+            )
+        } else {
+            rawOuterLight
+        }
+        ResolvedBevel3DColors(
+            outerLight = calibratedOuterLight,
+            outerDark = darkEdge ?: scrim.copy(alpha = 0.92f),
+            innerLight = innerLight
+                ?: ColorContrast.blend(surfaceBright, specularHighlight, 0.18f).copy(alpha = 0.42f),
+            innerDark = innerDark ?: scrim.copy(alpha = 0.56f),
+        )
+    }
 }
 
 fun DrawScope.drawMiteredBevelRing(
@@ -1169,6 +1219,7 @@ class Bevel3DFrameNode(
     private var strokeWidth: Dp,
     private var cornerRadius: Dp,
     private var bottomCornerRadius: Dp,
+    private var isLightSurface: Boolean? = null,
 ) : Modifier.Node(),
     DrawModifierNode,
     CompositionLocalConsumerModifierNode {
@@ -1188,6 +1239,7 @@ class Bevel3DFrameNode(
         strokeWidth: Dp,
         cornerRadius: Dp,
         bottomCornerRadius: Dp,
+        isLightSurface: Boolean? = null,
     ) {
         val changed = this.sunken != sunken ||
             this.lightEdge != lightEdge ||
@@ -1197,7 +1249,8 @@ class Bevel3DFrameNode(
             this.doubleBevel != doubleBevel ||
             this.strokeWidth != strokeWidth ||
             this.cornerRadius != cornerRadius ||
-            this.bottomCornerRadius != bottomCornerRadius
+            this.bottomCornerRadius != bottomCornerRadius ||
+            this.isLightSurface != isLightSurface
         this.sunken = sunken
         this.lightEdge = lightEdge
         this.darkEdge = darkEdge
@@ -1207,6 +1260,7 @@ class Bevel3DFrameNode(
         this.strokeWidth = strokeWidth
         this.cornerRadius = cornerRadius
         this.bottomCornerRadius = bottomCornerRadius
+        this.isLightSurface = isLightSurface
         if (changed && isAttached) {
             invalidateDraw()
         }
@@ -1216,14 +1270,16 @@ class Bevel3DFrameNode(
         drawContent()
         val w = size.width
         val h = size.height
-        val rawStroke = strokeWidth.toPx()
+        val look = currentValueOf(LocalLinkpointLook)
+        val highContrast = currentValueOf(LocalHighContrastEnabled) || look.highContrast
+        val rawStroke = resolveBevel3DStrokeWidth(strokeWidth, highContrast).toPx()
         if (w <= 0f || h <= 0f || rawStroke <= 0f) return
         val stroke = rawStroke.coerceAtMost(minOf(w, h) / 2f)
 
         val lp = currentValueOf(LocalLinkpoint)
         val cs = currentValueOf(LocalLinkpointColorScheme)
         val resolved = resolveBevel3DColors(
-            isLight = lp.isLight,
+            isLight = isLightSurface ?: lp.isLight,
             specularHighlight = lp.specularHighlight,
             surfaceBright = cs.surfaceBright,
             scrim = cs.scrim,
@@ -1231,6 +1287,8 @@ class Bevel3DFrameNode(
             darkEdge = darkEdge,
             innerLight = innerLight,
             innerDark = innerDark,
+            hostSurfaces = bevel3DHostSurfaceEnvelope(cs),
+            highContrast = highContrast,
         )
         val topLeftOuter = if (sunken) resolved.outerDark else resolved.outerLight
         val bottomRightOuter = if (sunken) resolved.outerLight else resolved.outerDark
@@ -1472,10 +1530,12 @@ fun Modifier.bevel3DFrame(
     doubleBevel: Boolean = false,
     cornerRadius: Dp = 0.dp,
     bottomCornerRadius: Dp = cornerRadius,
+    isLightSurface: Boolean? = null,
 ): Modifier = bevel3DFrame(
     sunken = !raised,
     doubleBevel = doubleBevel,
     strokeWidth = thickness,
     cornerRadius = cornerRadius,
     bottomCornerRadius = bottomCornerRadius,
+    isLightSurface = isLightSurface,
 )

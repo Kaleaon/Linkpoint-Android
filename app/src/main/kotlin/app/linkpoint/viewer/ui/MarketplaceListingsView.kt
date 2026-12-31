@@ -75,6 +75,7 @@ import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -398,11 +399,8 @@ private fun MarketplaceSearchAndFilterHeader(
                     .testTag("marketplace_filter_${filter.name.lowercase()}"),
             )
         }
-        Box(
-            modifier = Modifier
-                .width(1.dp)
-                .height(20.dp)
-                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        ThemedVerticalDivider(
+            modifier = Modifier.height(20.dp),
         )
         val stockSortLabelRes = when (sortOrder) {
             MarketplaceSortOrder.NAME_ASC -> R.string.inventory_marketplace_sort_stock

@@ -1619,6 +1619,7 @@ jobs:
           exit "$GRADLE_RC"
 
       - name: Publish app JUnit test report
+        id: publish-app-junit
         if: ${{ !cancelled() && steps.app-unit-tests.outcome != 'skipped' }}
         env:
           STEP_OUTCOME: ${{ steps.app-unit-tests.outcome }}
@@ -1628,10 +1629,13 @@ jobs:
           RUN_WORKFLOW: ${{ github.workflow }}
           RUN_ID: ${{ github.run_id }}
         run: |
+          set -euo pipefail
+          TIMINGS_OUT="build/reports/app-test-shard-timings-shard-${SHARD_INDEX}.json"
           SHARD_TIMINGS_ARGS=()
-          if [ "${RUN_REF}" = "refs/heads/main" ] && [ "${STEP_OUTCOME}" = "success" ]; then
+          if [ "${RUN_REF}" = "refs/heads/main" ] && [ -d app/build/test-results/testDebugUnitTest ] && [ -n "$(find app/build/test-results/testDebugUnitTest -type f -name '*.xml' -print -quit)" ]; then
             SHARD_TIMINGS_ARGS=(
-              --write-shard-timings "build/reports/app-test-shard-timings-shard-${SHARD_INDEX}.json"
+              --write-shard-timings "${TIMINGS_OUT}"
+              --passing-classes-only
               --commit-sha "${RUN_SHA}"
               --provenance-workflow "${RUN_WORKFLOW}"
               --provenance-run-id "${RUN_ID}"
@@ -1644,9 +1648,14 @@ jobs:
             --results-dir app/build/test-results/testDebugUnitTest \
             --step-outcome "$STEP_OUTCOME" \
             "${SHARD_TIMINGS_ARGS[@]}"
+          if [ "${#SHARD_TIMINGS_ARGS[@]}" -gt 0 ] && [ -s "${TIMINGS_OUT}" ]; then
+            echo "has_shard_timings=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_shard_timings=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Upload main per-shard app test timings
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.app-unit-tests.outcome == 'success' }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.app-unit-tests.outcome != 'skipped' && steps.publish-app-junit.outputs.has_shard_timings == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app-unit-tests-shard-timings-${{ matrix.shard_index }}-of-4-${{ github.run_attempt }}

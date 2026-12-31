@@ -274,6 +274,7 @@ internal fun ViewerSession.publishDerivedOutfitsSnapshot() {
             val nextCofItems = cofId?.let { effective.items[it] }.orEmpty()
             val nextCofLoaded = cofId != null && cofId in effective.loaded
             val nextMyOutfitsLoaded = myOutfitsId != null && myOutfitsId in effective.loaded
+            val nextActiveBaseOutfitProtected = effective.isActiveBaseOutfitProtected(current.activeBaseOutfitId)
             var outfitsChanged = false
             for (folder in current.savedOutfitFolders) {
                 val fid = folder.id
@@ -329,6 +330,7 @@ internal fun ViewerSession.publishDerivedOutfitsSnapshot() {
                 (nextCofItems === current.cofItems || nextCofItems == current.cofItems) &&
                 nextCofLoaded == current.cofLoaded &&
                 nextMyOutfitsLoaded == current.myOutfitsLoaded &&
+                nextActiveBaseOutfitProtected == current.activeBaseOutfitProtected &&
                 !outfitsChanged &&
                 !linkTargetsChanged
             ) {
@@ -350,6 +352,7 @@ internal fun ViewerSession.publishDerivedOutfitsSnapshot() {
         }
         val cofItems = cofId?.let { effective.items[it] }.orEmpty()
         val activeBaseOutfitId = effective.activeBaseOutfitFolderId(cofId)
+        val activeBaseOutfitProtected = effective.isActiveBaseOutfitProtected(activeBaseOutfitId)
         val activeOutfitTitle =
             activeBaseOutfitId?.let { effective.folders[it]?.name?.trim() }?.takeIf { it.isNotEmpty() }
         val outfitsTree = effective.collectPersonalOutfitsTree(myOutfitsId)
@@ -430,6 +433,7 @@ internal fun ViewerSession.publishDerivedOutfitsSnapshot() {
             cofId = cofId,
             myOutfitsId = myOutfitsId,
             activeBaseOutfitId = activeBaseOutfitId,
+            activeBaseOutfitProtected = activeBaseOutfitProtected,
             activeOutfitTitle = activeOutfitTitle,
             cofItems = cofItems,
             savedOutfitFolders = savedOutfitFolders,
@@ -456,6 +460,8 @@ internal fun ViewerSession.publishDerivedOutfitsSnapshot() {
         }
     }
 }
+
+private fun InventoryState.isActiveBaseOutfitProtected(activeBaseOutfitId: UUID?): Boolean = activeBaseOutfitId != null && (isSystemProtectedFolder(activeBaseOutfitId) || isInUserProtectedSubtree(activeBaseOutfitId))
 
 private fun ViewerSession.recordOutfitsLinkChain(
     effective: InventoryState,

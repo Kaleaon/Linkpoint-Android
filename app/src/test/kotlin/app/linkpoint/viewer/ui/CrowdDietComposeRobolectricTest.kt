@@ -336,4 +336,110 @@ class CrowdDietComposeRobolectricTest {
         assertEquals(1, restoreOutfitClicks)
         assertEquals(1, restoreVisualsClicks)
     }
+
+    @Test
+    fun crowdDietCardActiveStateDisablesRestoreAndShowsWarningDuringTryOn() {
+        var restoreClicks = 0
+        val activeState = CrowdDietSessionState(
+            active = true,
+            shedItems = listOf(
+                CrowdDietShedItem(
+                    itemId = UUID.randomUUID(),
+                    localId = 10L,
+                    name = "Feathered Wings",
+                    pointId = POINT_SPINE,
+                    pointLabel = "Spine",
+                    arcScore = 48_000,
+                    scriptMemoryBytes = 1_024_000L,
+                ),
+            ),
+            estimatedArcSaved = 48_000,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AvatarHealthCrowdDietCard(
+                    crowdDietState = activeState,
+                    plan = sampleHeavyPlan(),
+                    canMutateOutfit = true,
+                    isTryOnActive = true,
+                    onSelectPreset = {},
+                    onStartCrowdDiet = {},
+                    onRestoreOutfit = { restoreClicks++ },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("avatar_health_crowd_diet_try_on_hint").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("avatar_health_crowd_diet_restore").assertIsNotEnabled()
+        assertEquals(0, restoreClicks)
+    }
+
+    @Test
+    fun crowdDietAndSafeArrivalBannersDisableRestoreOutfitDuringTryOn() {
+        val activeCrowdDiet = CrowdDietSessionState(
+            active = true,
+            shedItems = listOf(
+                CrowdDietShedItem(
+                    itemId = UUID.randomUUID(),
+                    localId = 10L,
+                    name = "Feathered Wings",
+                    pointId = POINT_SPINE,
+                    pointLabel = "Spine",
+                    arcScore = 72_400,
+                    scriptMemoryBytes = 0L,
+                ),
+            ),
+            estimatedArcSaved = 72_400,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CrowdDietHudBanner(
+                    crowdDietState = activeCrowdDiet,
+                    isTryOnActive = true,
+                    onRestoreOutfit = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_crowd_diet_restore_button").assertIsNotEnabled()
+    }
+
+    @Test
+    fun safeArrivalBannerDisablesCrowdDietRestoreOutfitDuringTryOn() {
+        val activeCrowdDiet = CrowdDietSessionState(
+            active = true,
+            shedItems = listOf(
+                CrowdDietShedItem(
+                    itemId = UUID.randomUUID(),
+                    localId = 10L,
+                    name = "Feathered Wings",
+                    pointId = POINT_SPINE,
+                    pointLabel = "Spine",
+                    arcScore = 72_400,
+                    scriptMemoryBytes = 0L,
+                ),
+            ),
+            estimatedArcSaved = 72_400,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                SafeArrivalHudBanner(
+                    safeArrivalState = SafeArrivalOverrideState(
+                        active = true,
+                        targetRegionName = "Music Fest Arena",
+                    ),
+                    onRestoreNormalVisuals = {},
+                    crowdDietState = activeCrowdDiet,
+                    isTryOnActive = true,
+                    onRestoreCrowdDietOutfit = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_safe_arrival_restore_outfit_button").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("world_safe_arrival_restore_button").assertIsEnabled()
+    }
 }

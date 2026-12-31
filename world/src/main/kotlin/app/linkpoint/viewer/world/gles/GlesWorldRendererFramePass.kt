@@ -1119,6 +1119,15 @@ internal fun GlesWorldRenderer.renderWorldViewport(
         }
     }
 
+    val waterPrimEffectsEnabled = WaterPrimEffectsPolicy.isEnabled(
+        deviceTier = deviceTier,
+        effectsBudgetTier = effectsBudgetTier.toCoreQualityTier(),
+        batterySaverEnabled = effectiveBatterySaver,
+        thermalThrottling = isThermalThrottling,
+        conserveMode = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+        gpuOverloaded = framePacing.isGpuOverloaded,
+    )
+
     // 0c. Optional ES 3.0 half-resolution (<= 512 px) oblique planar mirror reflection pass
     val mirrorPass = planarMirrorPass
     if (mirrorPass != null) {
@@ -1321,13 +1330,6 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                             suppressUnderwaterCamFog = suppressMirrorUnderwaterFog,
                         )
                         if (effectiveFilter.showWater && effectiveFilter.isolatedLocalId == null) {
-                            val mirrorWaterPrimEffectsEnabled = WaterPrimEffectsPolicy.isEnabled(
-                                deviceTier = deviceTier,
-                                presetLevel = currentGraphicsPreset().level,
-                                batterySaverEnabled = effectiveBatterySaver,
-                                thermalThrottling = isThermalThrottling,
-                                conserveMode = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
-                            )
                             env.drawWater(
                                 lib[GlesShaderProgramId.WATER],
                                 mirrorPass.mirrorViewProjMat,
@@ -1351,7 +1353,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                                 regionDisplacers = waterPrimRenderer.regionDisplacerCuts(lighting.waterHeight),
                                 counters = offscreenFrameCounters,
                                 underwaterCameraZ = viewCamPos[2],
-                                waterPrimEffectsEnabled = mirrorWaterPrimEffectsEnabled,
+                                waterPrimEffectsEnabled = waterPrimEffectsEnabled,
                             )
                         }
                         drawTransmissiveReflectionBucket(
@@ -1539,13 +1541,6 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             }
         }
         val activeWaterCuller = if (cubemapPoseOverride != null) null else frustumCuller
-        val waterPrimEffectsEnabled = WaterPrimEffectsPolicy.isEnabled(
-            deviceTier = deviceTier,
-            presetLevel = currentGraphicsPreset().level,
-            batterySaverEnabled = effectiveBatterySaver,
-            thermalThrottling = isThermalThrottling,
-            conserveMode = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
-        )
         env.drawWater(
             lib[GlesShaderProgramId.WATER],
             viewProjMat,

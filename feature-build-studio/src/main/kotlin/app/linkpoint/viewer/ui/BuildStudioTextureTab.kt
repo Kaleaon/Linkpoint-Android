@@ -703,7 +703,7 @@ private fun BuildStudioLegacyCopyPasteRow(
             )
             Text(
                 text = viewerStringResource("world_build_studio_copy_face", "Copy Face"),
-                modifier = Modifier.padding(start = 6.dp),
+                modifier = Modifier.padding(start = LocalLinkpointLook.current.densityTokens.compactSpacing),
             )
         }
         ThemedButton(
@@ -726,7 +726,7 @@ private fun BuildStudioLegacyCopyPasteRow(
             )
             Text(
                 text = viewerStringResource("world_build_studio_paste_face", "Paste Face"),
-                modifier = Modifier.padding(start = 6.dp),
+                modifier = Modifier.padding(start = LocalLinkpointLook.current.densityTokens.compactSpacing),
             )
         }
     }
@@ -872,7 +872,7 @@ private fun BuildStudioLegacyDiffuseChannelSection(
                     isError = state.repUError != null,
                     errorMessage = state.repUError,
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier
                         .weight(1f)
                         .preserveBuildStudioFocus(focusKey = "build_repeat_u")
@@ -893,7 +893,7 @@ private fun BuildStudioLegacyDiffuseChannelSection(
                     isError = state.repVError != null,
                     errorMessage = state.repVError,
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier
                         .weight(1f)
                         .preserveBuildStudioFocus(focusKey = "build_repeat_v")
@@ -913,6 +913,36 @@ private fun BuildStudioLegacyDiffuseChannelSection(
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) { Text(viewerStringResource("world_build_studio_blank", "Blank")) }
+            },
+        )
+        BuildStudioUvFlipToggleRow(
+            tagPrefix = "build_diffuse",
+            isFlippedH = diffuseUvState.repeatU < 0f,
+            isFlippedV = diffuseUvState.repeatV < 0f,
+            enabled = state.canEditTexture,
+            onFlipH = {
+                val current = LocaleFormatters.parseDecimalFloat(state.repU) ?: BuildStudioTextureLogic.DEFAULT_UV_REPEAT
+                val flipped = BuildStudioTextureLogic.flipUvRepeat(current)
+                state.repU = LocaleFormatters.formatDecimal(flipped, decimals = 2)
+                state.repUError = null
+                if (state.canEditTexture && state.livePreviewEnabled) {
+                    if (state.livePreviewBaselineSnapshot == null) {
+                        state.livePreviewBaselineSnapshot = extendedFields.textureSnapshot
+                    }
+                    state.livePreviewRevision += 1
+                }
+            },
+            onFlipV = {
+                val current = LocaleFormatters.parseDecimalFloat(state.repV) ?: BuildStudioTextureLogic.DEFAULT_UV_REPEAT
+                val flipped = BuildStudioTextureLogic.flipUvRepeat(current)
+                state.repV = LocaleFormatters.formatDecimal(flipped, decimals = 2)
+                state.repVError = null
+                if (state.canEditTexture && state.livePreviewEnabled) {
+                    if (state.livePreviewBaselineSnapshot == null) {
+                        state.livePreviewBaselineSnapshot = extendedFields.textureSnapshot
+                    }
+                    state.livePreviewRevision += 1
+                }
             },
         )
         val invalidRpmMsg = viewerStringResource(
