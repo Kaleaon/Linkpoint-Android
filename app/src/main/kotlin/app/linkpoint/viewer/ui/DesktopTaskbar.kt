@@ -151,6 +151,7 @@ internal fun DesktopTaskbar(
     val isArtDeco = state.layout.navChrome == NavChrome.LEFT_RAIL
     val isCyberpunk = state.layout.navChrome == NavChrome.CYBERPUNK
     val isStargateCommand = state.layout.navChrome == NavChrome.STARGATE_COMMAND
+    val isPressEditorial = state.layout.navChrome == NavChrome.BOTTOM_EDITORIAL
     val isSwissGrid = isSwissGridLayout(state.layout)
     val showFullBleedSwissDivider = isSwissGrid && !isFloatingDock && !showFullBleedFrostedDivider
     val isOrbitalHud = state.layout.navChrome == NavChrome.ORBITAL_HUD
@@ -169,6 +170,8 @@ internal fun DesktopTaskbar(
         isGlossTreatment = isGlossTreatment,
         isAquaPorcelain = isAquaPorcelain,
         useFrostedGlass = useFrostedGlass,
+        isPressEditorial = isPressEditorial,
+        isMenuBar = false,
     )
     val lcarsSweepColors = if (showLcarsSweep) {
         resolveLcarsDesktopSweepColors(
@@ -215,7 +218,7 @@ internal fun DesktopTaskbar(
         orbitalAccentBorderColor != null ->
             state.look.borderStroke(orbitalAccentBorderColor, width = chromeRuleWidth)
 
-        isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isCyberpunk || isStargateCommand || showFullBleedSwissDivider ->
+        isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isCyberpunk || isStargateCommand || showFullBleedSwissDivider || isPressEditorial ->
             null
 
         else ->
@@ -327,6 +330,8 @@ internal fun DesktopTaskbar(
                     isCyberpunk = isCyberpunk,
                     showFullBleedFrostedDivider = showFullBleedFrostedDivider,
                     showFullBleedSwissDivider = showFullBleedSwissDivider,
+                    isPressEditorial = isPressEditorial,
+                    useDoubleEditorialRule = false,
                     chromeRuleWidth = chromeRuleWidth,
                     barContainerColor = barContainerColor,
                 )

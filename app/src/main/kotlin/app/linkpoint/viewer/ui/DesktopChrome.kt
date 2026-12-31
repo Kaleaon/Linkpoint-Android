@@ -277,8 +277,11 @@ internal fun resolveDesktopBarContainerColor(
     isGlossTreatment: Boolean = false,
     isAquaPorcelain: Boolean = false,
     useFrostedGlass: Boolean = false,
+    isPressEditorial: Boolean = false,
+    isMenuBar: Boolean = false,
 ): Color = when {
     showLcarsSweep -> colorScheme.background
+    isPressEditorial -> if (isMenuBar) colorScheme.background else colorScheme.surface
     isSharpBevel -> colorScheme.surface
     isGlossTreatment || isAquaPorcelain || useFrostedGlass -> colorScheme.surfaceContainerHigh
     else -> colorScheme.surfaceContainer
