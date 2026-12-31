@@ -385,6 +385,7 @@ fun SoftKeyBar(
             containerColor = containerColor,
             contentColor = foregroundColor,
             useDefaultBorder = false,
+            allowBorderlessInBrutalist = true,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
             applySurfaceTreatment = false,

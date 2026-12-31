@@ -230,6 +230,7 @@ fun <T> ThemedSegmentedSelector(
         containerColor = containerColor,
         border = containerBorder,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = true,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         applySurfaceTreatment = applyContainerSurfaceTreatment,
