@@ -697,8 +697,7 @@ class UiSemanticTokenGuardrailTest {
      * `LookResolver.densityTokensFor` in Glance widgets), or document genuine optical offsets /
      * fixed hardware geometry with `// guardrail-allow-literal-padding: <reason>`.
      *
-     * Note: `McpControlCenterScreen.kt` and `McpHudOverlays.kt` are protected under the
-     * `security` category in `.github/sensitive-paths.json` and are deferred to a dedicated
+     * Note: `McpControlCenterScreen.kt` and `McpHudOverlays.kt` are deferred to a dedicated
      * maintainer-reviewed PR.
      */
     private val legacyLiteralPaddingAllowlist: Map<String, Int>

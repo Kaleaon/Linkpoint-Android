@@ -63,9 +63,6 @@ jobs:
       app_instrumentation: ${{ steps.changes.outputs.app_instrumentation || 'false' }}
       import_build: ${{ steps.changes.outputs.import_build || 'false' }}
       benchmarks: ${{ steps.changes.outputs.benchmarks || 'false' }}
-      sensitive: ${{ steps.changes.outputs.sensitive || 'false' }}
-      sensitive_categories: ${{ steps.changes.outputs.sensitive_categories || '' }}
-      automerge_eligible: ${{ steps.changes.outputs.automerge_eligible || 'false' }}
     steps:
       - name: Fail closed on duplicate-pr label
         id: duplicate-guard
@@ -126,9 +123,6 @@ jobs:
                   echo "app_instrumentation=false"
                   echo "import_build=false"
                   echo "benchmarks=false"
-                  echo "sensitive=false"
-                  echo "sensitive_categories="
-                  echo "automerge_eligible=false"
                 } >> "${GITHUB_OUTPUT}"
               fi
               exit 0

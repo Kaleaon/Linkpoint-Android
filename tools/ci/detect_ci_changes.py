@@ -32,19 +32,6 @@ if _CI_DIR not in sys.path:
     sys.path.insert(0, _CI_DIR)
 
 from import_build_manifest import is_import_build_path  # noqa: E402
-from sensitive_paths import (  # noqa: E402
-    DEFAULT_POLICY_REL_PATH,
-    REQUIRED_SENSITIVE_CATEGORIES,
-    _compile_glob_pattern,
-    _normalize_owner,
-    _normalize_repo_path,
-    _resolve_policy_path,
-    _segment_glob_to_regex,
-    classify_sensitive_paths,
-    load_sensitive_path_owners,
-    load_sensitive_path_policy,
-    path_matches_pattern,
-)
 
 DOC_ONLY_RE = re.compile(r"(\.md$|^docs/)")
 
@@ -453,56 +440,6 @@ ALL_TRUE_FLAGS: dict[str, bool] = {
 ALL_FALSE_FLAGS: dict[str, bool] = {key: False for key in ALL_TRUE_FLAGS}
 
 PULL_REQUEST_EVENTS: frozenset[str] = frozenset({"pull_request", "pull_request_review"})
-
-
-def detect_sensitive_classification(
-    event_name: str,
-    repo_root: str = ".",
-    policy_path: str | Path | None = None,
-    changed_files: list[str] | None = None,
-) -> tuple[dict[str, object], str]:
-    """Compute sensitive-path classification and reason (fail-closed when diff is unavailable)."""
-    if event_name not in PULL_REQUEST_EVENTS:
-        return (
-            {
-                "sensitive": True,
-                "sensitive_categories": ["non_pr_event"],
-                "automerge_eligible": False,
-                "empty_diff": False,
-            },
-            f"Non-PR event ({event_name or 'unknown'}); marking sensitive=true (fail-closed).",
-        )
-
-    files = changed_files if changed_files is not None else get_pr_changed_files(repo_root)
-    if files is None:
-        return (
-            {
-                "sensitive": True,
-                "sensitive_categories": ["diff_unavailable"],
-                "automerge_eligible": False,
-                "empty_diff": False,
-            },
-            "Could not determine PR merge-commit diff; failing closed with sensitive=true and automerge_eligible=false.",
-        )
-
-    non_empty_files = [path.strip() for path in files if path and path.strip()]
-    if not non_empty_files:
-        return (
-            {
-                "sensitive": True,
-                "sensitive_categories": ["empty_diff"],
-                "automerge_eligible": False,
-                "empty_diff": True,
-            },
-            "Empty diff (0 changed files) detected in pull request; failing closed with sensitive=true, empty_diff=true, and automerge_eligible=false.",
-        )
-
-    result = dict(classify_sensitive_paths(non_empty_files, repo_root=repo_root, policy_path=policy_path))
-    result["empty_diff"] = False
-    if result["sensitive"]:
-        cats = ",".join(result["sensitive_categories"])
-        return result, f"Sensitive path categories detected: {cats} (automerge_eligible=false)."
-    return result, "No sensitive paths modified (automerge_eligible=true)."
 
 
 def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
@@ -961,204 +898,6 @@ def write_github_outputs(
                 fh.write(f"{key}={value}\n")
 
 
-def _format_sensitive_outputs(classification: dict[str, object]) -> dict[str, str]:
-    sensitive = bool(classification["sensitive"])
-    categories = classification["sensitive_categories"]
-    if isinstance(categories, list):
-        categories_str = ",".join(str(c) for c in categories)
-    else:
-        categories_str = str(categories or "")
-    automerge_eligible = bool(classification["automerge_eligible"])
-    empty_diff = bool(classification.get("empty_diff", False))
-    return {
-        "sensitive": "true" if sensitive else "false",
-        "sensitive_categories": categories_str,
-        "automerge_eligible": "true" if automerge_eligible else "false",
-        "empty_diff": "true" if empty_diff else "false",
-    }
-
-
-def _fetch_pr_reviews(
-    repo: str,
-    pr_number: str,
-    token: str | None,
-    *,
-    api_url: str = "https://api.github.com",
-) -> list[dict[str, object]]:
-    """Fetch pull request reviews from the GitHub REST API."""
-    base_url = (api_url or "https://api.github.com").rstrip("/")
-    url = f"{base_url}/repos/{repo}/pulls/{pr_number}/reviews?per_page=100"
-    headers = {
-        "Accept": "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28",
-        "User-Agent": "linkpoint-sensitive-path-gate",
-    }
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-
-    reviews: list[dict[str, object]] = []
-    next_url: str | None = url
-    while next_url:
-        req = urllib.request.Request(next_url, headers=headers)
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            payload = json.loads(resp.read().decode("utf-8"))
-            if not isinstance(payload, list):
-                raise ValueError("Unexpected GitHub reviews API response payload")
-            reviews.extend(item for item in payload if isinstance(item, dict))
-            link_header = resp.headers.get("Link", "")
-            next_match = re.search(r'<([^>]+)>;\s*rel="next"', link_header)
-            next_url = next_match.group(1) if next_match else None
-    return reviews
-
-
-def evaluate_sensitive_gate(
-    event_name: str,
-    sensitive: bool,
-    sensitive_categories: str = "",
-    repo: str = "",
-    pr_number: str = "",
-    head_sha: str = "",
-    token: str | None = None,
-    reviews_fetcher: Callable[[str, str, str | None], list[dict[str, object]]] | None = None,
-    repo_root: str = ".",
-    policy_path: str | Path | None = None,
-    api_url: str = "https://api.github.com",
-) -> tuple[bool, str]:
-    """Evaluate the Sensitive Path Gate status check (fail-closed on PRs)."""
-    if not sensitive:
-        return True, "Sensitive Path Gate passed: no sensitive paths modified (automerge_eligible=true)."
-
-    if event_name == "merge_group":
-        return True, (
-            "Sensitive Path Gate passed on merge_group: branch ruleset code-owner review "
-            f"enforcement already satisfied (categories: {sensitive_categories or 'unspecified'})."
-        )
-
-    if event_name in ("push", "workflow_dispatch"):
-        return True, f"Sensitive Path Gate passed on non-PR event ({event_name})."
-
-    if event_name not in PULL_REQUEST_EVENTS:
-        return False, f"Sensitive Path Gate failed closed: unsupported event '{event_name or 'unknown'}'."
-
-    matched_categories_preview = [cat.strip().lower() for cat in sensitive_categories.split(",") if cat.strip()]
-    if "empty_diff" in matched_categories_preview:
-        return False, (
-            "Sensitive Path Gate failed closed: pull request has 0 changed files against the base branch "
-            "(empty_diff). Close this PR if its changes have already landed."
-        )
-
-    repo = repo.strip()
-    pr_number = str(pr_number).strip()
-    head_sha = head_sha.strip()
-    if not repo or not pr_number or not head_sha:
-        missing_fields = [
-            name
-            for name, value in (
-                ("repository", repo),
-                ("pull request number", pr_number),
-                ("head commit SHA", head_sha),
-            )
-            if not value
-        ]
-        return False, (
-            f"Sensitive Path Gate failed closed: missing {', '.join(missing_fields)} "
-            f"for sensitive categories ({sensitive_categories or 'unspecified'})."
-        )
-
-    try:
-        default_owners, category_owners = load_sensitive_path_owners(
-            repo_root=repo_root,
-            policy_path=policy_path,
-        )
-    except Exception as exc:
-        return False, (
-            f"Sensitive Path Gate failed closed: unable to load sensitive-path owners policy "
-            f"for sensitive categories ({sensitive_categories or 'unspecified'}): {exc}"
-        )
-
-    matched_categories = [cat.strip() for cat in sensitive_categories.split(",") if cat.strip()]
-    required_owners_by_category: dict[str, set[str]] = {}
-    if not matched_categories:
-        required_owners_by_category["unspecified"] = set(default_owners)
-    else:
-        for cat in matched_categories:
-            owners = category_owners.get(cat)
-            required_owners_by_category[cat] = set(owners) if owners else set(default_owners)
-
-    all_authorized_owners: set[str] = set().union(*required_owners_by_category.values())
-    if not all_authorized_owners:
-        return False, (
-            "Sensitive Path Gate failed closed: no authorized code owners configured "
-            f"for sensitive categories ({sensitive_categories or 'unspecified'})."
-        )
-
-    try:
-        if reviews_fetcher is not None:
-            reviews = reviews_fetcher(repo, pr_number, token)
-        else:
-            reviews = _fetch_pr_reviews(repo, pr_number, token, api_url=api_url)
-    except Exception as exc:
-        return False, (
-            f"Sensitive Path Gate failed closed: unable to query PR #{pr_number} reviews "
-            f"for sensitive categories ({sensitive_categories or 'unspecified'}): {exc}"
-        )
-
-    latest_state_by_reviewer: dict[str, tuple[str, str, str]] = {}
-    for review in reviews:
-        state = str(review.get("state", "")).upper()
-        if state not in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
-            continue
-        user = review.get("user")
-        login = str(user.get("login", "")).strip() if isinstance(user, dict) else ""
-        if not login:
-            continue
-        commit_id = str(review.get("commit_id") or "").strip()
-        latest_state_by_reviewer[login.lower()] = (login, state, commit_id)
-
-    changes_requested_owners = sorted(
-        login
-        for login_lower, (login, state, _commit_id) in latest_state_by_reviewer.items()
-        if login_lower in all_authorized_owners and state == "CHANGES_REQUESTED"
-    )
-    if changes_requested_owners:
-        return False, (
-            f"Sensitive Path Gate blocked merge: authorized code owner(s) {', '.join(changes_requested_owners)} "
-            f"requested changes for sensitive categories ({sensitive_categories or 'unspecified'})."
-        )
-
-    current_head_approvers: dict[str, str] = {
-        login_lower: login
-        for login_lower, (login, state, commit_id) in latest_state_by_reviewer.items()
-        if state == "APPROVED" and commit_id == head_sha
-    }
-
-    uncovered_categories: list[str] = []
-    satisfying_approvers: set[str] = set()
-    for cat, required_owners in required_owners_by_category.items():
-        matched_approvers = [
-            current_head_approvers[owner]
-            for owner in required_owners
-            if owner in current_head_approvers
-        ]
-        if matched_approvers:
-            satisfying_approvers.update(matched_approvers)
-        else:
-            uncovered_categories.append(cat)
-
-    if not uncovered_categories:
-        return True, (
-            f"Sensitive Path Gate passed: sensitive categories ({sensitive_categories or 'unspecified'}) "
-            f"verified by authorized code owner approving review(s) on current head from "
-            f"{', '.join(sorted(satisfying_approvers))}."
-        )
-
-    return False, (
-        f"Sensitive Path Gate blocked merge: sensitive categories ({', '.join(uncovered_categories)}) "
-        "modified (automerge_eligible=false). An approving code owner review on the current commit is required "
-        "for every matched category before merging; re-run this check after approval."
-    )
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Detect module-scoped CI changes for reusable-verify.yml.")
     parser.add_argument(
@@ -1197,11 +936,6 @@ def main(argv: list[str] | None = None) -> int:
         help="Path to the git repository root (default: current directory).",
     )
     parser.add_argument(
-        "--policy",
-        default="",
-        help="Optional explicit path to sensitive-paths.json.",
-    )
-    parser.add_argument(
         "--merge-group-base-sha",
         "--base-sha",
         dest="merge_group_base_sha",
@@ -1237,34 +971,14 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional repo-relative path for --check-ci-helpers or --check-precommit-roborazzi (may be repeated; reads stdin if omitted).",
     )
     parser.add_argument(
-        "--check-gate",
-        action="store_true",
-        help="Evaluate the Sensitive Path Gate status check instead of detecting changed files.",
-    )
-    parser.add_argument(
-        "--sensitive",
-        default=os.environ.get("SENSITIVE", "true"),
-        help="Sensitive flag ('true' or 'false') for --check-gate.",
-    )
-    parser.add_argument(
-        "--sensitive-categories",
-        default=os.environ.get("SENSITIVE_CATEGORIES", ""),
-        help="Comma-separated sensitive categories for --check-gate.",
-    )
-    parser.add_argument(
         "--repo",
         default=os.environ.get("GITHUB_REPOSITORY", ""),
-        help="Repository in owner/repo format for --check-gate.",
+        help="Repository in owner/repo format for --use-pr-files-api.",
     )
     parser.add_argument(
         "--pr-number",
         default=os.environ.get("PR_NUMBER", ""),
-        help="Pull request number for --check-gate.",
-    )
-    parser.add_argument(
-        "--head-sha",
-        default=os.environ.get("PR_HEAD_SHA", ""),
-        help="Pull request head commit SHA for --check-gate.",
+        help="Pull request number for --use-pr-files-api.",
     )
     parser.add_argument(
         "--use-pr-files-api",
@@ -1288,65 +1002,21 @@ def main(argv: list[str] | None = None) -> int:
         print("true" if needs_precommit_roborazzi(candidate_paths) else "false")
         return 0
 
-    if args.check_gate:
-        is_sensitive = args.sensitive.strip().lower() != "false"
-        passed, message = evaluate_sensitive_gate(
-            event_name=args.event,
-            sensitive=is_sensitive,
-            sensitive_categories=args.sensitive_categories,
-            repo=args.repo,
-            pr_number=args.pr_number,
-            head_sha=args.head_sha,
-            token=os.environ.get("GITHUB_TOKEN") or None,
-            repo_root=args.repo_root,
-            policy_path=args.policy or None,
-            api_url=args.api_url,
-        )
-        print(message, file=sys.stdout if passed else sys.stderr)
-        return 0 if passed else 1
-
-    policy_arg = args.policy or None
     token = os.environ.get("GITHUB_TOKEN") or None
-    if args.event in PULL_REQUEST_EVENTS:
-        pr_files, pr_source = resolve_pr_changed_files(
-            repo_root=args.repo_root,
-            use_github_api=args.use_pr_files_api,
-            repo=args.repo,
-            pr_number=args.pr_number,
-            token=token,
-            api_url=args.api_url,
-        )
-        flags, reason = _classify_pr_flags(pr_files, pr_source)
-        sensitive_info, sensitive_reason = detect_sensitive_classification(
-            args.event,
-            repo_root=args.repo_root,
-            policy_path=policy_arg,
-            changed_files=pr_files,
-        )
-    else:
-        flags, reason = detect_flags(
-            args.event,
-            repo_root=args.repo_root,
-            merge_group_base_sha=args.merge_group_base_sha,
-            use_github_api=args.use_pr_files_api,
-            repo=args.repo,
-            pr_number=args.pr_number,
-            token=token,
-            api_url=args.api_url,
-        )
-        sensitive_info, sensitive_reason = detect_sensitive_classification(
-            args.event,
-            repo_root=args.repo_root,
-            policy_path=policy_arg,
-        )
-    sensitive_outputs = _format_sensitive_outputs(sensitive_info)
+    flags, reason = detect_flags(
+        args.event,
+        repo_root=args.repo_root,
+        merge_group_base_sha=args.merge_group_base_sha,
+        use_github_api=args.use_pr_files_api,
+        repo=args.repo,
+        pr_number=args.pr_number,
+        token=token,
+        api_url=args.api_url,
+    )
     print(format_job_summary(args.job, flags, reason))
-    print(sensitive_reason)
     for key, value in flags.items():
         print(f"  {key}={'true' if value else 'false'}")
-    for key, value in sensitive_outputs.items():
-        print(f"  {key}={value}")
-    write_github_outputs(flags, args.github_output or None, extra_outputs=sensitive_outputs)
+    write_github_outputs(flags, args.github_output or None)
     return 0
 
 

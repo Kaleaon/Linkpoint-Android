@@ -48,7 +48,6 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
         for helper_rel in (
             "tools/ci/detect_ci_changes.py",
             "tools/ci/import_build_manifest.py",
-            "tools/ci/sensitive_paths.py",
             "tools/ci/run_helper_tests.py",
             "tools/ci/strict_json.py",
         ):
@@ -98,8 +97,7 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
                 "tools/ci/check_repo_guardrails.sh",
                 "tools/ci/detect_ci_changes.py",
                 "tools/ci/import_build_manifest.py",
-                "tools/ci/sensitive_paths.py",
-                "tools/ci/run_helper_tests.py",
+                    "tools/ci/run_helper_tests.py",
                 "tools/ci/strict_json.py",
                 "tools/ci/test_stub.py",
                 "tools/opensim/test_stub.py",

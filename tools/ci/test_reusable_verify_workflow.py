@@ -6563,7 +6563,6 @@ fi
         self.assertIsInstance(outputs, dict)
         assert isinstance(outputs, dict)
         self.assertIn("duplicate_pr", outputs)
-        self.assertIn("sensitive_categories", outputs)
         self.assertGreater(len(outputs), 2)
 
         for key, raw_value in outputs.items():
@@ -6582,15 +6581,6 @@ fi
                     self.assertEqual(
                         value,
                         "${{ steps.duplicate-guard.outputs.duplicate_pr || 'false' }}",
-                    )
-                elif key == "sensitive_categories":
-                    self.assertTrue(
-                        inner.endswith("|| ''"),
-                        f"detect-changes output 'sensitive_categories' must default to '': {value!r}",
-                    )
-                    self.assertEqual(
-                        value,
-                        "${{ steps.changes.outputs.sensitive_categories || '' }}",
                     )
                 else:
                     self.assertEqual(

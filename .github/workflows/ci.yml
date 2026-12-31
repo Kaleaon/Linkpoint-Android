@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    # Labels are evaluated by Sensitive Path Gate and OpenSim Live Gate only.
+    # Labels are evaluated by OpenSim Live Gate only.
     # They must not generate a skipped required Verify Gate or cancel code-event CI.
     types: [opened, synchronize, reopened, ready_for_review, closed]
   merge_group:
