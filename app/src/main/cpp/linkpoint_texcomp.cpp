@@ -53,6 +53,35 @@ inline void extract_block_4x4(
     }
 }
 
+template <int32_t BW, int32_t BH>
+inline void extract_block_nxn(
+    const uint8_t* rgba,
+    int32_t width,
+    int32_t height,
+    int32_t bx,
+    int32_t by,
+    uint8_t* block) {
+    const int32_t x0 = bx * BW;
+    const int32_t y0 = by * BH;
+    if (x0 + BW <= width && y0 + BH <= height) {
+        const size_t stride = static_cast<size_t>(width) * 4;
+        const size_t row_bytes = static_cast<size_t>(BW) * 4;
+        const uint8_t* row = rgba + static_cast<size_t>(y0) * stride + static_cast<size_t>(x0) * 4;
+        for (int32_t dy = 0; dy < BH; ++dy) {
+            std::memcpy(block + static_cast<size_t>(dy) * row_bytes, row + static_cast<size_t>(dy) * stride, row_bytes);
+        }
+        return;
+    }
+    for (int32_t dy = 0; dy < BH; ++dy) {
+        const int32_t sy = std::min(y0 + dy, height - 1);
+        const uint8_t* src_row = rgba + static_cast<size_t>(sy) * static_cast<size_t>(width) * 4;
+        for (int32_t dx = 0; dx < BW; ++dx) {
+            const int32_t sx = std::min(x0 + dx, width - 1);
+            std::memcpy(block + (dy * BW + dx) * 4, src_row + static_cast<size_t>(sx) * 4, 4);
+        }
+    }
+}
+
 // ============================================================================
 // ASTC 4x4 LDR RGBA Encoder
 // ============================================================================
@@ -321,6 +350,336 @@ inline void encode_astc4x4_block(const uint8_t block[64], uint8_t out[16]) {
                 const int32_t dot = p[0] * vr + p[1] * vg + p[2] * vb + p[3] * va - base_dot;
                 const int32_t q = clamp_i32(static_cast<int32_t>((dot * scale + (1LL << 19)) >> 20), 0, 3);
                 weights_lsb |= (static_cast<uint64_t>(q) << (i * 2));
+            }
+        }
+
+        // Block mode 0x042 (4x4, 2-bit weights, D=0, H=0, R=4), Part=0, CEM=12 (LDR RGBA direct).
+        uint64_t lo = 0x042ULL | (12ULL << 13);
+        lo |= static_cast<uint64_t>(e0[0]) << 17;
+        lo |= static_cast<uint64_t>(e1[0]) << 25;
+        lo |= static_cast<uint64_t>(e0[1]) << 33;
+        lo |= static_cast<uint64_t>(e1[1]) << 41;
+        lo |= static_cast<uint64_t>(e0[2]) << 49;
+        lo |= (static_cast<uint64_t>(e1[2]) & 0x7FULL) << 57;
+
+        // hi bits [0]: MSB of e1.b; [8:1]: e0.a; [16:9]: e1.a; [63:32]: bit-reversed 32-bit weights.
+        uint64_t hi = (static_cast<uint64_t>(e1[2]) >> 7) & 1ULL;
+        hi |= static_cast<uint64_t>(e0[3]) << 1;
+        hi |= static_cast<uint64_t>(e1[3]) << 9;
+        hi |= reverse_bits_u64(weights_lsb) & 0xFFFFFFFF00000000ULL;
+
+        store_le64(out, lo);
+        store_le64(out + 8, hi);
+    }
+}
+
+// ============================================================================
+// ASTC 6x6 & 8x8 LDR RGBA Encoder (Decimated Weight Grids, Zero BISE Overhead)
+// ============================================================================
+// Uses three 100% Khronos-spec-compliant ASTC 2D block modes with zero
+// trit/quint BISE overhead:
+//   1. Void-Extent LDR (0x1FC) for uniform blocks (exact 8-bit lossless, footprint-independent).
+//   2. Block mode 0x0E2 (5x5 weight grid, 2-bit weights 0..3, 50 weight bits, D=0, H=0, R=4)
+//      + CEM 8 (LDR RGB direct, 6 exact 8-bit endpoints = 48 bits; 48 + 50 <= 111) for opaque
+//      blocks (all A == 255). Hardware bilinearly infills 5x5 -> BWxBH (Khronos Section C.2.18).
+//   3. Block mode 0x042 (4x4 weight grid, 2-bit weights 0..3, 32 weight bits, D=0, H=0, R=4)
+//      + CEM 12 (LDR RGBA direct, 8 exact 8-bit endpoints = 64 bits; 64 + 32 <= 111) for blocks
+//      with alpha variation. Hardware bilinearly infills 4x4 -> BWxBH.
+template <int32_t BW, int32_t BH>
+inline void encode_astc_nxn_block(const uint8_t* block, uint8_t out[16]) {
+    constexpr int32_t kPixels = BW * BH;
+    static_assert((kPixels * 4) % 16 == 0, "ASTC block byte size must be a multiple of 16 for NEON");
+
+    uint8_t min_rgba[4];
+    uint8_t max_rgba[4];
+
+#if LINKPOINT_HAVE_NEON
+    constexpr int32_t kVecs = (kPixels * 4) / 16;
+    uint8x16_t vmin = vld1q_u8(block);
+    uint8x16_t vmax = vmin;
+    for (int32_t v = 1; v < kVecs; ++v) {
+        const uint8x16_t cur = vld1q_u8(block + v * 16);
+        vmin = vminq_u8(vmin, cur);
+        vmax = vmaxq_u8(vmax, cur);
+    }
+    uint8x8_t vmin8 = vmin_u8(vget_low_u8(vmin), vget_high_u8(vmin));
+    uint8x8_t vmax8 = vmax_u8(vget_low_u8(vmax), vget_high_u8(vmax));
+    uint8_t tmp_min[8];
+    uint8_t tmp_max[8];
+    vst1_u8(tmp_min, vmin8);
+    vst1_u8(tmp_max, vmax8);
+    for (int c = 0; c < 4; ++c) {
+        min_rgba[c] = std::min(tmp_min[c], tmp_min[c + 4]);
+        max_rgba[c] = std::max(tmp_max[c], tmp_max[c + 4]);
+    }
+#else
+    min_rgba[0] = max_rgba[0] = block[0];
+    min_rgba[1] = max_rgba[1] = block[1];
+    min_rgba[2] = max_rgba[2] = block[2];
+    min_rgba[3] = max_rgba[3] = block[3];
+    for (int32_t i = 1; i < kPixels; ++i) {
+        const uint8_t* p = block + i * 4;
+        for (int c = 0; c < 4; ++c) {
+            if (p[c] < min_rgba[c]) min_rgba[c] = p[c];
+            if (p[c] > max_rgba[c]) max_rgba[c] = p[c];
+        }
+    }
+#endif
+
+    // Fast path: uniform block -> lossless Void-Extent LDR block.
+    if (min_rgba[0] == max_rgba[0] && min_rgba[1] == max_rgba[1] &&
+        min_rgba[2] == max_rgba[2] && min_rgba[3] == max_rgba[3]) {
+        out[0] = 0xFC;
+        out[1] = 0xFD;
+        out[2] = 0xFF;
+        out[3] = 0xFF;
+        out[4] = 0xFF;
+        out[5] = 0xFF;
+        out[6] = 0xFF;
+        out[7] = 0xFF;
+        out[8] = min_rgba[0];
+        out[9] = min_rgba[0];
+        out[10] = min_rgba[1];
+        out[11] = min_rgba[1];
+        out[12] = min_rgba[2];
+        out[13] = min_rgba[2];
+        out[14] = min_rgba[3];
+        out[15] = min_rgba[3];
+        return;
+    }
+
+    const bool is_opaque = (min_rgba[3] == 255);
+
+    // Compute centroid-centered channel covariance and farthest-from-centroid seed vector.
+    float mean[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    for (int32_t i = 0; i < kPixels; ++i) {
+        const uint8_t* p = block + i * 4;
+        mean[0] += static_cast<float>(p[0]);
+        mean[1] += static_cast<float>(p[1]);
+        mean[2] += static_cast<float>(p[2]);
+        if (!is_opaque) {
+            mean[3] += static_cast<float>(p[3]);
+        }
+    }
+    constexpr float kInvPixels = 1.0f / static_cast<float>(kPixels);
+    mean[0] *= kInvPixels;
+    mean[1] *= kInvPixels;
+    mean[2] *= kInvPixels;
+    mean[3] = is_opaque ? 0.0f : (mean[3] * kInvPixels);
+
+    float centered[kPixels][4];
+    float cov[4][4] = {};
+    float far_vec[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    float max_dist_sq = -1.0f;
+    for (int32_t i = 0; i < kPixels; ++i) {
+        const uint8_t* p = block + i * 4;
+        const float dx = static_cast<float>(p[0]) - mean[0];
+        const float dy = static_cast<float>(p[1]) - mean[1];
+        const float dz = static_cast<float>(p[2]) - mean[2];
+        const float dw = is_opaque ? 0.0f : (static_cast<float>(p[3]) - mean[3]);
+        centered[i][0] = dx;
+        centered[i][1] = dy;
+        centered[i][2] = dz;
+        centered[i][3] = dw;
+
+        const float dist_sq = dx * dx + dy * dy + dz * dz + dw * dw;
+        if (dist_sq > max_dist_sq) {
+            max_dist_sq = dist_sq;
+            far_vec[0] = dx;
+            far_vec[1] = dy;
+            far_vec[2] = dz;
+            far_vec[3] = dw;
+        }
+
+        cov[0][0] += dx * dx;
+        cov[0][1] += dx * dy;
+        cov[0][2] += dx * dz;
+        cov[1][1] += dy * dy;
+        cov[1][2] += dy * dz;
+        cov[2][2] += dz * dz;
+        if (!is_opaque) {
+            cov[0][3] += dx * dw;
+            cov[1][3] += dy * dw;
+            cov[2][3] += dz * dw;
+            cov[3][3] += dw * dw;
+        }
+    }
+    cov[1][0] = cov[0][1];
+    cov[2][0] = cov[0][2];
+    cov[2][1] = cov[1][2];
+    cov[3][0] = cov[0][3];
+    cov[3][1] = cov[1][3];
+    cov[3][2] = cov[2][3];
+
+    // Signed principal axis via power iteration seeded from farthest-from-centroid vector.
+    float axis[4] = {far_vec[0], far_vec[1], far_vec[2], far_vec[3]};
+    const int dims = is_opaque ? 3 : 4;
+    for (int iter = 0; iter < 6; ++iter) {
+        float next[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+        for (int r = 0; r < dims; ++r) {
+            float acc = 0.0f;
+            for (int c = 0; c < dims; ++c) {
+                acc += cov[r][c] * axis[c];
+            }
+            next[r] = acc;
+        }
+        const float norm_sq =
+            next[0] * next[0] + next[1] * next[1] + next[2] * next[2] + next[3] * next[3];
+        if (norm_sq > 1e-12f) {
+            const float inv_norm = 1.0f / std::sqrt(norm_sq);
+            axis[0] = next[0] * inv_norm;
+            axis[1] = next[1] * inv_norm;
+            axis[2] = next[2] * inv_norm;
+            axis[3] = next[3] * inv_norm;
+        } else {
+            axis[0] = far_vec[0];
+            axis[1] = far_vec[1];
+            axis[2] = far_vec[2];
+            axis[3] = far_vec[3];
+            break;
+        }
+    }
+
+    float min_proj = 1e30f;
+    float max_proj = -1e30f;
+    int32_t min_idx = 0;
+    int32_t max_idx = 0;
+    for (int32_t i = 0; i < kPixels; ++i) {
+        const float proj =
+            centered[i][0] * axis[0] +
+            centered[i][1] * axis[1] +
+            centered[i][2] * axis[2] +
+            centered[i][3] * axis[3];
+        if (proj < min_proj) {
+            min_proj = proj;
+            min_idx = i;
+        }
+        if (proj > max_proj) {
+            max_proj = proj;
+            max_idx = i;
+        }
+    }
+
+    uint8_t e0[4];
+    uint8_t e1[4];
+    std::memcpy(e0, block + min_idx * 4, 4);
+    std::memcpy(e1, block + max_idx * 4, 4);
+
+    // ASTC CEM 8 and CEM 12 apply blue-contraction when (R1 + G1 + B1) < (R0 + G0 + B0).
+    const int32_t s0 = static_cast<int32_t>(e0[0]) + e0[1] + e0[2];
+    const int32_t s1 = static_cast<int32_t>(e1[0]) + e1[1] + e1[2];
+    if (s1 < s0) {
+        std::swap(e0[0], e1[0]);
+        std::swap(e0[1], e1[1]);
+        std::swap(e0[2], e1[2]);
+        std::swap(e0[3], e1[3]);
+    }
+
+    if (is_opaque) {
+        const float vr = static_cast<float>(static_cast<int32_t>(e1[0]) - e0[0]);
+        const float vg = static_cast<float>(static_cast<int32_t>(e1[1]) - e0[1]);
+        const float vb = static_cast<float>(static_cast<int32_t>(e1[2]) - e0[2]);
+        const float len_sq = vr * vr + vg * vg + vb * vb;
+
+        uint64_t weights_lsb = 0;
+        if (len_sq > 0.0f) {
+            const float inv_len_sq = 3.0f / len_sq;
+            const float base_dot =
+                static_cast<float>(e0[0]) * vr +
+                static_cast<float>(e0[1]) * vg +
+                static_cast<float>(e0[2]) * vb;
+            float proj_grid[kPixels];
+            for (int32_t i = 0; i < kPixels; ++i) {
+                const uint8_t* p = block + i * 4;
+                const float dot =
+                    static_cast<float>(p[0]) * vr +
+                    static_cast<float>(p[1]) * vg +
+                    static_cast<float>(p[2]) * vb - base_dot;
+                proj_grid[i] = dot * inv_len_sq;
+            }
+            // Bilinearly sample projections at the 5x5 weight grid nodes (0..4 -> 0..BW-1).
+            constexpr float kStepX = static_cast<float>(BW - 1) / 4.0f;
+            constexpr float kStepY = static_cast<float>(BH - 1) / 4.0f;
+            for (int32_t gy = 0; gy < 5; ++gy) {
+                const float fy = static_cast<float>(gy) * kStepY;
+                const int32_t y0 = std::min(static_cast<int32_t>(fy), BH - 1);
+                const int32_t y1 = std::min(y0 + 1, BH - 1);
+                const float ty = fy - static_cast<float>(y0);
+                for (int32_t gx = 0; gx < 5; ++gx) {
+                    const float fx = static_cast<float>(gx) * kStepX;
+                    const int32_t x0 = std::min(static_cast<int32_t>(fx), BW - 1);
+                    const int32_t x1 = std::min(x0 + 1, BW - 1);
+                    const float tx = fx - static_cast<float>(x0);
+                    const float top = proj_grid[y0 * BW + x0] * (1.0f - tx) + proj_grid[y0 * BW + x1] * tx;
+                    const float bot = proj_grid[y1 * BW + x0] * (1.0f - tx) + proj_grid[y1 * BW + x1] * tx;
+                    const float val = top * (1.0f - ty) + bot * ty;
+                    const int32_t q = clamp_i32(static_cast<int32_t>(std::lround(val)), 0, 3);
+                    const int32_t w_idx = gy * 5 + gx;
+                    weights_lsb |= (static_cast<uint64_t>(q) << (w_idx * 2));
+                }
+            }
+        }
+
+        // Block mode 0x0E2 (5x5, 2-bit weights, D=0, H=0, R=4), Part=0, CEM=8 (LDR RGB direct).
+        uint64_t lo = 0x0E2ULL | (8ULL << 13);
+        lo |= static_cast<uint64_t>(e0[0]) << 17;
+        lo |= static_cast<uint64_t>(e1[0]) << 25;
+        lo |= static_cast<uint64_t>(e0[1]) << 33;
+        lo |= static_cast<uint64_t>(e1[1]) << 41;
+        lo |= static_cast<uint64_t>(e0[2]) << 49;
+        lo |= (static_cast<uint64_t>(e1[2]) & 0x7FULL) << 57;
+
+        // Bit 64 (hi bit 0) is MSB of e1.b; bits 127..78 (hi bits 63..14) are bit-reversed 50-bit weights.
+        uint64_t hi = (static_cast<uint64_t>(e1[2]) >> 7) & 1ULL;
+        hi |= reverse_bits_u64(weights_lsb) & 0xFFFFFFFFFFFFC000ULL;
+
+        store_le64(out, lo);
+        store_le64(out + 8, hi);
+    } else {
+        const float vr = static_cast<float>(static_cast<int32_t>(e1[0]) - e0[0]);
+        const float vg = static_cast<float>(static_cast<int32_t>(e1[1]) - e0[1]);
+        const float vb = static_cast<float>(static_cast<int32_t>(e1[2]) - e0[2]);
+        const float va = static_cast<float>(static_cast<int32_t>(e1[3]) - e0[3]);
+        const float len_sq = vr * vr + vg * vg + vb * vb + va * va;
+
+        uint64_t weights_lsb = 0;
+        if (len_sq > 0.0f) {
+            const float inv_len_sq = 3.0f / len_sq;
+            const float base_dot =
+                static_cast<float>(e0[0]) * vr +
+                static_cast<float>(e0[1]) * vg +
+                static_cast<float>(e0[2]) * vb +
+                static_cast<float>(e0[3]) * va;
+            float proj_grid[kPixels];
+            for (int32_t i = 0; i < kPixels; ++i) {
+                const uint8_t* p = block + i * 4;
+                const float dot =
+                    static_cast<float>(p[0]) * vr +
+                    static_cast<float>(p[1]) * vg +
+                    static_cast<float>(p[2]) * vb +
+                    static_cast<float>(p[3]) * va - base_dot;
+                proj_grid[i] = dot * inv_len_sq;
+            }
+            // Bilinearly sample projections at the 4x4 weight grid nodes (0..3 -> 0..BW-1).
+            constexpr float kStepX = static_cast<float>(BW - 1) / 3.0f;
+            constexpr float kStepY = static_cast<float>(BH - 1) / 3.0f;
+            for (int32_t gy = 0; gy < 4; ++gy) {
+                const float fy = static_cast<float>(gy) * kStepY;
+                const int32_t y0 = std::min(static_cast<int32_t>(fy), BH - 1);
+                const int32_t y1 = std::min(y0 + 1, BH - 1);
+                const float ty = fy - static_cast<float>(y0);
+                for (int32_t gx = 0; gx < 4; ++gx) {
+                    const float fx = static_cast<float>(gx) * kStepX;
+                    const int32_t x0 = std::min(static_cast<int32_t>(fx), BW - 1);
+                    const int32_t x1 = std::min(x0 + 1, BW - 1);
+                    const float tx = fx - static_cast<float>(x0);
+                    const float top = proj_grid[y0 * BW + x0] * (1.0f - tx) + proj_grid[y0 * BW + x1] * tx;
+                    const float bot = proj_grid[y1 * BW + x0] * (1.0f - tx) + proj_grid[y1 * BW + x1] * tx;
+                    const float val = top * (1.0f - ty) + bot * ty;
+                    const int32_t q = clamp_i32(static_cast<int32_t>(std::lround(val)), 0, 3);
+                    const int32_t w_idx = gy * 4 + gx;
+                    weights_lsb |= (static_cast<uint64_t>(q) << (w_idx * 2));
+                }
             }
         }
 
@@ -702,6 +1061,18 @@ size_t compressed_level_bytes(int32_t width, int32_t height, Format format) {
             total_bytes = bx * by * block_bytes;
             break;
         }
+        case Format::kAstc6x6: {
+            const uint64_t bx = (w - 1ULL) / 6ULL + 1ULL;
+            const uint64_t by = (h - 1ULL) / 6ULL + 1ULL;
+            total_bytes = bx * by * 16ULL;
+            break;
+        }
+        case Format::kAstc8x8: {
+            const uint64_t bx = (w - 1ULL) / 8ULL + 1ULL;
+            const uint64_t by = (h - 1ULL) / 8ULL + 1ULL;
+            total_bytes = bx * by * 16ULL;
+            break;
+        }
         default:
             return 0;
     }
@@ -871,6 +1242,35 @@ bool compress_level_rgba(
         return true;
     }
 
+    if (format == Format::kAstc6x6) {
+        const int32_t bx_count = (width - 1) / 6 + 1;
+        const int32_t by_count = (height - 1) / 6 + 1;
+        uint8_t block[6 * 6 * 4];
+        uint8_t* dst = out_blocks;
+        for (int32_t by = 0; by < by_count; ++by) {
+            for (int32_t bx = 0; bx < bx_count; ++bx) {
+                extract_block_nxn<6, 6>(rgba_top_down, width, height, bx, by, block);
+                encode_astc_nxn_block<6, 6>(block, dst);
+                dst += 16;
+            }
+        }
+        return true;
+    }
+    if (format == Format::kAstc8x8) {
+        const int32_t bx_count = (width - 1) / 8 + 1;
+        const int32_t by_count = (height - 1) / 8 + 1;
+        uint8_t block[8 * 8 * 4];
+        uint8_t* dst = out_blocks;
+        for (int32_t by = 0; by < by_count; ++by) {
+            for (int32_t bx = 0; bx < bx_count; ++bx) {
+                extract_block_nxn<8, 8>(rgba_top_down, width, height, bx, by, block);
+                encode_astc_nxn_block<8, 8>(block, dst);
+                dst += 16;
+            }
+        }
+        return true;
+    }
+
     const int32_t bx_count = (width - 1) / 4 + 1;
     const int32_t by_count = (height - 1) / 4 + 1;
     const size_t block_bytes = (format == Format::kEtc2Rgb8) ? 8 : 16;
@@ -892,6 +1292,8 @@ bool compress_level_rgba(
                     break;
                 case Format::kRgba8:
                 case Format::kRg8:
+                case Format::kAstc6x6:
+                case Format::kAstc8x8:
                     return false;
             }
             dst += block_bytes;

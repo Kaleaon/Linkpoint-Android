@@ -259,6 +259,10 @@ internal object GlesTextureCompressionPolicy {
     const val GL_SRGB8_ALPHA8: Int = 0x8C43
     const val GL_COMPRESSED_RGBA_ASTC_4x4_KHR: Int = 0x93B0
     const val GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR: Int = 0x93D0
+    const val GL_COMPRESSED_RGBA_ASTC_6x6_KHR: Int = 0x93B4
+    const val GL_COMPRESSED_SRGB8_ALPHA8_ASTC_6x6_KHR: Int = 0x93D4
+    const val GL_COMPRESSED_RGBA_ASTC_8x8_KHR: Int = 0x93B7
+    const val GL_COMPRESSED_SRGB8_ALPHA8_ASTC_8x8_KHR: Int = 0x93D7
     const val GL_COMPRESSED_RGB8_ETC2: Int = 0x9274
     const val GL_COMPRESSED_SRGB8_ETC2: Int = 0x9275
     const val GL_COMPRESSED_RGBA8_ETC2_EAC: Int = 0x9278
@@ -362,6 +366,12 @@ internal object GlesTextureCompressionPolicy {
             TexturePixelFormat.ASTC_4X4 ->
                 if (useSrgb) GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR else GL_COMPRESSED_RGBA_ASTC_4x4_KHR
 
+            TexturePixelFormat.ASTC_6X6 ->
+                if (useSrgb) GL_COMPRESSED_SRGB8_ALPHA8_ASTC_6x6_KHR else GL_COMPRESSED_RGBA_ASTC_6x6_KHR
+
+            TexturePixelFormat.ASTC_8X8 ->
+                if (useSrgb) GL_COMPRESSED_SRGB8_ALPHA8_ASTC_8x8_KHR else GL_COMPRESSED_RGBA_ASTC_8x8_KHR
+
             TexturePixelFormat.ETC2_RGB8 ->
                 if (useSrgb) GL_COMPRESSED_SRGB8_ETC2 else GL_COMPRESSED_RGB8_ETC2
 
@@ -385,6 +395,8 @@ internal object GlesTextureCompressionPolicy {
         val useSrgb = isEs3 && colorSpace == TextureColorSpace.SRGB
         return when (format) {
             TexturePixelFormat.ASTC_4X4,
+            TexturePixelFormat.ASTC_6X6,
+            TexturePixelFormat.ASTC_8X8,
             TexturePixelFormat.ETC2_RGB8,
             TexturePixelFormat.ETC2_EAC_RGBA8,
             -> glCompressedInternalFormat(format, colorSpace, isEs3)

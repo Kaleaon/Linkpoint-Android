@@ -120,6 +120,51 @@ class TextureEvictionTest {
         assertEquals(56L, TextureEviction.gpuBytes(8, 8, TexturePixelFormat.ETC2_RGB8))
     }
 
+    @Test fun gpuBytesForAstc6x6AndAstc8x8ExactBlockAccounting() {
+        // Level-0 block counts for 512x512:
+        // ASTC 6x6: ceil(512/6) = 86 -> 86 * 86 * 16 = 118,336 B (~0.45 B/px).
+        assertEquals(86L * 86L * 16L, TexturePixelFormat.ASTC_6X6.mipLevelBytes(512, 512))
+        // ASTC 8x8: ceil(512/8) = 64 -> 64 * 64 * 16 = 65,536 B (0.25 B/px).
+        assertEquals(64L * 64L * 16L, TexturePixelFormat.ASTC_8X8.mipLevelBytes(512, 512))
+
+        // Full 512x512 mip pyramids (512, 256, 128, 64, 32, 16, 8, 4, 2, 1):
+        val expectedAstc6x6 = listOf(512, 256, 128, 64, 32, 16, 8, 4, 2, 1).sumOf { dim ->
+            val blocks = ((dim + 5) / 6).toLong()
+            blocks * blocks * 16L
+        }
+        val expectedAstc8x8 = listOf(512, 256, 128, 64, 32, 16, 8, 4, 2, 1).sumOf { dim ->
+            val blocks = ((dim + 7) / 8).toLong()
+            blocks * blocks * 16L
+        }
+        val astc4x4 = TextureEviction.gpuBytes(512, 512, TexturePixelFormat.ASTC_4X4)
+        val astc6x6 = TextureEviction.gpuBytes(512, 512, TexturePixelFormat.ASTC_6X6)
+        val astc8x8 = TextureEviction.gpuBytes(512, 512, TexturePixelFormat.ASTC_8X8)
+        assertEquals(expectedAstc6x6, astc6x6)
+        assertEquals(expectedAstc8x8, astc8x8)
+        // ASTC 6x6 saves ~55% VRAM vs ASTC 4x4 (~2.2x ratio), ASTC 8x8 saves ~75% (~3.99x ratio).
+        assertTrue("Expected ASTC 6x6 > 2.15x smaller than ASTC 4x4", astc4x4.toDouble() / astc6x6.toDouble() > 2.15)
+        assertTrue("Expected ASTC 8x8 > 3.95x smaller than ASTC 4x4", astc4x4.toDouble() / astc8x8.toDouble() > 3.95)
+
+        // NPOT 100x50 level-0 check:
+        // 6x6 -> ceil(100/6)=17, ceil(50/6)=9 -> 17 * 9 * 16 = 2,448 B.
+        // 8x8 -> ceil(100/8)=13, ceil(50/8)=7 -> 13 * 7 * 16 = 1,456 B.
+        assertEquals(17L * 9L * 16L, TexturePixelFormat.ASTC_6X6.mipLevelBytes(100, 50))
+        assertEquals(13L * 7L * 16L, TexturePixelFormat.ASTC_8X8.mipLevelBytes(100, 50))
+
+        // 8x8 mip chains:
+        // ASTC 6x6: 8x8 (2x2=64 B), 4x4 (16 B), 2x2 (16 B), 1x1 (16 B) = 112 B.
+        val astc6x6Levels = listOf(ByteArray(64), ByteArray(16), ByteArray(16), ByteArray(16))
+        val astc6x6Data = TextureData(8, 8, false, astc6x6Levels, pixelFormat = TexturePixelFormat.ASTC_6X6)
+        assertEquals(112L, TextureEviction.gpuBytes(astc6x6Data))
+        assertEquals(112L, TextureEviction.gpuBytes(8, 8, TexturePixelFormat.ASTC_6X6))
+
+        // ASTC 8x8: 8x8 (1x1=16 B), 4x4 (16 B), 2x2 (16 B), 1x1 (16 B) = 64 B.
+        val astc8x8Levels = listOf(ByteArray(16), ByteArray(16), ByteArray(16), ByteArray(16))
+        val astc8x8Data = TextureData(8, 8, false, astc8x8Levels, pixelFormat = TexturePixelFormat.ASTC_8X8)
+        assertEquals(64L, TextureEviction.gpuBytes(astc8x8Data))
+        assertEquals(64L, TextureEviction.gpuBytes(8, 8, TexturePixelFormat.ASTC_8X8))
+    }
+
     @Test fun compressedTexturesAdmitFourTimesMoreResidentsInSameVramBudget() {
         val budget = 16L * 1024 * 1024 // 16 MiB
         val rgbaSize = TextureEviction.gpuBytes(512, 512, TexturePixelFormat.RGBA8)
