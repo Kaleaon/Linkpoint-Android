@@ -86,6 +86,7 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
 import kotlinx.coroutines.launch
 
 @Composable
@@ -124,10 +125,12 @@ internal fun AdaptiveCompactNavBar(
         derivedStateOf { isScrollable && scrollState.canScrollForward }
     }
     val resolvedChevronInset = overflowChevronInset.coerceAtLeast(0.dp)
-    val useFlatWireframeChrome = LocalLinkpointLook.current.usesFlatWireframeOverflowChrome()
+    val look = LocalLinkpointLook.current
+    val useFlatWireframeChrome = look.usesFlatWireframeOverflowChrome()
+    val skipEdgeFadeMask = useFlatWireframeChrome || look.usesRetroBevelChrome()
     val useFrostedMask = surfaceTreatment == SurfaceTreatment.FROSTED && LocalGlassEffectsEnabled.current
     val edgeFadeMaskModifier = Modifier.adaptiveNavBarEdgeFadeMaskModifier(
-        useEdgeFadeMask = !useFlatWireframeChrome,
+        useEdgeFadeMask = !skipEdgeFadeMask,
         showStart = showStartOverflow,
         showEnd = showEndOverflow,
         maskColor = overflowFadeColor,
@@ -298,10 +301,12 @@ internal fun <T> AdaptiveCompactNavBar(
         derivedStateOf { isScrollable && scrollState.canScrollForward }
     }
     val resolvedChevronInset = overflowChevronInset.coerceAtLeast(0.dp)
-    val useFlatWireframeChrome = LocalLinkpointLook.current.usesFlatWireframeOverflowChrome()
+    val look = LocalLinkpointLook.current
+    val useFlatWireframeChrome = look.usesFlatWireframeOverflowChrome()
+    val skipEdgeFadeMask = useFlatWireframeChrome || look.usesRetroBevelChrome()
     val useFrostedMask = surfaceTreatment == SurfaceTreatment.FROSTED && LocalGlassEffectsEnabled.current
     val edgeFadeMaskModifier = Modifier.adaptiveNavBarEdgeFadeMaskModifier(
-        useEdgeFadeMask = !useFlatWireframeChrome,
+        useEdgeFadeMask = !skipEdgeFadeMask,
         showStart = showStartOverflow,
         showEnd = showEndOverflow,
         maskColor = overflowFadeColor,
