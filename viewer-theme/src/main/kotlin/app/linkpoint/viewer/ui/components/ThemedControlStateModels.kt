@@ -810,6 +810,20 @@ fun Modifier.retroBevelChrome(
     )
 }
 
+fun Modifier.retroBevelChrome(
+    tokens: RetroControlBevelTokens,
+    polarity: RetroBevelPolarity = RetroBevelPolarity.RAISED,
+    compact: Boolean = false,
+): Modifier {
+    if (!tokens.enabled) return this
+    val sunken = polarity == RetroBevelPolarity.SUNKEN || polarity == RetroBevelPolarity.PRESSED
+    return bevel3DFrame(
+        sunken = sunken,
+        doubleBevel = tokens.doubleBevel,
+        strokeWidth = if (compact) tokens.compactThickness else tokens.thickness,
+    )
+}
+
 @Immutable
 data class ThemedTabRowStyle(
     val containerColor: Color,

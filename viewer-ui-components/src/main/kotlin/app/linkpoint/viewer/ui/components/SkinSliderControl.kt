@@ -102,6 +102,19 @@ fun resolveSkinSliderTrackStrokeWidth(
     -> resolved.controlBorderWidth
 }
 
+fun resolveSharpInsetSliderGrooveBevelWidth(
+    resolved: ResolvedLook,
+    highContrast: Boolean,
+    trackHeight: Dp = 6.dp,
+): Dp {
+    val baseStroke = if (highContrast) {
+        resolved.controlBorderWidth.coerceAtLeast(2.dp)
+    } else {
+        1.dp
+    }
+    return baseStroke.coerceAtMost(trackHeight / 2f)
+}
+
 fun resolveChamferedSliderInactiveStrokeColor(
     controlBorder: Color,
     trackFill: Color,
@@ -266,10 +279,9 @@ fun SkinSlider(
                                 modifier = Modifier
                                     .size(width = 14.dp, height = 22.dp)
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
-                                    .bevel3DFrame(
-                                        raised = true,
-                                        thickness = retroBevel.thickness,
-                                        doubleBevel = retroBevel.doubleBevel,
+                                    .retroBevelChrome(
+                                        tokens = retroBevel,
+                                        polarity = RetroBevelPolarity.RAISED,
                                     )
                                     .background(cs.surfaceContainerHighest),
                                 contentAlignment = Alignment.Center,
@@ -285,12 +297,18 @@ fun SkinSlider(
 
                         SliderThumbStyle.WIN95_BEVEL -> {
                             val retroBevel = resolveWin95NativeBevel(resolved)
+                            val thumbPolarity = resolveRetroBevelPolarity(pressed = isPressed || isDragged)
                             Box(
                                 modifier = Modifier
                                     .size(width = 12.dp, height = 22.dp)
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
-                                    .bevel3DFrame(raised = true, thickness = retroBevel.thickness)
-                                    .background(cs.surfaceContainer),
+                                    .retroBevelChrome(
+                                        tokens = retroBevel,
+                                        polarity = thumbPolarity,
+                                        compact = true,
+                                    )
+                                    .background(cs.surfaceContainer)
+                                    .testTag("skin_slider_thumb_win95"),
                             )
                         }
 
@@ -731,7 +749,10 @@ fun SkinSlider(
                             )
                             if (insetFill) {
                                 val top = centerY - h / 2f
-                                val bevelStrokePx = 1.dp.toPx()
+                                val bevelStrokePx = resolveSharpInsetSliderGrooveBevelWidth(
+                                    resolved = resolved,
+                                    highContrast = highContrast,
+                                ).toPx()
                                 val clampedStroke = bevelStrokePx.coerceAtMost(minOf(size.width, h) / 2f)
                                 if (size.width > 0f && h > 0f && clampedStroke > 0f) {
                                     val bevelColors = resolveBevel3DColors(

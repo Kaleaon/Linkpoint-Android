@@ -173,11 +173,6 @@ fun ThemedChip(
     } else {
         null
     }
-    val chipBevelRaised = resolveRetroChipBevelRaised(
-        selected = effectiveSelected ?: if (active) true else null,
-        isPressed = isPressed,
-        tokens = retroBevel,
-    )
     val chipBevelPolarity = resolveRetroBevelPolarity(
         selectedOrChecked = isActiveVisual,
         pressed = isPressed,
@@ -239,15 +234,9 @@ fun ThemedChip(
         .linkpointFocusRingIndicator(resolvedInteractionSource)
         .then(
             when {
-                retroBevel.enabled -> retroBevelChipSurfaceModifier.bevel3DFrame(
-                    raised = chipBevelRaised,
-                    thickness = retroBevel.thickness,
-                )
-
-                isRetroBevel -> retroBevelChipSurfaceModifier.retroBevelChrome(
+                applyRetroBevel -> retroBevelChipSurfaceModifier.retroBevelChrome(
                     look = look,
                     polarity = chipBevelPolarity,
-                    doubleBevel = false,
                 )
 
                 isSkeuomorphBevel && look.chipsEnabled -> Modifier.skeuomorphRoundedBevelForShape(
