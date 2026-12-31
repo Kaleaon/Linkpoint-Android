@@ -120,6 +120,7 @@
     <string name="bedtime_wind_down_preset_minutes">%1$d분</string>
     <string name="bedtime_wind_down_title">취침 휴식</string>
     <string name="bedtime_wind_down_when_ends_label">타이머 종료 시 동작</string>
+    <string name="camera_mode_flycam">플라이캠</string>
     <string name="camera_mode_follow">으로</string>
     <string name="camera_mode_free_orbit">자유 궤도</string>
     <string name="camera_mode_mouselook">마우스룩</string>

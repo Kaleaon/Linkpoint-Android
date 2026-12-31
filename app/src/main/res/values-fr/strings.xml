@@ -124,6 +124,7 @@
     <string name="bedtime_wind_down_preset_minutes">%1$d min</string>
     <string name="bedtime_wind_down_title">Détente nocturne</string>
     <string name="bedtime_wind_down_when_ends_label">À la fin du minuteur</string>
+    <string name="camera_mode_flycam">Caméra libre</string>
     <string name="camera_mode_follow">Suivre</string>
     <string name="camera_mode_free_orbit">Orbite libre</string>
     <string name="camera_mode_mouselook">Souris look</string>

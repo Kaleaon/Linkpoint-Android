@@ -2,9 +2,17 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TexturePixelFormat
+import com.google.android.filament.Engine
+import com.google.android.filament.MaterialInstance
 import com.google.android.filament.RenderableManager
+import com.google.android.filament.Texture
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -61,6 +69,8 @@ class MultiRegionTerrainCoordinatorTest {
         var collectTexturesCalls: Int = 0
             private set
         var collectMaterialInstancesCalls: Int = 0
+            private set
+        var destroyDeferredCalls: Int = 0
             private set
         var destroyCalls: Int = 0
             private set
@@ -128,6 +138,10 @@ class MultiRegionTerrainCoordinatorTest {
             if (materialHandle != 0L) {
                 val _ = out.add(materialHandle)
             }
+        }
+
+        override fun destroyDeferred() {
+            destroyDeferredCalls++
         }
 
         override fun destroy() {
@@ -330,12 +344,15 @@ class MultiRegionTerrainCoordinatorTest {
         assertTrue(coordinator.hasNeighbors)
         assertEquals(3, coordinator.neighborCount)
 
-        // Retain only handle 2L -> destroys 1L and 3L.
+        // Retain only handle 2L -> live-evicts 1L and 3L via destroyDeferred() (never immediate destroy()).
         coordinator.retainNeighbors(setOf(2L))
         assertEquals(1, coordinator.neighborCount)
-        assertEquals(1, n1.destroyCalls)
+        assertEquals(1, n1.destroyDeferredCalls)
+        assertEquals(0, n1.destroyCalls)
+        assertEquals(0, n2.destroyDeferredCalls)
         assertEquals(0, n2.destroyCalls)
-        assertEquals(1, n3.destroyCalls)
+        assertEquals(1, n3.destroyDeferredCalls)
+        assertEquals(0, n3.destroyCalls)
 
         // Future broadcasts reach only root and retained neighbor 2L.
         coordinator.rebindDetailSamplers()
@@ -348,23 +365,256 @@ class MultiRegionTerrainCoordinatorTest {
         coordinator.forEachNeighbor { val _ = visited.add(it.label) }
         assertEquals(listOf("n2"), visited)
 
-        // destroyAllNeighbors leaves root intact.
+        // destroyAllNeighbors live-evicts remaining neighbors via destroyDeferred() and leaves root intact.
         coordinator.destroyAllNeighbors()
         assertFalse(coordinator.hasNeighbors)
+        assertEquals(0, root.destroyDeferredCalls)
         assertEquals(0, root.destroyCalls)
-        assertEquals(1, n2.destroyCalls)
+        assertEquals(1, n2.destroyDeferredCalls)
+        assertEquals(0, n2.destroyCalls)
 
-        // clearNeighborsCpuOnly drops references without calling destroy().
+        // clearNeighborsCpuOnly drops references without calling destroyDeferred() or destroy().
         val n4 = coordinator.getOrCreateNeighbor(4L) { FakeTerrainTarget("n4") }
         coordinator.clearNeighborsCpuOnly()
         assertFalse(coordinator.hasNeighbors)
+        assertEquals(0, n4.destroyDeferredCalls)
         assertEquals(0, n4.destroyCalls)
 
-        // destroyAll destroys root and any active neighbors.
+        // destroyAll (flushed full teardown) immediately destroys root and active neighbors without deferring.
         val n5 = coordinator.getOrCreateNeighbor(5L) { FakeTerrainTarget("n5") }
         coordinator.destroyAll()
         assertFalse(coordinator.hasNeighbors)
+        assertEquals(0, root.destroyDeferredCalls)
         assertEquals(1, root.destroyCalls)
+        assertEquals(0, n5.destroyDeferredCalls)
         assertEquals(1, n5.destroyCalls)
+    }
+
+    private fun unsafeInstance(): Unsafe {
+        val field = Unsafe::class.java.getDeclaredField("theUnsafe")
+        field.isAccessible = true
+        return field.get(null) as Unsafe
+    }
+
+    private fun setField(target: Any, name: String, value: Any?) {
+        var clazz: Class<*>? = target.javaClass
+        while (clazz != null) {
+            val found = clazz.declaredFields.firstOrNull { it.name == name }
+            if (found != null) {
+                found.isAccessible = true
+                found.set(target, value)
+                return
+            }
+            clazz = clazz.superclass
+        }
+        throw NoSuchFieldException("Field '$name' not found on ${target.javaClass.name}")
+    }
+
+    private fun solidRgbaData(dim: Int): TextureData = TextureData(
+        width = dim,
+        height = dim,
+        hasAlpha = false,
+        levels = listOf(ByteArray(dim * dim * 4) { 0x7F }),
+        pixelFormat = TexturePixelFormat.RGBA8,
+        isTopDown = true,
+    )
+
+    private fun createSharedPbrResourcesStub(
+        unsafe: Unsafe,
+        dim: Int = TERRAIN_PBR_ARRAY_DIMENSION,
+    ): SharedTerrainPbrResources {
+        val stagingPool = createTerrainPbrStagingPool(DeviceTier.STANDARD)
+        val sliceCache = TerrainPbrSliceCache(
+            dim = dim,
+            maxEntries = 8,
+            dispatcher = Dispatchers.Unconfined,
+            stagingPool = stagingPool,
+        )
+        return SharedTerrainPbrResources(
+            formatProfile = TerrainPbrArrayFormatProfile.uncompressed(),
+            stagingPool = stagingPool,
+            sliceCache = sliceCache,
+            defaultDetailArray = unsafe.allocateInstance(Texture::class.java) as Texture,
+            defaultNormalArray = unsafe.allocateInstance(Texture::class.java) as Texture,
+            defaultMrArray = unsafe.allocateInstance(Texture::class.java) as Texture,
+            defaultEmissiveArray = unsafe.allocateInstance(Texture::class.java) as Texture,
+        )
+    }
+
+    private fun createTerrainRendererStub(
+        unsafe: Unsafe,
+        shared: SharedTerrainPbrResources,
+        ownsSharedResources: Boolean,
+        tier: DeviceTier = DeviceTier.STANDARD,
+        dim: Int = TERRAIN_PBR_ARRAY_DIMENSION,
+    ): Pair<TerrainRenderer, TerrainPbrArrayUploader<Texture>> {
+        val terrain = unsafe.allocateInstance(TerrainRenderer::class.java) as TerrainRenderer
+        val uploader = TerrainPbrArrayUploader<Texture>(
+            dim = dim,
+            supportsRgba8Mipmaps = true,
+            supportsSrgb8A8Mipmaps = true,
+            stagingPool = shared.stagingPool,
+            formatProfile = shared.formatProfile,
+            createTexture = { _, _ -> unsafe.allocateInstance(Texture::class.java) as Texture },
+            createSrgbTexture = { _, _ -> unsafe.allocateInstance(Texture::class.java) as Texture },
+            bindTexture = { _, _ -> },
+            uploadSlice = { _, _, _, _, _, cb -> cb.run() },
+            generateMipmaps = {},
+            destroyTexture = {},
+        )
+        val dummyEngine = unsafe.allocateInstance(Engine::class.java) as Engine
+        val dummyMaterialInstance = unsafe.allocateInstance(MaterialInstance::class.java) as MaterialInstance
+        setField(terrain, "chunkEntities", IntArray(TerrainChunkGrid.CHUNK_COUNT))
+        setField(terrain, "chunkInScene", BooleanArray(TerrainChunkGrid.CHUNK_COUNT))
+        setField(terrain, "chunkVisibilityBatch", EntityBatchBuffer(initialCapacity = TerrainChunkGrid.CHUNK_COUNT))
+        setField(terrain, "pbrState", TerrainPbrLayerState())
+        setField(terrain, "currentDeviceTier", tier)
+        setField(terrain, "pbrArrayDimension", dim)
+        setField(terrain, "ownsSharedResources", ownsSharedResources)
+        setField(terrain, "sharedPbrResources", shared)
+        setField(terrain, "pbrArrayFormatProfile", shared.formatProfile)
+        setField(terrain, "pbrStagingPool", shared.stagingPool)
+        setField(terrain, "sliceCache", shared.sliceCache)
+        setField(terrain, "defaultDetailArray", shared.defaultDetailArray)
+        setField(terrain, "defaultNormalArray", shared.defaultNormalArray)
+        setField(terrain, "defaultMrArray", shared.defaultMrArray)
+        setField(terrain, "defaultEmissiveArray", shared.defaultEmissiveArray)
+        setField(terrain, "pbrArrayUploader", uploader)
+        setField(
+            terrain,
+            "materialOwnership",
+            TerrainMaterialOwnership(true, dummyMaterialInstance) { dummyMaterialInstance },
+        )
+        setField(terrain, "textureDestroyer", FilamentTextureDestroyer(engine = dummyEngine))
+        setField(terrain, "secondaryTrimCooldown", TerrainSecondaryTrimCooldown())
+        return terrain to uploader
+    }
+
+    @Test(timeout = 15_000L)
+    fun destroyingNeighborLeavesSharedSliceCacheAndDefaultTexturesAlive() {
+        val unsafe = unsafeInstance()
+        val shared = createSharedPbrResourcesStub(unsafe, dim = 4)
+        val (neighbor, _) = createTerrainRendererStub(
+            unsafe = unsafe,
+            shared = shared,
+            ownsSharedResources = false,
+            dim = 4,
+        )
+        val destroyedByNeighbor = ArrayList<Texture>()
+        try {
+            val beforeId = UUID(0L, 11L)
+            val _ = shared.sliceCache.requestOrGet(beforeId) { solidRgbaData(4) }
+            assertNotNull(shared.sliceCache.requestOrGet(beforeId, null))
+            assertEquals(1, shared.sliceCache.readyCount)
+
+            // Borrowing neighbor must skip destroying shared default textures and clearing sliceCache.
+            neighbor.releaseOwnedPbrResources { destroyedByNeighbor += it }
+            assertTrue("Borrowing neighbor must not destroy shared default textures", destroyedByNeighbor.isEmpty())
+            assertEquals("Borrowing neighbor must not clear shared sliceCache", 1, shared.sliceCache.readyCount)
+
+            // Shared sliceCache coroutine scope remains active for root and other neighbors.
+            val afterNeighborDestroyId = UUID(0L, 12L)
+            val _ = shared.sliceCache.requestOrGet(afterNeighborDestroyId) { solidRgbaData(4) }
+            assertNotNull(
+                "Shared sliceCache must continue serving requests after neighbor destroy",
+                shared.sliceCache.requestOrGet(afterNeighborDestroyId, null),
+            )
+            assertEquals(2, shared.sliceCache.readyCount)
+
+            // Standalone renderer owning its own resources destroys defaults and clears its sliceCache.
+            val standaloneShared = createSharedPbrResourcesStub(unsafe, dim = 4)
+            val (standalone, _) = createTerrainRendererStub(
+                unsafe = unsafe,
+                shared = standaloneShared,
+                ownsSharedResources = true,
+                dim = 4,
+            )
+            val destroyedByStandalone = ArrayList<Texture>()
+            standalone.releaseOwnedPbrResources { destroyedByStandalone += it }
+            assertEquals(4, destroyedByStandalone.size)
+            val standaloneAfterId = UUID(0L, 13L)
+            val _ = standaloneShared.sliceCache.requestOrGet(standaloneAfterId) { solidRgbaData(4) }
+            assertNull(
+                "Standalone sliceCache scope must be cancelled on destroy",
+                standaloneShared.sliceCache.requestOrGet(standaloneAfterId, null),
+            )
+
+            // WorldRenderer teardown destroys shared resources after all renderers are destroyed.
+            val destroyedByOwner = ArrayList<Texture>()
+            shared.destroy { destroyedByOwner += it }
+            assertEquals(
+                setOf(
+                    shared.defaultDetailArray,
+                    shared.defaultNormalArray,
+                    shared.defaultMrArray,
+                    shared.defaultEmissiveArray,
+                ),
+                destroyedByOwner.toSet(),
+            )
+            assertEquals(0, shared.sliceCache.readyCount)
+            val ownerAfterId = UUID(0L, 14L)
+            val _ = shared.sliceCache.requestOrGet(ownerAfterId) { solidRgbaData(4) }
+            assertNull(
+                "Shared sliceCache scope must be cancelled when owner destroys SharedTerrainPbrResources",
+                shared.sliceCache.requestOrGet(ownerAfterId, null),
+            )
+        } finally {
+            shared.sliceCache.clear()
+        }
+    }
+
+    @Test(timeout = 15_000L)
+    fun updateDeviceTierReleasesMismatchedArraysOnRootAndEveryNeighborSharingSliceCache() {
+        val unsafe = unsafeInstance()
+        val shared = createSharedPbrResourcesStub(unsafe, dim = TERRAIN_PBR_ARRAY_DIMENSION)
+        val (root, rootUploader) = createTerrainRendererStub(
+            unsafe = unsafe,
+            shared = shared,
+            ownsSharedResources = false,
+            tier = DeviceTier.STANDARD,
+            dim = TERRAIN_PBR_ARRAY_DIMENSION,
+        )
+        val (neighbor1, n1Uploader) = createTerrainRendererStub(
+            unsafe = unsafe,
+            shared = shared,
+            ownsSharedResources = false,
+            tier = DeviceTier.STANDARD,
+            dim = TERRAIN_PBR_ARRAY_DIMENSION,
+        )
+        val (neighbor2, n2Uploader) = createTerrainRendererStub(
+            unsafe = unsafe,
+            shared = shared,
+            ownsSharedResources = false,
+            tier = DeviceTier.STANDARD,
+            dim = TERRAIN_PBR_ARRAY_DIMENSION,
+        )
+
+        val coordinator = MultiRegionTerrainCoordinator(root)
+        val _ = coordinator.getOrCreateNeighbor(1L) { neighbor1 }
+        val _ = coordinator.getOrCreateNeighbor(2L) { neighbor2 }
+
+        try {
+            val slice512 = ByteArray(TERRAIN_PBR_ARRAY_DIMENSION * TERRAIN_PBR_ARRAY_DIMENSION * 4)
+            rootUploader.uploadDetailSlice(0, slice512)
+            n1Uploader.uploadDetailSlice(0, slice512)
+            n2Uploader.uploadDetailSlice(0, slice512)
+            assertNotNull(rootUploader.detailArrayTex)
+            assertNotNull(n1Uploader.detailArrayTex)
+            assertNotNull(n2Uploader.detailArrayTex)
+
+            // Downgrading STANDARD (512) -> CONSTRAINED (256) updates the shared sliceCache on root first;
+            // every neighbor must still detect nextDim != pbrArrayDimension and release its 512x512 arrays.
+            coordinator.updateDeviceTier(DeviceTier.CONSTRAINED, TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED)
+
+            assertEquals(TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED, shared.sliceCache.currentDim)
+            assertNull("Root must release 512x512 detail array on dimension downgrade", rootUploader.detailArrayTex)
+            assertNull("Neighbor 1 must release 512x512 detail array even after root updated shared sliceCache", n1Uploader.detailArrayTex)
+            assertNull("Neighbor 2 must release 512x512 detail array even after root updated shared sliceCache", n2Uploader.detailArrayTex)
+            assertEquals(0L, root.estimatedGpuTextureBytes)
+            assertEquals(0L, neighbor1.estimatedGpuTextureBytes)
+            assertEquals(0L, neighbor2.estimatedGpuTextureBytes)
+        } finally {
+            shared.sliceCache.clear()
+        }
     }
 }
