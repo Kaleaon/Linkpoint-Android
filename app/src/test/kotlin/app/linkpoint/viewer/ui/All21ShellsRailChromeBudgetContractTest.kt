@@ -4,6 +4,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.LCARS_ELBOW_LABEL_MAX_FONT_SCALE
 import org.junit.Assert.assertEquals
@@ -38,19 +39,44 @@ class All21ShellsRailChromeBudgetContractTest(
         val extraFixedHeight: Dp,
         val expectedMinChromeHeight: Dp,
         val primaryItemMinHeight: Dp = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+        val isVerticalStack: Boolean = false,
+        val expectedBadgedTabHeight: Dp = 0.dp,
     )
 
     private fun resolveSpec(
         mergeHeaderIntoRail: Boolean,
         fontScale: Float,
         highContrast: Boolean = false,
+        labelLineHeight: Dp = SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT,
     ): ShellRailBudgetSpec {
         val pack = LayoutPacks.ALL.first { it.navChrome == chrome }
         val packGeometry = LpLayoutModel.geometryFor(pack.key)
+        val densityTokens = LookResolver.densityTokensFor(pack)
         val spacingUnit = pack.spacingUnit
         val listSpacing = pack.look.gap
         val panelGap = packGeometry.panelGapDp.dp
         val defaultItemCount = NavDestination.ALL_ITEMS.size
+        val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+        val scaledLabelHeight = ceil((labelLineHeight.value * safeFontScale).toDouble()).toFloat().dp
+        val badgeHeight = maxOf(16.dp, scaledLabelHeight + 2.dp)
+
+        fun verticalBadgedHeight(
+            compressedVerticalPadding: Dp = 4.dp,
+            iconHeight: Dp = 18.dp,
+            minIconSlotHeight: Dp = 0.dp,
+            interSlotSpacing: Dp = 0.dp,
+            extraChromeHeight: Dp = 0.dp,
+        ): Dp {
+            val badgeTop = resolveShellTabBadgeClearance(
+                fontScale = safeFontScale,
+                iconSize = iconHeight,
+            ).top
+            val badgedIcon = maxOf(minIconSlotHeight, iconHeight + badgeTop, badgeHeight)
+            return ceil(
+                (compressedVerticalPadding + badgedIcon + interSlotSpacing + scaledLabelHeight + extraChromeHeight)
+                    .value.toDouble(),
+            ).toFloat().dp
+        }
 
         return when (chrome) {
             NavChrome.BOTTOM_DOCK -> {
@@ -74,6 +100,12 @@ class All21ShellsRailChromeBudgetContractTest(
                     } else {
                         0.dp
                     },
+                    primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                        fontScale = fontScale,
+                        labelLineHeight = labelLineHeight,
+                    ),
+                    isVerticalStack = true,
+                    expectedBadgedTabHeight = verticalBadgedHeight(),
                 )
             }
 
@@ -168,7 +200,11 @@ class All21ShellsRailChromeBudgetContractTest(
                     ),
                     minHeader,
                 )
-                val primaryItemMinHeight = resolveRuleAndRailPrimaryItemMinHeight(fontScale = fontScale)
+                val primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                    fontScale = fontScale,
+                    labelLineHeight = labelLineHeight,
+                    interSlotSpacing = 2.dp,
+                )
                 val wordmarkMin = 8.dp + 32.dp * fontScale.coerceAtLeast(1f)
                 ShellRailBudgetSpec(
                     itemCount = defaultItemCount,
@@ -184,6 +220,8 @@ class All21ShellsRailChromeBudgetContractTest(
                         wordmarkMin
                     },
                     primaryItemMinHeight = primaryItemMinHeight,
+                    isVerticalStack = true,
+                    expectedBadgedTabHeight = verticalBadgedHeight(interSlotSpacing = 2.dp),
                 )
             }
 
@@ -242,6 +280,12 @@ class All21ShellsRailChromeBudgetContractTest(
                     } else {
                         10.dp
                     },
+                    primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                        fontScale = fontScale,
+                        labelLineHeight = labelLineHeight,
+                    ),
+                    isVerticalStack = true,
+                    expectedBadgedTabHeight = verticalBadgedHeight(),
                 )
             }
 
@@ -269,7 +313,12 @@ class All21ShellsRailChromeBudgetContractTest(
                     } else {
                         0.dp
                     },
-                    primaryItemMinHeight = resolveCompactDockPrimaryItemMinHeight(fontScale = fontScale),
+                    primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                        fontScale = fontScale,
+                        labelLineHeight = labelLineHeight,
+                    ),
+                    isVerticalStack = true,
+                    expectedBadgedTabHeight = verticalBadgedHeight(),
                 )
             }
 
@@ -301,6 +350,15 @@ class All21ShellsRailChromeBudgetContractTest(
                     minHeaderHeight = budget.minHeaderHeight,
                     extraFixedHeight = budget.extraFixedHeight,
                     expectedMinChromeHeight = expectedHeader + expectedHeaderExtra + expectedTelemetry,
+                    primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                        fontScale = fontScale,
+                        labelLineHeight = labelLineHeight,
+                        iconHeight = 16.dp,
+                    ),
+                    isVerticalStack = true,
+                    expectedBadgedTabHeight = verticalBadgedHeight(
+                        iconHeight = 16.dp,
+                    ),
                 )
             }
 
@@ -332,6 +390,17 @@ class All21ShellsRailChromeBudgetContractTest(
                     } else {
                         scaledSgcLabelHeight + divider + railBaseGap
                     },
+                    primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                        fontScale = fontScale,
+                        labelLineHeight = labelLineHeight,
+                        iconHeight = 15.dp,
+                        extraChromeHeight = 2.5.dp,
+                    ),
+                    isVerticalStack = true,
+                    expectedBadgedTabHeight = verticalBadgedHeight(
+                        iconHeight = 15.dp,
+                        extraChromeHeight = 2.5.dp,
+                    ),
                 )
             }
 
@@ -356,6 +425,12 @@ class All21ShellsRailChromeBudgetContractTest(
                     } else {
                         0.dp
                     },
+                    primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                        fontScale = fontScale,
+                        labelLineHeight = labelLineHeight,
+                    ),
+                    isVerticalStack = true,
+                    expectedBadgedTabHeight = verticalBadgedHeight(),
                 )
             }
 
@@ -380,6 +455,12 @@ class All21ShellsRailChromeBudgetContractTest(
                     } else {
                         4.dp
                     },
+                    primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                        fontScale = fontScale,
+                        labelLineHeight = labelLineHeight,
+                    ),
+                    isVerticalStack = true,
+                    expectedBadgedTabHeight = verticalBadgedHeight(),
                 )
             }
 
@@ -407,6 +488,17 @@ class All21ShellsRailChromeBudgetContractTest(
                     } else {
                         scaledPlaylistHeader
                     },
+                    primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                        fontScale = fontScale,
+                        labelLineHeight = labelLineHeight,
+                        compressedVerticalPadding = 4.dp + densityTokens.microSpacing,
+                        iconHeight = 16.dp,
+                    ),
+                    isVerticalStack = true,
+                    expectedBadgedTabHeight = verticalBadgedHeight(
+                        compressedVerticalPadding = 4.dp + densityTokens.microSpacing,
+                        iconHeight = 16.dp,
+                    ),
                 )
             }
 
@@ -446,6 +538,12 @@ class All21ShellsRailChromeBudgetContractTest(
                     minHeaderHeight = 48.dp,
                     extraFixedHeight = 0.dp,
                     expectedMinChromeHeight = 48.dp,
+                    primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                        fontScale = fontScale,
+                        labelLineHeight = labelLineHeight,
+                    ),
+                    isVerticalStack = true,
+                    expectedBadgedTabHeight = verticalBadgedHeight(),
                 )
             }
 
@@ -474,6 +572,13 @@ class All21ShellsRailChromeBudgetContractTest(
                     } else {
                         0.dp
                     },
+                    primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                        fontScale = fontScale,
+                        labelLineHeight = labelLineHeight,
+                        minIconSlotHeight = 24.dp,
+                    ),
+                    isVerticalStack = true,
+                    expectedBadgedTabHeight = verticalBadgedHeight(minIconSlotHeight = 24.dp),
                 )
             }
 
@@ -498,6 +603,13 @@ class All21ShellsRailChromeBudgetContractTest(
                     } else {
                         0.dp
                     },
+                    primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                        fontScale = fontScale,
+                        labelLineHeight = labelLineHeight,
+                        extraChromeHeight = 4.dp,
+                    ),
+                    isVerticalStack = true,
+                    expectedBadgedTabHeight = verticalBadgedHeight(extraChromeHeight = 4.dp),
                 )
             }
 
@@ -526,6 +638,12 @@ class All21ShellsRailChromeBudgetContractTest(
                     } else {
                         wordmarkMin
                     },
+                    primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                        fontScale = fontScale,
+                        labelLineHeight = labelLineHeight,
+                    ),
+                    isVerticalStack = true,
+                    expectedBadgedTabHeight = verticalBadgedHeight(),
                 )
             }
 
@@ -550,6 +668,12 @@ class All21ShellsRailChromeBudgetContractTest(
                     } else {
                         0.dp
                     },
+                    primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                        fontScale = fontScale,
+                        labelLineHeight = labelLineHeight,
+                    ),
+                    isVerticalStack = true,
+                    expectedBadgedTabHeight = verticalBadgedHeight(),
                 )
             }
 
@@ -574,6 +698,12 @@ class All21ShellsRailChromeBudgetContractTest(
                     } else {
                         0.dp
                     },
+                    primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                        fontScale = fontScale,
+                        labelLineHeight = labelLineHeight,
+                    ),
+                    isVerticalStack = true,
+                    expectedBadgedTabHeight = verticalBadgedHeight(),
                 )
             }
 
@@ -601,6 +731,17 @@ class All21ShellsRailChromeBudgetContractTest(
                     } else {
                         expectedTelemetryAndAccent
                     },
+                    primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                        fontScale = fontScale,
+                        labelLineHeight = labelLineHeight,
+                        compressedVerticalPadding = densityTokens.microSpacing * 2,
+                        iconHeight = 16.dp,
+                    ),
+                    isVerticalStack = true,
+                    expectedBadgedTabHeight = verticalBadgedHeight(
+                        compressedVerticalPadding = densityTokens.microSpacing * 2,
+                        iconHeight = 16.dp,
+                    ),
                 )
             }
         }
@@ -755,7 +896,7 @@ class All21ShellsRailChromeBudgetContractTest(
                 )
 
                 // Font-scaled uncompressed header budgets (64dp at 1.5x, 80dp at 2.0x; +48dp merged)
-                // and compressed badged item floors (57dp at 1.5x, 69dp at 2.0x).
+                // and compressed badged item floors (57dp at 1.5x, 72dp at 2.0x).
                 val unmerged15 = resolveSpec(mergeHeaderIntoRail = false, fontScale = 1.5f)
                 val merged15 = resolveSpec(mergeHeaderIntoRail = true, fontScale = 1.5f)
                 assertEquals(64.dp, unmerged15.baseHeaderHeight)
@@ -768,7 +909,7 @@ class All21ShellsRailChromeBudgetContractTest(
                 val merged20 = resolveSpec(mergeHeaderIntoRail = true, fontScale = 2.0f)
                 assertEquals(80.dp, unmerged20.baseHeaderHeight)
                 assertEquals(72.dp, unmerged20.minHeaderHeight)
-                assertEquals(53.dp, unmerged20.primaryItemMinHeight)
+                assertEquals(56.dp, unmerged20.primaryItemMinHeight)
                 assertEquals(128.dp, merged20.baseHeaderHeight)
                 assertEquals(120.dp, merged20.minHeaderHeight)
 
@@ -851,7 +992,7 @@ class All21ShellsRailChromeBudgetContractTest(
                     )
                     assertEquals(
                         SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
-                        resolveRuleAndRailPrimaryItemMinHeight(fontScale = invalidScale),
+                        resolveVerticalRailItemMinHeight(fontScale = invalidScale, interSlotSpacing = 2.dp),
                     )
                 }
             }
@@ -1123,11 +1264,11 @@ class All21ShellsRailChromeBudgetContractTest(
                 // Preserve 1.0x-1.5x layout geometry by keeping primaryItemMinHeight at 48.dp.
                 assertEquals(
                     SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
-                    resolveCompactDockPrimaryItemMinHeight(fontScale = 1.0f),
+                    resolveVerticalRailItemMinHeight(fontScale = 1.0f),
                 )
                 assertEquals(
                     SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
-                    resolveCompactDockPrimaryItemMinHeight(fontScale = 1.5f),
+                    resolveVerticalRailItemMinHeight(fontScale = 1.5f),
                 )
 
                 // Compressed badged items at 1.5x (55dp), 1.75x (61dp), 2.0x (67dp), and 2.3x (74.2dp)
@@ -1166,7 +1307,7 @@ class All21ShellsRailChromeBudgetContractTest(
                 for (invalidScale in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, 0.5f, 0f)) {
                     assertEquals(
                         SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
-                        resolveCompactDockPrimaryItemMinHeight(fontScale = invalidScale),
+                        resolveVerticalRailItemMinHeight(fontScale = invalidScale),
                     )
                 }
             }
@@ -1460,6 +1601,177 @@ class All21ShellsRailChromeBudgetContractTest(
                 verticalPadding = verticalPadding,
             ),
         )
+
+        // Large Type (labelSmall.lineHeight = 22.sp) on a clamped 75dp compressed item at 1.5x:
+        // both unbadged and badged items must stay single-line in CyberpunkShell and RuleAndRailShell.
+        val compressed75 = FitRailMetrics(
+            itemHeight = 75.dp,
+            subItemHeight = 0.dp,
+            headerHeight = 0.dp,
+            itemSpacing = 4.dp,
+            totalHeight = 980.dp,
+            requiresScroll = false,
+            compressionPass = 1,
+        )
+        val largeTypeLineHeight = if (chrome == NavChrome.CYBERPUNK) 22.dp else (22f * 0.8125f).dp
+        val badgeClearance15 = resolveShellTabBadgeClearance(
+            fontScale = 1.5f,
+            iconSize = iconHeight,
+            badgeCount = 12,
+        ).top
+        assertFalse(
+            "$chrome unbadged 75dp compressed item at 1.5x Large Type must not wrap two lines",
+            canWrapCompressedRailLabel(
+                fitMetrics = compressed75,
+                fontScale = 1.5f,
+                iconHeight = iconHeight,
+                verticalPadding = verticalPadding,
+                lineHeight = largeTypeLineHeight,
+                badgeClearanceHeight = 0.dp,
+            ),
+        )
+        assertFalse(
+            "$chrome badged 75dp compressed item at 1.5x Large Type must not wrap two lines",
+            canWrapCompressedRailLabel(
+                fitMetrics = compressed75,
+                fontScale = 1.5f,
+                iconHeight = iconHeight,
+                verticalPadding = verticalPadding,
+                lineHeight = largeTypeLineHeight,
+                badgeClearanceHeight = badgeClearance15,
+            ),
+        )
+
+        // Badge clearance alone must prevent wrapping when item height fits unbadged 2-line text
+        // but does not fit icon + badge top clearance + padding + 2 scaled lines.
+        val unbadgedBudgetHeight = if (chrome == NavChrome.CYBERPUNK) 52.dp else 50.dp
+        val tightUnbadgedFit = compressed58.copy(itemHeight = unbadgedBudgetHeight)
+        val badgeClearance10 = resolveShellTabBadgeClearance(
+            fontScale = 1.0f,
+            iconSize = iconHeight,
+            badgeCount = 3,
+        ).top
+        val baseLineHeight = if (chrome == NavChrome.CYBERPUNK) 16.dp else (16f * 0.8125f).dp
+        assertTrue(
+            "$chrome unbadged $unbadgedBudgetHeight item at 1.0x must allow two-line wrap",
+            canWrapCompressedRailLabel(
+                fitMetrics = tightUnbadgedFit,
+                fontScale = 1.0f,
+                iconHeight = iconHeight,
+                verticalPadding = verticalPadding,
+                lineHeight = baseLineHeight,
+                badgeClearanceHeight = 0.dp,
+            ),
+        )
+        assertFalse(
+            "$chrome badged $unbadgedBudgetHeight item at 1.0x must fall back to single-line wrap",
+            canWrapCompressedRailLabel(
+                fitMetrics = tightUnbadgedFit,
+                fontScale = 1.0f,
+                iconHeight = iconHeight,
+                verticalPadding = verticalPadding,
+                lineHeight = baseLineHeight,
+                badgeClearanceHeight = badgeClearance10,
+            ),
+        )
+        assertTrue(
+            "$chrome negative/unspecified/non-finite badgeClearanceHeight must clamp to 0.dp",
+            canWrapCompressedRailLabel(
+                fitMetrics = tightUnbadgedFit,
+                fontScale = 1.0f,
+                iconHeight = iconHeight,
+                verticalPadding = verticalPadding,
+                lineHeight = baseLineHeight,
+                badgeClearanceHeight = (-10).dp,
+            ) && canWrapCompressedRailLabel(
+                fitMetrics = tightUnbadgedFit,
+                fontScale = 1.0f,
+                iconHeight = iconHeight,
+                verticalPadding = verticalPadding,
+                lineHeight = baseLineHeight,
+                badgeClearanceHeight = Dp.Unspecified,
+            ) && canWrapCompressedRailLabel(
+                fitMetrics = tightUnbadgedFit,
+                fontScale = 1.0f,
+                iconHeight = iconHeight,
+                verticalPadding = verticalPadding,
+                lineHeight = baseLineHeight,
+                badgeClearanceHeight = Dp.Infinity,
+            ),
+        )
+
+        if (chrome == NavChrome.CYBERPUNK) {
+            val largeType15 = resolveCyberpunkRailChromeBudget(
+                baseGap = 4.dp,
+                mergeHeaderIntoRail = false,
+                dividerThickness = 1.dp,
+                fontScale = 1.5f,
+                labelLineHeight = 22.dp,
+                stripChromeHeight = 16.dp,
+            )
+            val largeType20 = resolveCyberpunkRailChromeBudget(
+                baseGap = 4.dp,
+                mergeHeaderIntoRail = false,
+                dividerThickness = 1.dp,
+                fontScale = 2.0f,
+                labelLineHeight = 22.dp,
+                stripChromeHeight = 16.dp,
+            )
+            // extraFixedHeight = 3dp top accent + telemetryStripHeight + 2 * 4dp gaps
+            val stripBudget15 = largeType15.extraFixedHeight - 11.dp
+            val stripBudget20 = largeType20.extraFixedHeight - 11.dp
+            assertTrue(
+                "Cyberpunk Large Type 1.5x telemetry strip budget ($stripBudget15) must be >= 214.dp",
+                stripBudget15 >= 214.dp,
+            )
+            assertTrue(
+                "Cyberpunk Large Type 2.0x telemetry strip budget ($stripBudget20) must be >= 280.dp",
+                stripBudget20 >= 280.dp,
+            )
+        }
+    }
+
+    @Test
+    fun largeTypeAndBadgedVerticalStackFloors_preventClippingAndEnableScrollWhenNeeded() {
+        val probeSpec = resolveSpec(mergeHeaderIntoRail = false, fontScale = 1.0f)
+        if (!probeSpec.isVerticalStack) return
+
+        for (labelLineHeight in listOf(SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT, 22.dp)) {
+            for (fontScale in listOf(1.0f, 1.5f, 2.0f)) {
+                val spec = resolveSpec(
+                    mergeHeaderIntoRail = false,
+                    fontScale = fontScale,
+                    labelLineHeight = labelLineHeight,
+                )
+                val availableHeight = (768.dp - spec.verticalPadding).coerceAtLeast(0.dp)
+                val metrics = computeFitRailMetrics(
+                    availableHeight = availableHeight,
+                    itemCount = spec.itemCount,
+                    baseItemHeight = spec.baseItemHeight,
+                    baseHeaderHeight = spec.baseHeaderHeight,
+                    baseGap = spec.baseGap,
+                    primaryItemMinHeight = spec.primaryItemMinHeight,
+                    minHeaderHeight = spec.minHeaderHeight,
+                    extraFixedHeight = spec.extraFixedHeight,
+                    fontScale = fontScale,
+                    labelLineHeight = labelLineHeight,
+                )
+                assertTrue(
+                    "$chrome (lineHeight=$labelLineHeight, ${fontScale}x): solved itemHeight (${metrics.itemHeight}) must cover badged vertical stack height (${spec.expectedBadgedTabHeight})",
+                    metrics.itemHeight >= spec.expectedBadgedTabHeight - 0.01.dp,
+                )
+                assertTrue(
+                    "$chrome (lineHeight=$labelLineHeight, ${fontScale}x): solved itemHeight (${metrics.itemHeight}) must preserve 48dp touch target floor",
+                    metrics.itemHeight >= SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+                )
+                if (labelLineHeight == 22.dp && fontScale >= 1.5f) {
+                    assertTrue(
+                        "$chrome (Large Type 22dp, ${fontScale}x) at 768dp must set requiresScroll=true when badged items exceed viewport (total=${metrics.totalHeight}, avail=$availableHeight)",
+                        metrics.requiresScroll,
+                    )
+                }
+            }
+        }
     }
 
     companion object {

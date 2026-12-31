@@ -783,46 +783,10 @@ internal fun ViewerSession.requireItemNotActivelyWorn(
 ) {
     val state = _inventory.value
     if (itemId in activeWornItemIds(state)) {
-        val cleanName = item?.name?.takeIf { it.isNotBlank() }
-        val (msg, typedReason) = when (action) {
-            WornItemBlockedAction.TRASH -> {
-                val text = if (cleanName != null) {
-                    "\"$cleanName\" is currently worn and cannot be moved to Trash. Take off or detach it first."
-                } else {
-                    "Worn items cannot be moved to Trash. Take off or detach the worn item first."
-                }
-                text to SessionNoticeReason.WornItemCannotTrash(cleanName)
-            }
-
-            WornItemBlockedAction.DELETE,
-            WornItemBlockedAction.EMPTY,
-            -> {
-                val text = if (cleanName != null) {
-                    "\"$cleanName\" is currently worn and cannot be deleted. Take off or detach it first."
-                } else {
-                    "Worn items cannot be deleted. Take off or detach the worn item first."
-                }
-                text to SessionNoticeReason.WornItemCannotDelete(cleanName)
-            }
-
-            WornItemBlockedAction.SHARE -> {
-                val text = if (cleanName != null) {
-                    "\"$cleanName\" is currently worn and cannot be shared without copy permission. Take off or detach it first."
-                } else {
-                    "Worn no-copy items cannot be shared. Take off or detach the worn item first."
-                }
-                text to SessionNoticeReason.WornItemCannotShare(cleanName)
-            }
-
-            WornItemBlockedAction.ADD_TO_OBJECT -> {
-                val text = if (cleanName != null) {
-                    "\"$cleanName\" is currently worn and cannot be added to an object without copy permission. Take off or detach it first."
-                } else {
-                    "Worn no-copy items cannot be added to an object. Take off or detach the worn item first."
-                }
-                text to SessionNoticeReason.WornItemCannotAddToObject(cleanName)
-            }
-        }
+        val (msg, typedReason) = formatActivelyWornItemBlockedNotice(
+            item = item,
+            action = action,
+        )
         val _ = _notices.tryEmit(
             ViewerNotice.Error(
                 text = msg,
@@ -839,7 +803,11 @@ internal fun ViewerSession.requireFolderHasNoWornDescendant(
 ) {
     val state = _inventory.value
     val activeWorn = activeWornItemIds(state)
-    val wornDescendant = if (action == WornItemBlockedAction.SHARE || action == WornItemBlockedAction.ADD_TO_OBJECT) {
+    val wornDescendant = if (
+        action == WornItemBlockedAction.SHARE ||
+        action == WornItemBlockedAction.ADD_TO_OBJECT ||
+        action == WornItemBlockedAction.REZ
+    ) {
         state.firstWornNoCopyDescendantItem(folder.id, activeWorn)
     } else {
         state.firstWornDescendantItem(folder.id, activeWorn)
@@ -851,6 +819,7 @@ internal fun ViewerSession.requireFolderHasNoWornDescendant(
             WornItemBlockedAction.EMPTY -> "emptied"
             WornItemBlockedAction.SHARE -> "shared"
             WornItemBlockedAction.ADD_TO_OBJECT -> "added to an object"
+            WornItemBlockedAction.REZ -> "rezzed"
         }
         val msg = "Folder \"${folder.name}\" contains worn item \"${wornDescendant.name}\" and cannot be $verb. Take off or detach it first."
         val typedReason = SessionNoticeReason.AncestorContainsWornItem(

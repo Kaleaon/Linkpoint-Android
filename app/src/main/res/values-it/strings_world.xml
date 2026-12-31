@@ -275,10 +275,10 @@
     <string name="automation_trigger_desc_background">Attivazione: Quando l’app passa in background (ritardo %1$d s.)</string>
     <string name="automation_trigger_desc_battery">Attivazione: Quando si attiva Risparmio batteria</string>
     <string name="automation_trigger_desc_battery_or_thermal">Attivazione: A Risparmio batteria o limitazione termica</string>
-    <string name="automation_trigger_desc_bt_connected">Attivazione: Alla connessione dell\’audio Bluetooth</string>
-    <string name="automation_trigger_desc_bt_connected_device">Attivazione: Alla connessione dell\’audio Bluetooth (%1$s)</string>
-    <string name="automation_trigger_desc_bt_disconnected">Attivazione: Alla disconnessione dell\’audio Bluetooth</string>
-    <string name="automation_trigger_desc_bt_disconnected_device">Attivazione: Alla disconnessione dell\’audio Bluetooth (%1$s)</string>
+    <string name="automation_trigger_desc_bt_connected">Attivazione: Alla connessione dell’audio Bluetooth</string>
+    <string name="automation_trigger_desc_bt_connected_device">Attivazione: Alla connessione dell’audio Bluetooth (%1$s)</string>
+    <string name="automation_trigger_desc_bt_disconnected">Attivazione: Alla disconnessione dell’audio Bluetooth</string>
+    <string name="automation_trigger_desc_bt_disconnected_device">Attivazione: Alla disconnessione dell’audio Bluetooth (%1$s)</string>
     <string name="automation_trigger_desc_car_connected">Quando Android Auto si connette</string>
     <string name="automation_trigger_desc_car_disconnected">Quando Android Auto si disconnette</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Trigger: Folla raggiunge %1$d+ avatar</string>
@@ -1014,6 +1014,9 @@
     <string name="sketchpad_brush_size_value">%1$d px</string>
     <string name="sketchpad_canvas_cd">Tela di disegno texture UV</string>
     <string name="sketchpad_canvas_state">Zoom al %1$d%%, %2$s</string>
+    <string name="sketchpad_canvas_state_pan">Zoom al %1$d%%, %2$s, modalità sposta</string>
+    <string name="sketchpad_canvas_state_pen_down">Zoom al %1$d%%, %2$s, penna giù</string>
+    <string name="sketchpad_canvas_state_pen_up">Zoom al %1$d%%, %2$s, penna su</string>
     <string name="sketchpad_clear_cd">Cancella tela del blocco schizzi</string>
     <string name="sketchpad_clear_undo_action">Annulla</string>
     <string name="sketchpad_cleared_undo_banner">Tela svuotata</string>
@@ -1028,6 +1031,8 @@
     <string name="sketchpad_color_teal">Verde petrolio</string>
     <string name="sketchpad_color_violet">Viola</string>
     <string name="sketchpad_color_warm_terracotta">Terracotta calda</string>
+    <string name="sketchpad_mode_draw">Disegna</string>
+    <string name="sketchpad_mode_pan">Sposta</string>
     <string name="sketchpad_opacity_label">Opacità</string>
     <string name="sketchpad_promote_action">Promuovi</string>
     <string name="sketchpad_redo_cd">Ripeti tratto</string>
@@ -1035,7 +1040,7 @@
     <string name="sketchpad_reload_retry_action">Riprova</string>
     <string name="sketchpad_reset_view_cd">Ripristina zoom e panoramica</string>
     <string name="sketchpad_resolution_status">Tela: %1$d×%2$d px (limite livello %3$d px) · Ricarica dal vivo L$0</string>
-    <string name="sketchpad_status_finger_fallback">Tocco disegna · 2 dita spostano/zoomano · Ricariche dal vivo: %1$d</string>
+    <string name="sketchpad_status_finger_fallback">Tocco o D-pad disegna · 2 dita o modalità sposta muove · Ricariche dal vivo: %1$d</string>
     <string name="sketchpad_status_stylus_active">Stilo attivo (palmo ignorato, dito sposta/zooma) · Ricariche dal vivo: %1$d</string>
     <string name="sketchpad_title">Blocco schizzi texture UV</string>
     <string name="sketchpad_tool_brush">Pennello</string>
@@ -5021,8 +5026,16 @@
     <string name="world_parcel_flag_use_ban_list">Applica l\'elenco dei bannati</string>
     <string name="world_parcel_highlight_banner_clear">Rimuovi</string>
     <string name="world_parcel_highlight_banner_clear_cd">Rimuovi evidenziazione 3D degli oggetti della parcella</string>
-    <string name="world_parcel_highlight_banner_default">Evidenziazione di %1$d oggetti della parcella</string>
-    <string name="world_parcel_highlight_banner_label_objects">Evidenziato: %1$s · %2$d oggetti</string>
+    <plurals name="world_parcel_highlight_banner_default">
+        <item quantity="one">Evidenziazione di %1$d oggetti della parcella</item>
+        <item quantity="many">Evidenziazione di %1$d oggetti della parcella</item>
+        <item quantity="other">Evidenziazione di %1$d oggetti della parcella</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_label_objects">
+        <item quantity="one">Evidenziato: %1$s · %2$d oggetti</item>
+        <item quantity="many">Evidenziato: %1$s · %2$d oggetti</item>
+        <item quantity="other">Evidenziato: %1$s · %2$d oggetti</item>
+    </plurals>
     <string name="world_parcel_highlight_banner_label_only">Evidenziato: %1$s</string>
     <plurals name="world_parcel_highlight_banner_label_prims">
         <item quantity="many">Evidenziato: %1$s · %2$d prim</item>

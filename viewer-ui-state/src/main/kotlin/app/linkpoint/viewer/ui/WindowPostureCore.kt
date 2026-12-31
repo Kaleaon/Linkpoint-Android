@@ -852,7 +852,27 @@ fun resolveHingeSafeModalPane(
                 hingeEndPx = bounds.bottom.toFloat(),
                 minHingeGapPx = minHingeGapPx,
                 minPaneSizePx = minPaneSizePx,
-            ) ?: return unconstrained
+            )
+            if (geometry == null) {
+                val hingeTop = bounds.top.toFloat()
+                val hingeBottom = bounds.bottom.toFloat()
+                val leadingAboveHinge = hingeTop - containerOriginY
+                val hingeIntersectsContainer = hingeTop < containerOriginY + safeHeight &&
+                    hingeBottom > containerOriginY
+                return if (hingeIntersectsContainer && leadingAboveHinge >= minPaneSizePx.coerceAtLeast(0f)) {
+                    ModalSafePanePx(
+                        leftPx = 0f,
+                        topPx = 0f,
+                        widthPx = safeWidth,
+                        heightPx = leadingAboveHinge.coerceAtMost(safeHeight),
+                        isConstrained = true,
+                        postureKind = DevicePostureKind.TABLETOP,
+                        isRelocatedAboveHinge = true,
+                    )
+                } else {
+                    unconstrained
+                }
+            }
             val safeImeBottom = imeBottomPx.coerceAtLeast(0f)
             val imeUsableThreshold = minUsableImePaneHeightPx.coerceAtLeast(minPaneSizePx.coerceAtLeast(0f))
             val remainingLowerHeight = geometry.trailingSizePx - safeImeBottom

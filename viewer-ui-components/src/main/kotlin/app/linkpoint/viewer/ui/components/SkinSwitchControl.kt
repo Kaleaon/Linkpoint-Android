@@ -405,7 +405,7 @@ private fun SkinSwitchIndicatorContent(
                     modifier = Modifier.clearAndSetSemantics {},
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = resolveWinampLedSwitchLabelColor(cs, checked),
+                    color = resolveWinampLedSwitchLabelColor(cs, checked, textFloor = resolved.textFloor),
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,

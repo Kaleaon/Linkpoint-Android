@@ -34,7 +34,10 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.resolveFilamentLights
 import app.linkpoint.core.scene.selectNearbyLights
 import app.linkpoint.viewer.BoundedBitmapDecoder
+import app.linkpoint.viewer.world.shared.ClearcoatIridescenceChannelMask
+import app.linkpoint.viewer.world.shared.ClearcoatIridescencePackKey
 import app.linkpoint.viewer.world.shared.TextureColorSpace
+import app.linkpoint.viewer.world.shared.resolveProgressiveClearcoatIridescence
 import com.google.android.filament.Texture
 import kotlinx.coroutines.CancellationException
 import java.util.UUID
@@ -547,6 +550,8 @@ internal data class BuildStudioExtendedPbrBinding<T>(
     val sheenTextureRequiresShaderSrgbDecode: Boolean = false,
     val anisotropyTexture: T? = null,
     val anisotropyKhr: TextureTransform? = null,
+    val iridescenceKhr: TextureTransform? = null,
+    val iridescenceChannelMask: Float = ClearcoatIridescenceChannelMask.NONE,
 )
 
 internal fun <T : Any> resolveBuildStudioExtendedPbrBinding(
@@ -557,6 +562,7 @@ internal fun <T : Any> resolveBuildStudioExtendedPbrBinding(
     colorRequiresShaderSrgbDecode: Boolean = false,
     colorTexture: (UUID) -> T?,
     linearTexture: (UUID) -> T?,
+    packedClearcoatIridescence: ((ClearcoatIridescencePackKey) -> Pair<T, TextureTransform>?)? = null,
 ): BuildStudioExtendedPbrBinding<T> {
     if (!plan.hasAnyId ||
         !isBuildStudioExtendedPbrEnabled(deviceTier = deviceTier, allowLit = allowLit) ||
@@ -564,9 +570,25 @@ internal fun <T : Any> resolveBuildStudioExtendedPbrBinding(
     ) {
         return BuildStudioExtendedPbrBinding()
     }
-    val clearcoatTex = plan.clearcoatId?.let(linearTexture)
-    val clearcoatKhr = clearcoatTex?.let { plan.clearcoatKhr }
-    val clearcoatChannelMask = if (clearcoatTex != null) plan.clearcoatChannelMask else 0f
+    val rawClearcoatTex = plan.clearcoatId?.let(linearTexture)
+    val rawIridescenceTex = plan.iridescenceId?.let(linearTexture)
+    val rawIridescenceThicknessTex = plan.iridescenceThicknessId?.let(linearTexture)
+    val packKey = plan.buildClearcoatIridescencePackKey(targetDim = 512)
+    val packed = if (packKey != null) packedClearcoatIridescence?.invoke(packKey) else null
+    val ccIridSel = resolveProgressiveClearcoatIridescence(
+        clearcoatId = plan.clearcoatId,
+        clearcoatTransform = plan.clearcoatKhr ?: TextureTransform(),
+        clearcoatChannelMask = plan.clearcoatChannelMask,
+        clearcoatTexture = rawClearcoatTex,
+        iridescenceId = plan.iridescenceId,
+        iridescenceTransform = plan.iridescenceKhr ?: TextureTransform(),
+        iridescenceTexture = rawIridescenceTex,
+        iridescenceThicknessId = plan.iridescenceThicknessId,
+        iridescenceThicknessTransform = plan.iridescenceThicknessKhr ?: TextureTransform(),
+        iridescenceThicknessTexture = rawIridescenceThicknessTex,
+        packedTexture = packed?.first,
+        packedTransform = packed?.second,
+    )
     val clearcoatNormalTex = plan.clearcoatNormalId?.let(linearTexture)
     val clearcoatNormalKhr = clearcoatNormalTex?.let { plan.clearcoatNormalKhr }
     val sheenTex = plan.sheenId?.let { id ->
@@ -578,9 +600,9 @@ internal fun <T : Any> resolveBuildStudioExtendedPbrBinding(
     val anisotropyTex = plan.anisotropyId?.let(linearTexture)
     val anisotropyKhr = anisotropyTex?.let { plan.anisotropyKhr }
     return BuildStudioExtendedPbrBinding(
-        clearcoatTexture = clearcoatTex,
-        clearcoatKhr = clearcoatKhr,
-        clearcoatChannelMask = clearcoatChannelMask,
+        clearcoatTexture = ccIridSel.texture,
+        clearcoatKhr = if (ccIridSel.texture != null) ccIridSel.clearcoatTransform else null,
+        clearcoatChannelMask = ccIridSel.clearcoatChannelMask,
         clearcoatNormalTexture = clearcoatNormalTex,
         clearcoatNormalKhr = clearcoatNormalKhr,
         sheenTexture = sheenTex,
@@ -589,6 +611,12 @@ internal fun <T : Any> resolveBuildStudioExtendedPbrBinding(
         sheenTextureRequiresShaderSrgbDecode = sheenNeedsSrgbDecode,
         anisotropyTexture = anisotropyTex,
         anisotropyKhr = anisotropyKhr,
+        iridescenceKhr = if (ccIridSel.texture != null && ccIridSel.iridescenceChannelMask > 0f) {
+            ccIridSel.iridescenceTransform
+        } else {
+            null
+        },
+        iridescenceChannelMask = ccIridSel.iridescenceChannelMask,
     )
 }
 

@@ -1014,6 +1014,9 @@
     <string name="sketchpad_brush_size_value">%1$d px</string>
     <string name="sketchpad_canvas_cd">Lienzo de dibujo de textura UV</string>
     <string name="sketchpad_canvas_state">Zoom al %1$d%%, %2$s</string>
+    <string name="sketchpad_canvas_state_pan">Zoom al %1$d%%, %2$s, modo desplazar</string>
+    <string name="sketchpad_canvas_state_pen_down">Zoom al %1$d%%, %2$s, lápiz abajo</string>
+    <string name="sketchpad_canvas_state_pen_up">Zoom al %1$d%%, %2$s, lápiz arriba</string>
     <string name="sketchpad_clear_cd">Limpiar lienzo del bloc de bocetos</string>
     <string name="sketchpad_clear_undo_action">Deshacer</string>
     <string name="sketchpad_cleared_undo_banner">Lienzo borrado</string>
@@ -1028,6 +1031,8 @@
     <string name="sketchpad_color_teal">Verde azulado</string>
     <string name="sketchpad_color_violet">Violeta</string>
     <string name="sketchpad_color_warm_terracotta">Terracota cálido</string>
+    <string name="sketchpad_mode_draw">Dibujar</string>
+    <string name="sketchpad_mode_pan">Desplazar</string>
     <string name="sketchpad_opacity_label">Opacidad</string>
     <string name="sketchpad_promote_action">Promover</string>
     <string name="sketchpad_redo_cd">Rehacer trazo</string>
@@ -1035,7 +1040,7 @@
     <string name="sketchpad_reload_retry_action">Reintentar</string>
     <string name="sketchpad_reset_view_cd">Restablecer zoom y desplazamiento</string>
     <string name="sketchpad_resolution_status">Lienzo: %1$d×%2$d px (límite de nivel %3$d px) · Recarga en vivo L$0</string>
-    <string name="sketchpad_status_finger_fallback">Tocar dibuja · 2 dedos desplazan/hacen zoom · Recargas en vivo: %1$d</string>
+    <string name="sketchpad_status_finger_fallback">Tocar o cruceta dibuja · 2 dedos o modo desplazar mueven · Recargas en vivo: %1$d</string>
     <string name="sketchpad_status_stylus_active">Lápiz activo (palma rechazada, dedo desplaza/hace zoom) · Recargas en vivo: %1$d</string>
     <string name="sketchpad_title">Bloc de bocetos de textura UV</string>
     <string name="sketchpad_tool_brush">Pincel</string>
@@ -5021,8 +5026,16 @@
     <string name="world_parcel_flag_use_ban_list">Aplicar la lista de baneados</string>
     <string name="world_parcel_highlight_banner_clear">Borrar</string>
     <string name="world_parcel_highlight_banner_clear_cd">Borrar resaltado 3D de objetos de parcela</string>
-    <string name="world_parcel_highlight_banner_default">Resaltando %1$d objetos de la parcela</string>
-    <string name="world_parcel_highlight_banner_label_objects">Resaltando %1$s · %2$d objetos</string>
+    <plurals name="world_parcel_highlight_banner_default">
+        <item quantity="one">Resaltando %1$d objetos de la parcela</item>
+        <item quantity="many">Resaltando %1$d objetos de la parcela</item>
+        <item quantity="other">Resaltando %1$d objetos de la parcela</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_label_objects">
+        <item quantity="one">Resaltando %1$s · %2$d objetos</item>
+        <item quantity="many">Resaltando %1$s · %2$d objetos</item>
+        <item quantity="other">Resaltando %1$s · %2$d objetos</item>
+    </plurals>
     <string name="world_parcel_highlight_banner_label_only">Resaltando %1$s</string>
     <plurals name="world_parcel_highlight_banner_label_prims">
         <item quantity="many">Resaltando %1$s · %2$d prims</item>

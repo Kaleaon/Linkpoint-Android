@@ -4763,17 +4763,21 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
         // Wide rail renders on portrait tablets (>= 720dp)
         val _ = composeRule.onNodeWithTag("shell_polished_rail").assertExists()
-        // Header actions stay uncollapsed at 1.0x font scale
+        // Header actions stay uncollapsed at 1.0x font scale: the three
+        // consolidated slots render inline, with no overflow trigger.
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertExists()
         composeRule.onNodeWithTag("topbar_more_actions_button").assertDoesNotExist()
         assertTrue("Portrait tablet should allow split cockpit", observedWindowClass?.allowSplitCockpit == true)
 
-        // Raising font scale to 1.5x collapses secondary header actions while preserving the wide rail
+        // Raising font scale to 1.5x keeps the consolidated Account Hub slot
+        // (secondary actions live in its sheet) while preserving the wide rail
         composeRule.runOnUiThread {
             fontScaleOverride = 1.5f
         }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("shell_polished_rail").assertExists()
-        val _ = composeRule.onNodeWithTag("topbar_more_actions_button").assertExists()
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertExists()
+        composeRule.onNodeWithTag("topbar_more_actions_button").assertDoesNotExist()
 
         // Portrait tablet (>= 768x900dp) mounts the World split cockpit stacked vertically at full width
         composeRule.runOnUiThread {
@@ -5674,6 +5678,97 @@ class ResponsiveLayoutsComposeRobolectricTest {
                 assertEquals(dest, resolveEffectiveSplitDestination(dest, null))
             }
         }
+    }
+
+    @Test
+    fun resolveEffectiveSplitDestinationMapsPeopleNearbyToRadarAndPreservesOtherPeopleTabs() {
+        assertEquals(NavDestination.RADAR, resolveEffectiveSplitDestination(NavDestination.FRIENDS, null, "NEARBY"))
+        assertEquals(NavDestination.RADAR, resolveEffectiveSplitDestination(NavDestination.FRIENDS, null, "nearby"))
+
+        assertEquals(NavDestination.FRIENDS, resolveEffectiveSplitDestination(NavDestination.FRIENDS, null, "FRIENDS"))
+        assertEquals(NavDestination.FRIENDS, resolveEffectiveSplitDestination(NavDestination.FRIENDS, null, "GROUPS"))
+        assertEquals(NavDestination.FRIENDS, resolveEffectiveSplitDestination(NavDestination.FRIENDS, null, "RECENT"))
+        assertEquals(NavDestination.FRIENDS, resolveEffectiveSplitDestination(NavDestination.FRIENDS, null, "CONTACTS"))
+        assertEquals(NavDestination.FRIENDS, resolveEffectiveSplitDestination(NavDestination.FRIENDS, null, null))
+
+        // Non-FRIENDS destinations ignore activePeopleHubTab
+        for (dest in NavDestination.entries) {
+            if (dest != NavDestination.FRIENDS) {
+                assertEquals(dest, resolveEffectiveSplitDestination(dest, null, "NEARBY"))
+            }
+        }
+    }
+
+    @Test
+    fun persistentSidePaneShortcutHelpersBlockCyclingOnPeopleNearbyAndPreserveFriendsExplicitMode() {
+        val wideWindowClass = classifyLinkpointWindowClass(
+            widthDp = 1280f,
+            heightDp = 800f,
+            posture = WindowPostureState.FLAT,
+        )
+        val postRailSplitState = resolveRootPostRailSplitState(
+            windowClass = wideWindowClass,
+            containerWidthDp = 1200f,
+            desktopFloatersEnabled = false,
+        )
+
+        assertFalse(
+            isPersistentRadarMapPaneVisible(
+                destination = NavDestination.FRIENDS,
+                postRailSplitState = postRailSplitState,
+                sidePaneVisible = true,
+                activePeopleHubTab = "NEARBY",
+            ),
+        )
+        assertFalse(
+            isPersistentRadarMapPaneVisible(
+                destination = NavDestination.FRIENDS,
+                postRailSplitState = postRailSplitState,
+                sidePaneVisible = true,
+                activePeopleHubTab = "nearby",
+            ),
+        )
+        for (tab in listOf("FRIENDS", "GROUPS", "RECENT", "CONTACTS", null)) {
+            assertTrue(
+                "Expected persistent Radar/Map pane cycleable on People tab=$tab",
+                isPersistentRadarMapPaneVisible(
+                    destination = NavDestination.FRIENDS,
+                    postRailSplitState = postRailSplitState,
+                    sidePaneVisible = true,
+                    activePeopleHubTab = tab,
+                ),
+            )
+        }
+
+        val forwardOnNearby = cyclePersistentSidePane(
+            destination = NavDestination.FRIENDS,
+            paneMode = PersistentSidePaneMode.BOTH,
+            explicitSidePaneModeDestination = NavDestination.FRIENDS,
+            reverse = false,
+            activePeopleHubTab = "NEARBY",
+        )
+        assertEquals(PersistentSidePaneMode.BOTH, forwardOnNearby.paneMode)
+        assertEquals(NavDestination.FRIENDS, forwardOnNearby.explicitSidePaneModeDestination)
+
+        val reverseOnNearby = cyclePersistentSidePane(
+            destination = NavDestination.FRIENDS,
+            paneMode = PersistentSidePaneMode.RADAR,
+            explicitSidePaneModeDestination = NavDestination.FRIENDS,
+            reverse = true,
+            activePeopleHubTab = "nearby",
+        )
+        assertEquals(PersistentSidePaneMode.RADAR, reverseOnNearby.paneMode)
+        assertEquals(NavDestination.FRIENDS, reverseOnNearby.explicitSidePaneModeDestination)
+
+        val forwardOnFriends = cyclePersistentSidePane(
+            destination = NavDestination.FRIENDS,
+            paneMode = PersistentSidePaneMode.BOTH,
+            explicitSidePaneModeDestination = NavDestination.FRIENDS,
+            reverse = false,
+            activePeopleHubTab = "FRIENDS",
+        )
+        assertEquals(PersistentSidePaneMode.RADAR, forwardOnFriends.paneMode)
+        assertEquals(NavDestination.FRIENDS, forwardOnFriends.explicitSidePaneModeDestination)
     }
 
     @Test

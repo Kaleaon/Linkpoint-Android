@@ -3154,9 +3154,9 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     @Test
     @Config(qualifiers = "w600dp-h800dp-port")
     fun foldableTabletop600dpShellChromeImeOpenAll23CanonicalScreensRenderWithoutOverflow() {
-        // On a 600x800dp tabletop foldable, a 280dp IME leaves only 110dp below the horizontal
-        // hinge (< DEFAULT_MIN_PANE_SIZE_DP = 120dp), so tabletop IME mode collapses the bottom
-        // side pane to its 48dp toggle bar above the keyboard while preserving hinge bounds.
+        // On a 600x800dp tabletop foldable, a 280dp IME leaves < DEFAULT_MIN_PANE_SIZE_DP (120dp)
+        // below the horizontal hinge, so starting with sidePaneVisible = true exercises automatic
+        // NonWorldSplitHost / FoldableTwoPaneScaffold tabletop IME side-pane collapse above the hinge.
         runMatrixAcrossAll23CanonicalScreens(
             FormFactorMatrixConfig(
                 name = "foldable_tabletop_600dp_shell_chrome_ime_open",
@@ -3166,7 +3166,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 fontScale = 1.0f,
                 useSplitHost = true,
                 useShellChrome = true,
-                sidePaneVisible = false,
+                sidePaneVisible = true,
                 imeBottomDp = 280f,
             ),
         )

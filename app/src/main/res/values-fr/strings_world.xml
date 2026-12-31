@@ -192,7 +192,7 @@
     <string name="automation_icon_section_title">Icône</string>
     <string name="automation_icon_stealth">Discret</string>
     <string name="automation_landmark_home_chip">Domicile</string>
-    <string name="automation_match_bt_device_label">Filtre de nom d\’appareil Bluetooth (facultatif)</string>
+    <string name="automation_match_bt_device_label">Filtre de nom d’appareil Bluetooth (facultatif)</string>
     <string name="automation_match_parcel_label">Filtre de parcelle (vide pour toutes)</string>
     <string name="automation_match_region_label">Filtre de région (vide pour toutes)</string>
     <string name="automation_maturity_adult">Adulte</string>
@@ -275,10 +275,10 @@
     <string name="automation_trigger_desc_background">Déclencheur : Passage en arrière-plan (délai de %1$d s.)</string>
     <string name="automation_trigger_desc_battery">Déclencheur : À l’activation de l’économie d’énergie</string>
     <string name="automation_trigger_desc_battery_or_thermal">Déclencheur : À l’économie d’énergie ou limitation thermique</string>
-    <string name="automation_trigger_desc_bt_connected">Déclencheur : Lorsque l\’audio Bluetooth se connecte</string>
-    <string name="automation_trigger_desc_bt_connected_device">Déclencheur : Lorsque l\’audio Bluetooth se connecte (%1$s)</string>
-    <string name="automation_trigger_desc_bt_disconnected">Déclencheur : Lorsque l\’audio Bluetooth se déconnecte</string>
-    <string name="automation_trigger_desc_bt_disconnected_device">Déclencheur : Lorsque l\’audio Bluetooth se déconnecte (%1$s)</string>
+    <string name="automation_trigger_desc_bt_connected">Déclencheur : Lorsque l’audio Bluetooth se connecte</string>
+    <string name="automation_trigger_desc_bt_connected_device">Déclencheur : Lorsque l’audio Bluetooth se connecte (%1$s)</string>
+    <string name="automation_trigger_desc_bt_disconnected">Déclencheur : Lorsque l’audio Bluetooth se déconnecte</string>
+    <string name="automation_trigger_desc_bt_disconnected_device">Déclencheur : Lorsque l’audio Bluetooth se déconnecte (%1$s)</string>
     <string name="automation_trigger_desc_car_connected">Lors de la connexion à Android Auto</string>
     <string name="automation_trigger_desc_car_disconnected">Lors de la déconnexion d\'Android Auto</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Déclencheur : La foule atteint %1$d+ avatars</string>
@@ -1014,6 +1014,9 @@
     <string name="sketchpad_brush_size_value">%1$d px</string>
     <string name="sketchpad_canvas_cd">Toile de dessin de texture UV</string>
     <string name="sketchpad_canvas_state">Zoom %1$d %%, %2$s</string>
+    <string name="sketchpad_canvas_state_pan">Zoom %1$d %%, %2$s, mode déplacement</string>
+    <string name="sketchpad_canvas_state_pen_down">Zoom %1$d %%, %2$s, stylet abaissé</string>
+    <string name="sketchpad_canvas_state_pen_up">Zoom %1$d %%, %2$s, stylet relevé</string>
     <string name="sketchpad_clear_cd">Effacer la toile d\'esquisse</string>
     <string name="sketchpad_clear_undo_action">Annuler</string>
     <string name="sketchpad_cleared_undo_banner">Canevas effacé</string>
@@ -1028,6 +1031,8 @@
     <string name="sketchpad_color_teal">Sarcelle</string>
     <string name="sketchpad_color_violet">Violet vif</string>
     <string name="sketchpad_color_warm_terracotta">Terre cuite chaude</string>
+    <string name="sketchpad_mode_draw">Dessiner</string>
+    <string name="sketchpad_mode_pan">Déplacer</string>
     <string name="sketchpad_opacity_label">Opacité</string>
     <string name="sketchpad_promote_action">Promouvoir</string>
     <string name="sketchpad_redo_cd">Rétablir le trait</string>
@@ -1035,7 +1040,7 @@
     <string name="sketchpad_reload_retry_action">Réessayer</string>
     <string name="sketchpad_reset_view_cd">Réinitialiser le zoom et le déplacement</string>
     <string name="sketchpad_resolution_status">Toile : %1$d×%2$d px (plafond %3$d px) · Rechargement en direct L$0</string>
-    <string name="sketchpad_status_finger_fallback">Toucher dessine · 2 doigts déplacent/zooment · Rechargements : %1$d</string>
+    <string name="sketchpad_status_finger_fallback">Toucher ou croix dessine · 2 doigts ou mode déplacement déplace · Rechargements : %1$d</string>
     <string name="sketchpad_status_stylus_active">Stylet actif (paume ignorée, doigt déplace/zoome) · Rechargements : %1$d</string>
     <string name="sketchpad_title">Carnet d\'esquisse de texture UV</string>
     <string name="sketchpad_tool_brush">Pinceau</string>
@@ -5021,8 +5026,16 @@
     <string name="world_parcel_flag_use_ban_list">Appliquer la liste d\'interdiction</string>
     <string name="world_parcel_highlight_banner_clear">Effacer</string>
     <string name="world_parcel_highlight_banner_clear_cd">Effacer la surbrillance 3D des objets de parcelle</string>
-    <string name="world_parcel_highlight_banner_default">%1$d objets de parcelle en surbrillance</string>
-    <string name="world_parcel_highlight_banner_label_objects">Surbrillance : %1$s · %2$d objets</string>
+    <plurals name="world_parcel_highlight_banner_default">
+        <item quantity="one">%1$d objets de parcelle en surbrillance</item>
+        <item quantity="many">%1$d objets de parcelle en surbrillance</item>
+        <item quantity="other">%1$d objets de parcelle en surbrillance</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_label_objects">
+        <item quantity="one">Surbrillance : %1$s · %2$d objets</item>
+        <item quantity="many">Surbrillance : %1$s · %2$d objets</item>
+        <item quantity="other">Surbrillance : %1$s · %2$d objets</item>
+    </plurals>
     <string name="world_parcel_highlight_banner_label_only">Surbrillance : %1$s</string>
     <plurals name="world_parcel_highlight_banner_label_prims">
         <item quantity="many">Surbrillance : %1$s · %2$d prims</item>

@@ -142,6 +142,7 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.BedtimeWindDownSheet
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UnifiedSoundSheetDialog
@@ -2020,31 +2021,38 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,
             content = { _ ->
-                VisualLensSheet(
-                    title = "Visual Lens",
-                    scanState = VisualLensScanState.Content(
-                        result = VisualLensScanResult(
-                            extractedText = "Ahern Welcome Hub · Open Sandbox",
-                            qrPayloads = emptyList(),
-                            actionItems = emptyList(),
-                            sourceKind = VisualLensSourceKind.VIEWPORT_CROP,
+                HingeSafeOverlayFrame(
+                    verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                    paneContentAlignment = Alignment.BottomCenter,
+                    paneTestTag = "visual_lens_sheet_hinge_pane",
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    VisualLensSheet(
+                        title = "Visual Lens",
+                        scanState = VisualLensScanState.Content(
+                            result = VisualLensScanResult(
+                                extractedText = "Ahern Welcome Hub · Open Sandbox",
+                                qrPayloads = emptyList(),
+                                actionItems = emptyList(),
+                                sourceKind = VisualLensSourceKind.VIEWPORT_CROP,
+                            ),
                         ),
-                    ),
-                    translationState = VisualLensTranslationState.Idle,
-                    canSwitchToPrimTexture = false,
-                    statusNotice = null,
-                    onSwitchToViewportCrop = {},
-                    onSwitchToPrimTexture = {},
-                    onRetryScan = {},
-                    onRecaptureViewport = {},
-                    onActionItemClick = {},
-                    onCopyText = {},
-                    onShareText = {},
-                    onTranslate = {},
-                    onToggleShowOriginal = {},
-                    onConfirmModelDownload = {},
-                    onDismiss = {},
-                )
+                        translationState = VisualLensTranslationState.Idle,
+                        canSwitchToPrimTexture = false,
+                        statusNotice = null,
+                        onSwitchToViewportCrop = {},
+                        onSwitchToPrimTexture = {},
+                        onRetryScan = {},
+                        onRecaptureViewport = {},
+                        onActionItemClick = {},
+                        onCopyText = {},
+                        onShareText = {},
+                        onTranslate = {},
+                        onToggleShowOriginal = {},
+                        onConfirmModelDownload = {},
+                        onDismiss = {},
+                    )
+                }
             },
         ),
         // 88. poser/PoseCaptureDialog.kt
@@ -2460,7 +2468,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             surfaceId = "local_mesh_manager_sheet",
             displayName = "Local Mesh Manager Sheet",
             relativeFilePath = "LocalMeshManagerSheet.kt",
-            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rootTag = "local_mesh_manager_sheet",
             rendersAsDialog = true,
             content = { host ->

@@ -2,12 +2,16 @@ package app.linkpoint.viewer.ui
 
 import android.view.View
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.onConsumedWindowInsetsChanged
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -204,31 +208,44 @@ class BookChromeInsetAndWidthPolicyRobolectricTest {
                             isSplitCockpitOpen = useBookPosture,
                         ),
                     ) {
-                        bodyBottomInsetPx = safeAreaChromeInsets().getBottom(density)
-                        if (useBookPosture) {
-                            RootSplitCockpitContent(
-                                host = host,
-                                splitMode = SplitCockpitMode.BOOK,
-                                currentPosture = posture,
-                                containerOriginInWindow = Offset.Zero,
-                                containerMaxWidthPx = viewportWidthInt * density.density,
-                                containerMaxHeightPx = viewportHeightInt * density.density,
-                                worldWeight = 0.5f,
-                                dockedWeight = 0.5f,
-                                mountWorldViewport = true,
-                                splitPaneTab = SplitCockpitPane.CHAT,
-                                onSelectSplitPaneTab = {},
-                                onCollapseSplitCockpit = {},
-                                onNavigateToDestination = {},
-                                onNavigateToMoreSubscreen = {},
-                                toggleZen = {},
-                                worldViewport = { _, _, _, _ ->
-                                    leadingPaneBottomInsetPx = safeAreaChromeInsets().getBottom(LocalDensity.current)
-                                    Box(Modifier.fillMaxSize())
-                                },
-                            )
-                        } else {
-                            Box(Modifier.fillMaxSize())
+                        var bodyConsumedInsets by remember { mutableStateOf(WindowInsets(0, 0, 0, 0)) }
+                        bodyBottomInsetPx = safeAreaChromeInsets().exclude(bodyConsumedInsets).getBottom(density)
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .onConsumedWindowInsetsChanged { bodyConsumedInsets = it },
+                        ) {
+                            if (useBookPosture) {
+                                RootSplitCockpitContent(
+                                    host = host,
+                                    splitMode = SplitCockpitMode.BOOK,
+                                    currentPosture = posture,
+                                    containerOriginInWindow = Offset.Zero,
+                                    containerMaxWidthPx = viewportWidthInt * density.density,
+                                    containerMaxHeightPx = viewportHeightInt * density.density,
+                                    worldWeight = 0.5f,
+                                    dockedWeight = 0.5f,
+                                    mountWorldViewport = true,
+                                    splitPaneTab = SplitCockpitPane.CHAT,
+                                    onSelectSplitPaneTab = {},
+                                    onCollapseSplitCockpit = {},
+                                    onNavigateToDestination = {},
+                                    onNavigateToMoreSubscreen = {},
+                                    toggleZen = {},
+                                    worldViewport = { _, _, _, _ ->
+                                        var leadingConsumedInsets by remember { mutableStateOf(WindowInsets(0, 0, 0, 0)) }
+                                        leadingPaneBottomInsetPx =
+                                            safeAreaChromeInsets().exclude(leadingConsumedInsets).getBottom(LocalDensity.current)
+                                        Box(
+                                            Modifier
+                                                .fillMaxSize()
+                                                .onConsumedWindowInsetsChanged { leadingConsumedInsets = it },
+                                        )
+                                    },
+                                )
+                            } else {
+                                Box(Modifier.fillMaxSize())
+                            }
                         }
                     }
                 }
@@ -308,33 +325,48 @@ class BookChromeInsetAndWidthPolicyRobolectricTest {
                             isSplitCockpitOpen = useBookPosture,
                         ),
                     ) {
-                        bodyTopInsetPx = safeAreaChromeInsets().getTop(density)
-                        bodyBottomInsetPx = safeAreaChromeInsets().getBottom(density)
-                        if (useBookPosture && selectedDestination == NavDestination.WORLD) {
-                            RootSplitCockpitContent(
-                                host = host,
-                                splitMode = SplitCockpitMode.BOOK,
-                                currentPosture = posture,
-                                containerOriginInWindow = Offset.Zero,
-                                containerMaxWidthPx = viewportWidthInt * density.density,
-                                containerMaxHeightPx = viewportHeightInt * density.density,
-                                worldWeight = 0.5f,
-                                dockedWeight = 0.5f,
-                                mountWorldViewport = true,
-                                splitPaneTab = SplitCockpitPane.CHAT,
-                                onSelectSplitPaneTab = {},
-                                onCollapseSplitCockpit = {},
-                                onNavigateToDestination = {},
-                                onNavigateToMoreSubscreen = {},
-                                toggleZen = {},
-                                worldViewport = { _, _, _, _ ->
-                                    leadingPaneTopInsetPx = safeAreaChromeInsets().getTop(LocalDensity.current)
-                                    leadingPaneBottomInsetPx = safeAreaChromeInsets().getBottom(LocalDensity.current)
-                                    Box(Modifier.fillMaxSize())
-                                },
-                            )
-                        } else {
-                            Box(Modifier.fillMaxSize())
+                        var bodyConsumedInsets by remember { mutableStateOf(WindowInsets(0, 0, 0, 0)) }
+                        val bodyRemainingInsets = safeAreaChromeInsets().exclude(bodyConsumedInsets)
+                        bodyTopInsetPx = bodyRemainingInsets.getTop(density)
+                        bodyBottomInsetPx = bodyRemainingInsets.getBottom(density)
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .onConsumedWindowInsetsChanged { bodyConsumedInsets = it },
+                        ) {
+                            if (useBookPosture && selectedDestination == NavDestination.WORLD) {
+                                RootSplitCockpitContent(
+                                    host = host,
+                                    splitMode = SplitCockpitMode.BOOK,
+                                    currentPosture = posture,
+                                    containerOriginInWindow = Offset.Zero,
+                                    containerMaxWidthPx = viewportWidthInt * density.density,
+                                    containerMaxHeightPx = viewportHeightInt * density.density,
+                                    worldWeight = 0.5f,
+                                    dockedWeight = 0.5f,
+                                    mountWorldViewport = true,
+                                    splitPaneTab = SplitCockpitPane.CHAT,
+                                    onSelectSplitPaneTab = {},
+                                    onCollapseSplitCockpit = {},
+                                    onNavigateToDestination = {},
+                                    onNavigateToMoreSubscreen = {},
+                                    toggleZen = {},
+                                    worldViewport = { _, _, _, _ ->
+                                        var leadingConsumedInsets by remember { mutableStateOf(WindowInsets(0, 0, 0, 0)) }
+                                        val leadingRemainingInsets = safeAreaChromeInsets().exclude(leadingConsumedInsets)
+                                        val leadingDensity = LocalDensity.current
+                                        leadingPaneTopInsetPx = leadingRemainingInsets.getTop(leadingDensity)
+                                        leadingPaneBottomInsetPx = leadingRemainingInsets.getBottom(leadingDensity)
+                                        Box(
+                                            Modifier
+                                                .fillMaxSize()
+                                                .onConsumedWindowInsetsChanged { leadingConsumedInsets = it },
+                                        )
+                                    },
+                                )
+                            } else {
+                                Box(Modifier.fillMaxSize())
+                            }
                         }
                     }
                 }

@@ -986,6 +986,9 @@
     <string name="sketchpad_brush_size_value">%1$d px</string>
     <string name="sketchpad_canvas_cd">UV 纹理绘制画布</string>
     <string name="sketchpad_canvas_state">缩放 %1$d%%，%2$s</string>
+    <string name="sketchpad_canvas_state_pan">缩放 %1$d%%，%2$s，平移模式</string>
+    <string name="sketchpad_canvas_state_pen_down">缩放 %1$d%%，%2$s，落笔</string>
+    <string name="sketchpad_canvas_state_pen_up">缩放 %1$d%%，%2$s，抬笔</string>
     <string name="sketchpad_clear_cd">清空画板画布</string>
     <string name="sketchpad_clear_undo_action">撤销</string>
     <string name="sketchpad_cleared_undo_banner">画布已清空</string>
@@ -1000,6 +1003,8 @@
     <string name="sketchpad_color_teal">青绿</string>
     <string name="sketchpad_color_violet">紫罗兰</string>
     <string name="sketchpad_color_warm_terracotta">暖陶土色</string>
+    <string name="sketchpad_mode_draw">绘制</string>
+    <string name="sketchpad_mode_pan">平移</string>
     <string name="sketchpad_opacity_label">不透明度</string>
     <string name="sketchpad_promote_action">提升</string>
     <string name="sketchpad_redo_cd">重做笔划</string>
@@ -1007,7 +1012,7 @@
     <string name="sketchpad_reload_retry_action">重试</string>
     <string name="sketchpad_reset_view_cd">重置缩放和平移</string>
     <string name="sketchpad_resolution_status">画布：%1$d×%2$d 像素（等级上限 %3$d 像素）· L$0 实时重载</string>
-    <string name="sketchpad_status_finger_fallback">触控绘制 · 双指平移/缩放 · 实时重载：%1$d</string>
+    <string name="sketchpad_status_finger_fallback">触控或方向键绘制 · 双指或平移模式移动 · 实时重载：%1$d</string>
     <string name="sketchpad_status_stylus_active">触控笔已启用（防误触，手指平移/缩放）· 实时重载：%1$d</string>
     <string name="sketchpad_title">UV 贴图画板</string>
     <string name="sketchpad_tool_brush">画笔</string>
@@ -4611,8 +4616,12 @@
     <string name="world_parcel_flag_use_ban_list">执行封禁列表</string>
     <string name="world_parcel_highlight_banner_clear">清除</string>
     <string name="world_parcel_highlight_banner_clear_cd">清除地块物体 3D 高亮</string>
-    <string name="world_parcel_highlight_banner_default">已高亮 %1$d 个地块物体</string>
-    <string name="world_parcel_highlight_banner_label_objects">正在高亮 %1$s · %2$d 个物体</string>
+    <plurals name="world_parcel_highlight_banner_default">
+        <item quantity="other">已高亮 %1$d 个地块物体</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_label_objects">
+        <item quantity="other">正在高亮 %1$s · %2$d 个物体</item>
+    </plurals>
     <string name="world_parcel_highlight_banner_label_only">正在高亮 %1$s</string>
     <plurals name="world_parcel_highlight_banner_label_prims">
         <item quantity="other">正在高亮 %1$s · %2$d 个图元</item>

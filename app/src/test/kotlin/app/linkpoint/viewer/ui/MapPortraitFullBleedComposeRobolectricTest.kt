@@ -19,8 +19,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -569,6 +571,95 @@ class MapPortraitFullBleedComposeRobolectricTest {
             setSessionFlow(app.host.session, "_region", prevRegion)
             setSessionFlow(app.host.session, "_agentPosition", prevPos)
             setSessionFlow(app.host.session, "_trackedFriendLocation", prevTracked)
+        }
+    }
+
+    @Test
+    fun floatingSearchKeepsFocusAndInputAcrossCompactHeightSwap() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val prevState = host.session.state.value
+        val prevRegion = host.session.region.value
+        val prevSubView = host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_MAP)
+        try {
+            host.session.cancelTeleportSession()
+            host.setRlvaEnabled(false)
+            val handle = MapScreenAccessibility.regionHandleForGrid(1000, 1000)
+            setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+            setSessionFlow(
+                host.session,
+                "_region",
+                RegionInfo(name = "Ahern", access = 13, handle = handle),
+            )
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_MAP, "world")
+
+            var viewportHeight by mutableStateOf(500.dp)
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(
+                        palette = Palettes.ALL.first(),
+                        layout = LayoutPacks.TERMINAL,
+                    ) {
+                        Box(modifier = Modifier.size(width = 360.dp, height = viewportHeight)) {
+                            MapScreen(host = host)
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val searchInput = composeRule.onNodeWithTag("map_destination_input")
+            val _ = searchInput.assertIsDisplayed().performClick()
+            searchInput.performTextInput("Ahern")
+            composeRule.waitForIdle()
+
+            val _ = searchInput.assertIsFocused()
+            val _ = searchInput.assertTextContains("Ahern")
+            assertTrue("worldInput.textInputFocused must be true while focused", host.worldInput.textInputFocused)
+
+            val tallSearchBounds = composeRule.onNodeWithTag("map_floating_search_bar").getUnclippedBoundsInRoot()
+            val tallHudBounds = composeRule.onNodeWithTag("map_grid_hud").getUnclippedBoundsInRoot()
+            assertTrue(
+                "At 500.dp height, grid HUD (${tallHudBounds.top}) must sit below floating search (${tallSearchBounds.bottom})",
+                tallHudBounds.top >= tallSearchBounds.bottom - 1.dp,
+            )
+
+            // Shrink across 220.dp / HORIZONTAL zoom-stack threshold on a 360.dp portrait phone
+            // so floatingSearchEndInset drops to 8.dp (344.dp >= 340.dp) and placeFloatingSearchAndHudSideBySide flips true.
+            composeRule.runOnUiThread { viewportHeight = 115.dp }
+            composeRule.waitForIdle()
+
+            val shortSearchBounds = composeRule.onNodeWithTag("map_floating_search_bar").getUnclippedBoundsInRoot()
+            val shortHudBounds = composeRule.onNodeWithTag("map_grid_hud").getUnclippedBoundsInRoot()
+            assertTrue(
+                "At 115.dp height on 360.dp width, grid HUD (${shortHudBounds.left}) must sit side-by-side to the right of floating search (${shortSearchBounds.right})",
+                shortHudBounds.left >= shortSearchBounds.right - 1.dp,
+            )
+            val _ = searchInput.assertIsFocused()
+            assertTrue("worldInput.textInputFocused must stay true after shrinking below 220.dp", host.worldInput.textInputFocused)
+            searchInput.performTextInput("/128")
+            composeRule.waitForIdle()
+            val _ = searchInput.assertTextContains("Ahern/128")
+
+            // Expand back above 220.dp threshold (simulating soft keyboard dismissal)
+            composeRule.runOnUiThread { viewportHeight = 500.dp }
+            composeRule.waitForIdle()
+
+            val restoredSearchBounds = composeRule.onNodeWithTag("map_floating_search_bar").getUnclippedBoundsInRoot()
+            val restoredHudBounds = composeRule.onNodeWithTag("map_grid_hud").getUnclippedBoundsInRoot()
+            assertTrue(
+                "After expanding back to 500.dp, grid HUD (${restoredHudBounds.top}) must return below floating search (${restoredSearchBounds.bottom})",
+                restoredHudBounds.top >= restoredSearchBounds.bottom - 1.dp,
+            )
+            val _ = searchInput.assertIsFocused()
+            assertTrue("worldInput.textInputFocused must stay true after expanding above 220.dp", host.worldInput.textInputFocused)
+            searchInput.performTextInput("/64")
+            composeRule.waitForIdle()
+            val _ = searchInput.assertTextContains("Ahern/128/64")
+        } finally {
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_MAP, prevSubView)
+            setSessionFlow(host.session, "_state", prevState)
+            setSessionFlow(host.session, "_region", prevRegion)
         }
     }
 }
