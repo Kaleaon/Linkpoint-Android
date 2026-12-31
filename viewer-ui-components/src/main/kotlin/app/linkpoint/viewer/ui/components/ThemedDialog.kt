@@ -130,6 +130,7 @@ const val THEMED_DIALOG_TERMINAL_FOOTER_DIVIDER_TAG = "themed_dialog_terminal_fo
 const val THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG = "themed_dialog_swiss_footer_divider"
 const val THEMED_DIALOG_ART_DECO_FOOTER_DIVIDER_TAG = "themed_dialog_art_deco_footer_divider"
 const val THEMED_DIALOG_CYBERPUNK_FOOTER_DIVIDER_TAG = "themed_dialog_cyberpunk_footer_divider"
+const val THEMED_DIALOG_STARGATE_FOOTER_DIVIDER_TAG = "themed_dialog_stargate_footer_divider"
 const val THEMED_DIALOG_FOOTER_ACTION_ROW_TAG = "themed_dialog_footer_action_row"
 
 @Immutable
@@ -156,6 +157,7 @@ fun resolveThemedDialogFooterChrome(
         DialogFooterDividerKind.SWISS_HAIRLINE -> THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG
         DialogFooterDividerKind.ART_DECO_RULE -> THEMED_DIALOG_ART_DECO_FOOTER_DIVIDER_TAG
         DialogFooterDividerKind.CYBERPUNK_RULE -> THEMED_DIALOG_CYBERPUNK_FOOTER_DIVIDER_TAG
+        DialogFooterDividerKind.STARGATE_RULE -> THEMED_DIALOG_STARGATE_FOOTER_DIVIDER_TAG
     }
     return ThemedDialogFooterChrome(
         showDivider = tokens.showDivider || isTerminal,
@@ -1497,6 +1499,15 @@ fun ThemedDialog(
                                                         .then(footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier),
                                                     accentColor = accentColor,
                                                     surfaceBackground = tokens.opaqueSurfaceRef,
+                                                )
+                                            }
+
+                                            DialogFooterDividerKind.STARGATE_RULE -> {
+                                                StargateTacticalFooterRule(
+                                                    modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
+                                                    accentColor = accentColor,
+                                                    surfaceBackground = tokens.opaqueSurfaceRef,
+                                                    highContrast = resolvedLook.highContrast,
                                                 )
                                             }
 
