@@ -1352,6 +1352,8 @@ internal fun InventoryActionBottomSheet(
                     target = target,
                     onChangeThumbnail = onChangeThumbnail,
                     aisThumbnailSupportedOverride = aisThumbnailSupportedOverride,
+                    rlvaEnabled = rlvaEnabled,
+                    rlvaRestrictions = rlvaRestrictions,
                 )
 
                 if (caps.canCopy && target is InventoryTarget.Item) {

@@ -269,13 +269,16 @@ class InventoryRepository(
     suspend fun updateCategoryThumbnail(
         folderId: String,
         thumbnailId: UUID?,
-    ): AisMutationResult<String> = withFallback(
-        operation = AisOperation.UPDATE_CATEGORY_THUMBNAIL,
-        aisCall = { it.updateCategoryThumbnailWithVersions(folderId, thumbnailId) },
-        udpCall = {
-            AisMutationResult(value = folderId, categoryVersions = emptyMap(), usedAis = false)
-        },
-    )
+    ): AisMutationResult<String> {
+        mutationGate.requireUpdateCategoryThumbnailAllowed(folderId)
+        return withFallback(
+            operation = AisOperation.UPDATE_CATEGORY_THUMBNAIL,
+            aisCall = { it.updateCategoryThumbnailWithVersions(folderId, thumbnailId) },
+            udpCall = {
+                AisMutationResult(value = folderId, categoryVersions = emptyMap(), usedAis = false)
+            },
+        )
+    }
 
     suspend fun deleteFolder(
         folderId: String,
@@ -502,13 +505,16 @@ class InventoryRepository(
     suspend fun updateItemThumbnail(
         itemId: String,
         thumbnailId: UUID?,
-    ): AisMutationResult<String> = withFallback(
-        operation = AisOperation.UPDATE_ITEM_THUMBNAIL,
-        aisCall = { it.updateItemThumbnailWithVersions(itemId, thumbnailId) },
-        udpCall = {
-            AisMutationResult(value = itemId, categoryVersions = emptyMap(), usedAis = false)
-        },
-    )
+    ): AisMutationResult<String> {
+        mutationGate.requireUpdateItemThumbnailAllowed(itemId)
+        return withFallback(
+            operation = AisOperation.UPDATE_ITEM_THUMBNAIL,
+            aisCall = { it.updateItemThumbnailWithVersions(itemId, thumbnailId) },
+            udpCall = {
+                AisMutationResult(value = itemId, categoryVersions = emptyMap(), usedAis = false)
+            },
+        )
+    }
 
     suspend fun deleteItem(itemId: String, parentFolderId: String? = null): Boolean = deleteItemWithVersions(itemId, parentFolderId).value
 

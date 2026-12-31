@@ -151,13 +151,12 @@ internal suspend fun ViewerSession.updateInventoryFolderThumbnailAsyncImpl(
     thumbnailId: UUID?,
 ): Boolean {
     requireConnected()
+    val existing = requireMutableFolder(folderId)
     val state = _inventory.value
-    val existing = state.folders[folderId]
-        ?: throw IllegalArgumentException("Folder not found: $folderId")
-    require(!state.isLibraryFolder(folderId)) { "Library folders are read-only and cannot be modified." }
     require(!state.isFolderInTrash(folderId) && folderId != state.trashFolderId()) {
         "Move this folder out of Trash before changing its thumbnail."
     }
+    requireRlvaFolderMutationAllowed(folderId, InventoryRlvaGuard.FolderMutationAction.UPDATE_THUMBNAIL)
     // A BoM sentinel names no thumbnail texture: clear like the null
     // UUID instead of persisting/storing it. Blank/invisible stay real.
     val effectiveThumb = thumbnailId?.takeUnless {
@@ -174,6 +173,7 @@ internal suspend fun ViewerSession.updateInventoryFolderThumbnailAsyncImpl(
         val latest = st.folders[folderId] ?: existing
         st.copy(folders = st.folders + (folderId to latest.copy(thumbnailId = effectiveThumb)))
     }
+    applyCategoryVersions(parseCategoryVersionUuids(result.categoryVersions))
     return true
 }
 
@@ -194,6 +194,7 @@ internal suspend fun ViewerSession.updateInventoryItemThumbnailAsyncImpl(
     require(!currentItem.isLink) { "Inventory links are read-only and cannot be modified." }
     require(!state.isItemInTrash(currentItem)) { "Move this item out of Trash before changing its thumbnail." }
     require(!state.isItemInCurrentOutfit(currentItem)) { "Items in Current Outfit cannot be modified directly." }
+    requireRlvaItemMutationAllowed(itemId, currentItem, InventoryRlvaGuard.ItemMutationAction.UPDATE_THUMBNAIL)
     val effectiveThumb = thumbnailId?.takeUnless {
         it == Messages.NULL_UUID || AvatarTextureSlots.isBomSentinel(it)
     }
@@ -214,6 +215,7 @@ internal suspend fun ViewerSession.updateInventoryItemThumbnailAsyncImpl(
         }
         st.copy(items = updatedItems)
     }
+    applyCategoryVersions(parseCategoryVersionUuids(result.categoryVersions))
     return true
 }
 
@@ -505,6 +507,9 @@ internal suspend fun ViewerSession.updateInventoryItemPropertiesAsyncImpl(
             }
         }
         st.copy(items = updatedItems)
+    }
+    if (result.usedAis) {
+        applyCategoryVersions(parseCategoryVersionUuids(result.categoryVersions))
     }
     return committedItem
 }
