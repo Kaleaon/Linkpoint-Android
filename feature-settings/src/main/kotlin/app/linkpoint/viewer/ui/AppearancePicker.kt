@@ -132,9 +132,17 @@ fun AppearanceBottomSheet(
     val context = LocalContext.current
     val systemDarkTheme = isSystemInDarkTheme()
     val highContrast = LocalHighContrastEnabled.current
+    val colorVisionMode = LocalColorVisionMode.current
     val activePalette = Palettes.byKey(paletteKey)
     val rawDynamicScheme = if (activePalette.isDynamicPalette()) rememberPlatformDynamicColorScheme(darkTheme = systemDarkTheme) else null
-    val resolvedActivePalette = remember(activePalette.key, activeLayout.key, systemDarkTheme, rawDynamicScheme, highContrast) {
+    val resolvedActivePalette = remember(
+        activePalette.key,
+        activeLayout.key,
+        systemDarkTheme,
+        rawDynamicScheme,
+        highContrast,
+        colorVisionMode,
+    ) {
         if (!activePalette.isDynamicPalette()) {
             activePalette
         } else if (rawDynamicScheme != null) {
@@ -143,6 +151,7 @@ fun AppearanceBottomSheet(
                 isLight = !systemDarkTheme,
                 layout = activeLayout,
                 highContrast = highContrast,
+                colorVisionMode = colorVisionMode,
             )
             val dynamicExtra = buildLinkpointExtraColors(
                 dynamicScheme = rawDynamicScheme,
@@ -150,6 +159,7 @@ fun AppearanceBottomSheet(
                 layout = activeLayout,
                 scheme = dynamicScheme,
                 highContrast = highContrast,
+                colorVisionMode = colorVisionMode,
             )
             CustomThemeCodec.paletteFromDynamicColors(
                 scheme = dynamicScheme,

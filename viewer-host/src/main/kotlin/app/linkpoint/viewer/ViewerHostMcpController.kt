@@ -8,11 +8,15 @@ import app.linkpoint.core.diagnostics.TextureDecodeTelemetry
 import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.mcp.AutomationRule
 import app.linkpoint.core.mcp.AutomationStorageCodec
+import app.linkpoint.core.mcp.AutomationTriggerPayload
 import app.linkpoint.core.mcp.BuiltInRoutines
 import app.linkpoint.core.mcp.McpAccessScope
 import app.linkpoint.core.mcp.McpApprovalChoice
+import app.linkpoint.core.mcp.McpAuditActor
 import app.linkpoint.core.mcp.McpAuditDecision
+import app.linkpoint.core.mcp.McpAuditEvent
 import app.linkpoint.core.mcp.McpExecutionResult
+import app.linkpoint.core.mcp.McpKillSwitchSource
 import app.linkpoint.core.mcp.McpPermissionProfile
 import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mcp.QuickRoutine
@@ -57,8 +61,8 @@ fun shouldStartMcpForegroundService(
 
 /**
  * Guards [McpBridgeService] foreground startup against Android 12+ background start restrictions,
- * resetting `prefs.mcpEnabled` to `false` and publishing [MCP_BACKGROUND_START_MESSAGE] when
- * denied from the background or when `startForegroundService` throws
+ * resetting `prefs.mcpEnabled` to `false` and publishing [McpRuntimeFailureReason.BackgroundStartRestricted]
+ * when denied from the background or when `startForegroundService` throws
  * [ForegroundServiceStartNotAllowedException].
  */
 fun startMcpForegroundService(
@@ -68,8 +72,6 @@ fun startMcpForegroundService(
     updateStatus: (McpRuntimeStatus) -> Unit,
     startForegroundService: () -> Unit,
     sdkInt: Int = Build.VERSION.SDK_INT,
-    backgroundStartMessage: String = MCP_BACKGROUND_START_MESSAGE,
-    foregroundServiceFailureMessage: String = "Could not start MCP foreground service",
 ) {
     if (!shouldStartMcpForegroundService(
             appInForeground = appInForeground,
@@ -78,7 +80,7 @@ fun startMcpForegroundService(
         )
     ) {
         setMcpEnabled(false)
-        updateStatus(McpRuntimeStatus.Failed(backgroundStartMessage))
+        updateStatus(McpRuntimeStatus.Failed(McpRuntimeFailureReason.BackgroundStartRestricted))
         return
     }
     try {
@@ -91,26 +93,52 @@ fun startMcpForegroundService(
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             e is ForegroundServiceStartNotAllowedException
         ) {
-            updateStatus(McpRuntimeStatus.Failed(backgroundStartMessage))
+            updateStatus(McpRuntimeStatus.Failed(McpRuntimeFailureReason.BackgroundStartRestricted))
         } else {
             updateStatus(
-                McpRuntimeStatus.Failed(e.message ?: foregroundServiceFailureMessage),
+                McpRuntimeStatus.Failed(
+                    McpRuntimeFailureReason.ForegroundServiceStartFailed(detail = e.message?.takeIf { it.isNotBlank() }),
+                ),
             )
         }
     }
 }
 
+/** Typed action shown on an [AutomationBannerState] snackbar or inline status banner. */
+enum class AutomationBannerAction {
+    UNDO,
+    KEEP,
+}
+
+/** Typed banner event rendered into localized copy by the Compose UI layer. */
+sealed interface AutomationBannerEvent {
+    data class AutomaticRuleExecuted(
+        val trigger: AutomationTriggerPayload,
+        val routineId: String,
+        val routineName: String,
+    ) : AutomationBannerEvent
+
+    data class VenueProfileApplied(
+        val parcelName: String?,
+    ) : AutomationBannerEvent
+
+    data class VenueProfileReverted(
+        val parcelName: String?,
+    ) : AutomationBannerEvent
+}
+
 /** Non-blocking banner state surfaced when an automatic rule or venue profile runs/reverts. */
 data class AutomationBannerState(
     val executionId: Long,
-    val ruleName: String,
-    val routineName: String,
-    val message: String,
+    val event: AutomationBannerEvent,
     val canUndo: Boolean,
     val isRunning: Boolean,
-    val actionLabel: String? = null,
-    val isVenueProfile: Boolean = false,
-)
+    val action: AutomationBannerAction? = if (canUndo) AutomationBannerAction.UNDO else null,
+) {
+    val isVenueProfile: Boolean
+        get() = event is AutomationBannerEvent.VenueProfileApplied ||
+            event is AutomationBannerEvent.VenueProfileReverted
+}
 
 /** Snapshot of restorable local viewer settings captured right before a routine executes. */
 data class AutomationUndoSnapshot(
@@ -208,7 +236,7 @@ class ViewerHostMcpController(
                     )
                 ) {
                     host.prefs.mcpEnabled = false
-                    McpRuntime.updateStatus(McpRuntimeStatus.Failed(MCP_BACKGROUND_START_MESSAGE))
+                    McpRuntime.updateStatus(McpRuntimeStatus.Failed(McpRuntimeFailureReason.BackgroundStartRestricted))
                     return
                 }
                 val launched = synchronized(startJobLock) {
@@ -258,7 +286,9 @@ class ViewerHostMcpController(
                                 host.prefs.mcpEnabled = false
                                 McpRuntime.updateStatus(
                                     McpRuntimeStatus.Failed(
-                                        e.message ?: "Could not start MCP foreground service",
+                                        McpRuntimeFailureReason.ForegroundServiceStartFailed(
+                                            detail = e.message?.takeIf { it.isNotBlank() },
+                                        ),
                                     ),
                                 )
                             }
@@ -452,7 +482,7 @@ class ViewerHostMcpController(
         host.prefs.mcpApprovalTimeoutMs = host.mcpPolicy.approvalTimeoutMs.value
     }
 
-    fun triggerMcpKillSwitch(source: String = "HUD") {
+    fun triggerMcpKillSwitch(source: McpKillSwitchSource = McpKillSwitchSource.WORLD_HUD) {
         host.automationRuleEngine.onKillSwitchTriggered()
         host.quickRoutineRunner.onKillSwitchTriggered()
         host.mcpPolicy.triggerKillSwitch(source) { host.mcpBridge.onKillSwitchTriggered() }
@@ -519,11 +549,9 @@ class ViewerHostMcpController(
     fun startQuickRoutine(routine: QuickRoutine): QuickRoutineStartResult {
         if (host.mcpPolicy.killSwitchEngaged.value) {
             host.mcpPolicy.recordAuditEvent(
-                clientName = QuickRoutineRunner.DEFAULT_CLIENT_NAME,
-                action = "ROUTINE_BLOCKED",
-                summary = "${routine.name} blocked by Emergency Kill Switch",
+                actor = McpAuditActor.QuickRoutine,
+                event = McpAuditEvent.RoutineBlockedByKillSwitch(routineName = routine.name),
                 decision = McpAuditDecision.KILLED,
-                note = QuickRoutineRunner.KILL_SWITCH_REASON,
             )
             host.bugReporter.recordBreadcrumb(
                 "mcp",
@@ -567,16 +595,15 @@ class ViewerHostMcpController(
         routineId: String,
         triggerSource: String,
         userInitiated: Boolean = false,
+        actor: McpAuditActor = McpAuditActor.fromClientName(triggerSource),
     ): Boolean {
         val cleanId = routineId.trim()
         if (cleanId.isEmpty()) return false
         if (host.mcpPolicy.killSwitchEngaged.value) {
             host.mcpPolicy.recordAuditEvent(
-                clientName = triggerSource,
-                action = "ROUTINE_TRIGGER",
-                summary = "Blocked routine '$cleanId' while Emergency Kill Switch is engaged",
+                actor = actor,
+                event = McpAuditEvent.RoutineTriggerBlockedByKillSwitch(routineId = cleanId),
                 decision = McpAuditDecision.KILLED,
-                note = QuickRoutineRunner.KILL_SWITCH_REASON,
             )
             host.bugReporter.recordBreadcrumb(
                 "routine",
@@ -587,11 +614,9 @@ class ViewerHostMcpController(
         val matched = host.allRoutinesState.value.firstOrNull { it.id.equals(cleanId, ignoreCase = true) }
         if (matched == null) {
             host.mcpPolicy.recordAuditEvent(
-                clientName = triggerSource,
-                action = "ROUTINE_TRIGGER",
-                summary = "Ignored unknown routine '$cleanId'",
+                actor = actor,
+                event = McpAuditEvent.RoutineTriggerNotFound(routineId = cleanId),
                 decision = McpAuditDecision.DENIED_BY_POLICY,
-                note = "Routine not found",
             )
             host.bugReporter.recordBreadcrumb(
                 "routine",
@@ -602,11 +627,12 @@ class ViewerHostMcpController(
         val disallowedStep = matched.steps.firstOrNull { !QuickRoutineRunner.isToolAllowedInRoutine(it.toolName) }
         if (disallowedStep != null) {
             host.mcpPolicy.recordAuditEvent(
-                clientName = triggerSource,
-                action = "ROUTINE_TRIGGER",
-                summary = "Blocked disallowed tool '${disallowedStep.toolName}' in routine '${matched.name}'",
+                actor = actor,
+                event = McpAuditEvent.RoutineTriggerDisallowedTool(
+                    routineName = matched.name,
+                    toolName = disallowedStep.toolName,
+                ),
                 decision = McpAuditDecision.DENIED_BY_POLICY,
-                note = "Tool is not allowed in Quick Routines",
             )
             return false
         }
@@ -778,51 +804,62 @@ class ViewerHostMcpController(
         host.setPrivacyShieldManualEnabled(snapshot.privacyShieldManualEnabled)
     }
 
-    fun onBeforeAutomaticRuleExecute(rule: AutomationRule, routine: QuickRoutine, reason: String) {
+    fun onBeforeAutomaticRuleExecute(
+        rule: AutomationRule,
+        routine: QuickRoutine,
+        trigger: AutomationTriggerPayload,
+    ) {
+        val _ = rule
         lastManualUndoSnapshot = null
         host.canUndoQuickRoutineStateFlow.value = false
         lastUndoSnapshot = captureUndoSnapshot()
         host.automationBannerStateFlow.value = AutomationBannerState(
             executionId = System.nanoTime(),
-            ruleName = rule.name,
-            routineName = routine.name,
-            message = reason,
+            event = AutomationBannerEvent.AutomaticRuleExecuted(
+                trigger = trigger,
+                routineId = routine.id,
+                routineName = routine.name,
+            ),
             canUndo = true,
             isRunning = true,
+            action = AutomationBannerAction.UNDO,
         )
     }
 
-    fun onRoutineStatusUpdated(status: app.linkpoint.core.mcp.QuickRoutineStatus) {
+    fun onRoutineStatusUpdated(status: QuickRoutineStatus) {
         val banner = host.automationBannerStateFlow.value ?: return
         when (status) {
-            is app.linkpoint.core.mcp.QuickRoutineStatus.Running -> {
+            is QuickRoutineStatus.Running -> {
                 if (status.triggerSource != null && !banner.isRunning) {
                     host.automationBannerStateFlow.value = banner.copy(isRunning = true)
                 }
             }
 
-            is app.linkpoint.core.mcp.QuickRoutineStatus.Completed -> {
+            is QuickRoutineStatus.Completed -> {
                 if (banner.isRunning) {
+                    val canUndo = lastUndoSnapshot != null
                     host.automationBannerStateFlow.value = banner.copy(
                         isRunning = false,
-                        message = status.triggerSource ?: banner.message,
-                        canUndo = lastUndoSnapshot != null,
+                        canUndo = canUndo,
+                        action = if (canUndo) AutomationBannerAction.UNDO else null,
                     )
                 }
             }
 
-            is app.linkpoint.core.mcp.QuickRoutineStatus.Cancelled,
-            is app.linkpoint.core.mcp.QuickRoutineStatus.Failed,
+            is QuickRoutineStatus.Cancelled,
+            is QuickRoutineStatus.Failed,
             -> {
                 if (banner.isRunning) {
+                    val canUndo = lastUndoSnapshot != null
                     host.automationBannerStateFlow.value = banner.copy(
                         isRunning = false,
-                        canUndo = lastUndoSnapshot != null,
+                        canUndo = canUndo,
+                        action = if (canUndo) AutomationBannerAction.UNDO else null,
                     )
                 }
             }
 
-            app.linkpoint.core.mcp.QuickRoutineStatus.Idle -> Unit
+            QuickRoutineStatus.Idle -> Unit
         }
     }
 
@@ -833,11 +870,9 @@ class ViewerHostMcpController(
         restoreUndoSnapshot(snapshot)
         host.quickRoutineRunner.dismissStatus()
         host.mcpPolicy.recordAuditEvent(
-            clientName = QuickRoutineRunner.DEFAULT_CLIENT_NAME,
-            action = "ROUTINE_UNDO",
-            summary = "Restored viewer settings snapshot from before Quick Routine",
+            actor = McpAuditActor.QuickRoutine,
+            event = McpAuditEvent.RoutineUndo,
             decision = McpAuditDecision.ALLOWED,
-            note = "Transient actions such as avatar pose or movement stop are not rolled back.",
         )
         host.bugReporter.recordBreadcrumb(
             "mcp",
