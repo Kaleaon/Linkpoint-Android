@@ -2,20 +2,12 @@ package app.linkpoint.viewer.uicomponents
 
 import android.app.Application
 import app.linkpoint.core.TestResetRegistry
-import app.linkpoint.viewer.voice.VoiceCallNotifications
-import app.linkpoint.viewer.world.MobileMaterialCompiler
-import app.linkpoint.viewer.world.NativeJ2kDecoder
-import app.linkpoint.viewer.world.RenderBackendProbe
 
 /**
  * Robolectric test [Application] for `:viewer-ui-components` unit tests.
  */
 class TestViewerUiComponentsApp : Application() {
     override fun onTerminate() {
-        runBestEffortTeardown { RenderBackendProbe.resetGpuRendererCacheForTests() }
-        runBestEffortTeardown { VoiceCallNotifications.clearTrackedNotificationsForTest() }
-        runBestEffortTeardown { MobileMaterialCompiler.resetForTests() }
-        runBestEffortTeardown { NativeJ2kDecoder.resetTelemetry() }
         runBestEffortTeardown { TestResetRegistry.drain() }
         super.onTerminate()
     }

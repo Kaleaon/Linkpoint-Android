@@ -704,6 +704,11 @@ MACROBENCHMARK_TIMING_METRICS = (
     "sceneRez90Ms",
     "sceneRez100Ms",
 )
+SCENE_REZ_REQUIRED_METRICS = (
+    "timeToFirst3DFrameMs",
+    "sceneRez90Ms",
+    "sceneRez100Ms",
+)
 # Derived from tools/ci/perfetto_trace_catalog.json via perfetto_trace_catalog.py.
 # Candidate-only validation until measured emulator/physical runs supply all trace metrics.
 # Never derive committed measurements from CPU timing percentiles. Enable --fail-on-new
@@ -1768,6 +1773,7 @@ def validate_baseline_document(
     require_run_provenance: bool = False,
     require_max_spread: bool = False,
     require_renderer_trace_baselines: bool = False,
+    require_scene_rez_baselines: bool = False,
     spread_warnings: list[dict[str, str]] | None = None,
     workload_contract_warnings: list[dict[str, str]] | None = None,
     allow_pending_workload_calibration: bool = True,
@@ -2157,6 +2163,37 @@ def validate_baseline_document(
                 f"renderer trace baseline(s): {preview}{suffix}"
             )
 
+    if require_scene_rez_baselines:
+        scene_rez_cases: set[tuple[str, str]] = set()
+        for entry in benchmarks.values():
+            suite_name = str(entry["suite"]).strip()
+            metric_name = str(entry["metric"]).strip()
+            parts = metric_name.split(".")
+            if suite_name == "SceneRezBenchmark" and len(parts) >= 2 and parts[0]:
+                scene_rez_cases.add((suite_name, parts[0]))
+        if not scene_rez_cases:
+            raise ValueError(
+                f"Baseline file {source!r} contains no SceneRezBenchmark cases to satisfy "
+                "--require-scene-rez-baselines"
+            )
+        missing_scene_rez_keys: list[str] = []
+        for suite_name, case_name in sorted(scene_rez_cases):
+            for rez_metric in SCENE_REZ_REQUIRED_METRICS:
+                expected_rez_key = f"{suite_name}::{case_name}.{rez_metric}"
+                if expected_rez_key not in benchmarks:
+                    missing_scene_rez_keys.append(expected_rez_key)
+        if missing_scene_rez_keys:
+            preview = ", ".join(missing_scene_rez_keys[:10])
+            suffix = (
+                f" (and {len(missing_scene_rez_keys) - 10} more)"
+                if len(missing_scene_rez_keys) > 10
+                else ""
+            )
+            raise ValueError(
+                f"Baseline file {source!r} is missing {len(missing_scene_rez_keys)} required "
+                f"SceneRezBenchmark baseline(s): {preview}{suffix}"
+            )
+
     commit_info = data.get("commit")
     if isinstance(commit_info, dict) and (
         require_run_provenance or "benchmarksSha256" in commit_info
@@ -2227,6 +2264,7 @@ def load_baseline(
     require_run_provenance: bool = False,
     require_max_spread: bool = False,
     require_renderer_trace_baselines: bool = False,
+    require_scene_rez_baselines: bool = False,
     spread_warnings: list[dict[str, str]] | None = None,
     workload_contract_warnings: list[dict[str, str]] | None = None,
     allow_pending_workload_calibration: bool = True,
@@ -2244,6 +2282,7 @@ def load_baseline(
         require_run_provenance=require_run_provenance,
         require_max_spread=require_max_spread,
         require_renderer_trace_baselines=require_renderer_trace_baselines,
+        require_scene_rez_baselines=require_scene_rez_baselines,
         spread_warnings=spread_warnings,
         workload_contract_warnings=workload_contract_warnings,
         allow_pending_workload_calibration=allow_pending_workload_calibration,
@@ -3761,6 +3800,15 @@ def build_arg_parser() -> argparse.ArgumentParser:
         ),
     )
     ap.add_argument(
+        "--require-scene-rez-baselines",
+        action="store_true",
+        help=(
+            "When used with --validate-baseline, require at least one SceneRezBenchmark case in "
+            "a macrobenchmark baseline and require every SceneRezBenchmark case to define "
+            "timeToFirst3DFrameMs, sceneRez90Ms, and sceneRez100Ms."
+        ),
+    )
+    ap.add_argument(
         "--warn-on-spread",
         action="store_true",
         help=(
@@ -3963,6 +4011,7 @@ def main(argv: list[str] | None = None) -> int:
                 require_run_provenance=args.require_run_provenance,
                 require_max_spread=args.require_max_spread,
                 require_renderer_trace_baselines=args.require_renderer_trace_baselines,
+                require_scene_rez_baselines=args.require_scene_rez_baselines,
                 spread_warnings=spread_warnings,
                 workload_contract_warnings=workload_contract_warnings,
             )
