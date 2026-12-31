@@ -450,6 +450,7 @@ private fun PopupOverlaySoftKeyHost(
             SoftKeyAction(
                 label = closeSoftKeyLabel,
                 sound = null,
+                allowDuringTextInput = true,
                 onInvoke = onDismiss,
             )
         } else {

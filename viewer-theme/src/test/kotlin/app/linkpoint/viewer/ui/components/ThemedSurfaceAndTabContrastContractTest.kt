@@ -1261,4 +1261,140 @@ class ThemedSurfaceAndTabContrastContractTest {
             failures.isEmpty(),
         )
     }
+
+    @Test
+    fun pressQuietTileNormalizesNeutralFillsPreservesSemanticTintsAndFallsBackInHighContrastAcrossAll64Palettes() {
+        assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
+        val press = LayoutPacks.PRESS
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val stdCs = buildLinkpointColorScheme(palette, press, highContrast = false)
+            val stdExtra = buildLinkpointExtraColors(palette, press, stdCs, highContrast = false)
+            val stdLook = LookResolver.resolve(press, stdCs, stdExtra, highContrast = false)
+            val stdTag = "${palette.key}/press/std"
+
+            assertEquals("$stdTag look.tileSurface must be transparent", Color.Transparent, stdLook.tileSurface)
+            assertEquals(
+                "$stdTag default TILE container must be transparent",
+                Color.Transparent,
+                resolveThemedSurfaceContainerColor(
+                    look = stdLook,
+                    colorScheme = stdCs,
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = null,
+                ),
+            )
+
+            val neutralFills = listOf(
+                "surface" to stdCs.surface,
+                "surfaceContainerLowest" to stdCs.surfaceContainerLowest,
+                "surfaceContainerLow" to stdCs.surfaceContainerLow,
+                "surfaceContainer" to stdCs.surfaceContainer,
+                "surfaceContainerHigh" to stdCs.surfaceContainerHigh,
+                "surfaceContainerHighest" to stdCs.surfaceContainerHighest,
+                "surfaceVariant" to stdCs.surfaceVariant,
+                "background" to stdCs.background,
+            )
+            for ((fillName, fillColor) in neutralFills) {
+                val normalized = resolveThemedSurfaceContainerColor(
+                    look = stdLook,
+                    colorScheme = stdCs,
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = fillColor,
+                    allowNeutralCardFillNormalization = true,
+                )
+                if (!isSemanticContainerRoleColor(fillColor.copy(alpha = 1f), stdCs) && normalized != Color.Transparent) {
+                    failures += "$stdTag neutral TILE $fillName did not normalize to transparent (got $normalized)"
+                }
+                val optOut = resolveThemedSurfaceContainerColor(
+                    look = stdLook,
+                    colorScheme = stdCs,
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = fillColor,
+                    allowNeutralCardFillNormalization = false,
+                )
+                if (optOut != fillColor) {
+                    failures += "$stdTag opt-out TILE $fillName changed from $fillColor to $optOut"
+                }
+            }
+
+            // Semantic container fills and translucent tints (e.g. RenderEngineStatusCard) must be preserved.
+            val preservedFills = listOf(
+                "primaryContainer" to stdCs.primaryContainer,
+                "secondaryContainer" to stdCs.secondaryContainer,
+                "tertiaryContainer" to stdCs.tertiaryContainer,
+                "errorContainer" to stdCs.errorContainer,
+                "translucentSurfaceVariant" to stdCs.surfaceVariant.copy(alpha = 0.55f),
+            )
+            for ((fillName, fillColor) in preservedFills) {
+                val resolved = resolveThemedSurfaceContainerColor(
+                    look = stdLook,
+                    colorScheme = stdCs,
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = fillColor,
+                    allowNeutralCardFillNormalization = true,
+                )
+                if (resolved != fillColor) {
+                    failures += "$stdTag preserved TILE $fillName changed from $fillColor to $resolved"
+                }
+            }
+
+            val stdTileStyle = resolveThemedSurfaceStyle(
+                look = stdLook,
+                colorScheme = stdCs,
+                role = ThemedSurfaceRole.TILE,
+            )
+            val stdTileRatio = ColorContrast.contrastRatio(stdTileStyle.contentColor, stdCs.surface)
+            if (stdTileRatio < stdLook.textFloor - epsilon) {
+                failures += "$stdTag TILE text contrast ${"%.2f".format(stdTileRatio)} < ${stdLook.textFloor}"
+            }
+
+            // High Contrast Press must keep opaque surface fallback and skip transparent normalization.
+            val hcCs = buildLinkpointColorScheme(palette, press, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, press, hcCs, highContrast = true)
+            val hcLook = LookResolver.resolve(press, hcCs, hcExtra, highContrast = true)
+            val hcTag = "${palette.key}/press/hc"
+            val expectedHcTile = hcCs.surface.copy(alpha = 1f)
+
+            assertEquals("$hcTag look.tileSurface must be opaque surface", expectedHcTile, hcLook.tileSurface)
+            assertEquals(
+                "$hcTag default TILE container must be opaque surface",
+                expectedHcTile,
+                resolveThemedSurfaceContainerColor(
+                    look = hcLook,
+                    colorScheme = hcCs,
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = null,
+                ),
+            )
+            val hcExplicitNeutral = resolveThemedSurfaceContainerColor(
+                look = hcLook,
+                colorScheme = hcCs,
+                role = ThemedSurfaceRole.TILE,
+                containerColor = hcCs.surfaceContainerLow,
+                allowNeutralCardFillNormalization = true,
+            )
+            if (hcExplicitNeutral != hcCs.surfaceContainerLow) {
+                failures += "$hcTag HC explicit neutral TILE changed from ${hcCs.surfaceContainerLow} to $hcExplicitNeutral"
+            }
+
+            val hcTileStyle = resolveThemedSurfaceStyle(
+                look = hcLook,
+                colorScheme = hcCs,
+                role = ThemedSurfaceRole.TILE,
+            )
+            val hcTileRatio = ColorContrast.contrastRatio(hcTileStyle.contentColor, hcTileStyle.containerColor)
+            if (hcTileRatio < hcLook.textFloor - epsilon) {
+                failures += "$hcTag TILE text contrast ${"%.2f".format(hcTileRatio)} < ${hcLook.textFloor}"
+            }
+        }
+
+        assertTrue(
+            "Press QUIET TILE contract failures (${failures.size}):\n" +
+                failures.take(40).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
 }
