@@ -1384,7 +1384,7 @@ internal class ViewerHostRenderDomainImpl(
      */
     override fun buildHandoffPayload(includeLocalRelease: Boolean): HandoffPayload? {
         with(host) {
-            if (!androidHandoffEnabled.value) return null
+            if (!androidHandoffEnabled.value || isGuestHandoffActive) return null
             val regionName = session.region.value?.name?.takeIf { it.isNotBlank() }
                 ?: lastKnownRegionName?.takeIf { it.isNotBlank() }
             val pos = session.agentPosition.value
@@ -1443,6 +1443,7 @@ internal class ViewerHostRenderDomainImpl(
      */
     override fun handleIncomingHandoff(payload: HandoffPayload) {
         with(host) {
+            if (isGuestHandoffActive) return
             bugReporter.recordBreadcrumb(
                 "handoff",
                 "Received handoff intent (tab=${payload.tab}, hasRegion=${payload.regionName != null}, hasLocalToken=${payload.hasLocalReleaseToken})",

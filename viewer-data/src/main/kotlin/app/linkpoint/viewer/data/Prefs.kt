@@ -312,6 +312,7 @@ class Prefs private constructor(
         const val KEY_APP_LOCALE_MIGRATED_TO_PLATFORM = "app_locale_migrated_to_platform"
         const val KEY_BIOMETRIC_PAYMENT_CONFIRM = "biometric_payment_confirm_enabled"
         const val KEY_BIOMETRIC_PAYMENT_THRESHOLD = "biometric_payment_threshold_linden"
+        const val KEY_GUEST_HANDOFF_SCREEN_PINNING = "guest_handoff_screen_pinning_enabled"
         internal const val DEFAULT_BIOMETRIC_PAYMENT_THRESHOLD_LINDEN = 100
         internal const val MIN_BIOMETRIC_PAYMENT_THRESHOLD_LINDEN = 0
         internal const val MAX_BIOMETRIC_PAYMENT_THRESHOLD_LINDEN = 100_000

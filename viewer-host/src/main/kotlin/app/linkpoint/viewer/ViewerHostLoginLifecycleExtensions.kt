@@ -665,6 +665,7 @@ internal fun ViewerHost.performLogoutImpl(includeCompanions: Boolean) {
     session.clearRetainedChat()
     sleepTimer.cancel()
     parcelAudio.clearReconnectMediaContinuity()
+    resetGuestHandoffOnLogout()
     clearSessionTransientStateImpl(userInitiated = true)
     ViewerHostBridge.clearScheduledGroupNoticeSession()
     invalidateSessionPersistenceScope()

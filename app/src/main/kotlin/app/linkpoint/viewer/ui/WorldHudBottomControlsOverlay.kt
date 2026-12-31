@@ -33,6 +33,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.OneHandedHudMode
+import app.linkpoint.viewer.guestHandoffState
 import app.linkpoint.viewer.removeHudToolbarButton
 import app.linkpoint.viewer.setHudToolbarDisplayMode
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
@@ -628,7 +629,9 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                 activeToolPresentationMode = activeTool.presentationMode,
                 isOneHandedActive = isOneHandedActive,
             )
+            val guestHandoffState by host.guestHandoffState.collectAsStateWithLifecycle()
             val showChatBarContent = chatBarVisible &&
+                !guestHandoffState.active &&
                 activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT &&
                 !camControlsExpanded
             val showChatBarInDefaultSlot = defaultSlotOccupancy.isChatBarOccupyingDefaultSlot(showChatBarContent)

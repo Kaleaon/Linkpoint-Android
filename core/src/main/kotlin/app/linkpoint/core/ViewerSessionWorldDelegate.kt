@@ -29,6 +29,8 @@ internal class ViewerSessionWorldDelegate(
     override val agentPaused: StateFlow<Boolean> get() = with(session) { _agentPaused }
     override val isAgentPaused: StateFlow<Boolean> get() = with(session) { _agentPaused }
     override val pocketModeEnabled: StateFlow<Boolean> get() = with(session) { _pocketModeEnabled }
+    override val guestHandoffActive: StateFlow<Boolean> get() = with(session) { _guestHandoffActive }
+    override fun setGuestHandoffActive(active: Boolean) = with(session) { setGuestHandoffActiveImpl(active) }
     override val maxBandwidthKbps: StateFlow<Int> get() = with(session) { _maxBandwidthKbps }
     override val eventQueueLatencyMs: Long? get() = with(session) { eventQueueTelemetry.lastLatencyMs }
     override val state: StateFlow<ConnectionState> get() = with(session) { _state }
@@ -149,8 +151,14 @@ internal class ViewerSessionWorldDelegate(
     override fun retryTeleport() = with(session) { retryTeleportImpl() }
     override suspend fun rebindActiveTransport(): Boolean = with(session) { rebindActiveTransportCircuit() != null }
     override suspend fun requestTransportRecovery(trigger: TransportRecoveryTrigger) = with(session) { requestTransportRecoveryImpl(trigger) }
-    override fun requestTeleport(toId: UUID, message: String) = with(session) { requestTeleportImpl(toId, message) }
-    override fun setHomeHere(): Boolean = with(session) { setHomeHereImpl() }
+    override fun requestTeleport(toId: UUID, message: String) = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.TELEPORT)) return@with
+        requestTeleportImpl(toId, message)
+    }
+    override fun setHomeHere(): Boolean = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.TELEPORT)) return@with false
+        setHomeHereImpl()
+    }
     override fun requestNames(wanted: List<UUID>) = with(session) { requestNamesImpl(wanted) }
     override fun canManageParcel(parcel: ParcelInfo?): Boolean = with(session) { canManageParcelImpl(parcel) }
     override fun canTerraformCurrentParcel(
@@ -263,8 +271,14 @@ internal class ViewerSessionWorldDelegate(
     override fun standUp(): Boolean = with(session) { standUpImpl() }
     override fun ensureNamesRequested(ids: List<UUID>) = with(session) { ensureNamesRequestedImpl(ids) }
     override fun knownObjectOwnerName(objectId: UUID, fallbackOwnerId: UUID?): String? = with(session) { knownObjectOwnerNameImpl(objectId, fallbackOwnerId) }
-    override fun takeCopyObject(localId: Long): Boolean = with(session) { takeCopyObjectImpl(localId) }
-    override fun returnObject(localId: Long): Boolean = with(session) { returnObjectImpl(localId) }
+    override fun takeCopyObject(localId: Long): Boolean = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.INVENTORY_MUTATION)) return@with false
+        takeCopyObjectImpl(localId)
+    }
+    override fun returnObject(localId: Long): Boolean = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.INVENTORY_MUTATION)) return@with false
+        returnObjectImpl(localId)
+    }
     override fun inspectObject(localId: Long) = with(session) { inspectObjectImpl(localId) }
     override suspend fun buyObjectAsync(
         localId: Long,
@@ -377,8 +391,14 @@ internal class ViewerSessionWorldDelegate(
         assetId: UUID?,
     ): String = with(session) { fetchTaskAssetTextImpl(taskId, itemId, assetType, ownerId, assetId) }
     override suspend fun requestParcelInfo(parcelId: UUID): ParcelDirectoryInfo? = with(session) { requestParcelInfoImpl(parcelId) }
-    override suspend fun teleportToParcel(parcelId: UUID): Boolean = with(session) { teleportToParcelImpl(parcelId) }
-    override suspend fun teleportToParcel(parcel: GroupParcelInfo): Boolean = with(session) { teleportToParcelImpl(parcel) }
+    override suspend fun teleportToParcel(parcelId: UUID): Boolean = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.TELEPORT)) return@with false
+        teleportToParcelImpl(parcelId)
+    }
+    override suspend fun teleportToParcel(parcel: GroupParcelInfo): Boolean = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.TELEPORT)) return@with false
+        teleportToParcelImpl(parcel)
+    }
     override suspend fun requestEventInfo(eventId: Long): EventDirectoryInfo? = with(session) { requestEventInfoImpl(eventId) }
     override suspend fun resolveRegionNameByGridCoords(gridX: Int, gridY: Int, timeoutMs: Long): String? = with(session) { resolveRegionNameByGridCoordsImpl(gridX, gridY, timeoutMs) }
     override fun flushPendingMapState() = with(session) { flushPendingMapStateImpl() }
@@ -548,7 +568,10 @@ internal class ViewerSessionWorldDelegate(
     override fun objectPropertiesFor(localId: Long, fullId: UUID?): ObjectPropertiesInfo? = with(session) { objectPropertiesForImpl(localId, fullId) }
     override fun flushPendingObjectMetadata() = with(session) { flushPendingObjectMetadataImpl() }
     override fun isSameRegionDestination(regionName: String): Boolean = with(session) { isSameRegionDestinationImpl(regionName) }
-    override fun teleportLocal(x: Float, y: Float, z: Float, recordHistory: Boolean): Boolean = with(session) { teleportLocalImpl(x, y, z, recordHistory) }
+    override fun teleportLocal(x: Float, y: Float, z: Float, recordHistory: Boolean): Boolean = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.TELEPORT)) return@with false
+        teleportLocalImpl(x, y, z, recordHistory)
+    }
     override fun teleportByRegionHandle(
         regionHandle: Long,
         x: Float,
@@ -556,13 +579,34 @@ internal class ViewerSessionWorldDelegate(
         z: Float,
         destinationLabel: String,
         recordHistory: Boolean,
-    ): Boolean = with(session) { teleportByRegionHandleImpl(regionHandle, x, y, z, destinationLabel, recordHistory) }
-    override fun teleportToAvatar(targetId: UUID): Boolean = with(session) { teleportToAvatarImpl(targetId) }
-    override fun teleportBack(): Boolean = with(session) { teleportBackImpl() }
-    override fun teleportForward(): Boolean = with(session) { teleportForwardImpl() }
-    override fun teleportToHistoryEntry(entry: TeleportHistoryEntry): Boolean = with(session) { teleportToHistoryEntryImpl(entry) }
-    override suspend fun teleport(regionName: String, x: Float, y: Float, z: Float) = with(session) { teleportImpl(regionName, x, y, z) }
-    override fun teleportHome() = with(session) { teleportHomeImpl() }
+    ): Boolean = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.TELEPORT)) return@with false
+        teleportByRegionHandleImpl(regionHandle, x, y, z, destinationLabel, recordHistory)
+    }
+    override fun teleportToAvatar(targetId: UUID): Boolean = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.TELEPORT)) return@with false
+        teleportToAvatarImpl(targetId)
+    }
+    override fun teleportBack(): Boolean = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.TELEPORT)) return@with false
+        teleportBackImpl()
+    }
+    override fun teleportForward(): Boolean = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.TELEPORT)) return@with false
+        teleportForwardImpl()
+    }
+    override fun teleportToHistoryEntry(entry: TeleportHistoryEntry): Boolean = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.TELEPORT)) return@with false
+        teleportToHistoryEntryImpl(entry)
+    }
+    override suspend fun teleport(regionName: String, x: Float, y: Float, z: Float) = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.TELEPORT)) return@with
+        teleportImpl(regionName, x, y, z)
+    }
+    override fun teleportHome() = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.TELEPORT)) return@with
+        teleportHomeImpl()
+    }
     override fun startFollowAvatar(targetId: UUID, targetName: String?, stopDistanceMeters: Float): Boolean = with(session) { startFollowAvatarImpl(targetId, targetName, stopDistanceMeters) }
     override fun startAutoPilotTo(
         x: Float,

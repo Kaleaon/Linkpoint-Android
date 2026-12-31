@@ -31,6 +31,9 @@ interface ViewerSessionWorldApi {
     /** True while Pocket 3D-Off mode is active, decoupling 3D throttle clamping from OS background state. */
     val pocketModeEnabled: StateFlow<Boolean>
 
+    /** True while biometric-locked Guest Handoff Mode is active, blocking all session mutations. */
+    val guestHandoffActive: StateFlow<Boolean>
+
     /** User-selected foreground simulator UDP bandwidth cap in kbps (`500..10000`). */
     val maxBandwidthKbps: StateFlow<Int>
 
@@ -794,6 +797,7 @@ interface ViewerSessionWorldApi {
         cameraHeadingOnly: Boolean = false,
     )
     fun setPocketModeEnabled(enabled: Boolean)
+    fun setGuestHandoffActive(active: Boolean)
     fun onBackgroundHeartbeat()
     suspend fun onBackgroundHeartbeatAndFlush(
         timeoutMs: Long = ViewerSession.DEFAULT_BACKGROUND_HEARTBEAT_TIMEOUT_MS,

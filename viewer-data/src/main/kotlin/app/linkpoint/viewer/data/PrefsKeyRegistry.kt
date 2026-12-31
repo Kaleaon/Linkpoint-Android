@@ -149,6 +149,7 @@ object PrefsKeyRegistry {
         Prefs.KEY_BIOMETRIC_PAYMENT_CONFIRM,
         Prefs.KEY_BIOMETRIC_PAYMENT_THRESHOLD,
         Prefs.KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK,
+        Prefs.KEY_GUEST_HANDOFF_SCREEN_PINNING,
         "mcp_enabled",
         "mcp_app_functions_enabled",
         "external_routine_intent_enabled",

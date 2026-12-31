@@ -49,6 +49,7 @@ import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.SpendGuardrailMode
 import app.linkpoint.viewer.data.biometricPaymentConfirmEnabled
 import app.linkpoint.viewer.data.biometricPaymentThresholdLinden
+import app.linkpoint.viewer.guestHandoffState
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -149,6 +150,7 @@ fun LindenPaymentModal(
     val customGrids by host.customGrids.collectAsStateWithLifecycle()
     val biometricPaymentEnabled by host.biometricPaymentConfirmEnabled.collectAsStateWithLifecycle()
     val biometricPaymentThreshold by host.biometricPaymentThresholdLinden.collectAsStateWithLifecycle()
+    val guestHandoffState by host.guestHandoffState.collectAsStateWithLifecycle()
     val ledgerNotices by host.lindenLedger.ledgerEntries.collectAsStateWithLifecycle()
     val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsStateWithLifecycle()
     LaunchedEffect(host.lindenLedger) {
@@ -290,6 +292,7 @@ fun LindenPaymentModal(
         host = host, target = target, onDismiss = onDismiss, session = session,
         context = context, cs = cs, lp = lp, balance = balance, isConnected = isConnected,
         payBlockedByRlva = payBlockedByRlva, payBlockedMessage = payBlockedMessage,
+        guestHandoffActive = guestHandoffState.active,
         biometricPaymentEnabled = biometricPaymentEnabled,
         biometricPaymentThreshold = biometricPaymentThreshold,
         spendGuardrails = spendGuardrails, buyCurrencyUrl = buyCurrencyUrl,
