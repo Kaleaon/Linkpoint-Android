@@ -129,6 +129,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/audit_open_prs.py"
     "tools/ci/check_android_string_escaping.py"
     "tools/ci/check_compose_stability_conf.py"
+    "tools/ci/check_form_factor_tokens_parity.py"
     "tools/ci/check_ime_branch_swaps.py"
     "tools/ci/check_kotlin_file_size.py"
     "tools/ci/check_kotlin_source_invariants.py"
@@ -950,6 +951,7 @@ run_scanners_parallel(
         ("check_polling_guardrail_coverage.py", ["--repo-root", repo_root_str]),
         ("check_overlay_snapshot_drift.py", ["--repo-root", repo_root_str]),
         ("check_trace_catalog_parity.py", ["--repo-root", repo_root_str]),
+        ("check_form_factor_tokens_parity.py", ["--repo-root", repo_root_str]),
         ("check_canonical_workload_workflows.py", ["--repo-root", repo_root_str]),
         ("sort_string_catalogs.py", ["--check"]),
         ("check_xml_localization_guardrails.py", xml_localization_args),
@@ -5513,9 +5515,9 @@ expected_ci_cancel = "${{ github.event_name == 'pull_request' || github.event_na
 unless ci_cancel.is_a?(String) && ci_cancel.strip == expected_ci_cancel
   errors << "ci.yml: concurrency.cancel-in-progress must be #{expected_ci_cancel.inspect} so superseded pull_request/merge_group runs cancel while main pushes and manual dispatches finish without cancellation (got #{ci_cancel.inspect})"
 end
-expected_ci_group = "${{ github.event_name == 'workflow_dispatch' && format('ci-dispatch-{0}', github.run_id) || format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref) }}"
+expected_ci_group = "${{ github.event_name == 'workflow_dispatch' && format('ci-dispatch-{0}', github.run_id) || format('ci-{0}-{1}-{2}', github.workflow, github.event_name, github.event.pull_request.number || github.ref) }}"
 unless ci_group.gsub(/\s+/, " ").strip == expected_ci_group
-  errors << "ci.yml: concurrency.group must use the stable workflow/PR-or-ref key for code events and dedicated dispatch key for workflow_dispatch (got #{ci_group.inspect})"
+  errors << "ci.yml: concurrency.group must use the stable workflow/event/PR-or-ref key for code events and dedicated dispatch key for workflow_dispatch (got #{ci_group.inspect})"
 end
 ci_verify_if = ci_verify_job["if"].to_s
 unless ci_verify_if.strip == "github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged)"
@@ -6377,4 +6379,49 @@ if verified_pure_jvm_modules:
     print(
         f"[check_repo_guardrails] OK: Pure-JVM Android library modules omit linkpoint.robolectric-test-limiter ({joined_pure_jvm_modules})."
     )
+' "$REPO_ROOT"
+
+python3 -c '
+import pathlib, re, sys
+
+repo_root = pathlib.Path(sys.argv[1])
+errors: list[str] = []
+
+libs_toml = repo_root / "gradle/libs.versions.toml"
+if libs_toml.is_file():
+    for lineno, line in enumerate(libs_toml.read_text(encoding="utf-8").splitlines(), 1):
+        stripped = line.split("#", 1)[0]
+        if "material-icons-extended" in stripped or "compose-icons-extended" in stripped:
+            errors.append(
+                f"check_repo_guardrails error: gradle/libs.versions.toml:{lineno}: "
+                "must not declare material-icons-extended / compose-icons-extended (use vendored icons in :viewer-theme)."
+            )
+
+verif_xml = repo_root / "gradle/verification-metadata.xml"
+if verif_xml.is_file():
+    for lineno, line in enumerate(verif_xml.read_text(encoding="utf-8").splitlines(), 1):
+        if "material-icons-extended" in line:
+            errors.append(
+                f"check_repo_guardrails error: gradle/verification-metadata.xml:{lineno}: "
+                "must not retain material-icons-extended verification entries."
+            )
+
+for build_file in sorted(repo_root.glob("**/build.gradle.kts")):
+    rel = build_file.relative_to(repo_root).as_posix()
+    if rel.startswith(".gradle/") or "/build/" in f"/{rel}":
+        continue
+    for lineno, line in enumerate(build_file.read_text(encoding="utf-8").splitlines(), 1):
+        code = line.split("//", 1)[0]
+        if re.search(r"\bcompose\.icons\.extended\b|material-icons-extended", code):
+            errors.append(
+                f"check_repo_guardrails error: {rel}:{lineno}: "
+                "must not depend on material-icons-extended / libs.compose.icons.extended (use vendored icons in :viewer-theme)."
+            )
+
+if errors:
+    for err in errors:
+        print(err, file=sys.stderr)
+    sys.exit(1)
+
+print("[check_repo_guardrails] OK: No Gradle module, version catalog, or verification metadata references material-icons-extended.")
 ' "$REPO_ROOT"

@@ -12,17 +12,32 @@ import app.linkpoint.viewer.world.gles.GlesShaderCatalog.maxPointLights
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog.pointLightAttenuationSnippet
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog.skinningSnippet
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog.srgbToLinearSnippet
+import app.linkpoint.viewer.world.gles.GlesShaderCatalog.toneMapSkySnippet
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog.uvTransformSnippet
 
 internal object GlesEnvironmentShaders {
+    private fun skyDomeVertexShader(d: GlslDialect): String =
+        """
+            ${d.header}
+            precision highp float;
+            ${d.attr} vec3 aPosition;
+            uniform mat4 uViewProj;
+            ${d.vOut} vec3 vDir;
+            void main() {
+                vDir = normalize(aPosition);
+                vec4 clip = uViewProj * vec4(aPosition, 1.0);
+                gl_Position = clip.xyww;
+            }
+        """.trimIndent()
+
     fun skyShader(isEs3: Boolean): GlesShaderPair {
         val d = GlslDialect(isEs3)
         val skyLinearDecl = if (isEs3) "uniform float uLinearOutput;" else ""
+        val rainbowUvExpr = if (isEs3) "vec2(rad + 0.5, rcoord)" else "vec2(fract(rad + 0.5), rcoord)"
         val starHashHelper =
             if (isEs3) {
                 indentBlock(
                     """
-                    ${srgbToLinearSnippet("                    ")}
                     ${d.highp} float hash21(${d.highp} vec2 p) {
                         p = fract(p * vec2(123.34, 456.21));
                         p += dot(p, p + 45.32);
@@ -34,18 +49,10 @@ internal object GlesEnvironmentShaders {
             } else {
                 ""
             }
-        val skyAtmosphereBody =
+        val auroraAndStarsBody =
             if (isEs3) {
                 indentBlock(
                     """
-                    float sunHalo = (pow(sunDot, 28.0) * 0.45 + pow(sunDot, 6.0) * 0.14) * horizonMask;
-                    col += uSunColor * (sunDisc * 1.45 + sunHalo);
-
-                    float moonDot = max(dot(d, normalize(uMoonDir)), 0.0);
-                    float moonDisc = smoothstep(0.9986, 0.9996, moonDot) * horizonMask;
-                    vec3 moonTint = (uLinearOutput > 0.5) ? srgbToLinear(vec3(0.75, 0.82, 0.95)) : vec3(0.75, 0.82, 0.95);
-                    col += moonTint * (moonDisc * 0.90 + pow(moonDot, 48.0) * 0.18 * horizonMask);
-
                     // Aurora-Viewer inspired flowing northern lights curtains
                     if (elev > 0.05 && uAuroraStrength > 0.005) {
                         vec2 auv = d.xy / (elev + 0.32);
@@ -56,27 +63,21 @@ internal object GlesEnvironmentShaders {
                         float shimmer = 0.68 + 0.32 * sin(auv.x * 11.0 + auv.y * 7.0 + uTime * 0.9);
                         float bandMask = smoothstep(0.06, 0.28, elev) * (1.0 - smoothstep(0.55, 0.96, elev));
                         float auroraAmt = clamp((curtainA * 0.72 + curtainB * 0.55) * shimmer * bandMask, 0.0, 1.0);
-                        vec3 auroraCol = mix(uAuroraPrimary, uAuroraSecondary, smoothstep(0.14, 0.62, elev));
-                        if (uLinearOutput > 0.5) auroraCol = srgbToLinear(auroraCol);
+                        vec3 auroraCol = srgbToLinear(mix(uAuroraPrimary, uAuroraSecondary, smoothstep(0.14, 0.62, elev)));
                         col += auroraCol * (auroraAmt * uAuroraStrength * 0.82);
-                    }
-
-                    if (elev > 0.04 && uCloudTint.a > 0.01) {
-                        ${d.highp} vec2 cuv = d.xy / (elev + 0.25) * 1.8 + vec2(uTime * 0.008, uTime * 0.004);
-                        float c1 = sin(cuv.x * 2.1 + sin(cuv.y * 1.7)) * 0.5 + 0.5;
-                        float c2 = cos(cuv.y * 3.3 - sin(cuv.x * 2.5)) * 0.5 + 0.5;
-                        float cloud = smoothstep(0.42, 0.85, c1 * 0.6 + c2 * 0.4) * smoothstep(0.04, 0.28, elev);
-                        vec3 cloudCol = (uLinearOutput > 0.5) ? srgbToLinear(uCloudTint.rgb) : uCloudTint.rgb;
-                        col = mix(col, cloudCol, cloud * uCloudTint.a * 0.65);
                     }
                     if (elev > 0.06 && uStarIntensity > 0.01) {
                         ${d.highp} vec2 grid = floor(d.xy / (elev + 0.35) * 140.0);
                         ${d.highp} float h = hash21(grid);
                         if (h > 0.994) {
                             float twinkle = 0.65 + 0.35 * sin(uTime * 2.5 + h * 100.0);
-                            vec3 starTint = (uLinearOutput > 0.5) ? srgbToLinear(vec3(0.9, 0.94, 1.0)) : vec3(0.9, 0.94, 1.0);
+                            vec3 starTint = srgbToLinear(vec3(0.9, 0.94, 1.0));
                             col += starTint * uStarIntensity * twinkle * smoothstep(0.06, 0.35, elev);
                         }
+                    }
+                    col = clamp(col, vec3(0.0), vec3(6.0));
+                    if (uLinearOutput < 0.5) {
+                        col = toneMapSky(col);
                     }
                     ${d.outAssign} = vec4(col, 1.0);
                     """,
@@ -85,55 +86,61 @@ internal object GlesEnvironmentShaders {
             } else {
                 indentBlock(
                     """
-                    float sunHalo = (pow(sunDot, 24.0) * 0.42 + pow(sunDot, 6.0) * 0.12) * horizonMask;
-                    col += uSunColor * (sunDisc * 1.45 + sunHalo);
-                    float moonDot = max(dot(d, normalize(uMoonDir)), 0.0);
-                    float moonDisc = smoothstep(0.9986, 0.9996, moonDot) * horizonMask;
-                    col += vec3(0.75, 0.82, 0.95) * (moonDisc * 0.85 + pow(moonDot, 40.0) * 0.16 * horizonMask);
                     if (elev > 0.05 && uAuroraStrength > 0.005) {
                         vec2 auv = d.xy / (elev + 0.32);
                         float wave1 = sin(auv.x * 2.4 + uAuroraPhase + sin(auv.y * 1.8 - uAuroraPhase * 0.6));
                         float curtain = exp(-abs(auv.y * 1.15 - 0.35 * wave1) * 3.5);
                         float bandMask = smoothstep(0.06, 0.28, elev) * (1.0 - smoothstep(0.55, 0.96, elev));
-                        vec3 auroraCol = mix(uAuroraPrimary, uAuroraSecondary, smoothstep(0.14, 0.62, elev));
+                        vec3 auroraCol = srgbToLinear(mix(uAuroraPrimary, uAuroraSecondary, smoothstep(0.14, 0.62, elev)));
                         col += auroraCol * (curtain * bandMask * uAuroraStrength * 0.78);
                     }
-                    if (elev > 0.04 && uCloudTint.a > 0.01) {
-                        ${d.highp} vec2 cuv = d.xy / (elev + 0.25) * 1.8 + vec2(uTime * 0.008, uTime * 0.004);
-                        float c = (sin(cuv.x * 2.1) * cos(cuv.y * 2.3)) * 0.5 + 0.5;
-                        col = mix(col, uCloudTint.rgb, smoothstep(0.48, 0.86, c) * uCloudTint.a * 0.6);
-                    }
-                    ${d.outAssign} = vec4(col + vec3(uStarIntensity * 0.02 * elev), 1.0);
+                    col += vec3(uStarIntensity * 0.02 * elev);
+                    col = toneMapSky(clamp(col, vec3(0.0), vec3(6.0)));
+                    ${d.outAssign} = vec4(col, 1.0);
                     """,
                     "                    ",
                 )
             }
         return GlesShaderPair(
             glslVersionLabel = d.label,
-            vertexSource =
-            """
-                ${d.header}
-                precision highp float;
-                ${d.attr} vec3 aPosition;
-                uniform mat4 uViewProj;
-                ${d.vOut} vec3 vDir;
-                void main() {
-                    vDir = normalize(aPosition);
-                    vec4 clip = uViewProj * vec4(aPosition, 1.0);
-                    gl_Position = clip.xyww;
-                }
-            """.trimIndent(),
+            vertexSource = skyDomeVertexShader(d),
             fragmentSource =
             """
                 ${d.header}
                 ${d.fragPrecisionPreamble("                ")}
                 ${d.vIn} vec3 vDir;
-                uniform vec3 uHorizonColor;
-                uniform vec3 uZenithColor;
+                uniform vec3 uBlueHorizon;
+                uniform vec3 uBlueDensity;
+                uniform vec3 uAmbient;
+                uniform vec3 uSunlight;
+                uniform vec3 uGlow;
+                uniform vec3 uLightNorm;
+                uniform float uHazeHorizon;
+                uniform float uHazeDensity;
+                uniform ${d.highp} float uDensityMultiplier;
+                uniform ${d.highp} float uMaxY;
+                uniform float uCloudShadow;
+                uniform float uSunUp;
+                uniform float uSunMoonGlow;
                 uniform vec3 uSunDir;
-                uniform vec3 uSunColor;
                 uniform vec3 uMoonDir;
-                uniform vec4 uCloudTint;
+                uniform float uSunScale;
+                uniform float uMoonScale;
+                uniform float uMoonBrightness;
+                uniform float uMoonUp;
+                uniform sampler2D uSunTexture;
+                uniform sampler2D uSunTextureNext;
+                uniform sampler2D uMoonTexture;
+                uniform float uSunBlend;
+                uniform float uUseSunTexture;
+                uniform float uUseMoonTexture;
+                uniform sampler2D uRainbowTexture;
+                uniform sampler2D uHaloTexture;
+                uniform float uMoistureLevel;
+                uniform float uDropletRadius;
+                uniform float uIceLevel;
+                uniform float uUseRainbowTexture;
+                uniform float uUseHaloTexture;
                 uniform float uStarIntensity;
                 uniform ${d.highp} float uTime;
                 uniform float uAuroraStrength;
@@ -142,15 +149,304 @@ internal object GlesEnvironmentShaders {
                 uniform vec3 uAuroraSecondary;
                 $skyLinearDecl
                 ${d.outDecl}
+                ${srgbToLinearSnippet("                ")}
+                ${toneMapSkySnippet("                ")}
                 $starHashHelper
+                vec3 atmosphereColor(vec3 dir) {
+                    ${d.highp} vec3 rel = dir * 15000.0 + vec3(0.0, 0.0, 50.0);
+                    if (rel.z > 0.0) rel *= uMaxY / rel.z;
+                    if (rel.z < 0.0) rel *= -32000.0 / rel.z;
+                    ${d.highp} vec3 relNorm = normalize(rel);
+                    ${d.highp} float relLen = length(rel);
+                    float lightDot = dot(relNorm, uLightNorm);
+                    vec3 sunlight = uSunUp > 0.5 ? uSunlight : uSunlight * 0.7;
+                    vec3 lightAtten = (uBlueDensity + vec3(uHazeDensity * 0.25)) * (uDensityMultiplier * uMaxY);
+                    vec3 combinedHaze = max(abs(uBlueDensity) + vec3(abs(uHazeDensity)), vec3(1e-6));
+                    vec3 blueWeight = uBlueDensity / combinedHaze;
+                    vec3 hazeWeight = vec3(uHazeDensity) / combinedHaze;
+                    float offAxis = 1.0 / max(1e-6, max(0.0, relNorm.z) + uLightNorm.z);
+                    sunlight *= exp(-lightAtten * offAxis);
+                    ${d.highp} float densityDist = relLen * uDensityMultiplier;
+                    combinedHaze = exp(-combinedHaze * densityDist);
+                    float hazeGlow = max(1.0 - lightDot, 0.001) * uGlow.x;
+                    hazeGlow = pow(hazeGlow, uGlow.z);
+                    hazeGlow = (uSunMoonGlow < 1.0) ? 0.0 : (uSunMoonGlow * (hazeGlow + 0.25));
+                    vec3 color = (uBlueHorizon * blueWeight * (sunlight + uAmbient)
+                        + (uHazeHorizon * hazeWeight) * (sunlight * hazeGlow + uAmbient));
+                    color *= (1.0 - combinedHaze);
+                    vec3 amb = uAmbient + max(vec3(0.0), (1.0 - uAmbient)) * uCloudShadow * 0.5;
+                    sunlight *= max(0.0, 1.0 - uCloudShadow);
+                    vec3 belowCloud = (uBlueHorizon * blueWeight * (sunlight + amb)
+                        + (uHazeHorizon * hazeWeight) * (sunlight * hazeGlow + amb));
+                    combinedHaze = sqrt(combinedHaze);
+                    color += (belowCloud - color) * (1.0 - sqrt(combinedHaze));
+                    color *= 2.0;
+                    return clamp(color, vec3(0.0), vec3(5.0));
+                }
+                vec2 discUV(vec3 dir, vec3 bodyDir, float halfTanX, float halfTanY) {
+                    vec3 right = cross(bodyDir, vec3(0.0, 0.0, 1.0));
+                    if (bodyDir.z > 0.99) right = cross(bodyDir, vec3(0.0, 1.0, 0.0));
+                    right = normalize(right);
+                    vec3 up = cross(right, bodyDir);
+                    float dDot = dot(dir, bodyDir);
+                    if (dDot < 0.000001) return vec2(2.0);
+                    vec3 p = (dir - bodyDir * dDot) / dDot;
+                    return vec2(0.5 + dot(p, right) / (2.0 * halfTanX), 0.5 + dot(p, up) / (2.0 * halfTanY));
+                }
                 void main() {
                     vec3 d = normalize(vDir);
                     float elev = clamp(d.z, 0.0, 1.0);
-                    vec3 col = mix(uHorizonColor, uZenithColor, pow(elev, 0.55));
-                    float horizonMask = smoothstep(0.0, 0.04, d.z);
-                    float sunDot = max(dot(d, normalize(uSunDir)), 0.0);
-                    float sunDisc = smoothstep(0.9982, 0.9994, sunDot) * horizonMask;
-                    $skyAtmosphereBody
+                    vec3 col = atmosphereColor(d);
+                    vec3 sunDir = normalize(uSunDir);
+                    vec3 moonDir = normalize(uMoonDir);
+                    if (uUseSunTexture > 0.5 && uSunUp > 0.5) {
+                        float sunHalf = 0.05 * uSunScale;
+                        float sunHoriz = 1.0 + (1.0 - sunDir.z) * 0.3;
+                        float sunVert = 1.0 + (1.0 - sunDir.z) * 0.2;
+                        vec2 sunUV = discUV(d, sunDir, sunHalf * sunHoriz, sunHalf * sunVert);
+                        float sunMask = step(0.0, sunUV.x) * step(sunUV.x, 1.0) * step(0.0, sunUV.y) * step(sunUV.y, 1.0);
+                        if (sunMask > 0.0) {
+                            vec4 sunTex = ${d.texFn}(uSunTexture, sunUV);
+                            if (uSunBlend > 0.001) {
+                                sunTex = mix(sunTex, ${d.texFn}(uSunTextureNext, sunUV), uSunBlend);
+                            }
+                            if (uUseSunTexture > 1.5) {
+                                sunTex.rgb = srgbToLinear(sunTex.rgb);
+                            }
+                            col += sunTex.rgb * sunTex.a * sunMask;
+                        }
+                    }
+                    if (uUseMoonTexture > 0.5 && uMoonUp > 0.5) {
+                        float moonHalf = 0.045 * uMoonScale;
+                        float moonHoriz = 1.0 + (1.0 - moonDir.z) * 0.3;
+                        float moonVert = 1.0 + (1.0 - moonDir.z) * 0.2;
+                        vec2 moonUV = discUV(d, moonDir, moonHalf * moonHoriz, moonHalf * moonVert);
+                        float moonMask = step(0.0, moonUV.x) * step(moonUV.x, 1.0) * step(0.0, moonUV.y) * step(moonUV.y, 1.0);
+                        if (moonMask > 0.0) {
+                            float fade = 1.0;
+                            if (moonDir.z > 0.0) fade = clamp(moonDir.z * moonDir.z * 4.0, 0.0, 1.0);
+                            vec4 moonTex = ${d.texFn}(uMoonTexture, moonUV);
+                            if (uUseMoonTexture > 1.5) {
+                                moonTex.rgb = srgbToLinear(moonTex.rgb);
+                            }
+                            col += moonTex.rgb * uMoonBrightness * moonTex.a * fade * moonMask;
+                        }
+                    }
+                    if (uUseRainbowTexture > 0.5 || uUseHaloTexture > 0.5) {
+                        float opticD = dot(d, normalize(uLightNorm));
+                        if (uUseRainbowTexture > 0.5) {
+                            float rd = clamp(-0.575 - opticD, 0.0, 1.0);
+                            float interior = max(0.0, rd - 0.25) * 4.2857;
+                            float rcoord = clamp(rd, 0.0, 0.25) + interior;
+                            float rad = (uDropletRadius - 5.0) / 1024.0;
+                            vec3 rainbowTex = ${d.texFn}(uRainbowTexture, $rainbowUvExpr).rgb;
+                            if (uUseRainbowTexture > 1.5) {
+                                rainbowTex = srgbToLinear(rainbowTex);
+                            }
+                            col += pow(max(rainbowTex, vec3(0.0)), vec3(1.8)) * uMoistureLevel;
+                        }
+                        if (uUseHaloTexture > 0.5) {
+                            float hd = clamp(opticD, 0.1, 1.0);
+                            float hv = sqrt(clamp(1.0 - hd * hd, 0.0, 1.0));
+                            vec3 haloTex = ${d.texFn}(uHaloTexture, vec2(0.0, hv)).rgb;
+                            if (uUseHaloTexture > 1.5) {
+                                haloTex = srgbToLinear(haloTex);
+                            }
+                            col += haloTex * uIceLevel;
+                        }
+                    }
+                    $auroraAndStarsBody
+                }
+            """.trimIndent(),
+        )
+    }
+
+    fun skyCloudsShader(isEs3: Boolean): GlesShaderPair {
+        val d = GlslDialect(isEs3)
+        val cloudLinearDecl = if (isEs3) "uniform float uLinearOutput;" else ""
+        val cloudSampleHelper =
+            if (isEs3) {
+                indentBlock(
+                    """
+                    vec4 cloudNoise(${d.highp} vec2 uv) {
+                        vec4 a = ${d.texFn}(uCloudNoise, uv);
+                        if (uBlendFactor <= 0.001) {
+                            return a;
+                        }
+                        vec4 b = ${d.texFn}(uCloudNoiseNext, uv);
+                        return mix(a, b, uBlendFactor);
+                    }
+                    """,
+                    "                ",
+                )
+            } else {
+                indentBlock(
+                    """
+                    vec4 cloudNoise(${d.highp} vec2 uv) {
+                        ${d.highp} vec2 wuv = fract(uv);
+                        vec4 a = ${d.texFn}(uCloudNoise, wuv);
+                        if (uBlendFactor <= 0.001) {
+                            return a;
+                        }
+                        vec4 b = ${d.texFn}(uCloudNoiseNext, wuv);
+                        return mix(a, b, uBlendFactor);
+                    }
+                    """,
+                    "                ",
+                )
+            }
+        val densityAndShadowBody =
+            if (isEs3) {
+                indentBlock(
+                    """
+                    ${d.highp} vec2 uv2 = uv1 + vec2(-uLightNorm.x, uLightNorm.y) * 0.0125;
+                    ${d.highp} vec2 uv3 = uv1 * 16.0;
+                    ${d.highp} vec2 uv4 = uv2 * 16.0;
+                    vec2 disturbance = vec2(cloudNoise(uv1 / 8.0).x, cloudNoise((uv3 + uv1) / 16.0).x)
+                        * uCloudVariance * (1.0 - uCloudScale * 0.25);
+                    vec2 disturbance2 = vec2(cloudNoise((uv1 + uv3) / 4.0).x, cloudNoise((uv4 + uv2) / 8.0).x)
+                        * uCloudVariance * (1.0 - uCloudScale * 0.25);
+                    uv1 += uCloudPosDensity1.xy + disturbance * 0.2;
+                    uv2 += uCloudPosDensity1.xy;
+                    uv3 += uCloudPosDensity2.xy;
+                    uv4 += uCloudPosDensity2.xy;
+                    float densityVariance = min(1.0, (disturbance.x * 2.0 + disturbance.y * 2.0 + disturbance2.x + disturbance2.y) * 4.0);
+                    float cloudDensity = 2.0 * (uCloudShadow - 0.25);
+                    cloudDensity *= 1.0 - densityVariance * densityVariance;
+                    float alpha1 = (cloudNoise(uv1).x - 0.5) + (cloudNoise(uv3).x - 0.5) * uCloudPosDensity2.z;
+                    alpha1 = min(max(alpha1 + cloudDensity, 0.0) * 10.0 * uCloudPosDensity1.z, 1.0);
+                    alpha1 = 1.0 - alpha1 * alpha1;
+                    alpha1 = 1.0 - alpha1 * alpha1;
+                    alpha1 = clamp(alpha1 * altitudeBlend * horizonFade, 0.0, 1.0);
+                    if (alpha1 <= 0.001) {
+                        discard;
+                    }
+                    """,
+                    "                    ",
+                )
+            } else {
+                indentBlock(
+                    """
+                    uv1 += uCloudPosDensity1.xy;
+                    float cloudDensity = 2.0 * (uCloudShadow - 0.25) * (1.0 - clamp(uCloudVariance * 0.15, 0.0, 0.45));
+                    float baseNoise = cloudNoise(uv1).x - 0.5;
+                    float alpha1 = baseNoise * (1.0 + clamp(uCloudPosDensity2.z, 0.0, 1.0) * 0.35);
+                    alpha1 = min(max(alpha1 + cloudDensity, 0.0) * 10.0 * uCloudPosDensity1.z, 1.0);
+                    alpha1 = 1.0 - alpha1 * alpha1;
+                    alpha1 = 1.0 - alpha1 * alpha1;
+                    alpha1 = clamp(alpha1 * altitudeBlend * horizonFade, 0.0, 1.0);
+                    if (alpha1 <= 0.001) {
+                        discard;
+                    }
+                    """,
+                    "                    ",
+                )
+            }
+        val selfShadowAndOutputBody =
+            if (isEs3) {
+                indentBlock(
+                    """
+                    float alpha2 = cloudNoise(uv2).x - 0.5;
+                    alpha2 = min(max(alpha2 + cloudDensity, 0.0) * 2.5 * uCloudPosDensity1.z, 1.0);
+                    alpha2 = 1.0 - alpha2;
+                    alpha2 = 1.0 - alpha2 * alpha2;
+                    vec3 color = cloudColorSun * (1.0 - alpha2) + cloudColorAmbient;
+                    color = clamp(color, vec3(0.0), vec3(1.0)) * 2.0;
+                    if (uLinearOutput < 0.5) {
+                        color = toneMapSky(color);
+                    }
+                    ${d.outAssign} = vec4(color * alpha1, alpha1);
+                    """,
+                    "                    ",
+                )
+            } else {
+                indentBlock(
+                    """
+                    float alpha2 = clamp(alpha1 * 0.6, 0.0, 1.0);
+                    vec3 color = cloudColorSun * (1.0 - alpha2) + cloudColorAmbient;
+                    color = toneMapSky(clamp(color, vec3(0.0), vec3(1.0)) * 2.0);
+                    ${d.outAssign} = vec4(color * alpha1, alpha1);
+                    """,
+                    "                    ",
+                )
+            }
+        return GlesShaderPair(
+            glslVersionLabel = d.label,
+            vertexSource = skyDomeVertexShader(d),
+            fragmentSource =
+            """
+                ${d.header}
+                ${d.fragPrecisionPreamble("                ")}
+                ${d.vIn} vec3 vDir;
+                uniform vec3 uBlueHorizon;
+                uniform vec3 uBlueDensity;
+                uniform vec3 uAmbient;
+                uniform vec3 uSunlight;
+                uniform vec3 uGlow;
+                uniform vec3 uLightNorm;
+                uniform float uHazeHorizon;
+                uniform float uHazeDensity;
+                uniform ${d.highp} float uDensityMultiplier;
+                uniform float uCloudShadow;
+                uniform float uSunMoonGlow;
+                uniform vec3 uCloudColor;
+                uniform ${d.highp} vec3 uCloudPosDensity1;
+                uniform ${d.highp} vec3 uCloudPosDensity2;
+                uniform float uCloudScale;
+                uniform float uCloudVariance;
+                uniform float uBlendFactor;
+                uniform sampler2D uCloudNoise;
+                uniform sampler2D uCloudNoiseNext;
+                $cloudLinearDecl
+                ${d.outDecl}
+                ${toneMapSkySnippet("                ")}
+                $cloudSampleHelper
+                void main() {
+                    if (uCloudScale < 0.001) {
+                        discard;
+                    }
+                    ${d.highp} vec3 dir = normalize(vDir);
+                    if (dir.z <= 0.02) {
+                        discard;
+                    }
+                    float horizonFade = smoothstep(0.02, 0.18, dir.z);
+                    ${d.highp} vec2 domePlane = dir.xy / (dir.z + 0.35);
+                    ${d.highp} vec2 uv = domePlane * 0.5 + 0.5;
+                    ${d.highp} vec2 uv1 = vec2(-uv.x, uv.y);
+                    uv1 = (uv1 - 0.5) / max(uCloudScale, 0.05) + 0.5;
+                    ${d.highp} vec3 relPos = dir * 15000.0 + vec3(0.0, 0.0, 50.0);
+                    float altitudeBlend = clamp(relPos.z / 14400.0, 0.0, 1.0);
+                    $densityAndShadowBody
+                    relPos *= 14400.0 / max(relPos.z, 1.0);
+                    ${d.highp} vec3 relNorm = normalize(relPos);
+                    ${d.highp} float relLen = length(relPos);
+                    vec3 sunlight = uSunlight;
+                    vec3 lightAtten = (uBlueDensity + vec3(uHazeDensity * 0.25)) * (uDensityMultiplier * 14400.0);
+                    vec3 combinedHaze = max(abs(uBlueDensity) + vec3(abs(uHazeDensity)), vec3(1e-6));
+                    vec3 blueWeight = uBlueDensity / combinedHaze;
+                    vec3 hazeWeight = vec3(uHazeDensity) / combinedHaze;
+                    ${d.highp} float offAxis = 1.0 / max(1e-4, max(0.0, relNorm.z) + uLightNorm.z);
+                    sunlight *= exp(-lightAtten * offAxis);
+                    ${d.highp} float densityDist = relLen * uDensityMultiplier;
+                    combinedHaze = exp(-combinedHaze * densityDist);
+                    float lightDot = dot(relNorm, uLightNorm);
+                    float hazeGlow = max(1.0 - lightDot, 0.001) * uGlow.x;
+                    hazeGlow = pow(hazeGlow, uGlow.z);
+                    hazeGlow = (uSunMoonGlow < 1.0) ? 0.0 : (uSunMoonGlow * (hazeGlow + 0.25));
+                    vec3 tmpAmbient = uAmbient + (1.0 - uAmbient) * uCloudShadow * 0.5;
+                    sunlight *= (1.0 - uCloudShadow);
+                    vec3 additiveBelowCloud = (uBlueHorizon * blueWeight * (sunlight + tmpAmbient)
+                        + (uHazeHorizon * hazeWeight) * (sunlight * hazeGlow + tmpAmbient));
+                    sunlight = uSunlight;
+                    offAxis = 1.0 / max(1e-4, uLightNorm.z * 2.0);
+                    sunlight *= exp(-lightAtten * offAxis);
+                    vec3 cloudColorSun = (sunlight * hazeGlow) * uCloudColor;
+                    vec3 cloudColorAmbient = tmpAmbient * uCloudColor;
+                    combinedHaze = sqrt(combinedHaze);
+                    cloudColorSun *= combinedHaze;
+                    cloudColorAmbient *= combinedHaze;
+                    cloudColorAmbient += additiveBelowCloud * (1.0 - combinedHaze);
+                    $selfShadowAndOutputBody
                 }
             """.trimIndent(),
         )

@@ -98,8 +98,9 @@ fun OutfitsAppearanceScreen(
     }
 
     val contentWidthPolicy = if (
-        !showLayerManager &&
-        (activeSubView == "saved" || activeSubView == "starters")
+        showLayerManager ||
+        activeSubView == "saved" ||
+        activeSubView == "starters"
     ) {
         PanelContentWidthPolicy.WIDE_GRID
     } else {
@@ -940,6 +941,8 @@ fun launchAppearanceTabWearableCopySave(
                     itemId = itemIdToCopy,
                     newItemId = newWorn.itemId,
                 )
+            } else if (outcome.persisted) {
+                onFailedIntent(null)
             } else {
                 onFailedIntent(
                     FailedWearableSaveIntent.Copy(

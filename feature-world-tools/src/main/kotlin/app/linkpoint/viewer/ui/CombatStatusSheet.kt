@@ -202,55 +202,58 @@ fun CombatStatusSheetContent(
             verticalArrangement = Arrangement.spacedBy(compactSpacing),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = stringResource(FeatureWorldToolsR.string.world_combat_avatar_health_label),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = cs.onSurface,
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(compactSpacing),
-                ) {
-                    if (isLowHealth) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(compactSpacing),
-                            modifier = Modifier
-                                .semantics(mergeDescendants = true) {}
-                                .testTag("combat_status_low_health_indicator"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Status.Warning,
-                                contentDescription = null,
-                                tint = cs.error,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Text(
-                                text = stringResource(FeatureWorldToolsR.string.world_combat_low_health_badge),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = cs.error,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
+            AdaptiveCompactEntityHeader(
+                trailingSpacing = compactSpacing,
+                title = {
                     Text(
-                        text = stringResource(FeatureWorldToolsR.string.world_combat_health_fraction_format, healthPct),
-                        style = MaterialTheme.typography.titleMedium.withTelemetryTabularMono(),
-                        color = if (isLowHealth) cs.error else cs.onSurface,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier
-                            .semantics {
-                                if (isLowHealth) liveRegion = LiveRegionMode.Polite
-                            }
-                            .testTag("combat_status_health_value"),
+                        text = stringResource(FeatureWorldToolsR.string.world_combat_avatar_health_label),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = cs.onSurface,
                     )
-                }
-            }
+                },
+                trailing = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(compactSpacing),
+                    ) {
+                        if (isLowHealth) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(compactSpacing),
+                                modifier =
+                                Modifier
+                                    .semantics(mergeDescendants = true) {}
+                                    .testTag("combat_status_low_health_indicator"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Status.Warning,
+                                    contentDescription = null,
+                                    tint = cs.error,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = stringResource(FeatureWorldToolsR.string.world_combat_low_health_badge),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = cs.error,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                        Text(
+                            text = stringResource(FeatureWorldToolsR.string.world_combat_health_fraction_format, healthPct),
+                            style = MaterialTheme.typography.titleMedium.withTelemetryTabularMono(),
+                            color = if (isLowHealth) cs.error else cs.onSurface,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier =
+                            Modifier
+                                .semantics {
+                                    if (isLowHealth) liveRegion = LiveRegionMode.Polite
+                                }
+                                .testTag("combat_status_health_value"),
+                        )
+                    }
+                },
+            )
             val healthBarCd = if (isLowHealth) {
                 stringResource(FeatureWorldToolsR.string.world_combat_health_bar_low_cd, healthPct)
             } else {

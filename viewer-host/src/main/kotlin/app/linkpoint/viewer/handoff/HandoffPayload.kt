@@ -29,9 +29,12 @@ data class HandoffPayload(
     val z: Int = 25,
     val localServiceId: String? = null,
     val localNonce: String? = null,
+    val localCertPin: String? = null,
 ) {
     val hasLocalReleaseToken: Boolean
-        get() = !localServiceId.isNullOrBlank() && !localNonce.isNullOrBlank()
+        get() = !localServiceId.isNullOrBlank() &&
+            !localNonce.isNullOrBlank() &&
+            !localCertPin.isNullOrBlank()
 
     fun toSlurlDestination(): SlurlDestination? {
         val cleanRegion = regionName?.trim()?.takeIf { it.isNotEmpty() } ?: return null
@@ -55,10 +58,13 @@ data class PendingHandoffSession(
     val regionName: String? = null,
     val localServiceId: String? = null,
     val localNonce: String? = null,
+    val localCertPin: String? = null,
     val guidedFallbackActive: Boolean = false,
 ) {
     val hasLocalReleaseToken: Boolean
-        get() = !localServiceId.isNullOrBlank() && !localNonce.isNullOrBlank()
+        get() = !localServiceId.isNullOrBlank() &&
+            !localNonce.isNullOrBlank() &&
+            !localCertPin.isNullOrBlank()
 }
 
 /**
@@ -112,6 +118,7 @@ object HandoffPayloadCodec {
     const val KEY_Z = "app.linkpoint.handoff.z"
     const val KEY_LOCAL_SERVICE_ID = "app.linkpoint.handoff.local_service_id"
     const val KEY_LOCAL_NONCE = "app.linkpoint.handoff.local_nonce"
+    const val KEY_LOCAL_CERT_PIN = "app.linkpoint.handoff.local_cert_pin"
 
     val ALLOWED_KEYS: Set<String> = setOf(
         KEY_VERSION,
@@ -124,6 +131,7 @@ object HandoffPayloadCodec {
         KEY_Z,
         KEY_LOCAL_SERVICE_ID,
         KEY_LOCAL_NONCE,
+        KEY_LOCAL_CERT_PIN,
     )
 
     private const val MAX_TAB_CHARS = 32
@@ -132,6 +140,7 @@ object HandoffPayloadCodec {
     private const val MAX_REGION_CHARS = 128
     private const val MAX_SERVICE_ID_CHARS = 32
     private const val MAX_NONCE_CHARS = 128
+    private const val MAX_CERT_PIN_CHARS = 128
 
     fun encodeToMap(payload: HandoffPayload): Map<String, String> {
         val cleanTab = sanitizeToken(payload.tab, MAX_TAB_CHARS)?.uppercase() ?: "CHAT"
@@ -140,6 +149,7 @@ object HandoffPayloadCodec {
         val cleanRegion = sanitizeFreeText(payload.regionName, MAX_REGION_CHARS)
         val cleanServiceId = sanitizeToken(payload.localServiceId, MAX_SERVICE_ID_CHARS)
         val cleanNonce = sanitizeToken(payload.localNonce, MAX_NONCE_CHARS)
+        val cleanCertPin = sanitizeToken(payload.localCertPin, MAX_CERT_PIN_CHARS)
 
         val out = LinkedHashMap<String, String>()
         out[KEY_VERSION] = PROTOCOL_VERSION.toString()
@@ -152,9 +162,10 @@ object HandoffPayloadCodec {
             out[KEY_Y] = payload.y.coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY).toString()
             out[KEY_Z] = payload.z.coerceIn(SlurlParser.MIN_Z, SlurlParser.MAX_Z).toString()
         }
-        if (cleanServiceId != null && cleanNonce != null) {
+        if (cleanServiceId != null && cleanNonce != null && cleanCertPin != null) {
             out[KEY_LOCAL_SERVICE_ID] = cleanServiceId
             out[KEY_LOCAL_NONCE] = cleanNonce
+            out[KEY_LOCAL_CERT_PIN] = cleanCertPin
         }
         check(serializedByteSize(out) < MAX_PAYLOAD_BYTES) {
             "Serialized handoff payload exceeded $MAX_PAYLOAD_BYTES bytes"
@@ -174,8 +185,8 @@ object HandoffPayloadCodec {
         val z = map[KEY_Z]?.trim()?.toIntOrNull()?.coerceIn(SlurlParser.MIN_Z, SlurlParser.MAX_Z) ?: 25
         val serviceId = sanitizeToken(map[KEY_LOCAL_SERVICE_ID], MAX_SERVICE_ID_CHARS)
         val nonce = sanitizeToken(map[KEY_LOCAL_NONCE], MAX_NONCE_CHARS)
-        val pairedServiceId = if (serviceId != null && nonce != null) serviceId else null
-        val pairedNonce = if (serviceId != null && nonce != null) nonce else null
+        val certPin = sanitizeToken(map[KEY_LOCAL_CERT_PIN], MAX_CERT_PIN_CHARS)
+        val hasCompleteToken = serviceId != null && nonce != null && certPin != null
         return HandoffPayload(
             version = version,
             tab = tab,
@@ -185,8 +196,9 @@ object HandoffPayloadCodec {
             x = x,
             y = y,
             z = z,
-            localServiceId = pairedServiceId,
-            localNonce = pairedNonce,
+            localServiceId = if (hasCompleteToken) serviceId else null,
+            localNonce = if (hasCompleteToken) nonce else null,
+            localCertPin = if (hasCompleteToken) certPin else null,
         )
     }
 

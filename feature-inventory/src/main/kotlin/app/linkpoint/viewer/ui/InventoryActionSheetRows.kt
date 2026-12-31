@@ -21,7 +21,6 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.ViewerExtendedIcons
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -126,7 +125,7 @@ fun InventoryActionSheetLinkItems(
         SafeListItem(
             headlineContent = { Text(stringResource(FeatureInventoryR.string.inventory_action_replace_links)) },
             supportingContent = { Text(stringResource(FeatureInventoryR.string.inventory_action_replace_links_subtitle)) },
-            leadingContent = { Icon(ViewerExtendedIcons.SwapHoriz, contentDescription = null) },
+            leadingContent = { Icon(LinkpointIcons.Action.SwapHorizontal, contentDescription = null) },
             modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 .testTag("inventory_sheet_replace_links"),
             role = Role.Button,

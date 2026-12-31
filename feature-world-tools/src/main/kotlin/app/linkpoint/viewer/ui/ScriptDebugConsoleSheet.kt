@@ -22,18 +22,23 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -49,6 +54,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ScriptDebugEntry
@@ -64,6 +70,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.metadataFontSize
@@ -71,11 +78,13 @@ import app.linkpoint.viewer.theme.metadataLineHeight
 import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocalHingeSafeModalPaneMetrics
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableFocusController
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -294,6 +303,7 @@ fun ScriptDebugConsoleSheet(
     }
 
     BoxWithConstraints(modifier = modifier) {
+        val effectiveFontScale = currentEffectiveFontScale()
         val hingeSafeMetrics = LocalHingeSafeModalPaneMetrics.current ?: rememberHingeSafeModalPaneMetrics()
         val effectiveMaxHeight = if (hingeSafeMetrics.isConstrained) {
             minOf(maxHeight, hingeSafeMetrics.paneHeightDp)
@@ -301,7 +311,13 @@ fun ScriptDebugConsoleSheet(
             maxHeight
         }
         val useUnifiedScroll = LocalCompactChromeUnifiedScroll.current ||
-            (constraints.hasBoundedHeight && shouldUseCompactScriptConsoleUnifiedScroll(effectiveMaxHeight))
+            (
+                constraints.hasBoundedHeight &&
+                    shouldUseCompactScriptConsoleUnifiedScroll(
+                        availableHeight = effectiveMaxHeight,
+                        effectiveFontScale = effectiveFontScale,
+                    )
+                )
         ThemedToolPanel(
             title = stringResource(FeatureWorldToolsR.string.world_lsl_console_title),
             accentColor = lp.warn,
@@ -523,41 +539,41 @@ fun ScriptDebugConsoleSheet(
                 }
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             } else if (visibleEntries.isNotEmpty()) {
-                Row(
+                AdaptiveCompactEntityHeader(
                     modifier = Modifier
-                        .fillMaxWidth()
                         .background(cs.hudOverlaySurface(look, glassEnabled = LocalGlassEffectsEnabled.current))
                         .padding(horizontal = density.sectionSpacing, vertical = density.menuItemVerticalPadding),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ThemedButton(
-                        onClick = { copyToClipboard(formatScriptDebugCopyPayload(visibleEntries.asReversed())) },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        shape = look.buttonShape,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("script_debug_action_copy"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Copy,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
+                    title = {
+                        ThemedButton(
+                            onClick = { copyToClipboard(formatScriptDebugCopyPayload(visibleEntries.asReversed())) },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            shape = look.buttonShape,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("script_debug_action_copy"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Copy,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = stringResource(FeatureWorldToolsR.string.world_script_debug_action_copy),
+                                modifier = Modifier.padding(start = density.compactSpacing),
+                            )
+                        }
+                    },
+                    trailing = {
                         Text(
-                            text = stringResource(FeatureWorldToolsR.string.world_script_debug_action_copy),
-                            modifier = Modifier.padding(start = density.compactSpacing),
+                            text = pluralStringResource(ViewerResourceBridge.pluralResByName("world_script_debug_line_count"), visibleEntries.size, visibleEntries.size),
+                            fontFamily = look.monoFontFamily,
+                            fontSize = timestampFontSize,
+                            lineHeight = timestampLineHeight,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.testTag("script_debug_line_count"),
                         )
-                    }
-                    Text(
-                        text = pluralStringResource(ViewerResourceBridge.pluralResByName("world_script_debug_line_count"), visibleEntries.size, visibleEntries.size),
-                        fontFamily = look.monoFontFamily,
-                        fontSize = timestampFontSize,
-                        lineHeight = timestampLineHeight,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.testTag("script_debug_line_count"),
-                    )
-                }
+                    },
+                )
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             }
 
@@ -837,10 +853,7 @@ fun ScriptDebugConsoleSheet(
                             .defaultMinSize(minHeight = 48.dp)
                             .clip(look.buttonShape)
                             .background(cs.surfaceContainerHigh)
-                            .themedBorder(
-                                color = cs.outlineVariant,
-                                shape = look.buttonShape,
-                            ),
+                            .themedBorder(shape = look.buttonShape),
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
@@ -1342,10 +1355,24 @@ private fun ScriptDebugSwitchRow(
     }
 }
 
+data class ProjectedScriptErrorCompositionMetrics(
+    var overlayCompositions: Int = 0,
+)
+
+val LocalProjectedScriptErrorCompositionMetrics =
+    staticCompositionLocalOf<ProjectedScriptErrorCompositionMetrics?> { null }
+
+private data class ProjectedScriptErrorBadgeStructure(
+    val objectId: UUID,
+    val objectName: String,
+    val errorCount: Int,
+)
+
 /**
  * Interactive 2D overlay rendering floating amber warning badges over visible offending objects
- * in the 3D viewport. Collects [badgesFlow] inside this leaf composable so camera movement never
- * recomposes `WorldScreen`.
+ * in the 3D viewport. Collects [badgesFlow] inside this leaf composable and defers projected
+ * coordinate reads to layout placement so camera movement never recomposes `WorldScreen` or
+ * individual badge nodes.
  */
 @Composable
 fun ProjectedScriptErrorOverlay(
@@ -1355,74 +1382,150 @@ fun ProjectedScriptErrorOverlay(
     modifier: Modifier = Modifier,
 ) {
     if (!visible) return
-    val badges by badgesFlow.collectAsStateWithLifecycle()
-    if (badges.isEmpty()) return
+    val compositionMetrics = LocalProjectedScriptErrorCompositionMetrics.current
+    if (compositionMetrics != null) {
+        compositionMetrics.overlayCompositions++
+    }
+    val badgesState = badgesFlow.collectAsStateWithLifecycle()
+    val structuralBadges by remember(badgesState) {
+        derivedStateOf {
+            badgesState.value.map { badge ->
+                ProjectedScriptErrorBadgeStructure(
+                    objectId = badge.objectId,
+                    objectName = badge.objectName,
+                    errorCount = badge.errorCount,
+                )
+            }
+        }
+    }
+    if (structuralBadges.isEmpty()) return
 
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     val density = LocalDensity.current
     val reducedMotion = rememberReducedMotionEnabled()
+    val containerSizeState = remember { mutableStateOf(IntSize.Zero) }
+    val touchSizePx = with(density) { 48.dp.toPx() }
+    val halfTouchPx = touchSizePx * 0.5f
+    val edgeInsetPx = with(density) { 8.dp.toPx() }
 
-    BoxWithConstraints(
+    Box(
         modifier = modifier
             .fillMaxSize()
+            .onSizeChanged { containerSizeState.value = it }
             .testTag("world_script_error_overlay"),
     ) {
-        val maxWidthPx = with(density) { maxWidth.toPx() }
-        val maxHeightPx = with(density) { maxHeight.toPx() }
-        val touchSizePx = with(density) { 48.dp.toPx() }
-        val halfTouchPx = touchSizePx * 0.5f
-        val edgeInsetPx = with(density) { 8.dp.toPx() }
+        for (item in structuralBadges) {
+            key(item.objectId) {
+                val badgeCd = stringResource(
+                    FeatureWorldToolsR.string.world_script_debug_badge_cd,
+                    item.objectName,
+                    item.errorCount,
+                )
 
-        for (badge in badges) {
-            val badgeCd = stringResource(
-                FeatureWorldToolsR.string.world_script_debug_badge_cd,
-                badge.objectName,
-                badge.errorCount,
-            )
-            val clampedX = (badge.screenX - halfTouchPx)
-                .coerceIn(edgeInsetPx, (maxWidthPx - touchSizePx - edgeInsetPx).coerceAtLeast(edgeInsetPx))
-            val clampedY = (badge.screenY - halfTouchPx)
-                .coerceIn(edgeInsetPx, (maxHeightPx - touchSizePx - edgeInsetPx).coerceAtLeast(edgeInsetPx))
-
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .offset { IntOffset(clampedX.roundToInt(), clampedY.roundToInt()) }
-                    .size(48.dp)
-                    .clip(look.badgeShape)
-                    .semantics { contentDescription = badgeCd }
-                    .audioClickable(role = Role.Button) { onSelectObject(badge.objectId) }
-                    .testTag("world_script_error_badge_${badge.objectId}"),
-            ) {
-                val glassEnabled = LocalGlassEffectsEnabled.current
-                val badgeBgColor = cs.hudOverlaySurface(look, glassEnabled = glassEnabled)
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(if (reducedMotion) 36.dp else 38.dp)
+                        .offset {
+                            val containerSize = containerSizeState.value
+                            val maxWidthPx = containerSize.width.toFloat()
+                            val maxHeightPx = containerSize.height.toFloat()
+                            val currentBadge = badgesState.value.firstOrNull { it.objectId == item.objectId }
+                            val rawX = currentBadge?.screenX ?: 0f
+                            val rawY = currentBadge?.screenY ?: 0f
+                            val clampedX = (rawX - halfTouchPx)
+                                .coerceIn(edgeInsetPx, (maxWidthPx - touchSizePx - edgeInsetPx).coerceAtLeast(edgeInsetPx))
+                            val clampedY = (rawY - halfTouchPx)
+                                .coerceIn(edgeInsetPx, (maxHeightPx - touchSizePx - edgeInsetPx).coerceAtLeast(edgeInsetPx))
+                            IntOffset(clampedX.roundToInt(), clampedY.roundToInt())
+                        }
+                        .size(48.dp)
                         .clip(look.badgeShape)
-                        .background(badgeBgColor)
-                        .themedBorder(
-                            color = cs.hudOverlayBorderColor(
-                                look = look,
-                                baseColor = lp.warn,
-                                surfaceBackground = badgeBgColor,
-                                glassEnabled = glassEnabled,
-                            ),
-                            width = look.emphasisBorderWidth(1.5.dp),
-                            shape = look.badgeShape,
-                        ),
+                        .semantics { contentDescription = badgeCd }
+                        .audioClickable(role = Role.Button) { onSelectObject(item.objectId) }
+                        .testTag("world_script_error_badge_${item.objectId}"),
                 ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Status.Warning,
-                        contentDescription = null,
-                        tint = lp.warn,
-                        modifier = Modifier.size(20.dp),
-                    )
+                    val glassEnabled = LocalGlassEffectsEnabled.current
+                    val badgeBgColor = cs.hudOverlaySurface(look, glassEnabled = glassEnabled)
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(if (reducedMotion) 36.dp else 38.dp)
+                            .clip(look.badgeShape)
+                            .background(badgeBgColor)
+                            .themedBorder(
+                                color = cs.hudOverlayBorderColor(
+                                    look = look,
+                                    baseColor = lp.warn,
+                                    surfaceBackground = badgeBgColor,
+                                    glassEnabled = glassEnabled,
+                                ),
+                                width = look.emphasisBorderWidth(1.5.dp),
+                                shape = look.badgeShape,
+                            ),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Status.Warning,
+                            contentDescription = null,
+                            tint = lp.warn,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+/**
+ * Adaptive `content-reader-sheet` entrypoint hosting [ScriptDebugConsoleSheet] inside
+ * [ThemedBottomSheet] with [AdaptiveSheetArchetype.CONTENT_READER] for modal inspection flows.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ScriptOutputReaderSheet(
+    state: ScriptDebugState,
+    selectedObjectId: UUID?,
+    onSelectObjectTab: (UUID?) -> Unit,
+    canInspectObject: (UUID) -> Boolean,
+    onInspectObject: (UUID) -> Unit,
+    onMuteObject: (objectId: UUID, objectName: String) -> Unit,
+    onClearObject: (UUID) -> Unit,
+    onClearAll: () -> Unit,
+    mirrorToLocalChat: Boolean,
+    onToggleMirrorToLocalChat: (Boolean) -> Unit,
+    clearOnClose: Boolean,
+    onToggleClearOnClose: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ThemedBottomSheet(
+        onDismissRequest = onDismiss,
+        title = stringResource(FeatureWorldToolsR.string.world_lsl_console_title),
+        onClose = onDismiss,
+        closeTestTag = "script_output_reader_close_button",
+        enableReaderTypographyToggle = true,
+        scrollableBody = false,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        modifier = modifier.testTag("script_output_reader_sheet"),
+    ) {
+        ScriptDebugConsoleSheet(
+            state = state,
+            selectedObjectId = selectedObjectId,
+            onSelectObjectTab = onSelectObjectTab,
+            canInspectObject = canInspectObject,
+            onInspectObject = onInspectObject,
+            onMuteObject = onMuteObject,
+            onClearObject = onClearObject,
+            onClearAll = onClearAll,
+            mirrorToLocalChat = mirrorToLocalChat,
+            onToggleMirrorToLocalChat = onToggleMirrorToLocalChat,
+            clearOnClose = clearOnClose,
+            onToggleClearOnClose = onToggleClearOnClose,
+            onClose = onDismiss,
+            embeddedInSheet = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }

@@ -182,43 +182,10 @@ private fun WorldScreenState.WorldSideToolbarDockRails(
     val rightButtons = hudToolbarLayout.buttonsFor(HudToolbarDockEdge.RIGHT)
     if (leftButtons.isEmpty() && rightButtons.isEmpty()) return
 
-    val activeIndicators = HudToolbarActiveIndicators(
-        activeTool = activeTool,
-        camControlsExpanded = camControlsExpanded,
-        isSeated = isSeated,
-        isFlying = isFlying,
-        hasVisibleWornHuds = visibleHudIds.isNotEmpty(),
-        miniMapVisible = miniMapState.visible,
-        aoEnabled = aoRuntime.enabled,
-        poserEnabled = avatarPoseState.enabled,
-    )
-    val onDispatchAction: (String) -> Unit = { actionId ->
-        dispatchHudToolbarCatalogAction(
-            actionId = actionId,
-            host = host,
-            onOpenMoreDestination = onOpenMoreDestination,
-            onOpenWorldMap = onOpenWorldMap,
-            onToggleWorldTool = { tool ->
-                if (activeTool == tool) {
-                    activeTool = ActiveWorldTool.NONE
-                } else {
-                    openTool(tool)
-                }
-            },
-            onToggleCameraControls = { setCameraControlsExpanded(!camControlsExpanded) },
-            onToggleFly = {
-                if (host.session.state.value == app.linkpoint.core.model.ConnectionState.CONNECTED) {
-                    host.session.setFlying(!host.session.isFlying.value)
-                }
-            },
-            onToggleSit = {
-                if (host.session.state.value == app.linkpoint.core.model.ConnectionState.CONNECTED) {
-                    val _ = host.session.sitOnGround()
-                }
-            },
-            onOpenHudMenu = { hudMenuOpen = true },
-        )
-    }
+    val locomotion by host.session.locomotion.collectAsStateWithLifecycle()
+    val movementActionState = currentHudMovementActionState(locomotion)
+    val activeIndicators = currentHudToolbarActiveIndicators()
+    val onDispatchAction: (String) -> Unit = ::dispatchHudToolbarAction
     val edgePadding = LocalLinkpointDensity.current.screenPadding + base.extraHudPadH
     val topClearance = hudTopClearance + base.extraHudPadTop
     val leadingTopClearance = if (base.topLeadingChromeClearanceDp > 0.dp) {
@@ -273,6 +240,7 @@ private fun WorldScreenState.WorldSideToolbarDockRails(
                 onOpenToolbarButtons = { toolbarButtonsPickerEdge = HudToolbarDockEdge.LEFT },
                 onSelectDisplayMode = { mode -> host.setHudToolbarDisplayMode(HudToolbarDockEdge.LEFT, mode) },
                 sideToolbarScale = hudOverlayLayout.sideToolbarScale,
+                movementActionState = movementActionState,
                 modifier = Modifier
                     .padding(start = edgePadding, top = leadingTopClearance, bottom = railBounds.bottomPaddingDp)
                     .onSizeChanged {
@@ -317,6 +285,7 @@ private fun WorldScreenState.WorldSideToolbarDockRails(
                 onOpenToolbarButtons = { toolbarButtonsPickerEdge = HudToolbarDockEdge.RIGHT },
                 onSelectDisplayMode = { mode -> host.setHudToolbarDisplayMode(HudToolbarDockEdge.RIGHT, mode) },
                 sideToolbarScale = hudOverlayLayout.sideToolbarScale,
+                movementActionState = movementActionState,
                 modifier = Modifier
                     .padding(end = railBounds.rightEndPaddingDp, top = topClearance, bottom = railBounds.bottomPaddingDp)
                     .onSizeChanged {
