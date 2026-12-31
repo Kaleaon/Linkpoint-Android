@@ -21,6 +21,7 @@ import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.core.terrain.TerrainComposition
 import app.linkpoint.viewer.ViewerHost.CapturedWorldSceneBundle
 import app.linkpoint.viewer.ViewerHost.MemoryTrimEvent
+import app.linkpoint.viewer.data.SafPendingActionStore
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.ui.BulkUploadSpooler
 import app.linkpoint.viewer.ui.OfflineColladaExportHelper
@@ -451,6 +452,7 @@ internal fun ViewerHost.trimMemoryImpl(tier: MemoryTrimTier) {
             cacheDir = app.cacheDir,
             keepFilePath = activeColladaStagedExportPath,
         )
+        val _ = SafPendingActionStore.cleanupStaleFiles(cacheDir = app.cacheDir)
         val _ = AutoBugReporter.sweepExpiredSharedExports(File(app.cacheDir, "shared"))
         val _ = offlineOutboxStore.sweepOrphanedStagedBuilds()
     }

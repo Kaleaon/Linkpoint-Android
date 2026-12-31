@@ -542,6 +542,9 @@ internal class ViewerHostRuntime(
     @Volatile
     internal var scriptRevisionStoreRef: ScriptRevisionStore? = null
 
+    @Volatile
+    internal var merchantReplyTemplateStoreRef: MerchantReplyTemplateStore? = null
+
     internal var trackJournalStoreRef: TrackJournalStore? = null
 
     @Volatile
