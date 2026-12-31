@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -24,10 +25,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,6 +71,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.requestFocusSafely
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
@@ -220,6 +227,26 @@ fun RentLeaseConfirmDialog(
     }
     var formError by remember(signal) { mutableStateOf<String?>(null) }
     val invalidDateMsg = stringResource(ViewerResourceBridge.stringResByName("land_watchdog_error_expiry_format"))
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val slurlFocusRequester = remember { FocusRequester() }
+    val expiryFocusRequester = remember { FocusRequester() }
+    val cycleFocusRequester = remember { FocusRequester() }
+
+    fun submitConfirm() {
+        val parsedExpiry = parseLeaseDateTime(expiryInput, zoneId)
+        if (parsedExpiry == null) {
+            formError = invalidDateMsg
+        } else {
+            val cycleDays = cycleInput.trim().toIntOrNull()?.coerceIn(1, 365) ?: defaultCycle
+            onConfirm(
+                nameInput.trim().ifBlank { signal.rentBoxName },
+                slurlInput.trim(),
+                cycleDays,
+                parsedExpiry,
+            )
+        }
+    }
 
     ThemedDialog(
         title = stringResource(FeatureWorldToolsR.string.land_watchdog_confirm_title),
@@ -241,20 +268,7 @@ fun RentLeaseConfirmDialog(
         },
         confirmButton = {
             ThemedButton(
-                onClick = {
-                    val parsedExpiry = parseLeaseDateTime(expiryInput, zoneId)
-                    if (parsedExpiry == null) {
-                        formError = invalidDateMsg
-                    } else {
-                        val cycleDays = cycleInput.trim().toIntOrNull()?.coerceIn(1, 365) ?: defaultCycle
-                        onConfirm(
-                            nameInput.trim().ifBlank { signal.rentBoxName },
-                            slurlInput.trim(),
-                            cycleDays,
-                            parsedExpiry,
-                        )
-                    }
-                },
+                onClick = { submitConfirm() },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("rent_lease_confirm_track"),
@@ -272,6 +286,10 @@ fun RentLeaseConfirmDialog(
                 onValueChange = { nameInput = it },
                 label = { Text(stringResource(FeatureWorldToolsR.string.land_watchdog_field_box_name)) },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                keyboardActions = KeyboardActions(
+                    onNext = { val _ = slurlFocusRequester.requestFocusSafely() },
+                ),
                 modifier = Modifier.fillMaxWidth().testTag("rent_lease_confirm_name_field"),
             )
             ThemedTextField(
@@ -279,7 +297,18 @@ fun RentLeaseConfirmDialog(
                 onValueChange = { slurlInput = it },
                 label = { Text(stringResource(FeatureWorldToolsR.string.land_watchdog_field_slurl)) },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth().testTag("rent_lease_confirm_slurl_field"),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Uri,
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Next,
+                ),
+                keyboardActions = KeyboardActions(
+                    onNext = { val _ = expiryFocusRequester.requestFocusSafely() },
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(slurlFocusRequester)
+                    .testTag("rent_lease_confirm_slurl_field"),
             )
             val confirmGridFields = remember {
                 listOf(RentLeaseConfirmGridField.EXPIRY, RentLeaseConfirmGridField.CYCLE)
@@ -299,7 +328,13 @@ fun RentLeaseConfirmDialog(
                         isError = formError != null,
                         errorMessage = formError,
                         singleLine = true,
-                        modifier = itemModifier.testTag("rent_lease_confirm_expiry_field"),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                        keyboardActions = KeyboardActions(
+                            onNext = { val _ = cycleFocusRequester.requestFocusSafely() },
+                        ),
+                        modifier = itemModifier
+                            .focusRequester(expiryFocusRequester)
+                            .testTag("rent_lease_confirm_expiry_field"),
                     )
 
                     RentLeaseConfirmGridField.CYCLE -> ThemedTextField(
@@ -307,7 +342,20 @@ fun RentLeaseConfirmDialog(
                         onValueChange = { cycleInput = it },
                         label = { Text(stringResource(FeatureWorldToolsR.string.land_watchdog_field_cycle_days)) },
                         singleLine = true,
-                        modifier = itemModifier.testTag("rent_lease_confirm_cycle_field"),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Done,
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                keyboardController?.hide()
+                                focusManager.clearFocus()
+                                submitConfirm()
+                            },
+                        ),
+                        modifier = itemModifier
+                            .focusRequester(cycleFocusRequester)
+                            .testTag("rent_lease_confirm_cycle_field"),
                     )
                 }
             }
@@ -639,6 +687,43 @@ fun RentLeaseEditorDialog(
     var stage2h by remember(initial) { mutableStateOf(ReminderLeadTime.HOURS_2.minutes in initialLeads) }
     var validationError by remember(initial) { mutableStateOf<String?>(null) }
     val nameRequiredMsg = stringResource(FeatureWorldToolsR.string.land_watchdog_error_name_required)
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val parcelFocusRequester = remember { FocusRequester() }
+    val slurlFocusRequester = remember { FocusRequester() }
+    val cycleFocusRequester = remember { FocusRequester() }
+
+    fun submitSave() {
+        val cleanName = nameInput.trim()
+        val parsedExpiry = expiryDateTime.atZone(zoneId).toInstant().toEpochMilli()
+        if (cleanName.isEmpty()) {
+            validationError = nameRequiredMsg
+        } else {
+            val cleanSlurl = slurlInput.trim()
+            val dest = cleanSlurl.takeIf { it.isNotEmpty() }?.let { SlurlParser.parse(it) }
+            val selectedLeads = buildList {
+                if (stage48h) add(ReminderLeadTime.HOURS_48.minutes)
+                if (stage24h) add(ReminderLeadTime.HOURS_24.minutes)
+                if (stage2h) add(ReminderLeadTime.HOURS_2.minutes)
+            }.ifEmpty { RentLeaseRecord.DEFAULT_LEAD_TIMES_MINUTES }
+            val cycleDays = cycleInput.trim().toIntOrNull()?.coerceIn(1, 365)
+                ?: RentLeaseRecord.DEFAULT_CYCLE_DAYS
+            onSave(
+                (initial ?: RentLeaseRecord(id = "", rentBoxName = cleanName, expiryTimeUtcMs = parsedExpiry)).copy(
+                    rentBoxName = cleanName,
+                    parcelName = parcelInput.trim(),
+                    regionName = dest?.region?.trim().orEmpty().ifBlank { initial?.regionName.orEmpty() },
+                    localX = dest?.x ?: (initial?.localX ?: SlurlParser.DEFAULT_X),
+                    localY = dest?.y ?: (initial?.localY ?: SlurlParser.DEFAULT_Y),
+                    localZ = dest?.z ?: (initial?.localZ ?: SlurlParser.DEFAULT_Z),
+                    slurl = cleanSlurl,
+                    cycleDurationDays = cycleDays,
+                    expiryTimeUtcMs = parsedExpiry,
+                    leadTimesMinutes = selectedLeads,
+                ),
+            )
+        }
+    }
 
     ThemedDialog(
         title = if (initial == null) {
@@ -661,37 +746,7 @@ fun RentLeaseEditorDialog(
         },
         confirmButton = {
             ThemedButton(
-                onClick = {
-                    val cleanName = nameInput.trim()
-                    val parsedExpiry = expiryDateTime.atZone(zoneId).toInstant().toEpochMilli()
-                    if (cleanName.isEmpty()) {
-                        validationError = nameRequiredMsg
-                    } else {
-                        val cleanSlurl = slurlInput.trim()
-                        val dest = cleanSlurl.takeIf { it.isNotEmpty() }?.let { SlurlParser.parse(it) }
-                        val selectedLeads = buildList {
-                            if (stage48h) add(ReminderLeadTime.HOURS_48.minutes)
-                            if (stage24h) add(ReminderLeadTime.HOURS_24.minutes)
-                            if (stage2h) add(ReminderLeadTime.HOURS_2.minutes)
-                        }.ifEmpty { RentLeaseRecord.DEFAULT_LEAD_TIMES_MINUTES }
-                        val cycleDays = cycleInput.trim().toIntOrNull()?.coerceIn(1, 365)
-                            ?: RentLeaseRecord.DEFAULT_CYCLE_DAYS
-                        onSave(
-                            (initial ?: RentLeaseRecord(id = "", rentBoxName = cleanName, expiryTimeUtcMs = parsedExpiry)).copy(
-                                rentBoxName = cleanName,
-                                parcelName = parcelInput.trim(),
-                                regionName = dest?.region?.trim().orEmpty().ifBlank { initial?.regionName.orEmpty() },
-                                localX = dest?.x ?: (initial?.localX ?: SlurlParser.DEFAULT_X),
-                                localY = dest?.y ?: (initial?.localY ?: SlurlParser.DEFAULT_Y),
-                                localZ = dest?.z ?: (initial?.localZ ?: SlurlParser.DEFAULT_Z),
-                                slurl = cleanSlurl,
-                                cycleDurationDays = cycleDays,
-                                expiryTimeUtcMs = parsedExpiry,
-                                leadTimesMinutes = selectedLeads,
-                            ),
-                        )
-                    }
-                },
+                onClick = { submitSave() },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("rent_lease_editor_save"),
@@ -714,6 +769,10 @@ fun RentLeaseEditorDialog(
                 isError = validationError != null,
                 errorMessage = validationError,
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                keyboardActions = KeyboardActions(
+                    onNext = { val _ = parcelFocusRequester.requestFocusSafely() },
+                ),
                 modifier = Modifier.fillMaxWidth().testTag("rent_lease_editor_name"),
             )
             ThemedTextField(
@@ -721,14 +780,32 @@ fun RentLeaseEditorDialog(
                 onValueChange = { parcelInput = it },
                 label = { Text(stringResource(FeatureWorldToolsR.string.land_watchdog_field_parcel_name)) },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth().testTag("rent_lease_editor_parcel"),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                keyboardActions = KeyboardActions(
+                    onNext = { val _ = slurlFocusRequester.requestFocusSafely() },
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(parcelFocusRequester)
+                    .testTag("rent_lease_editor_parcel"),
             )
             ThemedTextField(
                 value = slurlInput,
                 onValueChange = { slurlInput = it },
                 label = { Text(stringResource(FeatureWorldToolsR.string.land_watchdog_field_slurl)) },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth().testTag("rent_lease_editor_slurl"),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Uri,
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Next,
+                ),
+                keyboardActions = KeyboardActions(
+                    onNext = { val _ = cycleFocusRequester.requestFocusSafely() },
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(slurlFocusRequester)
+                    .testTag("rent_lease_editor_slurl"),
             )
             ThemedDateTimePickerRow(
                 dateTime = expiryDateTime,
@@ -745,9 +822,24 @@ fun RentLeaseEditorDialog(
                 value = cycleInput,
                 onValueChange = { cycleInput = it.filter(Char::isDigit).take(3) },
                 label = { Text(stringResource(FeatureWorldToolsR.string.land_watchdog_field_cycle_days)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Number,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
+                        if (nameInput.trim().isNotEmpty()) {
+                            submitSave()
+                        }
+                    },
+                ),
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth().testTag("rent_lease_editor_cycle"),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(cycleFocusRequester)
+                    .testTag("rent_lease_editor_cycle"),
             )
             Text(
                 text = stringResource(FeatureWorldToolsR.string.land_watchdog_lead_stages_label),
