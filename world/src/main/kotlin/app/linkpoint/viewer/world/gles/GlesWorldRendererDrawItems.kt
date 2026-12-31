@@ -178,7 +178,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
 
     val avatarQuality = resolveAvatarQualityPolicy(budget)
     val isAvatarAttachment = ownerAv != null
-    val pbrAllowed = if (isAvatarAttachment) avatarQuality.avatarPbrEnabled else pbrMaterialsEnabled
+    val pbrAllowed = if (isAvatarAttachment) avatarQuality.avatarPbrEnabled else effectivePbrMaterialsEnabled()
 
     for (i in d.faces.indices) {
         val buf = d.faces[i]
@@ -1678,7 +1678,7 @@ private fun GlesWorldRenderer.buildPredictivePreloadPolicy(
     tierPolicy = RenderTierPolicy.forTier(deviceTier),
     budget = budget,
     avatarQuality = resolveAvatarQualityPolicy(budget),
-    worldPbrEnabled = pbrMaterialsEnabled,
+    worldPbrEnabled = effectivePbrMaterialsEnabled(),
     renderFriendsOnly = renderDebugFilter.renderFriendsOnly,
     friendAvatarIds = friendAvatarIds,
     isAvatarJellyDolled = avatarTracker::isJellyDolled,
