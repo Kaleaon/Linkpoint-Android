@@ -1074,4 +1074,89 @@ class SharedControlsAndSurfaceTreatmentComposeRobolectricTest {
             )
         }
     }
+
+    @Test
+    fun winampLightPalettesUseSurfaceContainerHighBevelChassisWhileWin95KeepsInverseSurface() {
+        val lightPalettes = Palettes.ALL.filter { it.light }
+        assertEquals("Expected 17 canonical light palettes", 17, lightPalettes.size)
+
+        for (palette in lightPalettes) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.WINAMP)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.WINAMP)
+
+            for (highContrast in listOf(false, true)) {
+                val mode = if (highContrast) "high-contrast" else "normal"
+                val look = LookResolver.resolve(
+                    layout = LayoutPacks.WINAMP,
+                    colorScheme = cs,
+                    extra = extra,
+                    highContrast = highContrast,
+                )
+                val style = resolveLinkpointSnackbarStyle(
+                    look = look,
+                    colorScheme = cs,
+                    pack = LayoutPacks.WINAMP,
+                )
+
+                assertEquals(
+                    "WINAMP x ${palette.key} ($mode) snackbar must use surfaceContainerHigh",
+                    cs.surfaceContainerHigh,
+                    style.containerColor,
+                )
+                assertTrue(
+                    "WINAMP x ${palette.key} ($mode) snackbar container must remain a light surface",
+                    ColorContrast.isLightSurface(style.containerColor),
+                )
+
+                val minFloor = ColorContrast.textFloor(highContrast)
+                assertTrue(
+                    "WINAMP x ${palette.key} ($mode) snackbar content contrast must meet $minFloor:1",
+                    ColorContrast.contrastRatio(style.contentColor, style.containerColor) >= minFloor,
+                )
+                assertTrue(
+                    "WINAMP x ${palette.key} ($mode) snackbar action contrast must meet $minFloor:1",
+                    ColorContrast.contrastRatio(style.actionContentColor, style.containerColor) >= minFloor,
+                )
+            }
+
+            // Fallback to surface when surfaceContainerHigh is unspecified or transparent
+            val normalLook = LookResolver.resolve(LayoutPacks.WINAMP, cs, extra)
+            val unspecifiedFallback = resolveLinkpointSnackbarStyle(
+                look = normalLook,
+                colorScheme = cs.copy(surfaceContainerHigh = Color.Unspecified),
+                pack = LayoutPacks.WINAMP,
+            )
+            assertEquals(
+                "WINAMP x ${palette.key} unspecified surfaceContainerHigh must fall back to surface",
+                cs.surface,
+                unspecifiedFallback.containerColor,
+            )
+            val transparentFallback = resolveLinkpointSnackbarStyle(
+                look = normalLook,
+                colorScheme = cs.copy(surfaceContainerHigh = Color.Transparent),
+                pack = LayoutPacks.WINAMP,
+            )
+            assertEquals(
+                "WINAMP x ${palette.key} transparent surfaceContainerHigh must fall back to surface",
+                cs.surface,
+                transparentFallback.containerColor,
+            )
+        }
+
+        // WIN95 with retro_os must still keep inverseSurface
+        val retroOs = Palettes.byKey("retro_os")
+        val win95Cs = buildLinkpointColorScheme(retroOs, LayoutPacks.WIN95)
+        val win95Extra = buildLinkpointExtraColors(retroOs, LayoutPacks.WIN95)
+        val win95Look = LookResolver.resolve(LayoutPacks.WIN95, win95Cs, win95Extra)
+        val win95Style = resolveLinkpointSnackbarStyle(
+            look = win95Look,
+            colorScheme = win95Cs,
+            pack = LayoutPacks.WIN95,
+        )
+        assertEquals(
+            "WIN95 x retro_os snackbar must keep inverseSurface",
+            win95Cs.inverseSurface,
+            win95Style.containerColor,
+        )
+    }
 }

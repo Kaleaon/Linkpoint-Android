@@ -1465,7 +1465,12 @@ fun Modifier.themedSurfaceTreatment(
         resolvedContainer == Color.Transparent -> this
 
         surfaceTreatment == SurfaceTreatment.BEVEL && isSharpBevel ->
-            bevel3DFrame(raised = bevelRaised, thickness = bevelThickness, doubleBevel = doubleBevel)
+            bevel3DFrame(
+                raised = bevelRaised,
+                thickness = bevelThickness,
+                doubleBevel = doubleBevel,
+                isLightSurface = isLightBackdrop,
+            )
 
         surfaceTreatment == SurfaceTreatment.BEVEL ->
             roundedTactileBevel(

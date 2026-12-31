@@ -194,6 +194,154 @@ class Bevel3DFrameTest {
     }
 
     @Test
+    fun bevel3DFrameHonorsExplicitIsLightSurfaceOverrideAndFallsBackToGlobalThemePolarity() {
+        val retro = Palettes.byKey("retro_os")
+        val retroCs = buildLinkpointColorScheme(retro, LayoutPacks.WIN95)
+        val retroLp = buildLinkpointExtraColors(retro, LayoutPacks.WIN95)
+        assertTrue("Expected retro_os to be a light palette", retroLp.isLight)
+
+        val darkContainer = Color(0xFF1C1B1F)
+        val expectedDarkBevel = resolveBevel3DColors(
+            isLight = false,
+            specularHighlight = retroLp.specularHighlight,
+            surfaceBright = retroCs.surfaceBright,
+            scrim = retroCs.scrim,
+        )
+        val expectedLightBevel = resolveBevel3DColors(
+            isLight = true,
+            specularHighlight = retroLp.specularHighlight,
+            surfaceBright = retroCs.surfaceBright,
+            scrim = retroCs.scrim,
+        )
+        lateinit var rootView: View
+        var darkSurfaceTreatmentMod: Modifier = Modifier
+        var lightSurfaceTreatmentMod: Modifier = Modifier
+        var unspecifiedSurfaceTreatmentMod: Modifier = Modifier
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                LinkpointTheme(palette = retro, layout = LayoutPacks.WIN95) {
+                    val cs = MaterialTheme.colorScheme
+                    darkSurfaceTreatmentMod = Modifier.themedSurfaceTreatment(
+                        surfaceTreatment = SurfaceTreatment.BEVEL,
+                        resolvedContainer = darkContainer,
+                        isLight = true,
+                        colorScheme = cs,
+                        cornerRadius = 0.dp,
+                        bevelThickness = 4.dp,
+                        glassEnabled = false,
+                        useShaderBackdrop = false,
+                        isSharpBevel = true,
+                    )
+                    lightSurfaceTreatmentMod = Modifier.themedSurfaceTreatment(
+                        surfaceTreatment = SurfaceTreatment.BEVEL,
+                        resolvedContainer = cs.surfaceContainerHigh,
+                        isLight = true,
+                        colorScheme = cs,
+                        cornerRadius = 0.dp,
+                        bevelThickness = 4.dp,
+                        glassEnabled = false,
+                        useShaderBackdrop = false,
+                        isSharpBevel = true,
+                    )
+                    unspecifiedSurfaceTreatmentMod = Modifier.themedSurfaceTreatment(
+                        surfaceTreatment = SurfaceTreatment.BEVEL,
+                        resolvedContainer = Color.Unspecified,
+                        isLight = true,
+                        colorScheme = cs,
+                        cornerRadius = 0.dp,
+                        bevelThickness = 4.dp,
+                        glassEnabled = false,
+                        useShaderBackdrop = false,
+                        isSharpBevel = true,
+                    )
+                    Row {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .background(darkContainer)
+                                .bevel3DFrame(
+                                    sunken = false,
+                                    doubleBevel = true,
+                                    strokeWidth = 4.dp,
+                                    isLightSurface = false,
+                                )
+                                .testTag("bevel_explicit_dark_on_light_theme"),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .background(darkContainer)
+                                .bevel3DFrame(
+                                    sunken = false,
+                                    doubleBevel = true,
+                                    strokeWidth = 4.dp,
+                                )
+                                .testTag("bevel_default_fallback_on_light_theme"),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .background(darkContainer)
+                                .then(darkSurfaceTreatmentMod)
+                                .testTag("bevel_surface_treatment_dark_container"),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Explicit isLightSurface = false uses dark-mode bevel alphas on a dark container under a light theme
+        val explicitDarkBitmap = captureNodeBitmap(rootView, "bevel_explicit_dark_on_light_theme")
+        assertColorClose(
+            "isLightSurface = false outerLight uses dark-mode bevel formula",
+            expectedDarkBevel.outerLight.compositeOver(darkContainer),
+            explicitDarkBitmap.pixelColor(32, 1),
+        )
+        assertColorClose(
+            "isLightSurface = false outerDark uses dark-mode 0.92f scrim",
+            expectedDarkBevel.outerDark.compositeOver(darkContainer),
+            explicitDarkBitmap.pixelColor(32, 62),
+        )
+
+        // Omitting isLightSurface falls back to global lp.isLight (true on retro_os)
+        val defaultFallbackBitmap = captureNodeBitmap(rootView, "bevel_default_fallback_on_light_theme")
+        assertColorClose(
+            "omitted isLightSurface outerLight falls back to lp.isLight",
+            expectedLightBevel.outerLight.compositeOver(darkContainer),
+            defaultFallbackBitmap.pixelColor(32, 1),
+        )
+        assertColorClose(
+            "omitted isLightSurface outerDark falls back to lp.isLight 0.58f scrim",
+            expectedLightBevel.outerDark.compositeOver(darkContainer),
+            defaultFallbackBitmap.pixelColor(32, 62),
+        )
+
+        // themedSurfaceTreatment forwards container isLightBackdrop into Bevel3DFrameElement.isLightSurface
+        fun extractBevel(mod: Modifier): Bevel3DFrameElement {
+            val elements = mutableListOf<Modifier.Element>()
+            mod.foldIn(Unit) { _, element -> elements += element }
+            return elements.filterIsInstance<Bevel3DFrameElement>().single()
+        }
+        assertEquals(false, extractBevel(darkSurfaceTreatmentMod).isLightSurface)
+        assertEquals(true, extractBevel(lightSurfaceTreatmentMod).isLightSurface)
+        assertEquals(true, extractBevel(unspecifiedSurfaceTreatmentMod).isLightSurface)
+
+        val surfaceTreatmentBitmap = captureNodeBitmap(rootView, "bevel_surface_treatment_dark_container")
+        assertColorClose(
+            "themedSurfaceTreatment dark container renders dark-mode outerLight",
+            expectedDarkBevel.outerLight.compositeOver(darkContainer),
+            surfaceTreatmentBitmap.pixelColor(32, 1),
+        )
+        assertColorClose(
+            "themedSurfaceTreatment dark container renders dark-mode outerDark",
+            expectedDarkBevel.outerDark.compositeOver(darkContainer),
+            surfaceTreatmentBitmap.pixelColor(32, 62),
+        )
+    }
+
+    @Test
     fun miteredCornersHaveClean45DegreeJoinsAndNoDoubleBlendedCornerDots() {
         val bg = Color(0xFF202020)
         val translucentLight = Color.White.copy(alpha = 0.5f)
