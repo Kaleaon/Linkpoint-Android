@@ -31,8 +31,8 @@ import java.util.concurrent.TimeUnit
  *  - `-Plinkpoint.importBuild=true` overrides local test suites and excludes `:mockgrid`, `:wear`,
  *    and `:macrobenchmark`,
  *  - Gradle configuration cache invalidates when `mockgrid/` is added or removed between runs, and
- *  - `settings.gradle.kts` and the shared `build-logic` helper share the exact same fourteen
- *    `hasLocalTestSuites` directory markers while `AndroidLibraryConventionPlugin` and all fourteen
+ *  - `settings.gradle.kts` and the shared `build-logic` helper share the exact same fifteen
+ *    `hasLocalTestSuites` directory markers while `AndroidLibraryConventionPlugin` and all fifteen
  *    project `build.gradle.kts` scripts delegate to the shared helper without inline re-declarations.
  */
 class SettingsGradleInclusionTest {
@@ -100,6 +100,7 @@ class SettingsGradleInclusionTest {
         assertTrue("Expected :viewer-theme to be included:\n${result.output}", result.output.contains("Project ':viewer-theme'"))
         assertTrue("Expected :viewer-ui-state to be included:\n${result.output}", result.output.contains("Project ':viewer-ui-state'"))
         assertTrue("Expected :viewer-ui-components to be included:\n${result.output}", result.output.contains("Project ':viewer-ui-components'"))
+        assertTrue("Expected :viewer-host-ui to be included:\n${result.output}", result.output.contains("Project ':viewer-host-ui'"))
         assertTrue("Expected :feature-build-studio to be included:\n${result.output}", result.output.contains("Project ':feature-build-studio'"))
         assertTrue("Expected :feature-settings to be included:\n${result.output}", result.output.contains("Project ':feature-settings'"))
         assertTrue("Expected :app to be included:\n${result.output}", result.output.contains("Project ':app'"))
@@ -432,6 +433,7 @@ class SettingsGradleInclusionTest {
         assertTrue("Expected :world to be included:\n${result.output}", result.output.contains("Project ':world'"))
         assertTrue("Expected :viewer-ui-state to be included:\n${result.output}", result.output.contains("Project ':viewer-ui-state'"))
         assertTrue("Expected :viewer-ui-components to be included:\n${result.output}", result.output.contains("Project ':viewer-ui-components'"))
+        assertTrue("Expected :viewer-host-ui to be included:\n${result.output}", result.output.contains("Project ':viewer-host-ui'"))
         assertTrue("Expected :feature-build-studio to be included:\n${result.output}", result.output.contains("Project ':feature-build-studio'"))
         assertTrue("Expected :feature-settings to be included:\n${result.output}", result.output.contains("Project ':feature-settings'"))
         assertTrue("Expected :app to be included:\n${result.output}", result.output.contains("Project ':app'"))
@@ -461,6 +463,7 @@ class SettingsGradleInclusionTest {
         assertTrue("Expected :world to be included:\n${result.output}", result.output.contains("Project ':world'"))
         assertTrue("Expected :viewer-ui-state to be included:\n${result.output}", result.output.contains("Project ':viewer-ui-state'"))
         assertTrue("Expected :viewer-ui-components to be included:\n${result.output}", result.output.contains("Project ':viewer-ui-components'"))
+        assertTrue("Expected :viewer-host-ui to be included:\n${result.output}", result.output.contains("Project ':viewer-host-ui'"))
         assertTrue("Expected :feature-build-studio to be included:\n${result.output}", result.output.contains("Project ':feature-build-studio'"))
         assertTrue("Expected :feature-settings to be included:\n${result.output}", result.output.contains("Project ':feature-settings'"))
         assertTrue("Expected :app to be included:\n${result.output}", result.output.contains("Project ':app'"))
@@ -653,6 +656,7 @@ class SettingsGradleInclusionTest {
                 "viewer-theme/src/test",
                 "viewer-ui-state/src/test",
                 "viewer-ui-components/src/test",
+                "viewer-host-ui/src/test",
                 "feature-build-studio/src/test",
                 "feature-settings/src/test",
                 "wear-contract/src/test",
@@ -660,7 +664,7 @@ class SettingsGradleInclusionTest {
                 "mockgrid",
             )
         assertEquals(
-            "Expected settings.gradle.kts hasLocalTestSuites to check all fourteen canonical markers",
+            "Expected settings.gradle.kts hasLocalTestSuites to check all fifteen canonical markers",
             expectedMarkers,
             settingsMarkers,
         )
@@ -675,9 +679,11 @@ class SettingsGradleInclusionTest {
                 "viewer-data/build.gradle.kts",
                 "media-audio/build.gradle.kts",
                 "viewer-host/build.gradle.kts",
+                "viewer-host-ui/build.gradle.kts",
                 "viewer-theme/build.gradle.kts",
                 "viewer-ui-state/build.gradle.kts",
                 "viewer-ui-components/build.gradle.kts",
+                "viewer-host-ui/build.gradle.kts",
                 "feature-build-studio/build.gradle.kts",
                 "feature-settings/build.gradle.kts",
                 "app/build.gradle.kts",
@@ -704,7 +710,7 @@ class SettingsGradleInclusionTest {
         assertTrue("Expected Gradle script at build-logic/build.gradle.kts", buildLogicScriptFile.isFile)
         val buildLogicMarkers = extractBuildLogicGradleMarkers(repoRoot)
         assertEquals(
-            "Expected build-logic/build.gradle.kts hasLocalTestSuites to check all fourteen canonical markers",
+            "Expected build-logic/build.gradle.kts hasLocalTestSuites to check all fifteen canonical markers",
             expectedMarkers,
             buildLogicMarkers,
         )
@@ -768,6 +774,7 @@ class SettingsGradleInclusionTest {
                 "viewer-contracts/build.gradle.kts",
                 "viewer-data/build.gradle.kts",
                 "viewer-host/build.gradle.kts",
+                "viewer-host-ui/build.gradle.kts",
                 "viewer-theme/build.gradle.kts",
                 "viewer-ui-components/build.gradle.kts",
                 "viewer-ui-state/build.gradle.kts",
@@ -984,6 +991,7 @@ class SettingsGradleInclusionTest {
         includeViewerThemeDir: Boolean = includeWorldDir,
         includeViewerUiStateDir: Boolean = includeWorldDir,
         includeViewerUiComponentsDir: Boolean = includeWorldDir,
+        includeViewerHostUiDir: Boolean = includeWorldDir,
         includeFeatureBuildStudioDir: Boolean = includeWorldDir,
         includeFeatureSettingsDir: Boolean = includeWorldDir,
         includeAppDir: Boolean = false,
@@ -1032,6 +1040,9 @@ class SettingsGradleInclusionTest {
         }
         if (includeViewerUiComponentsDir) {
             createStubModule(projectDir, "viewer-ui-components")
+        }
+        if (includeViewerHostUiDir) {
+            createStubModule(projectDir, "viewer-host-ui")
         }
         if (includeFeatureBuildStudioDir) {
             createStubModule(projectDir, "feature-build-studio")

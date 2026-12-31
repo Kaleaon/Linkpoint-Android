@@ -133,7 +133,9 @@ internal fun LandmarkCard(
     val look = LocalLinkpointLook.current
     val maturityKind = remember(regionBlock) { landmarkMaturityRatingKind(regionBlock) }
     val maturityLabel = maturityKind?.let { localizedRegionRatingLabel(it) }
-    val tileUrl = remember(regionBlock?.x, regionBlock?.y, mapServerUrl) {
+    val regionBlockX = regionBlock?.x
+    val regionBlockY = regionBlock?.y
+    val tileUrl = remember(regionBlockX, regionBlockY, mapServerUrl) {
         regionBlock?.let { MapTiles.tileUrl(it.x, it.y, mapServerUrl) }
     }
     val liveAvatarCount = remember(regionBlock) {
