@@ -189,14 +189,9 @@ fun GroupNotificationRulesSheetContent(
 
     Column(modifier = Modifier.fillMaxWidth()) {
         // Header: Title, group name, and top-right Snooze button
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = density.screenPadding, vertical = density.listSpacing),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
+        val stackHeader = currentEffectiveFontScale() >= 1.5f
+        val titleBlock: @Composable (Modifier) -> Unit = { titleModifier ->
+            Column(modifier = titleModifier) {
                 Text(
                     text = stringResource(FeatureSocialR.string.group_notif_rules_title),
                     style = MaterialTheme.typography.titleLarge,
@@ -210,6 +205,8 @@ fun GroupNotificationRulesSheetContent(
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
+        }
+        val snoozeButtonBlock: @Composable () -> Unit = {
             Box {
                 Box(
                     modifier = Modifier
@@ -274,6 +271,28 @@ fun GroupNotificationRulesSheetContent(
                             .testTag("group_notif_rules_snooze_until_relog"),
                     )
                 }
+            }
+        }
+        if (stackHeader) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = density.screenPadding, vertical = density.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
+            ) {
+                titleBlock(Modifier.fillMaxWidth())
+                snoozeButtonBlock()
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = density.screenPadding, vertical = density.listSpacing),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                titleBlock(Modifier.weight(1f))
+                snoozeButtonBlock()
             }
         }
 

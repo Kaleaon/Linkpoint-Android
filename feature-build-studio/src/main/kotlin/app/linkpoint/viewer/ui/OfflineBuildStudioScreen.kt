@@ -74,6 +74,7 @@ import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -1181,49 +1182,73 @@ private fun OfflineBuildStudioViewportPane(
                 },
                 onGizmoSnapToggle = { state.toggleSnap(!state.gridSettings.snapEnabled) },
                 onPickHit = { hit ->
-                    if (screenState.faceDropperActive) {
-                        if (hit != null) {
-                            screenState.faceDropperActive = false
-                            screenState.statusBanner = sampleOfflineBuildStudioFaceSwatch(
-                                ctx = ctx,
-                                state = state,
-                                swatchSession = swatchSession,
-                                hitObj = hit.obj,
-                                hitFaceIndex = hit.faceIndex,
-                                baseMaterialLookup = projectBaseMaterialProvider,
-                            )
-                        }
-                    } else if (state.copySelectionEnabled && hit != null && state.selectedLocalIds.isNotEmpty()) {
-                        val copied = backend.duplicateObjectsOnRay(
-                            localIds = state.selectedLocalIds.toList(),
-                            rayStart = screenState.cameraState.eyePosition(),
-                            rayEnd = hit.worldPoint,
-                            rayTargetId = hit.fullId ?: hit.obj.fullId,
-                            surfaceNormal = hit.normal,
-                            bypassRaycast = false,
-                            rayEndIsIntersection = true,
-                            copyCenters = state.copySelectionCenterCopy,
-                            copyRotates = state.copySelectionRotateCopy,
-                            onError = { screenState.setStatus(it, true) },
+                    when (
+                        resolveOfflineBuildStudioPickAction(
+                            faceDropperActive = screenState.faceDropperActive,
+                            copySelectionEnabled = state.copySelectionEnabled,
+                            gizmoMode = screenState.gizmoMode,
+                            hasSelection = state.selectedLocalIds.isNotEmpty(),
+                            hasHit = hit != null,
                         )
-                        if (copied) {
-                            screenState.setStatus(resources.getString(BuildStudioR.string.world_build_studio_status_copied_selection), false)
-                            if (!state.copySelectionKeepTool) {
-                                state.toggleCopySelection(false)
+                    ) {
+                        OfflineBuildStudioPickAction.SAMPLE_FACE_SWATCH -> {
+                            hit?.let { resolvedHit ->
+                                screenState.faceDropperActive = false
+                                screenState.statusBanner = sampleOfflineBuildStudioFaceSwatch(
+                                    ctx = ctx,
+                                    state = state,
+                                    swatchSession = swatchSession,
+                                    hitObj = resolvedHit.obj,
+                                    hitFaceIndex = resolvedHit.faceIndex,
+                                    baseMaterialLookup = projectBaseMaterialProvider,
+                                )
                             }
                         }
-                    } else if (screenState.gizmoMode == GizmoMode.MEASURE) {
-                        if (hit != null) {
-                            screenState.pinMeasurePoint(hit.worldPoint)
+
+                        OfflineBuildStudioPickAction.COPY_SELECTION_TO_SURFACE -> {
+                            hit?.let { resolvedHit ->
+                                val copied = backend.duplicateObjectsOnRay(
+                                    localIds = state.selectedLocalIds.toList(),
+                                    rayStart = screenState.cameraState.eyePosition(),
+                                    rayEnd = resolvedHit.worldPoint,
+                                    rayTargetId = resolvedHit.fullId ?: resolvedHit.obj.fullId,
+                                    surfaceNormal = resolvedHit.normal,
+                                    bypassRaycast = false,
+                                    rayEndIsIntersection = true,
+                                    copyCenters = state.copySelectionCenterCopy,
+                                    copyRotates = state.copySelectionRotateCopy,
+                                    onError = { screenState.setStatus(it, true) },
+                                )
+                                if (copied) {
+                                    screenState.setStatus(resources.getString(BuildStudioR.string.world_build_studio_status_copied_selection), false)
+                                    if (!state.copySelectionKeepTool) {
+                                        state.toggleCopySelection(false)
+                                    }
+                                }
+                            }
                         }
-                    } else if (hit == null) {
-                        if (state.selectedLocalIds.isNotEmpty()) {
+
+                        OfflineBuildStudioPickAction.PIN_MEASURE_POINT -> {
+                            hit?.let { resolvedHit ->
+                                screenState.pinMeasurePoint(resolvedHit.worldPoint)
+                            }
+                        }
+
+                        OfflineBuildStudioPickAction.CLEAR_SELECTION -> {
                             runGuardedAction { state.clearSelection() }
                         }
-                    } else if (hit.obj.localId != selectedPrim?.localId) {
-                        runGuardedAction { state.handleViewportPick(hit.obj.localId) }
-                    } else {
-                        state.handleViewportPick(hit.obj.localId)
+
+                        OfflineBuildStudioPickAction.SELECT_PRIM -> {
+                            hit?.let { resolvedHit ->
+                                if (resolvedHit.obj.localId != selectedPrim?.localId) {
+                                    runGuardedAction { state.handleViewportPick(resolvedHit.obj.localId) }
+                                } else {
+                                    state.handleViewportPick(resolvedHit.obj.localId)
+                                }
+                            }
+                        }
+
+                        OfflineBuildStudioPickAction.NONE -> Unit
                     }
                 },
                 boxSelectEnabled = state.boxSelectEnabled,
@@ -1468,15 +1493,21 @@ private fun OfflineBuildStudioLayoutScaffold(
     ) {
         CompositionLocalProvider(LocalBuildStudioFocusCoordinator provides focusCoordinator) {
             if (useUnifiedCompactScroll) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(inspectorScrollState)
-                        .testTag("offline_build_split_compact"),
-                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                HingeSafeModalFrame(
+                    modifier = Modifier.fillMaxSize(),
+                    fillWindowWhenUnconstrained = true,
+                    paneTestTag = "hinge_safe_offline_build_studio_pane",
                 ) {
-                    movableViewportPane(Modifier.fillMaxWidth(), false)
-                    movableInspectorPane(Modifier.fillMaxWidth(), false)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(inspectorScrollState)
+                            .testTag("offline_build_split_compact"),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        movableViewportPane(Modifier.fillMaxWidth(), false)
+                        movableInspectorPane(Modifier.fillMaxWidth(), false)
+                    }
                 }
             } else {
                 FoldableTwoPaneScaffold(
@@ -1497,10 +1528,14 @@ private fun OfflineBuildStudioLayoutScaffold(
                     stackVerticallyWhenCompact = true,
                     compactVerticalSpacing = density.listSpacing,
                     primaryContent = { paneModifier ->
-                        movableViewportPane(paneModifier, fillViewportHeight)
+                        Box(modifier = paneModifier.testTag("hinge_safe_offline_build_viewport_pane")) {
+                            movableViewportPane(Modifier.fillMaxSize(), fillViewportHeight)
+                        }
                     },
                     secondaryContent = { paneModifier ->
-                        movableInspectorPane(paneModifier, true)
+                        Box(modifier = paneModifier.testTag("hinge_safe_offline_build_inspector_pane")) {
+                            movableInspectorPane(Modifier.fillMaxSize(), true)
+                        }
                     },
                 )
             }
@@ -1512,4 +1547,27 @@ private fun OfflineBuildStudioLayoutScaffold(
             )
         }
     }
+}
+
+internal enum class OfflineBuildStudioPickAction {
+    SAMPLE_FACE_SWATCH,
+    COPY_SELECTION_TO_SURFACE,
+    PIN_MEASURE_POINT,
+    CLEAR_SELECTION,
+    SELECT_PRIM,
+    NONE,
+}
+
+internal fun resolveOfflineBuildStudioPickAction(
+    faceDropperActive: Boolean,
+    copySelectionEnabled: Boolean,
+    gizmoMode: GizmoMode,
+    hasSelection: Boolean,
+    hasHit: Boolean,
+): OfflineBuildStudioPickAction = when {
+    faceDropperActive -> if (hasHit) OfflineBuildStudioPickAction.SAMPLE_FACE_SWATCH else OfflineBuildStudioPickAction.NONE
+    copySelectionEnabled && hasSelection -> if (hasHit) OfflineBuildStudioPickAction.COPY_SELECTION_TO_SURFACE else OfflineBuildStudioPickAction.NONE
+    gizmoMode == GizmoMode.MEASURE -> if (hasHit) OfflineBuildStudioPickAction.PIN_MEASURE_POINT else OfflineBuildStudioPickAction.NONE
+    !hasHit -> if (hasSelection) OfflineBuildStudioPickAction.CLEAR_SELECTION else OfflineBuildStudioPickAction.NONE
+    else -> OfflineBuildStudioPickAction.SELECT_PRIM
 }

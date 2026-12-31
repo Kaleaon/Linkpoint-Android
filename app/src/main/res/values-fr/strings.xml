@@ -180,6 +180,7 @@
     <string name="core_contact_link_error_url_credentials_not_allowed">Les URL avec identifiants intégrés ne sont pas autorisées</string>
     <string name="core_error_capability_unavailable">Cette fonctionnalité est actuellement indisponible dans cette région.</string>
     <string name="core_error_generic">Une erreur s’est produite. Veuillez réessayer.</string>
+    <string name="core_error_insufficient_permissions">Accès refusé (autorisations insuffisantes).</string>
     <string name="core_error_offline">Impossible de joindre le serveur. Vérifiez votre connexion Internet et réessayez.</string>
     <string name="core_error_server_request_failed">Le serveur n’a pas pu traiter cette requête. Veuillez réessayer.</string>
     <string name="core_error_timeout">La requête a expiré. Veuillez réessayer.</string>

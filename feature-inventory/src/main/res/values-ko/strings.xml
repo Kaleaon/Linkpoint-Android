@@ -54,7 +54,7 @@
     <string name="bom_layer_order_base">#1 기본</string>
     <string name="bom_layer_order_single">단일</string>
     <string name="bom_layer_order_top">%1$s 최상단</string>
-    <string name="bom_layer_rebake_bom">BoM 다시 굽기</string>
+    <string name="bom_layer_rebake_bom">BoM 리베이크</string>
     <string name="bom_layer_refresh_cd">레이어 및 BoM 상태 새로고침</string>
     <string name="bom_layer_sketch_bom">BoM 스케치</string>
     <string name="bom_layer_sketch_channel_action">%1$s에 스케치</string>
@@ -579,7 +579,7 @@
     <string name="social_info_restore_from_trash">트라쉬에서 복원</string>
     <string name="social_info_rezzes_box_copies_contents_into">Rezzes 상자, 복사 내용을 폴더에 복사 한 다음 정리</string>
     <string name="social_info_take_off">기타 제품</string>
-    <string name="social_info_teleport_to_landmark_2">Teleport to 랜드마크 …</string>
+    <string name="social_info_teleport_to_landmark_2">랜드마크로 텔레포트…</string>
     <string name="social_info_unpack_box_rez_copy_contents">Unpack Box (Rez &amp; Copy 내용)</string>
     <string name="social_info_updates_wearable_layer_outfit">업데이트 %1$s 착용 층 및 현재 아웃핏</string>
     <string name="social_info_wear">착용</string>
@@ -803,7 +803,7 @@
     <string name="world_gestures_inactive_gesture">비활성 제스처</string>
     <string name="world_gestures_inventory_section">인벤토리 제스처 (%1$d)</string>
     <string name="world_gestures_loading_asset">에셋 불러오는 중…</string>
-    <string name="world_gestures_no_active_gestures_yet_activate">아직 활성 제스처가 없습니다. 아래의 재고에서 제스처를 활성화하십시오.</string>
+    <string name="world_gestures_no_active_gestures_yet_activate">아직 활성 제스처가 없습니다. 아래 인벤토리에서 제스처를 활성화하세요.</string>
     <string name="world_gestures_no_search_matches">\"%1$s\"와 일치하는 제스처가 없습니다.</string>
     <string name="world_gestures_open_your_gestures_folder_in">당신의 제스처가 아직 로드되지 않은 경우 Inventory에 Gestures 폴더를 엽니 다.</string>
     <string name="world_gestures_search_placeholder">제스처 또는 트리거 검색</string>

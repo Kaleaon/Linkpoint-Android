@@ -237,7 +237,7 @@ private fun SharedSessionAwareCacheClearDialog(
         container = cs.error,
         preferred = cs.onError,
         alternate = cs.onSurface,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = look.textFloor,
     )
     val destructiveOutlinedColors = calibrateThemedButtonColors(
         colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),

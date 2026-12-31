@@ -372,7 +372,7 @@
     <string name="automation_icon_safety">Sécurité</string>
     <string name="automation_icon_section_title">Icône</string>
     <string name="automation_icon_stealth">Discret</string>
-    <string name="automation_match_bt_device_label">Filtre de nom d\’appareil Bluetooth (facultatif)</string>
+    <string name="automation_match_bt_device_label">Filtre de nom d’appareil Bluetooth (facultatif)</string>
     <string name="automation_match_parcel_label">Filtre de parcelle (vide pour toutes)</string>
     <string name="automation_match_region_label">Filtre de région (vide pour toutes)</string>
     <string name="automation_maturity_adult">Adulte</string>
@@ -447,10 +447,10 @@
     <string name="automation_trigger_desc_background">Déclencheur : Passage en arrière-plan (délai de %1$d s.)</string>
     <string name="automation_trigger_desc_battery">Déclencheur : À l’activation de l’économie d’énergie</string>
     <string name="automation_trigger_desc_battery_or_thermal">Déclencheur : À l’économie d’énergie ou limitation thermique</string>
-    <string name="automation_trigger_desc_bt_connected">Déclencheur : Lorsque l\’audio Bluetooth se connecte</string>
-    <string name="automation_trigger_desc_bt_connected_device">Déclencheur : Lorsque l\’audio Bluetooth se connecte (%1$s)</string>
-    <string name="automation_trigger_desc_bt_disconnected">Déclencheur : Lorsque l\’audio Bluetooth se déconnecte</string>
-    <string name="automation_trigger_desc_bt_disconnected_device">Déclencheur : Lorsque l\’audio Bluetooth se déconnecte (%1$s)</string>
+    <string name="automation_trigger_desc_bt_connected">Déclencheur : Lorsque l’audio Bluetooth se connecte</string>
+    <string name="automation_trigger_desc_bt_connected_device">Déclencheur : Lorsque l’audio Bluetooth se connecte (%1$s)</string>
+    <string name="automation_trigger_desc_bt_disconnected">Déclencheur : Lorsque l’audio Bluetooth se déconnecte</string>
+    <string name="automation_trigger_desc_bt_disconnected_device">Déclencheur : Lorsque l’audio Bluetooth se déconnecte (%1$s)</string>
     <string name="automation_trigger_desc_car_connected">Lors de la connexion à Android Auto</string>
     <string name="automation_trigger_desc_car_disconnected">Lors de la déconnexion d\'Android Auto</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Déclencheur : La foule atteint %1$d+ avatars</string>

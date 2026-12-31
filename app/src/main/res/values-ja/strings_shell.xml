@@ -776,6 +776,7 @@
     <string name="shell_desktop_panel_poser">ポーザー</string>
     <string name="shell_desktop_panel_profile">プロフィール</string>
     <string name="shell_desktop_panel_text_mode">テキストモード</string>
+    <string name="shell_desktop_shortcut_cycle_persistent_side_pane">サイドペインを切り替え</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">ウィンドウとペインを切り替え</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">ウィンドウとペインを逆順に切り替え</string>
     <string name="shell_desktop_shortcut_radar">レーダー</string>
@@ -1167,6 +1168,7 @@
     <string name="tab_friends">フレンド</string>
     <string name="tab_groups">グループ</string>
     <string name="tab_inventory">インベントリ</string>
+    <string name="tab_inventory_compact">アイテム</string>
     <string name="tab_map">マップ</string>
     <string name="tab_more">その他</string>
     <string name="tab_mute_list">ミュート一覧</string>

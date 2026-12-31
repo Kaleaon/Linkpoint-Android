@@ -350,7 +350,7 @@ fun HudPrecisionLoupeOverlay(
             container = cs.primary,
             preferred = lp.reticleHalo,
             alternate = cs.surface,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = look.chromeFloor,
         )
         val fingerCenter = Offset(reticleX, reticleY)
         val scratchOctagonPath = remember { Path() }
@@ -439,7 +439,7 @@ fun HudPrecisionLoupeOverlay(
             container = outerRingColor,
             preferred = lp.reticleHalo,
             alternate = cs.surface,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = look.chromeFloor,
         )
         val outerRingRadiusPx = (loupeRadiusPx - with(density) { 1.dp.toPx() }).coerceAtLeast(0f)
         val outerRingStrokeWidthPx = with(density) { 2.dp.toPx() }

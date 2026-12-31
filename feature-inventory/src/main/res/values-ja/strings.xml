@@ -175,7 +175,7 @@
     <string name="inventory_action_replace_links">リンクを置換…</string>
     <string name="inventory_action_replace_links_subtitle">保存済みアウトフィットのリンクを入れ替えまたは削除</string>
     <string name="inventory_action_share">シェア…</string>
-    <string name="inventory_action_share_disabled_link">在庫リンクは共有できません</string>
+    <string name="inventory_action_share_disabled_link">インベントリリンクは共有できません</string>
     <string name="inventory_action_share_disabled_no_transfer">譲渡不可 — 共有不可</string>
     <string name="inventory_action_share_disabled_trash">共有する前にゴミ箱を移動</string>
     <string name="inventory_action_share_subtitle">友人や近隣の住民に送る</string>
@@ -803,7 +803,7 @@
     <string name="world_gestures_inactive_gesture">無効なジェスチャー</string>
     <string name="world_gestures_inventory_section">インベントリのジェスチャー (%1$d)</string>
     <string name="world_gestures_loading_asset">アセットを読み込み中…</string>
-    <string name="world_gestures_no_active_gestures_yet_activate">アクティブなジェスチャーはまだありません。以下の在庫からジェスチャーを有効化します。</string>
+    <string name="world_gestures_no_active_gestures_yet_activate">アクティブなジェスチャーはまだありません。下のインベントリからジェスチャーを有効化してください。</string>
     <string name="world_gestures_no_search_matches">「%1$s」に一致するジェスチャーはありません。</string>
     <string name="world_gestures_open_your_gestures_folder_in">あなたのジェスチャーがまだロードされていない場合は、インベントリーであなたのジェスチャーフォルダを開きます。</string>
     <string name="world_gestures_search_placeholder">ジェスチャーやトリガーを検索</string>

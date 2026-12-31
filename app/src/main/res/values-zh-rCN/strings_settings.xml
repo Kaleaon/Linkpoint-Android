@@ -1004,7 +1004,9 @@
     <string name="settings_parcel_admin_highlight_group_label">群组</string>
     <string name="settings_parcel_admin_highlight_others_label">其他</string>
     <string name="settings_parcel_admin_highlight_selected">高亮所选 (%1$d)</string>
-    <string name="settings_parcel_admin_highlight_selected_label">%1$d 位所有者</string>
+    <plurals name="settings_parcel_admin_highlight_selected_label">
+        <item quantity="other">%1$d 位所有者</item>
+    </plurals>
     <string name="settings_parcel_admin_keep_editing">继续编辑</string>
     <string name="settings_parcel_admin_keep_local_edits">保留本地编辑</string>
     <string name="settings_parcel_admin_land_and_parcel">土地与地块</string>

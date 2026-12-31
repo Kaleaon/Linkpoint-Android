@@ -55,6 +55,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.CyberpunkTelemetryHeaderRule
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PipBoySegmentedPhosphorGauge
@@ -207,6 +208,7 @@ fun WorldPerformanceMonitorOverlay(
     val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
     val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
     val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
+    val isArtDeco = pack.navChrome == NavChrome.LEFT_RAIL
     val stargateColors = if (isStargate) {
         stargateTacticalColors(
             colorScheme = cs,
@@ -318,6 +320,14 @@ fun WorldPerformanceMonitorOverlay(
                         .height((4f * clampedScale).dp)
                         .testTag("world_perf_overlay_cyberpunk_telemetry_rule"),
                 )
+            } else if (isArtDeco) {
+                ArtDecoRuleHeaderDivider(
+                    metallic = lp.metallic,
+                    fallbackAccent = fpsColor,
+                    showSteppedTicks = !isCompactBudget,
+                    surfaceBackground = look.viewportOverlaySurface,
+                    modifier = Modifier.testTag("world_perf_overlay_art_deco_header_rule"),
+                )
             }
             val expandedStateLabel = stringResource(ViewerResourceBridge.stringResByName("a11y_state_expanded", "Expanded"))
             val collapsedStateLabel = stringResource(ViewerResourceBridge.stringResByName("a11y_state_collapsed", "Collapsed"))
@@ -385,10 +395,20 @@ fun WorldPerformanceMonitorOverlay(
             }
 
             if (expanded) {
-                ThemedHorizontalDivider(
-                    style = ThemedDividerStyle.SUBTLE,
-                    color = stargateColors?.divider ?: pipBoyColors?.border ?: cyberpunkColors?.divider ?: Color.Unspecified,
-                )
+                if (isArtDeco) {
+                    ArtDecoRuleHeaderDivider(
+                        metallic = lp.metallic,
+                        fallbackAccent = fpsColor,
+                        showSteppedTicks = true,
+                        surfaceBackground = look.viewportOverlaySurface,
+                        modifier = Modifier.testTag("world_perf_overlay_art_deco_divider"),
+                    )
+                } else {
+                    ThemedHorizontalDivider(
+                        style = ThemedDividerStyle.SUBTLE,
+                        color = stargateColors?.divider ?: pipBoyColors?.border ?: cyberpunkColors?.divider ?: Color.Unspecified,
+                    )
+                }
 
                 Text(
                     text = stringResource(

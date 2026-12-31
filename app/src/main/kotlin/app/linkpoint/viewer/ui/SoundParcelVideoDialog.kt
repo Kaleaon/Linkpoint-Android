@@ -39,6 +39,7 @@ import app.linkpoint.viewer.media.CastMediaSource
 import app.linkpoint.viewer.media.MediaPlayerRole
 import app.linkpoint.viewer.media.PreCastValidationResult
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -188,10 +189,11 @@ internal fun ParcelVideoPlayerDialog(
                 testTagPrefix = "parcel_video_cast_strip",
             )
         } else {
+            val useCompactUnifiedScroll = LocalCompactChromeUnifiedScroll.current
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
+                    .then(if (!useCompactUnifiedScroll) Modifier.weight(1f, fill = false) else Modifier)
                     .testTag("parcel_video_player_container"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -199,7 +201,7 @@ internal fun ParcelVideoPlayerDialog(
                 val boundedWidth = if (constraints.hasBoundedHeight && maxHeight > 0.dp) {
                     minOf(maxWidth, maxHeight * aspectRatio)
                 } else {
-                    maxWidth
+                    minOf(maxWidth, 240.dp * aspectRatio)
                 }
                 AndroidView(
                     factory = { context ->

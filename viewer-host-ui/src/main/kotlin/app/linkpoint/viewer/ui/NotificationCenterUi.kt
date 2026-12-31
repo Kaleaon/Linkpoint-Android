@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -31,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -48,11 +50,14 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.theme.ChromeProfile
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
@@ -82,6 +87,45 @@ import app.linkpoint.viewer.ui.components.themedInteractiveState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+
+/** Resolved container and foreground colors for the Mark All Read action button. */
+data class NotificationMarkAllReadButtonColors(
+    val containerColor: Color,
+    val contentColor: Color,
+)
+
+/**
+ * Resolves container and content colors for the Notification Center "Mark All Read" button.
+ * In Brutalist mode, produces a flat opaque container (`alpha == 1.0f`) paired with a
+ * contrast-verified foreground (>= 4.5:1 AA, >= 7.0:1 AAA high-contrast); non-Brutalist packs
+ * preserve their translucent subtle primary container tint and primary label color.
+ */
+fun resolveNotificationMarkAllReadButtonColors(
+    colorScheme: ColorScheme,
+    look: ResolvedLook,
+): NotificationMarkAllReadButtonColors {
+    val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST
+    val containerColor = colorScheme.subtleContainerTint(
+        tone = ContainerTone.PRIMARY,
+        alpha = 0.18f,
+        highContrast = look.highContrast,
+        brutalist = isBrutalist,
+    )
+    val contentColor = if (isBrutalist) {
+        ColorContrast.bestOnColor(
+            container = containerColor,
+            preferred = colorScheme.onPrimaryContainer,
+            alternate = colorScheme.onSurface,
+            minRatio = look.textFloor,
+        )
+    } else {
+        colorScheme.primary
+    }
+    return NotificationMarkAllReadButtonColors(
+        containerColor = containerColor,
+        contentColor = contentColor,
+    )
+}
 
 /** Visual severity level for system/alert notification cards. */
 enum class NotificationAlertSeverity {
@@ -372,12 +416,16 @@ fun NotificationHubSummaryBanner(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val markAllReadColors = resolveNotificationMarkAllReadButtonColors(
+                        colorScheme = contentCs,
+                        look = LocalLinkpointLook.current,
+                    )
                     ThemedButton(
                         onClick = onMarkAllRead,
                         enabled = unreadCount > 0,
                         colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = contentCs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f, highContrast = LocalLinkpointLook.current.highContrast),
-                            contentColor = contentCs.primary,
+                            containerColor = markAllReadColors.containerColor,
+                            contentColor = markAllReadColors.contentColor,
                         ),
                         border = LocalLinkpointLook.current.borderStroke(color = if (unreadCount > 0) contentCs.primary else contentCs.outlineVariant),
                         modifier = Modifier

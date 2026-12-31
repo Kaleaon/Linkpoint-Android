@@ -594,7 +594,7 @@
     <string name="social_info_delete_permanently">영구적으로 삭제?</string>
     <string name="social_info_delete_permanently_2">영구적으로 삭제</string>
     <string name="social_info_detach">팟캐스트</string>
-    <string name="social_info_detach_desc">avatar에서 재고로 다시 분리</string>
+    <string name="social_info_detach_desc">아바타에서 분리하여 인벤토리로 되돌리기</string>
     <string name="social_info_dismiss">닫기</string>
     <string name="social_info_edit">편집</string>
     <string name="social_info_edit_gesture">제스처 편집</string>
@@ -807,7 +807,7 @@
     <string name="social_profile_error_update_block_status">차단 상태를 업데이트할 수 없습니다.</string>
     <string name="social_profile_extras_about_bio_second_life_511">자기소개 (Second Life · %1$s/511)</string>
     <string name="social_profile_extras_add_friend">친구 추가</string>
-    <string name="social_profile_extras_edit_own_profile">편집 Own Profile</string>
+    <string name="social_profile_extras_edit_own_profile">내 프로필 편집</string>
     <string name="social_profile_extras_first_life_bio_254">현실 자기소개 (%1$s/254)</string>
     <string name="social_profile_extras_first_life_photo_cd">퍼스트 라이프 사진</string>
     <string name="social_profile_extras_first_life_photo_uuid_optional">(선택) 첫번째 생활 사진 UUID</string>
@@ -948,7 +948,7 @@
     <string name="social_social_and_rlva_requests">요구: %1$s</string>
     <string name="social_teleport_default_offer_message">저에게 오세요</string>
     <string name="social_teleport_dialog_recipient_friend">받는 사람: %1$s (친구)</string>
-    <string name="social_texture_picker_empty">로드된 재고 폴더에 있는 텍스처가 없습니다.</string>
+    <string name="social_texture_picker_empty">로드된 인벤토리 폴더에서 텍스처를 찾을 수 없습니다.</string>
     <string name="social_texture_picker_search_placeholder">텍스처 이름 또는 폴더에 의해 필터 …</string>
     <string name="social_voice_action_enable_mic">Mic 사용</string>
     <string name="social_voice_action_join_spatial">Spatial Voice에 가입하십시오.</string>
@@ -1065,8 +1065,8 @@
     <string name="system_dialog_lure_rlva_blocked">활성 RLVa @tplure 제한에 의해 차단.</string>
     <string name="system_dialog_offer_block">팟캐스트</string>
     <string name="system_dialog_offer_decline">팟캐스트</string>
-    <string name="system_dialog_offer_from">부터: %1$s</string>
-    <string name="system_dialog_offer_from_task">부터: %1$s (scripted object)</string>
+    <string name="system_dialog_offer_from">보낸 사람: %1$s</string>
+    <string name="system_dialog_offer_from_task">보낸 사람: %1$s (스크립트 오브젝트)</string>
     <string name="system_dialog_offer_sender_action">%1$s %2$s</string>
     <string name="system_dialog_queue_counter">%1$d의 1</string>
     <string name="system_dialog_script_owner">소유자: %1$s</string>

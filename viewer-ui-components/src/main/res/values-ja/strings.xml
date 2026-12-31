@@ -2810,8 +2810,8 @@
     <string name="social_teleport_offer_dialog_title">テレポートを招待</string>
     <string name="social_teleport_request_dialog_title">テレポートをリクエスト</string>
     <string name="social_texture_picker_load_more">テキストフォルダをロードする</string>
-    <string name="social_texture_picker_loading">在庫のテクスチャを読み込みます…</string>
-    <string name="social_texture_picker_search_label">在庫のテクスチャを検索する</string>
+    <string name="social_texture_picker_loading">インベントリのテクスチャを読み込み中…</string>
+    <string name="social_texture_picker_search_label">インベントリのテクスチャを検索</string>
     <string name="social_texture_picker_title_fl">ファーストライフフォトを選ぶ</string>
     <string name="social_texture_picker_title_sl">Second Life ポートレート</string>
     <string name="teleport_keypad_backspace_cd">バックスペース</string>
@@ -2917,7 +2917,7 @@
     </plurals>
     <string name="world_build_studio_picker_refresh">フォルダをリフレッシュ</string>
     <string name="world_build_studio_picker_root">インベントリ</string>
-    <string name="world_build_studio_picker_search_hint">読み込まれた在庫を検索…</string>
+    <string name="world_build_studio_picker_search_hint">読み込み済みインベントリを検索…</string>
     <string name="world_build_studio_picker_up">アップスカート</string>
     <string name="world_chat_error_calc_expected_number">数値が必要です</string>
     <string name="world_chat_error_calc_expression_too_deeply_nested">式の入れ子が深すぎます</string>

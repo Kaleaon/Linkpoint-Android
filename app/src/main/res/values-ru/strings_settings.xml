@@ -1169,7 +1169,12 @@
     <string name="settings_parcel_admin_highlight_group_label">Группа</string>
     <string name="settings_parcel_admin_highlight_others_label">Прочие</string>
     <string name="settings_parcel_admin_highlight_selected">Подсветить выбранных (%1$d)</string>
-    <string name="settings_parcel_admin_highlight_selected_label">Владельцев: %1$d</string>
+    <plurals name="settings_parcel_admin_highlight_selected_label">
+        <item quantity="one">Владельцев: %1$d</item>
+        <item quantity="few">Владельцев: %1$d</item>
+        <item quantity="many">Владельцев: %1$d</item>
+        <item quantity="other">Владельцев: %1$d</item>
+    </plurals>
     <string name="settings_parcel_admin_keep_editing">Продолжить редактирование</string>
     <string name="settings_parcel_admin_keep_local_edits">Сохранить локальные правки</string>
     <string name="settings_parcel_admin_land_and_parcel">Земля и участок</string>

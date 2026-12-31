@@ -399,6 +399,7 @@ internal fun ViewerHost.trimMemoryImpl(tier: MemoryTrimTier) {
         sequence = _scriptEditorTrimEvent.value.sequence + 1L,
         tier = tier,
     )
+    emitSharedMediaTrim(tier)
     _mapTileCacheTrimSignal.value += 1L
     _meshScanTrimSignal.value += 1L
     _hudLoupeTrimSignal.value += 1L

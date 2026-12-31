@@ -25,8 +25,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 
 @Composable
 fun GroupChatSilencePreferenceRow(
@@ -81,7 +81,10 @@ fun GroupChatSilencePreferenceRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .audioClickable(role = Role.Button) { menuExpanded = true }
+                .themedAudioClickable(
+                    role = Role.Button,
+                    shape = LocalLinkpointLook.current.tileShape,
+                ) { menuExpanded = true }
                 .semantics(mergeDescendants = true) { contentDescription = "$rowCd, $statusText" }
                 .padding(vertical = 6.dp)
                 .testTag("group_pref_mute_selector"),

@@ -201,6 +201,7 @@
     <string name="core_contact_link_error_url_credentials_not_allowed">غير مسموح بعناوين URL التي تحتوي على بيانات اعتماد مضمّنة</string>
     <string name="core_error_capability_unavailable">هذه الميزة غير متوفرة حالياً في هذه المنطقة.</string>
     <string name="core_error_generic">حدث خطأ ما. يُرجى المحاولة مرة أخرى.</string>
+    <string name="core_error_insufficient_permissions">تم رفض الوصول (أذونات غير كافية).</string>
     <string name="core_error_offline">تعذر الوصول إلى الخادم. تحقق من اتصالك بالإنترنت وحاول مرة أخرى.</string>
     <string name="core_error_server_request_failed">تعذر على الخادم إكمال هذا الطلب. يُرجى المحاولة مرة أخرى.</string>
     <string name="core_error_timeout">انتهت مهلة الطلب. يُرجى المحاولة مرة أخرى.</string>

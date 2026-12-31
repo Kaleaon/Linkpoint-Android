@@ -408,5 +408,5 @@
     <string name="upload_perm_copy">コピー</string>
     <string name="upload_perm_modify">変更する</string>
     <string name="upload_perm_transfer">トランスファー</string>
-    <string name="upload_section_details">3. 在庫の細部及び許可</string>
+    <string name="upload_section_details">3. インベントリの詳細と権限</string>
 </resources>

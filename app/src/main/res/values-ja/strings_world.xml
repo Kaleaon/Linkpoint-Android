@@ -967,7 +967,7 @@
     <string name="world_build_studio_click_action_touch">タッチ</string>
     <string name="world_build_studio_click_action_zoom">ズーム</string>
     <string name="world_build_studio_close">閉じる</string>
-    <string name="world_build_studio_copy_all_to_inventory">全てを在庫にコピーする</string>
+    <string name="world_build_studio_copy_all_to_inventory">すべてをインベントリにコピー</string>
     <string name="world_build_studio_copying_and_moving_items">%1$sをコピーし、%2$sをインベントリへ移動しています…</string>
     <plurals name="world_build_studio_copying_items">
         <item quantity="other">%1$d件のアイテムをインベントリへコピーしています…</item>
@@ -1042,7 +1042,7 @@
     <string name="world_build_studio_perm_modify">変更する</string>
     <string name="world_build_studio_perm_transfer">トランスファー</string>
     <string name="world_build_studio_perms_group">グループ</string>
-    <string name="world_build_studio_picker_empty">このフォルダに一致するアセットはありません。サブフォルダまたは検索ロードされた在庫を開きます。</string>
+    <string name="world_build_studio_picker_empty">このフォルダに一致するアセットはありません。サブフォルダを開くか、読み込み済みインベントリを検索してください。</string>
     <string name="world_build_studio_picker_loading">フォルダのコンテンツを読み込む…</string>
     <plurals name="world_build_studio_preflight_fix_all_confirm_message">
         <item quantity="other">\"%2$s\" 内の対象アイテム %1$d 件の次所有者権限を %3$s に更新しますか？</item>
@@ -1479,11 +1479,11 @@
     <plurals name="world_lsl_script_editor_status_compile_failed">
         <item quantity="other">コンパイル失敗 (%1$d エラー)</item>
     </plurals>
-    <string name="world_lsl_script_editor_status_compiled_inventory">在庫管理と保存</string>
+    <string name="world_lsl_script_editor_status_compiled_inventory">コンパイルしてインベントリに保存しました</string>
     <string name="world_lsl_script_editor_status_compiled_running">清潔でランニングをコンパイル</string>
     <string name="world_lsl_script_editor_status_compiled_stopped">きれいにコンパイル(停止)</string>
     <string name="world_lsl_script_editor_status_compiling">スクリプトのコンパイルとアップロード…</string>
-    <string name="world_lsl_script_editor_status_inventory">在庫スクリプト・%1$s</string>
+    <string name="world_lsl_script_editor_status_inventory">インベントリスクリプト · %1$s</string>
     <string name="world_lsl_script_editor_status_reset_sent">スクリプトのリセットが送信されました</string>
     <string name="world_lsl_script_editor_status_running">ランニング・%1$s</string>
     <string name="world_lsl_script_editor_status_save_failed">失敗した保存</string>
@@ -1825,8 +1825,12 @@
     <string name="world_parcel_flag_use_ban_list">BANリストを適用</string>
     <string name="world_parcel_highlight_banner_clear">解除</string>
     <string name="world_parcel_highlight_banner_clear_cd">区画オブジェクトの3Dハイライトを解除</string>
-    <string name="world_parcel_highlight_banner_default">区画オブジェクト %1$d 件をハイライト中</string>
-    <string name="world_parcel_highlight_banner_label_objects">%1$s をハイライト中 · %2$d オブジェクト</string>
+    <plurals name="world_parcel_highlight_banner_default">
+        <item quantity="other">区画オブジェクト %1$d 件をハイライト中</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_label_objects">
+        <item quantity="other">%1$s をハイライト中 · %2$d オブジェクト</item>
+    </plurals>
     <string name="world_parcel_highlight_banner_label_only">%1$s をハイライト中</string>
     <plurals name="world_parcel_highlight_banner_label_prims">
         <item quantity="other">%1$s をハイライト中 · %2$d プリム</item>

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
@@ -24,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.attachmentOccupancySnapshot
+import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
@@ -88,8 +90,10 @@ fun OutfitsDetailInspector(
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
     val connState by host.session.state.collectAsStateWithLifecycle()
     val isOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsStateWithLifecycle()
+    val syncState by host.session.appearanceSyncState.collectAsStateWithLifecycle()
     var isLocalOutfitActionBusy by remember { mutableStateOf(false) }
     val isConnected = connState == ConnectionState.CONNECTED
+    val isSyncActive = syncState.isActive
     val canMutateOutfit = InventoryActionLogic.canMutateOutfit(
         isConnected = isConnected,
         isOutfitMutationBusy = isOutfitMutationBusy || isLocalOutfitActionBusy,
@@ -218,6 +222,7 @@ fun OutfitsDetailInspector(
                 selection = selectionState.selectedOutfitsDetail as? OutfitsDetailSelection.AppearanceSlot,
                 isConnected = isConnected,
                 canMutateOutfit = canMutateOutfit,
+                isSyncActive = isSyncActive,
                 actionCoordinator = actionCoordinator,
             )
 
@@ -228,6 +233,7 @@ fun OutfitsDetailInspector(
                 selection = selectionState.selectedOutfitsDetail as? OutfitsDetailSelection.BomChannel,
                 isConnected = isConnected,
                 canMutateOutfit = canMutateOutfit,
+                isSyncActive = isSyncActive,
                 actionCoordinator = actionCoordinator,
             )
         }
@@ -735,7 +741,7 @@ private fun OutfitsWornDetailContent(
                             Text(stringResource(FeatureInventoryR.string.outfits_worn_attachment_touch))
                         }
                     }
-                    selectedAttachment.detachItemId?.let { revealId ->
+                    resolveWornAttachmentRevealItemId(selectedAttachment)?.let { revealId ->
                         ThemedButton(
                             onClick = { host.requestInventoryReveal(revealId, fallbackName = selectedAttachment.name) },
                             variant = ThemedButtonVariant.OUTLINED,
@@ -1077,6 +1083,7 @@ private fun OutfitsAppearanceDetailContent(
     selection: OutfitsDetailSelection.AppearanceSlot?,
     isConnected: Boolean,
     canMutateOutfit: Boolean,
+    isSyncActive: Boolean,
     actionCoordinator: DetailInspectorActionCoordinator,
 ) {
     val ctx = LocalContext.current
@@ -1146,14 +1153,16 @@ private fun OutfitsAppearanceDetailContent(
         ) {
             ThemedButton(
                 onClick = {
-                    if (!isConnected || !canMutateOutfit) return@ThemedButton
-                    host.session.rebakeAvatarTextures()
-                    actionCoordinator.showOutcome(
-                        ctx.getString(ViewerResourceBridge.stringResByName("phototools_avatar_rebake_sent")),
-                        isError = false,
+                    triggerOutfitsInspectorRebake(
+                        host = host,
+                        ctx = ctx,
+                        isConnected = isConnected,
+                        canMutateOutfit = canMutateOutfit,
+                        isSyncActive = isSyncActive,
+                        actionCoordinator = actionCoordinator,
                     )
                 },
-                enabled = isConnected && canMutateOutfit,
+                enabled = isConnected && canMutateOutfit && !isSyncActive,
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1173,6 +1182,7 @@ private fun OutfitsBomDetailContent(
     selection: OutfitsDetailSelection.BomChannel?,
     isConnected: Boolean,
     canMutateOutfit: Boolean,
+    isSyncActive: Boolean,
     actionCoordinator: DetailInspectorActionCoordinator,
 ) {
     val ctx = LocalContext.current
@@ -1339,14 +1349,16 @@ private fun OutfitsBomDetailContent(
         ) {
             ThemedButton(
                 onClick = {
-                    if (!isConnected || !canMutateOutfit) return@ThemedButton
-                    host.session.rebakeAvatarTextures()
-                    actionCoordinator.showOutcome(
-                        ctx.getString(ViewerResourceBridge.stringResByName("phototools_avatar_rebake_sent")),
-                        isError = false,
+                    triggerOutfitsInspectorRebake(
+                        host = host,
+                        ctx = ctx,
+                        isConnected = isConnected,
+                        canMutateOutfit = canMutateOutfit,
+                        isSyncActive = isSyncActive,
+                        actionCoordinator = actionCoordinator,
                     )
                 },
-                enabled = isConnected && canMutateOutfit,
+                enabled = isConnected && canMutateOutfit && !isSyncActive,
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1356,4 +1368,38 @@ private fun OutfitsBomDetailContent(
             }
         }
     }
+}
+
+private fun triggerOutfitsInspectorRebake(
+    host: ViewerHost,
+    ctx: Context,
+    isConnected: Boolean,
+    canMutateOutfit: Boolean,
+    isSyncActive: Boolean,
+    actionCoordinator: DetailInspectorActionCoordinator,
+) {
+    if (!isConnected || !canMutateOutfit || isSyncActive) return
+    val fallbackError = ctx.getString(ViewerResourceBridge.stringResByName("bom_layer_error_rebake_unavailable"))
+    val error = executeRebakeAction(
+        isConnected = isConnected,
+        disconnectedError = ctx.getString(FeatureInventoryR.string.settings_outfits_error_not_connected_grid),
+        fallbackError = fallbackError,
+        context = ctx,
+    ) {
+        host.session.rebakeAvatarTextures()
+    }
+    if (error != null) {
+        actionCoordinator.showError(error)
+        return
+    }
+    val latestSync = host.session.appearanceSyncState.value
+    if (latestSync is AppearanceSyncState.Failed) {
+        val syncError = latestSync.formatLocalized(ctx).takeIf { it.isNotBlank() } ?: fallbackError
+        actionCoordinator.showError(syncError)
+        return
+    }
+    actionCoordinator.showOutcome(
+        ctx.getString(ViewerResourceBridge.stringResByName("phototools_avatar_rebake_sent")),
+        isError = false,
+    )
 }

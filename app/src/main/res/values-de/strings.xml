@@ -173,6 +173,7 @@
     <string name="core_contact_link_error_url_credentials_not_allowed">URLs mit eingebetteten Zugangsdaten sind nicht zulässig</string>
     <string name="core_error_capability_unavailable">Diese Funktion ist in dieser Region derzeit nicht verfügbar.</string>
     <string name="core_error_generic">Etwas ist schiefgelaufen. Bitte versuche es erneut.</string>
+    <string name="core_error_insufficient_permissions">Zugriff verweigert (unzureichende Berechtigungen).</string>
     <string name="core_error_offline">Der Server ist nicht erreichbar. Prüfe deine Internetverbindung und versuche es erneut.</string>
     <string name="core_error_server_request_failed">Der Server konnte diese Anfrage nicht abschließen. Bitte versuche es erneut.</string>
     <string name="core_error_timeout">Zeitüberschreitung bei der Anfrage. Bitte versuche es erneut.</string>

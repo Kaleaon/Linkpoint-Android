@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChamferMode
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
@@ -48,6 +49,7 @@ data class ProjectedWorldLabelFrameStyle(
     val aquaIsLight: Boolean = false,
     val nameplateEnvelope: List<Color> = emptyList(),
     val hoverEnvelope: List<Color> = emptyList(),
+    val chamferMode: ChamferMode = ChamferMode.NONE,
 )
 
 fun resolveProjectedWorldLabelFrameStyle(
@@ -91,6 +93,7 @@ fun resolveProjectedWorldLabelFrameStyle(
                 bubbleCornerDp = 0.dp,
                 nameplateCornerDp = 0.dp,
                 hoverCornerDp = 0.dp,
+                chamferMode = resolveHudOverlayChamferMode(layout, look),
             )
         }
 

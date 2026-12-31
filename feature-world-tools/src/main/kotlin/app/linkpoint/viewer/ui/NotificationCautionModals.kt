@@ -45,6 +45,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
@@ -358,19 +359,20 @@ fun LoadUrlCautionModal(
         null
     }
 
+    val useEqualWidthButtons = currentEffectiveFontScale() < 1.5f
     ThemedDialog(
         title = stringResource(FeatureWorldToolsR.string.shell_notification_center_open_external_web_link),
         subtitle = fromSubtitle,
         accentColor = cs.primary,
         onDismissRequest = { host.dismissWebLinkCaution(markRead = true) },
-        equalWidthButtons = true,
+        equalWidthButtons = useEqualWidthButtons,
         maxWidth = 440.dp,
         modifier = Modifier.testTag("load_url_caution_modal"),
         dismissButton = {
             ThemedButton(
                 onClick = { host.dismissWebLinkCaution(markRead = true) },
                 modifier = Modifier
-                    .weight(1f)
+                    .then(if (useEqualWidthButtons) Modifier.weight(1f) else Modifier)
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("load_url_cancel"),
                 variant = ThemedButtonVariant.OUTLINED,
@@ -406,7 +408,7 @@ fun LoadUrlCautionModal(
                     }
                 },
                 modifier = Modifier
-                    .weight(1f)
+                    .then(if (useEqualWidthButtons) Modifier.weight(1f) else Modifier)
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("load_url_open"),
             ) {

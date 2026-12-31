@@ -43,7 +43,7 @@
     </plurals>
     <string name="bom_layer_clear_slot_confirm_title">%1$s 레이어를 지울까요?</string>
     <string name="bom_layer_detach">분리</string>
-    <string name="bom_layer_error_rebake_unavailable">다시 굽기를 사용할 수 없음</string>
+    <string name="bom_layer_error_rebake_unavailable">리베이크를 사용할 수 없음</string>
     <string name="bom_layer_slot_required_body_part">필수 기본 신체 부위</string>
     <string name="bom_layer_this_channel">이 채널</string>
     <string name="bom_wardrobe_badge_worn">착용 중</string>
@@ -884,7 +884,7 @@
     <string name="settings_outfits_appearance_live_3d_preview">라이브 3D 미리보기</string>
     <string name="settings_outfits_appearance_live_shape_morphs">라이브 모양 Morphs</string>
     <string name="settings_outfits_appearance_live_shape_subtitle">locally &amp; syncs VisualParams를 그리드에 장착된 메쉬 충돌 볼륨</string>
-    <string name="settings_outfits_appearance_no_inventory_textures">재고가 아직로드되지 않았습니다. Textures 폴더를 열고 아래 텍스처 UUID를 붙여넣으십시오.</string>
+    <string name="settings_outfits_appearance_no_inventory_textures">인벤토리에 아직 로드된 텍스처가 없습니다. Textures 폴더를 열거나 아래에 텍스처 UUID를 붙여넣으세요.</string>
     <string name="settings_outfits_appearance_outfits">의상</string>
     <string name="settings_outfits_appearance_redid_edit">체형 편집을 다시 실행했습니다</string>
     <string name="settings_outfits_appearance_redo">다시 실행</string>
@@ -1004,7 +1004,9 @@
     <string name="settings_parcel_admin_highlight_group_label">그룹</string>
     <string name="settings_parcel_admin_highlight_others_label">기타</string>
     <string name="settings_parcel_admin_highlight_selected">선택 항목 강조 (%1$d)</string>
-    <string name="settings_parcel_admin_highlight_selected_label">소유자 %1$d명</string>
+    <plurals name="settings_parcel_admin_highlight_selected_label">
+        <item quantity="other">소유자 %1$d명</item>
+    </plurals>
     <string name="settings_parcel_admin_keep_editing">계속 편집</string>
     <string name="settings_parcel_admin_keep_local_edits">로컬 편집 유지</string>
     <string name="settings_parcel_admin_land_and_parcel">토지 및 구획</string>

@@ -506,11 +506,10 @@ fun PanelLeadingDecoration(
             )
         }
 
-        PanelLeadingBadge.STARGATE_CHEVRON -> Box(
-            Modifier
-                .size(width = 14.dp, height = 6.dp)
-                .clip(ChamferedCornerShape(2.dp))
-                .background(accentColor),
+        PanelLeadingBadge.STARGATE_CHEVRON -> StargateChevronBadge(
+            accentColor = accentColor,
+            surfaceBackground = LocalThemedSurfaceBackdropColor.current ?: MaterialTheme.colorScheme.surfaceContainerLow,
+            testTag = "panel_leading_stargate_chevron",
         )
 
         PanelLeadingBadge.WINAMP_BAR -> Box(
@@ -595,6 +594,19 @@ fun PanelDividerRule(style: PanelChromeStyle) {
                 metallic = LocalLinkpoint.current.metallic,
                 fallbackAccent = MaterialTheme.colorScheme.primary,
                 showSteppedTicks = true,
+                surfaceBackground = panelBg,
+            )
+        }
+
+        PanelDividerStyle.STARGATE_TACTICAL_RULE -> {
+            val panelBg = if (style.containerColor.alpha > 0f) {
+                style.containerColor
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            }
+            StargateTacticalRuleDivider(
+                modifier = Modifier.testTag("panel_stargate_tactical_rule_divider"),
+                accentColor = style.leadingBadgeColor,
                 surfaceBackground = panelBg,
             )
         }
@@ -878,6 +890,7 @@ fun ThemedHudSurface(
     )
     val isFrostedHost = decorationKind == ChromeSurfaceDecorationKind.FROSTED
     val isAeroGlossHost = decorationKind == ChromeSurfaceDecorationKind.GLOSS
+    val glossContainerColor = containerColorOverride ?: cs.surfaceContainerHigh
 
     ThemedSurface(
         modifier = surfaceModifier,
@@ -900,23 +913,30 @@ fun ThemedHudSurface(
                 glassAlpha = 0.82f,
                 refractionStrength = 0.95f,
             ) {
-                if (showTopStrip && style.topStripHeight > 0.dp) {
-                    val topStripBg = if (effectiveContainerColor.alpha > 0f) {
-                        effectiveContainerColor
+                GlossedBackdropScope(
+                    active = isAeroGlossHost,
+                    containerColor = glossContainerColor,
+                    rawContentColor = contentColor,
+                    containerAlpha = glossContainerColor.alpha,
+                ) {
+                    if (showTopStrip && style.topStripHeight > 0.dp) {
+                        val topStripBg = if (effectiveContainerColor.alpha > 0f) {
+                            effectiveContainerColor
+                        } else {
+                            containerColorOverride ?: style.containerColor
+                        }
+                        val clampedTopStripColor = resolveHudSurfaceTopStripColor(
+                            accentColor = accentColor,
+                            surfaceBackground = topStripBg,
+                            chromeFloor = resolvedLook.chromeFloor,
+                        )
+                        Column {
+                            Box(Modifier.fillMaxWidth().height(style.topStripHeight).background(clampedTopStripColor))
+                            content()
+                        }
                     } else {
-                        containerColorOverride ?: style.containerColor
-                    }
-                    val clampedTopStripColor = resolveHudSurfaceTopStripColor(
-                        accentColor = accentColor,
-                        surfaceBackground = topStripBg,
-                        chromeFloor = resolvedLook.chromeFloor,
-                    )
-                    Column {
-                        Box(Modifier.fillMaxWidth().height(style.topStripHeight).background(clampedTopStripColor))
                         content()
                     }
-                } else {
-                    content()
                 }
             }
         }
@@ -1317,15 +1337,7 @@ fun ThemedHudChip(
                 )
             },
             modifier = modifier
-                .defaultMinSize(minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
-                .themedInteractiveState(
-                    interactionSource = interactionSource,
-                    enabled = enabled,
-                    shape = hairlineTokens.shape,
-                    pointerIcon = PointerIcon.Hand,
-                    stateTokens = stateTokens,
-                    drawBorder = false,
-                ),
+                .defaultMinSize(minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT),
             selected = isActive,
             enabled = enabled,
             playInteractionSound = playInteractionSound,

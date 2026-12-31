@@ -180,6 +180,7 @@
     <string name="core_contact_link_error_url_credentials_not_allowed">No se permiten URLs con credenciales incrustadas</string>
     <string name="core_error_capability_unavailable">Esta función no está disponible actualmente en esta región.</string>
     <string name="core_error_generic">Algo salió mal. Inténtalo de nuevo.</string>
+    <string name="core_error_insufficient_permissions">Acceso denegado (permisos insuficientes).</string>
     <string name="core_error_offline">No se pudo contactar con el servidor. Comprueba tu conexión a internet e inténtalo de nuevo.</string>
     <string name="core_error_server_request_failed">El servidor no pudo completar esta solicitud. Inténtalo de nuevo.</string>
     <string name="core_error_timeout">Se agotó el tiempo de espera de la solicitud. Inténtalo de nuevo.</string>

@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
@@ -83,6 +84,25 @@ fun resolveBuildMarqueeStrokeColors(
 }
 
 /**
+ * Resolves the marquee interior fill color for [BuildMarqueeOverlay].
+ * In [ChromeProfile.BRUTALIST], returns [Color.Transparent] so the dashed wireframe selection box
+ * stays clear without drawing a translucent wash or occluding 3D objects inside the selection.
+ */
+fun resolveBuildMarqueeFillColor(
+    colorScheme: ColorScheme,
+    chromeProfile: ChromeProfile,
+    highContrast: Boolean = false,
+): Color = if (chromeProfile == ChromeProfile.BRUTALIST) {
+    Color.Transparent
+} else {
+    colorScheme.subtleContainerTint(
+        tone = ContainerTone.PRIMARY,
+        alpha = 0.16f,
+        highContrast = highContrast,
+    )
+}
+
+/**
  * 2D viewport overlay for Build Studio Box Select and Copy Selection modes.
  *
  * Renders:
@@ -116,7 +136,11 @@ fun BuildMarqueeOverlay(
             }
             val strokeColor = marqueeColors.strokeColor
             val haloColor = marqueeColors.haloColor
-            val fillColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f)
+            val fillColor = resolveBuildMarqueeFillColor(
+                colorScheme = cs,
+                chromeProfile = look.chromeProfile,
+                highContrast = look.highContrast,
+            )
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
@@ -132,11 +156,13 @@ fun BuildMarqueeOverlay(
                 val handleHaloRadiusPx = handleRadiusPx + 1.5.dp.toPx()
                 val dashEffect = PathEffect.dashPathEffect(floatArrayOf(dashPx, gapPx), 0f)
 
-                drawRect(
-                    color = fillColor,
-                    topLeft = topLeft,
-                    size = rectSize,
-                )
+                if (fillColor != Color.Transparent) {
+                    drawRect(
+                        color = fillColor,
+                        topLeft = topLeft,
+                        size = rectSize,
+                    )
+                }
                 drawRect(
                     color = haloColor,
                     topLeft = topLeft,

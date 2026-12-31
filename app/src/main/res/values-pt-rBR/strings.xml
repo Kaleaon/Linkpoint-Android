@@ -180,6 +180,7 @@
     <string name="core_contact_link_error_url_credentials_not_allowed">URLs com credenciais incorporadas não são permitidas</string>
     <string name="core_error_capability_unavailable">Este recurso não está disponível nesta região no momento.</string>
     <string name="core_error_generic">Algo deu errado. Tente novamente.</string>
+    <string name="core_error_insufficient_permissions">Acesso negado (permissões insuficientes).</string>
     <string name="core_error_offline">Não foi possível conectar ao servidor. Verifique sua conexão com a internet e tente novamente.</string>
     <string name="core_error_server_request_failed">O servidor não conseguiu concluir esta solicitação. Tente novamente.</string>
     <string name="core_error_timeout">A solicitação expirou. Tente novamente.</string>

@@ -35,6 +35,7 @@ import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -44,9 +45,10 @@ import app.linkpoint.viewer.theme.PresetGroupHeaderIndicator
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.theme.localizedName
-import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.LcarsPillCap
+import app.linkpoint.viewer.ui.components.LocalThemedSurfaceBackdropColor
 import app.linkpoint.viewer.ui.components.PipBoyDecorativeGlyph
+import app.linkpoint.viewer.ui.components.StargateChevronBadge
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
@@ -214,11 +216,11 @@ fun PresetGroupHeaderStrip(
             }
 
             PresetGroupHeaderIndicator.STARGATE_CHEVRON -> {
-                Box(
-                    Modifier
-                        .size(width = 14.dp, height = 6.dp)
-                        .clip(ChamferedCornerShape(2.dp))
-                        .background(groupAccent),
+                StargateChevronBadge(
+                    accentColor = groupAccent,
+                    surfaceBackground = LocalThemedSurfaceBackdropColor.current ?: cs.surface,
+                    highContrast = LocalHighContrastEnabled.current || look.highContrast,
+                    testTag = "preset_group_indicator_stargate_chevron",
                 )
             }
 

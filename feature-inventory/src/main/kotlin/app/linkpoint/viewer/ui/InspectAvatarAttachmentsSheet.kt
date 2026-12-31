@@ -687,6 +687,8 @@ fun InspectAvatarAttachmentsSheetContent(
         severity = severity,
         containerSurface = cs.surfaceContainerLow,
         brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
+        textFloor = look.textFloor,
+        chromeFloor = look.chromeFloor,
     )
     val severityLabel = when (severity) {
         AvatarComplexitySeverity.OVER_LIMIT -> stringResource(ViewerResourceBridge.stringResByName("world_action_arc_triage_over_limit"))

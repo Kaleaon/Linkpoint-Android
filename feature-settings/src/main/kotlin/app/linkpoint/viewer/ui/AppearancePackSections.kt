@@ -147,9 +147,10 @@ fun FeaturedDesignCombosStrip(
                     border = if (isArtDecoStepped) {
                         null
                     } else {
-                        LocalLinkpointLook.current.borderStroke(
+                        val look = LocalLinkpointLook.current
+                        look.borderStroke(
                             color = chipColors.borderColor,
-                            width = if (isSelected) 1.5.dp else 1.dp,
+                            width = if (isSelected) look.emphasisBorderWidth(1.5.dp) else 1.dp,
                         )
                     },
                     useDefaultBorder = !isArtDecoStepped,
@@ -758,7 +759,7 @@ fun resolveMaterialYouPaletteTileBorder(
     }
     look.borderStroke(
         color = borderColor,
-        width = if (selected) 2.dp else 1.dp,
+        width = if (selected) look.emphasisBorderWidth(2.dp) else 1.dp,
     )
 }
 

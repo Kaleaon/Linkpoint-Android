@@ -49,6 +49,7 @@ import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChamferMode
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -92,6 +93,15 @@ fun resolveHudOverlayCornerStyle(
     else -> HudOverlayCornerStyle.ROUNDED
 }
 
+fun resolveHudOverlayChamferMode(
+    layout: LayoutPack,
+    look: ResolvedLook,
+): ChamferMode = when {
+    layout.chamferMode != ChamferMode.NONE -> layout.chamferMode
+    look.chamferMode != ChamferMode.NONE -> look.chamferMode
+    else -> ChamferMode.NONE
+}
+
 data class HudOverlayLayoutPreviewStyle(
     val cornerStyle: HudOverlayCornerStyle,
     val frameCornerDp: Dp,
@@ -99,6 +109,7 @@ data class HudOverlayLayoutPreviewStyle(
     val blockCornerDp: Dp,
     val frameFillColor: Color,
     val safeAreaBorderColor: Color,
+    val chamferMode: ChamferMode = ChamferMode.NONE,
 )
 
 fun resolveHudOverlayLayoutPreviewStyle(
@@ -116,7 +127,7 @@ fun resolveHudOverlayLayoutPreviewStyle(
     val safeAreaBorderColor = ColorContrast.ensureMinContrast(
         fg = rawSafeAreaBorder,
         bg = frameFillColor,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = look.chromeFloor,
     )
     return when (cornerStyle) {
         HudOverlayCornerStyle.CHAMFER -> HudOverlayLayoutPreviewStyle(
@@ -126,6 +137,7 @@ fun resolveHudOverlayLayoutPreviewStyle(
             blockCornerDp = layout.cornerSmall.coerceIn(2.dp, 3.dp),
             frameFillColor = frameFillColor,
             safeAreaBorderColor = safeAreaBorderColor,
+            chamferMode = resolveHudOverlayChamferMode(layout, look),
         )
 
         HudOverlayCornerStyle.SHARP -> HudOverlayLayoutPreviewStyle(
@@ -151,6 +163,7 @@ fun resolveHudOverlayLayoutPreviewStyle(
 data class Hud2dClusterOutlineStyle(
     val cornerStyle: HudOverlayCornerStyle,
     val outlineCornerDp: Dp,
+    val chamferMode: ChamferMode = ChamferMode.NONE,
 )
 
 fun resolveHud2dClusterOutlineStyle(
@@ -160,6 +173,7 @@ fun resolveHud2dClusterOutlineStyle(
     HudOverlayCornerStyle.CHAMFER -> Hud2dClusterOutlineStyle(
         cornerStyle = cornerStyle,
         outlineCornerDp = layout.cornerMedium.coerceAtLeast(6.dp),
+        chamferMode = resolveHudOverlayChamferMode(layout, look),
     )
 
     HudOverlayCornerStyle.SHARP -> Hud2dClusterOutlineStyle(
@@ -181,6 +195,7 @@ fun DrawScope.drawHudOverlayFrame(
     size: Size,
     cornerSizePx: Float,
     stroke: Stroke? = null,
+    chamferMode: ChamferMode = ChamferMode.SYMMETRIC_FOUR_CORNER,
 ) {
     when (cornerStyle) {
         HudOverlayCornerStyle.CHAMFER -> {
@@ -191,6 +206,8 @@ fun DrawScope.drawHudOverlayFrame(
                 width = size.width,
                 height = size.height,
                 cutPx = cornerSizePx,
+                chamferMode = chamferMode,
+                layoutDirection = layoutDirection,
             )
             drawPath(path = path, color = color, style = stroke ?: Fill)
         }
@@ -1459,6 +1476,7 @@ private fun HudOverlayLayoutPreview(
                 topLeft = Offset.Zero,
                 size = size,
                 cornerSizePx = frameCornerPx,
+                chamferMode = previewStyle.chamferMode,
             )
 
             // Padded safe-area guide projected from WorldHudSlotLayout.compute2dSafeArea
@@ -1469,6 +1487,7 @@ private fun HudOverlayLayoutPreview(
                 topLeft = Offset(safeArea.left, safeArea.top),
                 size = Size(safeArea.width, safeArea.height),
                 cornerSizePx = safeAreaCornerPx,
+                chamferMode = previewStyle.chamferMode,
             )
             drawHudOverlayFrame(
                 cornerStyle = previewStyle.cornerStyle,
@@ -1478,6 +1497,7 @@ private fun HudOverlayLayoutPreview(
                 size = Size(safeArea.width, safeArea.height),
                 cornerSizePx = safeAreaCornerPx,
                 stroke = safeAreaStroke,
+                chamferMode = previewStyle.chamferMode,
             )
 
             // Lightweight non-cluster overlay cues (Sound Radar, Inline CAM/GFX); active side dock
@@ -1512,6 +1532,7 @@ private fun HudOverlayLayoutPreview(
                             topLeft = Offset(indicator.left, indicator.top),
                             size = Size(indicator.width, indicator.height),
                             cornerSizePx = blockCornerPx,
+                            chamferMode = previewStyle.chamferMode,
                         )
                         drawHudOverlayFrame(
                             cornerStyle = previewStyle.cornerStyle,
@@ -1521,6 +1542,7 @@ private fun HudOverlayLayoutPreview(
                             size = Size(indicator.width, indicator.height),
                             cornerSizePx = blockCornerPx,
                             stroke = Stroke(width = 0.75.dp.toPx()),
+                            chamferMode = previewStyle.chamferMode,
                         )
                     }
                 }
@@ -1583,6 +1605,7 @@ private fun HudOverlayLayoutPreview(
                         topLeft = Offset(block.left, block.top),
                         size = Size(block.width, block.height),
                         cornerSizePx = blockCornerPx,
+                        chamferMode = previewStyle.chamferMode,
                     )
                 }
             }

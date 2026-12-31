@@ -72,6 +72,7 @@ import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.LocalHingeSafeModalPaneMetrics
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableFocusController
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -93,6 +94,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.rememberHingeSafeModalPaneMetrics
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
@@ -292,8 +294,14 @@ fun ScriptDebugConsoleSheet(
     }
 
     BoxWithConstraints(modifier = modifier) {
+        val hingeSafeMetrics = LocalHingeSafeModalPaneMetrics.current ?: rememberHingeSafeModalPaneMetrics()
+        val effectiveMaxHeight = if (hingeSafeMetrics.isConstrained) {
+            minOf(maxHeight, hingeSafeMetrics.paneHeightDp)
+        } else {
+            maxHeight
+        }
         val useUnifiedScroll = LocalCompactChromeUnifiedScroll.current ||
-            (constraints.hasBoundedHeight && shouldUseCompactScriptConsoleUnifiedScroll(maxHeight))
+            (constraints.hasBoundedHeight && shouldUseCompactScriptConsoleUnifiedScroll(effectiveMaxHeight))
         ThemedToolPanel(
             title = stringResource(FeatureWorldToolsR.string.world_lsl_console_title),
             accentColor = lp.warn,

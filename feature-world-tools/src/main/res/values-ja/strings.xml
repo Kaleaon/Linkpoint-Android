@@ -193,7 +193,7 @@
     <string name="commerce_mesh_pipeline_step_gltf_source">glTFソース</string>
     <string name="commerce_mesh_upload_description">説明:</string>
     <string name="commerce_mesh_upload_files_tga_j2k">ファイル (.tga/.j2k)</string>
-    <string name="commerce_mesh_upload_inventory_item_name">在庫項目名</string>
+    <string name="commerce_mesh_upload_inventory_item_name">インベントリアイテム名</string>
     <string name="commerce_mesh_upload_next_owner_permissions">次-所有者の許可</string>
     <string name="commerce_mesh_upload_photo_picker">フォトピッカー</string>
     <string name="commerce_upload_animation_priority_range">アニメーション優先度 (0–6)</string>
@@ -1600,7 +1600,7 @@
     <string name="world_eep_editor_fixed_sky_water">固定空+水</string>
     <string name="world_eep_editor_load_from_inventory">インベントリから読み込み</string>
     <string name="world_eep_editor_revert">リバート</string>
-    <string name="world_eep_editor_save_to_inventory_settings_folder">在庫設定フォルダに保存</string>
+    <string name="world_eep_editor_save_to_inventory_settings_folder">インベントリの設定フォルダに保存</string>
     <string name="world_eep_editor_settings_asset_name">設定 アセット名</string>
     <string name="world_eep_editor_syncing_loading">EEP環境をグリッドと同期中…</string>
     <string name="world_eep_error_load_settings">設定アセットを読み込めませんでした。</string>
@@ -2177,7 +2177,7 @@
     <string name="world_world_ao_filter_notecards">フィルターノートカード</string>
     <string name="world_world_ao_import_failed">ノートカードをインポートできませんでした: %1$s</string>
     <string name="world_world_ao_import_missing_heading">未解決のアニメーション(%1$d):</string>
-    <string name="world_world_ao_import_none_matched">「%1$s」からのアニメーションは、ロードされた在庫で一致していません。</string>
+    <string name="world_world_ao_import_none_matched">「%1$s」のアニメーションは読み込み済みインベントリに一致しませんでした。</string>
     <string name="world_world_ao_import_notecard">インポートノートカード</string>
     <string name="world_world_ao_import_result_title">AOのメモ帳の輸入</string>
     <string name="world_world_ao_import_summary">%2$s の %1$s を %3$s にインポートしました。</string>
@@ -2189,7 +2189,7 @@
     <string name="world_world_ao_loading_notecards_folder">Notecardsフォルダをロードする…</string>
     <string name="world_world_ao_new_ao_set">新AOセット</string>
     <string name="world_world_ao_no_animation_assigned_yet_tap">%1$s アニメーションは、まだ割り当てられません。 「アニメーションを追加」をタップするか、インベントリーでアニメーションを受け取ります。</string>
-    <string name="world_world_ao_no_loaded_animations_found_browse">ロードされたアニメーションが見つかりません。 在庫のAnimationsフォルダを参照するか、今すぐロードしてください。</string>
+    <string name="world_world_ao_no_loaded_animations_found_browse">読み込み済みアニメーションが見つかりません。インベントリのAnimationsフォルダを参照するか、今すぐ読み込んでください。</string>
     <string name="world_world_ao_no_loaded_notecards_found">読み込まれていないメモカードが見つかりません。 オープンソースの AO フォルダーを参照するか、今すぐメモ帳フォルダーをロードしてください。</string>
     <string name="world_world_ao_playing_now">今すぐプレイ</string>
     <string name="world_world_ao_set_name">設定名</string>

@@ -1032,7 +1032,7 @@
     <string name="world_build_rez_studio_plan_blocker_linkset_distance">Размах набора (%1$.1f м) превышает допустимый максимум (%2$.0f м).</string>
     <plurals name="world_build_rez_studio_plan_blocker_upload_fee_quote">
         <item quantity="one">Рассчитайте плату за загрузку %1$d локального ресурса перед резом.</item>
-        <item quantity="few">Рассчитайте плату за загрузку %1$d локальных ресурсов перед резом.</item>
+        <item quantity="few">Рассчитайте плату за загрузку %1$d локальных ресурса перед резом.</item>
         <item quantity="many">Рассчитайте плату за загрузку %1$d локальных ресурсов перед резом.</item>
         <item quantity="other">Рассчитайте плату за загрузку %1$d локального ресурса перед резом.</item>
     </plurals>
@@ -1342,7 +1342,7 @@
     </plurals>
     <plurals name="world_build_studio_outliner_search_placeholder">
         <item quantity="one">Фильтр %1$d части по имени или #</item>
-        <item quantity="few">Фильтр %1$d частей по имени или #</item>
+        <item quantity="few">Фильтр %1$d части по имени или #</item>
         <item quantity="many">Фильтр %1$d частей по имени или #</item>
         <item quantity="other">Фильтр %1$d части по имени или #</item>
     </plurals>
@@ -2302,8 +2302,18 @@
     <string name="world_parcel_flag_use_ban_list">Применять список банов</string>
     <string name="world_parcel_highlight_banner_clear">Сбросить</string>
     <string name="world_parcel_highlight_banner_clear_cd">Снять 3D-подсветку объектов участка</string>
-    <string name="world_parcel_highlight_banner_default">Подсвечено объектов участка: %1$d</string>
-    <string name="world_parcel_highlight_banner_label_objects">Подсветка: %1$s · %2$d объектов</string>
+    <plurals name="world_parcel_highlight_banner_default">
+        <item quantity="one">Подсвечено объектов участка: %1$d</item>
+        <item quantity="few">Подсвечено объектов участка: %1$d</item>
+        <item quantity="many">Подсвечено объектов участка: %1$d</item>
+        <item quantity="other">Подсвечено объектов участка: %1$d</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_label_objects">
+        <item quantity="one">Подсветка: %1$s · %2$d объектов</item>
+        <item quantity="few">Подсветка: %1$s · %2$d объектов</item>
+        <item quantity="many">Подсветка: %1$s · %2$d объектов</item>
+        <item quantity="other">Подсветка: %1$s · %2$d объектов</item>
+    </plurals>
     <string name="world_parcel_highlight_banner_label_only">Подсветка: %1$s</string>
     <plurals name="world_parcel_highlight_banner_label_prims">
         <item quantity="one">Подсветка: %1$s · %2$d прим</item>

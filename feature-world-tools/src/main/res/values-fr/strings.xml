@@ -832,7 +832,7 @@
     <string name="region_tracker_status_unknown">Vérification</string>
     <string name="region_tracker_teleport_action">Téléporter</string>
     <string name="region_tracker_updated_status_auto">Mis à jour à l’instant · Auto %1$d s</string>
-    <string name="render_fallback_dismiss_cd">Avis de rejet</string>
+    <string name="render_fallback_dismiss_cd">Fermer l\'avis de rendu de secours</string>
     <string name="render_fallback_settings_action">Paramètres graphiques</string>
     <string name="render_fallback_title">Passé à OpenGL ES</string>
     <string name="script_dialog_history_empty">Aucune boîte de dialogue de script enregistrée dans cette session pour le moment.</string>

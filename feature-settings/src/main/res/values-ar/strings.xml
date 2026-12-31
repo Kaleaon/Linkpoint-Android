@@ -1142,12 +1142,12 @@
     <string name="settings_voice_shortcuts_just_now">الآن</string>
     <string name="settings_voice_shortcuts_panel_title">الاختصارات الصوتية</string>
     <string name="settings_voice_shortcuts_paused_synced">فعّل مزامنة الاختصارات الديناميكية لمشاركة المعالم المفضلة والروتينات السريعة مع مساعد Google.</string>
-    <string name="settings_voice_shortcuts_phrase_landmark">"مرحباً Google، انتقل إلى %1$s في Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_mute_voice">"مرحباً Google، اكتم الصوت في Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_online_friends">"مرحباً Google، افتح الأصدقاء المتصلين في Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_routine">"مرحباً Google، شغّل %1$s في Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_teleport_home">"مرحباً Google، انتقل إلى المنزل في Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_upload_texture">"مرحباً Google، ارفع نسيجاً في Linkpoint"</string>
+    <string name="settings_voice_shortcuts_phrase_landmark">\"مرحباً Google، انتقل إلى %1$s في Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_mute_voice">\"مرحباً Google، اكتم الصوت في Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_online_friends">\"مرحباً Google، افتح الأصدقاء المتصلين في Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_routine">\"مرحباً Google، شغّل %1$s في Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_teleport_home">\"مرحباً Google، انتقل إلى المنزل في Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_upload_texture">\"مرحباً Google، ارفع نسيجاً في Linkpoint\"</string>
     <string name="settings_voice_shortcuts_section_core">الأوامر الصوتية الأساسية</string>
     <string name="settings_voice_shortcuts_section_synced">الروتينات والمعالم المتزامنة</string>
     <string name="settings_voice_shortcuts_status_never">لم تتم المزامنة بعد · %1$d أوامر ثابتة جاهزة</string>
@@ -1481,7 +1481,7 @@
     <string name="shell_login_world_seed">العالم · البذرة %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMB™ وسائط متعددة · الوصول للشبكة</string>
     <string name="shell_more_a_compact_single_region_opensim">بيئة اختبار مدمجة بمنطقة واحدة متوافقة مع OpenSim تتضمن تضاريس وكائنات ودردشة محلية ومخزوناً ابتدائياً. تُحفظ أسماء المقيمين وهويات المخزون على هذا الجهاز. بعد تشغيلها، اختر المنطقة المحلية على الجهاز من شاشة تسجيل الدخول. لا تتوفر الاستضافة عبر الإنترنت العام ولا السكربتات ولا الفيزياء في هذا الإصدار الأولي.</string>
-    <string name="shell_more_controller_l_stick_move_r">المراقب المالي: حركـة مـن طراز L-Stick Camera ; Jump %1$s ; Fly %2$s</string>
+    <string name="shell_more_controller_l_stick_move_r">وحدة التحكم: عصا اليسار للحركة · عصا اليمين للكاميرا · القفز %1$s · الطيران %2$s</string>
     <string name="shell_more_developer_settings_3d_hud_log">إعدادات المطوّر (واجهة 3D HUD: %1$s · تصدير السجل: %2$s · الأداء: %3$s)</string>
     <string name="shell_more_the_share_address_appears_after">عنوان الأسهم يظهر بعد أن يبدأ الخادم الزائرون يدخلونه على شكل شبكه معتاده</string>
     <string name="shell_more_visual_game_controller_key_mapping">وحدة التحكم المرئية وتعيين المفاتيح (افتراضيات SL)</string>

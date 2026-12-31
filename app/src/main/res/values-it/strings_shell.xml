@@ -864,6 +864,7 @@
     <string name="shell_desktop_panel_poser">Posa</string>
     <string name="shell_desktop_panel_profile">Profilo</string>
     <string name="shell_desktop_panel_text_mode">Modalità testo</string>
+    <string name="shell_desktop_shortcut_cycle_persistent_side_pane">Cambia pannello laterale</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Cambia finestre e pannelli</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Cambia finestre e pannelli (indietro)</string>
     <string name="shell_desktop_shortcut_radar">Radar</string>
@@ -1283,6 +1284,7 @@
     <string name="tab_friends">Amici</string>
     <string name="tab_groups">Gruppi</string>
     <string name="tab_inventory">Inventario</string>
+    <string name="tab_inventory_compact">Inv.</string>
     <string name="tab_map">Mappa</string>
     <string name="tab_more">Altro</string>
     <string name="tab_mute_list">Lista silenziati</string>

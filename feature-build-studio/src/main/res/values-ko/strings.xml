@@ -304,9 +304,9 @@
     <string name="world_build_section_selected_actions">선택한 오브젝트 동작</string>
     <string name="world_build_section_target_face">대상 면</string>
     <string name="world_build_studio_add_item">제품 설명</string>
-    <string name="world_build_studio_add_item_empty">로드된 재고 항목 일치 없음. 재고목록에 있는 폴더를 열고 아이템을 로드합니다.</string>
+    <string name="world_build_studio_add_item_empty">일치하는 로드된 인벤토리 항목이 없습니다. 인벤토리에서 폴더를 열어 항목을 로드하세요.</string>
     <string name="world_build_studio_add_item_empty_transferable">일치하는 로드된 양도 가능 인벤토리 항목이 없습니다. 인벤토리에서 폴더를 열어 항목을 로드하세요.</string>
-    <string name="world_build_studio_add_item_search">필터 적재 된 재고 항목</string>
+    <string name="world_build_studio_add_item_search">로드된 인벤토리 항목 필터링</string>
     <string name="world_build_studio_add_item_title">Inventory 아이템을 Object에 추가</string>
     <string name="world_build_studio_add_item_transferable_only_hint">소유하지 않은 오브젝트에는 양도 가능한 항목만 추가할 수 있습니다.</string>
     <string name="world_build_studio_align_planar_faces">평면 면 정렬</string>
@@ -422,7 +422,7 @@
     <string name="world_build_studio_features_pathfinding_current">현재 유형: %1$s</string>
     <string name="world_build_studio_features_pathfinding_readonly">읽기 전용: 수정 권한과 내비메시 접근 권한이 필요합니다.</string>
     <string name="world_build_studio_features_pathfinding_unavailable">이 리전에서는 패스파인딩을 사용할 수 없습니다.</string>
-    <string name="world_build_studio_features_pathfinding_updated">패스파인딩 링크셋 유형이 저장되었습니다(내비메시 다시 굽기 대기 중).</string>
+    <string name="world_build_studio_features_pathfinding_updated">패스파인딩 링크셋 유형이 저장되었습니다(내비메시 리베이크 대기 중).</string>
     <string name="world_build_studio_features_physics_apply">물리 적용</string>
     <string name="world_build_studio_features_physics_current">현재 형태: %1$s</string>
     <string name="world_build_studio_features_physics_density">밀도 (kg/m³)</string>
@@ -633,7 +633,7 @@
     <string name="world_build_studio_pbr_alpha_cutoff">알파 컷오프</string>
     <string name="world_build_studio_pbr_alpha_mask">마스크</string>
     <string name="world_build_studio_pbr_apply">적용</string>
-    <string name="world_build_studio_pbr_apply_base_prompt">재고목록에서 기본 자료를 선택하거나 PBR의 오버라이드 컨트롤을 잠금 해제하기 위해 기본 재료 UUID를 붙여 넣으십시오.</string>
+    <string name="world_build_studio_pbr_apply_base_prompt">인벤토리에서 기본 재질을 선택하거나 위에 기본 재질 UUID를 붙여넣어 PBR 오버라이드 컨트롤을 잠금 해제하세요.</string>
     <string name="world_build_studio_pbr_apply_material">물자 적용</string>
     <string name="world_build_studio_pbr_base_color">기본 색상</string>
     <string name="world_build_studio_pbr_base_material">자료표</string>

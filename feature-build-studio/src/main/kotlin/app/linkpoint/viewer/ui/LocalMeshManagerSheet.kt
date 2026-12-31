@@ -711,7 +711,7 @@ fun LocalMeshManagerSheet(
         compactHeightScrollAdaptive = true,
         compactBodyHeaderReserve = 260.dp,
         playTransitionSound = false,
-        archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("local_mesh_manager_sheet"),
         footer = {
             // Footer: Rez Placeholder | Clear | Close

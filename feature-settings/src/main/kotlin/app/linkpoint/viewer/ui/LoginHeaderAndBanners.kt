@@ -317,7 +317,7 @@ fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.WINAMP_DECK -> {
-            val winampHeaderColors = resolveWinampLoginHeaderColors(cs)
+            val winampHeaderColors = resolveWinampLoginHeaderColors(cs, textFloor = look.textFloor)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

@@ -1042,7 +1042,7 @@
     <string name="world_build_studio_perm_modify">수정하기</string>
     <string name="world_build_studio_perm_transfer">전송</string>
     <string name="world_build_studio_perms_group">- 한국어</string>
-    <string name="world_build_studio_picker_empty">이 폴더에 매치된 자산이 없습니다. 하위 폴더를 열고 로드된 재고를 검색하십시오.</string>
+    <string name="world_build_studio_picker_empty">이 폴더에 일치하는 에셋이 없습니다. 하위 폴더를 열거나 로드된 인벤토리를 검색하세요.</string>
     <string name="world_build_studio_picker_loading">로드 폴더 내용…</string>
     <plurals name="world_build_studio_preflight_fix_all_confirm_message">
         <item quantity="other">\"%2$s\"의 수정 가능한 항목 %1$d개의 다음 소유자 권한을 %3$s에 맞게 업데이트할까요?</item>
@@ -1483,7 +1483,7 @@
     <string name="world_lsl_script_editor_status_compiled_running">깨끗하고 실행</string>
     <string name="world_lsl_script_editor_status_compiled_stopped">깨끗하게 컴파일 (stopped)</string>
     <string name="world_lsl_script_editor_status_compiling">컴파일 및 업로드 스크립트 …</string>
-    <string name="world_lsl_script_editor_status_inventory">재고 스크립트 · %1$s</string>
+    <string name="world_lsl_script_editor_status_inventory">인벤토리 스크립트 · %1$s</string>
     <string name="world_lsl_script_editor_status_reset_sent">Script 리셋 전송</string>
     <string name="world_lsl_script_editor_status_running">런닝 · %1$s</string>
     <string name="world_lsl_script_editor_status_save_failed">저장 실패</string>
@@ -1825,8 +1825,12 @@
     <string name="world_parcel_flag_use_ban_list">차단 목록 적용</string>
     <string name="world_parcel_highlight_banner_clear">해제</string>
     <string name="world_parcel_highlight_banner_clear_cd">구획 오브젝트 3D 강조 표시 해제</string>
-    <string name="world_parcel_highlight_banner_default">구획 오브젝트 %1$d개 강조 표시 중</string>
-    <string name="world_parcel_highlight_banner_label_objects">%1$s 강조 표시 중 · 오브젝트 %2$d개</string>
+    <plurals name="world_parcel_highlight_banner_default">
+        <item quantity="other">구획 오브젝트 %1$d개 강조 표시 중</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_label_objects">
+        <item quantity="other">%1$s 강조 표시 중 · 오브젝트 %2$d개</item>
+    </plurals>
     <string name="world_parcel_highlight_banner_label_only">%1$s 강조 표시 중</string>
     <plurals name="world_parcel_highlight_banner_label_prims">
         <item quantity="other">%1$s 강조 표시 중 · 프림 %2$d개</item>

@@ -908,6 +908,7 @@
     <string name="shell_desktop_panel_poser">Позер</string>
     <string name="shell_desktop_panel_profile">Профиль</string>
     <string name="shell_desktop_panel_text_mode">Текстовый режим</string>
+    <string name="shell_desktop_shortcut_cycle_persistent_side_pane">Переключить боковую панель</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Переключить окна и панели</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Переключить окна и панели (назад)</string>
     <string name="shell_desktop_shortcut_radar">Радар</string>
@@ -1341,6 +1342,7 @@
     <string name="tab_friends">Друзья</string>
     <string name="tab_groups">Группы</string>
     <string name="tab_inventory">Инвентарь</string>
+    <string name="tab_inventory_compact">Вещи</string>
     <string name="tab_map">Карта</string>
     <string name="tab_more">Ещё</string>
     <string name="tab_mute_list">Чёрный список</string>

@@ -1279,7 +1279,14 @@
     <string name="settings_parcel_admin_highlight_group_label">المجموعة</string>
     <string name="settings_parcel_admin_highlight_others_label">الآخرون</string>
     <string name="settings_parcel_admin_highlight_selected">تمييز المحدد (%1$d)</string>
-    <string name="settings_parcel_admin_highlight_selected_label">%1$d ملاك</string>
+    <plurals name="settings_parcel_admin_highlight_selected_label">
+        <item quantity="zero">%1$d ملاك</item>
+        <item quantity="one">%1$d ملاك</item>
+        <item quantity="two">%1$d ملاك</item>
+        <item quantity="few">%1$d ملاك</item>
+        <item quantity="many">%1$d ملاك</item>
+        <item quantity="other">%1$d ملاك</item>
+    </plurals>
     <string name="settings_parcel_admin_keep_editing">متابعة التعديل</string>
     <string name="settings_parcel_admin_keep_local_edits">الاحتفاظ بالتعديلات المحلية</string>
     <string name="settings_parcel_admin_land_and_parcel">الأرض والقطعة</string>

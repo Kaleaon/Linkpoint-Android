@@ -489,9 +489,13 @@ fun ThemedAccordionSection(
     val shouldStackMetadata = hasTrailingMetadata && (
         currentEffectiveFontScale() >= 1.3f ||
             (
-                measuredHeaderWidthDp != null &&
-                    measuredHeaderWidthDp!! < 340.dp &&
-                    (headerAccessory != null || (showActiveBadge && showCountBadge))
+                measuredHeaderWidthDp != null && (
+                    measuredHeaderWidthDp!! < 280.dp ||
+                        (
+                            measuredHeaderWidthDp!! < 340.dp &&
+                                (headerAccessory != null || (showActiveBadge && showCountBadge))
+                            )
+                    )
                 )
         )
     val headerModifier = if (isHeading) {

@@ -916,183 +916,232 @@ fun DesktopInlineChatInput(
         barHeight = effectiveHeight,
         verticalPadding = density.microSpacing,
     )
+    val useSplitRetroLayout = look.retroControlBevel.enabled || isSharpBevel
+    val surfaceContainerColor = if (useFrostedGlass) {
+        look.inputContainer.copy(alpha = ColorContrast.LIQUID_GLASS_INPUT_ALPHA)
+    } else {
+        look.inputContainer
+    }
+    val contentCs = MaterialTheme.colorScheme
 
-    ThemedSurface(
-        modifier = modifier
-            .widthIn(min = minWidth, max = maxWidth)
-            .heightIn(min = effectiveHeight)
-            .height(IntrinsicSize.Min)
-            // Only the actual text field observes the input hover/press state; the form keeps focus feedback.
-            .linkpointFocusRingIndicator(interactionSource = inputInteractionSource, shape = shape)
-            .then(frameModifier ?: Modifier)
-            .testTag("desktop_taskbar_chat_form"),
-        role = ThemedSurfaceRole.BADGE,
-        shape = shape,
-        containerColor = if (useFrostedGlass) look.inputContainer.copy(alpha = ColorContrast.LIQUID_GLASS_INPUT_ALPHA) else look.inputContainer,
-        contentColor = effectiveTextColor,
-        useDefaultBorder = !hasCustomFrameModifier && !isSharpBevel,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-        applySurfaceTreatment = applyTreatment,
-        bevelRaised = false,
-        enabled = enabled,
-    ) {
-        val contentCs = MaterialTheme.colorScheme
+    val chatInputField: @Composable (Modifier) -> Unit = { fieldModifier ->
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            enabled = enabled,
+            singleLine = true,
+            interactionSource = inputInteractionSource,
+            textStyle = MaterialTheme.typography.labelSmall.copy(color = effectiveTextColor),
+            cursorBrush = SolidColor(contentCs.primary),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+            keyboardActions = KeyboardActions(onSend = { if (enabled) onSubmit() }),
+            decorationBox = { innerTextField ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = effectiveHeight)
+                        .padding(
+                            start = leadingTextPadding,
+                            end = density.textButtonHorizontalPadding,
+                            top = density.microSpacing,
+                            bottom = density.microSpacing,
+                        ),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (value.isEmpty()) {
+                        Text(
+                            text = if (enabled) {
+                                viewerStringResource("shell_desktop_nearby_chat_placeholder", "Nearby Chat…")
+                            } else {
+                                offlinePlaceholder
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = effectivePlaceholderColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    innerTextField()
+                }
+            },
+            modifier = fieldModifier
+                .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = effectiveHeight)
+                .fillMaxHeight()
+                .themedInteractiveState(
+                    interactionSource = inputInteractionSource,
+                    enabled = enabled,
+                    shape = shape,
+                    pointerIcon = PointerIcon.Text,
+                    drawBorder = false,
+                )
+                .semantics {
+                    contentDescription = chatInputLabel
+                }
+                .autoWorldTextInputFocus()
+                .onFocusChanged { focusState ->
+                    val lostFocusWhileDisabled = wasInputFocused && !focusState.isFocused && !enabled
+                    wasInputFocused = focusState.isFocused
+                    onFocusChanged(focusState.isFocused)
+                    if (lostFocusWhileDisabled) {
+                        onReturnFocusToViewport()
+                    }
+                }
+                .onPreviewKeyEvent { keyEvent ->
+                    when {
+                        enabled && handleInlineTextFieldEnterKeyEvent(
+                            keyEvent = keyEvent,
+                            singleLine = true,
+                            onSubmit = {
+                                submitSound?.let { performUiAudio(it) }
+                                onSubmit()
+                            },
+                        ) -> true
+
+                        keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Escape -> {
+                            focusManager.clearFocus(force = true)
+                            onReturnFocusToViewport()
+                            true
+                        }
+
+                        else -> false
+                    }
+                }
+                .testTag("desktop_taskbar_chat_input"),
+        )
+    }
+
+    val saySubmitButton: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier
+                .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = effectiveHeight)
+                .fillMaxHeight()
+                .then(
+                    when {
+                        !enabled ->
+                            Modifier
+                                .clip(sayPillShape)
+                                .background(stateTokens.buttonPrimaryDisabledContainerColor)
+
+                        sayAquaGelStyle != null ->
+                            Modifier
+                                .clip(sayPillShape)
+                                .macAquaGel(
+                                    base = sayAquaGelStyle.base,
+                                    highlight = sayAquaGelStyle.highlight,
+                                    cornerRadius = sayAquaGelStyle.cornerRadius,
+                                )
+
+                        else -> Modifier.background(contentCs.primary)
+                    },
+                )
+                .linkpointFocusRingIndicator(interactionSource = sayInteractionSource, shape = sayPillShape)
+                .then(resolvedSubmitFrameModifier)
+                .semantics {
+                    contentDescription = sayButtonDescription
+                }
+                .themedInteractiveState(
+                    interactionSource = sayInteractionSource,
+                    enabled = enabled,
+                    shape = sayPillShape,
+                    pointerIcon = PointerIcon.Hand,
+                    drawBorder = sayAquaGelStyle == null &&
+                        submitFrameModifier == Modifier &&
+                        !look.retroControlBevel.enabled &&
+                        !isSharpBevel &&
+                        !isRoundedBevel,
+                )
+                .audioClickable(
+                    interactionSource = sayInteractionSource,
+                    indication = ripple(),
+                    enabled = enabled,
+                    role = Role.Button,
+                    sound = submitSound,
+                    onClick = onSubmit,
+                )
+                .padding(
+                    horizontal = LocalLinkpointDensity.current.listSpacing,
+                    vertical = LocalLinkpointDensity.current.microSpacing,
+                )
+                .testTag("desktop_taskbar_chat_say"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(UiComponentsR.string.shell_desktop_say_button),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = if (enabled) {
+                    sayAquaGelStyle?.contentColor ?: contentCs.onPrimary
+                } else {
+                    stateTokens.buttonPrimaryDisabledContentColor
+                },
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+
+    if (useSplitRetroLayout) {
         Row(
-            modifier = Modifier.height(IntrinsicSize.Min),
+            modifier = modifier
+                .widthIn(min = minWidth, max = maxWidth)
+                .heightIn(min = effectiveHeight)
+                .height(IntrinsicSize.Min)
+                .testTag("desktop_taskbar_chat_form"),
+            horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                enabled = enabled,
-                singleLine = true,
-                interactionSource = inputInteractionSource,
-                textStyle = MaterialTheme.typography.labelSmall.copy(color = effectiveTextColor),
-                cursorBrush = SolidColor(contentCs.primary),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { if (enabled) onSubmit() }),
-                decorationBox = { innerTextField ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = effectiveHeight)
-                            .padding(
-                                start = leadingTextPadding,
-                                end = density.textButtonHorizontalPadding,
-                                top = density.microSpacing,
-                                bottom = density.microSpacing,
-                            ),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        if (value.isEmpty()) {
-                            Text(
-                                text = if (enabled) {
-                                    viewerStringResource("shell_desktop_nearby_chat_placeholder", "Nearby Chat…")
-                                } else {
-                                    offlinePlaceholder
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = effectivePlaceholderColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        innerTextField()
-                    }
-                },
+            ThemedSurface(
                 modifier = Modifier
                     .weight(1f)
-                    .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = effectiveHeight)
+                    .heightIn(min = effectiveHeight)
                     .fillMaxHeight()
-                    .themedInteractiveState(
-                        interactionSource = inputInteractionSource,
-                        enabled = enabled,
-                        shape = shape,
-                        pointerIcon = PointerIcon.Text,
-                        drawBorder = false,
-                    )
-                    .semantics {
-                        contentDescription = chatInputLabel
-                    }
-                    .autoWorldTextInputFocus()
-                    .onFocusChanged { focusState ->
-                        val lostFocusWhileDisabled = wasInputFocused && !focusState.isFocused && !enabled
-                        wasInputFocused = focusState.isFocused
-                        onFocusChanged(focusState.isFocused)
-                        if (lostFocusWhileDisabled) {
-                            onReturnFocusToViewport()
-                        }
-                    }
-                    .onPreviewKeyEvent { keyEvent ->
-                        when {
-                            enabled && handleInlineTextFieldEnterKeyEvent(
-                                keyEvent = keyEvent,
-                                singleLine = true,
-                                onSubmit = {
-                                    submitSound?.let { performUiAudio(it) }
-                                    onSubmit()
-                                },
-                            ) -> true
-
-                            keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Escape -> {
-                                focusManager.clearFocus(force = true)
-                                onReturnFocusToViewport()
-                                true
-                            }
-
-                            else -> false
-                        }
-                    }
-                    .testTag("desktop_taskbar_chat_input"),
-            )
-            Box(
-                modifier = Modifier
-                    .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = effectiveHeight)
-                    .fillMaxHeight()
-                    .then(
-                        when {
-                            !enabled ->
-                                Modifier
-                                    .clip(sayPillShape)
-                                    .background(stateTokens.buttonPrimaryDisabledContainerColor)
-
-                            sayAquaGelStyle != null ->
-                                Modifier
-                                    .clip(sayPillShape)
-                                    .macAquaGel(
-                                        base = sayAquaGelStyle.base,
-                                        highlight = sayAquaGelStyle.highlight,
-                                        cornerRadius = sayAquaGelStyle.cornerRadius,
-                                    )
-
-                            else -> Modifier.background(contentCs.primary)
-                        },
-                    )
-                    .linkpointFocusRingIndicator(interactionSource = sayInteractionSource, shape = sayPillShape)
-                    .then(resolvedSubmitFrameModifier)
-                    .semantics {
-                        contentDescription = sayButtonDescription
-                    }
-                    .themedInteractiveState(
-                        interactionSource = sayInteractionSource,
-                        enabled = enabled,
-                        shape = sayPillShape,
-                        pointerIcon = PointerIcon.Hand,
-                        drawBorder = sayAquaGelStyle == null &&
-                            submitFrameModifier == Modifier &&
-                            !look.retroControlBevel.enabled &&
-                            !isSharpBevel &&
-                            !isRoundedBevel,
-                    )
-                    .audioClickable(
-                        interactionSource = sayInteractionSource,
-                        indication = ripple(),
-                        enabled = enabled,
-                        role = Role.Button,
-                        sound = submitSound,
-                        onClick = onSubmit,
-                    )
-                    .padding(
-                        horizontal = LocalLinkpointDensity.current.listSpacing,
-                        vertical = LocalLinkpointDensity.current.microSpacing,
-                    )
-                    .testTag("desktop_taskbar_chat_say"),
-                contentAlignment = Alignment.Center,
+                    // Only the actual text field observes the input hover/press state; the well keeps focus feedback.
+                    .linkpointFocusRingIndicator(interactionSource = inputInteractionSource, shape = shape)
+                    .then(frameModifier ?: Modifier)
+                    .testTag("desktop_taskbar_chat_input_well"),
+                role = ThemedSurfaceRole.BADGE,
+                shape = shape,
+                containerColor = surfaceContainerColor,
+                contentColor = effectiveTextColor,
+                useDefaultBorder = !hasCustomFrameModifier && !isSharpBevel,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+                applySurfaceTreatment = applyTreatment,
+                bevelRaised = false,
+                enabled = enabled,
             ) {
-                Text(
-                    text = stringResource(UiComponentsR.string.shell_desktop_say_button),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = if (enabled) {
-                        sayAquaGelStyle?.contentColor ?: contentCs.onPrimary
-                    } else {
-                        stateTokens.buttonPrimaryDisabledContentColor
-                    },
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                chatInputField(Modifier.fillMaxWidth())
+            }
+            saySubmitButton()
+        }
+    } else {
+        ThemedSurface(
+            modifier = modifier
+                .widthIn(min = minWidth, max = maxWidth)
+                .heightIn(min = effectiveHeight)
+                .height(IntrinsicSize.Min)
+                // Only the actual text field observes the input hover/press state; the form keeps focus feedback.
+                .linkpointFocusRingIndicator(interactionSource = inputInteractionSource, shape = shape)
+                .then(frameModifier ?: Modifier)
+                .testTag("desktop_taskbar_chat_form"),
+            role = ThemedSurfaceRole.BADGE,
+            shape = shape,
+            containerColor = surfaceContainerColor,
+            contentColor = effectiveTextColor,
+            useDefaultBorder = !hasCustomFrameModifier && !isSharpBevel,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+            applySurfaceTreatment = applyTreatment,
+            bevelRaised = false,
+            enabled = enabled,
+        ) {
+            Row(
+                modifier = Modifier.height(IntrinsicSize.Min),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                chatInputField(Modifier.weight(1f))
+                saySubmitButton()
             }
         }
     }
@@ -1573,7 +1622,7 @@ fun DesktopTaskbarWindowPill(
             val inactiveLockBarColor = ColorContrast.ensureMinContrast(
                 fg = cs.outlineVariant,
                 bg = basePillColor.copy(alpha = 1f),
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = look.chromeFloor,
             )
             Column(
                 modifier = Modifier.padding(

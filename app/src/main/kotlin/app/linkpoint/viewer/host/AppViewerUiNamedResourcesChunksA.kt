@@ -143,6 +143,7 @@ internal fun resolveStringResChunk0(name: String): Int = when (name) {
     "core_contact_link_error_url_credentials_not_allowed" -> R.string.core_contact_link_error_url_credentials_not_allowed
     "core_error_capability_unavailable" -> R.string.core_error_capability_unavailable
     "core_error_generic" -> R.string.core_error_generic
+    "core_error_insufficient_permissions" -> R.string.core_error_insufficient_permissions
     "core_error_offline" -> R.string.core_error_offline
     "core_error_server_request_failed" -> R.string.core_error_server_request_failed
     "core_error_timeout" -> R.string.core_error_timeout

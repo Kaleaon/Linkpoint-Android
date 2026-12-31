@@ -1056,7 +1056,7 @@
     <string name="settings_estate_telehub_status_spawnpoint_removed">تم طلب إزالة نقطة الظهور %1$s</string>
     <string name="settings_estate_telehub_title">إدارة مركز النقل</string>
     <string name="settings_estate_tools_broadcast">بث</string>
-    <string name="settings_estate_tools_broadcast_region_notice_message">جهاز إرسال</string>
+    <string name="settings_estate_tools_broadcast_region_notice_message">بث رسالة إشعار المنطقة</string>
     <string name="settings_estate_tools_broadcast_sent">تم إرسال بث منطقة العقار.</string>
     <string name="settings_estate_tools_buy_land">شراء أرض</string>
     <string name="settings_estate_tools_buy_pass">شراء تصريح · &#x2066;L$ %1$s&#x2069; (%2$s)</string>

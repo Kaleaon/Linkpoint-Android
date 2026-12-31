@@ -270,10 +270,10 @@
     <string name="group_notif_rules_title">通知ルール</string>
     <string name="group_notif_watched_keywords_heading">グループの監視キーワード</string>
     <string name="group_notif_watched_keywords_placeholder">監視する語句を追加…</string>
-    <string name="group_post_notice_attachment_label">在庫の添付ファイル(任意)</string>
+    <string name="group_post_notice_attachment_label">インベントリの添付ファイル（任意）</string>
     <string name="group_post_notice_attachment_none">なし</string>
     <string name="group_post_notice_empty_subject">送信する前に、件名を入力してください。</string>
-    <string name="group_post_notice_no_items">添付可能なアイテムをロードする最初の在庫を開きます。</string>
+    <string name="group_post_notice_no_items">添付可能なアイテムを読み込むには、まずインベントリを開いてください。</string>
     <string name="group_post_notice_send_failed">グループ通知の送信に失敗しました。</string>
     <string name="group_post_notice_title">投稿グループ 通知</string>
     <string name="group_pref_mute_chat">グループチャットをミュート</string>
@@ -549,7 +549,7 @@
     <string name="social_info_group_notices_on">通知オン</string>
     <string name="social_info_group_receives_notices">グループ通知を受信</string>
     <string name="social_info_group_roles_count">グループロール (%1$d)</string>
-    <string name="social_info_saved_to_inventory">在庫保存</string>
+    <string name="social_info_saved_to_inventory">インベントリに保存済み</string>
     <string name="social_info_set_tag">タイトル設定</string>
     <string name="social_logs_author_incoming">受信</string>
     <string name="social_logs_author_outgoing">送信</string>

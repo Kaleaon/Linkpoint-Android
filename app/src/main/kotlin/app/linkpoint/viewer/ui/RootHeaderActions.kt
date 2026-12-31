@@ -916,7 +916,7 @@ internal fun HeaderActionIcons(
                 when (decision) {
                     GateDecision.AllowDirectly,
                     is GateDecision.FallbackUnavailable,
-                    -> host.promoteCompanionToPrimary(profile)
+                    -> host.promoteCompanionToPrimary(profile, biometricVerified = true)
 
                     GateDecision.RequirePrompt -> {
                         BiometricGate.authenticate(
@@ -930,7 +930,7 @@ internal fun HeaderActionIcons(
                             when (authResult) {
                                 BiometricAuthResult.Succeeded,
                                 is BiometricAuthResult.NotAvailable,
-                                -> host.promoteCompanionToPrimary(profile)
+                                -> host.promoteCompanionToPrimary(profile, biometricVerified = true)
 
                                 BiometricAuthResult.Cancelled,
                                 is BiometricAuthResult.Failed,
@@ -1213,8 +1213,22 @@ internal fun resolveSubViewBarWidthPolicy(
     isParcelTerraformBoundsActive: Boolean = false,
     hasSearchDestinationsUrl: Boolean = false,
     isOutfitsGridMode: Boolean = true,
+    isRadarTwoPaneActive: Boolean = false,
+    isFriendsTwoPaneActive: Boolean = false,
 ): PanelContentWidthPolicy = when (screenKey.uppercase(Locale.ROOT)) {
     ScreenSubViewRegistry.SCREEN_MAP -> PanelContentWidthPolicy.FULL_WORKSPACE
+
+    ScreenSubViewRegistry.SCREEN_RADAR -> if (isRadarTwoPaneActive) {
+        PanelContentWidthPolicy.FULL_WORKSPACE
+    } else {
+        PanelContentWidthPolicy.READING
+    }
+
+    ScreenSubViewRegistry.SCREEN_PEOPLE -> if (isFriendsTwoPaneActive) {
+        PanelContentWidthPolicy.FULL_WORKSPACE
+    } else {
+        PanelContentWidthPolicy.READING
+    }
 
     ScreenSubViewRegistry.SCREEN_PARCEL -> if (
         activeSubView == "terraform" &&
@@ -1331,6 +1345,18 @@ internal fun SubViewBarHost(
     } else {
         true
     }
+    val isRadarScreen = screenKey.equals(ScreenSubViewRegistry.SCREEN_RADAR, ignoreCase = true)
+    val isRadarTwoPaneActive = if (isRadarScreen) {
+        host.subViews.radarTwoPaneActive.collectAsStateWithLifecycle().value
+    } else {
+        false
+    }
+    val isPeopleScreen = screenKey.equals(ScreenSubViewRegistry.SCREEN_PEOPLE, ignoreCase = true)
+    val isFriendsTwoPaneActive = if (isPeopleScreen) {
+        host.subViews.friendsTwoPaneActive.collectAsStateWithLifecycle().value
+    } else {
+        false
+    }
     val widthPolicy = resolveSubViewBarWidthPolicy(
         screenKey = screenKey,
         activeSubView = resolved.selectedId,
@@ -1339,6 +1365,8 @@ internal fun SubViewBarHost(
         isParcelTerraformBoundsActive = isParcelTerraformBoundsActive,
         hasSearchDestinationsUrl = hasSearchDestinationsUrl,
         isOutfitsGridMode = isOutfitsGridMode,
+        isRadarTwoPaneActive = isRadarTwoPaneActive,
+        isFriendsTwoPaneActive = isFriendsTwoPaneActive,
     )
     val readingMeasureMaxWidthDp = resolvePanelReadingMeasure(
         lookMeasure = LocalLinkpointLook.current.measure,

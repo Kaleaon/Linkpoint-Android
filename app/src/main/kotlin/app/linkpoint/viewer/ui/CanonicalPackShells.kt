@@ -51,6 +51,7 @@ import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.rememberSkeuomorphBevelRaised
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
+import kotlin.math.ceil
 
 /** Resolved surface, foreground, and indicator colors for a [SwissGridShell] navigation tab. */
 @Immutable
@@ -87,10 +88,13 @@ internal fun resolveSwissGridTabColors(
     )
 }
 
-internal fun resolveSwissGridWordmarkColor(colorScheme: ColorScheme): Color = ColorContrast.ensureMinContrast(
+internal fun resolveSwissGridWordmarkColor(
+    colorScheme: ColorScheme,
+    textFloor: Double = ColorContrast.WCAG_AA_TEXT,
+): Color = ColorContrast.ensureMinContrast(
     fg = colorScheme.onSurface,
     bg = colorScheme.surfaceContainerLow,
-    minRatio = ColorContrast.WCAG_AA_TEXT,
+    minRatio = textFloor,
 )
 
 internal fun resolveSwissGridSpacing(
@@ -910,15 +914,27 @@ internal fun resolveCyberpunkShellChromeColors(
 }
 
 private val CYBERPUNK_RAIL_TOP_ACCENT_HEIGHT = 3.dp
-private val CYBERPUNK_RAIL_TELEMETRY_STRIP_HEIGHT = 68.dp
-private val CYBERPUNK_RAIL_TELEMETRY_WRAPPED_ROW_ALLOWANCE = 32.dp
+private val CYBERPUNK_RAIL_TELEMETRY_BAR_HEIGHT = 2.dp
+private val CYBERPUNK_RAIL_TELEMETRY_STRIP_CHROME_HEIGHT = 20.dp
+private const val CYBERPUNK_RAIL_TELEMETRY_ROW_COUNT = 3
+private const val CYBERPUNK_RAIL_TELEMETRY_WRAPPED_LINES_PER_ROW = 2
 private val CYBERPUNK_RAIL_BASE_ITEM_HEIGHT = 66.dp
 
 /**
  * Fixed vertical chrome budget passed from [CyberpunkShell] to [ScrollableShellRail] so
- * [computeFitRailMetrics] accounts for the 3dp top accent bar, font-scaled 68dp
- * [CyberpunkRailTelemetryStrip] (plus wrapped-row allowance when `fontScale > 1f`), extra
- * `Column` gaps, and conditional 48dp [ShellCompactRailHeaderSection] + divider.
+ * [computeFitRailMetrics] accounts for the 3dp top accent bar, typography-driven
+ * [CyberpunkRailTelemetryStrip] height (3 `labelSmall` rows, wrapping up to 2 lines per row when
+ * `fontScale > 1f`, plus non-text strip chrome), extra `Column` gaps, and conditional 48dp
+ * [ShellCompactRailHeaderSection] + divider.
+ *
+ * Unit contract:
+ * - [labelLineHeight] is the unscaled `Dp` equivalent of the active `labelSmall.lineHeight`
+ *   (for example `22.dp` for `22.sp`), scaled once by [fontScale].
+ * - [stripChromeHeight] is the unscaled non-text vertical chrome inside
+ *   [CyberpunkRailTelemetryStrip] (vertical content padding, 2dp accent bar, and inter-row gaps).
+ *
+ * Negative, unspecified, or non-finite [Dp] inputs are clamped to `0.dp`, and non-finite or `< 1f`
+ * [fontScale] values are clamped to `1f`.
  */
 @Immutable
 internal data class CyberpunkRailChromeBudget(
@@ -932,16 +948,19 @@ internal fun resolveCyberpunkRailChromeBudget(
     mergeHeaderIntoRail: Boolean,
     dividerThickness: Dp,
     fontScale: Float = 1f,
+    labelLineHeight: Dp = SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT,
+    stripChromeHeight: Dp = CYBERPUNK_RAIL_TELEMETRY_STRIP_CHROME_HEIGHT,
 ): CyberpunkRailChromeBudget {
-    val safeGap = baseGap.coerceAtLeast(0.dp)
-    val safeDivider = dividerThickness.coerceAtLeast(0.dp)
+    val safeGap = sanitizeShellRailBudgetDp(baseGap)
+    val safeDivider = sanitizeShellRailBudgetDp(dividerThickness)
     val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
-    val wrappedRowAllowance = if (safeFontScale > 1f) {
-        CYBERPUNK_RAIL_TELEMETRY_WRAPPED_ROW_ALLOWANCE * safeFontScale
-    } else {
-        0.dp
-    }
-    val telemetryStripHeight = CYBERPUNK_RAIL_TELEMETRY_STRIP_HEIGHT * safeFontScale + wrappedRowAllowance
+    val safeLabelLineHeight = sanitizeShellRailBudgetDp(labelLineHeight)
+    val safeStripChromeHeight = sanitizeShellRailBudgetDp(stripChromeHeight)
+    val linesPerRow = if (safeFontScale > 1f) CYBERPUNK_RAIL_TELEMETRY_WRAPPED_LINES_PER_ROW else 1
+    val telemetryTextHeight = ceil(
+        (safeLabelLineHeight.value * CYBERPUNK_RAIL_TELEMETRY_ROW_COUNT * linesPerRow * safeFontScale).toDouble(),
+    ).toFloat().dp
+    val telemetryStripHeight = safeStripChromeHeight + telemetryTextHeight
     val baseExtraFixed = CYBERPUNK_RAIL_TOP_ACCENT_HEIGHT +
         telemetryStripHeight +
         safeGap * 2
@@ -984,12 +1003,18 @@ internal fun CyberpunkShell(
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
     val effectiveFontScale = currentEffectiveFontScale().coerceAtLeast(1f)
+    val railLabelLineHeight = resolveUnscaledRailLabelLineHeightDp(MaterialTheme.typography.labelSmall.lineHeight)
+    val telemetryStripChromeHeight = LocalLinkpointDensity.current.compactSpacing * 2 +
+        CYBERPUNK_RAIL_TELEMETRY_BAR_HEIGHT +
+        LocalLinkpointLook.current.densityTokens.microSpacing * CYBERPUNK_RAIL_TELEMETRY_ROW_COUNT
     val railBaseGap = panelGap.coerceIn(4.dp, 8.dp)
     val railBudget = resolveCyberpunkRailChromeBudget(
         baseGap = railBaseGap,
         mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
         dividerThickness = chromeRuleWidth,
         fontScale = effectiveFontScale,
+        labelLineHeight = railLabelLineHeight,
+        stripChromeHeight = telemetryStripChromeHeight,
     )
 
     Row(
@@ -1022,10 +1047,6 @@ internal fun CyberpunkShell(
             ) {
                 val isCompressed = fitMetrics.compressionPass > 0
                 val compressedVerticalPadding = LocalLinkpointDensity.current.microSpacing * 2
-                val allowCompressedLabelWrap = canWrapCompressedLabel(
-                    iconHeight = 16.dp,
-                    verticalPadding = compressedVerticalPadding,
-                )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1043,6 +1064,22 @@ internal fun CyberpunkShell(
                 }
                 state.navLayout.wideItems.forEach { dest ->
                     val active = state.isWideDestinationActive(dest)
+                    val badgeCount = state.badgeCount(dest)
+                    val badgeClearanceHeight = if (badgeCount > 0) {
+                        resolveShellTabBadgeClearance(
+                            fontScale = effectiveFontScale,
+                            iconSize = 16.dp,
+                            badgeCount = badgeCount,
+                        ).top
+                    } else {
+                        0.dp
+                    }
+                    val allowCompressedLabelWrap = canWrapCompressedLabel(
+                        iconHeight = 16.dp,
+                        verticalPadding = compressedVerticalPadding,
+                        lineHeight = railLabelLineHeight,
+                        badgeClearanceHeight = badgeClearanceHeight,
+                    )
                     ShellTabSurface(
                         selected = active,
                         shape = navShape,
@@ -1061,7 +1098,7 @@ internal fun CyberpunkShell(
                     ) {
                         ShellVerticalRailItemContent(
                             destination = dest,
-                            badgeCount = state.badgeCount(dest),
+                            badgeCount = badgeCount,
                             active = active,
                             isCompressed = isCompressed,
                             iconTint = if (active) cyberpunkChrome.activeTabContent else cyberpunkChrome.inactiveTabIcon,
@@ -1366,7 +1403,7 @@ private fun CyberpunkRailTelemetryStrip(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(2.dp)
+                    .height(CYBERPUNK_RAIL_TELEMETRY_BAR_HEIGHT)
                     .background(borderColor),
             )
             Text(

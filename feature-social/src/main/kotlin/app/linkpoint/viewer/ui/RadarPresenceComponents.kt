@@ -235,7 +235,8 @@ fun RadarElevationBadge(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val parentSurface = LocalLinkpointLook.current.cardContrastSurface
+    val look = LocalLinkpointLook.current
+    val parentSurface = look.cardContrastSurface
     val label = when {
         hideLocation || deltaMeters == null -> stringResource(FeatureSocialR.string.radar_elevation_hidden)
         deltaMeters == 0 -> stringResource(FeatureSocialR.string.radar_elevation_level)
@@ -251,12 +252,12 @@ fun RadarElevationBadge(
                 fg = cs.outlineVariant,
                 bg1 = parentSurface,
                 bg2 = containerColor,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = look.chromeFloor,
             )
             contentColor = ColorContrast.ensureMinContrast(
                 fg = cs.onSurfaceVariant,
                 bg = containerColor,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = look.textFloor,
             )
         }
 
@@ -267,12 +268,12 @@ fun RadarElevationBadge(
                 fg = cs.outlineVariant,
                 bg1 = parentSurface,
                 bg2 = effectiveBg,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = look.chromeFloor,
             )
             contentColor = ColorContrast.ensureMinContrast(
                 fg = cs.tertiary,
                 bg = effectiveBg,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = look.textFloor,
             )
         }
 
@@ -326,6 +327,8 @@ fun resolveRadarDistanceChipColors(
     parentSurface: Color,
     colorScheme: ColorScheme,
     linkpointColors: LinkpointColors,
+    textFloor: Double = ColorContrast.WCAG_AA_TEXT,
+    chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
 ): RadarDistanceChipColors {
     val tintSource = when (distanceBand) {
         RadarDistanceBand.WHISPER -> colorScheme.primary
@@ -351,12 +354,12 @@ fun resolveRadarDistanceChipColors(
         fg = colorScheme.outlineVariant,
         bg1 = parentSurface,
         bg2 = bgColor,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val textColor = ColorContrast.ensureMinContrast(
         fg = colorScheme.onSurface,
         bg = bgColor,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = textFloor,
     )
     return RadarDistanceChipColors(
         containerColor = bgColor,
@@ -374,12 +377,15 @@ fun RadarDistanceChip(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val parentSurface = LocalLinkpointLook.current.cardContrastSurface
+    val look = LocalLinkpointLook.current
+    val parentSurface = look.cardContrastSurface
     val chipColors = resolveRadarDistanceChipColors(
         distanceBand = distanceBand,
         parentSurface = parentSurface,
         colorScheme = cs,
         linkpointColors = lp,
+        textFloor = look.textFloor,
+        chromeFloor = look.chromeFloor,
     )
     val roundedMeters = RadarAccessibility.displayRoundedMeters(distanceMeters)
     val bandLabel = stringResource(
@@ -584,11 +590,12 @@ fun RadarModerationBar(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val barBg = cs.themedSubtleContainerTint(ContainerTone.ERROR)
     val headerColor = ColorContrast.ensureMinContrast(
         fg = cs.error,
         bg = cs.surfaceContainerLow,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = look.textFloor,
     )
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,

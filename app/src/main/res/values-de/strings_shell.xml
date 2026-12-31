@@ -820,6 +820,7 @@
     <string name="shell_desktop_panel_poser">Poser</string>
     <string name="shell_desktop_panel_profile">Profil</string>
     <string name="shell_desktop_panel_text_mode">Textmodus</string>
+    <string name="shell_desktop_shortcut_cycle_persistent_side_pane">Seitenleiste wechseln</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Fenster &amp; Bereiche wechseln</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Fenster &amp; Bereiche rückwärts wechseln</string>
     <string name="shell_desktop_shortcut_radar">Radar</string>
@@ -1225,6 +1226,7 @@
     <string name="tab_friends">Freunde</string>
     <string name="tab_groups">Gruppen</string>
     <string name="tab_inventory">Inventar</string>
+    <string name="tab_inventory_compact">Inv.</string>
     <string name="tab_map">Karte</string>
     <string name="tab_more">Mehr</string>
     <string name="tab_mute_list">Stummliste</string>

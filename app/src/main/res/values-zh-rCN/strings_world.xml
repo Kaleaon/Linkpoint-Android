@@ -1825,8 +1825,12 @@
     <string name="world_parcel_flag_use_ban_list">执行封禁列表</string>
     <string name="world_parcel_highlight_banner_clear">清除</string>
     <string name="world_parcel_highlight_banner_clear_cd">清除地块物体 3D 高亮</string>
-    <string name="world_parcel_highlight_banner_default">已高亮 %1$d 个地块物体</string>
-    <string name="world_parcel_highlight_banner_label_objects">正在高亮 %1$s · %2$d 个物体</string>
+    <plurals name="world_parcel_highlight_banner_default">
+        <item quantity="other">已高亮 %1$d 个地块物体</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_label_objects">
+        <item quantity="other">正在高亮 %1$s · %2$d 个物体</item>
+    </plurals>
     <string name="world_parcel_highlight_banner_label_only">正在高亮 %1$s</string>
     <plurals name="world_parcel_highlight_banner_label_prims">
         <item quantity="other">正在高亮 %1$s · %2$d 个图元</item>

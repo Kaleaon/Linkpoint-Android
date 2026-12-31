@@ -145,13 +145,14 @@ fun PerformanceDeckScreen(host: ViewerHost) {
         ResponsiveLazyColumn(
             modifier = Modifier.fillMaxSize(),
             listModifier = Modifier.testTag("performance_deck_screen"),
-            widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
+            widthPolicy = PanelContentWidthPolicy.READING,
             applyShellOverlayBottomPadding = true,
         ) {
             item(key = "set_header") {
                 ThemedToolPanel(
                     title = stringResource(FeatureWorldToolsR.string.performance_deck_title),
                     subtitle = venueSubtitle,
+                    modifier = Modifier.testTag("performance_deck_set_header_panel"),
                     accentColor = if (deckState.isSetActive) {
                         MaterialTheme.colorScheme.primary
                     } else {
@@ -453,7 +454,6 @@ fun PerformanceDeckScreen(host: ViewerHost) {
                 ThemedToolPanel(
                     title = stringResource(FeatureWorldToolsR.string.performance_deck_cue_pad_title),
                     accentColor = MaterialTheme.colorScheme.primary,
-                    widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
                     modifier = Modifier.testTag("performance_deck_cue_pad_panel"),
                     headerActions = {
                         ThemedChip(

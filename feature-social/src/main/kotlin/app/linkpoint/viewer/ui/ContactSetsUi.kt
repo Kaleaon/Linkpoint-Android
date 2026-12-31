@@ -69,10 +69,10 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.resolveThemedCardContentPadding
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import java.util.Locale
@@ -423,8 +423,9 @@ fun ContactSetsManagerContent(
                                 modifier = Modifier
                                     .size(48.dp)
                                     .clip(swatchShape)
-                                    .audioClickable(
+                                    .themedAudioClickable(
                                         role = Role.Button,
+                                        shape = swatchShape,
                                         sound = UiInteractionSound.SELECTION_TICK,
                                     ) { selectedColor = argb }
                                     .semantics {
@@ -456,7 +457,7 @@ fun ContactSetsManagerContent(
                                         Icon(
                                             imageVector = LinkpointIcons.Status.Confirm,
                                             contentDescription = null,
-                                            tint = contactSetSwatchCheckTint(swatchColor, cs.onPrimary, cs.onSurface),
+                                            tint = contactSetSwatchCheckTint(swatchColor, cs.onPrimary, cs.onSurface, textFloor = look.textFloor),
                                             modifier = Modifier.size(18.dp),
                                         )
                                     }

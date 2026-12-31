@@ -2810,8 +2810,8 @@
     <string name="social_teleport_offer_dialog_title">텔레포트 초대</string>
     <string name="social_teleport_request_dialog_title">텔레포트 요청</string>
     <string name="social_texture_picker_load_more">짐 텍스처 폴더</string>
-    <string name="social_texture_picker_loading">로딩 재고 질감 …</string>
-    <string name="social_texture_picker_search_label">검색 재고 텍스처</string>
+    <string name="social_texture_picker_loading">인벤토리 텍스처 불러오는 중…</string>
+    <string name="social_texture_picker_search_label">인벤토리 텍스처 검색</string>
     <string name="social_texture_picker_title_fl">첫 번째 생명 사진 선택</string>
     <string name="social_texture_picker_title_sl">Second Life 포트레이트 선택</string>
     <string name="teleport_keypad_backspace_cd">백스페이스</string>
@@ -2917,7 +2917,7 @@
     </plurals>
     <string name="world_build_studio_picker_refresh">새로 고침 폴더</string>
     <string name="world_build_studio_picker_root">인벤토리</string>
-    <string name="world_build_studio_picker_search_hint">적재 된 재고 검색 …</string>
+    <string name="world_build_studio_picker_search_hint">로드된 인벤토리 검색…</string>
     <string name="world_build_studio_picker_up">위로</string>
     <string name="world_chat_error_calc_expected_number">숫자가 필요합니다</string>
     <string name="world_chat_error_calc_expression_too_deeply_nested">식이 너무 깊게 중첩되었습니다</string>

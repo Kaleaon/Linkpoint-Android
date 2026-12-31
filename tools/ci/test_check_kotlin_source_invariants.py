@@ -50,6 +50,7 @@ from check_kotlin_source_invariants import (
     find_raw_enum_label_or_routine_copy_violations,
     find_raw_icon_button_or_dropdown_violations,
     find_raw_material_icons_violations,
+    find_robolectric_layout_invariant_native_graphics_violations,
     find_scaffold_insets_violations,
     find_stale_raw_material_icons_allowlist_entries,
     find_themed_bottom_sheet_archetype_violations,
@@ -4606,13 +4607,21 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 strict_manifest_checks=False,
                 ratcheted_allowlists=allowlists,
             )
-            legacy_hits = [v for v in violations if "LegacyScreen.kt" in v]
+            legacy_hits = [
+                v
+                for v in violations
+                if "LegacyScreen.kt" in v and "attaches raw click/toggle/select modifier" in v
+            ]
             self.assertEqual(
                 len(legacy_hits),
                 2,
                 f"Expected raw clickable surfaces to fail unconditionally without allowlist exemptions: {violations}",
             )
-            unlisted_hits = [v for v in violations if "UnlistedScreen.kt" in v]
+            unlisted_hits = [
+                v
+                for v in violations
+                if "UnlistedScreen.kt" in v and "attaches raw click/toggle/select modifier" in v
+            ]
             self.assertEqual(
                 len(unlisted_hits),
                 2,
@@ -4783,6 +4792,23 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         self.assertEqual(len(layout_violations), 1)
         self.assertIn("SampleFlow.kt:4:", layout_violations[0])
         self.assertIn("ExperimentalLayoutApi::class", layout_violations[0])
+
+        needed_layout_source = (
+            "package app.linkpoint.viewer.ui\n"
+            "import androidx.compose.foundation.layout.ExperimentalLayoutApi\n"
+            "import androidx.compose.foundation.layout.WindowInsets\n"
+            "import androidx.compose.foundation.layout.isImeVisible\n"
+            "@OptIn(ExperimentalLayoutApi::class)\n"
+            "@Composable\n"
+            "fun sampleImeVisible(): Boolean = WindowInsets.isImeVisible\n"
+        )
+        self.assertEqual(
+            find_obsolete_compose_opt_in_violations(
+                needed_layout_source,
+                "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/SharedUiComponentPrimitives.kt",
+            ),
+            [],
+        )
 
         text_source = (
             "package app.linkpoint.viewer.theme\n"
@@ -6230,6 +6256,343 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             [],
         )
 
+    def test_hardcoded_aa_contrast_floor_invariant_rejects_literals_and_allows_threaded_floors(
+        self,
+    ) -> None:
+        from ui_semantic_token_invariants import find_hardcoded_aa_contrast_floor_violations
+
+        bad_source = "\n".join(
+            [
+                "package app.linkpoint.viewer.ui",
+                "import app.linkpoint.viewer.theme.ColorContrast",
+                "fun resolveBadge(fg: Color, bg: Color): Color {",
+                "    val text = ColorContrast.ensureMinContrast(fg, bg, ColorContrast.WCAG_AA_TEXT)",
+                "    val border = ColorContrast.ensureMinContrast(fg, bg, minRatio = ColorContrast.WCAG_AA_CHROME)",
+                "    if (ColorContrast.contrastRatio(text, bg) < ColorContrast.WCAG_AA_TEXT) return bg",
+                "    return border",
+                "}",
+            ]
+        )
+        violations = find_hardcoded_aa_contrast_floor_violations(
+            bad_source,
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/SyntheticBadge.kt",
+        )
+        self.assertEqual(len(violations), 3)
+        self.assertIn("SyntheticBadge.kt:4:", violations[0])
+        self.assertIn("SyntheticBadge.kt:5:", violations[1])
+        self.assertIn("SyntheticBadge.kt:6:", violations[2])
+
+        good_source = "\n".join(
+            [
+                "package app.linkpoint.viewer.ui",
+                "import app.linkpoint.viewer.theme.ColorContrast",
+                "// Never pass ColorContrast.WCAG_AA_TEXT directly.",
+                "fun resolveBadge(",
+                "    fg: Color,",
+                "    bg: Color,",
+                "    look: ResolvedLook? = null,",
+                "    highContrast: Boolean = false,",
+                "    textFloor: Double = ColorContrast.WCAG_AA_TEXT,",
+                "    chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,",
+                "): Color {",
+                "    val resolvedText = look?.textFloor ?: ColorContrast.WCAG_AA_TEXT",
+                "    val resolvedChrome = if (highContrast) 4.5 else ColorContrast.WCAG_AA_CHROME",
+                "    val guarded = maxOf(resolvedText, ColorContrast.WCAG_AA_TEXT)",
+                "    return ColorContrast.ensureMinContrast(fg, bg, guarded)",
+                "}",
+            ]
+        )
+        self.assertEqual(
+            find_hardcoded_aa_contrast_floor_violations(
+                good_source,
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/SyntheticBadge.kt",
+            ),
+            [],
+        )
+
+    def test_unthemed_audio_interactive_per_chain_scanner(self) -> None:
+        from ui_semantic_token_invariants import find_unthemed_audio_interactive_violations
+
+        rel = "app/src/main/kotlin/app/linkpoint/viewer/ui/SampleControls.kt"
+
+        # Mixed-file bypass: one paired control + three unpaired controls must flag all 3 unpaired sites.
+        mixed_source = "\n".join(
+            [
+                "@Composable",
+                "fun MixedScreen(onClick: () -> Unit) {",
+                "    val pairedSrc = remember { MutableInteractionSource() }",
+                "    val separateSrc = remember { MutableInteractionSource() }",
+                "    Box(",
+                "        modifier = Modifier",
+                "            .themedInteractiveState(interactionSource = pairedSrc)",
+                "            .audioClickable(interactionSource = pairedSrc, onClick = onClick),",
+                "    ) {}",
+                "    Box(modifier = Modifier.audioClickable(onClick = onClick)) {}",
+                "    Box(modifier = Modifier.audioSelectable(selected = true, interactionSource = separateSrc, onClick = onClick)) {}",
+                "    Box(modifier = Modifier.audioToggleable(value = false, onValueChange = {})) {}",
+                "}",
+            ]
+        )
+        mixed_hits = find_unthemed_audio_interactive_violations(mixed_source, rel)
+        self.assertEqual(len(mixed_hits), 3, msg=f"Expected 3 unpaired hits, got: {mixed_hits}")
+        self.assertIn(f"{rel}:10: .audioClickable", mixed_hits[0])
+        self.assertIn(f"{rel}:11: .audioSelectable", mixed_hits[1])
+        self.assertIn(f"{rel}:12: .audioToggleable", mixed_hits[2])
+
+        # Paired chains (before/after), themedAudio* helpers, split-wrapper shared interactionSource,
+        # extension declarations, and comments/strings must all pass.
+        clean_source = "\n".join(
+            [
+                "@Composable",
+                "fun Modifier.audioClickable(onClick: () -> Unit): Modifier = this",
+                "@Composable",
+                "fun CleanScreen(onClick: () -> Unit) {",
+                "    val src = remember { MutableInteractionSource() }",
+                "    Row(",
+                "        modifier = Modifier",
+                "            .themedInteractiveState(interactionSource = src)",
+                "            .audioClickable(interactionSource = src, onClick = onClick),",
+                "    ) {}",
+                "    Row(",
+                "        modifier = Modifier",
+                "            .audioSelectable(selected = true, interactionSource = src, onClick = onClick)",
+                "            .themedInteractiveState(interactionSource = src),",
+                "    ) {}",
+                "    val splitModifier = Modifier.audioToggleable(",
+                "        value = true,",
+                "        interactionSource = src,",
+                "        onValueChange = {},",
+                "    )",
+                "    Box(modifier = Modifier.themedInteractiveState(src).then(splitModifier)) {}",
+                "    Box(modifier = Modifier.themedAudioClickable(onClick = onClick)) {}",
+                "    Box(modifier = Modifier.themedAudioSelectable(selected = true, onClick = onClick)) {}",
+                "    Box(modifier = Modifier.themedAudioToggleable(value = true, onValueChange = {})) {}",
+                "    // Box(modifier = Modifier.audioClickable(onClick = onClick)) {}",
+                '    val literal = ".audioClickable(onClick = onClick)"',
+                "}",
+            ]
+        )
+        self.assertEqual(
+            find_unthemed_audio_interactive_violations(clean_source, rel),
+            [],
+        )
+
+        # Shared interactionSource name in a DIFFERENT function must NOT exempt an unpaired call.
+        cross_fun_source = "\n".join(
+            [
+                "@Composable",
+                "fun FirstControl(onClick: () -> Unit) {",
+                "    val interactionSource = remember { MutableInteractionSource() }",
+                "    Box(",
+                "        modifier = Modifier",
+                "            .themedInteractiveState(interactionSource = interactionSource)",
+                "            .audioClickable(interactionSource = interactionSource, onClick = onClick),",
+                "    ) {}",
+                "}",
+                "@Composable",
+                "fun SecondControl(onClick: () -> Unit) {",
+                "    val interactionSource = remember { MutableInteractionSource() }",
+                "    Box(modifier = Modifier.audioClickable(interactionSource = interactionSource, onClick = onClick)) {}",
+                "}",
+            ]
+        )
+        cross_hits = find_unthemed_audio_interactive_violations(cross_fun_source, rel)
+        self.assertEqual(len(cross_hits), 1, msg=f"Expected 1 cross-function hit, got: {cross_hits}")
+        self.assertIn(f"{rel}:13: .audioClickable", cross_hits[0])
+
+    def test_unthemed_audio_interactive_multi_module_allowlist_and_stale_pruning(self) -> None:
+        from dataclasses import replace
+        from ui_semantic_token_invariants import (
+            check_ui_semantic_token_invariants,
+            default_ui_token_exemption_manifest,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            settings_ui = root / "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui"
+            settings_ui.mkdir(parents=True)
+            unlisted_src = (
+                "@Composable fun Unlisted(onClick: () -> Unit) {\n"
+                "    Box(modifier = Modifier.audioClickable(onClick = onClick)) {}\n"
+                "    Box(modifier = Modifier.audioSelectable(selected = true, onClick = onClick)) {}\n"
+                "}\n"
+            )
+            clean_src = (
+                "@Composable fun Clean(onClick: () -> Unit) {\n"
+                "    Box(modifier = Modifier.themedAudioClickable(onClick = onClick)) {}\n"
+                "}\n"
+            )
+            (settings_ui / "UnlistedAudio.kt").write_text(unlisted_src, encoding="utf-8")
+            (settings_ui / "CleanAudio.kt").write_text(clean_src, encoding="utf-8")
+            ui_sources = {
+                "UnlistedAudio.kt": unlisted_src,
+                "CleanAudio.kt": clean_src,
+            }
+
+            base_manifest = replace(
+                default_ui_token_exemption_manifest(),
+                ui_kotlin_source_roots=("feature-settings/src/main/kotlin/app/linkpoint/viewer/ui",),
+                legacy_unthemed_audio_interactive_files=frozenset(),
+            )
+            violations = check_ui_semantic_token_invariants(
+                root,
+                ui_sources,
+                manifest=base_manifest,
+                strict_manifest_checks=False,
+            )
+            audio_violations = [v for v in violations if "without .themedInteractiveState" in v]
+            self.assertEqual(len(audio_violations), 2, msg=f"Unexpected audio violations: {audio_violations}")
+
+            # File-level allowlist suppresses all hits in the allowlisted file (no numeric count ceiling).
+            allowlisted_manifest = replace(
+                base_manifest,
+                legacy_unthemed_audio_interactive_files=frozenset({"UnlistedAudio.kt"}),
+            )
+            allowlisted_violations = check_ui_semantic_token_invariants(
+                root,
+                ui_sources,
+                manifest=allowlisted_manifest,
+                strict_manifest_checks=False,
+            )
+            self.assertEqual(
+                [v for v in allowlisted_violations if "without .themedInteractiveState" in v],
+                [],
+            )
+
+            # Stale (migrated clean) and nonexistent entries fail under strict_manifest_checks=True.
+            stale_manifest = replace(
+                base_manifest,
+                legacy_unthemed_audio_interactive_files=frozenset(
+                    {"UnlistedAudio.kt", "CleanAudio.kt", "DoesNotExist.kt"}
+                ),
+            )
+            stale_violations = check_ui_semantic_token_invariants(
+                root,
+                ui_sources,
+                manifest=stale_manifest,
+                strict_manifest_checks=True,
+            )
+            self.assertTrue(
+                any("CleanAudio.kt:1: stale legacy_unthemed_audio_interactive_files entry" in v for v in stale_violations),
+                msg=f"Missing stale clean file failure: {stale_violations}",
+            )
+            self.assertTrue(
+                any("DoesNotExist.kt:1: stale legacy_unthemed_audio_interactive_files entry (file not found)" in v for v in stale_violations),
+                msg=f"Missing nonexistent file failure: {stale_violations}",
+            )
+
+    def test_lcars_segmented_pills_progress_and_slider_branches_are_scanned_and_enforced(self) -> None:
+        from ui_semantic_token_invariants import (
+            UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH,
+            _HARDCODED_LCARS_GEOMETRY_DP_RE,
+            _LCARS_CONTEXT_HEADER_RE,
+            check_ui_semantic_token_invariants,
+            collect_lcars_branch_lines,
+            default_ui_token_exemption_manifest,
+            load_ui_token_exemption_manifest,
+        )
+
+        # 1. Regex directly matches SEGMENTED_PILLS and both LCARS progress renderers.
+        for snippet in (
+            "SliderTrackStyle.SEGMENTED_PILLS -> {",
+            "SkinProgressStyle.SEGMENTED_PILLS -> SkinSegmentedPillsLinearProgressIndicator(",
+            "internal fun SkinSegmentedPillsLinearProgressIndicator(",
+            "internal fun SkinSegmentedPillsCircularProgressIndicator(",
+        ):
+            with self.subTest(header_snippet=snippet):
+                self.assertIsNotNone(
+                    _LCARS_CONTEXT_HEADER_RE.search(snippet),
+                    msg=f"_LCARS_CONTEXT_HEADER_RE failed to match: {snippet}",
+                )
+
+        self.assertIsNotNone(
+            _HARDCODED_LCARS_GEOMETRY_DP_RE.search("SkinProgressStyle.SEGMENTED_PILLS -> 4.dp"),
+            msg="_HARDCODED_LCARS_GEOMETRY_DP_RE must flag hardcoded .dp on SEGMENTED_PILLS branch arrow",
+        )
+
+        # 2. Repo files SkinProgressFamilyRenderers.kt and SkinSliderControl.kt are actively scanned.
+        repo_root = Path(__file__).resolve().parents[2]
+        manifest, manifest_errors = load_ui_token_exemption_manifest(
+            repo_root / UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH
+        )
+        self.assertEqual(manifest_errors, [])
+
+        def _read_manifest_ui_file(rel_ui: str) -> str:
+            for ui_root in manifest.ui_kotlin_source_roots:
+                candidate = repo_root / ui_root / rel_ui
+                if candidate.is_file():
+                    return candidate.read_text(encoding="utf-8")
+            self.fail(f"Missing UI file in manifest ui_kotlin_source_roots: {rel_ui}")
+
+        progress_src = _read_manifest_ui_file("components/SkinProgressFamilyRenderers.kt")
+        progress_lines = {
+            line_no for line_no, _, _ in collect_lcars_branch_lines(progress_src, _LCARS_CONTEXT_HEADER_RE)
+        }
+        for anchor in (
+            "internal fun SkinSegmentedPillsLinearProgressIndicator(",
+            "resolveSegmentedPillTrackGeometry(",
+            "internal fun SkinSegmentedPillsCircularProgressIndicator(",
+            "progressCircularMinStrokeWidth",
+        ):
+            matched = {
+                idx for idx, line in enumerate(progress_src.splitlines(), start=1) if anchor in line
+            }
+            self.assertTrue(matched, msg=f"Expected anchor {anchor!r} in SkinProgressFamilyRenderers.kt")
+            self.assertTrue(
+                progress_lines.issuperset(matched),
+                msg=f"Expected LCARS branch scan to cover {anchor!r} lines {sorted(matched)}, got {sorted(progress_lines)}",
+            )
+
+        slider_src = _read_manifest_ui_file("components/SkinSliderControl.kt")
+        slider_lines = {
+            line_no for line_no, _, _ in collect_lcars_branch_lines(slider_src, _LCARS_CONTEXT_HEADER_RE)
+        }
+        slider_matched = {
+            idx
+            for idx, line in enumerate(slider_src.splitlines(), start=1)
+            if "SliderTrackStyle.SEGMENTED_PILLS -> {" in line
+        }
+        self.assertTrue(slider_matched)
+        self.assertTrue(slider_lines.issuperset(slider_matched))
+
+        # 3. Hardcoded .dp literals inside segmented-pill progress renderers and branches fail invariants.
+        bad_src = "\n".join(
+            [
+                "package app.linkpoint.viewer.ui.components",
+                "@Composable",
+                "internal fun SkinSegmentedPillsLinearProgressIndicator() {",
+                "    val borderWidth = look.controlBorderWidth.coerceAtLeast(1.5.dp)",
+                "}",
+                "@Composable",
+                "internal fun SkinSegmentedPillsCircularProgressIndicator() {",
+                "    val stroke = BorderStroke(2.dp, cs.primary)",
+                "}",
+                "fun gapFor(style: SkinProgressStyle) = when (style) {",
+                "    SkinProgressStyle.SEGMENTED_PILLS -> 4.dp",
+                "    else -> 0.dp",
+                "}",
+            ]
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_root = Path(tmpdir)
+            synthetic = {
+                "components/SampleProgress.kt": bad_src + "\n",
+            }
+            violations = check_ui_semantic_token_invariants(
+                tmp_root,
+                synthetic,
+                default_ui_token_exemption_manifest(),
+                strict_manifest_checks=False,
+            )
+            geom_violations = [
+                v for v in violations if "hardcoded LCARS geometry dp literal outside LcarsPrimitives.kt" in v
+            ]
+            self.assertEqual(
+                len(geom_violations),
+                3,
+                msg=f"Expected 3 hardcoded LCARS geometry dp violations, got: {geom_violations}",
+            )
+
     def test_non_ui_root_composable_guardrail_rejects_unlisted_allows_allowlisted_and_flags_stale_entries(
         self,
     ) -> None:
@@ -6351,6 +6714,179 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 ),
                 violations,
             )
+
+    # --- Invariant 28: Robolectric layout-invariant suites must use native GraphicsMode ---
+
+    def test_robolectric_layout_invariant_native_graphics_accepts_compliant_and_unrelated_suites(
+        self,
+    ) -> None:
+        target_path = "app/src/test/kotlin/app/linkpoint/viewer/ui/SampleInvariantRobolectricTest.kt"
+        for annotation_order in (
+            (
+                "@RunWith(RobolectricTestRunner::class)\n"
+                "@GraphicsMode(GraphicsMode.Mode.NATIVE)\n"
+                "@Config(qualifiers = \"w360dp-h800dp\")\n"
+            ),
+            (
+                "@GraphicsMode(GraphicsMode.Mode.NATIVE)\n"
+                "@RunWith(RobolectricTestRunner::class)\n"
+            ),
+            (
+                "@OptIn(ExperimentalMaterial3Api::class)\n"
+                "@RunWith(RobolectricTestRunner::class)\n"
+                "@Config(qualifiers = \"w360dp-h800dp\")\n"
+                "@GraphicsMode(GraphicsMode.Mode.NATIVE)\n"
+            ),
+        ):
+            with self.subTest(annotation_order=annotation_order):
+                compliant = (
+                    "package app.linkpoint.viewer.ui\n"
+                    "import org.junit.runner.RunWith\n"
+                    "import org.robolectric.RobolectricTestRunner\n"
+                    "import org.robolectric.annotation.GraphicsMode\n"
+                    f"{annotation_order}"
+                    "class SampleInvariantRobolectricTest {\n"
+                    "    fun check() { LayoutInvariantChecker.assertLayoutInvariants() }\n"
+                    "}\n"
+                )
+                self.assertEqual(
+                    find_robolectric_layout_invariant_native_graphics_violations(
+                        compliant, target_path
+                    ),
+                    [],
+                )
+
+        # Non-layout-invariant Robolectric tests remain allowed on fast legacy mode.
+        unrelated_robolectric = (
+            "package app.linkpoint.viewer.ui\n"
+            "import org.junit.runner.RunWith\n"
+            "import org.robolectric.RobolectricTestRunner\n"
+            "// LayoutInvariantChecker mentioned only in comment\n"
+            'val note = "assertLayoutInvariants Compact320dpLayoutInvariants"\n'
+            "@RunWith(RobolectricTestRunner::class)\n"
+            "class PlainUnitRobolectricTest {}\n"
+        )
+        self.assertEqual(
+            find_robolectric_layout_invariant_native_graphics_violations(
+                unrelated_robolectric, target_path
+            ),
+            [],
+        )
+
+        # Non-Robolectric tests referencing LayoutInvariantChecker are unaffected.
+        non_robolectric = (
+            "package app.linkpoint.viewer.ui\n"
+            "class PureJvmLayoutHelperTest {\n"
+            "    fun check() { LayoutInvariantChecker.toString() }\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_robolectric_layout_invariant_native_graphics_violations(
+                non_robolectric, target_path
+            ),
+            [],
+        )
+
+    def test_robolectric_layout_invariant_native_graphics_rejects_missing_annotation(
+        self,
+    ) -> None:
+        target_path = "app/src/test/kotlin/app/linkpoint/viewer/ui/MissingNativeRobolectricTest.kt"
+        for symbol in (
+            "LayoutInvariantChecker.collectSurfaceViolations()",
+            "assertLayoutInvariants()",
+            "Compact320dpLayoutInvariants.assertAll()",
+        ):
+            with self.subTest(symbol=symbol):
+                missing = (
+                    "package app.linkpoint.viewer.ui\n"
+                    "import org.junit.runner.RunWith\n"
+                    "import org.robolectric.RobolectricTestRunner\n"
+                    "@RunWith(RobolectricTestRunner::class)\n"
+                    "class MissingNativeRobolectricTest {\n"
+                    f"    fun check() {{ {symbol} }}\n"
+                    "}\n"
+                )
+                violations = find_robolectric_layout_invariant_native_graphics_violations(
+                    missing, target_path
+                )
+                self.assertEqual(len(violations), 1)
+                self.assertIn(f"{target_path}:4:", violations[0])
+                self.assertIn("@GraphicsMode(GraphicsMode.Mode.NATIVE)", violations[0])
+
+    def test_robolectric_layout_invariant_native_graphics_rejects_legacy_mode_overrides(
+        self,
+    ) -> None:
+        target_path = "app/src/test/kotlin/app/linkpoint/viewer/ui/LegacyModeRobolectricTest.kt"
+        class_level_legacy = (
+            "package app.linkpoint.viewer.ui\n"
+            "import org.junit.runner.RunWith\n"
+            "import org.robolectric.RobolectricTestRunner\n"
+            "import org.robolectric.annotation.GraphicsMode\n"
+            "@RunWith(RobolectricTestRunner::class)\n"
+            "@GraphicsMode(GraphicsMode.Mode.LEGACY)\n"
+            "class LegacyModeRobolectricTest {\n"
+            "    fun check() { LayoutInvariantChecker.collectSurfaceViolations() }\n"
+            "}\n"
+        )
+        violations = find_robolectric_layout_invariant_native_graphics_violations(
+            class_level_legacy, target_path
+        )
+        self.assertEqual(len(violations), 1)
+        self.assertIn(f"{target_path}:6:", violations[0])
+        self.assertIn("LEGACY", violations[0])
+
+        method_level_legacy = (
+            "package app.linkpoint.viewer.ui\n"
+            "import org.junit.runner.RunWith\n"
+            "import org.robolectric.RobolectricTestRunner\n"
+            "import org.robolectric.annotation.GraphicsMode\n"
+            "@RunWith(RobolectricTestRunner::class)\n"
+            "@GraphicsMode(GraphicsMode.Mode.NATIVE)\n"
+            "class MethodLegacyOverrideRobolectricTest {\n"
+            "    @GraphicsMode(GraphicsMode.Mode.LEGACY)\n"
+            "    fun check() { assertLayoutInvariants() }\n"
+            "}\n"
+        )
+        method_violations = find_robolectric_layout_invariant_native_graphics_violations(
+            method_level_legacy, target_path
+        )
+        self.assertEqual(len(method_violations), 1)
+        self.assertIn(f"{target_path}:8:", method_violations[0])
+        self.assertIn("LEGACY", method_violations[0])
+
+    def test_check_repo_enforces_native_graphics_on_test_kotlin_roots(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / UI_KOTLIN_REL_PATH).mkdir(parents=True, exist_ok=True)
+            test_file = (
+                root
+                / "app/src/test/kotlin/app/linkpoint/viewer/ui/UnannotatedInvariantRobolectricTest.kt"
+            )
+            test_file.parent.mkdir(parents=True, exist_ok=True)
+            test_file.write_text(
+                "\n".join(
+                    [
+                        "package app.linkpoint.viewer.ui",
+                        "import org.junit.runner.RunWith",
+                        "import org.robolectric.RobolectricTestRunner",
+                        "@RunWith(RobolectricTestRunner::class)",
+                        "class UnannotatedInvariantRobolectricTest {",
+                        "    fun check() { LayoutInvariantChecker.collectSurfaceViolations() }",
+                        "}",
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            violations, _, _ = check_repo(
+                root,
+                raw_material_icons_allowlist={},
+            )
+            matching = [
+                v for v in violations if "UnannotatedInvariantRobolectricTest.kt" in v
+            ]
+            self.assertEqual(len(matching), 1)
+            self.assertIn("@GraphicsMode(GraphicsMode.Mode.NATIVE)", matching[0])
 
 
 if __name__ == "__main__":
