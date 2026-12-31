@@ -1360,6 +1360,7 @@
     <string name="snapshot_preview_dest_profile_feed">Profile Feed</string>
     <string name="snapshot_preview_dest_profile_feed_name">Second Life Profile Feed</string>
     <string name="snapshot_preview_destination">Destination: %1$s</string>
+    <string name="snapshot_preview_destination_group_label">Export Destination</string>
     <string name="snapshot_preview_dimensions_summary">%1$d × %2$d · JPEG2000 (SL)  ·  %3$d × %4$d · %5$s</string>
     <string name="snapshot_preview_encoding_quote">Encoding JPEG2000 &amp; requesting fee quote…</string>
     <string name="snapshot_preview_fee_free">Fee: Free</string>
@@ -1410,6 +1411,8 @@
     <string name="snapshot_preview_flickr_verifier_placeholder">123–456–789</string>
     <string name="snapshot_preview_flickr_verifier_required">Enter the verification code from Flickr.</string>
     <string name="snapshot_preview_flickr_verify_action">Complete sign-in</string>
+    <string name="snapshot_preview_format_group_label">Image Format</string>
+    <string name="snapshot_preview_framing_group_label">Image Framing</string>
     <string name="snapshot_preview_freeze_frame_label">Freeze Frame</string>
     <string name="snapshot_preview_freeze_frame_summary">Pause local avatars, particles, water, and weather while framing</string>
     <string name="snapshot_preview_image_cd">Frozen 3D viewport snapshot preview</string>
@@ -1421,6 +1424,8 @@
     <string name="snapshot_preview_include_photographer_summary">Add your avatar name to photo metadata and postcard badge</string>
     <string name="snapshot_preview_loop_badge">Loop</string>
     <string name="snapshot_preview_motion_badge">Motion</string>
+    <string name="snapshot_preview_motion_photo_disabled_animated_webp">Unavailable while Animated WebP is enabled</string>
+    <string name="snapshot_preview_motion_photo_disabled_png">Unavailable for PNG; choose JPEG or Ultra HDR</string>
     <string name="snapshot_preview_motion_photo_label">Motion Photo</string>
     <string name="snapshot_preview_motion_photo_summary">Attach trailing replay clip for Google Photos and Gallery</string>
     <string name="snapshot_preview_name_label">Snapshot Name</string>
@@ -1456,6 +1461,7 @@
     <string name="snapshot_preview_profile_unavailable_disconnected">Sign in to a Second Life region to post to your Profile Feed.</string>
     <string name="snapshot_preview_profile_unavailable_grid">Profile Feed posting is not available on this grid.</string>
     <string name="snapshot_preview_quoting">Quoting…</string>
+    <string name="snapshot_preview_resolution_group_label">Snapshot Resolution</string>
     <string name="snapshot_preview_retake">Retake</string>
     <string name="snapshot_preview_save_device">Save to Device</string>
     <string name="snapshot_preview_share">Share</string>

@@ -6612,4 +6612,223 @@ class BodyShapeStudioTest {
             sim.close()
         }
     }
+
+    @Test
+    fun snackbarUndoAfterRevertAndResetNeutralSyncsUndoStackAndHandlesMidDrag() {
+        val avatarId = UUID.fromString("11111111-2222-3333-4444-555555555591")
+        val shapeItemId = UUID.fromString("dddddddd-1111-4111-8111-111111111101")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val serverParams = VisualParams.defaultParams().also {
+            it[VisualParams.IDX_HEIGHT] = 100.toByte()
+        }
+        val baseShape = LLWearable.createDefault(WearableType.SHAPE, "Studio Shape")
+            .withSliderNormalized(heightSpec, 100f / 255f)
+
+        val controller = AppearanceDraftController(setSessionEditingDirty = {})
+        controller.bindSelfId(avatarId, AvatarAppearanceState(avatarId = avatarId, visualParams = serverParams, revision = 1L))
+        controller.onWearableLoaded(WearableType.SHAPE, baseShape, shapeItemId)
+
+        // Edit A (committed) -> Edit B (in-progress drag, dragStartSnapshot != null).
+        val afterEditA = controller.onSliderCommitted(heightSpec, 0.60f, shapeItemId)
+        val heightA = afterEditA.params[VisualParams.IDX_HEIGHT]
+        val afterDragB = controller.onSliderChanged(heightSpec, 0.85f, shapeItemId)
+        val heightB = afterDragB.params[VisualParams.IDX_HEIGHT]
+        assertTrue(afterDragB.dragStartSnapshot != null)
+
+        // Capture settled pre-revert history and revert.
+        val settledPreRevert = afterDragB.onSliderDragFinished()
+        val preRevertWearable = afterDragB.activeWearableFor(WearableType.SHAPE, shapeItemId)
+        val preRevertParams = afterDragB.params.copyOf()
+        val afterRevert = controller.onRevert()
+        assertEquals(100.toByte(), afterRevert.params[VisualParams.IDX_HEIGHT])
+        val revertRevision = afterRevert.slotRevisionFor(WearableType.SHAPE, shapeItemId)
+        assertTrue(revertRevision > afterDragB.slotRevisionFor(WearableType.SHAPE, shapeItemId))
+
+        // Snackbar Undo restores B without leaving a duplicate B on top of undoStack.
+        val restoredAfterRevert = controller.restoreSlotSnapshot(
+            slot = WearableType.SHAPE,
+            previousWearable = preRevertWearable,
+            previousParams = preRevertParams,
+            wasSlotDirty = true,
+            itemId = shapeItemId,
+            expectedSlotRevision = revertRevision,
+            previousUndoStack = settledPreRevert.undoStack,
+            previousRedoStack = settledPreRevert.redoStack,
+        )
+        assertEquals(heightB, restoredAfterRevert.params[VisualParams.IDX_HEIGHT])
+        assertEquals(null, restoredAfterRevert.dragStartSnapshot)
+        assertEquals(settledPreRevert.undoStack, restoredAfterRevert.undoStack)
+        assertEquals(settledPreRevert.redoStack, restoredAfterRevert.redoStack)
+
+        // Follow-up toolbar Undo must immediately step back from B -> A -> baseline (no silent no-op).
+        val undoToA = controller.onUndo()
+        assertEquals("First onUndo after snackbar Undo must step back to Edit A", heightA, undoToA.params[VisualParams.IDX_HEIGHT])
+        val undoToBase = controller.onUndo()
+        assertEquals("Second onUndo must step back to baseline", 100.toByte(), undoToBase.params[VisualParams.IDX_HEIGHT])
+
+        // Redo back to B, then test Reset Neutral + snackbar Undo with explicit history.
+        val _ = controller.onRedo()
+        val backAtB = controller.onRedo()
+        assertEquals(heightB, backAtB.params[VisualParams.IDX_HEIGHT])
+        val preResetWearable = backAtB.activeWearableFor(WearableType.SHAPE, shapeItemId)
+        val preResetParams = backAtB.params.copyOf()
+        val preResetUndo = backAtB.undoStack
+        val preResetRedo = backAtB.redoStack
+        val afterReset = controller.onResetNeutral(shapeItemId)
+        val resetRevision = afterReset.slotRevisionFor(WearableType.SHAPE, shapeItemId)
+
+        val restoredAfterReset = controller.restoreSlotSnapshot(
+            slot = WearableType.SHAPE,
+            previousWearable = preResetWearable,
+            previousParams = preResetParams,
+            wasSlotDirty = true,
+            itemId = shapeItemId,
+            expectedSlotRevision = resetRevision,
+            previousUndoStack = preResetUndo,
+            previousRedoStack = preResetRedo,
+        )
+        assertEquals(heightB, restoredAfterReset.params[VisualParams.IDX_HEIGHT])
+        assertEquals(preResetUndo, restoredAfterReset.undoStack)
+        val undoAfterResetRestore = controller.onUndo()
+        assertEquals(heightA, undoAfterResetRestore.params[VisualParams.IDX_HEIGHT])
+
+        // Legacy callers omitting previousUndoStack also drop a duplicate top undoStack entry.
+        val _ = controller.onRedo()
+        val atBAgain = controller.state.value
+        val _ = controller.onResetNeutral(shapeItemId)
+        val restoredLegacy = controller.restoreSlotSnapshot(
+            slot = WearableType.SHAPE,
+            previousWearable = atBAgain.activeWearableFor(WearableType.SHAPE, shapeItemId),
+            previousParams = atBAgain.params.copyOf(),
+            wasSlotDirty = true,
+            itemId = shapeItemId,
+        )
+        assertEquals(heightB, restoredLegacy.params[VisualParams.IDX_HEIGHT])
+        assertEquals(atBAgain.undoStack.size, restoredLegacy.undoStack.size)
+        assertEquals(heightA, controller.onUndo().params[VisualParams.IDX_HEIGHT])
+
+        // Defensive onUndo deduplication: if a duplicate current snapshot is ever on top of undoStack, skip it.
+        val dupTop = controller.state.value
+        val currentSnapshot = dupTop.onRevert().undoStack.last()
+        val withDup = dupTop.copy(undoStack = dupTop.undoStack + currentSnapshot)
+        val skippedDup = withDup.onUndo()
+        assertEquals(100.toByte(), skippedDup.params[VisualParams.IDX_HEIGHT])
+    }
+
+    @Test
+    fun snackbarUndoRejectsStaleTapsAfterEditSyncResetAndDoubleTapWhileAllowingOtherSlots() {
+        val avatarA = UUID.fromString("11111111-2222-3333-4444-555555555592")
+        val avatarB = UUID.fromString("11111111-2222-3333-4444-555555555593")
+        val shapeItemId = UUID.fromString("dddddddd-2222-4111-8111-111111111101")
+        val skinItemId = UUID.fromString("dddddddd-2222-4111-8111-111111111102")
+        val hairItemId = UUID.fromString("dddddddd-2222-4111-8111-111111111103")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val skinSpec = VisualParams.slidersFor(WearableType.SKIN).first { it.paramIndex >= 0 }
+        val hairSpec = VisualParams.slidersFor(WearableType.HAIR).first { it.paramIndex >= 0 }
+
+        val serverParams = VisualParams.defaultParams().also {
+            it[VisualParams.IDX_HEIGHT] = 120.toByte()
+            it[skinSpec.paramIndex] = 60.toByte()
+            it[hairSpec.paramIndex] = 80.toByte()
+        }
+        val baseShape = LLWearable.createDefault(WearableType.SHAPE, "Shape").withSliderNormalized(heightSpec, 120f / 255f)
+        val baseSkin = LLWearable.createDefault(WearableType.SKIN, "Skin").withSliderNormalized(skinSpec, 60f / 255f)
+        val baseHair = LLWearable.createDefault(WearableType.HAIR, "Hair").withSliderNormalized(hairSpec, 80f / 255f)
+
+        val controller = AppearanceDraftController(setSessionEditingDirty = {})
+        controller.bindSelfId(avatarA, AvatarAppearanceState(avatarId = avatarA, visualParams = serverParams, revision = 1L))
+        controller.onWearableLoaded(WearableType.SHAPE, baseShape, shapeItemId)
+        controller.onWearableLoaded(WearableType.SKIN, baseSkin, skinItemId)
+        controller.onWearableLoaded(WearableType.HAIR, baseHair, hairItemId)
+
+        // 1. Concurrent SKIN edit, HAIR save, and onSyncStarted must NOT invalidate SHAPE snackbar undo.
+        val editedShape = controller.onSliderCommitted(heightSpec, 0.85f, shapeItemId)
+        val preRevertWearable = editedShape.activeWearableFor(WearableType.SHAPE, shapeItemId)
+        val preRevertParams = editedShape.params.copyOf()
+        val preRevertUndo = editedShape.undoStack
+        val afterRevert = controller.onRevert()
+        val revertRev = afterRevert.slotRevisionFor(WearableType.SHAPE, shapeItemId)
+
+        val _ = controller.onSliderCommitted(skinSpec, 0.90f, skinItemId)
+        val editedHair = baseHair.withSliderNormalized(hairSpec, 0.25f)
+        val _ = controller.onWearableEdited(WearableType.HAIR, editedHair, VisualParams.writeSlider(controller.state.value.params, hairSpec, 0.25f), hairItemId)
+        controller.onWearableSaved(WearableType.HAIR, editedHair, hairItemId)
+        controller.onSyncStarted()
+
+        assertEquals(revertRev, controller.state.value.slotRevisionFor(WearableType.SHAPE, shapeItemId))
+        val restored = controller.restoreSlotSnapshot(
+            slot = WearableType.SHAPE,
+            previousWearable = preRevertWearable,
+            previousParams = preRevertParams,
+            wasSlotDirty = true,
+            itemId = shapeItemId,
+            expectedSlotRevision = revertRev,
+            previousUndoStack = preRevertUndo,
+            previousRedoStack = emptyList(),
+        )
+        assertEquals(editedShape.params[VisualParams.IDX_HEIGHT], restored.params[VisualParams.IDX_HEIGHT])
+        assertTrue(restored.isSlotDirty(WearableType.SKIN, skinItemId))
+        assertTrue(restored.syncPending)
+
+        // 2. Double-tapping the same snackbar Undo is ignored because restoreSlotSnapshot bumped revision.
+        val doubleTap = controller.restoreSlotSnapshot(
+            slot = WearableType.SHAPE,
+            previousWearable = preRevertWearable,
+            previousParams = preRevertParams,
+            wasSlotDirty = true,
+            itemId = shapeItemId,
+            expectedSlotRevision = revertRev,
+            previousUndoStack = preRevertUndo,
+            previousRedoStack = emptyList(),
+        )
+        assertTrue("Second tap on same snackbar must be a no-op", doubleTap === restored)
+
+        // 3. Stale snackbar after a newer SHAPE edit must be ignored.
+        val preReset = controller.state.value
+        val afterReset = controller.onResetNeutral(shapeItemId)
+        val resetRev = afterReset.slotRevisionFor(WearableType.SHAPE, shapeItemId)
+        val newerEdit = controller.onSliderCommitted(heightSpec, 0.30f, shapeItemId)
+        val staleAfterEdit = controller.restoreSlotSnapshot(
+            slot = WearableType.SHAPE,
+            previousWearable = preReset.activeWearableFor(WearableType.SHAPE, shapeItemId),
+            previousParams = preReset.params.copyOf(),
+            wasSlotDirty = true,
+            itemId = shapeItemId,
+            expectedSlotRevision = resetRev,
+            previousUndoStack = preReset.undoStack,
+            previousRedoStack = preReset.redoStack,
+        )
+        assertTrue("Stale snackbar after newer shape edit must be ignored", staleAfterEdit === newerEdit)
+        assertEquals(newerEdit.params[VisualParams.IDX_HEIGHT], staleAfterEdit.params[VisualParams.IDX_HEIGHT])
+
+        // 4. Stale snackbar after grid sync (onSyncedToGrid) must be ignored.
+        val afterRevert2 = controller.onRevert()
+        val revert2Rev = afterRevert2.slotRevisionFor(WearableType.SHAPE, shapeItemId)
+        controller.onSyncStarted()
+        controller.onSyncStateChanged(AppearanceSyncState.Succeeded(), shapeItemId = shapeItemId)
+        val afterSync = controller.state.value
+        val staleAfterSync = controller.restoreSlotSnapshot(
+            slot = WearableType.SHAPE,
+            previousWearable = newerEdit.activeWearableFor(WearableType.SHAPE, shapeItemId),
+            previousParams = newerEdit.params.copyOf(),
+            wasSlotDirty = true,
+            itemId = shapeItemId,
+            expectedSlotRevision = revert2Rev,
+        )
+        assertTrue("Stale snackbar after grid sync must be ignored", staleAfterSync === afterSync)
+
+        // 5. Stale snackbar after avatar switch (bindSelfId) or reset() must be ignored (slotRevisions resets to 0L).
+        controller.bindSelfId(avatarB, AvatarAppearanceState(avatarId = avatarB, visualParams = serverParams, revision = 1L))
+        val afterAvatarSwitch = controller.state.value
+        assertEquals(0L, afterAvatarSwitch.slotRevisionFor(WearableType.SHAPE, shapeItemId))
+        val staleAfterSwitch = controller.restoreSlotSnapshot(
+            slot = WearableType.SHAPE,
+            previousWearable = preRevertWearable,
+            previousParams = preRevertParams,
+            wasSlotDirty = true,
+            itemId = shapeItemId,
+            expectedSlotRevision = revert2Rev,
+        )
+        assertTrue("Stale snackbar after avatar switch must be ignored", staleAfterSwitch === afterAvatarSwitch)
+    }
 }

@@ -3128,6 +3128,10 @@
     <string name="world_tools_rlva_count">RLVa (%1$d)</string>
     <string name="world_tools_section_safety">Безопасность и интеграции</string>
     <string name="world_tools_sheet_title">Инструменты мира</string>
+    <string name="world_tools_teleport_history_back">Назад</string>
+    <string name="world_tools_teleport_history_open_full">Открыть полную историю</string>
+    <string name="world_tools_teleport_history_rlva_blocked">Телепорт недоступен офлайн или ограничен RLVa</string>
+    <string name="world_tools_teleport_history_title">История телепортов</string>
     <string name="world_touch_cockpit_disconnected_state">Отключено</string>
     <string name="world_touch_cockpit_exit">Выйти из театра</string>
     <string name="world_touch_cockpit_exit_cd">Выйти из режима театра и вернуть 3D-мир на этот экран</string>

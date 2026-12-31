@@ -2,7 +2,7 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/declutter-contracts-schema.v1.json",
   "schemaVersion": 1,
   "id": "linkpoint-declutter-contracts-v1",
-  "description": "Canonical cross-platform UI declutter defaults governing parcel audio bar gating, voice bar gating, opt-in split pane visibility, More hub category collapse defaults, Settings panel collapse and filter auto-expand rules, chat chrome overflow with idle assist strip collapse, and progressive-disclosure 3D World HUD clusters.",
+  "description": "Canonical cross-platform UI declutter defaults governing parcel audio bar gating, voice bar gating, opt-in split pane visibility, More hub category collapse defaults, Settings panel collapse and filter auto-expand rules, chat chrome overflow with idle assist strip collapse, progressive-disclosure 3D World HUD clusters, and accordion/disclosure defaults for People Radar, People Friends, and Area Search filters.",
   "parcelAudioBar": {
     "defaultVisibleWhenIdle": false,
     "showWhen": ["activeStream", "meteredPaused", "error"],
@@ -23,7 +23,7 @@
   "splitPane": {
     "defaultVisible": false,
     "optInToggleControl": true,
-    "preserveKeyboardShortcutsWhenOpen": ["Ctrl+Shift+K", "Ctrl+K", "Cmd+K"]
+    "preserveKeyboardShortcutsWhenOpen": ["Ctrl+K", "Cmd+K"]
   },
   "moreHub": {
     "defaultExpandedCategories": ["World and Assets", "Social and Grid"],
@@ -75,5 +75,32 @@
       ],
       "showActiveOverrideBadges": true
     }
+  },
+  "peopleRadar": {
+    "defaultFilterStripExpanded": false,
+    "showActiveFilterBadgeWhenCollapsed": true,
+    "overflowSecondaryExpandedByDefault": true,
+    "overflowModerationExpandedByDefault": false,
+    "overflowModerationDangerStyle": true
+  },
+  "peopleFriends": {
+    "defaultCardDisclosureExpanded": false,
+    "primaryImAlwaysVisible": true,
+    "collapsedCardSections": ["permissions", "secondaryActions"],
+    "preserveConferenceSelectMode": true
+  },
+  "areaSearchFilters": {
+    "defaultExpandedSections": ["display", "range", "sort"],
+    "defaultCollapsedSections": [
+      "objectFlags",
+      "clickAction",
+      "distance",
+      "exclude",
+      "permissions",
+      "forSale"
+    ],
+    "autoExpandCollapsedWithActiveFilter": true,
+    "manualToggleOverridesAutoExpand": true,
+    "showActiveCountBadge": true
   }
 }

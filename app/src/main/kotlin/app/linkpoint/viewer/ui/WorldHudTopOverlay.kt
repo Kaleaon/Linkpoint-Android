@@ -254,8 +254,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
         val releaseKeysControl: @Composable (Boolean) -> Unit = { compact ->
             val releaseKeysCd = stringResource(R.string.world_release_keys_cd)
             val onReleaseKeys: () -> Unit = {
-                performHaptic(HapticEffect.CHIP_TAP)
-                host.session.releaseScriptControls()
+                releaseScriptControlsWithHaptic()
             }
             val releaseModifier = Modifier
                 .semantics { contentDescription = releaseKeysCd }
@@ -937,6 +936,7 @@ internal fun WorldScreenState.resolveActiveTopBanner(
         lovenseConsentPending = !zenMode && !doNotDisturb && lovenseStatus.enabled && lovenseStatus.pendingPrompts.isNotEmpty(),
         griefGuardBannerVisible = !zenMode && (griefPanicShield.active || griefGuardState.latestBannerIncident != null),
         safeArrivalActive = !zenMode && safeArrivalOverride.active,
+        regionBorderGuardVisible = !zenMode && regionBorderGuard.isWarningActive,
         crowdDietActive = !zenMode && crowdDietState.active,
         friendsOnlyActive = !zenMode && renderFriendsOnly,
         parcelObjectHighlightActive = !zenMode && (parcelObjectHighlight != null || parcelHighlightedLocalIds.isNotEmpty()),
@@ -1389,10 +1389,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                         if (railSpec.showReleaseKeys) {
                             val releaseKeysCd = stringResource(R.string.world_release_keys_cd)
                             ThemedHudIconButton(
-                                onClick = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    host.session.releaseScriptControls()
-                                },
+                                onClick = { releaseScriptControlsWithHaptic() },
                                 active = true,
                                 accent = cs.primary,
                                 modifier = Modifier
@@ -1817,6 +1814,10 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                     },
                     camMode = camMode,
                     camFocusTarget = camFocusTarget,
+                    regionBorderGuard = regionBorderGuard,
+                    vehicleAutoSlowEnabled = vehicleCockpitState.autoSlowEnabled,
+                    vehicleAutoSlowTriggered = vehicleCockpitState.autoSlowTriggered,
+                    onToggleVehicleAutoSlow = ::toggleVehicleAutoSlow,
                     griefPanicShield = griefPanicShield,
                     safeArrivalOverride = safeArrivalOverride,
                     griefGuardState = griefGuardState,
