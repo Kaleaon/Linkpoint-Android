@@ -86,6 +86,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class MetroMoreLiveTilesComposeRobolectricTest {
@@ -199,7 +200,7 @@ class MetroMoreLiveTilesComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("more_item_notices_badge", useUnmergedTree = true)
             .assertIsDisplayed()
         assertEquals(
-            app.resources.getQuantityString(R.plurals.shell_badge_unread_cd, 3, 3),
+            app.resources.getQuantityString(UiComponentsR.plurals.shell_badge_unread_cd, 3, 3),
             composeRule.onNodeWithTag("more_item_notices")
                 .fetchSemanticsNode()
                 .config
@@ -214,7 +215,7 @@ class MetroMoreLiveTilesComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("more_item_groups_badge", useUnmergedTree = true)
             .assertIsDisplayed()
         assertEquals(
-            app.resources.getQuantityString(R.plurals.shell_badge_unread_cd, 4, 4),
+            app.resources.getQuantityString(UiComponentsR.plurals.shell_badge_unread_cd, 4, 4),
             composeRule.onNodeWithTag("more_item_groups")
                 .fetchSemanticsNode()
                 .config
@@ -548,7 +549,7 @@ class MetroMoreLiveTilesComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("more_item_outfits_badge", useUnmergedTree = true)
                 .assertIsDisplayed()
             assertEquals(
-                app.resources.getQuantityString(R.plurals.outfits_folder_outfit_count, 2, 2),
+                app.resources.getQuantityString(UiComponentsR.plurals.outfits_folder_outfit_count, 2, 2),
                 composeRule.onNodeWithTag("more_item_outfits")
                     .fetchSemanticsNode()
                     .config
@@ -1315,7 +1316,7 @@ class MetroMoreLiveTilesComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_outfits"))
             val _ = composeRule.onNodeWithTag("more_item_outfits_badge", useUnmergedTree = true).assertIsDisplayed()
             assertEquals(
-                app.resources.getQuantityString(R.plurals.outfits_folder_outfit_count, 2, 2),
+                app.resources.getQuantityString(UiComponentsR.plurals.outfits_folder_outfit_count, 2, 2),
                 tileStateDescription("more_item_outfits"),
             )
             assertFalse(
@@ -1336,7 +1337,7 @@ class MetroMoreLiveTilesComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_groups"))
             val _ = composeRule.onNodeWithTag("more_item_groups_badge", useUnmergedTree = true).assertIsDisplayed()
             assertEquals(
-                app.resources.getQuantityString(R.plurals.shell_badge_unread_cd, 120, 120),
+                app.resources.getQuantityString(UiComponentsR.plurals.shell_badge_unread_cd, 120, 120),
                 tileStateDescription("more_item_groups"),
             )
             assertFalse(
@@ -1348,7 +1349,7 @@ class MetroMoreLiveTilesComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_notices"))
             val _ = composeRule.onNodeWithTag("more_item_notices_badge", useUnmergedTree = true).assertIsDisplayed()
             assertEquals(
-                app.resources.getQuantityString(R.plurals.shell_badge_unread_cd, 3, 3),
+                app.resources.getQuantityString(UiComponentsR.plurals.shell_badge_unread_cd, 3, 3),
                 tileStateDescription("more_item_notices"),
             )
             assertFalse(
@@ -1378,7 +1379,7 @@ class MetroMoreLiveTilesComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_nav_chat"))
             val _ = composeRule.onNodeWithTag("more_item_nav_chat_badge", useUnmergedTree = true).assertIsDisplayed()
             assertEquals(
-                app.resources.getQuantityString(R.plurals.shell_badge_unread_cd, 7, 7),
+                app.resources.getQuantityString(UiComponentsR.plurals.shell_badge_unread_cd, 7, 7),
                 tileStateDescription("more_item_nav_chat"),
             )
             assertFalse(
