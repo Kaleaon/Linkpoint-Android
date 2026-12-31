@@ -880,6 +880,7 @@ internal fun GlesWorldRenderer.syncAnisotropy(tex: GlesTextureCache) {
     val _ = tex.setAnisotropy(targetAnisotropy)
     val _ = legacyBumpCache.setAnisotropy(targetAnisotropy)
     val _ = splitSpecularGpuCache.setAnisotropy(targetAnisotropy)
+    val _ = envPasses?.setAnisotropy(targetAnisotropy)
 }
 
 internal fun GlesWorldRenderer.resolveEffectsBudget(): ResolvedEffectsBudget = SharedEffectsBudgetResolver.resolve(

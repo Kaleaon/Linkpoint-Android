@@ -556,4 +556,137 @@ class WorldHudMinimapClearanceFallbackTest {
             0.01f,
         )
     }
+
+    @Test
+    fun topBannerMinimapPaddingIncludesHorizontalInsetAndDensityAcrossLandscapeViewports() {
+        val viewports = listOf(640.dp to 360.dp, 844.dp to 390.dp)
+        val horizontalPaddingFractions = listOf(0f, 0.10f, 0.20f, 0.30f)
+        val densities = listOf(DensityProfile.STANDARD, DensityProfile.COMFORTABLE)
+        val rightToolbars = listOf(0.dp, 48.dp, 64.dp)
+        val hudTopClearance = computeHudTopClearance(0.dp)
+        val hudBottomClearance = 78.dp
+
+        for ((viewportWidth, viewportHeight) in viewports) {
+            for (paddingFraction in horizontalPaddingFractions) {
+                val extraH = HudOverlayLayoutSettings(horizontalPadding = paddingFraction)
+                    .overlayExtraHorizontalInsetDp.dp
+                for (densityProfile in densities) {
+                    val densityTokens = LookResolver.densityTokensFor(densityProfile)
+                    for (sideToolbarEndClearance in rightToolbars) {
+                        val clearance = computeMinimapAndBannerClearance(
+                            viewportWidthDp = viewportWidth,
+                            viewportMaxHeightDp = viewportHeight,
+                            hudTopClearance = hudTopClearance,
+                            hudBottomClearance = hudBottomClearance,
+                            measuredBannerHeight = 48.dp,
+                            isCompactPhone = false,
+                            bannerActive = true,
+                            camFlyOnTrailingEdge = true,
+                            measuredActionClusterHeight = 48.dp,
+                            measuredMovementPadHeight = 140.dp,
+                            isNarrowActionStack = false,
+                            useDpad = false,
+                            autoHideWhenIdle = false,
+                            movementPadRevealed = true,
+                            joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+                            zenMode = false,
+                            imeVisible = false,
+                            minimapScale = 1.0f,
+                            extraHorizontalInsetDp = extraH,
+                            minimapVisible = true,
+                            minimapPanned = false,
+                            anyBottomSheetExpanded = false,
+                            trailingDrawerClearance = 0.dp,
+                            densityTokens = densityTokens,
+                            sideToolbarEndClearanceDp = sideToolbarEndClearance,
+                        )
+                        val expectedMinimapEndPad = maxOf(
+                            densityTokens.listSpacing + extraH,
+                            sideToolbarEndClearance,
+                        )
+                        val expectedMinimapOcclusion =
+                            expectedMinimapEndPad + clearance.minimapBudget.widthDp + HUD_SLOT_HORIZONTAL_GUTTER
+                        val expectedEndPadding = maxOf(12.dp, maxOf(expectedMinimapOcclusion, sideToolbarEndClearance))
+                        val label =
+                            "${viewportWidth.value.toInt()}x${viewportHeight.value.toInt()} " +
+                                "pad=${(paddingFraction * 100).toInt()}% $densityProfile rightBar=$sideToolbarEndClearance"
+
+                        assertEquals(
+                            "topBannerLayout.endPaddingDp mismatch ($label)",
+                            expectedEndPadding.value,
+                            clearance.topBannerLayout.endPaddingDp.value,
+                            0.01f,
+                        )
+
+                        val minimapBounds = computeDefaultMinimapBounds(
+                            viewportWidthDp = viewportWidth,
+                            viewportHeightDp = viewportHeight,
+                            minimapTopClearance = clearance.minimapTopClearance,
+                            minimapBudget = clearance.minimapBudget,
+                            extraHorizontalInsetDp = extraH,
+                            minimapEndPadding = densityTokens.listSpacing,
+                            sideToolbarEndClearanceDp = sideToolbarEndClearance,
+                        )
+                        val bannerBounds = computeTopBannerBounds(
+                            viewportWidthDp = viewportWidth,
+                            hudTopClearance = hudTopClearance,
+                            topBannerLayout = clearance.topBannerLayout,
+                            measuredBannerHeight = 48.dp,
+                        )
+
+                        assertFalse(
+                            "Top banner must not overlap minimap ($label): banner=$bannerBounds minimap=$minimapBounds",
+                            bannerBounds.overlaps(minimapBounds),
+                        )
+                        val horizontalGap = minimapBounds.left - bannerBounds.right
+                        assertTrue(
+                            "Top banner must keep >= 8dp horizontal gutter from minimap ($label): gap=$horizontalGap",
+                            horizontalGap >= HUD_SLOT_HORIZONTAL_GUTTER.value - 0.01f,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun topBannerMinimapPaddingClampsNegativeHorizontalAndToolbarInsets() {
+        val hudTopClearance = computeHudTopClearance(0.dp)
+        val densityTokens = LookResolver.densityTokensFor(DensityProfile.COMFORTABLE)
+
+        val clearance = computeMinimapAndBannerClearance(
+            viewportWidthDp = 844.dp,
+            viewportMaxHeightDp = 390.dp,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = 78.dp,
+            measuredBannerHeight = 48.dp,
+            isCompactPhone = false,
+            bannerActive = true,
+            camFlyOnTrailingEdge = true,
+            measuredActionClusterHeight = 48.dp,
+            measuredMovementPadHeight = 140.dp,
+            isNarrowActionStack = false,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+            zenMode = false,
+            imeVisible = false,
+            minimapScale = 1.0f,
+            extraHorizontalInsetDp = (-12).dp,
+            minimapVisible = true,
+            minimapPanned = false,
+            anyBottomSheetExpanded = false,
+            trailingDrawerClearance = 0.dp,
+            densityTokens = densityTokens,
+            sideToolbarEndClearanceDp = (-20).dp,
+        )
+        val expectedEndPadding = densityTokens.listSpacing + clearance.minimapBudget.widthDp + HUD_SLOT_HORIZONTAL_GUTTER
+        assertEquals(
+            "Negative insets must not shrink minimapEndPaddingForBanner below densityTokens.listSpacing",
+            expectedEndPadding.value,
+            clearance.topBannerLayout.endPaddingDp.value,
+            0.01f,
+        )
+    }
 }

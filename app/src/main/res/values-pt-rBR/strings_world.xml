@@ -1262,7 +1262,7 @@
     <string name="venue_profile_complexity_k_arc">%1$d mil ARC</string>
     <string name="venue_profile_complexity_unlimited">Ilimitado</string>
     <string name="venue_profile_delete_cd">Excluir perfil do local</string>
-    <string name="venue_profile_device_caps_note">Os limites ativos de dados, bateria ou temperatura do dispositivo continuam aplicados como tetos.</string>
+    <string name="venue_profile_device_caps_note">Os limites ativos de nível de hardware, dados, bateria ou temperatura do dispositivo continuam aplicados como tetos.</string>
     <string name="venue_profile_graphics_custom">Personalizado</string>
     <string name="venue_profile_graphics_value">%1$s · %2$d m desenho</string>
     <string name="venue_profile_location_subtitle">%1$s · %2$s</string>
@@ -5412,7 +5412,9 @@
     <string name="world_poser_reset_all_avatars_undo">Todas as poses e deslocamentos de avatares foram limpos</string>
     <string name="world_poser_reset_all_undo">Reset todos os ossos avatar posados</string>
     <string name="world_poser_reset_joint_chip">Redefinir articulação</string>
+    <string name="world_poser_reset_joint_undo">Articulação %1$s redefinida</string>
     <string name="world_poser_reset_target">Redefinir alvo</string>
+    <string name="world_poser_reset_target_undo">Pose e deslocamento do avatar alvo redefinidos</string>
     <string name="world_poser_save">Salvar</string>
     <string name="world_poser_save_group_preset_name">Nome da predefinição de grupo</string>
     <string name="world_poser_save_pose_name">Salvar o Nome da Pose</string>
@@ -5434,6 +5436,7 @@
     <string name="world_poser_target_self">Eu (Próprio)</string>
     <string name="world_poser_timeline_add_keyframe">Adicionar quadro-chave</string>
     <string name="world_poser_timeline_delete_keyframe">Excluir</string>
+    <string name="world_poser_timeline_delete_keyframe_undo">Quadro-chave excluído</string>
     <string name="world_poser_timeline_duplicate_keyframe">Duplicar</string>
     <string name="world_poser_timeline_empty_hint">Adicione quadros-chave ou grave um clipe de câmera para criar uma animação do Second Life (até 60 s).</string>
     <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$s s</string>

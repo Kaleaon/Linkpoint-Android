@@ -2538,7 +2538,154 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             summaries, diag_count, errors = verifier.verify_directory(tmp)
             self.assertEqual(errors, [])
             self.assertEqual(len(summaries), 1)
+            self.assertEqual(summaries[0]["workloadTierId"], "region-crossing")
+            self.assertEqual(summaries[0]["baselineKey"], "filament::region-crossing")
             self.assertEqual(diag_count, 1)
+
+    def test_mixed_tier_directory_preserves_composite_keys_in_baseline_and_summary(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            teleport_report = _valid_report("filament", nominal_final_ema=12.5, nominal_max_ema=18.0)
+            crossing_report = _valid_report("filament", nominal_final_ema=19.5, nominal_max_ema=26.0)
+            crossing_report["workloadContract"] = baseline_common.build_report_workload_contract("region-crossing")
+
+            with open(os.path.join(tmp, "thermal-stability-report-filament.json"), "w", encoding="utf-8") as fh:
+                json.dump(teleport_report, fh)
+            with open(
+                os.path.join(tmp, "thermal-stability-region-crossing-report-filament.json"),
+                "w",
+                encoding="utf-8",
+            ) as fh:
+                json.dump(crossing_report, fh)
+            with open(
+                os.path.join(tmp, "thermal-stability-diagnostics-filament-nominal.json"),
+                "w",
+                encoding="utf-8",
+            ) as fh:
+                json.dump(_valid_diagnostics_snapshot(), fh)
+
+            out_baseline = os.path.join(tmp, "candidate_baseline.json")
+            summary_file = os.path.join(tmp, "summary.md")
+            rc = verifier.main([
+                "--results-dir",
+                tmp,
+                "--write-baseline",
+                out_baseline,
+                "--provenance-commit-sha",
+                "a" * 40,
+                "--provenance-timestamp-utc",
+                "2026-12-30T00:00:00Z",
+                "--summary-file",
+                summary_file,
+            ])
+            self.assertEqual(rc, 0)
+
+            generated = verifier.load_baseline(out_baseline)
+            assert generated is not None
+            self.assertEqual(sorted(generated["backends"].keys()), ["filament", "filament::region-crossing"])
+            self.assertIn("region-crossing", generated["workloadContract"]["tierFingerprints"])
+            self.assertAlmostEqual(
+                generated["backends"]["filament"]["phases"]["nominal"]["finalEmaFrameTimeMs"],
+                12.5,
+                places=2,
+            )
+            self.assertAlmostEqual(
+                generated["backends"]["filament::region-crossing"]["phases"]["nominal"]["finalEmaFrameTimeMs"],
+                19.5,
+                places=2,
+            )
+
+            summary_md = Path(summary_file).read_text(encoding="utf-8")
+            self.assertIn("| `filament` |", summary_md)
+            self.assertIn("| `filament::region-crossing` |", summary_md)
+
+    def test_region_crossing_max_pacing_ratio_and_regression_isolation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            teleport_report = _valid_report("filament", nominal_final_ema=12.5, nominal_max_ema=18.0)
+            crossing_report = _valid_report("filament", nominal_final_ema=20.0, nominal_max_ema=26.0)
+            crossing_report["workloadContract"] = baseline_common.build_report_workload_contract("region-crossing")
+            # Override nominal phase pacing so crossing ratio (~1.44) exceeds teleport ceiling (1.10)
+            # while staying below region-crossing ceiling (1.80).
+            crossing_report["phases"][0] = _valid_phase(
+                "nominal",
+                "FULL",
+                "NONE",
+                0.25,
+                "NORMAL",
+                False,
+                final_ema_ms=24.0,
+                max_ema_ms=28.0,
+                target_ms=16.67,
+                max_allowed_pacing_ratio=1.80,
+                jank_percent=2.0,
+                p95_ms=26.0,
+            )
+
+            with open(os.path.join(tmp, "thermal-stability-report-filament.json"), "w", encoding="utf-8") as fh:
+                json.dump(teleport_report, fh)
+            with open(
+                os.path.join(tmp, "thermal-stability-region-crossing-report-filament.json"),
+                "w",
+                encoding="utf-8",
+            ) as fh:
+                json.dump(crossing_report, fh)
+            with open(
+                os.path.join(tmp, "thermal-stability-diagnostics-filament-nominal.json"),
+                "w",
+                encoding="utf-8",
+            ) as fh:
+                json.dump(_valid_diagnostics_snapshot(), fh)
+
+            summaries_initial, _, init_errors = verifier.verify_directory(tmp)
+            self.assertEqual(init_errors, [])
+            baseline = verifier.build_baseline_document(
+                summaries_initial,
+                provenance_commit_sha="b" * 40,
+                provenance_timestamp_utc="2026-12-30T00:00:00Z",
+            )
+            baseline["backends"]["filament"]["phases"]["nominal"]["maxPacingRatio"] = 1.10
+            baseline["backends"]["filament::region-crossing"]["phases"]["nominal"]["maxPacingRatio"] = 1.80
+
+            # Both tiers pass against their respective ceilings and baselines.
+            ok_summaries, _, ok_errors, ok_warnings, _ = verifier.verify_directory_with_baseline(
+                tmp,
+                baseline=baseline,
+            )
+            self.assertEqual(ok_errors, [])
+            self.assertEqual(ok_warnings, [])
+            self.assertTrue(all(s["passed"] for s in ok_summaries))
+
+            # Regressing only region-crossing fails only filament::region-crossing, leaving filament passing.
+            regressed_crossing = json.loads(json.dumps(crossing_report))
+            regressed_crossing["phases"][0] = _valid_phase(
+                "nominal",
+                "FULL",
+                "NONE",
+                0.25,
+                "NORMAL",
+                False,
+                final_ema_ms=42.0,
+                max_ema_ms=48.0,
+                target_ms=16.67,
+                max_allowed_pacing_ratio=3.0,
+                jank_percent=2.0,
+                p95_ms=45.0,
+            )
+            with open(
+                os.path.join(tmp, "thermal-stability-region-crossing-report-filament.json"),
+                "w",
+                encoding="utf-8",
+            ) as fh:
+                json.dump(regressed_crossing, fh)
+
+            reg_summaries, _, reg_errors, _, _ = verifier.verify_directory_with_baseline(
+                tmp,
+                baseline=baseline,
+            )
+            self.assertTrue(any("filament::region-crossing" in err for err in reg_errors), reg_errors)
+            self.assertFalse(any("in filament phase=" in err for err in reg_errors), reg_errors)
+            by_key = {s["baselineKey"]: s for s in reg_summaries}
+            self.assertTrue(by_key["filament"]["passed"])
+            self.assertFalse(by_key["filament::region-crossing"]["passed"])
 
 
 if __name__ == "__main__":

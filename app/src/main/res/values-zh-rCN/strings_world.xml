@@ -1208,7 +1208,7 @@
     <string name="venue_profile_complexity_k_arc">%1$d千 ARC</string>
     <string name="venue_profile_complexity_unlimited">无限制</string>
     <string name="venue_profile_delete_cd">删除场地配置</string>
-    <string name="venue_profile_device_caps_note">设备当前的数据、电量或温控限制仍将作为上限强制生效。</string>
+    <string name="venue_profile_device_caps_note">设备当前的硬件等级、数据、电量或温控限制仍将作为上限强制生效。</string>
     <string name="venue_profile_graphics_custom">自定义</string>
     <string name="venue_profile_graphics_value">%1$s · 绘制 %2$d 米</string>
     <string name="venue_profile_location_subtitle">%1$s · %2$s</string>
@@ -4988,7 +4988,9 @@
     <string name="world_poser_reset_all_avatars_undo">已清除所有编排的虚拟形象姿势与偏移</string>
     <string name="world_poser_reset_all_undo">重置所有浮雕骨头</string>
     <string name="world_poser_reset_joint_chip">重置关节</string>
+    <string name="world_poser_reset_joint_undo">已重置 %1$s 关节</string>
     <string name="world_poser_reset_target">重置目标</string>
+    <string name="world_poser_reset_target_undo">已清除目标虚拟化身的姿势和偏移</string>
     <string name="world_poser_save">保存</string>
     <string name="world_poser_save_group_preset_name">合照预设名称</string>
     <string name="world_poser_save_pose_name">保存 Pose 名称</string>
@@ -5010,6 +5012,7 @@
     <string name="world_poser_target_self">我（自己）</string>
     <string name="world_poser_timeline_add_keyframe">添加关键帧</string>
     <string name="world_poser_timeline_delete_keyframe">删除</string>
+    <string name="world_poser_timeline_delete_keyframe_undo">已删除关键帧</string>
     <string name="world_poser_timeline_duplicate_keyframe">复制</string>
     <string name="world_poser_timeline_empty_hint">添加关键帧或录制相机片段，以构建多帧 Second Life 动画（最长 60 秒）。</string>
     <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$s 秒</string>
