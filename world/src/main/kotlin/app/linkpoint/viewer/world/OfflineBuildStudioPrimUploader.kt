@@ -10,7 +10,13 @@ import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.shared.PackedClearcoatResult
+import app.linkpoint.viewer.world.shared.PackedSheenResult
+import app.linkpoint.viewer.world.shared.SplitClearcoatKey
+import app.linkpoint.viewer.world.shared.SplitSheenKey
 import app.linkpoint.viewer.world.shared.TextureColorSpace
+import app.linkpoint.viewer.world.shared.packSplitClearcoatRg
+import app.linkpoint.viewer.world.shared.packSplitSheenRgba
 import com.google.android.filament.Box
 import com.google.android.filament.EntityManager
 import com.google.android.filament.LightManager
@@ -204,6 +210,7 @@ internal fun OfflineBuildStudioRenderer.uploadStudioPrim(
         val legacyNormalUv = normalTex != null && resolvedMaterial.legacyNormalUv
         val baseNeedsSrgbDecode = baseTex != null && textureBudgetController.colorRequiresShaderSrgbDecode
         val emissiveNeedsSrgbDecode = emissiveTex != null && textureBudgetController.colorRequiresShaderSrgbDecode
+        val splitTargetDim = DressingRoomTextureBudget.forDeviceTier(deviceTier).maxTextureDim.coerceAtLeast(64)
         val extendedPbrBinding = resolveBuildStudioExtendedPbrBinding(
             plan = resolvedMaterial.extendedPbr,
             shader = decision.shader,
@@ -212,6 +219,24 @@ internal fun OfflineBuildStudioRenderer.uploadStudioPrim(
             colorRequiresShaderSrgbDecode = textureBudgetController.colorRequiresShaderSrgbDecode,
             colorTexture = textureBudgetController::colorTexture,
             linearTexture = textureBudgetController::linearTexture,
+            targetMaxDimension = splitTargetDim,
+            packedClearcoat = { key ->
+                splitClearcoatGpuCache.peek(key)?.let { entry ->
+                    BuildStudioPackedTexture(
+                        texture = entry.texture,
+                        outputTransform = entry.outputTransform,
+                    )
+                }
+            },
+            packedSheen = { key ->
+                splitSheenGpuCache.peek(key)?.let { entry ->
+                    BuildStudioPackedTexture(
+                        texture = entry.texture,
+                        outputTransform = entry.outputTransform,
+                        requiresShaderSrgbDecode = entry.requiresShaderSrgbDecode,
+                    )
+                }
+            },
         )
         val mi = buildMaterialInstance(
             mats = mats,
@@ -729,8 +754,109 @@ internal fun OfflineBuildStudioRenderer.scheduleCachedTextureLoads() {
     if (missingIds.isNotEmpty()) {
         val _ = textureLoadQueue.enqueuePrioritized(missingIds)
     }
-    if (textureLoadQueue.isBatchRunning) return
-    launchNextTextureLoadBatch()
+    if (!textureLoadQueue.isBatchRunning) {
+        launchNextTextureLoadBatch()
+    }
+    scheduleSplitExtendedPbrPacks(allowLitRefraction = allowLitRefraction)
+}
+
+internal fun OfflineBuildStudioRenderer.scheduleSplitExtendedPbrPacks(allowLitRefraction: Boolean) {
+    val cache = assetCacheManager
+    val localStore = localAssetStore
+    if ((cache == null && localStore == null) || destroyed) return
+    val currentTier = deviceTier
+    val budget = DressingRoomTextureBudget.forDeviceTier(currentTier)
+    val targetMax = budget.maxTextureDim.coerceAtLeast(64)
+    val activeSplitKeys = collectActiveBuildStudioSplitExtendedPbrKeys(
+        objects = prioritizedDrawnPrims(),
+        targetMaxDimension = targetMax,
+        overridesForObject = session.scene::overridesFor,
+        baseMaterialLookup = ::lookupCachedBaseMaterial,
+        deviceTier = currentTier,
+        allowLit = litMaterialSupported,
+        allowLitRefraction = allowLitRefraction,
+    )
+    val _ = attemptedSplitClearcoatKeys.retainAll(activeSplitKeys.clearcoatKeys)
+    val _ = attemptedSplitSheenKeys.retainAll(activeSplitKeys.sheenKeys)
+    if (activeSplitKeys.isEmpty) return
+    val missingClearcoat = activeSplitKeys.clearcoatKeys.filter { key ->
+        key !in attemptedSplitClearcoatKeys && splitClearcoatGpuCache.peek(key) == null
+    }
+    val missingSheen = activeSplitKeys.sheenKeys.filter { key ->
+        key !in attemptedSplitSheenKeys && splitSheenGpuCache.peek(key) == null
+    }
+    if (missingClearcoat.isEmpty() && missingSheen.isEmpty()) return
+    if (splitExtendedPackJob?.isActive == true) return
+    val effectiveGrid = effectiveGridKey()
+    val maxSourcePixels = budget.maxSourcePixels.coerceAtLeast(1L)
+    splitExtendedPackJob = loadScope.launch {
+        val decodedCache = HashMap<UUID, TextureData?>()
+        fun decodeOnce(id: UUID): TextureData? = decodedCache.getOrPut(id) {
+            decodeBuildStudioTexture(
+                id = id,
+                targetMax = targetMax,
+                maxSourcePixels = maxSourcePixels,
+                localAssetStore = localStore,
+                assetCacheManager = cache,
+                effectiveGrid = effectiveGrid,
+            )
+        }
+        val packedClearcoat = LinkedHashMap<SplitClearcoatKey, PackedClearcoatResult>(missingClearcoat.size)
+        for (key in missingClearcoat) {
+            val ccTex = decodeOnce(key.clearcoatTextureId) ?: continue
+            val roughTex = if (key.clearcoatRoughnessTextureId == key.clearcoatTextureId) {
+                ccTex
+            } else {
+                decodeOnce(key.clearcoatRoughnessTextureId) ?: continue
+            }
+            packSplitClearcoatRg(
+                clearcoatData = ccTex,
+                clearcoatRoughnessData = roughTex,
+                clearcoatTransform = key.clearcoatTransform,
+                clearcoatRoughnessTransform = key.clearcoatRoughnessTransform,
+                maxDimension = key.targetMaxDimension,
+            )?.let { packedClearcoat[key] = it }
+        }
+        val packedSheen = LinkedHashMap<SplitSheenKey, PackedSheenResult>(missingSheen.size)
+        for (key in missingSheen) {
+            val colorTex = decodeOnce(key.sheenColorTextureId) ?: continue
+            val roughTex = if (key.sheenRoughnessTextureId == key.sheenColorTextureId) {
+                colorTex
+            } else {
+                decodeOnce(key.sheenRoughnessTextureId) ?: continue
+            }
+            packSplitSheenRgba(
+                sheenColorData = colorTex,
+                sheenRoughnessData = roughTex,
+                sheenColorTransform = key.sheenColorTransform,
+                sheenRoughnessTransform = key.sheenRoughnessTransform,
+                maxDimension = key.targetMaxDimension,
+            )?.let { packedSheen[key] = it }
+        }
+        withContext(Dispatchers.Main) {
+            if (destroyed) return@withContext
+            splitExtendedPackJob = null
+            var uploadedAny = false
+            for (key in missingClearcoat) {
+                val _ = attemptedSplitClearcoatKeys.add(key)
+                val packed = packedClearcoat[key] ?: continue
+                if (splitClearcoatGpuCache.getOrUpload(key, packed) != null) {
+                    uploadedAny = true
+                }
+            }
+            for (key in missingSheen) {
+                val _ = attemptedSplitSheenKeys.add(key)
+                val packed = packedSheen[key] ?: continue
+                if (splitSheenGpuCache.getOrUpload(key, packed) != null) {
+                    uploadedAny = true
+                }
+            }
+            if (uploadedAny) {
+                sceneGeometryDirty = true
+                framePacer.markDirty(started = started, destroyed = destroyed)
+            }
+        }
+    }
 }
 
 internal fun OfflineBuildStudioRenderer.launchNextTextureLoadBatch() {

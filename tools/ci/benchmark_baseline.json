@@ -25,7 +25,7 @@
     "sha": "71b38e357b25243611d857aa1681de23e2244b8c",
     "ref": "stitch/add-hot-path-benchmarks-and-scene-rez-gates-jm1-a738190f-2073-46b8-9071-ef80d698a9fe",
     "timestampUtc": "2026-12-31T00:11:49Z",
-    "benchmarksSha256": "bec466062538633eb158053a15b70f86da9efe72c57bfccdbb70dc43a3bc534a"
+    "benchmarksSha256": "87e0149a19125bca3d7245b50f1036e8496207ac4203f04872bfeb516f40d61e"
   },
   "benchmarks": {
     "AdaptiveFrameGovernorBenchmarkTest::record_frame_time_1000_frames": {
@@ -1104,9 +1104,9 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 30,
-      "median": 126.703518,
-      "p05": 110.818772,
-      "p95": 165.022514
+      "median": 870.738308,
+      "p05": 803.134696,
+      "p95": 986.093552
     },
     "LegacyBakingBenchmarkTest::cold_bake_speedup_vs_sequential": {
       "suite": "LegacyBakingBenchmarkTest",
@@ -1114,9 +1114,29 @@
       "unit": "ratio",
       "direction": "higher_is_better",
       "sampleCount": 30,
-      "median": 2.493335,
-      "p05": 1.914415,
-      "p95": 2.854748
+      "median": 2.484542,
+      "p05": 2.194101,
+      "p95": 2.693634
+    },
+    "LegacyBakingBenchmarkTest::multi_layer_bake_1024_latency": {
+      "suite": "LegacyBakingBenchmarkTest",
+      "metric": "multi_layer_bake_1024_latency",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 501.617635,
+      "p05": 485.325623,
+      "p95": 524.022656
+    },
+    "LegacyBakingBenchmarkTest::multi_layer_bake_512_latency": {
+      "suite": "LegacyBakingBenchmarkTest",
+      "metric": "multi_layer_bake_512_latency",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 112.174586,
+      "p05": 108.498489,
+      "p95": 126.641523
     },
     "LegacyBakingBenchmarkTest::warm_rebake_6_layers_latency": {
       "suite": "LegacyBakingBenchmarkTest",
@@ -1124,9 +1144,9 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 30,
-      "median": 121.477718,
-      "p05": 103.704974,
-      "p95": 182.842297
+      "median": 870.295709,
+      "p05": 816.90905,
+      "p95": 928.304467
     },
     "LightSyncBenchmarkTest::active_optimized_100frames": {
       "suite": "LightSyncBenchmarkTest",

@@ -23,6 +23,22 @@
     <string name="offline_build_collada_format_single_dae">単一 .dae</string>
     <string name="offline_build_collada_inspecting_faces">プリムの面数制限を確認中…</string>
     <string name="offline_build_collada_scope_title">エクスポート対象</string>
+    <string name="offline_build_error_group_deed_unsupported">グループへの割り当てと譲渡にはライブシミュレーター接続が必要です</string>
+    <string name="offline_build_error_linkset_span_exceeded">プリムをリンクできません: リンクセットのスパン（%1$s）が Second Life の上限 %2$d m を超えています。</string>
+    <string name="offline_build_error_linkset_span_non_finite">非有限の距離</string>
+    <plurals name="offline_build_error_linkset_too_many_prims">
+        <item quantity="other">%1$d 個のプリムをリンクできません: Second Life のリンクセットは %2$d 個を超えるプリムを含められません。</item>
+    </plurals>
+    <string name="offline_build_error_local_texture_base_material">ローカル画像テクスチャは PBR ベースマテリアルとして割り当てられません。空のマテリアルまたは glTF マテリアル UUID を使用してください。</string>
+    <string name="offline_build_error_locked_object">オブジェクトはロックされています。編集する前に権限タブでロックを解除してください。</string>
+    <plurals name="offline_build_error_max_prims_exceeded">
+        <item quantity="other">%1$d 個のプリムを複製すると、オフラインシーンの上限である %2$d プリムを超えます。</item>
+    </plurals>
+    <plurals name="offline_build_error_notecard_body_too_large">
+        <item quantity="other">ノートカード本文は %1$d バイトで、上限の %2$d バイトを超えています。</item>
+    </plurals>
+    <string name="offline_build_error_script_execution_unsupported">スクリプトの実行、リセット、再コンパイルにはライブシミュレーター接続が必要です</string>
+    <string name="offline_build_error_simulator_only">ライブシミュレーター接続が必要です</string>
     <string name="offline_build_li_breakdown_hide">ウェイトを隠す</string>
     <string name="offline_build_li_breakdown_show">ウェイト</string>
     <string name="offline_build_outbox_conflict_overwrite">リモートを上書き</string>
@@ -130,8 +146,20 @@
     <string name="upload_camera_decode_failed">撮影したフレームをデコードできませんでした</string>
     <string name="upload_camera_encoding">準備中…</string>
     <string name="upload_camera_frame_hint">1:1 の正方形フレーム内に面を合わせてください</string>
+    <string name="upload_camera_lens_back">背面カメラを使用中</string>
+    <string name="upload_camera_lens_front">前面カメラを使用中</string>
+    <string name="upload_camera_preview_channel_content_desc">撮影した%1$sプレビュー</string>
+    <string name="upload_camera_preview_content_desc">撮影したテクスチャ写真のプレビュー</string>
     <string name="upload_camera_retake">撮り直し</string>
     <string name="upload_camera_snap">撮影</string>
+    <string name="upload_camera_status_captured">写真を撮影しました。プレビューの準備ができました。</string>
+    <string name="upload_camera_status_lens_back">背面カメラに切り替えました。</string>
+    <string name="upload_camera_status_lens_front">前面カメラに切り替えました。</string>
+    <string name="upload_camera_status_retake">カメラのファインダーに戻りました。</string>
+    <string name="upload_camera_status_tile_off">単一写真プレビュー。</string>
+    <string name="upload_camera_status_tile_on">2×2タイルプレビューを有効にしました。</string>
+    <string name="upload_camera_tile_grid_channel_content_desc">撮影した%1$sの2×2タイルプレビュー</string>
+    <string name="upload_camera_tile_grid_content_desc">撮影したテクスチャ写真の2×2タイルプレビュー</string>
     <string name="upload_camera_tile_preview">2×2 タイルプレビュー</string>
     <string name="upload_camera_use_photo">写真を使用</string>
     <string name="upload_pbr_dialog_title">PBRマテリアルをスキャン</string>
@@ -350,6 +378,8 @@
     <string name="world_build_studio_bulk_content_perms_short">一括権限</string>
     <string name="world_build_studio_bulk_content_perms_summary">更新 %1$d · スキップ %2$d · 失敗 %3$d</string>
     <string name="world_build_studio_bulk_content_perms_summary_cancelled">キャンセル · 更新 %1$d · スキップ %2$d · 失敗 %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_cancelled_with_skipped_prims">キャンセル · 更新 %1$d · スキップ %2$d · 失敗 %3$d · スキップしたプリム %4$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_with_skipped_prims">更新 %1$d · スキップ %2$d · 失敗 %3$d · スキップしたプリム %4$d</string>
     <string name="world_build_studio_bulk_content_perms_title">コンテンツ権限を調整</string>
     <string name="world_build_studio_bumpiness">凹凸</string>
     <string name="world_build_studio_bumpiness_custom">カスタム (%1$d)</string>
@@ -597,6 +627,8 @@
     <string name="world_build_studio_move_no_copy_body">\"%1$s\" はコピー不可です。このオブジェクトに移動するとインベントリから削除されます。</string>
     <string name="world_build_studio_move_no_copy_confirm">オブジェクトへ移動</string>
     <string name="world_build_studio_move_no_copy_title">コピー不可アイテムを移動しますか？</string>
+    <string name="world_build_studio_move_to_inventory_no_copy_body">\"%1$s\" はコピー不可です。インベントリに移動するとこのオブジェクトから削除されます。</string>
+    <string name="world_build_studio_move_to_inventory_no_copy_confirm">インベントリへ移動</string>
     <string name="world_build_studio_multi_select">複数選択</string>
     <string name="world_build_studio_new_script">新しいスクリプト</string>
     <string name="world_build_studio_next_part">次のパーツ</string>
@@ -941,6 +973,23 @@
     <string name="world_build_studio_viewport_loupe_surface_desc">3Dビューポート色サンプリングキャンバス</string>
     <string name="world_build_studio_viewport_loupe_title">ビューポートカラースポイト</string>
     <string name="world_build_undo_kind_applied">%1$s の編集を元に戻しました</string>
+    <string name="world_collada_export_button">.daeをエクスポート</string>
+    <string name="world_collada_export_cancelled_summary">COLLADAエクスポートがキャンセルされました（%1$d/%2$dテクスチャ取得済み）。</string>
+    <string name="world_collada_export_center_at_root_title">ルートで中央揃え</string>
+    <string name="world_collada_export_completed_dae_summary">%1$dプリム（%2$d三角形）をCOLLADA .daeに保存しました。</string>
+    <string name="world_collada_export_completed_with_skips">制限された%1$dプリムと%2$dテクスチャを除外しました。</string>
+    <string name="world_collada_export_completed_zip_summary">%1$dプリム（%2$d三角形）と%3$dテクスチャをCOLLADA .zipに保存しました。</string>
+    <string name="world_collada_export_face_policy_label">8面制限ポリシー</string>
+    <string name="world_collada_export_failed_summary">COLLADAエクスポートに失敗しました: %1$s</string>
+    <string name="world_collada_export_include_textures_summary">許可されたPNGテクスチャを.zipにまとめる</string>
+    <string name="world_collada_export_include_textures_title">許可されたテクスチャを含める</string>
+    <string name="world_collada_export_interrupted_summary">COLLADAエクスポート中に切断されました（%1$d/%2$dテクスチャ取得済み）。</string>
+    <string name="world_collada_export_options_title">Colladaオプション</string>
+    <string name="world_collada_export_output_format_label">出力形式</string>
+    <string name="world_collada_export_phase_downloading">テクスチャをダウンロード中 %1$d/%2$d: %3$s</string>
+    <string name="world_collada_export_phase_generating">COLLADAジオメトリを生成中: %1$s</string>
+    <string name="world_collada_export_phase_packaging">COLLADA .zipバンドルを作成中…</string>
+    <string name="world_collada_export_summary_counts">プリム %1$d/%2$d · テクスチャ %3$d/%4$d 許可</string>
     <string name="world_confirm_delete_locked_object_message">「%1$s」は誤操作を防ぐためにロックされています。リージョンから削除してもよろしいですか？</string>
     <string name="world_confirm_delete_locked_object_title">ロックされたオブジェクトを削除しますか？</string>
     <string name="world_local_mesh_active_badge">適用中</string>
@@ -986,6 +1035,8 @@
     <string name="world_local_mesh_unnamed_attachment">装着品 #%1$s</string>
     <string name="world_local_mesh_unnamed_prim">プリム #%1$s</string>
     <string name="world_local_mesh_upload_action">アップロード</string>
+    <string name="world_object_export_tab_collada">Collada (.dae)</string>
+    <string name="world_object_export_tab_oxp">バックアップ (.oxp)</string>
     <string name="world_object_weights_land_impact_short">ランドインパクト: %1$s</string>
     <string name="world_oxp_backup_auditing">リンクセットの権限と内容を確認中…</string>
     <string name="world_oxp_backup_blocked_banner">このリンクセット内にグリッドのエクスポート権限を満たすプリムがありません。</string>
@@ -1009,8 +1060,8 @@
     <string name="world_oxp_backup_phase_inventory">内容を取得中: %1$s</string>
     <string name="world_oxp_backup_phase_writing">.oxp v2 アーカイブを圧縮中…</string>
     <string name="world_oxp_backup_restricted_section">除外された制限項目</string>
-    <string name="world_oxp_backup_subtitle">許可されたプリム・アセット・内容を Firestorm .oxp v2 に出力</string>
-    <string name="world_oxp_backup_title">オブジェクトをバックアップ (.oxp)</string>
+    <string name="world_oxp_backup_subtitle">許可されたリンクセットのプリムとテクスチャをエクスポート</string>
+    <string name="world_oxp_backup_title">オブジェクトをエクスポート</string>
     <string name="world_oxp_import_archive_section">アーカイブ概要</string>
     <string name="world_oxp_import_cancel_button">キャンセル</string>
     <string name="world_oxp_import_capacity_label">プリム容量:</string>

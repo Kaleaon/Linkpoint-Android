@@ -19,7 +19,10 @@ internal sealed interface EncryptResult {
 }
 
 internal sealed interface DecryptResult {
-    data class Ok(val plaintext: ByteArray) : DecryptResult
+    data class Ok(
+        val plaintext: ByteArray,
+        val verifiedKey: SecretKey,
+    ) : DecryptResult
 
     data object Failed : DecryptResult
 }
@@ -75,6 +78,7 @@ internal fun encryptBytesWithRecovery(
 internal fun decryptBytesWithRecovery(
     keyManager: AndroidKeyStoreKeyManager,
     blob: ByteArray,
+    onDecrypt: (() -> Unit)? = null,
 ): DecryptResult {
     if (blob.size <= OUTBOX_IV_LENGTH_BYTES) return DecryptResult.Failed
     val loadResult = try {
@@ -100,15 +104,25 @@ internal fun decryptBytesWithRecovery(
         return DecryptResult.Failed
     }
     return try {
+        onDecrypt?.invoke()
         val plaintext = cipher.doFinal(blob, OUTBOX_IV_LENGTH_BYTES, blob.size - OUTBOX_IV_LENGTH_BYTES)
-        keyManager.withCurrentKey(loadResult.key) { DecryptResult.Ok(plaintext) } ?: DecryptResult.Failed
+        keyManager.withCurrentKey(loadResult.key) {
+            DecryptResult.Ok(
+                plaintext = plaintext,
+                verifiedKey = loadResult.key,
+            )
+        } ?: DecryptResult.Failed
     } catch (_: Exception) {
         keyManager.evictCachedKey()
         DecryptResult.Failed
     }
 }
 
-internal fun canDecryptEnvelopeWithKey(key: SecretKey, file: File): Boolean {
+internal fun canDecryptEnvelopeWithKey(
+    key: SecretKey,
+    file: File,
+    onDecrypt: (() -> Unit)? = null,
+): Boolean {
     val blob = runCatching { file.readBytes() }.getOrNull() ?: return false
     if (blob.isEmpty()) return true
     if (blob.size <= OUTBOX_IV_LENGTH_BYTES) return false
@@ -119,6 +133,7 @@ internal fun canDecryptEnvelopeWithKey(key: SecretKey, file: File): Boolean {
             key,
             GCMParameterSpec(OUTBOX_GCM_TAG_BITS, blob, 0, OUTBOX_IV_LENGTH_BYTES),
         )
+        onDecrypt?.invoke()
         val _ = cipher.doFinal(blob, OUTBOX_IV_LENGTH_BYTES, blob.size - OUTBOX_IV_LENGTH_BYTES)
         true
     } catch (_: Exception) {

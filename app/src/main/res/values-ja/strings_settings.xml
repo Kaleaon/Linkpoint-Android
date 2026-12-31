@@ -854,6 +854,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">下部バーとレール</string>
     <string name="settings_nav_layout_status_bottom_bar_only">下部バーのみ</string>
     <string name="settings_nav_layout_status_compact_bar">コンパクトバーとレール</string>
+    <string name="settings_nav_layout_status_compact_bar_only">コンパクトバーのみ</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">上部ピボット・下部バーとレール</string>
     <string name="settings_nav_layout_status_dual_bars_only">上部ピボットと下部バー</string>
     <string name="settings_nav_layout_status_more_hub">その他ハブ</string>
@@ -863,6 +864,7 @@
     <string name="settings_nav_layout_status_protected">必須 · 常にアクセス可能</string>
     <string name="settings_nav_layout_status_rail_only">ワイドレールとオーバーフロー</string>
     <string name="settings_nav_layout_status_saved_compact_bar">保存済み・コンパクトとレール</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">保存済み・コンパクトバーのみ</string>
     <string name="settings_nav_layout_status_saved_more_hub">保存済み・その他ハブ</string>
     <string name="settings_nav_layout_status_saved_wide_rail">保存済み・ワイドレール</string>
     <string name="settings_nav_layout_status_swap_source">入れ替え元として選択中 · 別の移動先を選択</string>
@@ -1010,7 +1012,7 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">有効な住人UUIDを入力してください（例: 00000000-0000-0000-0000-000000000000）。</string>
     <string name="settings_parcel_admin_error_select_resident">先に住人を検索して選択してください。</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">高度なUUIDエントリを隠す</string>
-    <string name="settings_parcel_admin_hide_owner_cd">%1$s の3Dハイライトを解除</string>
+    <string name="settings_parcel_admin_hide_owner_cd">表示: %1$s の3Dハイライトを解除</string>
     <string name="settings_parcel_admin_highlight_group_label">グループ</string>
     <string name="settings_parcel_admin_highlight_others_label">その他</string>
     <string name="settings_parcel_admin_highlight_owner_label">所有者</string>
@@ -1094,7 +1096,7 @@
     <string name="settings_parcel_admin_show_group">グループを表示</string>
     <string name="settings_parcel_admin_show_others">その他を表示</string>
     <string name="settings_parcel_admin_show_owner">表示</string>
-    <string name="settings_parcel_admin_show_owner_cd">%1$s のオブジェクトを3Dでハイライト</string>
+    <string name="settings_parcel_admin_show_owner_cd">表示: %1$s のオブジェクトを3Dでハイライト</string>
     <string name="settings_parcel_admin_sound_local_summary">ジェスチャーやオブジェクトの音をパーセル境界内に限定します</string>
     <string name="settings_parcel_admin_sound_local_title">サウンドをこのパーセルに制限</string>
     <string name="settings_parcel_admin_subtitle">リージョン: %1$s · %2$d m² · プリム %3$s/%4$s</string>

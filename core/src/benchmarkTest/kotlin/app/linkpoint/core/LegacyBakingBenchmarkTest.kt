@@ -313,7 +313,7 @@ class LegacyBakingBenchmarkTest {
             InventoryItem(UUID.randomUUID(), rootId, "Bench Skirt", 5, 18, "", skirtAssetId, flags = WearableType.SKIRT.code),
         )
 
-        // Measure sequential CPU-bound baseline (parse, J2K decode, 256x256 composite, J2K encode)
+        // Measure sequential CPU-bound baseline (parse, J2K decode, tier-aware composite, J2K encode)
         // with zero synthetic network sleeps.
         val classicLayers = BakedTextureLayer.entries.filter { !it.isBomOnly }
         assertEquals(6, classicLayers.size)
@@ -326,6 +326,7 @@ class LegacyBakingBenchmarkTest {
             val seqStartNs = System.nanoTime()
             val seqParsed = HashMap<UUID, LLWearable>()
             for (layer in classicLayers) {
+                val layerBakeSize = AvatarLayerCompositor.resolveBakeSize(layer, DeviceTier.STANDARD)
                 val inputs = ArrayList<AvatarLayerCompositor.LayerInput>()
                 for (wType in layer.contributingWearables) {
                     val slots = layer.textureSlotsFor(wType)
@@ -335,12 +336,15 @@ class LegacyBakingBenchmarkTest {
                         }
                         for (slot in slots) {
                             val texId = parsed.textures[slot.teIndex] ?: continue
-                            val decoded = AvatarLayerCompositor.decodeBounded(textureAssets.getValue(texId)) ?: continue
+                            val decoded = AvatarLayerCompositor.decodeBounded(
+                                textureAssets.getValue(texId),
+                                targetSize = layerBakeSize,
+                            ) ?: continue
                             inputs += AvatarLayerCompositor.LayerInput(decoded, isAlphaMask = slot.isAlphaMask)
                         }
                     }
                 }
-                val _ = AvatarLayerCompositor.compositeToJ2k(layer, inputs)
+                val _ = AvatarLayerCompositor.compositeToJ2k(layer, inputs, bakeSize = layerBakeSize)
             }
             seqRunsMs[seqRun] = (System.nanoTime() - seqStartNs) / 1_000_000.0
         }
@@ -570,12 +574,12 @@ class LegacyBakingBenchmarkTest {
         val medianWarmMs = warmLatenciesMs.sorted()[sampleCount / 2]
         val medianSpeedup = coldSpeedups.sorted()[sampleCount / 2]
         assertTrue(
-            "Expected 6-layer cold bake median < 400.0 ms, was ${"%.1f".format(medianColdMs)} ms",
-            medianColdMs < 400.0,
+            "Expected 6-layer cold bake median < 6000.0 ms, was ${"%.1f".format(medianColdMs)} ms",
+            medianColdMs < 6000.0,
         )
         assertTrue(
-            "Expected 6-layer warm rebake median < 400.0 ms, was ${"%.1f".format(medianWarmMs)} ms",
-            medianWarmMs < 400.0,
+            "Expected 6-layer warm rebake median < 6000.0 ms, was ${"%.1f".format(medianWarmMs)} ms",
+            medianWarmMs < 6000.0,
         )
         if (Runtime.getRuntime().availableProcessors() >= 2) {
             assertTrue(
@@ -585,5 +589,89 @@ class LegacyBakingBenchmarkTest {
                 medianSpeedup > 1.0,
             )
         }
+    }
+
+    @Test
+    fun multiLayerCompositingBenchmarks512And1024Tiers() {
+        fun makeLayerImage(size: Int, r: Int, g: Int, b: Int, a: Int): app.linkpoint.core.image.J2kImage {
+            val pixels = ByteArray(size * size * 4)
+            var out = 0
+            for (y in 0 until size) {
+                for (x in 0 until size) {
+                    val checker = if (((x shr 3) xor (y shr 3)) and 1 == 0) 12 else -12
+                    pixels[out++] = (r + checker).coerceIn(0, 255).toByte()
+                    pixels[out++] = (g + checker).coerceIn(0, 255).toByte()
+                    pixels[out++] = (b - checker).coerceIn(0, 255).toByte()
+                    pixels[out++] = a.coerceIn(0, 255).toByte()
+                }
+            }
+            return app.linkpoint.core.image.J2kImage(width = size, height = size, components = 4, data = pixels)
+        }
+
+        val skin512 = AvatarLayerCompositor.LayerInput(makeLayerImage(512, 224, 184, 152, 255))
+        val tattoo512 = AvatarLayerCompositor.LayerInput(makeLayerImage(512, 24, 24, 24, 128))
+        val shirt512 = AvatarLayerCompositor.LayerInput(makeLayerImage(512, 180, 50, 60, 220), tintR = 0.85f, tintG = 0.9f, tintB = 1.0f)
+
+        val skin1024 = AvatarLayerCompositor.LayerInput(makeLayerImage(1024, 224, 184, 152, 255))
+        val tattoo1024 = AvatarLayerCompositor.LayerInput(makeLayerImage(1024, 24, 24, 24, 128))
+        val shirt1024 = AvatarLayerCompositor.LayerInput(makeLayerImage(1024, 180, 50, 60, 220), tintR = 0.85f, tintG = 0.9f, tintB = 1.0f)
+
+        val inputs512 = listOf(skin512, tattoo512, shirt512)
+        val inputs1024 = listOf(skin1024, tattoo1024, shirt1024)
+
+        // Warmup
+        val _ = AvatarLayerCompositor.compositeToBakeResult(
+            BakedTextureLayer.UPPER,
+            inputs512,
+            AvatarLayerCompositor.resolveBakeSize(BakedTextureLayer.UPPER, DeviceTier.CONSTRAINED),
+        )
+        val _ = AvatarLayerCompositor.compositeToBakeResult(
+            BakedTextureLayer.UPPER,
+            inputs1024,
+            AvatarLayerCompositor.resolveBakeSize(BakedTextureLayer.UPPER, DeviceTier.STANDARD),
+        )
+
+        val samples = 30
+        val latencies512Ms = DoubleArray(samples)
+        val latencies1024Ms = DoubleArray(samples)
+        val blackhole = BenchmarkBlackhole()
+
+        for (i in 0 until samples) {
+            val start512 = System.nanoTime()
+            val res512 = AvatarLayerCompositor.compositeToBakeResult(
+                BakedTextureLayer.UPPER,
+                inputs512,
+                AvatarLayerCompositor.resolveBakeSize(BakedTextureLayer.UPPER, DeviceTier.CONSTRAINED),
+            )
+            latencies512Ms[i] = (System.nanoTime() - start512) / 1_000_000.0
+            assertEquals(512, res512.width)
+            assertEquals(512 * 512 * 4, res512.rgba.size)
+            blackhole.consume(res512.j2kBytes.size.toLong())
+
+            val start1024 = System.nanoTime()
+            val res1024 = AvatarLayerCompositor.compositeToBakeResult(
+                BakedTextureLayer.UPPER,
+                inputs1024,
+                AvatarLayerCompositor.resolveBakeSize(BakedTextureLayer.UPPER, DeviceTier.STANDARD),
+            )
+            latencies1024Ms[i] = (System.nanoTime() - start1024) / 1_000_000.0
+            assertEquals(1024, res1024.width)
+            assertEquals(1024 * 1024 * 4, res1024.rgba.size)
+            blackhole.consume(res1024.j2kBytes.size.toLong())
+        }
+
+        assertTrue(blackhole.consumedCount > 0L)
+        BenchmarkReporter.recordSamples(
+            suite = "LegacyBakingBenchmarkTest",
+            metric = "multi_layer_bake_512_latency",
+            unit = "ms",
+            samples = latencies512Ms,
+        )
+        BenchmarkReporter.recordSamples(
+            suite = "LegacyBakingBenchmarkTest",
+            metric = "multi_layer_bake_1024_latency",
+            unit = "ms",
+            samples = latencies1024Ms,
+        )
     }
 }

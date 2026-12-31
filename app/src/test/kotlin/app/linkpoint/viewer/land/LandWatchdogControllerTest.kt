@@ -21,6 +21,8 @@ import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.data.RentLeaseRecord
 import app.linkpoint.viewer.data.RentLeaseStore
+import app.linkpoint.viewer.data.TenantLeaseRecord
+import app.linkpoint.viewer.data.TenantLeaseStore
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.notifications.EventReminderBootReceiver
 import app.linkpoint.viewer.notifications.EventReminderReceiver
@@ -786,5 +788,161 @@ class LandWatchdogControllerTest {
         val callsBeforeLocale = localeUpdateCalls
         lazyController.scheduleLocaleReconciliation(app)
         assertTrue(localeUpdateCalls > callsBeforeLocale)
+    }
+
+    @Test
+    fun tenantLeaseReconcilesIncomingPaymentsWithoutAdvancingUnderpaymentsAndSchedulesRenewalAndGraceAlarms() {
+        val tenantRoot = File(app.cacheDir, "tenant_reconcile_${System.nanoTime()}").apply { val _ = mkdirs() }
+        val tenantStore = TenantLeaseStore(tenantRoot)
+        val controller = LandWatchdogController(
+            context = app,
+            store = store,
+            tenantStore = tenantStore,
+            scope = testScope,
+            ioDispatcher = Dispatchers.Unconfined,
+            clock = { nowMs },
+        )
+        val accountKey = "secondlife_agni_${AccountKey.of("secondlife_agni", "landlord.resident")}"
+        controller.bindAccount(accountKey, "secondlife_agni")
+
+        val tenantId = UUID.randomUUID()
+        val initialPaidThrough = nowMs + 5L * RentLeaseRecord.MS_PER_DAY
+        val saved = controller.saveTenantLease(
+            TenantLeaseRecord(
+                id = "tenant-harbor",
+                tenantId = tenantId,
+                tenantName = "Maya Resident",
+                parcelName = "Harbor Loft",
+                regionName = "Blake Sea",
+                slurl = "https://maps.secondlife.com/secondlife/Blake%20Sea/128/64/25",
+                rentAmountLinden = 500,
+                billingCycleDays = 7,
+                paidThroughUtcMs = initialPaidThrough,
+                gracePeriodDays = 3,
+                primCap = 300,
+                gridScope = "secondlife_agni",
+            ),
+        )
+        assertEquals(1, controller.tenantLeases.value.size)
+
+        // Renewal alarms (48h, 24h, 2h) + grace-period expiry alarms (24h, 2h before grace ends) are scheduled
+        val renewalSeriesId = EventCalendarIntents.tenantLeaseRenewalSeriesId(saved.id, saved.gridScope)
+        val graceSeriesId = EventCalendarIntents.tenantLeaseGraceSeriesId(saved.id, saved.gridScope)
+        val initialReminders = EventReminderStore.loadAll(app)
+        assertEquals(3, initialReminders.count { it.seriesId == renewalSeriesId })
+        assertEquals(2, initialReminders.count { it.seriesId == graceSeriesId })
+
+        // Underpayment must NOT advance paidThroughUtcMs
+        val underpayNotice = PaymentNotice(
+            id = 201L,
+            direction = PaymentDirection.INCOMING,
+            status = PaymentStatus.RECEIVED,
+            targetId = tenantId,
+            targetName = "Maya Resident",
+            isResident = true,
+            amount = 250,
+            timestampMs = nowMs + 10_000L,
+        )
+        val underpayOutcome = controller.onIncomingPayment(accountKey, underpayNotice)
+        assertTrue(underpayOutcome is TenantPaymentReconciliationOutcome.Underpaid)
+        assertEquals(initialPaidThrough, controller.tenantLeases.value.single().paidThroughUtcMs)
+        assertNull(controller.tenantLeases.value.single().lastPaymentUtcMs)
+
+        // Multi-cycle payment (L$1000 = 2 cycles of L$500) advances paidThroughUtcMs by 14 days
+        val doublePayNotice = underpayNotice.copy(
+            id = 202L,
+            amount = 1000,
+            timestampMs = nowMs + 20_000L,
+        )
+        val advanceOutcome = controller.onIncomingPayment(accountKey, doublePayNotice)
+        assertTrue(advanceOutcome is TenantPaymentReconciliationOutcome.AdvancedTenantLease)
+        val advanced = (advanceOutcome as TenantPaymentReconciliationOutcome.AdvancedTenantLease)
+        assertEquals(2, advanced.cyclesAdded)
+        val expectedPaidThrough = initialPaidThrough + 14L * RentLeaseRecord.MS_PER_DAY
+        assertEquals(expectedPaidThrough, advanced.lease.paidThroughUtcMs)
+        assertEquals(nowMs + 20_000L, advanced.lease.lastPaymentUtcMs)
+
+        // Rescheduled reminders point to the new paid-through and grace-expiry timestamps
+        val updatedReminders = EventReminderStore.loadAll(app)
+        assertTrue(updatedReminders.filter { it.seriesId == renewalSeriesId }.all { it.startTimeUtcMs == expectedPaidThrough })
+        assertTrue(
+            updatedReminders.filter { it.seriesId == graceSeriesId }
+                .all { it.startTimeUtcMs == expectedPaidThrough + 3L * RentLeaseRecord.MS_PER_DAY },
+        )
+
+        // Deleting the tenant lease removes disk persistence and cancels both renewal and grace alarms
+        controller.deleteTenantLease(saved.id)
+        assertTrue(controller.tenantLeases.value.isEmpty())
+        assertTrue(tenantStore.loadAll(accountKey).isEmpty())
+        assertTrue(EventReminderStore.loadAll(app).none { it.seriesId == renewalSeriesId || it.seriesId == graceSeriesId })
+    }
+
+    @Test
+    fun tenantPaymentReconciliationDisambiguatesMultiParcelTenantByNoteAndAmount() {
+        val tenantRoot = File(app.cacheDir, "tenant_multi_parcel_${System.nanoTime()}").apply { val _ = mkdirs() }
+        val tenantStore = TenantLeaseStore(tenantRoot)
+        val controller = LandWatchdogController(
+            context = app,
+            store = store,
+            tenantStore = tenantStore,
+            scope = testScope,
+            ioDispatcher = Dispatchers.Unconfined,
+            clock = { nowMs },
+        )
+        val accountKey = "secondlife_agni_${AccountKey.of("secondlife_agni", "landlord.resident")}"
+        controller.bindAccount(accountKey, "secondlife_agni")
+
+        val tenantId = UUID.randomUUID()
+        val paidThrough = nowMs + 4L * RentLeaseRecord.MS_PER_DAY
+        val _ = controller.saveTenantLease(
+            TenantLeaseRecord(
+                id = "parcel-loft",
+                tenantId = tenantId,
+                tenantName = "Maya Resident",
+                parcelName = "Harbor Loft",
+                regionName = "Blake Sea",
+                rentAmountLinden = 500,
+                billingCycleDays = 7,
+                paidThroughUtcMs = paidThrough,
+                gridScope = "secondlife_agni",
+            ),
+        )
+        val _ = controller.saveTenantLease(
+            TenantLeaseRecord(
+                id = "parcel-shop",
+                tenantId = tenantId,
+                tenantName = "Maya Resident",
+                parcelName = "Skyline Shop",
+                regionName = "Caledon",
+                rentAmountLinden = 900,
+                billingCycleDays = 7,
+                paidThroughUtcMs = paidThrough,
+                gridScope = "secondlife_agni",
+            ),
+        )
+
+        val shopPayment = PaymentNotice(
+            id = 301L,
+            direction = PaymentDirection.INCOMING,
+            status = PaymentStatus.RECEIVED,
+            targetId = tenantId,
+            targetName = "Maya Resident",
+            isResident = true,
+            amount = 900,
+            description = "Rent for Skyline Shop",
+            timestampMs = nowMs + 5_000L,
+        )
+        val outcome = controller.onIncomingPayment(accountKey, shopPayment)
+        assertTrue(outcome is TenantPaymentReconciliationOutcome.AdvancedTenantLease)
+        assertEquals("parcel-shop", (outcome as TenantPaymentReconciliationOutcome.AdvancedTenantLease).lease.id)
+        val loft = controller.tenantLeases.value.first { it.id == "parcel-loft" }
+        val shop = controller.tenantLeases.value.first { it.id == "parcel-shop" }
+        assertEquals(paidThrough, loft.paidThroughUtcMs)
+        assertEquals(paidThrough + 7L * RentLeaseRecord.MS_PER_DAY, shop.paidThroughUtcMs)
+
+        // clearAccount removes persisted tenant leases and cancels alarms
+        controller.clearAccount(accountKey)
+        assertTrue(controller.tenantLeases.value.isEmpty())
+        assertTrue(tenantStore.loadAll(accountKey).isEmpty())
     }
 }

@@ -72,6 +72,7 @@ internal fun WorldActionObjectPrimarySection(
     onOpenSharedMedia: (PickHit, Int) -> Unit,
     onScanSign: (PickHit) -> Unit,
     onFocusCamera: (CameraFocusTarget) -> Unit,
+    guestHandoffActive: Boolean = false,
 ) {
     val session = host.session
     val context = LocalContext.current
@@ -264,7 +265,7 @@ internal fun WorldActionObjectPrimarySection(
                 )
             }
         }
-        if (buyProps != null) {
+        if (!guestHandoffActive && buyProps != null) {
             add {
                 ThemedChip(
                     label = stringResource(R.string.world_action_buy_linden_price, buyProps.salePrice),
@@ -296,7 +297,7 @@ internal fun WorldActionObjectPrimarySection(
                 ) { uiState.statusMsg = it }
             }
         }
-        if (targetId != null) {
+        if (!guestHandoffActive && targetId != null) {
             add {
                 ThemedChip(
                     label = stringResource(R.string.world_area_search_action_pay),

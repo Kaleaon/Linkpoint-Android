@@ -398,7 +398,7 @@ fun WorldWornHudSheet(
                         onDetachedSessionHudsChanged(updatedDetached)
                         hudHydrator.hydrateMissing(newlyDetached)
                     }
-                    hudPanelStatusMessage = result.detail
+                    hudPanelStatusMessage = result.formatLocalizedDetail(ctx, result.detail.orEmpty())
                     hudPanelStatusIsError = false
                 } else {
                     hudPanelStatusMessage = formatHudOutfitActionError(ctx, result)

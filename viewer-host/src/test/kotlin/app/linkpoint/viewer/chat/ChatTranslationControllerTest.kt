@@ -10,18 +10,25 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.atomic.AtomicInteger
 
 private class FakeChatTranslationEngine : ChatTranslationEngine {
     val downloadedModels = LinkedHashSet<String>(setOf("en", "es"))
@@ -40,6 +47,8 @@ private class FakeChatTranslationEngine : ChatTranslationEngine {
     var lastAllowDownload: Boolean? = null
     var lastRequireWifi: Boolean? = null
     var onTranslate: (suspend (text: String, targetLanguage: String, allowDownload: Boolean) -> TranslationResult?)? = null
+    var deleteModelDelayMs: Long = 0L
+    var onDeleteModel: (suspend (languageCode: String) -> Result<Unit>?)? = null
 
     override suspend fun identifyLanguage(text: String): String? {
         identifyLanguageCalls++
@@ -108,19 +117,29 @@ private class FakeChatTranslationEngine : ChatTranslationEngine {
         )
     }
 
-    override suspend fun listDownloadedModels(): Set<String> = downloadedModels.toSet()
+    override suspend fun listDownloadedModels(): Set<String> = synchronized(downloadedModels) {
+        downloadedModels.toSet()
+    }
 
     override suspend fun downloadModel(
         languageCode: String,
         requireWifi: Boolean,
     ): Result<Unit> {
         failModelDownloadWith?.let { return Result.failure(IllegalStateException(it)) }
-        downloadedModels += languageCode
+        synchronized(downloadedModels) {
+            downloadedModels += languageCode
+        }
         return Result.success(Unit)
     }
 
     override suspend fun deleteModel(languageCode: String): Result<Unit> {
-        downloadedModels.remove(languageCode)
+        onDeleteModel?.invoke(languageCode)?.let { return it }
+        if (deleteModelDelayMs > 0L) {
+            delay(deleteModelDelayMs)
+        }
+        synchronized(downloadedModels) {
+            val _ = downloadedModels.remove(languageCode)
+        }
         return Result.success(Unit)
     }
 
@@ -1107,5 +1126,363 @@ class ChatTranslationControllerTest {
         val error = controller.contentStates.value["notecard:offline-1"] as? MessageTranslationState.Error
         assertNotNull(error)
         assertEquals(ChatTranslationError.LANGUAGE_DETECTION_UNAVAILABLE.defaultMessage, error?.message)
+    }
+
+    @Test
+    fun reclaimUnusedLanguagePacksRunsWithBoundedConcurrencyAndSingleStateFlowEmission() = runTest {
+        val evictable = listOf("de", "fr", "it", "ja", "ko", "pt", "ru", "zh")
+        val engine = FakeChatTranslationEngine().apply {
+            downloadedModels.clear()
+            downloadedModels.addAll(listOf("en", "es"))
+        }
+        val store = InMemoryTranslationModelLruStore(
+            buildMap {
+                put("en", 10L)
+                put("es", 20L)
+                evictable.forEachIndexed { index, code -> put(code, 100L + index * 10L) }
+            },
+        )
+        val governance = TranslationModelGovernance(
+            targetLanguageProvider = { "es" },
+            maxModelsProvider = { 16 },
+            lruStore = store,
+        )
+        val controller = createController(
+            engine = engine,
+            scope = this,
+            targetLanguage = { "es" },
+            governance = governance,
+        )
+        controller.refreshDownloadedModels()
+        for (code in evictable) {
+            controller.downloadLanguagePack(code)
+        }
+        advanceUntilIdle()
+        val packBytes = TranslationModelGovernance.ESTIMATED_BYTES_PER_PACK
+        governance.setCachedStorageBytesForTest(10L * packBytes, engine.downloadedModels.toSet())
+
+        val inFlight = AtomicInteger(0)
+        val peakInFlight = AtomicInteger(0)
+        val perPackDelayMs = 1_000L
+        engine.onDeleteModel = { code ->
+            val current = inFlight.incrementAndGet()
+            peakInFlight.accumulateAndGet(current, ::maxOf)
+            try {
+                delay(perPackDelayMs)
+                synchronized(engine.downloadedModels) {
+                    val _ = engine.downloadedModels.remove(code)
+                }
+                Result.success(Unit)
+            } finally {
+                val _ = inFlight.decrementAndGet()
+            }
+        }
+
+        val downloadedEmissions = mutableListOf<Set<String>>()
+        val stateEmissions = mutableListOf<Map<String, LanguagePackDownloadState>>()
+        val collectDownloaded = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            controller.downloadedModels.drop(1).collect { downloadedEmissions += it }
+        }
+        val collectStates = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            controller.packDownloadStates.drop(1).collect { stateEmissions += it }
+        }
+
+        val startTime = currentTime
+        val reclaimed = controller.reclaimUnusedLanguagePacks(bytesToFree = evictable.size * packBytes)
+        val elapsedMs = currentTime - startTime
+
+        collectDownloaded.cancel()
+        collectStates.cancel()
+
+        assertEquals(evictable.size, reclaimed.filesRemoved)
+        assertTrue(reclaimed.bytesFreed >= evictable.size * packBytes)
+        assertEquals(4, peakInFlight.get())
+        // 8 packs at 1_000ms each would take 8_000ms serially (exceeding the 5_000ms timeout);
+        // with concurrency cap 4 it completes in 2 waves (2_000ms).
+        assertEquals(2_000L, elapsedMs)
+        assertTrue(elapsedMs < evictable.size * perPackDelayMs)
+        assertEquals(1, downloadedEmissions.size)
+        assertEquals(1, stateEmissions.size)
+        assertEquals(setOf("en", "es"), engine.downloadedModels)
+        assertEquals(setOf("en", "es"), controller.downloadedModels.value)
+        for (code in evictable) {
+            assertNull(controller.packDownloadStates.value[code])
+            assertNull(governance.lastUsedSnapshot()[code])
+        }
+    }
+
+    @Test
+    fun clearNonTargetLanguagePacksRunsConcurrentlyWithSingleBatchedStateFlowEmission() = runTest {
+        val evictable = listOf("de", "fr", "it", "ja", "ko", "pt")
+        val engine = FakeChatTranslationEngine().apply {
+            downloadedModels.clear()
+            downloadedModels.addAll(listOf("en", "es"))
+        }
+        val governance = TranslationModelGovernance(
+            targetLanguageProvider = { "es" },
+            maxModelsProvider = { 16 },
+            lruStore = InMemoryTranslationModelLruStore(),
+        )
+        val controller = createController(
+            engine = engine,
+            scope = this,
+            targetLanguage = { "es" },
+            governance = governance,
+        )
+        controller.refreshDownloadedModels()
+        for (code in evictable) {
+            controller.downloadLanguagePack(code)
+        }
+        advanceUntilIdle()
+
+        val inFlight = AtomicInteger(0)
+        val peakInFlight = AtomicInteger(0)
+        val perPackDelayMs = 500L
+        engine.onDeleteModel = { code ->
+            val current = inFlight.incrementAndGet()
+            peakInFlight.accumulateAndGet(current, ::maxOf)
+            try {
+                delay(perPackDelayMs)
+                synchronized(engine.downloadedModels) {
+                    val _ = engine.downloadedModels.remove(code)
+                }
+                Result.success(Unit)
+            } finally {
+                val _ = inFlight.decrementAndGet()
+            }
+        }
+
+        val downloadedEmissions = mutableListOf<Set<String>>()
+        val stateEmissions = mutableListOf<Map<String, LanguagePackDownloadState>>()
+        val collectDownloaded = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            controller.downloadedModels.drop(1).collect { downloadedEmissions += it }
+        }
+        val collectStates = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            controller.packDownloadStates.drop(1).collect { stateEmissions += it }
+        }
+
+        val startTime = currentTime
+        val cleared = controller.clearNonTargetLanguagePacks()
+        val elapsedMs = currentTime - startTime
+
+        collectDownloaded.cancel()
+        collectStates.cancel()
+
+        assertEquals(evictable.size, cleared)
+        assertEquals(4, peakInFlight.get())
+        // 6 packs at 500ms each would take 3_000ms serially; with cap 4 it finishes in 1_000ms.
+        assertEquals(1_000L, elapsedMs)
+        assertTrue(elapsedMs < evictable.size * perPackDelayMs)
+        assertEquals(1, downloadedEmissions.size)
+        assertEquals(1, stateEmissions.size)
+        assertEquals(setOf("en", "es"), engine.downloadedModels)
+        assertEquals(setOf("en", "es"), controller.downloadedModels.value)
+        assertTrue(controller.packDownloadStates.value.isEmpty())
+    }
+
+    @Test
+    fun reclaimUnusedLanguagePacksFallsBackToNextOldestWaveOnPartialFailure() = runTest {
+        val engine = FakeChatTranslationEngine().apply {
+            downloadedModels.clear()
+            downloadedModels.addAll(listOf("en", "es"))
+        }
+        val store = InMemoryTranslationModelLruStore(
+            mapOf(
+                "en" to 10L,
+                "es" to 20L,
+                "de" to 100L,
+                "fr" to 200L,
+                "it" to 300L,
+                "ja" to 400L,
+            ),
+        )
+        val governance = TranslationModelGovernance(
+            targetLanguageProvider = { "es" },
+            maxModelsProvider = { 16 },
+            lruStore = store,
+        )
+        val controller = createController(
+            engine = engine,
+            scope = this,
+            targetLanguage = { "es" },
+            governance = governance,
+        )
+        controller.refreshDownloadedModels()
+        for (code in listOf("de", "fr", "it", "ja")) {
+            controller.downloadLanguagePack(code)
+        }
+        advanceUntilIdle()
+        // Restore deterministic oldest-first LRU ordering after downloads.
+        store.save(
+            mapOf(
+                "en" to 10L,
+                "es" to 20L,
+                "de" to 100L,
+                "fr" to 200L,
+                "it" to 300L,
+                "ja" to 400L,
+            ),
+        )
+        val governanceReloaded = TranslationModelGovernance(
+            targetLanguageProvider = { "es" },
+            maxModelsProvider = { 16 },
+            lruStore = store,
+        )
+        val packBytes = TranslationModelGovernance.ESTIMATED_BYTES_PER_PACK
+        governanceReloaded.setCachedStorageBytesForTest(6L * packBytes, engine.downloadedModels.toSet())
+        val controllerReloaded = createController(
+            engine = engine,
+            scope = this,
+            targetLanguage = { "es" },
+            governance = governanceReloaded,
+        )
+        controllerReloaded.refreshDownloadedModels()
+        advanceUntilIdle()
+
+        val attempted = mutableListOf<String>()
+        engine.onDeleteModel = { code ->
+            synchronized(attempted) {
+                val _ = attempted.add(code)
+            }
+            if (code == "fr") {
+                Result.failure(IllegalStateException("IPC error"))
+            } else {
+                synchronized(engine.downloadedModels) {
+                    val _ = engine.downloadedModels.remove(code)
+                }
+                Result.success(Unit)
+            }
+        }
+
+        val downloadedEmissions = mutableListOf<Set<String>>()
+        val collectDownloaded = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            controllerReloaded.downloadedModels.drop(1).collect { downloadedEmissions += it }
+        }
+
+        val reclaimed = controllerReloaded.reclaimUnusedLanguagePacks(bytesToFree = 2L * packBytes)
+        collectDownloaded.cancel()
+
+        assertEquals(2, reclaimed.filesRemoved)
+        assertEquals(setOf("de", "fr", "it"), attempted.toSet())
+        assertFalse("Newer pack ja should not be attempted once bytesToFree is met", "ja" in attempted)
+        assertEquals(setOf("en", "es", "fr", "ja"), engine.downloadedModels)
+        assertEquals(setOf("en", "es", "fr", "ja"), controllerReloaded.downloadedModels.value)
+        assertEquals(1, downloadedEmissions.size)
+    }
+
+    @Test
+    fun reclaimAndClearReturnEmptyWithoutStateFlowEmissionsWhenAllDeletionsFail() = runTest {
+        val engine = FakeChatTranslationEngine().apply {
+            downloadedModels.clear()
+            downloadedModels.addAll(listOf("en", "es"))
+        }
+        val governance = TranslationModelGovernance(
+            targetLanguageProvider = { "es" },
+            maxModelsProvider = { 16 },
+            lruStore = InMemoryTranslationModelLruStore(),
+        )
+        val controller = createController(
+            engine = engine,
+            scope = this,
+            targetLanguage = { "es" },
+            governance = governance,
+        )
+        controller.refreshDownloadedModels()
+        controller.downloadLanguagePack("de")
+        controller.downloadLanguagePack("fr")
+        advanceUntilIdle()
+
+        engine.onDeleteModel = { Result.failure(IllegalStateException("delete failed")) }
+
+        val downloadedEmissions = mutableListOf<Set<String>>()
+        val stateEmissions = mutableListOf<Map<String, LanguagePackDownloadState>>()
+        val collectDownloaded = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            controller.downloadedModels.drop(1).collect { downloadedEmissions += it }
+        }
+        val collectStates = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            controller.packDownloadStates.drop(1).collect { stateEmissions += it }
+        }
+
+        val reclaimed = controller.reclaimUnusedLanguagePacks(
+            bytesToFree = 2L * TranslationModelGovernance.ESTIMATED_BYTES_PER_PACK,
+        )
+        val cleared = controller.clearNonTargetLanguagePacks()
+
+        collectDownloaded.cancel()
+        collectStates.cancel()
+
+        assertEquals(0, reclaimed.filesRemoved)
+        assertEquals(0L, reclaimed.bytesFreed)
+        assertEquals(0, cleared)
+        assertTrue(downloadedEmissions.isEmpty())
+        assertTrue(stateEmissions.isEmpty())
+        assertEquals(setOf("en", "es", "de", "fr"), controller.downloadedModels.value)
+    }
+
+    @Test
+    fun reclaimUnusedLanguagePacksReconcilesPartialDeletionsOnTimeoutCancellation() = runTest {
+        val engine = FakeChatTranslationEngine().apply {
+            downloadedModels.clear()
+            downloadedModels.addAll(listOf("en", "es"))
+        }
+        val governance = TranslationModelGovernance(
+            targetLanguageProvider = { "es" },
+            maxModelsProvider = { 16 },
+            lruStore = InMemoryTranslationModelLruStore(),
+        )
+        val controller = createController(
+            engine = engine,
+            scope = this,
+            targetLanguage = { "es" },
+            governance = governance,
+        )
+        controller.refreshDownloadedModels()
+        for (code in listOf("de", "fr", "it", "ja")) {
+            controller.downloadLanguagePack(code)
+        }
+        advanceUntilIdle()
+
+        engine.onDeleteModel = { code ->
+            if (code == "de" || code == "fr") {
+                delay(100L)
+                synchronized(engine.downloadedModels) {
+                    val _ = engine.downloadedModels.remove(code)
+                }
+                Result.success(Unit)
+            } else {
+                delay(10_000L)
+                Result.success(Unit)
+            }
+        }
+
+        val downloadedEmissions = mutableListOf<Set<String>>()
+        val stateEmissions = mutableListOf<Map<String, LanguagePackDownloadState>>()
+        val collectDownloaded = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            controller.downloadedModels.drop(1).collect { downloadedEmissions += it }
+        }
+        val collectStates = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            controller.packDownloadStates.drop(1).collect { stateEmissions += it }
+        }
+
+        val timedOutResult = withTimeoutOrNull(1_000L) {
+            controller.reclaimUnusedLanguagePacks(
+                bytesToFree = 4L * TranslationModelGovernance.ESTIMATED_BYTES_PER_PACK,
+            )
+        }
+
+        collectDownloaded.cancel()
+        collectStates.cancel()
+
+        assertNull("TimeoutCancellationException must propagate to withTimeoutOrNull", timedOutResult)
+        assertEquals(setOf("en", "es", "it", "ja"), engine.downloadedModels)
+        assertEquals(setOf("en", "es", "it", "ja"), controller.downloadedModels.value)
+        assertNull(controller.packDownloadStates.value["de"])
+        assertNull(controller.packDownloadStates.value["fr"])
+        assertNotNull(controller.packDownloadStates.value["it"])
+        assertNotNull(controller.packDownloadStates.value["ja"])
+        assertNull(governance.lastUsedSnapshot()["de"])
+        assertNull(governance.lastUsedSnapshot()["fr"])
+        assertEquals(1, downloadedEmissions.size)
+        assertEquals(1, stateEmissions.size)
     }
 }

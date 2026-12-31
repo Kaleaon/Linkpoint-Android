@@ -782,13 +782,15 @@ fun NavigationLayoutDestinationRow(
             }
 
             RenderedNavChromeMode.COMPACT_BAR -> when {
-                isInCompactBar -> viewerStringResource("settings_nav_layout_status_compact_bar", "Compact bar & rail")
+                isInCompactBar && isInWideRail -> viewerStringResource("settings_nav_layout_status_compact_bar", "Compact bar & rail")
+                isInCompactBar -> viewerStringResource("settings_nav_layout_status_compact_bar_only", "Compact bar only")
                 isInWideRail -> viewerStringResource("settings_nav_layout_status_rail_only", "Wide rail & overflow")
                 else -> viewerStringResource("settings_nav_layout_status_more_hub", "More hub")
             }
 
             RenderedNavChromeMode.DESKTOP_WORKSPACE -> when {
-                isInCompactBar -> viewerStringResource("settings_nav_layout_status_saved_compact_bar", "Saved · compact & rail")
+                isInCompactBar && isInWideRail -> viewerStringResource("settings_nav_layout_status_saved_compact_bar", "Saved · compact & rail")
+                isInCompactBar -> viewerStringResource("settings_nav_layout_status_saved_compact_bar_only", "Saved · compact bar only")
                 isInWideRail -> viewerStringResource("settings_nav_layout_status_saved_wide_rail", "Saved · wide rail")
                 else -> viewerStringResource("settings_nav_layout_status_saved_more_hub", "Saved · More hub")
             }

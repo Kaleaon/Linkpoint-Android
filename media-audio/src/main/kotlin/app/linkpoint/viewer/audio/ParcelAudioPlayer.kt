@@ -1157,6 +1157,16 @@ class ParcelAudioPlayer(
         val _ = audioFocusCoordinator?.setMediaPlaybackWanted(false)
     }
 
+    /**
+     * Stops paused or errored streams on logout, clears [ParcelAudioState.mediaContinuityActive],
+     * and releases both [MediaSession] and underlying [StreamPlayer] instances without clearing
+     * the saved custom radio URL preference.
+     */
+    fun stopInactivePlaybackForLogout() {
+        if (_state.value.isAnyStreamActive) return
+        stopPlaybackAndReleaseSession()
+    }
+
     /** Release the active Media3 [MediaSession] (e.g. on [app.linkpoint.viewer.ViewerService.onDestroy]). */
     fun releaseMediaSession() {
         mediaSessionController.release()
@@ -1195,7 +1205,7 @@ class ParcelAudioPlayer(
     fun clearReconnectMediaContinuity() {
         backgroundMuteOverride.value = false
         awaitingPostReconnectParcel = false
-        val keepSession = ParcelAudioPlaybackControlLogic.shouldKeepSessionActive(
+        val keepSession = !userPaused.value && ParcelAudioPlaybackControlLogic.shouldKeepSessionActive(
             musicConfigured = lastMusicConfigured,
             mediaConfigured = lastMediaConfigured,
             masterMuted = settings.value.masterMuted,
@@ -1609,6 +1619,7 @@ class ParcelAudioPlayer(
             connectionState = i.connectionState,
             hasParcelData = i.hasParcelData,
             mutedForBackground = backgroundMuted,
+            userPaused = effectivePaused,
         )
         awaitingPostReconnectParcel = when {
             !mediaContinuityActive -> false
