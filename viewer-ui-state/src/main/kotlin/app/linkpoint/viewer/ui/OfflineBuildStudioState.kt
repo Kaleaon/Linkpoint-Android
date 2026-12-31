@@ -471,6 +471,14 @@ class OfflineBuildStudioState(
         }
     }
 
+    internal fun setEditableMeshInternal(localId: Long, mesh: EditableStudioMesh?) {
+        if (mesh != null) {
+            editableMeshMap[localId] = mesh
+        } else {
+            val _ = editableMeshMap.remove(localId)
+        }
+    }
+
     fun updateSelectionInternal(
         nextSelectedLocalIds: List<Long>,
         nextReferenceLocalId: Long? = referenceLocalId,
