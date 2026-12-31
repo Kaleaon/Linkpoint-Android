@@ -53,6 +53,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
     nowNanos: Long,
 ) {
     val regionHandle = session.region.value?.handle ?: 0L
+    val _ = regionFirstFrameGate.onRegionHandleObserved(regionHandle)
     var regionChanged = false
     if (regionHandle != lastRegionHandle) {
         val previousRegion = lastRegionHandle

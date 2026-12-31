@@ -942,6 +942,7 @@ class WorldRenderer(
      * (via [SwapChain.setFrameCompletedCallback] dispatched on [mainHandler]).
      */
     internal val firstFrameGate = FirstFrameSignalGate()
+    internal val regionFirstFrameGate = RegionFirstFrameSignalGate()
     var onFirstFrameRendered: (() -> Unit)?
         get() = firstFrameGate.onFirstFrameRendered
         set(value) {
@@ -953,6 +954,9 @@ class WorldRenderer(
         if (firstFrameGate.onBackendFrameCompleted()) {
             app.linkpoint.viewer.world.shared.WorldFrameTrace.first3DFrame {}
         }
+        if (regionFirstFrameGate.onBackendFrameCompleted()) {
+            app.linkpoint.viewer.world.shared.WorldFrameTrace.regionFirst3DFrame {}
+        }
     }
     internal val swapChainFrameScheduledRunnable: Runnable = Runnable {
         if (destroyed) return@Runnable
@@ -961,7 +965,7 @@ class WorldRenderer(
     internal val swapChainFrameCompletedRunnable: Runnable = Runnable {
         if (destroyed) return@Runnable
         val _ = gpuCompletionTracker.onFrameCompleted(System.nanoTime())
-        if (!firstFrameGate.hasCompleted) {
+        if (!firstFrameGate.hasCompleted || regionFirstFrameGate.isArmed) {
             val _ = mainHandler.post(firstFrameCompletedRunnable)
         }
     }

@@ -267,6 +267,7 @@ class GlesWorldRenderer(
 
     internal var lastRegionHandle = 0L
     internal val firstFrameGate = app.linkpoint.viewer.world.FirstFrameSignalGate()
+    internal val regionFirstFrameGate = app.linkpoint.viewer.world.RegionFirstFrameSignalGate()
     internal val mainHandler = Handler(Looper.getMainLooper())
     internal val pendingTrim = PendingTrimSignal()
     internal val pendingDeviceTier = PendingDeviceTierSignal()

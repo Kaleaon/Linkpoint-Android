@@ -376,7 +376,7 @@ internal fun WorldRendererFrameLoopDelegate.renderExternalOnlyFrame(
             } else {
                 externalFreshGpuNanos
             }
-            if (!firstFrameGate.hasCompleted && !useNativeCompletionCallback) {
+            if ((!firstFrameGate.hasCompleted || regionFirstFrameGate.isArmed) && !useNativeCompletionCallback) {
                 val _ = mainHandler.post(firstFrameCompletedRunnable)
             }
             val cpuWorkNanos = computeFilamentPrimaryCpuWorkNanos(
