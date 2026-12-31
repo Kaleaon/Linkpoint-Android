@@ -98,9 +98,10 @@ object HoldActionAccessibility {
     fun resolveFocusIndicatorColor(
         preferredFocusColor: Color,
         surface: Color,
+        chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
     ): Color = ColorContrast.ensureMinContrast(
         fg = preferredFocusColor.copy(alpha = 1f),
         bg = surface.copy(alpha = 1f),
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
 }

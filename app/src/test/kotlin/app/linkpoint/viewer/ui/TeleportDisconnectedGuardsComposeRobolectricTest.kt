@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
@@ -185,19 +186,19 @@ class TeleportDisconnectedGuardsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("topbar_overflow_tp_back").assertIsDisplayed().assertIsNotEnabled()
-        val _ = composeRule.onNodeWithTag("topbar_overflow_tp_forward").assertIsDisplayed().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("topbar_teleport_back_button").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("topbar_teleport_forward_button").assertIsDisplayed().assertIsNotEnabled()
 
         composeRule.runOnUiThread {
             setSessionConnectionState(host.session, ConnectionState.CONNECTED)
         }
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("topbar_overflow_tp_back").assertIsEnabled()
-        val _ = composeRule.onNodeWithTag("topbar_overflow_tp_forward").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("topbar_teleport_back_button").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("topbar_teleport_forward_button").assertIsEnabled()
 
         setSessionTeleportHistory(host.session, TeleportHistoryState())
     }
@@ -249,8 +250,7 @@ class TeleportDisconnectedGuardsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
-        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("topbar_more_actions_button").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
         composeRule.waitForIdle()
 

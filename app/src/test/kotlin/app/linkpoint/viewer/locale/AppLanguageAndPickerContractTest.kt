@@ -41,6 +41,10 @@ class AppLanguageAndPickerContractTest {
             file.parentFile?.listFiles { f -> f.isFile && f.name.startsWith("ViewerHost") && f.name.endsWith(".kt") }
                 ?.sortedBy { it.name }
                 ?: listOf(file)
+        } else if (file.name == "SettingsScreen.kt") {
+            file.parentFile?.listFiles { f -> f.isFile && f.name.startsWith("SettingsScreen") && f.name.endsWith(".kt") }
+                ?.sortedBy { it.name }
+                ?: listOf(file)
         } else {
             listOf(file)
         }
