@@ -251,6 +251,8 @@ enum class ViewerHostStringKey(
     LOGIN_LOCAL_REGION_FOREGROUND_SERVICE_FAILED("Could not start Local Region foreground service"),
     MCP_APPROVAL_NOTIF_COMMAND_PREVIEW("%1\$s: %2\$s"),
     MCP_BRIDGE_ACTION_KILL_SWITCH("Kill Switch"),
+    MCP_BRIDGE_ERROR_BACKGROUND_START("MCP server cannot start while Linkpoint is in the background. Return to the app to resume."),
+    MCP_BRIDGE_ERROR_FOREGROUND_SERVICE_FAILED("Could not start MCP foreground service"),
     MCP_BRIDGE_ERROR_NO_WIFI_IPV4("No Wi-Fi IPv4 address found. Connect to Wi-Fi or use Device Only / WSS Relay mode."),
     MCP_BRIDGE_ERROR_SESSION_NOT_INITIALIZED("Viewer session is not initialized yet."),
     MCP_BRIDGE_ERROR_START_FAILED("Could not start MCP server"),

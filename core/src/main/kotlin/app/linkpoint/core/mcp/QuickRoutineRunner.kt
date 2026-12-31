@@ -396,11 +396,14 @@ class QuickRoutineRunner(
         if (wasRunning && currentStatus is QuickRoutineStatus.Running) {
             bridge.onKillSwitchTriggered()
             policy.recordAuditEvent(
-                clientName = clientName,
-                action = "ROUTINE_CANCELLED",
-                summary = "${currentStatus.routineName} cancelled at step ${currentStatus.stepIndex}/${currentStatus.totalSteps}",
+                actor = McpAuditActor.fromClientName(clientName),
+                event = McpAuditEvent.RoutineCancelled(
+                    routineName = currentStatus.routineName,
+                    stepIndex = currentStatus.stepIndex,
+                    totalSteps = currentStatus.totalSteps,
+                    reason = reason,
+                ),
                 decision = McpAuditDecision.DENIED_BY_USER,
-                note = reason,
             )
             _status.value = QuickRoutineStatus.Cancelled(
                 routineId = currentStatus.routineId,
@@ -482,11 +485,9 @@ class QuickRoutineRunner(
 
             if (policy.killSwitchEngaged.value) {
                 policy.recordAuditEvent(
-                    clientName = effectiveClientName,
-                    action = "ROUTINE_BLOCKED",
-                    summary = "${routine.name} blocked by Emergency Kill Switch",
+                    actor = McpAuditActor.fromClientName(effectiveClientName),
+                    event = McpAuditEvent.RoutineBlockedByKillSwitch(routineName = routine.name),
                     decision = McpAuditDecision.KILLED,
-                    note = KILL_SWITCH_REASON,
                 )
                 val cancelled = QuickRoutineStatus.Cancelled(
                     routineId = routine.id,

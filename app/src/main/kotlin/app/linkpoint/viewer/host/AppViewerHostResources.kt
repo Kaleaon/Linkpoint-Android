@@ -252,6 +252,8 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.LOGIN_LOCAL_REGION_FOREGROUND_SERVICE_FAILED -> R.string.login_local_region_foreground_service_failed
         ViewerHostStringKey.MCP_APPROVAL_NOTIF_COMMAND_PREVIEW -> R.string.mcp_approval_notif_command_preview
         ViewerHostStringKey.MCP_BRIDGE_ACTION_KILL_SWITCH -> R.string.mcp_bridge_action_kill_switch
+        ViewerHostStringKey.MCP_BRIDGE_ERROR_BACKGROUND_START -> R.string.mcp_bridge_error_background_start
+        ViewerHostStringKey.MCP_BRIDGE_ERROR_FOREGROUND_SERVICE_FAILED -> R.string.mcp_bridge_error_foreground_service_failed
         ViewerHostStringKey.MCP_BRIDGE_ERROR_NO_WIFI_IPV4 -> R.string.mcp_bridge_error_no_wifi_ipv4
         ViewerHostStringKey.MCP_BRIDGE_ERROR_SESSION_NOT_INITIALIZED -> R.string.mcp_bridge_error_session_not_initialized
         ViewerHostStringKey.MCP_BRIDGE_ERROR_START_FAILED -> R.string.mcp_bridge_error_start_failed

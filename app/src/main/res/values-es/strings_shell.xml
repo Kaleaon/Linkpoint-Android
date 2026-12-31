@@ -369,6 +369,8 @@
         <item quantity="other">+%1$d en cola</item>
     </plurals>
     <string name="mcp_bridge_action_kill_switch">Interruptor de emergencia</string>
+    <string name="mcp_bridge_error_background_start">No se puede iniciar el puente MCP en segundo plano; abre Linkpoint e inténtalo de nuevo.</string>
+    <string name="mcp_bridge_error_foreground_service_failed">No se pudo iniciar el servicio en primer plano del puente MCP.</string>
     <string name="mcp_bridge_error_no_wifi_ipv4">No se encontró ninguna dirección IPv4 de Wi-Fi. Conéctate a Wi-Fi o usa el modo Solo dispositivo / Retransmisión WSS.</string>
     <string name="mcp_bridge_error_session_not_initialized">La sesión del visor aún no está inicializada.</string>
     <string name="mcp_bridge_error_start_failed">No se pudo iniciar el servidor MCP</string>

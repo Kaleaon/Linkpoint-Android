@@ -369,6 +369,8 @@
         <item quantity="other">+%1$d en attente</item>
     </plurals>
     <string name="mcp_bridge_action_kill_switch">Arrêt d\'urgence</string>
+    <string name="mcp_bridge_error_background_start">Impossible de démarrer le pont MCP en arrière-plan ; ouvrez Linkpoint et réessayez.</string>
+    <string name="mcp_bridge_error_foreground_service_failed">Impossible de démarrer le service au premier plan du pont MCP.</string>
     <string name="mcp_bridge_error_no_wifi_ipv4">Aucune adresse IPv4 Wi-Fi trouvée. Connectez-vous au Wi-Fi ou utilisez le mode Appareil uniquement / Relais WSS.</string>
     <string name="mcp_bridge_error_session_not_initialized">La session du client n\'est pas encore initialisée.</string>
     <string name="mcp_bridge_error_start_failed">Impossible de démarrer le serveur MCP</string>
