@@ -42,6 +42,7 @@ import app.linkpoint.core.model.ParcelUpdateFlags
 import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -437,7 +438,7 @@ internal fun ParcelAdminScreenState.ConfirmationDialogs(
                         )
                     scope.launch {
                         delay(500L)
-                        val _ = runCatching { host.session.requestParcelObjectOwners() }
+                        val _ = runCatchingCancellable { host.session.requestParcelObjectOwners() }
                     }
                 } else {
                     retryAction = null
@@ -468,7 +469,7 @@ internal fun ParcelAdminScreenState.ConfirmationDialogs(
                     actionFeedback = AsyncActionFeedback.Success(ctx.getString(R.string.settings_parcel_admin_return_selected_requested))
                     scope.launch {
                         delay(500L)
-                        val _ = runCatching { host.session.requestParcelObjectOwners() }
+                        val _ = runCatchingCancellable { host.session.requestParcelObjectOwners() }
                     }
                 } else {
                     retryAction = null
