@@ -2306,6 +2306,7 @@
     <string name="world_map_pan_west_cd">تحريك غرباً</string>
     <string name="world_map_photo_memory_captured_at">تم الالتقاط في %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">نسخ SLURL</string>
+    <string name="world_map_photo_memory_copy_style_card">نسخ بطاقة الإطلالة</string>
     <plurals name="world_map_photo_memory_count">
         <item quantity="zero">%1$d صورة</item>
         <item quantity="one">صورة واحدة (%1$d)</item>
@@ -2317,6 +2318,7 @@
     <string name="world_map_photo_memory_file_missing">تمت إزالة الصورة الأصلية من معرض الجهاز. يتم عرض المعاينة المخزنة.</string>
     <string name="world_map_photo_memory_item_label">صورة %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">فتح ذكرى الصورة</string>
+    <string name="world_map_photo_memory_outfit_credits_title">اعتمادات الزي</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="zero">%1$s، %2$d ذكرى صورة</item>
         <item quantity="one">%1$s، ذكرى صورة واحدة (%2$d)</item>
@@ -2688,6 +2690,12 @@
     <string name="world_phototools_camera_preset_name">اسم إعداد الكاميرا المسبق</string>
     <string name="world_phototools_camera_roll">آلة تصوير</string>
     <string name="world_phototools_cinematic_look_studio">المظهر السينمائي والاستوديو</string>
+    <string name="world_phototools_confirm_delete_bookmark_message">يزيل نهائياً إعداد الكاميرا المسبق المحفوظ \"%1$s\".</string>
+    <string name="world_phototools_confirm_delete_bookmark_title">حذف إعداد الكاميرا المسبق؟</string>
+    <string name="world_phototools_confirm_delete_look_message">يزيل نهائياً المظهر المحفوظ \"%1$s\".</string>
+    <string name="world_phototools_confirm_delete_look_title">حذف المظهر المحفوظ؟</string>
+    <string name="world_phototools_confirm_delete_rail_message">يزيل نهائياً مسار الكاميرا المحفوظ \"%1$s\".</string>
+    <string name="world_phototools_confirm_delete_rail_title">حذف مسار الكاميرا؟</string>
     <string name="world_phototools_contrast_label">التباين</string>
     <string name="world_phototools_delete_look">حذف المظهر</string>
     <string name="world_phototools_delete_preset">حذف الإعداد المسبق</string>
@@ -2716,6 +2724,7 @@
     <string name="world_phototools_lightning_activity">نشاط البرق</string>
     <string name="world_phototools_look_name">اسم المظهر</string>
     <string name="world_phototools_midtones">الدرجات المتوسطة</string>
+    <string name="world_phototools_overwrite_bookmark_undo">تم تحديث إعداد الكاميرا المسبق \"%1$s\"</string>
     <string name="world_phototools_overwrite_preset">استبدال الإعداد المسبق</string>
     <string name="world_phototools_panel_subtitle">إضاءة EEP · حامل الكاميرا · لقطات 2D و360°</string>
     <string name="world_phototools_panel_title">استوديو أدوات التصوير</string>
@@ -2742,12 +2751,15 @@
     <string name="world_phototools_quality_thermal_note">يتم إيقاف SSAO وTAA وSSR مؤقتاً أثناء تفعيل الحماية الحرارية.</string>
     <string name="world_phototools_reset_cam">إعادة تعيين الكاميرا</string>
     <string name="world_phototools_reset_cam_feedback">تمت إعادة ضبط الكاميرا إلى الإطار القياسي (مجال الرؤية 60°، الميل 0°).</string>
+    <string name="world_phototools_reset_cam_undo">تمت إعادة تعيين الكاميرا إلى الإطار الافتراضي</string>
     <string name="world_phototools_reset_look">\"اسمعوا\"</string>
+    <string name="world_phototools_reset_look_undo">تمت إعادة تعيين المظهر إلى الافتراضي</string>
     <string name="world_phototools_saturation_label">التشبع</string>
     <string name="world_phototools_save_look">حفظ المظهر</string>
     <string name="world_phototools_save_preset">حفظ الإعداد المسبق</string>
     <string name="world_phototools_saved_camera_presets">إعدادات الكاميرا المحفوظة</string>
     <string name="world_phototools_saved_looks">المظاهر المحفوظة</string>
+    <string name="world_phototools_scene_lights_title">أضواء المشهد</string>
     <string name="world_phototools_section_camera_lens">عدسة الكاميرا والحامل</string>
     <string name="world_phototools_section_capture_export">الالتقاط والتصدير</string>
     <string name="world_phototools_section_eep_sky">سماء EEP والإضاءة</string>

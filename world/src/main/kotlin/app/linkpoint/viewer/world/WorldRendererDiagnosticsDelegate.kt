@@ -237,6 +237,9 @@ internal class WorldRendererDiagnosticsDelegate(
                     },
                     releaseCubemapGgxPrefilter = { cubemapGgxPrefilterPass.releaseResources() },
                     teardownArCorePassthrough = ::teardownArCorePassthroughResources,
+                    cancelPendingHiResSnapshot = {
+                        val _ = cancelPendingHiResSnapshotRequest(pendingHiResSnapshotCapture)
+                    },
                 )
             }
             if (fromStoppedHandler) {

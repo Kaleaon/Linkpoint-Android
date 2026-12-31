@@ -29,21 +29,37 @@ internal object SnapshotMetadataPackager {
     )
 
     /**
-     * Build an optional share caption (`Intent.EXTRA_TEXT`) containing the parcel/region and SLURL.
-     * Returns null when [metadata] is null or location sharing is disabled.
+     * Build an optional share caption (`Intent.EXTRA_TEXT`) containing the parcel/region, SLURL,
+     * and any enabled outfit credits style card. Returns null when [metadata] is null or neither
+     * location sharing nor outfit credits produce shareable content.
      */
     fun buildShareCaption(metadata: SnapshotMetadata?): String? {
-        if (metadata == null || !metadata.includeLocation) return null
-        val slurl = metadata.effectiveSlurl() ?: return null
-        val region = metadata.effectiveRegionName()
-        val parcel = metadata.effectiveParcelName()
-        val locationHeader = when {
-            parcel != null && region != null && !parcel.equals(region, ignoreCase = true) -> "$parcel — $region"
-            region != null -> region
-            parcel != null -> parcel
+        if (metadata == null) return null
+        val locationPart = if (metadata.includeLocation) {
+            val slurl = metadata.effectiveSlurl()
+            if (slurl != null) {
+                val region = metadata.effectiveRegionName()
+                val parcel = metadata.effectiveParcelName()
+                val locationHeader = when {
+                    parcel != null && region != null && !parcel.equals(region, ignoreCase = true) -> "$parcel — $region"
+                    region != null -> region
+                    parcel != null -> parcel
+                    else -> null
+                }
+                if (locationHeader != null) "$locationHeader\n$slurl" else slurl
+            } else {
+                null
+            }
+        } else {
+            null
+        }
+        val styleCardPart = metadata.effectiveStyleCard()
+        return when {
+            locationPart != null && styleCardPart != null -> "$locationPart\n\n$styleCardPart"
+            locationPart != null -> locationPart
+            styleCardPart != null -> styleCardPart
             else -> null
         }
-        return if (locationHeader != null) "$locationHeader\n$slurl" else slurl
     }
 
     /**
@@ -85,6 +101,7 @@ internal object SnapshotMetadataPackager {
         val slurl = metadata?.effectiveSlurl()
         val coords = metadata?.effectiveCoordinatesLabel()
         val photographer = metadata?.effectivePhotographerName()
+        val outfitCredits = metadata?.effectiveOutfitCredits().orEmpty()
         val desc = buildMetadataSummary(metadata)
         val hasGpano = gpanoWidth != null && gpanoHeight != null && gpanoWidth > 0 && gpanoHeight > 0
         val hasMotionPhoto = motionPhotoVideoLength != null && motionPhotoVideoLength > 0
@@ -126,6 +143,27 @@ internal object SnapshotMetadataPackager {
             }
             if (coords != null) {
                 appendLine("""      <sl:Coordinates>${XmlSupport.escapeXml(coords, escapeQuotes = true)}</sl:Coordinates>""")
+            }
+            if (outfitCredits.isNotEmpty()) {
+                appendLine("      <sl:OutfitCredits>")
+                appendLine("        <rdf:Seq>")
+                for (credit in outfitCredits) {
+                    appendLine("""          <rdf:li rdf:parseType="Resource">""")
+                    val slot = credit.normalizedSlot()
+                    if (slot.isNotEmpty()) {
+                        appendLine("""            <sl:Slot>${XmlSupport.escapeXml(slot, escapeQuotes = true)}</sl:Slot>""")
+                    }
+                    appendLine("""            <sl:ItemName>${XmlSupport.escapeXml(credit.normalizedItemName(), escapeQuotes = true)}</sl:ItemName>""")
+                    credit.normalizedCreatorName()?.let { creatorName ->
+                        appendLine("""            <sl:CreatorName>${XmlSupport.escapeXml(creatorName, escapeQuotes = true)}</sl:CreatorName>""")
+                    }
+                    credit.normalizedCreatorId()?.let { creatorId ->
+                        appendLine("""            <sl:CreatorId>${XmlSupport.escapeXml(creatorId, escapeQuotes = true)}</sl:CreatorId>""")
+                    }
+                    appendLine("          </rdf:li>")
+                }
+                appendLine("        </rdf:Seq>")
+                appendLine("      </sl:OutfitCredits>")
             }
             if (hasGpano) {
                 appendLine("""      <GPano:ProjectionType>equirectangular</GPano:ProjectionType>""")

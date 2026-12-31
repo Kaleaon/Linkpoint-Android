@@ -1181,6 +1181,72 @@ class WearDataLayerBridgeTest {
     }
 
     @Test
+    fun `resetForTesting restores active language tag lookup across publish flushPending and refresh`() {
+        var now = 750_000L
+        val published = mutableListOf<Pair<DataMap, Boolean>>()
+
+        // Override languageTagProvider, then resetForTesting() to verify production default is restored.
+        WearPresencePublisher.languageTagProvider = { "stale-override" }
+        WearPresencePublisher.resetForTesting()
+
+        WearPresencePublisher.clockMs = { now }
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.markWatchConnected()
+        WearPresencePublisher.trailingFlushScheduler = { _, _ -> {} }
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, map, urgent ->
+            assertEquals(WearDataLayerPaths.PRESENCE_DATA_PATH, path)
+            published += map to urgent
+        }
+
+        val initial = SessionPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 1,
+        )
+        val _ = AppLocaleController.writeStoredTag(context, "ja")
+        assertTrue(WearPresencePublisher.publish(context, initial))
+        assertEquals(1, published.size)
+        assertEquals("ja", published.last().first.getString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG))
+
+        // Defer a non-priority update, clear locale to System default (""), and verify flushPending emits "".
+        now += 200L
+        assertFalse(WearPresencePublisher.publish(context, initial.copy(onlineFriendsCount = 2)))
+        val _ = AppLocaleController.writeStoredTag(context, "")
+        now += WearPresencePublisher.WEAR_MIN_INTERVAL_MS
+        assertTrue(WearPresencePublisher.flushPending(context))
+        assertEquals(2, published.size)
+        assertEquals("", published.last().first.getString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG))
+
+        // Verify LocaleRefreshCoordinator.refresh emits active and cleared tags urgently after resetForTesting.
+        ViewerService.isRunning = true
+        val _ = SessionPresenceStore.publish(context, initial.copy(onlineFriendsCount = 2), forceImmediate = true)
+        now += 100L
+        val _ = AppLocaleController.writeStoredTag(context, "de")
+        LocaleRefreshCoordinator.refresh(context)
+        assertEquals(3, published.size)
+        assertEquals("de", published.last().first.getString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG))
+        assertTrue(published.last().second)
+
+        now += 100L
+        val _ = AppLocaleController.writeStoredTag(context, "")
+        LocaleRefreshCoordinator.refresh(context)
+        assertEquals(4, published.size)
+        assertEquals("", published.last().first.getString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG))
+        assertTrue(published.last().second)
+
+        // Restricted/throwing context must fall back cleanly to "" without failing publish.
+        val throwingContext = object : ContextWrapper(null) {
+            override fun getApplicationContext(): Context = this
+
+            override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences = throw IllegalStateException("prefs unavailable")
+        }
+        now += 100L
+        assertTrue(WearPresencePublisher.publish(throwingContext, initial, forceImmediate = true))
+        assertEquals(5, published.size)
+        assertEquals("", published.last().first.getString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG))
+    }
+
+    @Test
     fun `snapshot mapper maps all PendingOffer variants and saved outfits accurately`() {
         val lureId = UUID.fromString("11111111-1111-1111-1111-111111111111")
         val invId = UUID.fromString("22222222-2222-2222-2222-222222222222")

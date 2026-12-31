@@ -2149,4 +2149,152 @@ class AutoPilotStepTest {
             }
         }
     }
+
+    @Test
+    fun primaryFireControlStateTransitionsModeAndHandlesRapidTogglesWithoutSameButtonDownAndUp() {
+        val fireState = PrimaryFireControlState()
+
+        // syncMouselook is a no-op when idle.
+        assertFalse(fireState.syncMouselook(true))
+        assertEquals(0L, fireState.consumeEffectiveFlags())
+
+        // Initial press in third-person.
+        assertTrue(fireState.update(pressed = true, mouselook = false))
+        assertEquals(AgentControl.LBUTTON_DOWN, fireState.consumeEffectiveFlags())
+
+        // Mode switch to mouselook queues LBUTTON_UP; repeated same-mode update keeps it intact.
+        assertTrue(fireState.update(pressed = true, mouselook = true))
+        assertFalse(fireState.update(pressed = true, mouselook = true))
+        assertEquals(
+            AgentControl.ML_LBUTTON_DOWN or AgentControl.LBUTTON_UP,
+            fireState.consumeEffectiveFlags(),
+        )
+        assertEquals(AgentControl.ML_LBUTTON_DOWN, fireState.consumeEffectiveFlags())
+
+        // Rapid back-and-forth before consumeEffectiveFlags must clear the active mode's own up bit.
+        assertTrue(fireState.update(pressed = true, mouselook = false))
+        assertTrue(fireState.update(pressed = true, mouselook = true))
+        assertEquals(
+            AgentControl.ML_LBUTTON_DOWN or AgentControl.LBUTTON_UP,
+            fireState.consumeEffectiveFlags(),
+        )
+
+        // syncMouselook returns false when mode is unchanged, and transitions atomically when changed.
+        assertFalse(fireState.syncMouselook(true))
+        assertTrue(fireState.syncMouselook(false))
+        assertEquals(
+            AgentControl.LBUTTON_DOWN or AgentControl.ML_LBUTTON_UP,
+            fireState.consumeEffectiveFlags(),
+        )
+
+        // Release emits LBUTTON_UP and returns syncMouselook to idle no-op.
+        assertTrue(fireState.update(pressed = false, mouselook = false))
+        assertEquals(AgentControl.LBUTTON_UP, fireState.consumeEffectiveFlags())
+        assertEquals(0L, fireState.consumeEffectiveFlags())
+        assertFalse(fireState.syncMouselook(true))
+    }
+
+    @Test
+    fun primaryFireMouselookToggleDuringAutoPilotSyncsFlagsAndPreservesAutoPilot() = runBlocking {
+        FakeSim().use { sim ->
+            val (s, sc) = connectSession(sim)
+            try {
+                s.setAgentPositionForTest(Vec3(100f, 100f, 25f))
+                assertTrue(s.startAutoPilotTo(140f, 100f, label = "Target"))
+                assertTrue(s.autoPilot.value is AutoPilotState.WalkingTo)
+
+                // Hold primary fire in third-person during Auto-Pilot.
+                sim.agentUpdates.clear()
+                s.setMovement(
+                    forward = 0,
+                    strafe = 0,
+                    up = 0,
+                    fly = false,
+                    mouselook = false,
+                    fromAutoPilot = false,
+                    primaryFire = true,
+                )
+                assertTrue(s.autoPilot.value is AutoPilotState.WalkingTo)
+                assertTrue(s.primaryFireState.isHeld)
+                assertFalse(s.isMouselookActive)
+                val normalDown = sim.awaitState(what = "LBUTTON_DOWN during Auto-Pilot") { f ->
+                    f.agentUpdates.map(::extractControlFlags).firstOrNull { (it and AgentControl.LBUTTON_DOWN) != 0L }
+                }
+                assertTrue((normalDown and AgentControl.AT_POS) != 0L)
+                assertEquals(0L, normalDown and (AgentControl.MOUSELOOK or AgentControl.ML_LBUTTON_DOWN or AgentControl.LBUTTON_UP))
+
+                // Toggle to Mouselook via Auto-Pilot fire-only setMovement branch.
+                sim.agentUpdates.clear()
+                s.setMovement(
+                    forward = 0,
+                    strafe = 0,
+                    up = 0,
+                    fly = false,
+                    mouselook = true,
+                    fromAutoPilot = false,
+                    primaryFire = true,
+                )
+                assertTrue("Mouselook fire-only toggle must not cancel Auto-Pilot", s.autoPilot.value is AutoPilotState.WalkingTo)
+                assertTrue(s.primaryFireState.isHeld)
+                assertTrue(s.isMouselookActive)
+                val switchedToMl = sim.awaitState(what = "ML_LBUTTON_DOWN + LBUTTON_UP during Auto-Pilot") { f ->
+                    f.agentUpdates.map(::extractControlFlags).firstOrNull { (it and AgentControl.ML_LBUTTON_DOWN) != 0L }
+                }
+                assertTrue((switchedToMl and AgentControl.AT_POS) != 0L)
+                assertTrue((switchedToMl and AgentControl.MOUSELOOK) != 0L)
+                assertTrue((switchedToMl and AgentControl.LBUTTON_UP) != 0L)
+                assertEquals(0L, switchedToMl and (AgentControl.LBUTTON_DOWN or AgentControl.ML_LBUTTON_UP))
+
+                // Auto-Pilot tick preserves AT_POS, MOUSELOOK, and ML_LBUTTON_DOWN without repeating LBUTTON_UP.
+                sim.agentUpdates.clear()
+                s.setAgentPositionForTest(Vec3(110f, 100f, 25f))
+                s.stepAutoPilot()
+                val apTickFlags = sim.awaitState(what = "Auto-Pilot tick after mouselook switch") { f ->
+                    f.agentUpdates.lastOrNull()?.let(::extractControlFlags)
+                }
+                assertTrue((apTickFlags and AgentControl.AT_POS) != 0L)
+                assertTrue((apTickFlags and AgentControl.MOUSELOOK) != 0L)
+                assertTrue((apTickFlags and AgentControl.ML_LBUTTON_DOWN) != 0L)
+                assertEquals(0L, apTickFlags and (AgentControl.LBUTTON_UP or AgentControl.ML_LBUTTON_UP))
+
+                // Toggle back to third-person via direct setMouselook(false) while still holding fire.
+                sim.agentUpdates.clear()
+                s.setMouselook(false)
+                assertTrue("setMouselook(false) while firing must not cancel Auto-Pilot", s.autoPilot.value is AutoPilotState.WalkingTo)
+                assertTrue(s.primaryFireState.isHeld)
+                assertFalse(s.isMouselookActive)
+                val switchedToNormal = sim.awaitState(what = "LBUTTON_DOWN + ML_LBUTTON_UP via setMouselook(false)") { f ->
+                    f.agentUpdates.map(::extractControlFlags).firstOrNull { (it and AgentControl.LBUTTON_DOWN) != 0L }
+                }
+                assertTrue((switchedToNormal and AgentControl.AT_POS) != 0L)
+                assertEquals(0L, switchedToNormal and AgentControl.MOUSELOOK)
+                assertTrue((switchedToNormal and AgentControl.ML_LBUTTON_UP) != 0L)
+                assertEquals(0L, switchedToNormal and (AgentControl.ML_LBUTTON_DOWN or AgentControl.LBUTTON_UP))
+
+                // Release primary fire -> emits LBUTTON_UP while preserving Auto-Pilot.
+                sim.agentUpdates.clear()
+                s.setMovement(
+                    forward = 0,
+                    strafe = 0,
+                    up = 0,
+                    fly = false,
+                    mouselook = false,
+                    fromAutoPilot = false,
+                    primaryFire = false,
+                )
+                assertTrue(s.autoPilot.value is AutoPilotState.WalkingTo)
+                assertFalse(s.primaryFireState.isHeld)
+                val released = sim.awaitState(what = "LBUTTON_UP on release during Auto-Pilot") { f ->
+                    f.agentUpdates.map(::extractControlFlags).firstOrNull { (it and AgentControl.LBUTTON_UP) != 0L }
+                }
+                assertTrue((released and AgentControl.AT_POS) != 0L)
+                assertEquals(0L, released and (AgentControl.LBUTTON_DOWN or AgentControl.ML_LBUTTON_DOWN or AgentControl.ML_LBUTTON_UP))
+            } finally {
+                if (s.state.value != ConnectionState.DISCONNECTED) {
+                    s.logout()
+                }
+                sc.cancel()
+            }
+        }
+    }
 }

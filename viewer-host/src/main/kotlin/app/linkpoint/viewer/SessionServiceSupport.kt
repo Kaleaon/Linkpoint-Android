@@ -644,6 +644,7 @@ class DozeExitRecoveryCoordinator(
     private val probeSession: suspend () -> Unit,
     private val onDozeExitBreadcrumb: (ConnectionState) -> Unit = {},
     private val isOnlineProvider: () -> Boolean = { true },
+    private val isOfflineAudioActiveProvider: () -> Boolean = { false },
     private val onEvictHttpConnections: () -> Unit = {},
     private val onVoiceHandover: () -> Unit = {},
     private val onParcelAudioReconnect: suspend () -> Unit = {},
@@ -656,7 +657,11 @@ class DozeExitRecoveryCoordinator(
         val state = connectionStateProvider()
         onDozeExitBreadcrumb(state)
         wakeAutoReconnect()
-        if (state != ConnectionState.CONNECTED && state != ConnectionState.RECONNECTING) return
+        val sessionActive = state == ConnectionState.CONNECTED || state == ConnectionState.RECONNECTING
+        val offlineAudioActive = !sessionActive &&
+            (state == ConnectionState.DISCONNECTED || state == ConnectionState.LOGGING_OUT) &&
+            isOfflineAudioActiveProvider()
+        if (!sessionActive && !offlineAudioActive) return
         if (!isOnlineProvider()) return
         synchronized(probeLock) {
             if (activeProbeJob?.isActive == true) return
@@ -664,17 +669,21 @@ class DozeExitRecoveryCoordinator(
                 val _ = runCatching {
                     withWakeLock(DOZE_EXIT_WAKE_LOCK_REASON, DOZE_EXIT_WAKE_LOCK_TIMEOUT_MS) {
                         onEvictHttpConnections()
-                        probeSession()
-                        if (isOnlineProvider()) {
-                            onVoiceHandover()
+                        if (sessionActive) {
+                            probeSession()
+                            if (isOnlineProvider()) {
+                                onVoiceHandover()
+                                onParcelAudioReconnect()
+                            }
+                            try {
+                                onFlushPendingDigests()
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Throwable) {
+                                // Isolate digest flush errors so Doze-exit recovery remains resilient.
+                            }
+                        } else if (isOnlineProvider()) {
                             onParcelAudioReconnect()
-                        }
-                        try {
-                            onFlushPendingDigests()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Throwable) {
-                            // Isolate digest flush errors so Doze-exit recovery remains resilient.
                         }
                     }
                 }
@@ -811,12 +820,14 @@ fun resolveForegroundServiceTimeoutActions(
 fun shouldStartForegroundServiceInSync(
     serviceRunning: Boolean,
     foregroundEligible: Boolean,
-): Boolean = !serviceRunning && foregroundEligible
+    allowMediaOnlyBackgroundStart: Boolean = false,
+): Boolean = !serviceRunning && (foregroundEligible || allowMediaOnlyBackgroundStart)
 
 /**
  * Returns `true` when [ViewerService] and its shared background resources
  * (`backgroundKeepaliveScheduler`, `connectivityObserver`, and `powerAndWifiLocks`) must be
- * retained because any primary or companion session is active, logging in, or auto-reconnecting.
+ * retained because any primary or companion session is active, logging in, auto-reconnecting,
+ * or offline parcel/custom media playback is active.
  */
 fun shouldRetainSessionForegroundService(
     primaryConnectionState: ConnectionState,
@@ -824,11 +835,13 @@ fun shouldRetainSessionForegroundService(
     primaryAutoReconnectActive: Boolean = false,
     hasActiveCompanionSessions: Boolean = false,
     hasCompanionAutoReconnect: Boolean = false,
+    mediaActive: Boolean = false,
 ): Boolean = primaryConnectionState != ConnectionState.DISCONNECTED ||
     primaryLoginInProgress ||
     primaryAutoReconnectActive ||
     hasActiveCompanionSessions ||
-    hasCompanionAutoReconnect
+    hasCompanionAutoReconnect ||
+    mediaActive
 
 const val BACKGROUND_KEEPALIVE_WAKE_LOCK_REASON = "background_keepalive"
 const val BACKGROUND_KEEPALIVE_WAKE_LOCK_TIMEOUT_MS = PowerAndWifiLockManager.MIN_WAKE_LOCK_TIMEOUT_MS

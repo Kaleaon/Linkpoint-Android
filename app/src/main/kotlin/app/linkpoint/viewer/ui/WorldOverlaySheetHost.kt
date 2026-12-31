@@ -455,7 +455,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                         wornHuds = wornHuds,
                         visibleHudIds = visibleHudIds,
                         detachedSessionHuds = detachedSessionHuds,
-                        hudGlobalScale = hudOverlayLayout.globalScale,
+                        hudScalePercent = hudScalePercent,
                         performHaptic = performHaptic,
                         onDetachedSessionHudsChanged = { detachedSessionHuds = it },
                         onSyncHudState = {
