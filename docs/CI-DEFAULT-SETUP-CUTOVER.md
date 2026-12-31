@@ -92,11 +92,33 @@ Disabling Automatic Dependency Submission stops `dynamic/dependency-graph/auto-s
 
 ## Step 3: Drain Stale Queued and In-Progress `dynamic/*` Runs
 
-After toggling both settings off, existing queued `dynamic/*` runs remain in the Actions queue until cancelled. Drain them immediately so `ci.yml`, `pr-audit.yml`, `prune-actions-caches.yml`, `publish.yml`, and `branch-hygiene.yml` recover right away.
+After toggling both settings off, existing queued and in-progress `dynamic/*` runs remain in the Actions queue until cancelled. Drain them immediately so `ci.yml`, `pr-audit.yml`, `prune-actions-caches.yml`, `publish.yml`, and `branch-hygiene.yml` recover right away.
 
-### Option A — Scheduled & Manual Queue-Drain Workflow (Recommended)
+### Option A — Local Queue-Drain CLI (`tools/ci/drain_dynamic_runs.py`, Recommended When Queue Is Saturated)
 
-Use `.github/workflows/drain-dynamic-runs.yml` (backed by `tools/ci/drain_dynamic_runs.py`). It runs every 15 minutes on `refs/heads/main` (unless repository variable `AUTO_DRAIN_DYNAMIC_RUNS` is set to `false`) in live mode (`--no-dry-run`) to cancel **only** `queued` `dynamic/*` runs whenever depth exceeds `10` (never cancelling `in_progress` runs on schedule). For manual `workflow_dispatch`, it defaults to `dry_run: true` and `include_in_progress: false`, and cancels **only** `queued` runs (or both `queued` and `in_progress` runs when `include_in_progress: true`) whose path starts with `dynamic/` (never cancelling repository workflows under `.github/workflows/`):
+When the GitHub Actions queue is saturated, **run `tools/ci/drain_dynamic_runs.py` locally with an authenticated `gh` CLI session** instead of dispatching `.github/workflows/drain-dynamic-runs.yml`, because `workflow_dispatch` runs of `.github/workflows/drain-dynamic-runs.yml` also wait in the Actions queue behind pending runs. The script strictly filters to `dynamic/*` paths (never cancelling repository workflows under `.github/workflows/`), defaults to `--dry-run` and `--no-include-in-progress`, and accepts `--include-in-progress` to cancel both `queued` and `in_progress` `dynamic/*` runs in one command:
+
+```sh
+# 1. Read-only preview (default --dry-run) of all queued and in-progress dynamic/* runs:
+python3 tools/ci/drain_dynamic_runs.py \
+  --repo Kaleaon/Linkpoint-Android \
+  --min-queued-threshold 0 \
+  --include-in-progress
+
+# 2. Execute live cancellation for all queued and in-progress dynamic/* runs:
+python3 tools/ci/drain_dynamic_runs.py \
+  --repo Kaleaon/Linkpoint-Android \
+  --min-queued-threshold 0 \
+  --include-in-progress \
+  --no-dry-run
+```
+
+- Optional: pass `--workflow-path dynamic/dependency-graph/auto-submission` or `--workflow-path dynamic/github-code-scanning/codeql` to target a single dynamic workflow.
+- Omit `--include-in-progress` (or pass `--no-include-in-progress`) to inspect/cancel only `queued` `dynamic/*` runs.
+
+### Option B — Scheduled & Manual Queue-Drain Workflow (`.github/workflows/drain-dynamic-runs.yml`)
+
+When runners are available (or for ongoing background queue protection), use `.github/workflows/drain-dynamic-runs.yml` (backed by `tools/ci/drain_dynamic_runs.py`). It runs every 15 minutes on `refs/heads/main` (unless repository variable `AUTO_DRAIN_DYNAMIC_RUNS` is set to `false`) in live mode (`--no-dry-run`) to cancel **only** `queued` `dynamic/*` runs whenever depth exceeds `10` (never cancelling `in_progress` runs on schedule). For manual `workflow_dispatch`, it defaults to `dry_run: true` and `include_in_progress: false`, and cancels **only** `queued` runs (or both `queued` and `in_progress` runs when `include_in_progress: true`) whose path starts with `dynamic/` (never cancelling repository workflows under `.github/workflows/`):
 
 1. **Preview matching `dynamic/*` run IDs (`dry_run: true`):**
    - **GitHub Web UI:** Open **Actions → Drain Dynamic Workflow Runs → Run workflow** on `main`, leave `dry_run` checked (`true`), set `min_queued_threshold` to `0` (to preview all matching `dynamic/*` runs) or keep `10`, optionally check `include_in_progress` (`true`) to include running `dynamic/*` jobs, and click **Run workflow**. Inspect `GITHUB_STEP_SUMMARY` for the run-ID preview.
@@ -121,9 +143,8 @@ Use `.github/workflows/drain-dynamic-runs.yml` (backed by `tools/ci/drain_dynami
        -f include_in_progress=true
      ```
    - Optional: pass `-f workflow_path=dynamic/dependency-graph/auto-submission` or `-f workflow_path=dynamic/github-code-scanning/codeql` to target a single dynamic workflow.
-   - Local CLI equivalent: `python3 tools/ci/drain_dynamic_runs.py --repo Kaleaon/Linkpoint-Android --min-queued-threshold 0 --include-in-progress --no-dry-run`.
 
-### Option B — Direct GitHub CLI (`gh api`) Fallback (Queued & In-Progress)
+### Option C — Direct GitHub CLI (`gh api`) Fallback (Queued & In-Progress)
 
 ```sh
 # 1. Inspect current queued and in-progress dynamic runs (read-only preview):
