@@ -2514,6 +2514,7 @@
     <string name="settings_nav_layout_status_swap_source">Selecionado para trocar · escolha outro destino</string>
     <string name="settings_nav_layout_status_top_pivot_and_rail">Pivô superior e trilho largo</string>
     <string name="settings_nav_layout_status_top_pivot_only">Somente pivô superior</string>
+    <string name="settings_nav_layout_status_visible">Visível</string>
     <string name="settings_nav_layout_status_wide_rail">Trilho largo</string>
     <string name="settings_nav_layout_swap_cancel_cd">Cancelar troca de %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Trocar %1$s com %2$s</string>

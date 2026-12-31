@@ -2514,6 +2514,7 @@
     <string name="settings_nav_layout_status_swap_source">Seleccionado para intercambiar · elige otro destino</string>
     <string name="settings_nav_layout_status_top_pivot_and_rail">Pivote superior y riel ancho</string>
     <string name="settings_nav_layout_status_top_pivot_only">Solo pivote superior</string>
+    <string name="settings_nav_layout_status_visible">Mostrado</string>
     <string name="settings_nav_layout_status_wide_rail">Riel ancho</string>
     <string name="settings_nav_layout_swap_cancel_cd">Cancelar intercambio de %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Intercambiar %1$s con %2$s</string>
