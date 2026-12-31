@@ -804,7 +804,7 @@ internal fun ViewerSession.handleCrossedRegion(
     val decision = regionHandoffCoordinator.submit(
         scope = scope,
         target = RegionHandoffTarget(ip = ip, port = port, seedCapability = seedCapability),
-    ) {
+    ) { handoff ->
         try {
             enterSimulator(
                 ip = ip,
@@ -822,6 +822,9 @@ internal fun ViewerSession.handleCrossedRegion(
         } catch (ce: CancellationException) {
             throw ce
         } catch (ex: Exception) {
+            // Release the in-flight slot before emitting the failure notice so any immediate
+            // retry CrossedRegion to the same destination is never suppressed.
+            handoff.clearInFlight()
             _notices.tryEmit(
                 ViewerNotice.Error(
                     text = "Crossing into the next region failed: ${ex.message}",

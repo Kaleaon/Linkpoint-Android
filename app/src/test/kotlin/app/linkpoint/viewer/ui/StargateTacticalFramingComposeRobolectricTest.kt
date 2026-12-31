@@ -89,12 +89,14 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.ParcelAudioBarContent
+import app.linkpoint.viewer.ui.components.SheetDragHandleStyle
 import app.linkpoint.viewer.ui.components.StargateTacticalColors
 import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
 import app.linkpoint.viewer.ui.components.THEMED_DIALOG_CYBERPUNK_FOOTER_DIVIDER_TAG
 import app.linkpoint.viewer.ui.components.THEMED_DIALOG_FOOTER_ACTION_ROW_TAG
 import app.linkpoint.viewer.ui.components.THEMED_DIALOG_STARGATE_FOOTER_DIVIDER_TAG
 import app.linkpoint.viewer.ui.components.THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG
+import app.linkpoint.viewer.ui.components.THEMED_SHEET_STARGATE_DRAG_HANDLE_TAG
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
@@ -118,6 +120,8 @@ import app.linkpoint.viewer.ui.components.resolveStargateChevronSegments
 import app.linkpoint.viewer.ui.components.resolveStargateCornerChamfers
 import app.linkpoint.viewer.ui.components.resolveStargateTacticalFrameColors
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
+import app.linkpoint.viewer.ui.components.sheetDragHandleShapeFor
+import app.linkpoint.viewer.ui.components.sheetDragHandleStyleFor
 import app.linkpoint.viewer.ui.components.sheetLeadingEdgeShapeFor
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
 import app.linkpoint.viewer.ui.components.shouldUseStargateViewportOverlayTacticalFrame
@@ -2394,6 +2398,144 @@ class StargateTacticalFramingComposeRobolectricTest {
             expectedChevronArgb,
             sampleTopCenterNotchPixel(),
         )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun stargateChevronDragHandleRendersThreeSymmetricChevronsAndRespectsPackSwitchingAndHighContrast() {
+        val palette = Palettes.byKey("stargate")
+        val cs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
+        val extra = buildLinkpointExtraColors(palette, LayoutPacks.STARGATE)
+        val typography = Typography()
+
+        assertEquals(SheetDragHandleStyle.STARGATE_CHEVRON_HANDLE, sheetDragHandleStyleFor(LayoutPacks.STARGATE))
+        assertEquals(SheetDragHandleStyle.CHAMFERED_BAR, sheetDragHandleStyleFor(LayoutPacks.CYBERPUNK))
+        assertNull(
+            sheetDragHandleShapeFor(
+                SheetDragHandleStyle.STARGATE_CHEVRON_HANDLE,
+                LookResolver.resolve(LayoutPacks.STARGATE, cs, extra),
+            ),
+        )
+
+        var activePack by mutableStateOf(LayoutPacks.STARGATE)
+        var showDragHandle by mutableStateOf(true)
+        var highContrast by mutableStateOf(false)
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        var rootView: View? = null
+        var density: Density? = null
+        var activeColorScheme = cs
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            density = LocalDensity.current
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = activePack,
+                    highContrastOverride = highContrast,
+                ) {
+                    activeColorScheme = MaterialTheme.colorScheme
+                    ThemedDockedSheetSurface(
+                        modifier = Modifier.testTag("stargate_chevron_handle_sheet"),
+                        showDragHandle = showDragHandle,
+                        applyNavigationBarsPadding = false,
+                        applyImePadding = false,
+                    ) {
+                        Box(modifier = Modifier.size(width = 240.dp, height = 80.dp))
+                    }
+                }
+            }
+        }
+
+        fun expectedTactical(hc: Boolean): StargateTacticalColors {
+            val activeCs = activeColorScheme
+            val look = LookResolver.resolve(LayoutPacks.STARGATE, activeCs, extra, highContrast = hc)
+            val tokens = modalChromeTokens(
+                pack = LayoutPacks.STARGATE,
+                accentColor = activeCs.primary,
+                colorScheme = activeCs,
+                typography = typography,
+                extra = extra,
+                resolvedLook = look,
+            )
+            return stargateTacticalColors(
+                colorScheme = activeCs,
+                accentColor = tokens.dragHandleColor,
+                surfaceBackground = tokens.opaqueSurfaceRef,
+                highContrast = hc,
+            )
+        }
+
+        fun assertThreeSymmetricChevronPixels(hc: Boolean, label: String) {
+            composeRule.waitForIdle()
+            val handleNode = composeRule.onNodeWithTag(THEMED_SHEET_STARGATE_DRAG_HANDLE_TAG)
+            val _ = handleNode.assertIsDisplayed()
+            val handleBounds = handleNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "$label drag handle height (${handleBounds.height}) must stay <= 8.dp",
+                handleBounds.height <= 8.dp,
+            )
+
+            val view = requireNotNull(rootView)
+            val currentDensity = requireNotNull(density)
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap))
+
+            val rawBounds = handleNode.fetchSemanticsNode().boundsInRoot
+            val cx = (rawBounds.left + rawBounds.right) * 0.5f
+            val cy = ((rawBounds.top + rawBounds.bottom) * 0.5f).roundToInt().coerceIn(0, bitmap.height - 1)
+            val flankCenterOffsetPx = with(currentDensity) { (9.dp + 4.dp + 6.dp).toPx() }
+            val leftX = (cx - flankCenterOffsetPx).roundToInt().coerceIn(0, bitmap.width - 1)
+            val midX = cx.roundToInt().coerceIn(0, bitmap.width - 1)
+            val rightX = (cx + flankCenterOffsetPx).roundToInt().coerceIn(0, bitmap.width - 1)
+
+            val tactical = expectedTactical(hc)
+            assertEquals(
+                "$label center chevron pixel must use chevronActive",
+                tactical.chevronActive.toArgb(),
+                bitmap.getPixel(midX, cy),
+            )
+            assertEquals(
+                "$label left flanking chevron pixel must use chevronIdle",
+                tactical.chevronIdle.toArgb(),
+                bitmap.getPixel(leftX, cy),
+            )
+            assertEquals(
+                "$label right flanking chevron pixel must use chevronIdle",
+                tactical.chevronIdle.toArgb(),
+                bitmap.getPixel(rightX, cy),
+            )
+        }
+
+        // Standard Stargate Command LTR
+        assertThreeSymmetricChevronPixels(hc = false, label = "Stargate LTR")
+
+        // Stargate Command RTL must be pixel-identical and symmetric
+        composeRule.runOnIdle { layoutDirection = LayoutDirection.Rtl }
+        assertThreeSymmetricChevronPixels(hc = false, label = "Stargate RTL")
+
+        // High-contrast Stargate Command must use elevated contrast tactical colors
+        composeRule.runOnIdle {
+            layoutDirection = LayoutDirection.Ltr
+            highContrast = true
+        }
+        assertThreeSymmetricChevronPixels(hc = true, label = "Stargate High-Contrast")
+
+        // Cyberpunk retains CHAMFERED_BAR and must not render Stargate chevron handle
+        composeRule.runOnIdle {
+            highContrast = false
+            activePack = LayoutPacks.CYBERPUNK
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(THEMED_SHEET_STARGATE_DRAG_HANDLE_TAG).assertDoesNotExist()
+
+        // Handleless Stargate docked sheet must not render chevron drag handle
+        composeRule.runOnIdle {
+            activePack = LayoutPacks.STARGATE
+            showDragHandle = false
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(THEMED_SHEET_STARGATE_DRAG_HANDLE_TAG).assertDoesNotExist()
     }
 
     @Test

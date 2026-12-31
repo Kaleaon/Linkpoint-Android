@@ -83,6 +83,7 @@ import java.io.ByteArrayInputStream
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 class HypergridSuitcaseAndIarUiTest {
@@ -428,8 +429,8 @@ class HypergridSuitcaseAndIarUiTest {
 
         composeRule.waitForIdle()
         val context = RuntimeEnvironment.getApplication()
-        val expectedIssueLabel = context.getString(R.string.hypergrid_hop_issue_both)
-        val expectedCopyLabel = context.getString(R.string.hypergrid_hop_copy_eligible, "1")
+        val expectedIssueLabel = context.getString(FeatureWorldToolsR.string.hypergrid_hop_issue_both)
+        val expectedCopyLabel = context.getString(FeatureWorldToolsR.string.hypergrid_hop_copy_eligible, "1")
 
         fun assertTextWrapsWithoutTruncation(label: String, text: String, useUnmergedTree: Boolean = false) {
             val node = composeRule.onNodeWithText(text, useUnmergedTree = useUnmergedTree).assertIsDisplayed()

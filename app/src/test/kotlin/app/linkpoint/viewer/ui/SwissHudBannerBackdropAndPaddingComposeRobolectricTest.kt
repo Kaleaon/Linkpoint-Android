@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -141,7 +142,7 @@ class SwissHudBannerBackdropAndPaddingComposeRobolectricTest {
     fun hudBannersPreserveBackdropBorderAndDensityPaddingAcrossSwissRuleRailAndDefault() {
         var activePack by mutableStateOf(LayoutPacks.SWISS)
         var griefPanicActive by mutableStateOf(false)
-        var expectedCardPaddingDp by mutableStateOf(0f)
+        var expectedCardPaddingDp by mutableFloatStateOf(0f)
         var expectedHasViewportBorder by mutableStateOf(false)
 
         val crowdDiet = sampleCrowdDietState()
@@ -294,7 +295,7 @@ class SwissHudBannerBackdropAndPaddingComposeRobolectricTest {
     fun griefGuardQuarantineTrayAppliesOpaqueAwarePaddingAcrossSwissRuleRailAndDefault() {
         var activePack by mutableStateOf(LayoutPacks.SWISS)
         var panicShieldActive by mutableStateOf(true)
-        var expectedCardPaddingDp by mutableStateOf(0f)
+        var expectedCardPaddingDp by mutableFloatStateOf(0f)
 
         val incident = sampleIncident()
         val griefState = GriefGuardState(

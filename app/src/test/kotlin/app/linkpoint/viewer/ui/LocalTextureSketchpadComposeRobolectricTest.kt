@@ -72,6 +72,8 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import kotlin.math.min
+import app.linkpoint.feature.buildstudio.R as FeatureBuildStudioR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class LocalTextureSketchpadComposeRobolectricTest {
@@ -1349,7 +1351,7 @@ class LocalTextureSketchpadComposeRobolectricTest {
             // Status copy advertises both touch and D-pad controls.
             composeRule.onNodeWithTag("sketchpad_live_status")
                 .performScrollTo()
-                .assertTextEquals(app.getString(R.string.sketchpad_status_finger_fallback, 0))
+                .assertTextEquals(app.getString(FeatureBuildStudioR.string.sketchpad_status_finger_fallback, 0))
 
             val brushLabel = app.getString(R.string.sketchpad_tool_brush)
             val canvas = composeRule.onNodeWithTag("sketchpad_canvas")
@@ -1367,7 +1369,7 @@ class LocalTextureSketchpadComposeRobolectricTest {
                     val desc = node.config.getOrNull(SemanticsProperties.StateDescription)
                     desc != null &&
                         desc.contains(app.getString(R.string.sketchpad_canvas_state_pen_up, 100, brushLabel)) &&
-                        desc.contains(app.getString(R.string.a11y_dpad_capture_active))
+                        desc.contains(app.getString(UiComponentsR.string.a11y_dpad_capture_active))
                 },
             )
 

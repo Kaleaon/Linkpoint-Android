@@ -954,33 +954,38 @@ class LslScriptEditorLogicTest {
 
     @Test
     fun shouldUseTwoColumnScriptEditorLayoutMatchesTabletAndCompactBreakpoints() {
-        // Tablet and desktop bounds (>= 600.dp width, non-compact body height) enable two-column mode
-        assertTrue(shouldUseTwoColumnScriptEditorLayout(availableWidth = 600.dp, availableHeight = 520.dp))
-        assertTrue(shouldUseTwoColumnScriptEditorLayout(availableWidth = 688.dp, availableHeight = 540.dp))
-        assertTrue(shouldUseTwoColumnScriptEditorLayout(availableWidth = 828.dp, availableHeight = 560.dp))
-        assertTrue(shouldUseTwoColumnScriptEditorLayout(availableWidth = 600.dp, availableHeight = 280.dp))
+        // Adaptive dialog spec twoColumn = true with non-compact body height enables two-column mode
+        assertTrue(shouldUseTwoColumnScriptEditorLayout(adaptiveDialogTwoColumn = true, availableHeight = 520.dp))
+        assertTrue(shouldUseTwoColumnScriptEditorLayout(adaptiveDialogTwoColumn = true, availableHeight = 280.dp))
+        assertTrue(shouldUseTwoColumnScriptEditorLayout(adaptiveDialogTwoColumn = true, availableHeight = Dp.Unspecified))
 
-        // Phone widths (< 600.dp) stay single-column
-        assertFalse(shouldUseTwoColumnScriptEditorLayout(availableWidth = 360.dp, availableHeight = 540.dp))
-        assertFalse(shouldUseTwoColumnScriptEditorLayout(availableWidth = 390.dp, availableHeight = 540.dp))
-        assertFalse(shouldUseTwoColumnScriptEditorLayout(availableWidth = 599.dp, availableHeight = 540.dp))
+        // Adaptive dialog spec twoColumn = false stays single-column
+        assertFalse(shouldUseTwoColumnScriptEditorLayout(adaptiveDialogTwoColumn = false, availableHeight = 540.dp))
 
-        // Compact body heights (< 280.dp, e.g. IME-reduced) stay single-column
-        assertFalse(shouldUseTwoColumnScriptEditorLayout(availableWidth = 720.dp, availableHeight = 279.dp))
-        assertFalse(shouldUseTwoColumnScriptEditorLayout(availableWidth = 860.dp, availableHeight = 200.dp))
+        // Compact body heights (< 280.dp, e.g. IME-reduced) stay single-column even when twoColumn = true
+        assertFalse(shouldUseTwoColumnScriptEditorLayout(adaptiveDialogTwoColumn = true, availableHeight = 279.dp))
+        assertFalse(shouldUseTwoColumnScriptEditorLayout(adaptiveDialogTwoColumn = true, availableHeight = 200.dp))
 
-        // Host unified scroll or unspecified width stay single-column
+        // Host unified scroll stays single-column even when twoColumn = true
         assertFalse(
             shouldUseTwoColumnScriptEditorLayout(
-                availableWidth = 720.dp,
+                adaptiveDialogTwoColumn = true,
                 availableHeight = 540.dp,
                 hostUnifiedScroll = true,
             ),
         )
-        assertFalse(shouldUseTwoColumnScriptEditorLayout(availableWidth = Dp.Unspecified, availableHeight = 540.dp))
 
         // CREATIVE_STUDIO archetype bounds resolve to 720.dp on tablets, 860.dp on desktop, 680.dp max height,
-        // and clamp below 600.dp on compact-height viewports (< 480.dp) and narrow foldable safe panes.
+        // enable twoColumn on tablet/desktop, and clamp twoColumn to false on phone, compact-height viewports
+        // (< 480.dp), and narrow foldable safe panes (< 600.dp).
+        val phoneSpec = resolveAdaptiveDialogSpec(
+            windowWidthDp = 390.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 844.dp,
+        )
+        assertFalse(phoneSpec.twoColumn)
+        assertFalse(shouldUseTwoColumnScriptEditorLayout(adaptiveDialogTwoColumn = phoneSpec.twoColumn, availableHeight = 540.dp))
+
         val tabletSpec = resolveAdaptiveDialogSpec(
             windowWidthDp = 840.dp,
             archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
@@ -989,6 +994,8 @@ class LslScriptEditorLogicTest {
         assertEquals(ADAPTIVE_DIALOG_STUDIO_TABLET_MAX_WIDTH_DP, tabletSpec.maxWidth)
         assertEquals(ADAPTIVE_DIALOG_STANDARD_MAX_HEIGHT_DP, tabletSpec.maxHeight)
         assertFalse(tabletSpec.applyReadingMeasure)
+        assertTrue(tabletSpec.twoColumn)
+        assertTrue(shouldUseTwoColumnScriptEditorLayout(adaptiveDialogTwoColumn = tabletSpec.twoColumn, availableHeight = 540.dp))
 
         val desktopSpec = resolveAdaptiveDialogSpec(
             windowWidthDp = 1280.dp,
@@ -997,13 +1004,16 @@ class LslScriptEditorLogicTest {
         )
         assertEquals(ADAPTIVE_DIALOG_STUDIO_DESKTOP_MAX_WIDTH_DP, desktopSpec.maxWidth)
         assertEquals(ADAPTIVE_DIALOG_STANDARD_MAX_HEIGHT_DP, desktopSpec.maxHeight)
+        assertTrue(desktopSpec.twoColumn)
+        assertTrue(shouldUseTwoColumnScriptEditorLayout(adaptiveDialogTwoColumn = desktopSpec.twoColumn, availableHeight = 560.dp))
 
         val compactHeightSpec = resolveAdaptiveDialogSpec(
             windowWidthDp = 840.dp,
             archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
             windowHeightDp = 420.dp,
         )
-        assertFalse(shouldUseTwoColumnScriptEditorLayout(availableWidth = compactHeightSpec.maxWidth, availableHeight = 320.dp))
+        assertFalse(compactHeightSpec.twoColumn)
+        assertFalse(shouldUseTwoColumnScriptEditorLayout(adaptiveDialogTwoColumn = compactHeightSpec.twoColumn, availableHeight = 320.dp))
 
         val narrowFoldableSpec = resolveAdaptiveDialogSpec(
             windowWidthDp = 840.dp,
@@ -1011,6 +1021,7 @@ class LslScriptEditorLogicTest {
             windowHeightDp = 900.dp,
             safePaneWidthDp = 410.dp,
         )
-        assertFalse(shouldUseTwoColumnScriptEditorLayout(availableWidth = narrowFoldableSpec.maxWidth, availableHeight = 540.dp))
+        assertFalse(narrowFoldableSpec.twoColumn)
+        assertFalse(shouldUseTwoColumnScriptEditorLayout(adaptiveDialogTwoColumn = narrowFoldableSpec.twoColumn, availableHeight = 540.dp))
     }
 }

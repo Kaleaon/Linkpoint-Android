@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
@@ -25,8 +26,8 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.SegmentedMeter
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlin.math.roundToInt
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 private const val PRIM_METER_SEGMENTS = 20
 private const val PHYSICS_FPS_WARN_THRESHOLD = 35f
@@ -161,50 +162,50 @@ fun SimulatorPhysicsBreakdownCard(
     val valueNeutralColor = if (isLive) cs.onSurface else mutedColor
 
     ThemedToolPanel(
-        title = viewerStringResource("diagnostics_physics_panel_title", "Simulator & Physics Engine"),
-        subtitle = viewerStringResource("diagnostics_physics_panel_subtitle", "Region physics, scripts & capacity"),
+        title = stringResource(FeatureSettingsR.string.diagnostics_physics_panel_title),
+        subtitle = stringResource(FeatureSettingsR.string.diagnostics_physics_panel_subtitle),
         accentColor = if (isLive) cs.primary else mutedColor,
         modifier = modifier.testTag("diagnostics_physics_panel"),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(density.compactSpacing)) {
             BreakdownMetricRow(
-                label = viewerStringResource("diagnostics_physics_fps_label", "Physics FPS"),
+                label = stringResource(FeatureSettingsR.string.diagnostics_physics_fps_label),
                 value = physicsFpsText,
                 valueColor = physicsFpsColor,
                 modifier = Modifier.testTag("diagnostics_physics_fps_row"),
             )
             BreakdownMetricRow(
-                label = viewerStringResource("diagnostics_active_scripts_label", "Active scripts"),
+                label = stringResource(FeatureSettingsR.string.diagnostics_active_scripts_label),
                 value = activeScriptsText,
                 valueColor = valueNeutralColor,
                 modifier = Modifier.testTag("diagnostics_active_scripts_row"),
             )
             BreakdownMetricRow(
-                label = viewerStringResource("diagnostics_script_frame_time_label", "Script frame time"),
+                label = stringResource(FeatureSettingsR.string.diagnostics_script_frame_time_label),
                 value = scriptsTimeText,
                 valueColor = valueNeutralColor,
                 modifier = Modifier.testTag("diagnostics_script_frame_time_row"),
             )
             BreakdownMetricRow(
-                label = viewerStringResource("diagnostics_frame_time_label", "Frame time"),
+                label = stringResource(FeatureSettingsR.string.diagnostics_frame_time_label),
                 value = frameTimeText,
                 valueColor = valueNeutralColor,
                 modifier = Modifier.testTag("diagnostics_frame_time_row"),
             )
             BreakdownMetricRow(
-                label = viewerStringResource("diagnostics_spare_time_label", "Spare / Sleep time"),
+                label = stringResource(FeatureSettingsR.string.diagnostics_spare_time_label),
                 value = spareSleepText,
                 valueColor = valueNeutralColor,
                 modifier = Modifier.testTag("diagnostics_spare_sleep_row"),
             )
             BreakdownMetricRow(
-                label = viewerStringResource("diagnostics_active_agents_label", "Active agents"),
+                label = stringResource(FeatureSettingsR.string.diagnostics_active_agents_label),
                 value = activeAgentsText,
                 valueColor = valueNeutralColor,
                 modifier = Modifier.testTag("diagnostics_active_agents_row"),
             )
             BreakdownMetricRow(
-                label = viewerStringResource("diagnostics_active_objects_label", "Active objects / IPS"),
+                label = stringResource(FeatureSettingsR.string.diagnostics_active_objects_label),
                 value = activeObjsIpsText,
                 valueColor = valueNeutralColor,
                 modifier = Modifier.testTag("diagnostics_active_objects_row"),
@@ -216,7 +217,7 @@ fun SimulatorPhysicsBreakdownCard(
                 verticalArrangement = Arrangement.spacedBy(look.spacingUnit),
             ) {
                 BreakdownMetricRow(
-                    label = viewerStringResource("diagnostics_region_prims_label", "Region prims"),
+                    label = stringResource(FeatureSettingsR.string.diagnostics_region_prims_label),
                     value = primCapacityText,
                     valueColor = if (primCapacityIsLive) valueNeutralColor else mutedColor,
                 )
@@ -229,11 +230,7 @@ fun SimulatorPhysicsBreakdownCard(
                     higherIsBetter = false,
                     warnThreshold = primMeterMax * 0.8f,
                     criticalThreshold = primMeterMax * 0.95f,
-                    contentDescription = viewerStringResource(
-                        "diagnostics_prim_meter_cd",
-                        "Region prim usage: %1\$s",
-                        primCapacityText,
-                    ),
+                    contentDescription = stringResource(FeatureSettingsR.string.diagnostics_prim_meter_cd, primCapacityText),
                     modifier = Modifier.testTag("diagnostics_prim_capacity_meter"),
                 )
             }
@@ -293,44 +290,44 @@ fun NetworkProtocolBreakdownCard(
     val valueNeutralColor = if (isLive) cs.onSurface else mutedColor
 
     ThemedToolPanel(
-        title = viewerStringResource("diagnostics_network_panel_title", "Network & Protocol Stack"),
-        subtitle = viewerStringResource("diagnostics_network_panel_subtitle", "UDP circuit throughput & simulator host"),
+        title = stringResource(FeatureSettingsR.string.diagnostics_network_panel_title),
+        subtitle = stringResource(FeatureSettingsR.string.diagnostics_network_panel_subtitle),
         accentColor = if (isLive) cs.primary else mutedColor,
         modifier = modifier.testTag("diagnostics_network_panel"),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(density.compactSpacing)) {
             BreakdownMetricRow(
-                label = viewerStringResource("diagnostics_sim_host_label", "Simulator host"),
+                label = stringResource(FeatureSettingsR.string.diagnostics_sim_host_label),
                 value = hostText,
                 valueColor = valueNeutralColor,
                 modifier = Modifier.testTag("diagnostics_sim_host_row"),
             )
             BreakdownMetricRow(
-                label = viewerStringResource("diagnostics_udp_inbound_label", "UDP inbound"),
+                label = stringResource(FeatureSettingsR.string.diagnostics_udp_inbound_label),
                 value = udpInText,
                 valueColor = liveUdpColor,
                 modifier = Modifier.testTag("diagnostics_udp_inbound_row"),
             )
             BreakdownMetricRow(
-                label = viewerStringResource("diagnostics_udp_outbound_label", "UDP outbound"),
+                label = stringResource(FeatureSettingsR.string.diagnostics_udp_outbound_label),
                 value = udpOutText,
                 valueColor = liveUdpColor,
                 modifier = Modifier.testTag("diagnostics_udp_outbound_row"),
             )
             BreakdownMetricRow(
-                label = viewerStringResource("diagnostics_sim_pps_label", "Simulator PPS"),
+                label = stringResource(FeatureSettingsR.string.diagnostics_sim_pps_label),
                 value = simPpsText,
                 valueColor = valueNeutralColor,
                 modifier = Modifier.testTag("diagnostics_sim_pps_row"),
             )
             BreakdownMetricRow(
-                label = viewerStringResource("diagnostics_http_asset_inbound_label", "HTTP assets inbound"),
+                label = stringResource(FeatureSettingsR.string.diagnostics_http_asset_inbound_label),
                 value = httpInText,
                 valueColor = liveHttpColor,
                 modifier = Modifier.testTag("diagnostics_http_asset_inbound_row"),
             )
             BreakdownMetricRow(
-                label = viewerStringResource("diagnostics_region_product_label", "Region product"),
+                label = stringResource(FeatureSettingsR.string.diagnostics_region_product_label),
                 value = productText,
                 valueColor = valueNeutralColor,
                 modifier = Modifier.testTag("diagnostics_region_product_row"),

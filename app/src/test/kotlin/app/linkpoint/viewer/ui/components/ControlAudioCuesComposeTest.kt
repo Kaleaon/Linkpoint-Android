@@ -873,6 +873,12 @@ class ControlAudioCuesComposeTest {
             }
         }
 
+        // Declutter: controls live in a collapsed accordion; expand it first.
+        val _ = composeRule.onNodeWithTag("quick_prefs_accordion_audio_chimes")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
         // All five chime chips start selected.
         for (tag in chimeTags) {
             val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsSelected()
@@ -1434,6 +1440,13 @@ class ControlAudioCuesComposeTest {
                     SoundScreen(host = app.host)
                 }
             }
+
+            // Declutter: panel starts collapsed; expand it before scrolling to its controls.
+            val _ = composeRule.onNodeWithTag("sound_mixer_list")
+                .performScrollToNode(hasTestTag("sound_panel_toggle_local_ui_sounds"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("sound_panel_toggle_local_ui_sounds").performClick()
+            composeRule.waitForIdle()
 
             val _ = composeRule
                 .onNodeWithTag("sound_mixer_list")

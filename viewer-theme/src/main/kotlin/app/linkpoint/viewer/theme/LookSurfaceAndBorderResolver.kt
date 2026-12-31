@@ -985,6 +985,8 @@ fun resolveRadarChromeProfile(navChrome: NavChrome): RadarChromeProfile {
         -> RadarCrosshairStyle.STANDARD_OUTLINE
     }
     val ringStyle = when (navChrome) {
+        NavChrome.STARGATE_COMMAND -> RadarRingStyle.STARGATE_TACTICAL
+
         NavChrome.CYBERPUNK -> RadarRingStyle.CYBERPUNK
 
         NavChrome.LEFT_RAIL -> RadarRingStyle.ART_DECO
@@ -998,7 +1000,6 @@ fun resolveRadarChromeProfile(navChrome: NavChrome): RadarChromeProfile {
         NavChrome.BOTTOM_EDITORIAL,
         NavChrome.ORBITAL_HUD,
         NavChrome.COMPACT_DOCK,
-        NavChrome.STARGATE_COMMAND,
         NavChrome.LIQUID_GLASS,
         NavChrome.M3_EXPRESSIVE,
         NavChrome.WINAMP_CLASSIC,

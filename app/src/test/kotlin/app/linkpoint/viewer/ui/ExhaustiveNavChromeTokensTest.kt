@@ -12,7 +12,9 @@ import app.linkpoint.viewer.theme.NearbyChatToastBorderPolicy
 import app.linkpoint.viewer.theme.NearbyChatToastChromeStyle
 import app.linkpoint.viewer.theme.NearbyChatToastSurfacePolicy
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.RadarCrosshairStyle
 import app.linkpoint.viewer.theme.RadarPerimeterStyle
+import app.linkpoint.viewer.theme.RadarRingStyle
 import app.linkpoint.viewer.theme.SoundRadarReticleStyle
 import app.linkpoint.viewer.theme.WorldChatBarChromeStyle
 import app.linkpoint.viewer.theme.WorldChatBarShadowPolicy
@@ -83,6 +85,10 @@ class ExhaustiveNavChromeTokensTest {
             SoundRadarReticleStyle.FRUTIGER_AERO_ORB,
             LookResolver.radarChromeProfileFor(NavChrome.FRUTIGER_AERO).soundRadarReticleStyle,
         )
+        val stargateProfile = LookResolver.radarChromeProfileFor(NavChrome.STARGATE_COMMAND)
+        assertEquals(RadarPerimeterStyle.STARGATE_CHEVRONS, stargateProfile.perimeterStyle)
+        assertEquals(RadarCrosshairStyle.STARGATE_RETICLE, stargateProfile.crosshairStyle)
+        assertEquals(RadarRingStyle.STARGATE_TACTICAL, stargateProfile.ringStyle)
         for (chrome in NavChrome.entries) {
             val profile = LookResolver.radarChromeProfileFor(chrome)
             assertTrue("Expected positive heading cone alpha for $chrome", profile.headingConeAlpha > 0f)
