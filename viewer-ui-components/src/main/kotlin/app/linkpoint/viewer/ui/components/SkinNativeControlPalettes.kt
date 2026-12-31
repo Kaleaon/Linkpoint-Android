@@ -704,11 +704,12 @@ fun resolveSegmentedPillTrackGeometry(
 fun resolveWinampLedSwitchLabelColor(
     colorScheme: ColorScheme,
     checked: Boolean,
+    textFloor: Double = ColorContrast.WCAG_AA_TEXT,
 ): Color = if (checked) {
     ColorContrast.ensureMinContrast(
         colorScheme.primary,
         colorScheme.surfaceContainerHighest,
-        ColorContrast.WCAG_AA_TEXT,
+        textFloor,
     )
 } else {
     colorScheme.onSurfaceVariant

@@ -475,6 +475,24 @@ internal suspend fun ViewerSession.saveAndSyncShapeImpl(
             return@runSessionAppearanceSave false
         }
 
+        val saveAsNewTargetFolder = if (saveAsNew) {
+            bodyPartsFolderId() ?: _inventory.value.rootId
+        } else {
+            null
+        }
+        if (saveAsNew && saveAsNewTargetFolder != null) {
+            checkRlvaNewShapePermission(saveAsNewTargetFolder)?.let { (msg, reason) ->
+                val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = reason))
+                appearanceBakeCoordinator.cancelPendingBackgroundBake()
+                markTerminalState()
+                _appearanceSyncState.value = AppearanceSyncState.Failed(
+                    failureReason = AppearanceSyncFailureReason.RlvaShapeRestricted,
+                    retryable = false,
+                )
+                return@runSessionAppearanceSave false
+            }
+        }
+
         val myId = selfId
         if (myId != null) {
             val prev = scene.avatarAppearance(myId)
@@ -626,6 +644,7 @@ internal suspend fun ViewerSession.saveAndSyncShapeImpl(
                     wearable = editedShape,
                     name = targetName,
                     description = "Edited in Linkpoint Body Shape Studio",
+                    targetFolderId = saveAsNewTargetFolder,
                     nextOwnerMask = WearablePermissions.PERM_DEFAULT_NEXT_OWNER,
                 )
                 // Upload + create confirmed: any later failure (COF sync,
@@ -848,21 +867,46 @@ internal fun ViewerSession.canModifyWornShapeImpl(): Boolean {
     return item.canModify
 }
 
+private fun ViewerSession.wornShapeItemIds(): List<UUID> = buildList {
+    wornWearables.value[WearableType.SHAPE].orEmpty().forEach { add(it.itemId) }
+    wornShapeItem()?.let { item ->
+        add(item.id)
+    }
+}
+
 /** Check RLVa restrictions governing shape edits and replacement. */
 private fun ViewerSession.checkRlvaShapePermission(): String? {
-    val shapeIds = buildList {
-        wornWearables.value[WearableType.SHAPE].orEmpty().forEach { add(it.itemId) }
-        wornShapeItem()?.let { item ->
-            add(item.id)
-        }
-    }
-    val decision = attachmentRlvaGate.canModifyWearable(WearableType.SHAPE, shapeIds)
+    val decision = attachmentRlvaGate.canModifyWearable(WearableType.SHAPE, wornShapeItemIds())
     if (decision is AttachmentRlvaGate.Decision.Blocked) {
         return if (decision.typedReason == SessionNoticeReason.RlvaOutfitRestricted) {
             "Shape changes are restricted by RLVa"
         } else {
             decision.reason
         }
+    }
+    return null
+}
+
+/**
+ * Check RLVa destination-folder and folder-aware incoming wear restrictions governing creating
+ * and equipping a brand-new shape item in [targetFolderId].
+ */
+private fun ViewerSession.checkRlvaNewShapePermission(targetFolderId: UUID): Pair<String, SessionNoticeReason>? {
+    val destDecision = inventoryRlvaGuard.canUseDestinationFolder(
+        inv = _inventory.value,
+        destinationFolderId = targetFolderId,
+    )
+    if (destDecision is InventoryRlvaGuard.Decision.Blocked) {
+        return destDecision.reason to destDecision.typedReason
+    }
+    val wearDecision = attachmentRlvaGate.canWearWearable(
+        slot = WearableType.SHAPE,
+        incomingItemIds = emptyList(),
+        replacedItemIds = wornShapeItemIds(),
+        incomingFolderId = targetFolderId,
+    )
+    if (wearDecision is AttachmentRlvaGate.Decision.Blocked) {
+        return wearDecision.reason to wearDecision.typedReason
     }
     return null
 }
@@ -1080,6 +1124,10 @@ internal suspend fun ViewerSession.saveWornShapeAsImpl(
         val targetFolder = bodyPartsFolderId()
             ?: _inventory.value.rootId
             ?: return@runSessionAppearanceSave ShapeSaveResult.Error("Body Parts inventory folder is not available yet.")
+        checkRlvaNewShapePermission(targetFolder)?.let { (msg, reason) ->
+            val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = reason))
+            return@runSessionAppearanceSave ShapeSaveResult.BlockedByRlva(msg)
+        }
 
         var persisted = false
         try {
@@ -1393,13 +1441,19 @@ internal suspend fun ViewerSession.saveWearableAsCopyImpl(
         } else {
             emptyList()
         }
+        val resolvedTargetFolderId = resolveWearableTargetFolderId(
+            isBodyPart = wearableType.isBodyPart,
+            targetFolderId = targetFolderId,
+        )
+        requireRlvaDestinationAllowed(resolvedTargetFolderId)
         val wearDecision = attachmentRlvaGate.canWearWearable(
             slot = wearableType,
             incomingItemIds = emptyList(),
             replacedItemIds = replacedItemIds,
+            incomingFolderId = resolvedTargetFolderId,
         )
         if (wearDecision is AttachmentRlvaGate.Decision.Blocked) {
-            _notices.tryEmit(ViewerNotice.Error(wearDecision.reason, typedReason = wearDecision.typedReason))
+            val _ = _notices.tryEmit(ViewerNotice.Error(wearDecision.reason, typedReason = wearDecision.typedReason))
             throw IllegalStateException(wearDecision.reason)
         }
 
@@ -1417,7 +1471,7 @@ internal suspend fun ViewerSession.saveWearableAsCopyImpl(
                 wearable = wearable,
                 name = cleanName,
                 description = cleanDesc,
-                targetFolderId = targetFolderId,
+                targetFolderId = resolvedTargetFolderId,
                 nextOwnerMask = nextOwnerMask.toLong() and 0xFFFFFFFFL,
             )
         } catch (e: kotlinx.coroutines.CancellationException) {
