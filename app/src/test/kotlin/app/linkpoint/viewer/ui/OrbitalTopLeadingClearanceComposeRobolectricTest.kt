@@ -24,6 +24,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.mcp.McpKillSwitchSource
 import app.linkpoint.viewer.PrivacyShieldState
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -109,7 +110,7 @@ class OrbitalTopLeadingClearanceComposeRobolectricTest {
             host.setHudTopEssentialsBarVisible(true)
             host.parcelAudio.setCustomMusicUrl("")
             if (verifyTopCenterBanner) {
-                host.triggerMcpKillSwitch("OrbitalTopLeadingClearanceTest")
+                host.triggerMcpKillSwitch(McpKillSwitchSource.WORLD_HUD)
             }
 
             composeRule.setContent {
