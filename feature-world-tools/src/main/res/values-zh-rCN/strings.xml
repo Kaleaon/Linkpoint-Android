@@ -1065,6 +1065,7 @@
     <string name="settings_land_experiences_unsupported_title">此处不支持体验</string>
     <string name="settings_parcel_admin_auto_return_apply">应用</string>
     <string name="settings_parcel_admin_auto_return_label">自动退回分钟数（0 = 关闭）</string>
+    <string name="settings_parcel_admin_category_actions_title">按类别高亮与退回</string>
     <string name="settings_parcel_admin_no_object_owners">此地块尚未报告任何物体。</string>
     <string name="settings_parcel_admin_no_object_owners_title">地块上暂无物体</string>
     <string name="settings_parcel_admin_object_owners_title">物体所有者</string>
@@ -1072,6 +1073,7 @@
     <string name="settings_parcel_admin_owner_group_prim_summary">群组 · 图元：%1$d</string>
     <string name="settings_parcel_admin_refresh_owners">刷新</string>
     <string name="settings_parcel_admin_return_selected">退回所选 (%1$d)</string>
+    <string name="settings_parcel_admin_show_owner_category">显示所有者</string>
     <string name="settings_parcel_bounds_area">已选面积：%1$s m²</string>
     <string name="settings_parcel_bounds_area_none">已选面积：—</string>
     <string name="settings_sound_music_stream_summary">Media3 引擎 · 支持 SHOUTcast、Icecast、MP3、AAC+、Ogg、HLS 与 .pls/.m3u</string>
@@ -1940,6 +1942,19 @@
     <string name="world_perf_overlay_asset_http">HTTP: 纹理 %1$s · 网格 %2$s · 材质 %3$s · 雕塑 %4$s</string>
     <string name="world_perf_overlay_asset_streamer">流式: %1$s 队列 · %2$s 活动 · %3$s GPU (%4$sMB) · %5$s 失败</string>
     <string name="world_perf_overlay_hide_cd">隐藏性能监控悬浮层</string>
+    <string name="world_perf_overlay_mobile_health_data">主要流量：%1$s · %2$s</string>
+    <string name="world_perf_overlay_mobile_health_preset_balanced">均衡</string>
+    <string name="world_perf_overlay_mobile_health_preset_strict">严格</string>
+    <string name="world_perf_overlay_mobile_health_preset_ultra">极致</string>
+    <string name="world_perf_overlay_mobile_health_thermal">温度状态：%1$s</string>
+    <string name="world_perf_overlay_mobile_health_thermal_auto_off">温控自动：关</string>
+    <string name="world_perf_overlay_mobile_health_thermal_auto_on">温控自动：开</string>
+    <string name="world_perf_overlay_mobile_health_thermal_cool">凉爽</string>
+    <string name="world_perf_overlay_mobile_health_thermal_critical">严重过热</string>
+    <string name="world_perf_overlay_mobile_health_thermal_hot">过热</string>
+    <string name="world_perf_overlay_mobile_health_thermal_stepdown">温控降档：%1$s</string>
+    <string name="world_perf_overlay_mobile_health_thermal_warm">微热</string>
+    <string name="world_perf_overlay_mobile_health_title">移动健康</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (均值 %3$s, 峰值 %4$s)</string>
     <string name="world_perf_overlay_network_sim">模拟器: %1$s FPS · TD %2$s · 物理 %3$s · Ag:%4$s Scr:%5$s</string>
     <string name="world_perf_overlay_network_sim_times">耗时: 帧 %1$s · 网络 %2$s · 物理 %3$s · 脚本 %4$s · 代理 %5$s · 图像 %6$s</string>

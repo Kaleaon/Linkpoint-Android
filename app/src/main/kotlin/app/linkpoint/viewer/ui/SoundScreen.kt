@@ -45,6 +45,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.media.CastMediaSource
+import app.linkpoint.viewer.media.ParcelVideoPolicy
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -97,6 +98,7 @@ fun SoundScreen(host: ViewerHost) {
     val mediaFilterSnapshot by host.mediaDomainFilter.collectAsStateWithLifecycle()
     val spatialStatus by host.soundController.spatializerStatus.collectAsStateWithLifecycle()
     val audio by host.parcelAudio.state.collectAsStateWithLifecycle()
+    val parcelVideoState by host.parcelVideo.state.collectAsStateWithLifecycle()
     val bookmarks by host.parcelAudio.bookmarks.collectAsStateWithLifecycle()
     val recentTracks by host.parcelAudio.trackJournal.collectAsStateWithLifecycle()
     val parcel by host.session.parcel.collectAsStateWithLifecycle()
@@ -561,9 +563,113 @@ fun SoundScreen(host: ViewerHost) {
                                 }
                             } else if (media.url.isNotBlank()) {
                                 val isVideo = isLikelyVideoUrl(media.url, media.type)
+                                val supportsInWorldVideo = ParcelVideoPolicy.isEligibleInWorldParcelVideo(media)
                                 val externalUrl = validatedExternalParcelMediaUrl(media.url)
                                 if (isVideo || externalUrl != null) {
                                     ThemedFlowActionRow {
+                                        if (supportsInWorldVideo) {
+                                            val inWorldPlaying = parcelVideoState.isPlayingOrBuffering
+                                            ThemedButton(
+                                                onClick = {
+                                                    val evaluation =
+                                                        host.evaluateMediaDomain(
+                                                            url = media.url,
+                                                            source = MediaFilterSource.PARCEL_MEDIA,
+                                                        )
+                                                    if (evaluation == MediaDomainEvaluation.ALLOWED) {
+                                                        val _ = host.parcelVideo.togglePlayPause()
+                                                    }
+                                                },
+                                                modifier =
+                                                Modifier
+                                                    .defaultMinSize(
+                                                        minHeight = 48.dp,
+                                                    ).testTag("sound_media_play_in_world"),
+                                            ) {
+                                                Icon(
+                                                    if (inWorldPlaying) LinkpointIcons.Media.Pause else LinkpointIcons.Media.Video,
+                                                    contentDescription = null,
+                                                )
+                                                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                                                Text(
+                                                    if (inWorldPlaying) {
+                                                        stringResource(R.string.world_sound_pause_in_world)
+                                                    } else {
+                                                        stringResource(R.string.world_sound_play_in_world)
+                                                    },
+                                                )
+                                            }
+                                            if (parcelVideoState.isActive) {
+                                                ThemedButton(
+                                                    onClick = { host.parcelVideo.toggleMute() },
+                                                    variant = ThemedButtonVariant.OUTLINED,
+                                                    modifier =
+                                                    Modifier
+                                                        .defaultMinSize(
+                                                            minHeight = 48.dp,
+                                                        ).testTag("sound_media_mute_in_world"),
+                                                ) {
+                                                    Icon(
+                                                        if (parcelVideoState.isMuted) {
+                                                            LinkpointIcons.Media.VolumeMuted
+                                                        } else {
+                                                            LinkpointIcons.Media.VolumeOn
+                                                        },
+                                                        contentDescription = null,
+                                                    )
+                                                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                                                    Text(
+                                                        if (parcelVideoState.isMuted) {
+                                                            stringResource(R.string.world_sound_unmute_in_world)
+                                                        } else {
+                                                            stringResource(R.string.world_sound_mute_in_world)
+                                                        },
+                                                    )
+                                                }
+                                                ThemedButton(
+                                                    onClick = { host.parcelVideo.stop() },
+                                                    variant = ThemedButtonVariant.OUTLINED,
+                                                    modifier =
+                                                    Modifier
+                                                        .defaultMinSize(
+                                                            minHeight = 48.dp,
+                                                        ).testTag("sound_media_stop_in_world"),
+                                                ) {
+                                                    Icon(LinkpointIcons.Media.Stop, contentDescription = null)
+                                                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                                                    Text(stringResource(R.string.world_sound_stop_media))
+                                                }
+                                            }
+                                        }
+                                        if (isVideo) {
+                                            ThemedButton(
+                                                onClick = {
+                                                    val evaluation =
+                                                        host.evaluateMediaDomain(
+                                                            url = media.url,
+                                                            source = MediaFilterSource.PARCEL_MEDIA,
+                                                        )
+                                                    if (evaluation == MediaDomainEvaluation.ALLOWED) {
+                                                        host.parcelVideo.pause()
+                                                        videoPlayerUrl = media.url
+                                                    }
+                                                },
+                                                variant = if (supportsInWorldVideo) {
+                                                    ThemedButtonVariant.OUTLINED
+                                                } else {
+                                                    ThemedButtonVariant.PRIMARY
+                                                },
+                                                modifier =
+                                                Modifier
+                                                    .defaultMinSize(
+                                                        minHeight = 48.dp,
+                                                    ).testTag("sound_media_play_video"),
+                                            ) {
+                                                Icon(LinkpointIcons.Media.Play, contentDescription = null)
+                                                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                                                Text(stringResource(R.string.world_sound_watch_in_app))
+                                            }
+                                        }
                                         if (isVideo && castState.isCastAvailable) {
                                             ThemedButton(
                                                 onClick = {
@@ -607,29 +713,6 @@ fun SoundScreen(host: ViewerHost) {
                                                 Text(stringResource(R.string.world_sound_cast_video_button))
                                             }
                                         }
-                                        if (isVideo) {
-                                            ThemedButton(
-                                                onClick = {
-                                                    val evaluation =
-                                                        host.evaluateMediaDomain(
-                                                            url = media.url,
-                                                            source = MediaFilterSource.PARCEL_MEDIA,
-                                                        )
-                                                    if (evaluation == MediaDomainEvaluation.ALLOWED) {
-                                                        videoPlayerUrl = media.url
-                                                    }
-                                                },
-                                                modifier =
-                                                Modifier
-                                                    .defaultMinSize(
-                                                        minHeight = 48.dp,
-                                                    ).testTag("sound_media_play_video"),
-                                            ) {
-                                                Icon(LinkpointIcons.Media.Play, contentDescription = null)
-                                                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                                                Text(stringResource(R.string.world_sound_watch_in_app))
-                                            }
-                                        }
                                         if (externalUrl != null) {
                                             ThemedButton(
                                                 onClick = {
@@ -664,16 +747,16 @@ fun SoundScreen(host: ViewerHost) {
                                         }
                                     }
                                 }
-                                if (castState.isConnected && castState.activeSource == CastMediaSource.PARCEL_VIDEO) {
-                                    ActiveCastRouteStrip(
-                                        castState = castState,
-                                        onTogglePlayPause = { host.castCoordinator.togglePlayPauseRemote() },
-                                        onStop = { host.castCoordinator.stopRemote() },
-                                        onVolumeChange = { host.castCoordinator.setRemoteVolume(it) },
-                                        onDisconnect = { host.castCoordinator.disconnect() },
-                                        testTagPrefix = "sound_media_cast_strip",
-                                    )
-                                }
+                            }
+                            if (castState.isConnected && castState.activeSource == CastMediaSource.PARCEL_VIDEO) {
+                                ActiveCastRouteStrip(
+                                    castState = castState,
+                                    onTogglePlayPause = { host.castCoordinator.togglePlayPauseRemote() },
+                                    onStop = { host.castCoordinator.stopRemote() },
+                                    onVolumeChange = { host.castCoordinator.setRemoteVolume(it) },
+                                    onDisconnect = { host.castCoordinator.disconnect() },
+                                    testTagPrefix = "sound_media_cast_strip",
+                                )
                             }
                         }
                     }

@@ -572,4 +572,39 @@ class SnapshotPreviewFlowTest {
             events,
         )
     }
+
+    @Test
+    fun applyContactSheetMemoryTrimClearsOnAggressiveWhenDismissibleAndDefersWhenBusy() {
+        val events = mutableListOf<String>()
+
+        applyContactSheetMemoryTrim(
+            tier = MemoryTrimTier.MODERATE,
+            canDismiss = true,
+            clearStudio = { events += "clearStudio" },
+            markTrimPending = { events += "markPending" },
+        )
+        applyContactSheetMemoryTrim(
+            tier = MemoryTrimTier.NORMAL,
+            canDismiss = true,
+            clearStudio = { events += "clearStudio" },
+            markTrimPending = { events += "markPending" },
+        )
+        applyContactSheetMemoryTrim(
+            tier = MemoryTrimTier.AGGRESSIVE,
+            canDismiss = false,
+            clearStudio = { events += "clearStudio" },
+            markTrimPending = { events += "markPending" },
+        )
+        applyContactSheetMemoryTrim(
+            tier = MemoryTrimTier.AGGRESSIVE,
+            canDismiss = true,
+            clearStudio = { events += "clearStudio" },
+            markTrimPending = { events += "markPending" },
+        )
+
+        assertEquals(
+            listOf("markPending", "clearStudio"),
+            events,
+        )
+    }
 }

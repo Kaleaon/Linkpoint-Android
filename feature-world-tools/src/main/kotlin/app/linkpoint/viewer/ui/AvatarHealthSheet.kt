@@ -857,7 +857,9 @@ fun AvatarHealthSheet(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        statusMessage = AvatarHealthOutcome.CharacterTestFailed(e.message).formatLocalized(context)
+                        statusMessage = AvatarHealthOutcome.CharacterTestFailed(
+                            e.toUserFacingError(context, logTag = "AvatarHealthSheet"),
+                        ).formatLocalized(context)
                         statusIsError = true
                     } finally {
                         characterTestInProgress = false
