@@ -585,7 +585,7 @@ internal fun WorldRenderer.createPredictivePreloadCoordinator(): SharedPredictiv
     { session.selfId },
     sharedPool,
     textureFetcherRef,
-    { id -> if (pbrMaterialsEnabled) materialFetcher.peek(id) else null },
+    materialFetcher::peek,
     maxWarmQueueSize = WorldRenderer.MAX_PREDICTIVE_WARM_QUEUE,
     useSrgbForColorTextures = true,
 )

@@ -603,6 +603,10 @@ class Prefs(
         const val KEY_CHAT_AUTO_REPLACE_ENABLED = "chat_auto_replace_enabled"
         const val KEY_CHAT_AUTO_REPLACE_LISTS_XML = "chat_auto_replace_lists_xml"
         const val KEY_CHAT_RECENT_EMOJIS = "chat_recent_emojis"
+        const val KEY_REZ_PLATFORM_SIZE_METERS = "rez_platform_size_meters"
+        const val DEFAULT_REZ_PLATFORM_SIZE_METERS = 5f
+        const val MIN_REZ_PLATFORM_SIZE_METERS = 5f
+        const val MAX_REZ_PLATFORM_SIZE_METERS = 64f
         const val MAX_RECENT_EMOJIS = 24
         const val KEY_GRAPHICS_AUTO_TIER_APPLIED = "graphics_auto_tier_applied_v1"
         const val KEY_ACCOUNT_MATURITY_RATING = "account_maturity_rating"
@@ -734,6 +738,7 @@ class Prefs(
         const val KEY_NOTIFY_RADAR_ALERTS = "notify_radar_alerts"
         internal const val KEY_NOTIFY_MCP_APPROVALS = "notify_mcp_approvals"
         internal const val KEY_NOTIFY_EVENT_REMINDERS = "notify_event_reminders"
+        internal const val KEY_NOTIFY_SCHEDULED_GROUP_NOTICES = "notify_scheduled_group_notices"
         internal const val KEY_NOTIFY_INCOMING_VOICE_CALLS = "notify_incoming_voice_calls"
         internal const val KEY_NOTIFY_MISSED_VOICE_CALLS = "notify_missed_voice_calls"
         internal const val KEY_NOTIFY_APP_UPDATES = "notify_app_updates"

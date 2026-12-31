@@ -261,6 +261,7 @@ class WorldRenderer(
     internal var flexiFrameCounter = 0L
     internal val texAnimDrawnIds = ArrayList<Long>()
     internal val texAnimUvScratch = FloatArray(TextureAnimParams.UV_SCRATCH_SIZE)
+    internal var texAnimFrameCounter = 0L
     internal val multiFaceBlendDrawn = ArrayList<Drawn>()
 
     internal fun syncMultiFaceBlendTracking(d: Drawn) {
@@ -690,7 +691,7 @@ class WorldRenderer(
     internal var latestEnvSample: EnvSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
     internal var latestAuroraFrame: AuroraAtmosphereFrame? = null
     internal val terrain = createTerrainRenderer()
-    internal val neighborTerrains = HashMap<Long, TerrainRenderer>()
+    internal val terrainCoordinator = MultiRegionTerrainCoordinator(root = terrain)
 
     internal fun effectiveTerrainMaxTextureDimension(): Int = if (gpuMipmapGenerationSupported) {
         textureFetcherRef.maxDimension
@@ -744,8 +745,10 @@ class WorldRenderer(
                 labels?.renderMetadataRangeMeters = value.renderMetadataRangeMeters
                 dynamicResDirty = true
                 forceSync = true
-                terrain.setVisible(value.showTerrain)
-                setNeighborTerrainsVisible(value.showTerrain && value.isolatedLocalId == null)
+                terrainCoordinator.setVisibility(
+                    showRoot = value.showTerrain,
+                    showNeighbors = value.showTerrain && value.isolatedLocalId == null,
+                )
                 environmentRenderer.setLayerVisibility(
                     showSky = value.showSky,
                     showWater = value.showWater,

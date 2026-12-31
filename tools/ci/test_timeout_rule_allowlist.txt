@@ -796,7 +796,6 @@ viewer-host/src/test/kotlin/app/linkpoint/viewer/MemorySoakTelemetryTest.kt
 viewer-host/src/test/kotlin/app/linkpoint/viewer/NoWallClockPollingGuardrailTest.kt
 viewer-host/src/test/kotlin/app/linkpoint/viewer/NotificationPresentationCoordinatorTest.kt
 viewer-host/src/test/kotlin/app/linkpoint/viewer/OnDemandHydrationAndTieredMemoryTrimTest.kt
-viewer-host/src/test/kotlin/app/linkpoint/viewer/ParcelVenueProfileControllerTest.kt
 viewer-host/src/test/kotlin/app/linkpoint/viewer/PrimaryPaymentBackgroundNotificationTest.kt
 viewer-host/src/test/kotlin/app/linkpoint/viewer/ProxyTransportRebindCoordinatorTest.kt
 viewer-host/src/test/kotlin/app/linkpoint/viewer/QuickReplyToastArrivalMapperTest.kt
