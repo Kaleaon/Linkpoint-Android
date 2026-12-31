@@ -88,6 +88,8 @@ FIXTURE_FILES = (
     "viewer-ui-state/build.gradle.kts",
     "wear/build.gradle.kts",
     "wear/src/main/AndroidManifest.xml",
+    "wear/src/main/kotlin/app/linkpoint/wear/ui/GeneratedWearDesignTokens.kt",
+    "wear/src/main/kotlin/app/linkpoint/wear/ui/WearStatusPalette.kt",
     "wear/src/test/kotlin/app/linkpoint/wear/TestWearApp.kt",
     "wear/src/test/resources/robolectric.properties",
     "world/build.gradle.kts",

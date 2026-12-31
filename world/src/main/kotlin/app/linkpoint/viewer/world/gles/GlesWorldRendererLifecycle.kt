@@ -381,7 +381,7 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
             it.pbrMaterialsEnabled = pbrMaterialsEnabled
             it.setViewport(viewportWidth, viewportHeight)
         }
-    val post = GlesPostBloomPass(isEs3 = es3Pipeline).also { it.initGpuResources() }
+    val post = GlesPostBloomPass(isEs3 = es3Pipeline, maxSamples = glContext.maxSamples).also { it.initGpuResources() }
     val waterRefl = GlesWaterPlanarReflectionPass(
         isEs3 = es3Pipeline,
         gpuMipmapsSupported = softwareRendererCaps.allowGpuMipmapGeneration,

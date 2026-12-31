@@ -339,6 +339,7 @@ jobs:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
           VERIFY_MOCKGRID_OAR: ${{ inputs.verify_mockgrid_oar }}
+          LINKPOINT_VERIFY_UPSTREAM_REMOTE: "true"
           RUN_SPOTLESS: ${{ needs.detect-changes.outputs.spotless }}
           SPOTLESS_FULL: ${{ needs.detect-changes.outputs.spotless_full }}
           RUN_CORE: ${{ needs.detect-changes.outputs.core }}

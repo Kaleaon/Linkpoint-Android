@@ -464,6 +464,23 @@ class GlesWorldRenderer(
             }
         }
 
+    @Volatile override var renderAttachedLights: Boolean = app.linkpoint.viewer.world.RenderSettingBounds.DEFAULT_RENDER_ATTACHED_LIGHTS
+        set(value) {
+            if (field != value) {
+                field = value
+                forceSync = true
+            }
+        }
+
+    @Volatile override var maxLocalLights: Int = app.linkpoint.viewer.world.RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO
+        set(value) {
+            val clamped = app.linkpoint.viewer.world.RenderSettingBounds.clampMaxLocalLights(value)
+            if (field != clamped) {
+                field = clamped
+                forceSync = true
+            }
+        }
+
     internal fun resolveAvatarQualityPolicy(
         budget: app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetSnapshot = currentBudget,
     ): app.linkpoint.viewer.world.shared.AvatarQualityResolution = app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy.resolve(
@@ -842,8 +859,6 @@ class GlesWorldRenderer(
     internal val adaptiveExposure = AdaptiveExposure()
     internal var adaptiveExposureEv: Float = 0f
     internal var lastSyncedBounceLightLevel: Int = -1
-    internal var lastSyncedAdaptiveExposureEnabled: Boolean = false
-    internal var lastSyncedPhototoolsExposureOverride: Boolean = false
     internal var lastWeatherShelterCheckNs = 0L
     internal var cachedWeatherSheltered = false
     internal val baseSunLightColor = floatArrayOf(1.0f, 0.95f, 0.85f)

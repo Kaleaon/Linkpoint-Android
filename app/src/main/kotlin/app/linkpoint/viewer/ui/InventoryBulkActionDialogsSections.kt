@@ -604,6 +604,9 @@ internal fun InventoryUngroupFolderDialog(dialogs: InventoryBulkDialogsContext) 
                                             },
                                             trashFolder = { id -> host.session.trashInventoryFolderAsync(id) },
                                             onProgress = onProgress,
+                                            formatError = { err ->
+                                                err.toUserFacingError(ctx, logTag = "InventoryUngroupFolder")
+                                            },
                                         )
                                     ) {
                                         InventoryActionLogic.UngroupFolderOutcome.Empty -> {

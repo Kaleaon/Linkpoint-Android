@@ -55,11 +55,20 @@ internal fun GlesWorldRenderer.syncLights(
     allowPendingProjectorRetry: Boolean = true,
 ) {
     val effectsBudget = resolveEffectsBudget()
-    val maxLights = resolveGlesMaxPointLights(
+    val maxWorldLights = resolveGlesMaxPointLights(
         maxGlesLocalLights = effectsBudget.maxGlesLocalLights,
         isEs3 = useEs3Pipeline,
         deviceTier = deviceTier,
     )
+    val maxStudioLights = if (maxWorldLights == 0) {
+        resolveGlesMaxPointLights(
+            maxGlesLocalLights = effectsBudget.maxGlesStudioLocalLights,
+            isEs3 = useEs3Pipeline,
+            deviceTier = deviceTier,
+        )
+    } else {
+        maxWorldLights
+    }
     val activeCubemapPose = activeFrameCubemapToken.pose
     val stereoActive = activeCubemapPose == null && isEffectiveStereoPreviewActive()
     val pose = lastCameraPose
@@ -77,10 +86,12 @@ internal fun GlesWorldRenderer.syncLights(
     val thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL
     val gpuOverloaded = framePacing.isGpuOverloaded
     val sceneVersion = session.scene.lightVersion
+    val attachedLightsEnabled = renderAttachedLights
     var dynamicLightRevision = SharedWorldLightResolver.computeDynamicLightRevision(
         scene = session.scene,
         poseCoordinator = avatarTracker,
         nowNanos = nowNanos,
+        renderAttachedLights = attachedLightsEnabled,
     )
     val studioState = cinematicLook.studioLight
     dynamicLightRevision = SharedWorldLightResolver.mix64(
@@ -125,7 +136,7 @@ internal fun GlesWorldRenderer.syncLights(
             targetX = activePose.center.x,
             targetY = activePose.center.y,
             targetZ = activePose.center.z,
-            maxLocalLights = maxLights,
+            maxLocalLights = maxWorldLights,
             maxLightRangeMeters = effectsBudget.maxLightRangeMeters,
             allowProjectorPrefetch = effectsBudget.allowProjectorPrefetch,
             effectiveSpotShadowDetail = es3Detail,
@@ -139,6 +150,7 @@ internal fun GlesWorldRenderer.syncLights(
             aspect = effectiveAspect,
             stereoPreviewActive = stereoActive,
             cubemapCaptureActive = activeCubemapPose != null,
+            renderAttachedLights = attachedLightsEnabled,
         )
     ) {
         return
@@ -151,6 +163,7 @@ internal fun GlesWorldRenderer.syncLights(
         ownerTransformCache = ownerTransformCache,
         attachmentScratch = attachmentTransformScratch,
         nowNanos = nowNanos,
+        renderAttachedLights = attachedLightsEnabled,
     ) { o, light, position, rotation ->
         entries += GlesLightSceneEntry(
             localId = o.localId,
@@ -163,9 +176,10 @@ internal fun GlesWorldRenderer.syncLights(
     }
     // Client-only 3-point studio portrait rig, resolved identically to the
     // Filament renderer (same spherical orbit, Kelvin + RGB gel mixing, and
-    // thermal cap). Prioritizes Key, Rim, then Fill when maxLights < 3, and
-    // emits nothing (and claims no thermal cap) when maxLights == 0.
-    val studioPartition = if (maxLights > 0) {
+    // thermal cap). Prioritizes Key, Rim, then Fill when maxStudioLights < 3,
+    // stays active when the user sets world local lights to 0 (subject to
+    // hardware/thermal caps), and emits nothing when maxStudioLights == 0.
+    val studioPartition = if (maxStudioLights > 0) {
         app.linkpoint.viewer.world.shared.SharedStudioLightBudgetPartitioner.partition(
             resolvedStudioLights = StudioLight.resolveAll(
                 state = studioState,
@@ -174,7 +188,7 @@ internal fun GlesWorldRenderer.syncLights(
                 up = pose.up,
                 thermalThrottling = thermalThrottling,
             ),
-            maxLocalLights = maxLights,
+            maxLocalLights = maxStudioLights,
         )
     } else {
         app.linkpoint.viewer.world.shared.StudioLightBudgetPartition.EMPTY
@@ -184,7 +198,7 @@ internal fun GlesWorldRenderer.syncLights(
     val texCache = textures
     val resolvedProjectors =
         resolveGlesSpotProjectors(
-            entries = entries,
+            entries = if (maxWorldLights == 0) emptyList() else entries,
             eye = eye,
             effectsBudget = effectsBudget,
             isEs3 = useEs3Pipeline,
@@ -241,7 +255,7 @@ internal fun GlesWorldRenderer.syncLights(
         LocalLightBudgeter.selectTopLights(
             candidates = candidates,
             cameraPos = eye,
-            maxLights = studioPartition.remainingWorldLocalLights,
+            maxLights = if (maxWorldLights == 0) 0 else studioPartition.remainingWorldLocalLights,
             maxRangeMeters = effectsBudget.maxLightRangeMeters,
             idOf = { it.first },
             posOf = { Vec3(it.second.x, it.second.y, it.second.z) },
@@ -263,13 +277,13 @@ internal fun GlesWorldRenderer.syncLights(
     activeLights += mergeGlesStudioLight(
         selected = selected.map { it.second },
         studioLights = resolvedStudioLights,
-        maxLights = maxLights,
+        maxLights = maxStudioLights,
     )
     val _ = packGlesPointLightUniforms(
         lights = activeLights,
         posRangeOut = lightPosRangeBuf,
         colorFalloffOut = lightColorIntBuf,
-        maxLights = maxLights,
+        maxLights = maxStudioLights,
     )
     activeProjectors.clear()
     activeProjectors += resolvedProjectors.projectors
@@ -282,7 +296,7 @@ internal fun GlesWorldRenderer.syncLights(
         targetX = activePose.center.x,
         targetY = activePose.center.y,
         targetZ = activePose.center.z,
-        maxLocalLights = maxLights,
+        maxLocalLights = maxWorldLights,
         maxLightRangeMeters = effectsBudget.maxLightRangeMeters,
         allowProjectorPrefetch = effectsBudget.allowProjectorPrefetch,
         effectiveSpotShadowDetail = es3Detail,
@@ -295,6 +309,7 @@ internal fun GlesWorldRenderer.syncLights(
         aspect = effectiveAspect,
         stereoPreviewActive = stereoActive,
         cubemapCaptureActive = activeCubemapPose != null,
+        renderAttachedLights = attachedLightsEnabled,
     )
     entries.clear()
     candidates.clear()

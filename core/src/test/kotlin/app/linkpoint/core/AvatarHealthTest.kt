@@ -374,7 +374,7 @@ class AvatarHealthTest {
     }
 
     @Test
-    fun sceneStorePreservesPerAnimationSourcePairingAndTracksBounded100EntryHistory() {
+    fun sceneStoreDecouplesAnimationsFromSourcesAndTracksBounded100EntryHistory() {
         val store = SceneStore()
         val avatarId = UUID.randomUUID()
         val animA = UUID.randomUUID()
@@ -383,7 +383,7 @@ class AvatarHealthTest {
         val objA = UUID.randomUUID()
         val objB = UUID.randomUUID()
 
-        // Duplicate source object across two animations + one animation with missing/null source
+        // Single unambiguous non-null source across multiple animations (no positional zipping)
         store.applyAvatarAnimation(
             avatarId = avatarId,
             animations = listOf(animA, animB, animC),
@@ -392,22 +392,18 @@ class AvatarHealthTest {
             timestampMs = 1_000L,
         )
         val appearance = store.avatarAppearance(avatarId)!!
-        assertEquals(3, appearance.animationEntries.size)
-        assertEquals(animA, appearance.animationEntries[0].animationId)
-        assertEquals(10, appearance.animationEntries[0].sequenceId)
-        assertEquals(objA, appearance.animationEntries[0].sourceObjectId)
-        assertEquals(animB, appearance.animationEntries[1].animationId)
-        assertEquals(objA, appearance.animationEntries[1].sourceObjectId)
-        assertEquals(animC, appearance.animationEntries[2].animationId)
-        assertEquals(null, appearance.animationEntries[2].sourceObjectId)
-        // Deduplicated sources list remains preserved for aggregate callers
+        assertEquals(listOf(animA, animB, animC), appearance.animations)
+        assertEquals(listOf(animA to 10, animB to 11, animC to 12), appearance.animationSequences)
         assertEquals(listOf(objA), appearance.animationSources)
 
         val history1 = store.recentAvatarAnimations(avatarId)
         assertEquals(3, history1.size)
         assertTrue(history1.all { it.active && it.startedAtMs == 1_000L })
+        assertTrue(history1.all { it.sourceObjectId == objA && it.candidateSourceObjectIds == listOf(objA) })
 
-        // Follow-up packet stops animA, keeps animB active, and starts a new anim from objB
+        // Follow-up packet stops animA, keeps animB active, and starts animD while two objects animate simultaneously.
+        // Because AnimationList and AnimationSourceList are independent, animD must NOT be zipped by index to objB;
+        // instead it records null exact sourceObjectId and exposes both candidateSourceObjectIds.
         val animD = UUID.randomUUID()
         store.applyAvatarAnimation(
             avatarId = avatarId,
@@ -420,7 +416,8 @@ class AvatarHealthTest {
         assertEquals(4, history2.size)
         // Newest-first: animD should be at index 0
         assertEquals(animD, history2[0].animationId)
-        assertEquals(objB, history2[0].sourceObjectId)
+        assertNull("Multi-source packet must not assign exact sourceObjectId by index", history2[0].sourceObjectId)
+        assertEquals(listOf(objA, objB), history2[0].candidateSourceObjectIds)
         assertEquals(2_500L, history2[0].startedAtMs)
         assertTrue(history2[0].active)
 
@@ -428,8 +425,15 @@ class AvatarHealthTest {
         assertFalse(byId.getValue(animA).active)
         assertEquals(objA, byId.getValue(animA).sourceObjectId)
         assertTrue(byId.getValue(animB).active)
+        assertEquals(objA, byId.getValue(animB).sourceObjectId)
         assertEquals(1_000L, byId.getValue(animB).startedAtMs)
         assertFalse(byId.getValue(animC).active)
+
+        // Stopping animD must remove animD without discarding unrelated object UUIDs from animationSources.
+        store.markAvatarAnimationStopped(avatarId, animD)
+        val afterStopAppearance = store.avatarAppearance(avatarId)!!
+        assertEquals(listOf(animB), afterStopAppearance.animations)
+        assertEquals(listOf(objA, objB), afterStopAppearance.animationSources)
 
         // Eviction beyond 100 entries drops oldest entries and preserves newest 100
         val freshStore = SceneStore()
@@ -565,10 +569,8 @@ class AvatarHealthTest {
         val appearance = store.avatarAppearance(remoteId)
         assertNotNull("Active appearance must still update when recordHistory is false", appearance)
         assertEquals(listOf(animA, animB), appearance!!.animations)
+        assertEquals(listOf(animA to 7, animB to 8), appearance.animationSequences)
         assertEquals(listOf(sourceObj), appearance.animationSources)
-        assertEquals(2, appearance.animationEntries.size)
-        assertEquals(7, appearance.animationEntries[0].sequenceId)
-        assertEquals(sourceObj, appearance.animationEntries[0].sourceObjectId)
         assertTrue(
             "recentAvatarAnimations must remain empty when recordHistory is false",
             store.recentAvatarAnimations(remoteId).isEmpty(),

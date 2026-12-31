@@ -1065,6 +1065,7 @@
     <string name="settings_land_experiences_unsupported_title">여기서는 익스피리언스가 지원되지 않습니다</string>
     <string name="settings_parcel_admin_auto_return_apply">적용</string>
     <string name="settings_parcel_admin_auto_return_label">자동 반환 시간(분, 0 = 끔)</string>
+    <string name="settings_parcel_admin_category_actions_title">카테고리별 강조 표시 및 반환</string>
     <string name="settings_parcel_admin_no_object_owners">이 토지에 아직 보고된 오브젝트가 없습니다.</string>
     <string name="settings_parcel_admin_no_object_owners_title">구획에 오브젝트가 없습니다</string>
     <string name="settings_parcel_admin_object_owners_title">오브젝트 소유자</string>
@@ -1072,6 +1073,7 @@
     <string name="settings_parcel_admin_owner_group_prim_summary">그룹 · 프림: %1$d</string>
     <string name="settings_parcel_admin_refresh_owners">새로고침</string>
     <string name="settings_parcel_admin_return_selected">선택 항목 반환 (%1$d)</string>
+    <string name="settings_parcel_admin_show_owner_category">소유자 표시</string>
     <string name="settings_parcel_bounds_area">선택 면적: %1$s m²</string>
     <string name="settings_parcel_bounds_area_none">선택 면적: —</string>
     <string name="settings_sound_music_stream_summary">Media3 엔진 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS 및 .pls/.m3u 지원</string>
@@ -1828,6 +1830,22 @@
     <string name="world_lsl_script_editor_file_save_preprocessed">전처리된 LSL 저장…</string>
     <string name="world_lsl_script_editor_goto_action">이동</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">줄 번호</string>
+    <string name="world_lsl_script_editor_history_badge_compiled">컴파일됨</string>
+    <string name="world_lsl_script_editor_history_badge_failed">컴파일 실패</string>
+    <string name="world_lsl_script_editor_history_button">리비전 기록 및 차이 비교</string>
+    <string name="world_lsl_script_editor_history_compare_current">현재 초안과 비교</string>
+    <string name="world_lsl_script_editor_history_compare_live">라이브 소스와 비교</string>
+    <string name="world_lsl_script_editor_history_current_vs_live">현재 초안 vs 라이브 소스</string>
+    <string name="world_lsl_script_editor_history_diff_identical">줄 차이가 없습니다.</string>
+    <string name="world_lsl_script_editor_history_diff_summary">+%1$d / -%2$d</string>
+    <string name="world_lsl_script_editor_history_diff_truncated">큰 스크립트의 차이를 단순화했습니다.</string>
+    <string name="world_lsl_script_editor_history_empty">저장된 리비전이 아직 없습니다. 편집 및 컴파일 지점이 자동으로 기록됩니다.</string>
+    <string name="world_lsl_script_editor_history_kind_autosave">자동 저장</string>
+    <string name="world_lsl_script_editor_history_kind_post_compile">컴파일 체크포인트</string>
+    <string name="world_lsl_script_editor_history_kind_pre_save">저장 전 백업</string>
+    <string name="world_lsl_script_editor_history_rollback">롤백</string>
+    <string name="world_lsl_script_editor_history_rolled_back">리비전을 편집기에 복원했습니다. 저장하여 컴파일하거나 실행 취소로 되돌릴 수 있습니다.</string>
+    <string name="world_lsl_script_editor_history_title">리비전 기록</string>
     <string name="world_lsl_script_editor_indent">들여쓰기</string>
     <string name="world_lsl_script_editor_jump_to_error_action">%1$d행 %2$d열로 이동</string>
     <plurals name="world_lsl_script_editor_lint_advisory_banner_title">
@@ -1841,6 +1859,10 @@
     </plurals>
     <string name="world_lsl_script_editor_match_case">대소문자 구분</string>
     <string name="world_lsl_script_editor_outdent">내어쓰기</string>
+    <string name="world_lsl_script_editor_recovered_draft_compare">비교</string>
+    <string name="world_lsl_script_editor_recovered_draft_dismiss">닫기</string>
+    <string name="world_lsl_script_editor_recovered_draft_restore">복원</string>
+    <string name="world_lsl_script_editor_recovered_draft_title">저장된 로컬 초안이 있습니다</string>
     <string name="world_lsl_script_editor_replace_toggle">바꾸기 컨트롤 전환</string>
     <string name="world_lsl_script_editor_signature_hint_cd">매개변수 시그니처: %1$s</string>
     <string name="world_lsl_script_editor_slua_unavailable">이 지역에서는 SLua를 지원하지 않습니다</string>
@@ -1920,6 +1942,19 @@
     <string name="world_perf_overlay_asset_http">HTTP: 텍스처 %1$s · 메시 %2$s · 머티리얼 %3$s · 스컬프트 %4$s</string>
     <string name="world_perf_overlay_asset_streamer">스트림: %1$s 대기 · %2$s 활성 · %3$s GPU (%4$sMB) · %5$s 실패</string>
     <string name="world_perf_overlay_hide_cd">성능 모니터 오버레이 숨기기</string>
+    <string name="world_perf_overlay_mobile_health_data">최다 데이터: %1$s · %2$s</string>
+    <string name="world_perf_overlay_mobile_health_preset_balanced">균형</string>
+    <string name="world_perf_overlay_mobile_health_preset_strict">엄격</string>
+    <string name="world_perf_overlay_mobile_health_preset_ultra">울트라</string>
+    <string name="world_perf_overlay_mobile_health_thermal">발열 상태: %1$s</string>
+    <string name="world_perf_overlay_mobile_health_thermal_auto_off">발열 자동: 꺼짐</string>
+    <string name="world_perf_overlay_mobile_health_thermal_auto_on">발열 자동: 켜짐</string>
+    <string name="world_perf_overlay_mobile_health_thermal_cool">쾌적</string>
+    <string name="world_perf_overlay_mobile_health_thermal_critical">위험</string>
+    <string name="world_perf_overlay_mobile_health_thermal_hot">뜨거움</string>
+    <string name="world_perf_overlay_mobile_health_thermal_stepdown">발열 하향: %1$s</string>
+    <string name="world_perf_overlay_mobile_health_thermal_warm">따뜻함</string>
+    <string name="world_perf_overlay_mobile_health_title">모바일 상태</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (평균 %3$s, 최대 %4$s)</string>
     <string name="world_perf_overlay_network_sim">Sim: %1$s FPS · TD %2$s · 물리 %3$s · Ag:%4$s Scr:%5$s</string>
     <string name="world_perf_overlay_network_sim_times">시간: 프레임 %1$s · 네트워크 %2$s · 물리 %3$s · 스크립트 %4$s · 에이전트 %5$s · 이미지 %6$s</string>
@@ -2014,6 +2049,8 @@
     <string name="world_shared_media_state_playing">재생 중</string>
     <string name="world_shared_media_state_stopped">중지됨</string>
     <string name="world_shared_media_url_placeholder">미디어 URL 입력</string>
+    <string name="world_sound_bookmark_confirm_delete_message">저장된 스트림 북마크 \"%1$s\"을(를) 영구적으로 삭제합니다.</string>
+    <string name="world_sound_bookmark_confirm_delete_title">스트림 북마크를 삭제할까요?</string>
     <string name="world_sound_bookmark_dialog_add_title">스트림 북마크</string>
     <string name="world_sound_bookmark_dialog_rename_title">북마크 이름 변경</string>
     <string name="world_sound_bookmark_label_field">북마크 이름</string>

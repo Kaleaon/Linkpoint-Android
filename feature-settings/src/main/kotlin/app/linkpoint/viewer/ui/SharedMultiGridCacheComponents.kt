@@ -29,11 +29,11 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSurfaceTint
+import app.linkpoint.viewer.ui.components.CapacitySegmentedMeter
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.calibrateThemedButtonColors
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
@@ -169,12 +169,16 @@ fun SharedCachedGridRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                ThemedLinearTrack(
-                    progress = shareRatio,
-                    fillColor = barColor,
-                    height = 6.dp,
+                CapacitySegmentedMeter(
+                    ratio = shareRatio.takeIf { it.isFinite() },
+                    segments = 10,
+                    isLive = shareRatio.isFinite(),
+                    nominalColor = barColor,
+                    height = 8.dp,
                     contentDescription = stringResource(FeatureSettingsR.string.settings_cache_grid_share_cd, gridLabel),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("settings_cache_grid_meter_${entry.gridKey}"),
                 )
                 Text(
                     text = AssetCacheManager.formatBytes(entry.reclaimableBytes),

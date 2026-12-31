@@ -613,7 +613,13 @@
     <string name="settings_graphics_god_rays_summary_constrained">Disabled on constrained devices while optional post-FX are capped off</string>
     <string name="settings_graphics_god_rays_summary_thermal">Paused while thermal protection is active to reduce GPU heat</string>
     <string name="settings_graphics_governor_priority_title">Load Priority</string>
+    <string name="settings_graphics_local_attached_lights_synced">Synced with Quick Prefs &amp; Phototools</string>
+    <string name="settings_graphics_local_attached_lights_title">Local &amp; Attached Lights</string>
     <string name="settings_graphics_max_attachments_per_avatar_label">Max Attachments per Avatar</string>
+    <string name="settings_graphics_max_local_lights_auto">Auto</string>
+    <string name="settings_graphics_max_local_lights_label">Max Local Lights</string>
+    <string name="settings_graphics_max_local_lights_off">Off (0)</string>
+    <string name="settings_graphics_max_local_lights_summary">Cap nearby world lights. Set to Off (0) to disable world point/spot lights while keeping Phototools Studio Light active.</string>
     <string name="settings_graphics_max_non_impostor_avatars_label">Max Non-Impostor Avatars</string>
     <string name="settings_graphics_max_non_impostor_avatars_unlimited">Unlimited</string>
     <plurals name="settings_graphics_panel_subtitle">
@@ -632,6 +638,8 @@
     <string name="settings_graphics_preset_high">High</string>
     <string name="settings_graphics_preset_low">Low</string>
     <string name="settings_graphics_preset_mid">Mid</string>
+    <string name="settings_graphics_render_attached_lights_summary">Render lights worn on avatars, such as face lights and handheld lamps. HUD lights are always excluded.</string>
+    <string name="settings_graphics_render_attached_lights_title">Attached Lights (Face Lights)</string>
     <string name="settings_graphics_sky_aurora_summary_battery_saver">Paused while Battery Saver is active to protect battery life</string>
     <string name="settings_graphics_sky_aurora_summary_constrained">Disabled on constrained devices while optional post-FX are capped off</string>
     <string name="settings_graphics_sky_aurora_summary_thermal">Paused while thermal protection is active to reduce GPU heat</string>
@@ -1065,6 +1073,7 @@
     <string name="settings_parcel_admin_hide_owner_cd">Clear 3D highlight for %1$s</string>
     <string name="settings_parcel_admin_highlight_group_label">Group</string>
     <string name="settings_parcel_admin_highlight_others_label">Others</string>
+    <string name="settings_parcel_admin_highlight_owner_label">Owner</string>
     <string name="settings_parcel_admin_highlight_selected">Highlight Selected (%1$d)</string>
     <plurals name="settings_parcel_admin_highlight_selected_label">
         <item quantity="one">%1$d owner</item>

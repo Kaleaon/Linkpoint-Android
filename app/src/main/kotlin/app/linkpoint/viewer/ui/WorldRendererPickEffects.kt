@@ -16,6 +16,7 @@ import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.DoubleTapLandAction
+import app.linkpoint.viewer.media.ParcelVideoPolicy
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -527,13 +528,23 @@ internal fun WorldScreenState.WorldRendererPickEffects(
                 }
 
                 ClickAction.PLAY -> {
-                    val parcelMediaUrl = host.session.parcelMedia.value?.url?.takeIf { it.isNotBlank() }
-                    val message = if (parcelMediaUrl != null) {
-                        val wasPlaying = host.parcelAudio.state.value.isMediaPlaying
-                        host.parcelAudio.toggleMediaPlayback()
-                        if (wasPlaying) ctx.getString(R.string.world_screen_parcel_media_stopped) else ctx.getString(R.string.world_screen_parcel_media_playing)
+                    val parcelMedia = host.session.parcelMedia.value
+                    val message = if (ParcelVideoPolicy.isEligibleInWorldParcelVideo(parcelMedia)) {
+                        val playing = host.parcelVideo.togglePlayPause()
+                        if (playing) {
+                            ctx.getString(R.string.world_screen_parcel_media_playing)
+                        } else {
+                            ctx.getString(R.string.world_screen_parcel_media_paused)
+                        }
                     } else {
-                        ctx.getString(R.string.world_screen_parcel_media_none_available)
+                        val parcelMediaUrl = parcelMedia?.url?.takeIf { it.isNotBlank() }
+                        if (parcelMediaUrl != null) {
+                            val wasPlaying = host.parcelAudio.state.value.isMediaPlaying
+                            host.parcelAudio.toggleMediaPlayback()
+                            if (wasPlaying) ctx.getString(R.string.world_screen_parcel_media_stopped) else ctx.getString(R.string.world_screen_parcel_media_playing)
+                        } else {
+                            ctx.getString(R.string.world_screen_parcel_media_none_available)
+                        }
                     }
                     quickTouchBanner = hit to message
                 }
@@ -553,19 +564,29 @@ internal fun WorldScreenState.WorldRendererPickEffects(
                             isHud = true,
                         )
                     } else {
-                        val safeUrl = validatedExternalParcelMediaUrl(
-                            host.session.parcelMedia.value?.url.orEmpty(),
-                        )
-                        val message = if (safeUrl != null) {
-                            val opened = runCatching {
-                                ctx.startActivity(
-                                    Intent(Intent.ACTION_VIEW, safeUrl.toUri())
-                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                )
-                            }.isSuccess
-                            if (opened) ctx.getString(R.string.world_screen_parcel_media_opening) else ctx.getString(R.string.world_screen_parcel_media_unable_open)
+                        val parcelMedia = host.session.parcelMedia.value
+                        val message = if (ParcelVideoPolicy.isEligibleInWorldParcelVideo(parcelMedia)) {
+                            val playing = host.parcelVideo.togglePlayPause()
+                            if (playing) {
+                                ctx.getString(R.string.world_screen_parcel_media_playing)
+                            } else {
+                                ctx.getString(R.string.world_screen_parcel_media_paused)
+                            }
                         } else {
-                            ctx.getString(R.string.world_screen_parcel_media_no_media_on, label)
+                            val safeUrl = validatedExternalParcelMediaUrl(
+                                parcelMedia?.url.orEmpty(),
+                            )
+                            if (safeUrl != null) {
+                                val opened = runCatching {
+                                    ctx.startActivity(
+                                        Intent(Intent.ACTION_VIEW, safeUrl.toUri())
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                    )
+                                }.isSuccess
+                                if (opened) ctx.getString(R.string.world_screen_parcel_media_opening) else ctx.getString(R.string.world_screen_parcel_media_unable_open)
+                            } else {
+                                ctx.getString(R.string.world_screen_parcel_media_no_media_on, label)
+                            }
                         }
                         quickTouchBanner = hit to message
                     }
@@ -800,13 +821,23 @@ private fun WorldScreenState.handleQuickTouchPick(
                 openTool(ActiveWorldTool.BUILD_STUDIO)
             },
             onPlayMedia = {
-                val parcelMediaUrl = host.session.parcelMedia.value?.url?.takeIf { it.isNotBlank() }
-                if (parcelMediaUrl != null) {
-                    val wasPlaying = host.parcelAudio.state.value.isMediaPlaying
-                    host.parcelAudio.toggleMediaPlayback()
-                    if (wasPlaying) ctx.getString(R.string.world_screen_parcel_media_stopped) else ctx.getString(R.string.world_screen_parcel_media_playing)
+                val parcelMedia = host.session.parcelMedia.value
+                if (ParcelVideoPolicy.isEligibleInWorldParcelVideo(parcelMedia)) {
+                    val playing = host.parcelVideo.togglePlayPause()
+                    if (playing) {
+                        ctx.getString(R.string.world_screen_parcel_media_playing)
+                    } else {
+                        ctx.getString(R.string.world_screen_parcel_media_paused)
+                    }
                 } else {
-                    ctx.getString(R.string.world_screen_parcel_media_none_available)
+                    val parcelMediaUrl = parcelMedia?.url?.takeIf { it.isNotBlank() }
+                    if (parcelMediaUrl != null) {
+                        val wasPlaying = host.parcelAudio.state.value.isMediaPlaying
+                        host.parcelAudio.toggleMediaPlayback()
+                        if (wasPlaying) ctx.getString(R.string.world_screen_parcel_media_stopped) else ctx.getString(R.string.world_screen_parcel_media_playing)
+                    } else {
+                        ctx.getString(R.string.world_screen_parcel_media_none_available)
+                    }
                 }
             },
             onOpenMedia = {
@@ -818,19 +849,29 @@ private fun WorldScreenState.handleQuickTouchPick(
                     sharedMediaTarget = SharedMediaTarget(hit = hit, faceIndex = resolvedMedia.faceIndex)
                     null
                 } else {
-                    val safeUrl = validatedExternalParcelMediaUrl(
-                        host.session.parcelMedia.value?.url.orEmpty(),
-                    )
-                    if (safeUrl != null) {
-                        val opened = runCatching {
-                            ctx.startActivity(
-                                Intent(Intent.ACTION_VIEW, safeUrl.toUri())
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                            )
-                        }.isSuccess
-                        if (opened) ctx.getString(R.string.world_screen_parcel_media_opening) else ctx.getString(R.string.world_screen_parcel_media_unable_open)
+                    val parcelMedia = host.session.parcelMedia.value
+                    if (ParcelVideoPolicy.isEligibleInWorldParcelVideo(parcelMedia)) {
+                        val playing = host.parcelVideo.togglePlayPause()
+                        if (playing) {
+                            ctx.getString(R.string.world_screen_parcel_media_playing)
+                        } else {
+                            ctx.getString(R.string.world_screen_parcel_media_paused)
+                        }
                     } else {
-                        ctx.getString(R.string.world_screen_parcel_media_no_media_on, label)
+                        val safeUrl = validatedExternalParcelMediaUrl(
+                            parcelMedia?.url.orEmpty(),
+                        )
+                        if (safeUrl != null) {
+                            val opened = runCatching {
+                                ctx.startActivity(
+                                    Intent(Intent.ACTION_VIEW, safeUrl.toUri())
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                )
+                            }.isSuccess
+                            if (opened) ctx.getString(R.string.world_screen_parcel_media_opening) else ctx.getString(R.string.world_screen_parcel_media_unable_open)
+                        } else {
+                            ctx.getString(R.string.world_screen_parcel_media_no_media_on, label)
+                        }
                     }
                 }
             },
