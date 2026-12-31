@@ -2271,6 +2271,7 @@
     <string name="world_phototools_save_preset">Enregistrer le préréglage</string>
     <string name="world_phototools_saved_camera_presets">Préréglage de l\'appareil photo enregistré</string>
     <string name="world_phototools_saved_looks">Styles enregistrés</string>
+    <string name="world_phototools_scene_lights_title">Lumières de la scène</string>
     <string name="world_phototools_section_camera_lens">Objectif et rig caméra</string>
     <string name="world_phototools_section_capture_export">Capturer et exporter</string>
     <string name="world_phototools_section_eep_sky">Ciel et éclairage EEP</string>

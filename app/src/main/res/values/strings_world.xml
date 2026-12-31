@@ -2115,6 +2115,7 @@
     <string name="world_phototools_save_preset">Save Preset</string>
     <string name="world_phototools_saved_camera_presets">Saved Camera Presets</string>
     <string name="world_phototools_saved_looks">Saved Looks</string>
+    <string name="world_phototools_scene_lights_title">Scene Lights</string>
     <string name="world_phototools_section_camera_lens">Camera Lens &amp; Rig</string>
     <string name="world_phototools_section_capture_export">Capture &amp; Export</string>
     <string name="world_phototools_section_eep_sky">EEP Sky &amp; Lighting</string>

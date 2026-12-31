@@ -1947,6 +1947,7 @@
     <string name="world_phototools_save_preset">저장 Preset</string>
     <string name="world_phototools_saved_camera_presets">저장된 사진기 Presets</string>
     <string name="world_phototools_saved_looks">저장된 룩</string>
+    <string name="world_phototools_scene_lights_title">장면 조명</string>
     <string name="world_phototools_section_camera_lens">카메라 렌즈 및 리그</string>
     <string name="world_phototools_section_capture_export">캡처 및 내보내기</string>
     <string name="world_phototools_section_eep_sky">EEP 하늘 및 조명</string>

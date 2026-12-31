@@ -2757,6 +2757,7 @@
     <string name="world_phototools_save_preset">حفظ الإعداد المسبق</string>
     <string name="world_phototools_saved_camera_presets">إعدادات الكاميرا المحفوظة</string>
     <string name="world_phototools_saved_looks">المظاهر المحفوظة</string>
+    <string name="world_phototools_scene_lights_title">أضواء المشهد</string>
     <string name="world_phototools_section_camera_lens">عدسة الكاميرا والحامل</string>
     <string name="world_phototools_section_capture_export">الالتقاط والتصدير</string>
     <string name="world_phototools_section_eep_sky">سماء EEP والإضاءة</string>

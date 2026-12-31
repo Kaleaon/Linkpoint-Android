@@ -2433,6 +2433,7 @@
     <string name="world_phototools_save_preset">Сохранить пресет</string>
     <string name="world_phototools_saved_camera_presets">Сохранённые пресеты камеры</string>
     <string name="world_phototools_saved_looks">Сохранённые образы</string>
+    <string name="world_phototools_scene_lights_title">Свет сцены</string>
     <string name="world_phototools_section_camera_lens">Объектив и риг камеры</string>
     <string name="world_phototools_section_capture_export">Съёмка и экспорт</string>
     <string name="world_phototools_section_eep_sky">Небо и освещение EEP</string>

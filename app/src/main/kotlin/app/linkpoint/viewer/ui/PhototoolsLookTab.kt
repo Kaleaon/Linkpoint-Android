@@ -41,8 +41,10 @@ import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -54,9 +56,11 @@ import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.CameraPassthroughLens
 import app.linkpoint.viewer.world.CameraPassthroughPolicy
 import app.linkpoint.viewer.world.CameraPassthroughState
+import app.linkpoint.viewer.world.RenderSettingBounds
 import app.linkpoint.viewer.world.SsaoQuality
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
+import kotlin.math.roundToInt
 
 @Composable
 internal fun PhototoolsLookTabContent(
@@ -90,6 +94,8 @@ internal fun PhototoolsLookTabContent(
     val cinematicLook by host.cinematicLook.collectAsStateWithLifecycle()
     val savedLookPresets by host.savedLookPresets.collectAsStateWithLifecycle()
     val dynamicSkyIbl by host.dynamicSkyIbl.collectAsStateWithLifecycle()
+    val renderAttachedLights by host.renderAttachedLights.collectAsStateWithLifecycle()
+    val maxLocalLights by host.maxLocalLights.collectAsStateWithLifecycle()
     val antiAliasingMode by host.antiAliasingMode.collectAsStateWithLifecycle()
     val ssaoQuality by host.ssaoQuality.collectAsStateWithLifecycle()
     val ssrEnabled by host.ssrEnabled.collectAsStateWithLifecycle()
@@ -485,7 +491,9 @@ internal fun PhototoolsLookTabContent(
         hasActiveOverride =
         cinematicLook.isolateSelfOnly ||
             cinematicLook.studioBackdrop != StudioBackdropMode.WORLD ||
-            cinematicLook.studioLight.enabled,
+            cinematicLook.studioLight.enabled ||
+            !renderAttachedLights ||
+            maxLocalLights != RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO,
         activeBadgeTestTag = "phototools_accordion_active_look_studio",
         modifier = Modifier.testTag("phototools_accordion_look_studio"),
     ) {
@@ -606,6 +614,43 @@ internal fun PhototoolsLookTabContent(
                         )
                     }
                 },
+            )
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            ThemedSectionTitle(stringResource(R.string.world_phototools_scene_lights_title))
+            ThemedSwitchRow(
+                title = stringResource(R.string.settings_graphics_render_attached_lights_title),
+                summary = stringResource(R.string.settings_graphics_render_attached_lights_summary),
+                checked = renderAttachedLights,
+                onCheckedChange = host::setRenderAttachedLights,
+                modifier = Modifier.testTag("phototools_render_attached_lights_toggle"),
+            )
+            val clampedMaxLocalLights = RenderSettingBounds.clampMaxLocalLights(maxLocalLights)
+            val autoLabel = stringResource(R.string.settings_graphics_max_local_lights_auto)
+            val offLabel = stringResource(R.string.settings_graphics_max_local_lights_off)
+            ThemedLabeledSlider(
+                label = stringResource(R.string.settings_graphics_max_local_lights_label),
+                summary = stringResource(R.string.settings_graphics_max_local_lights_summary),
+                value = clampedMaxLocalLights.toFloat(),
+                onValueChange = { host.setMaxLocalLights(it.roundToInt()) },
+                valueRange = RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO.toFloat()..RenderSettingBounds.MAX_MAX_LOCAL_LIGHTS.toFloat(),
+                steps = RenderSettingBounds.MAX_MAX_LOCAL_LIGHTS - RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO - 1,
+                unit = SliderValueUnit.INTEGER,
+                valueFormatter = { v ->
+                    when (val mapped = RenderSettingBounds.clampMaxLocalLights(v.roundToInt())) {
+                        RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO -> autoLabel
+                        RenderSettingBounds.MAX_LOCAL_LIGHTS_OFF -> offLabel
+                        else -> LocaleFormatters.formatInteger(mapped)
+                    }
+                },
+                titleAccessory = {
+                    ThemedChip(
+                        selected = clampedMaxLocalLights == RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO,
+                        onClick = { host.setMaxLocalLights(RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO) },
+                        label = { Text(autoLabel) },
+                        modifier = Modifier.testTag("phototools_max_local_lights_auto_chip"),
+                    )
+                },
+                sliderModifier = Modifier.testTag("phototools_max_local_lights_slider"),
             )
         }
     }

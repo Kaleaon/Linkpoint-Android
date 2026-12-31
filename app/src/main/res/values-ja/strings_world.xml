@@ -1947,6 +1947,7 @@
     <string name="world_phototools_save_preset">プリセットを保存</string>
     <string name="world_phototools_saved_camera_presets">保存されたカメラプリセット</string>
     <string name="world_phototools_saved_looks">保存済みルック</string>
+    <string name="world_phototools_scene_lights_title">シーンライト</string>
     <string name="world_phototools_section_camera_lens">カメラレンズとリグ</string>
     <string name="world_phototools_section_capture_export">撮影とエクスポート</string>
     <string name="world_phototools_section_eep_sky">EEP スカイとライティング</string>
