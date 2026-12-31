@@ -482,16 +482,41 @@ internal suspend fun ViewerSession.materializeLibraryOutfitItems(
             for ((_, copiedId) in directEntries) {
                 val _ = claimedIds.add(copiedId)
             }
-            val matchedFallbackIds = ArrayList<UUID>()
-            for ((targetFolderId, folderRequests) in refreshRequestsByFolder) {
-                var refreshError: Throwable? = null
+            val targetFolderIds = refreshRequestsByFolder.keys.toList()
+            val refreshErrorsByFolder = HashMap<UUID, Throwable>()
+            if (targetFolderIds.size == 1) {
+                val singleFolderId = targetFolderIds[0]
                 try {
-                    fetchInventoryFolder(targetFolderId, force = true)
+                    fetchInventoryFolder(singleFolderId, force = true)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (t: Throwable) {
-                    refreshError = t
+                    refreshErrorsByFolder[singleFolderId] = t
                 }
+            } else {
+                try {
+                    val _ = fetchInventoryFoldersBatchImpl(
+                        folderIds = targetFolderIds,
+                        requireAllRequested = true,
+                        force = true,
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    for (targetFolderId in targetFolderIds) {
+                        try {
+                            fetchInventoryFolder(targetFolderId, force = true)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (folderError: Throwable) {
+                            refreshErrorsByFolder[targetFolderId] = folderError
+                        }
+                    }
+                }
+            }
+            val matchedFallbackIds = ArrayList<UUID>()
+            for ((targetFolderId, folderRequests) in refreshRequestsByFolder) {
+                val refreshError = refreshErrorsByFolder[targetFolderId]
                 val beforeIds = beforeIdsByFolder[targetFolderId].orEmpty()
                 val latestInv = _inventory.value
                 val folderItems = latestInv.items[targetFolderId].orEmpty()
@@ -1319,8 +1344,9 @@ private suspend fun ViewerSession.applyWearOutfitPlan(
 
     val folderName = folder?.name ?: "Outfit"
     if (!cofSyncOk) {
-        val msg = "Failed to sync Current Outfit Folder for \"$folderName\"."
-        system(msg)
+        val cofReason = SystemChatReason.CofSyncFailedForFolder(folderName)
+        val msg = cofReason.toDiagnosticEnglish()
+        system(cofReason)
         if (!cofLoaded || cofId == null) {
             val _ = _notices.tryEmit(
                 ViewerNotice.Error(
@@ -1339,13 +1365,25 @@ private suspend fun ViewerSession.applyWearOutfitPlan(
         ).withNoticeAlreadyEmitted()
     }
     return if (isLibrarySourceFolder) {
-        val verb = if (replace) "wore" else "added"
-        val detail = "Copied \"$folderName\" to My Inventory and $verb $totalApplied item${if (totalApplied == 1) "" else "s"}."
-        system(detail)
-        OutfitActionResult.Success(itemCount = totalApplied, detail = detail)
+        val copyReason = SystemChatReason.CopiedLibraryOutfitAndApplied(
+            folderName = folderName,
+            itemCount = totalApplied,
+            replace = replace,
+        )
+        system(copyReason)
+        OutfitActionResult.Success(
+            itemCount = totalApplied,
+            detail = copyReason.toDiagnosticEnglish(),
+            systemReason = copyReason,
+        )
     } else {
-        system("Applied outfit \"$folderName\" ($totalApplied items)")
-        OutfitActionResult.Success(itemCount = totalApplied, detail = "Applied outfit \"$folderName\"")
+        system(SystemChatReason.AppliedOutfit(folderName, totalApplied))
+        val appliedShort = SystemChatReason.AppliedOutfitShort(folderName)
+        OutfitActionResult.Success(
+            itemCount = totalApplied,
+            detail = appliedShort.toDiagnosticEnglish(),
+            systemReason = appliedShort,
+        )
     }
 }
 
@@ -1363,7 +1401,7 @@ internal fun ViewerSession.rebakeAvatarTexturesImpl() {
         immediate = true,
         forcedRebakeIndices = BakedTextureLayer.entries.map { it.bakeIndex }.toSet(),
     )
-    system("Requested Bakes on Mesh & wearable rebake")
+    system(SystemChatReason.RequestedAppearanceRebake)
 }
 
 /**
@@ -1464,7 +1502,7 @@ private suspend fun ViewerSession.saveCurrentOutfitResultLocked(outfitName: Stri
         }
         val msg = e.message?.takeIf { it.isNotBlank() }
             ?: "Could not save outfit \"$cleanName\" due to RLVa restrictions."
-        system("Failed to save outfit \"$cleanName\": $msg")
+        system(SystemChatReason.FailedToSaveOutfit(cleanName, msg))
         return SaveOutfitResult.Failed(failureReason = e.noticeReason, rolledBack = rolledBack)
     }
 
@@ -1488,7 +1526,7 @@ private suspend fun ViewerSession.saveCurrentOutfitResultLocked(outfitName: Stri
         val msg = detail ?: "Could not save outfit \"$cleanName\": all ${linkRequests.size} item links failed."
         val typedReason = SessionNoticeReason.SaveOutfitAllLinksFailed(cleanName, linkRequests.size, detail)
         _notices.tryEmit(ViewerNotice.Error(msg, typedReason = typedReason))
-        system("Failed to save outfit \"$cleanName\": $msg")
+        system(SystemChatReason.FailedToSaveOutfit(cleanName, msg))
         return SaveOutfitResult.Failed(failureReason = typedReason, rolledBack = rolledBack)
     }
 
@@ -1517,9 +1555,10 @@ private suspend fun ViewerSession.saveCurrentOutfitResultLocked(outfitName: Stri
             )
         }
         val reason = linkOutcome.firstError?.message?.takeIf { it.isNotBlank() }
-        val warning = "Partially saved outfit \"$cleanName\" (${linkOutcome.savedCount} linked, ${linkOutcome.failedCount} failed)"
+        val partialReason = SystemChatReason.PartiallySavedOutfit(cleanName, linkOutcome.savedCount, linkOutcome.failedCount)
+        val warning = partialReason.toDiagnosticEnglish()
         _notices.tryEmit(ViewerNotice.Error(warning, typedReason = SessionNoticeReason.SaveOutfitPartiallySaved(cleanName, linkOutcome.savedCount, linkOutcome.failedCount)))
-        system(warning)
+        system(partialReason)
         return SaveOutfitResult.PartialFailure(
             folderId = newFolderId,
             outfitName = cleanName,
@@ -1556,12 +1595,14 @@ private suspend fun ViewerSession.saveCurrentOutfitResultLocked(outfitName: Stri
             ),
         )
     }
-    val skippedNotes = listOfNotNull(skippedBrokenNote, skippedLibraryNote).joinToString(" ")
-    if (skippedNotes.isNotEmpty()) {
-        system("Saved outfit \"$cleanName\" (${linkOutcome.savedCount} linked items; $skippedNotes)")
-    } else {
-        system("Saved outfit \"$cleanName\" (${linkOutcome.savedCount} linked items)")
-    }
+    system(
+        SystemChatReason.SavedOutfit(
+            outfitName = cleanName,
+            savedCount = linkOutcome.savedCount,
+            skippedBrokenLinkCount = plan.skippedBrokenLinkCount,
+            skippedLibraryItemCount = plan.skippedLibraryItemCount,
+        ),
+    )
     return SaveOutfitResult.Success(
         folderId = newFolderId,
         outfitName = cleanName,
@@ -1880,8 +1921,18 @@ private suspend fun ViewerSession.updateCurrentOutfitInPlaceLocked(targetFolderI
         skippedBrokenLinkCount = plan.skippedBrokenLinkCount,
         skippedLibraryItemCount = plan.skippedLibraryItemCount,
     )
-    system(detail)
-    return OutfitActionResult.Success(itemCount = totalLinked, detail = detail)
+    val updateReason = SystemChatReason.UpdatedOutfit(
+        folderName = targetFolder.name,
+        linkedCount = totalLinked,
+        skippedBrokenLinkCount = plan.skippedBrokenLinkCount,
+        skippedLibraryItemCount = plan.skippedLibraryItemCount,
+    )
+    system(updateReason, diagnosticText = detail)
+    return OutfitActionResult.Success(
+        itemCount = totalLinked,
+        detail = detail,
+        systemReason = updateReason,
+    )
 }
 
 private fun ViewerSession.checkOutfitUpdateFolderProtection(

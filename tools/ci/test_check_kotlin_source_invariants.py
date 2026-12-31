@@ -51,6 +51,7 @@ from check_kotlin_source_invariants import (
     find_raw_enum_label_or_routine_copy_violations,
     find_raw_icon_button_or_dropdown_violations,
     find_raw_material_icons_violations,
+    find_raw_run_catching_in_ui_coroutines_violations,
     find_robolectric_layout_invariant_native_graphics_violations,
     find_scaffold_insets_violations,
     find_stale_raw_material_icons_allowlist_entries,
@@ -7007,6 +7008,49 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             self.assertEqual(len(matching), 1)
             self.assertIn("@GraphicsMode(GraphicsMode.Mode.NATIVE)", matching[0])
 
+    def test_untyped_core_system_chat_literal_violations(self) -> None:
+        from check_kotlin_source_invariants import (
+            find_untyped_core_system_chat_literal_violations,
+        )
+
+        source = "\n".join(
+            [
+                'system("Hardcoded English message")',
+                'onSystemMessage("Hardcoded callback message")',
+                'logSystem("Hardcoded health log")',
+                '// system("Commented out")',
+                "system(SystemChatReason.TeleportCompleted)",
+                'systemRaw("Simulator text")',
+                'internal fun system(text: String) {}',
+            ]
+        )
+        violations = find_untyped_core_system_chat_literal_violations(
+            source, "core/src/main/kotlin/app/linkpoint/core/SampleHandler.kt"
+        )
+        self.assertEqual(len(violations), 3)
+        self.assertIn("SampleHandler.kt:1:", violations[0])
+        self.assertIn("SampleHandler.kt:2:", violations[1])
+        self.assertIn("SampleHandler.kt:3:", violations[2])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / UI_KOTLIN_REL_PATH).mkdir(parents=True, exist_ok=True)
+            core_file = (
+                root / "core/src/main/kotlin/app/linkpoint/core/SyntheticHandler.kt"
+            )
+            core_file.parent.mkdir(parents=True, exist_ok=True)
+            core_file.write_text(
+                'package app.linkpoint.core\nfun demo() { system("Leak") }\n',
+                encoding="utf-8",
+            )
+            repo_violations, _, _ = check_repo(
+                root,
+                raw_material_icons_allowlist={},
+            )
+            core_hits = [v for v in repo_violations if "SyntheticHandler.kt" in v]
+            self.assertEqual(len(core_hits), 1)
+            self.assertIn("SystemChatReason", core_hits[0])
+
     def test_nearby_count_leaf_isolation_rejects_root_collection_and_accepts_leaf_delegation(
         self,
     ) -> None:
@@ -7050,6 +7094,46 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             ),
         }
         self.assertEqual(find_nearby_count_leaf_isolation_violations(good_sources), [])
+
+    def test_raw_run_catching_in_ui_coroutines_flags_launch_and_with_context_only(self) -> None:
+        rel_path = "app/src/main/kotlin/app/linkpoint/viewer/ui/SampleDialog.kt"
+        bad_source = (
+            "fun SampleDialog(scope: CoroutineScope) {\n"
+            "    scope.launch {\n"
+            "        val x = runCatching { fetch() }.getOrNull()\n"
+            "    }\n"
+            "    scope.launch(Dispatchers.IO) {\n"
+            "        val y = runCatching<Int> { compute() }.getOrNull()\n"
+            "    }\n"
+            "    suspend fun load() = withContext(Dispatchers.Default) {\n"
+            "        runCatching { decode() }\n"
+            "    }\n"
+            "}\n"
+        )
+        violations = find_raw_run_catching_in_ui_coroutines_violations(bad_source, rel_path)
+        self.assertEqual(len(violations), 3)
+        self.assertIn(f"{rel_path}:3:", violations[0])
+        self.assertIn(f"{rel_path}:6:", violations[1])
+        self.assertIn(f"{rel_path}:9:", violations[2])
+        self.assertTrue(all("runCatchingCancellable" in v for v in violations))
+
+        good_source = (
+            "fun SampleDialog(scope: CoroutineScope, rawId: String) {\n"
+            "    val parsed = runCatching { UUID.fromString(rawId) }.getOrNull()\n"
+            "    scope.launch {\n"
+            "        // runCatching { ignoredInComment() }\n"
+            '        val note = "runCatching { ignoredInString() }"\n'
+            "        val x = runCatchingCancellable { fetch() }.getOrNull()\n"
+            "    }\n"
+            "    suspend fun load() = withContext(Dispatchers.Default) {\n"
+            "        runCatchingCancellable { decode() }\n"
+            "    }\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_raw_run_catching_in_ui_coroutines_violations(good_source, rel_path),
+            [],
+        )
 
     def test_direct_control_state_tokens_resolve_in_composable_invariant(self) -> None:
         from ui_semantic_token_invariants import (

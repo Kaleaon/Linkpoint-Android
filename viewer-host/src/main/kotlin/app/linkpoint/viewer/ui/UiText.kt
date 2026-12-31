@@ -97,12 +97,15 @@ object NearbyChatNamePolicy {
                 entry.fromName.equals("System", ignoreCase = true) ||
                 entry.fromName.equals(systemNoticeLabel, ignoreCase = true)
             )
+        if (isGenericSystemSender) {
+            return systemNoticeLabel
+        }
         return displaySender(
             name = entry.fromName,
             senderId = if (isSelf) selfId ?: sanitizedSenderId else sanitizedSenderId,
             selfId = if (isSelf) selfId ?: sanitizedSenderId else selfId,
             isObject = isObject,
-            canShowNames = canShowNames || isSelf || isGenericSystemSender,
+            canShowNames = canShowNames || isSelf,
             localizedFallback = localizedFallback,
         )
     }

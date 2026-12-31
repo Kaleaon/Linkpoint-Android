@@ -24,6 +24,8 @@ import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.LindenLedgerStore
 import app.linkpoint.viewer.data.RentLeaseRecord
 import app.linkpoint.viewer.data.RentLeaseStore
+import app.linkpoint.viewer.data.TenantLeaseRecord
+import app.linkpoint.viewer.data.TenantLeaseStore
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,10 +51,25 @@ sealed interface RentalSignalOutcome {
     data class RenewedTrackedLease(val lease: RentLeaseRecord) : RentalSignalOutcome
 }
 
+/** Outcome of reconciling an incoming L$ payment against landlord-tracked tenant leases. */
+sealed interface TenantPaymentReconciliationOutcome {
+    data object Ignored : TenantPaymentReconciliationOutcome
+    data class Underpaid(
+        val lease: TenantLeaseRecord,
+        val amountReceived: Int,
+        val expectedRent: Int,
+    ) : TenantPaymentReconciliationOutcome
+    data class AdvancedTenantLease(
+        val lease: TenantLeaseRecord,
+        val cyclesAdded: Int,
+    ) : TenantPaymentReconciliationOutcome
+}
+
 /**
- * Coordinates per-account rent lease persistence, confirmation-gated lease detection,
- * automatic renewal rollover on confirmed payments or object IMs, multi-stage offline alarm
- * scheduling (48h / 24h / 2h), and live parcel prim / group tier HUD quota alerts.
+ * Coordinates per-account rent lease persistence, landlord tenant lease reconciliation,
+ * confirmation-gated lease detection, automatic renewal rollover on confirmed payments or
+ * object IMs, multi-stage offline alarm scheduling (48h / 24h / 2h), and live parcel prim /
+ * group tier HUD quota alerts.
  */
 class LandWatchdogController(
     private val context: Context,
@@ -83,6 +100,7 @@ class LandWatchdogController(
                 nowMs = nowMs,
             )
         },
+    private val tenantStore: TenantLeaseStore? = null,
 ) {
     private val lock = Any()
     private val quotaObserver = LandQuotaObserver()
@@ -96,6 +114,11 @@ class LandWatchdogController(
 
     private val _leases = MutableStateFlow<List<RentLeaseRecord>>(emptyList())
     val leases: StateFlow<List<RentLeaseRecord>> = _leases.asStateFlow()
+
+    private val _tenantLeases = MutableStateFlow<List<TenantLeaseRecord>>(emptyList())
+    val tenantLeases: StateFlow<List<TenantLeaseRecord>> = _tenantLeases.asStateFlow()
+
+    private val evictedTenantLeasesByAccount = HashMap<String, List<TenantLeaseRecord>>()
 
     private val _pendingLeasePrompt = MutableStateFlow<DetectedRentalSignal?>(null)
     val pendingLeasePrompt: StateFlow<DetectedRentalSignal?> = _pendingLeasePrompt.asStateFlow()
@@ -128,6 +151,7 @@ class LandWatchdogController(
             if (changed || normalizedKey.isEmpty()) {
                 hydratedAccountKey = null
                 _leases.value = emptyList()
+                _tenantLeases.value = emptyList()
                 _pendingLeasePrompt.value = null
             }
         }
@@ -192,6 +216,7 @@ class LandWatchdogController(
             hydratingAccountKey = null
             hydratedAccountKey = null
             _leases.value = emptyList()
+            _tenantLeases.value = emptyList()
         }
     }
 
@@ -204,15 +229,17 @@ class LandWatchdogController(
         hydratingAccountKey = targetKey
         hydrationJob = scope.launch(ioDispatcher) {
             val loaded = store.loadAll(targetKey)
+            val loadedTenants = tenantStore?.loadAll(targetKey).orEmpty()
             val shouldReconcile = synchronized(lock) {
                 if (activeAccountKey != targetKey || hydratingAccountKey != targetKey) {
                     false
                 } else {
                     mergeHydratedLeasesLocked(loaded)
+                    mergeHydratedTenantLeasesLocked(loadedTenants)
                     hydratedAccountKey = targetKey
                     hydratingAccountKey = null
                     hydrationJob = null
-                    loaded.isNotEmpty()
+                    loaded.isNotEmpty() || loadedTenants.isNotEmpty()
                 }
             }
             if (shouldReconcile) {
@@ -227,6 +254,9 @@ class LandWatchdogController(
                         nowMs,
                     )
                 }
+                for (tenantLease in loadedTenants) {
+                    updateTenantLeaseAlarmsLocale(tenantLease, context, nowMs)
+                }
             }
         }
     }
@@ -237,8 +267,27 @@ class LandWatchdogController(
         hydrationJob = null
         hydratingAccountKey = null
         val loaded = store.loadAll(targetKey)
+        val loadedTenants = tenantStore?.loadAll(targetKey).orEmpty()
         mergeHydratedLeasesLocked(loaded)
+        mergeHydratedTenantLeasesLocked(loadedTenants)
         hydratedAccountKey = targetKey
+    }
+
+    private fun mergeHydratedTenantLeasesLocked(loaded: List<TenantLeaseRecord>) {
+        if (loaded.isEmpty()) return
+        val existing = _tenantLeases.value
+        if (existing.isEmpty()) {
+            _tenantLeases.value = loaded
+            return
+        }
+        val byId = LinkedHashMap<String, TenantLeaseRecord>(loaded.size + existing.size)
+        for (lease in loaded) {
+            byId[lease.id] = lease
+        }
+        for (lease in existing) {
+            byId[lease.id] = lease
+        }
+        _tenantLeases.value = byId.values.sortedWith(compareBy<TenantLeaseRecord> { it.paidThroughUtcMs }.thenBy { it.id })
     }
 
     private fun mergeHydratedLeasesLocked(loaded: List<RentLeaseRecord>) {
@@ -299,6 +348,7 @@ class LandWatchdogController(
         activeAccountKey = ""
         activeGridScope = ""
         _leases.value = emptyList()
+        _tenantLeases.value = emptyList()
         _pendingLeasePrompt.value = null
         _activeQuotaAlert.value = null
         quotaObserver.reset()
@@ -314,6 +364,10 @@ class LandWatchdogController(
         return synchronized(lock) {
             if (activeAccountKey == normalizedKey) {
                 val current = _leases.value
+                val currentTenants = _tenantLeases.value
+                if (currentTenants.isNotEmpty()) {
+                    evictedTenantLeasesByAccount[normalizedKey] = currentTenants
+                }
                 resetLocked()
                 current
             } else {
@@ -329,6 +383,7 @@ class LandWatchdogController(
         val wasActive = synchronized(lock) {
             if (activeAccountKey == normalizedKey) {
                 val current = _leases.value
+                val currentTenants = _tenantLeases.value
                 val nowMs = clock()
                 for (lease in current) {
                     cancelLeaseAlarms(
@@ -337,6 +392,10 @@ class LandWatchdogController(
                         nowMs,
                     )
                 }
+                for (tenantLease in currentTenants) {
+                    cancelTenantLeaseAlarms(tenantLease, nowMs)
+                }
+                evictedTenantLeasesByAccount.remove(normalizedKey)
                 resetLocked()
                 true
             } else {
@@ -353,8 +412,12 @@ class LandWatchdogController(
                         nowMs,
                     )
                 }
+                for (tenantLease in tenantStore?.loadAll(normalizedKey).orEmpty()) {
+                    cancelTenantLeaseAlarms(tenantLease, nowMs)
+                }
             }
             store.clear(normalizedKey)
+            tenantStore?.clear(normalizedKey)
         }
     }
 
@@ -373,6 +436,9 @@ class LandWatchdogController(
         val normalizedKey = accountKey.trim()
         if (normalizedKey.isEmpty()) return
         val evictedActiveLeases = evictAccountInMemory(normalizedKey)
+        val evictedActiveTenants = synchronized(lock) {
+            evictedTenantLeasesByAccount.remove(normalizedKey).orEmpty()
+        }
         withContext(ioDispatcher) {
             val nowMs = clock()
             val seriesIds = LinkedHashSet<String>()
@@ -385,10 +451,19 @@ class LandWatchdogController(
             for (lease in store.loadAll(normalizedKey)) {
                 val _ = seriesIds.add(EventCalendarIntents.rentLeaseSeriesId(lease.id, lease.gridScope))
             }
+            for (tenantLease in evictedActiveTenants) {
+                val _ = seriesIds.add(EventCalendarIntents.tenantLeaseRenewalSeriesId(tenantLease.id, tenantLease.gridScope))
+                val _ = seriesIds.add(EventCalendarIntents.tenantLeaseGraceSeriesId(tenantLease.id, tenantLease.gridScope))
+            }
+            for (tenantLease in tenantStore?.loadAll(normalizedKey).orEmpty()) {
+                val _ = seriesIds.add(EventCalendarIntents.tenantLeaseRenewalSeriesId(tenantLease.id, tenantLease.gridScope))
+                val _ = seriesIds.add(EventCalendarIntents.tenantLeaseGraceSeriesId(tenantLease.id, tenantLease.gridScope))
+            }
             for (seriesId in seriesIds) {
                 cancelLeaseAlarms(context, seriesId, nowMs)
             }
             store.clear(normalizedKey)
+            tenantStore?.clear(normalizedKey)
         }
     }
 
@@ -405,6 +480,7 @@ class LandWatchdogController(
             }
         }
         store.clearGrid(gridCacheKey)
+        tenantStore?.clearGrid(gridCacheKey)
     }
 
     /**
@@ -421,6 +497,7 @@ class LandWatchdogController(
         }
         withContext(ioDispatcher) {
             store.clearGrid(gridCacheKey)
+            tenantStore?.clearGrid(gridCacheKey)
         }
     }
 
@@ -497,6 +574,119 @@ class LandWatchdogController(
         }
         return RentalSignalOutcome.Ignored
     }
+
+    /**
+     * Reconciles a newly received incoming [PaymentNotice] against landlord-tracked tenant leases.
+     *
+     * Matches by tenant UUID (or fallback tenant display name), disambiguating multi-parcel tenants
+     * by parcel/region note text and expected rent amount. Advances `paidThroughUtcMs` only when
+     * the incoming payment covers at least one full billing cycle (`notice.amount >= rentAmountLinden`).
+     */
+    fun onIncomingPayment(
+        accountKey: String,
+        notice: PaymentNotice,
+    ): TenantPaymentReconciliationOutcome {
+        if (notice.direction != PaymentDirection.INCOMING ||
+            notice.status != PaymentStatus.RECEIVED ||
+            notice.amount <= 0
+        ) {
+            return TenantPaymentReconciliationOutcome.Ignored
+        }
+        val normalizedKey = accountKey.trim()
+        val matched = synchronized(lock) {
+            if (activeAccountKey.isNotEmpty() && normalizedKey.isNotEmpty() && activeAccountKey != normalizedKey) {
+                return TenantPaymentReconciliationOutcome.Ignored
+            }
+            hydrateSyncIfNeededLocked(activeAccountKey)
+            findMatchingTenantLeaseLocked(notice)
+        } ?: return TenantPaymentReconciliationOutcome.Ignored
+
+        val expectedRent = matched.rentAmountLinden
+        if (expectedRent <= 0 || notice.amount < expectedRent) {
+            return TenantPaymentReconciliationOutcome.Underpaid(
+                lease = matched,
+                amountReceived = notice.amount,
+                expectedRent = expectedRent,
+            )
+        }
+
+        val nowMs = notice.timestampMs.takeIf { it > 0L } ?: clock()
+        val cyclesAdded = (notice.amount / expectedRent).coerceAtLeast(1)
+        val nextPaidThrough = maxOf(matched.paidThroughUtcMs, nowMs) + cyclesAdded * matched.cycleDurationMs
+        val updated = matched.copy(
+            tenantId = matched.tenantId ?: notice.targetId?.takeUnless { it == ZERO_UUID },
+            paidThroughUtcMs = nextPaidThrough,
+            lastPaymentUtcMs = nowMs,
+            updatedAtUtcMs = nowMs,
+        )
+        saveTenantLeaseInternal(updated, nowMs)
+        return TenantPaymentReconciliationOutcome.AdvancedTenantLease(
+            lease = updated,
+            cyclesAdded = cyclesAdded,
+        )
+    }
+
+    /** Manually creates or updates a landlord [TenantLeaseRecord] and schedules renewal + grace alarms. */
+    fun saveTenantLease(lease: TenantLeaseRecord): TenantLeaseRecord {
+        val nowMs = clock()
+        val gridScope = lease.gridScope.ifBlank { synchronized(lock) { activeGridScope } }
+        val normalized = lease.copy(
+            id = lease.id.trim().ifBlank { "tenant_${UUID.randomUUID()}" },
+            tenantId = lease.tenantId?.takeUnless { it == ZERO_UUID },
+            tenantName = lease.tenantName.trim().ifBlank { "Tenant" },
+            parcelId = lease.parcelId?.takeUnless { it == ZERO_UUID },
+            parcelName = lease.parcelName.trim(),
+            regionName = lease.regionName.trim(),
+            slurl = lease.slurl.trim(),
+            rentAmountLinden = lease.rentAmountLinden.coerceAtLeast(1),
+            billingCycleDays = lease.billingCycleDays.coerceIn(1, 365),
+            gracePeriodDays = lease.gracePeriodDays.coerceIn(0, 90),
+            primCap = lease.primCap?.takeIf { it > 0 },
+            leadTimesMinutes = lease.normalizedLeadTimesMinutes(),
+            gridScope = EventCalendarIntents.normalizeGridScope(gridScope),
+            createdAtUtcMs = if (lease.createdAtUtcMs > 0L) lease.createdAtUtcMs else nowMs,
+            updatedAtUtcMs = nowMs,
+        )
+        saveTenantLeaseInternal(normalized, nowMs)
+        return normalized
+    }
+
+    /** Deletes a landlord tenant lease and cancels both its renewal and grace-period alarms. */
+    fun deleteTenantLease(leaseId: String) {
+        val cleanId = leaseId.trim()
+        if (cleanId.isEmpty()) return
+        val nowMs = clock()
+        val accountKey: String
+        val removed: TenantLeaseRecord?
+        synchronized(lock) {
+            accountKey = activeAccountKey
+            removed = _tenantLeases.value.firstOrNull { it.id == cleanId }
+            _tenantLeases.value = _tenantLeases.value.filterNot { it.id == cleanId }
+        }
+        val effectiveGridScope = removed?.gridScope ?: synchronized(lock) { activeGridScope }
+        cancelLeaseAlarms(
+            context,
+            EventCalendarIntents.tenantLeaseRenewalSeriesId(cleanId, effectiveGridScope),
+            nowMs,
+        )
+        cancelLeaseAlarms(
+            context,
+            EventCalendarIntents.tenantLeaseGraceSeriesId(cleanId, effectiveGridScope),
+            nowMs,
+        )
+        if (accountKey.isNotEmpty()) {
+            val _ = scope.launch(ioDispatcher) {
+                val _ = tenantStore?.delete(accountKey, cleanId)
+            }
+        }
+    }
+
+    /** Finds the tracked tenant lease associated with a parcel by UUID or parcel + region name. */
+    fun findTenantLeaseForParcel(
+        parcelId: UUID?,
+        parcelName: String,
+        regionName: String,
+    ): TenantLeaseRecord? = findTenantLeaseForParcel(_tenantLeases.value, parcelId, parcelName, regionName)
 
     /**
      * Handles an incoming parsed rental object IM or task alert (`CasperLet`, `HippoRent`, etc.).
@@ -669,7 +859,9 @@ class LandWatchdogController(
     fun refreshLocale(refreshContext: Context = context) {
         val activeLeases = synchronized(lock) { _leases.value }
         val persistedLeases = store.loadAllPersisted()
-        if (activeLeases.isEmpty() && persistedLeases.isEmpty()) return
+        val activeTenants = synchronized(lock) { _tenantLeases.value }
+        val persistedTenants = tenantStore?.loadAllPersisted().orEmpty()
+        if (activeLeases.isEmpty() && persistedLeases.isEmpty() && activeTenants.isEmpty() && persistedTenants.isEmpty()) return
         val leasesBySeries = LinkedHashMap<String, RentLeaseRecord>(activeLeases.size + persistedLeases.size)
         for (lease in activeLeases) {
             val seriesId = EventCalendarIntents.rentLeaseSeriesId(lease.id, lease.gridScope)
@@ -683,6 +875,19 @@ class LandWatchdogController(
                 leasesBySeries[seriesId] = lease
             }
         }
+        val tenantsById = LinkedHashMap<String, TenantLeaseRecord>(activeTenants.size + persistedTenants.size)
+        for (tenantLease in activeTenants) {
+            val key = EventCalendarIntents.tenantLeaseRenewalSeriesId(tenantLease.id, tenantLease.gridScope)
+            if (key !in tenantsById) {
+                tenantsById[key] = tenantLease
+            }
+        }
+        for (tenantLease in persistedTenants) {
+            val key = EventCalendarIntents.tenantLeaseRenewalSeriesId(tenantLease.id, tenantLease.gridScope)
+            if (key !in tenantsById) {
+                tenantsById[key] = tenantLease
+            }
+        }
         val nowMs = clock()
         for ((seriesId, lease) in leasesBySeries) {
             val draft = EventCalendarIntents.fromRentLease(lease, context = refreshContext)
@@ -692,6 +897,9 @@ class LandWatchdogController(
                 draft,
                 nowMs,
             )
+        }
+        for (tenantLease in tenantsById.values) {
+            updateTenantLeaseAlarmsLocale(tenantLease, refreshContext, nowMs)
         }
     }
 
@@ -752,6 +960,147 @@ class LandWatchdogController(
         }
     }
 
+    private fun saveTenantLeaseInternal(
+        lease: TenantLeaseRecord,
+        nowMs: Long,
+    ) {
+        val accountKey: String
+        synchronized(lock) {
+            accountKey = activeAccountKey
+            _tenantLeases.value = (_tenantLeases.value.filterNot { it.id == lease.id } + lease)
+                .sortedWith(compareBy<TenantLeaseRecord> { it.paidThroughUtcMs }.thenBy { it.id })
+        }
+        scheduleTenantLeaseAlarms(lease, nowMs)
+        if (accountKey.isNotEmpty()) {
+            val _ = scope.launch(ioDispatcher) {
+                val _ = tenantStore?.upsert(accountKey, lease)
+            }
+        }
+    }
+
+    private fun scheduleTenantLeaseAlarms(
+        lease: TenantLeaseRecord,
+        nowMs: Long,
+    ) {
+        val renewalDraft = EventCalendarIntents.fromTenantLeaseRenewal(lease, context = context)
+        val renewalSeriesId = EventCalendarIntents.tenantLeaseRenewalSeriesId(lease.id, lease.gridScope)
+        scheduleLeaseAlarms(
+            context,
+            renewalDraft,
+            lease.normalizedLeadTimesMinutes(),
+            renewalSeriesId,
+            0L,
+            nowMs,
+        )
+        val graceSeriesId = EventCalendarIntents.tenantLeaseGraceSeriesId(lease.id, lease.gridScope)
+        if (lease.gracePeriodDays > 0) {
+            val graceDraft = EventCalendarIntents.fromTenantLeaseGraceExpiry(lease, context = context)
+            scheduleLeaseAlarms(
+                context,
+                graceDraft,
+                GRACE_LEAD_TIMES_MINUTES,
+                graceSeriesId,
+                0L,
+                nowMs,
+            )
+        } else {
+            cancelLeaseAlarms(context, graceSeriesId, nowMs)
+        }
+    }
+
+    private fun cancelTenantLeaseAlarms(
+        lease: TenantLeaseRecord,
+        nowMs: Long,
+    ) {
+        cancelLeaseAlarms(
+            context,
+            EventCalendarIntents.tenantLeaseRenewalSeriesId(lease.id, lease.gridScope),
+            nowMs,
+        )
+        cancelLeaseAlarms(
+            context,
+            EventCalendarIntents.tenantLeaseGraceSeriesId(lease.id, lease.gridScope),
+            nowMs,
+        )
+    }
+
+    private fun updateTenantLeaseAlarmsLocale(
+        lease: TenantLeaseRecord,
+        refreshContext: Context,
+        nowMs: Long,
+    ) {
+        val renewalDraft = EventCalendarIntents.fromTenantLeaseRenewal(lease, context = refreshContext)
+        updateLeaseAlarmsLocale(
+            refreshContext,
+            EventCalendarIntents.tenantLeaseRenewalSeriesId(lease.id, lease.gridScope),
+            renewalDraft,
+            nowMs,
+        )
+        if (lease.gracePeriodDays > 0) {
+            val graceDraft = EventCalendarIntents.fromTenantLeaseGraceExpiry(lease, context = refreshContext)
+            updateLeaseAlarmsLocale(
+                refreshContext,
+                EventCalendarIntents.tenantLeaseGraceSeriesId(lease.id, lease.gridScope),
+                graceDraft,
+                nowMs,
+            )
+        }
+    }
+
+    private fun findMatchingTenantLeaseLocked(notice: PaymentNotice): TenantLeaseRecord? {
+        val current = _tenantLeases.value
+        if (current.isEmpty()) return null
+        val payerId = notice.targetId?.takeUnless { it == ZERO_UUID }
+        val payerName = notice.targetName.trim()
+        val candidates = when {
+            payerId != null -> current.filter { it.tenantId == payerId }.ifEmpty {
+                if (payerName.isNotEmpty()) {
+                    current.filter { it.tenantName.equals(payerName, ignoreCase = true) }
+                } else {
+                    emptyList()
+                }
+            }
+
+            payerName.isNotEmpty() -> current.filter { it.tenantName.equals(payerName, ignoreCase = true) }
+
+            else -> emptyList()
+        }
+        if (candidates.isEmpty()) return null
+        if (candidates.size == 1) return candidates.first()
+
+        val noteText = "${notice.description} ${notice.simulatorMessage}".trim()
+        if (noteText.isNotEmpty()) {
+            val noteMatched = candidates.filter { lease ->
+                (lease.parcelName.isNotBlank() && noteText.contains(lease.parcelName, ignoreCase = true)) ||
+                    (lease.regionName.isNotBlank() && noteText.contains(lease.regionName, ignoreCase = true))
+            }
+            if (noteMatched.size == 1) return noteMatched.first()
+            if (noteMatched.isNotEmpty()) {
+                return selectBestTenantCandidateByAmount(noteMatched, notice.amount)
+            }
+        }
+        return selectBestTenantCandidateByAmount(candidates, notice.amount)
+    }
+
+    private fun selectBestTenantCandidateByAmount(
+        candidates: List<TenantLeaseRecord>,
+        amount: Int,
+    ): TenantLeaseRecord {
+        val exactOrMultiple = candidates.filter { lease ->
+            lease.rentAmountLinden > 0 && amount >= lease.rentAmountLinden && amount % lease.rentAmountLinden == 0
+        }
+        if (exactOrMultiple.isNotEmpty()) {
+            return exactOrMultiple.minWith(compareBy<TenantLeaseRecord> { it.paidThroughUtcMs }.thenBy { it.id })
+        }
+        val coversCycle = candidates.filter { lease ->
+            lease.rentAmountLinden > 0 && amount >= lease.rentAmountLinden
+        }
+        if (coversCycle.isNotEmpty()) {
+            return coversCycle.minWith(compareBy<TenantLeaseRecord> { it.paidThroughUtcMs }.thenBy { it.id })
+        }
+        return candidates.minWith(compareBy<TenantLeaseRecord> { it.paidThroughUtcMs }.thenBy { it.id })
+    }
+
     private fun findMatchingLeaseLocked(
         rentBoxId: UUID?,
         rentBoxName: String,
@@ -789,6 +1138,32 @@ class LandWatchdogController(
         }
         val sanitized = LindenLedgerStore.sanitizeKey(accountKey)
         return sanitized == safeGrid || sanitized.startsWith("${safeGrid}_")
+    }
+
+    companion object {
+        private val ZERO_UUID = UUID(0L, 0L)
+        private val GRACE_LEAD_TIMES_MINUTES: List<Int> = listOf(24 * 60, 2 * 60)
+
+        /** Matches a parcel against [leases] by parcel UUID first, then case-insensitive parcel + region name. */
+        fun findTenantLeaseForParcel(
+            leases: List<TenantLeaseRecord>,
+            parcelId: UUID?,
+            parcelName: String,
+            regionName: String,
+        ): TenantLeaseRecord? {
+            if (leases.isEmpty()) return null
+            val validParcelId = parcelId?.takeUnless { it == ZERO_UUID }
+            if (validParcelId != null) {
+                leases.firstOrNull { it.parcelId == validParcelId }?.let { return it }
+            }
+            val cleanParcel = parcelName.trim()
+            val cleanRegion = regionName.trim()
+            if (cleanParcel.isEmpty()) return null
+            return leases.firstOrNull { lease ->
+                lease.parcelName.equals(cleanParcel, ignoreCase = true) &&
+                    (cleanRegion.isEmpty() || lease.regionName.isEmpty() || lease.regionName.equals(cleanRegion, ignoreCase = true))
+            }
+        }
     }
 }
 
