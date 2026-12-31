@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -112,8 +113,9 @@ internal fun SnapshotPreviewOutfitCreditsSection(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = stringResource(
-                            R.string.snapshot_preview_outfit_credits_selected_count,
+                        text = pluralStringResource(
+                            R.plurals.snapshot_preview_outfit_credits_selected_count,
+                            outfitCredits.size,
                             selectedCount,
                             outfitCredits.size,
                         ),

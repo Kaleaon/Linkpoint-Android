@@ -1371,7 +1371,9 @@
     <string name="snapshot_preview_name_label">スナップショット名</string>
     <string name="snapshot_preview_outfit_credits_empty">このスナップショットで着用中のアイテムは検出されませんでした。</string>
     <string name="snapshot_preview_outfit_credits_hide_huds">HUDを隠す (%1$d)</string>
-    <string name="snapshot_preview_outfit_credits_selected_count">%2$d件中%1$d件を選択</string>
+    <plurals name="snapshot_preview_outfit_credits_selected_count">
+        <item quantity="other">%2$d件中%1$d件を選択</item>
+    </plurals>
     <string name="snapshot_preview_outfit_credits_show_huds">HUDを表示 (%1$d)</string>
     <string name="snapshot_preview_outfit_credits_slot_creator">%1$s · %2$s</string>
     <string name="snapshot_preview_outfit_credits_unknown_creator">不明な制作者</string>
