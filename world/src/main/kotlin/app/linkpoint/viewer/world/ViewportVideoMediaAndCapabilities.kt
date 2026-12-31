@@ -20,7 +20,6 @@ import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.core.scene.VideoRecordingResolutionCap
 import app.linkpoint.core.scene.VideoThermalLevel
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
-import com.google.android.filament.SwapChain
 import kotlinx.coroutines.flow.update
 import java.io.File
 import java.nio.ByteBuffer
