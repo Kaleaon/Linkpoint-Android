@@ -65,6 +65,7 @@ FORBIDDEN_VIEWER_UI_COMPONENTS_PROJECT_DEPS: tuple[str, ...] = (
 FORBIDDEN_APP_MAIN_DEPS: tuple[str, ...] = (
     "libs.androidx.core.telecom",
     "libs.androidx.work.runtime",
+    "libs.compose.icons.extended",
     "libs.filament.android",
     "libs.filamat.android",
     "libs.stream.webrtc.android",

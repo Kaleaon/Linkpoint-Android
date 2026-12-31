@@ -69,6 +69,7 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
         true
     }
     val terrainActionLabel = androidx.compose.ui.res.stringResource(terrainSculptAction.labelRes())
+    val poserGroundedFeet by host.avatarPoser.groundedFeet.collectAsStateWithLifecycle()
     LaunchedEffect(
         renderer,
         activeTool,
@@ -85,6 +86,8 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
         buildEditLinkedMode,
         poserSelectedGroup,
         poserSelectedBone,
+        poserIkMode,
+        poserGroundedFeet,
         avatarPoseState,
         isBuildLocked,
         density.density,
@@ -126,6 +129,8 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
                 poserGroup = poserSelectedGroup,
                 selectedBoneName = poserSelectedBone,
                 avatarPoseState = avatarPoseState,
+                poserIkMode = poserIkMode,
+                groundedFeet = poserGroundedFeet,
                 density = density.density,
                 measurePointA = measurePointA,
                 measurePointB = measurePointB,
@@ -290,9 +295,18 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
                 },
                 onPoserSelectBone = { boneName ->
                     poserSelectedBone = boneName
+                    app.linkpoint.core.scene.PoseBoneGroup.findGroupForBone(boneName)?.let { group ->
+                        poserSelectedGroup = group
+                    }
                 },
                 onPoserBoneDrag = { boneName, rotation, isFinal ->
                     host.avatarPoser.setAvatarPoseBone(boneName, rotation.clamped())
+                    if (isFinal) {
+                        host.avatarPoser.commitAvatarPoseEdit()
+                    }
+                },
+                onPoserIkSolve = { boneRotations, isFinal ->
+                    host.avatarPoser.setAvatarPoseBones(boneRotations, applyMirror = false)
                     if (isFinal) {
                         host.avatarPoser.commitAvatarPoseEdit()
                     }

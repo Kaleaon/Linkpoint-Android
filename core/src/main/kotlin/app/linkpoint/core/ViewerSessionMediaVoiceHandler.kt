@@ -846,21 +846,7 @@ internal fun ViewerSession.resetSessionState() {
     _activeOutfitOperationFolderId.value = null
     _isOutfitMutationBusy.value = false
     resetPresenceState()
-    val snapshotBeforeReset = _inventory.value
-    if (snapshotBeforeReset.folders.isNotEmpty() || snapshotBeforeReset.items.isNotEmpty()) {
-        onBeforeInventoryReset?.invoke(InventoryResetSnapshot(snapshotBeforeReset, originBeforeReset))
-    }
-    updateInventoryState { _, index ->
-        index.clear()
-        folderChildrenIndex.clear()
-        folderParentIndex.clear()
-        folderAccessOrder.clear()
-        clearAllActiveInventoryPathsLocked()
-        activeSubtreePrefetchPinCounts.clear()
-        lastOpenedFolderId = null
-        folderIndexDirty = true
-        InventoryState()
-    }
+    resetInventoryStateForSessionReset(originBeforeReset)
     _friends.value = emptyList()
     _outgoingFriendRequests.value = emptySet()
     _groups.value = emptyList()
@@ -870,6 +856,7 @@ internal fun ViewerSession.resetSessionState() {
     avatarNamesDirty.set(false)
     _knownNames.value = emptyMap()
     _avatarNames.value = emptyMap()
+    resetDerivedInventoryCountersAndCreatorNames()
     synchronized(avatarGroupsLock) {
         avatarGroupsBacking.clear()
         _avatarGroups.value = emptyMap()

@@ -23,6 +23,28 @@
     <string name="offline_build_collada_format_single_dae">Singolo .dae</string>
     <string name="offline_build_collada_inspecting_faces">Controllo limiti di facce dei prim…</string>
     <string name="offline_build_collada_scope_title">Ambito esportazione</string>
+    <string name="offline_build_error_group_deed_unsupported">L\'assegnazione e il trasferimento a un gruppo richiedono una connessione attiva al simulatore</string>
+    <string name="offline_build_error_linkset_span_exceeded">Impossibile collegare i prim: l\'estensione del linkset (%1$s) supera il limite di %2$d m di Second Life.</string>
+    <string name="offline_build_error_linkset_span_non_finite">distanza non finita</string>
+    <plurals name="offline_build_error_linkset_too_many_prims">
+        <item quantity="one">Impossibile collegare %1$d prim: i linkset di Second Life non possono superare %2$d prim.</item>
+        <item quantity="many">Impossibile collegare %1$d prim: i linkset di Second Life non possono superare %2$d prim.</item>
+        <item quantity="other">Impossibile collegare %1$d prim: i linkset di Second Life non possono superare %2$d prim.</item>
+    </plurals>
+    <string name="offline_build_error_local_texture_base_material">Le texture immagine locali non possono essere assegnate come materiale base PBR. Usa Materiale vuoto o un UUID di materiale glTF.</string>
+    <string name="offline_build_error_locked_object">L\'oggetto è bloccato. Sbloccalo nella scheda Permessi prima di modificarlo.</string>
+    <plurals name="offline_build_error_max_prims_exceeded">
+        <item quantity="one">La duplicazione di %1$d prim supererebbe il limite di %2$d prim della scena offline.</item>
+        <item quantity="many">La duplicazione di %1$d prim supererebbe il limite di %2$d prim della scena offline.</item>
+        <item quantity="other">La duplicazione di %1$d prim supererebbe il limite di %2$d prim della scena offline.</item>
+    </plurals>
+    <plurals name="offline_build_error_notecard_body_too_large">
+        <item quantity="one">Il corpo della notecard è di %1$d byte e supera il limite di %2$d byte.</item>
+        <item quantity="many">Il corpo della notecard è di %1$d byte e supera il limite di %2$d byte.</item>
+        <item quantity="other">Il corpo della notecard è di %1$d byte e supera il limite di %2$d byte.</item>
+    </plurals>
+    <string name="offline_build_error_script_execution_unsupported">L\'esecuzione, il ripristino e la ricompilazione degli script richiedono una connessione attiva al simulatore</string>
+    <string name="offline_build_error_simulator_only">Richiede una connessione attiva al simulatore</string>
     <string name="offline_build_li_breakdown_hide">Nascondi pesi</string>
     <string name="offline_build_li_breakdown_show">Pesi</string>
     <string name="offline_build_outbox_conflict_overwrite">Sovrascrivi remoto</string>

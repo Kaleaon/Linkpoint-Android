@@ -515,6 +515,7 @@
     <string name="radar_filter_lights">Источники света</string>
     <string name="radar_filter_same_altitude">Та же высота</string>
     <string name="radar_filter_scripted">Со скриптом</string>
+    <string name="radar_filters_and_utilities">Фильтры и утилиты</string>
     <string name="radar_jellydoll_toggle_enable">JellyDoll</string>
     <string name="radar_moderation_avatar_header">МОДЕРАТОР — ДОЛГОЕ НАЖАТИЕ</string>
     <string name="radar_moderation_no_land_permission">Требуются права модерации участка или имения</string>
@@ -542,6 +543,8 @@
     <string name="radar_object_unnamed">Безымянный объект</string>
     <string name="radar_objects_empty">Поблизости не обнаружено объектов сцены.</string>
     <string name="radar_objects_filtered_empty">Нет объектов, соответствующих текущему поиску или фильтру.</string>
+    <string name="radar_overflow_object_actions">Действия с объектом</string>
+    <string name="radar_overflow_secondary_actions">Дополнительные действия</string>
     <string name="radar_ring_chat_label">ЧАТ 20м</string>
     <string name="radar_ring_shout_label">КРИК 100м</string>
     <string name="radar_ring_whisper_label">ШЁПОТ 10м</string>
@@ -867,6 +870,7 @@
     <string name="social_people_perm_short_edit">ПРАВКА</string>
     <string name="social_people_perm_short_map">КАРТА</string>
     <string name="social_people_perm_short_online">В СЕТИ</string>
+    <string name="social_people_permissions_and_actions">Права и действия</string>
     <string name="social_people_profile">Профиль</string>
     <string name="social_people_radar_legend_blocked">Заблокирован</string>
     <string name="social_people_radar_legend_friend">Друг</string>
