@@ -101,110 +101,26 @@ jobs:
         timeout-minutes: 90
         run: |
           set -euo pipefail
-          mkdir -p build/reports
-          rm -rf build/reports/thermal-stability-gradle.log build/reports/thermal-stability-slices
-          mkdir -p build/reports/thermal-stability-slices
-
-          JUNIT_DIR="app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd"
-          HTML_DIR="app/build/reports/androidTests/managedDevice/debug/pixel6Api34Atd"
-          ADDL_DIR="app/build/outputs/managed_device_android_test_additional_output"
           TEST_CLASS="app.linkpoint.viewer.ThermalStabilityInstrumentationTest"
+          UNIT_METHODS="${TEST_CLASS}#devicePowerDisplayMonitorLifecycleAndPlatformBridgesOnAndroid,${TEST_CLASS}#executionConfigPreservesRealisticEmulatorWorkloadAndStrictHardwarePacingGates,${TEST_CLASS}#liveThermalSoakConfigAndGridStrideBounds"
 
-          run_gmd_setup() {
-            ./gradlew \
-              --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
-              :app:pixel6Api34AtdSetup \
-              -Plinkpoint.debugAbis=x86_64 \
-              -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect \
-              -Plinkpoint.enableSpotless=false \
-              --dependency-verification=strict \
-              --build-cache \
-              -Dorg.gradle.unsafe.isolated-projects=false \
-              --no-configuration-cache \
-              --no-daemon \
-              --stacktrace
-          }
-
-          wipe_and_reinstall_gmd() {
-            ./tools/ci/reinstall_gmd_system_image.sh "thermal-stability"
-          }
-
-          preserve_slice_outputs() {
-            local slice="$1"
-            local slice_root="build/reports/thermal-stability-slices/${slice}"
-            mkdir -p "${slice_root}/junit" "${slice_root}/html" "${slice_root}/additional"
-            if [ -d "$JUNIT_DIR" ]; then
-              cp -a "${JUNIT_DIR}/." "${slice_root}/junit/" 2>/dev/null || true
-            fi
-            if [ -d "$HTML_DIR" ]; then
-              cp -a "${HTML_DIR}/." "${slice_root}/html/" 2>/dev/null || true
-            fi
-            if [ -d "$ADDL_DIR" ]; then
-              cp -a "${ADDL_DIR}/." "${slice_root}/additional/" 2>/dev/null || true
-            fi
-          }
-
-          run_thermal_slice() {
-            local slice="$1"
-            local class_arg="$2"
-            local slice_rc=0
-            echo "===== [thermal-stability] Running isolated slice: ${slice} (${class_arg}) ====="
-            ./gradlew \
-              --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
-              :app:pixel6Api34AtdDebugAndroidTest \
-              "-Pandroid.testInstrumentationRunnerArguments.class=${class_arg}" \
-              -Pandroid.testInstrumentationRunnerArguments.linkpoint.baselineCaptureMode=true \
-              -Plinkpoint.debugAbis=x86_64 \
-              -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect \
-              -Plinkpoint.enableSpotless=false \
-              --dependency-verification=strict \
-              --build-cache \
-              -Dorg.gradle.unsafe.isolated-projects=false \
-              --no-configuration-cache \
-              --no-daemon \
-              --stacktrace || slice_rc=$?
-            preserve_slice_outputs "$slice"
-            echo "===== [thermal-stability] Finished slice: ${slice} (rc=${slice_rc}) ====="
-            return "$slice_rc"
-          }
-
-          {
-            OVERALL_RC=0
-            if ! run_gmd_setup; then
-              wipe_and_reinstall_gmd
-              run_gmd_setup
-            fi
-
-            UNIT_METHODS="${TEST_CLASS}#devicePowerDisplayMonitorLifecycleAndPlatformBridgesOnAndroid,${TEST_CLASS}#executionConfigPreservesRealisticEmulatorWorkloadAndStrictHardwarePacingGates,${TEST_CLASS}#liveThermalSoakConfigAndGridStrideBounds"
-
-            run_thermal_slice "unit" "$UNIT_METHODS" || OVERALL_RC=$?
-            run_thermal_slice "filament" "${TEST_CLASS}#filamentThermalStabilityAndDiagnosticsExport" || OVERALL_RC=$?
-            run_thermal_slice "gles" "${TEST_CLASS}#glesThermalStabilityAndDiagnosticsExport" || OVERALL_RC=$?
-            run_thermal_slice "filament-region-crossing" "${TEST_CLASS}#filamentRegionCrossingThermalStabilityAndDiagnosticsExport" || OVERALL_RC=$?
-            run_thermal_slice "gles-region-crossing" "${TEST_CLASS}#glesRegionCrossingThermalStabilityAndDiagnosticsExport" || OVERALL_RC=$?
-
-            # Rehydrate combined per-slice outputs into canonical AGP directories so downstream
-            # JUnit, baseline-candidate, and artifact-upload steps see every backend's outputs.
-            rm -rf "$JUNIT_DIR" "$HTML_DIR" "$ADDL_DIR"
-            mkdir -p "$JUNIT_DIR" "$HTML_DIR" "$ADDL_DIR"
-            for slice in unit filament gles filament-region-crossing gles-region-crossing; do
-              slice_root="build/reports/thermal-stability-slices/${slice}"
-              if [ -d "${slice_root}/junit" ]; then
-                mkdir -p "${JUNIT_DIR}/${slice}"
-                cp -a "${slice_root}/junit/." "${JUNIT_DIR}/${slice}/" 2>/dev/null || true
-              fi
-              if [ -d "${slice_root}/html" ]; then
-                mkdir -p "${HTML_DIR}/${slice}"
-                cp -a "${slice_root}/html/." "${HTML_DIR}/${slice}/" 2>/dev/null || true
-              fi
-              if [ -d "${slice_root}/additional" ]; then
-                mkdir -p "${ADDL_DIR}/${slice}"
-                cp -a "${slice_root}/additional/." "${ADDL_DIR}/${slice}/" 2>/dev/null || true
-              fi
-            done
-
-            exit "$OVERALL_RC"
-          } 2>&1 | tee build/reports/thermal-stability-gradle.log
+          python3 tools/ci/run_gmd_slices.py \
+            --suite thermal-stability \
+            --gradlew ./gradlew \
+            --setup-task :app:pixel6Api34AtdSetup \
+            --test-task :app:pixel6Api34AtdDebugAndroidTest \
+            --slice "unit=${UNIT_METHODS}" \
+            --slice "filament=${TEST_CLASS}#filamentThermalStabilityAndDiagnosticsExport" \
+            --slice "gles=${TEST_CLASS}#glesThermalStabilityAndDiagnosticsExport" \
+            --slice "filament-region-crossing=${TEST_CLASS}#filamentRegionCrossingThermalStabilityAndDiagnosticsExport" \
+            --slice "gles-region-crossing=${TEST_CLASS}#glesRegionCrossingThermalStabilityAndDiagnosticsExport" \
+            -- \
+            -Pandroid.testInstrumentationRunnerArguments.linkpoint.baselineCaptureMode=true \
+            --dependency-verification=strict \
+            --build-cache \
+            -Dorg.gradle.unsafe.isolated-projects=false \
+            --no-configuration-cache \
+            --no-daemon
 
       - name: Print ccache statistics
         if: always() && !cancelled() && steps.restore-ccache.outcome != 'skipped'
@@ -221,7 +137,8 @@ jobs:
             --step-outcome "$STEP_OUTCOME" \
             --log-file build/reports/thermal-stability-gradle.log \
             --log-title "Thermal Stability Gradle Console Log (tail)" \
-            --log-on-failure-only
+            --log-on-failure-only \
+            --slices-dir build/reports/thermal-stability-slices
 
       - name: Upload instrumentation JUnit XML, Gradle logs, and diagnostic reports
         if: always() && !cancelled()
