@@ -1,21 +1,13 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.data.displayNameFormat
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class BackupRestoreResetUiContractTest {
     private fun resolveAppSource(relativePath: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/$relativePath"),
-            File("app/src/main/kotlin/$relativePath"),
-            File("../viewer-host/src/main/kotlin/$relativePath"),
-            File("viewer-host/src/main/kotlin/$relativePath"),
-        )
-        val file = candidates.firstOrNull { it.isFile }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
+        val file = KotlinPackageSourceLookup.resolveAppSourceFile("src/main/kotlin/$relativePath")
         val files = if (file.name == "ViewerHost.kt") {
             file.parentFile?.listFiles { f -> f.isFile && f.name.startsWith("ViewerHost") && f.name.endsWith(".kt") }
                 ?.sortedBy { it.name }

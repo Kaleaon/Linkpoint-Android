@@ -60,7 +60,7 @@ class ViewerHostMcpControllerCommandPaletteTest {
     @Test
     fun startQuickRoutineReturnsBlockedByKillSwitchWithoutLaunchingRoutine() {
         val host = createHost("kill_switch")
-        host.triggerMcpKillSwitch(source = "TEST")
+        host.triggerMcpKillSwitch(source = app.linkpoint.core.mcp.McpKillSwitchSource.USER)
 
         val result = host.startQuickRoutine(BuiltInRoutines.PRIVACY_SHIELD)
 

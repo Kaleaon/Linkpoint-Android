@@ -3,6 +3,8 @@ package app.linkpoint.core
 import app.linkpoint.core.ViewerSession.Companion.FT_LANDMARK
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.inventory.ParsedNotecard
+import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.AvatarTextureSlots
@@ -131,18 +133,11 @@ internal fun ViewerSession.copyInventoryToTaskImpl(localId: Long, item: Inventor
     require(InventoryItem.isTaskDroppableAssetType(currentItem.assetType)) {
         "This item type cannot be added to objects."
     }
-    if (!currentItem.canOwnerCopy) {
-        requireItemNotInProtectedFolder(
-            currentItem,
-            actionDescription = "added to an object",
-            state = invState,
-        )
-        requireItemNotActivelyWorn(
-            itemId = currentItem.id,
-            item = currentItem,
-            action = WornItemBlockedAction.ADD_TO_OBJECT,
-        )
-    }
+    requireNoCopyDepartureAllowed(
+        resolved = currentItem,
+        action = NoCopyDepartureAction.ADD_TO_OBJECT,
+        inventory = invState,
+    )
     requireCanModifyTaskObject(localId)
     val targetObject = scene.get(localId)
     val targetProperties = targetObject?.fullId?.let {
@@ -661,6 +656,142 @@ internal suspend fun ViewerSession.fetchTaskNotecardImpl(
         assetId = null,
     )
     return NotecardParser.parse(bytes)
+}
+
+/**
+ * Save plain UTF-8 text into an in-world object's task-inventory notecard (`AT_NOTECARD = 7`)
+ * via Second Life's standard two-step `UpdateNotecardTaskInventory` capability.
+ *
+ * Preserves any existing `LLEmbeddedItems` block by reusing [embeddedItemsBlock] when supplied
+ * or fetching the existing task notecard when [preserveExistingEmbeddedItems] is true. Fails
+ * closed with [java.io.IOException] if an existing asset cannot be loaded so embedded inventory
+ * items are never silently stripped.
+ */
+internal suspend fun ViewerSession.saveTaskNotecardImpl(
+    taskId: UUID,
+    itemId: UUID,
+    plainText: String,
+    embeddedItemsBlock: ByteArray? = null,
+    preserveExistingEmbeddedItems: Boolean = true,
+    ownerId: UUID? = null,
+    assetId: UUID? = null,
+): UUID? {
+    requireRlvaCanViewNote()
+    requireConnected()
+    if (!worldInteractionRlvaGate.requireRlvaEditAllowed(objectId = taskId)) {
+        throw IllegalStateException("Editing objects is blocked by RLVa restrictions.")
+    }
+    requireCanModifyTaskObject(objectId = taskId)
+    NotecardParser.requireValidBodyByteLength(plainText)
+    val expectedCircuit = circuit
+    val reqAgentId = agentId
+    val reqSessionId = sessionId
+    val loadedItem = (taskInventoriesBacking[taskId] ?: _taskInventories.value[taskId])
+        ?.firstOrNull { it.itemId == itemId }
+    if (loadedItem != null) {
+        val properties = objectPropertiesBacking[taskId] ?: _objectProperties.value[taskId]
+        if (!ObjectPermissionsLogic.canModifyTaskItem(properties, loadedItem, selfId, _activeGroupId.value)) {
+            val message = "You do not have modify permission for this notecard."
+            _notices.tryEmit(ViewerNotice.Error(message, typedReason = SessionNoticeReason.NoModifyPermissionForObject))
+            throw IllegalArgumentException(message)
+        }
+    }
+    val cap = _capabilities.value["UpdateNotecardTaskInventory"]?.takeIf { it.isNotBlank() }
+        ?: throw java.io.IOException("This region does not advertise UpdateNotecardTaskInventory.")
+    val effectiveOwnerId = ownerId ?: loadedItem?.ownerId
+    val effectiveAssetId = assetId ?: loadedItem?.assetId
+    val resolvedEmbeddedItemsBlock = when {
+        embeddedItemsBlock != null -> embeddedItemsBlock
+
+        !preserveExistingEmbeddedItems -> null
+
+        else -> {
+            try {
+                fetchTaskNotecardImpl(
+                    taskId = taskId,
+                    itemId = itemId,
+                    ownerId = effectiveOwnerId,
+                    assetId = effectiveAssetId,
+                ).embeddedItemsBlock
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                throw java.io.IOException(
+                    "Could not load existing notecard before saving to preserve embedded items: ${e.message ?: "unknown error"}",
+                    e,
+                )
+            }
+        }
+    }
+    val expectedDirGen = assetDiskCache?.dirGeneration()
+    val reqBody = Llsd.toXml(
+        linkedMapOf<String, Any>(
+            "task_id" to taskId,
+            "item_id" to itemId,
+        ),
+    )
+    val step1 = http.post(
+        cap,
+        reqBody.toByteArray(),
+        "application/llsd+xml",
+        mapOf("Accept" to "application/llsd+xml"),
+        30_000,
+    )
+    if (!step1.ok) {
+        throw java.io.IOException("Notecard update request failed (HTTP ${step1.status}).")
+    }
+    val m1 = Llsd.parseXml(step1.body).asLlsdMap()
+        ?: throw java.io.IOException("Malformed UpdateNotecardTaskInventory response.")
+    val uploader = m1["uploader"]?.toString()
+    if (uploader.isNullOrBlank()) {
+        val err = m1["error"].asLlsdMap()?.get("message")?.toString()
+            ?: m1["state"]?.toString()
+            ?: "Notecard upload denied by region."
+        throw java.io.IOException(err)
+    }
+    validateUploaderUrl(uploader)
+    val payload = NotecardParser.encodeLindenNotecard(plainText, resolvedEmbeddedItemsBlock)
+    val step2 = http.post(
+        uploader,
+        payload,
+        "application/octet-stream",
+        mapOf("Accept" to "application/llsd+xml"),
+        45_000,
+    )
+    if (!step2.ok) {
+        throw java.io.IOException("Notecard upload failed (HTTP ${step2.status}).")
+    }
+    val m2 = Llsd.parseXml(step2.body).asLlsdMap().orEmpty()
+    val state = m2["state"]?.toString()
+    if (state != null && state != "complete") {
+        val err = m2["error"].asLlsdMap()?.get("message")?.toString() ?: "Notecard save failed ($state)."
+        throw java.io.IOException(err)
+    }
+    val newAssetId = parseReadableTextAssetId(m2["new_asset"])
+    if (newAssetId != null) {
+        withContext(Dispatchers.IO) {
+            assetDiskCache?.put("notecard_$newAssetId", payload, expectedDirGeneration = expectedDirGen)
+        }
+        val updated = taskInventoriesBacking.computeIfPresent(taskId) { _, list ->
+            list.map { if (it.itemId == itemId) it.copy(assetId = newAssetId) else it }
+        }
+        if (updated != null) {
+            _taskInventories.value = taskInventoriesBacking.toMap()
+            putTaskInventoryState(taskId, TaskInventoryLoadState.Loaded(updated))
+        }
+        onNotecardCached?.invoke(newAssetId)
+    } else if (expectedCircuit != null) {
+        val localId = scene.findByFullId(taskId)?.localId
+        if (localId != null) {
+            scheduleTaskInventoryRefresh(
+                localId = localId,
+                expectedCircuit = expectedCircuit,
+                reqAgentId = reqAgentId,
+                reqSessionId = reqSessionId,
+            )
+        }
+    }
+    return newAssetId
 }
 
 /**

@@ -235,7 +235,15 @@ internal fun InventoryActionLogic.capabilitiesForImpl(
             val transferable =
                 rlvaAllowsShare && !inCurrentOutfit && !inProtectedSubtree && !inTrash && !item.isLink && item.canOwnerTransfer && !isActivelyWornNoCopy
             val resolvedItem = state.resolveItem(item)
-            val canRestoreLastPos = !inTrashOrTargetInTrash && isRezzableType && rlvaAllowsRez
+            val resolvedNoCopyDepartureBlocked = !resolvedItem.canOwnerCopy && (
+                state.isItemInUserProtectedSubtree(resolvedItem) ||
+                    resolvedItem.id in activeWornItemIds
+                )
+            val canRezItem = !inTrashOrTargetInTrash &&
+                isRezzableType &&
+                rlvaAllowsRez &&
+                !resolvedNoCopyDepartureBlocked
+            val canRestoreLastPos = canRezItem
             val needsNoCopyRestoreGuard = canRestoreLastPos &&
                 isSecondLifeGrid &&
                 !allowNoCopyRestoreToWorld &&
@@ -257,7 +265,7 @@ internal fun InventoryActionLogic.capabilitiesForImpl(
                 requiresNoCopyTransferConfirm = transferable && !item.canOwnerCopy,
                 canViewProperties = true,
                 canUseItemActions = !inTrashOrTargetInTrash,
-                canRez = !inTrashOrTargetInTrash && isRezzableType && rlvaAllowsRez,
+                canRez = canRezItem,
                 canRestoreToLastPosition = canRestoreLastPos,
                 requiresNoCopyRestoreGuard = needsNoCopyRestoreGuard,
                 canFindOriginal = item.isLink,
@@ -710,8 +718,8 @@ internal fun InventoryActionLogic.shareValidationErrorImpl(
 }
 
 /**
- * Returns a user-facing explanation when [item] cannot be attached to a group notice from
- * [state], or `null` when attaching is permitted.
+ * Returns a typed, `@StringRes`-backed explanation when [item] cannot be attached to a group
+ * notice from [state], or `null` when attaching is permitted.
  *
  * Second Life group notices require both owner Copy and owner Transfer permissions and do not
  * support inventory links, Library items, Trash items, or Current Outfit items.
@@ -720,25 +728,13 @@ internal fun InventoryActionLogic.groupNoticeAttachmentValidationErrorImpl(
     state: InventoryState,
     item: InventoryItem,
     rlvaAllowsShare: Boolean = true,
-): String? = when {
-    !rlvaAllowsShare ->
-        "Sharing inventory is blocked by RLVa restrictions."
-
-    state.isLibraryItem(item) ->
-        "Library items cannot be attached to group notices. Copy the item to your inventory first."
-
-    state.isItemInCurrentOutfit(item) ->
-        "Items in Current Outfit cannot be attached to group notices."
-
-    state.isItemInTrash(item) ->
-        "Move this item out of Trash before attaching it to a group notice."
-
-    item.isLink ->
-        "Inventory links cannot be attached to group notices."
-
-    !item.canOwnerCopy || !item.canOwnerTransfer ->
-        "Group notice attachments require Copy and Transfer permissions."
-
+): GroupNoticeAttachmentBlockedReason? = when {
+    !rlvaAllowsShare -> GroupNoticeAttachmentBlockedReason.RLVA_RESTRICTED
+    state.isLibraryItem(item) -> GroupNoticeAttachmentBlockedReason.LIBRARY_ITEM
+    state.isItemInCurrentOutfit(item) -> GroupNoticeAttachmentBlockedReason.CURRENT_OUTFIT_ITEM
+    state.isItemInTrash(item) -> GroupNoticeAttachmentBlockedReason.TRASH_ITEM
+    item.isLink -> GroupNoticeAttachmentBlockedReason.LINK_ITEM
+    !item.canOwnerCopy || !item.canOwnerTransfer -> GroupNoticeAttachmentBlockedReason.MISSING_COPY_OR_TRANSFER
     else -> null
 }
 

@@ -1168,14 +1168,27 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
                 "unisolated_signed_digit": "+15 د",
                 "unisolated_lrm_only_negative": "مثل 99 أو \u200e-420",
                 "unbalanced_lri_only": "\u2066+2.00 m",
+                "unisolated_ratio": "لديك الآن %1$d / %2$d ملحقًا",
+                "unisolated_split_currency_ratio": "إنفاق اليوم: \u2066L$ %1$d\u2069 / \u2066L$ %2$d\u2069",
+                "unisolated_dimension_literal": "عرض 3×2",
+                "unisolated_dimension_placeholder": "%1$d × %2$d بكسل",
+                "unisolated_endash_range": "الوقت (5–30 ثانية)",
+                "unisolated_hyphen_date": "استخدم التنسيق 2026-11-05 19:30.",
+                "unisolated_hyphen_uuid": "مثال: 00000000-0000-0000-0000-000000000000.",
+                "unisolated_slash_command": "الاستخدام: /follow <اسم المقيم>",
+                "unisolated_slash_placeholder": "أنت ← /%1$d",
+                "unisolated_coord_tuple": "نقطة الهبوط: (%1$s, %2$s, %3$s)",
+                "unisolated_arabic_comma_tuple": "الكاميرا (%1$d، %2$d، %3$d)",
             },
             localized_plurals={
                 "unisolated_plural": {"other": "المطلوب L$%1$d"},
+                "unisolated_ratio_plural": {"other": "%1$d / %2$d ملحق"},
             },
         )
         formatted = [v.format() for v in synthetic_bad]
         self.assertTrue(any("[unflipped_rtl_arrow]" in v and "string:ascii_arrow" in v for v in formatted))
         self.assertTrue(any("[unflipped_rtl_arrow]" in v and "string:unicode_arrow" in v for v in formatted))
+        self.assertTrue(any("[unbalanced_rtl_bidi_isolate]" in v and "string:unbalanced_lri_only" in v for v in formatted))
         self.assertTrue(any("[unisolated_rtl_currency]" in v and "string:unisolated_linden" in v for v in formatted))
         self.assertTrue(
             any("[unisolated_rtl_currency]" in v and "string:unisolated_bare_linden" in v for v in formatted)
@@ -1207,15 +1220,52 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
         self.assertTrue(
             any("[unisolated_rtl_signed_number]" in v and "string:unbalanced_lri_only" in v for v in formatted)
         )
+        self.assertTrue(any("[unisolated_rtl_ratio]" in v and "string:unisolated_ratio" in v for v in formatted))
+        self.assertTrue(
+            any("[unisolated_rtl_ratio]" in v and "string:unisolated_split_currency_ratio" in v for v in formatted)
+        )
+        self.assertTrue(
+            any("[unisolated_rtl_dimension]" in v and "string:unisolated_dimension_literal" in v for v in formatted)
+        )
+        self.assertTrue(
+            any("[unisolated_rtl_dimension]" in v and "string:unisolated_dimension_placeholder" in v for v in formatted)
+        )
+        self.assertTrue(
+            any("[unisolated_rtl_range]" in v and "string:unisolated_endash_range" in v for v in formatted)
+        )
+        self.assertTrue(
+            any("[unisolated_rtl_range]" in v and "string:unisolated_hyphen_date" in v for v in formatted)
+        )
+        self.assertTrue(
+            any("[unisolated_rtl_range]" in v and "string:unisolated_hyphen_uuid" in v for v in formatted)
+        )
+        self.assertTrue(
+            any("[unisolated_rtl_slash_command]" in v and "string:unisolated_slash_command" in v for v in formatted)
+        )
+        self.assertTrue(
+            any("[unisolated_rtl_slash_command]" in v and "string:unisolated_slash_placeholder" in v for v in formatted)
+        )
+        self.assertTrue(
+            any("[unisolated_rtl_coordinate_tuple]" in v and "string:unisolated_coord_tuple" in v for v in formatted)
+        )
+        self.assertTrue(
+            any(
+                "[unisolated_rtl_coordinate_tuple]" in v and "string:unisolated_arabic_comma_tuple" in v
+                for v in formatted
+            )
+        )
         self.assertTrue(
             any("[unisolated_rtl_currency]" in v and "plurals:unisolated_plural[other]" in v for v in formatted)
+        )
+        self.assertTrue(
+            any("[unisolated_rtl_ratio]" in v and "plurals:unisolated_ratio_plural[other]" in v for v in formatted)
         )
 
         synthetic_good = guard.find_arabic_rtl_bidi_violations(
             file_name="strings_synthetic.xml",
             localized_strings={
                 "flipped_arrow": "سحب التركيز A ← B",
-                "flipped_outbound": "أنت ← /%1$d",
+                "flipped_outbound": "أنت ← \u2066/%1$d\u2069",
                 "isolated_linden": "تأكيد الرفع (\u2066L$%1$d\u2069)",
                 "isolated_bare_linden": "دفع \u2066L$\u2069",
                 "isolated_signed_linden": "تم بلوغ الحد اليومي (\u2066+L$ %1$d\u2069 إضافي)",
@@ -1224,9 +1274,22 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
                 "isolated_signed_digit": "\u2066+15\u2069 د",
                 "isolated_negative": "مثل 99 أو \u2066-420\u2069",
                 "isolated_decimal": "\u2066+2.00 m\u2069",
+                "isolated_ratio": "لديك الآن \u2066%1$d / %2$d\u2069 ملحقًا",
+                "isolated_currency_ratio": "إنفاق اليوم: \u2066L$ %1$d / L$ %2$d\u2069",
+                "isolated_dimension": "عرض \u20663×2\u2069 و\u2066%1$d × %2$d\u2069 بكسل",
+                "isolated_range": "الوقت (\u20665–30\u2069 ثانية)",
+                "isolated_date": "استخدم التنسيق \u20662026-11-05 19:30\u2069.",
+                "isolated_uuid": "مثال: \u206600000000-0000-0000-0000-000000000000\u2069.",
+                "isolated_slash_command": "الاستخدام: \u2066/follow\u2069 <اسم المقيم>",
+                "isolated_coord_tuple": "نقطة الهبوط: \u2066(%1$s, %2$s, %3$s)\u2069",
+                "isolated_arabic_comma_tuple": "الكاميرا \u2066(%1$d، %2$d، %3$d)\u2069",
+                "prose_hyphenation": "منخفض-متوسط · Wi-Fi · Z-Up · الاسم (أ–ي)",
+                "prose_parenthetical": "بعض الأصول مفقودة (%1$s، %2$s)",
+                "unspaced_ratio": "إعدادات محفوظة (%1$d/%2$d)",
             },
             localized_plurals={
                 "isolated_plural": {"other": "المطلوب \u2066L$%1$d\u2069"},
+                "isolated_ratio_plural": {"other": "\u2066%1$d / %2$d\u2069 ملحق"},
             },
         )
         self.assertEqual(synthetic_good, [])
@@ -1380,6 +1443,107 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
                 ("ok_zh_ssao", "Ambient Occlusion (SSAO)", "values-zh-rCN", "环境光遮蔽 (SSAO)"),
                 ("ok_zh_tap", "Tap to inspect group", "values-zh-rCN", "点击查看群组"),
                 ("ok_zh_cassette_non_tap", "Insert audio cassette", "values-zh-rCN", "插入音频磁带"),
+            ]
+            for name, base_text, target_locale, good_text in good_cases:
+                _append_case_string(res_dir, name, base_text, target_locale, good_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertEqual(result.returncode, 0, msg=result.stderr)
+
+    def test_tier1_shared_glossary_rules_and_marketplace_exemptions(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            bad_cases = [
+                (
+                    "bad_ja_inventory_stock",
+                    "Search all inventory…",
+                    "values-ja",
+                    "すべての在庫を検索…",
+                    "glossary_inventory_stock_mistranslation",
+                ),
+                (
+                    "bad_ja_inventories_plural",
+                    "Returns objects to their owners\\' inventories.",
+                    "values-ja",
+                    "オブジェクトを所有者の在庫に戻します。",
+                    "glossary_inventory_stock_mistranslation",
+                ),
+                (
+                    "bad_ko_inventory_stock",
+                    "Search all inventory…",
+                    "values-ko",
+                    "모든 재고를 검색…",
+                    "glossary_inventory_stock_mistranslation",
+                ),
+                (
+                    "bad_ko_rebake_oven",
+                    "Rebake Region Navmesh",
+                    "values-ko",
+                    "리전 내비메시 다시 굽기",
+                    "glossary_bake_culinary_mistranslation",
+                ),
+                (
+                    "bad_ko_quote_citation",
+                    "Quoted Fee: %1$s",
+                    "values-ko",
+                    "인용된 요금: %1$s",
+                    "glossary_quote_citation_mistranslation",
+                ),
+                (
+                    "bad_ko_from_prefix",
+                    "From: %1$s",
+                    "values-ko",
+                    "부터: %1$s",
+                    "glossary_ko_from_prefix_mistranslation",
+                ),
+                (
+                    "bad_zh_unconditional_cs1",
+                    "You\\'re on the latest version — v%1$s",
+                    "values-zh-rCN",
+                    "最新版本是V%1$s,请检查url=值 (帮助).",
+                    "glossary_zh_nmt_hallucination",
+                ),
+                (
+                    "bad_ar_controller_comptroller",
+                    "Controller: L-Stick Move",
+                    "values-ar",
+                    "المراقب المالي: عصا اليسار للحركة",
+                    "glossary_ar_domain_mistranslation",
+                ),
+                (
+                    "bad_ar_broadcast_transmitter",
+                    "Broadcast Region Notice Message",
+                    "values-ar",
+                    "جهاز إرسال",
+                    "glossary_ar_domain_mistranslation",
+                ),
+            ]
+            for name, base_text, target_locale, bad_text, _ in bad_cases:
+                _append_case_string(res_dir, name, base_text, target_locale, bad_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            for name, _, target_locale, _, expected_category in bad_cases:
+                self.assertIn(f"[{expected_category}]", result.stderr)
+                self.assertIn(f"{target_locale}/strings.xml:string:{name}", result.stderr)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            good_cases = [
+                ("inventory_marketplace_sort_stock", "Inventory stock", "values-ja", "在庫"),
+                ("inventory_marketplace_action_sync_stock", "Sync inventory stock", "values-ko", "재고 동기화"),
+                ("ok_ja_inventory", "Search all inventory…", "values-ja", "すべてのインベントリを検索…"),
+                ("ok_ko_inventory", "Search all inventory…", "values-ko", "모든 인벤토리 검색…"),
+                ("ok_ko_rebake", "Rebake Region Navmesh", "values-ko", "리전 내비메시 리베이크"),
+                ("ok_ko_quote_fee", "Quoted Fee: %1$s", "values-ko", "예상 수수료: %1$s"),
+                ("ok_ko_from_sender", "From: %1$s", "values-ko", "보낸 사람: %1$s"),
+                ("ok_zh_up_to_date", "You\\'re on the latest version — v%1$s", "values-zh-rCN", "您当前使用的是最新版本 — v%1$s"),
+                ("ok_ar_controller", "Controller: L-Stick Move", "values-ar", "وحدة التحكم: عصا اليسار للحركة"),
+                ("ok_ar_broadcast", "Broadcast Region Notice Message", "values-ar", "بث رسالة إشعار المنطقة"),
             ]
             for name, base_text, target_locale, good_text in good_cases:
                 _append_case_string(res_dir, name, base_text, target_locale, good_text)

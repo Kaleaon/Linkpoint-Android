@@ -14,6 +14,8 @@ import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.tools.LinkResult
 import app.linkpoint.core.tools.LinkValidationError
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+
 private fun AppearanceUploadStage.toSpec(): LocalizedMessageSpec = when (this) {
     AppearanceUploadStage.UploadingShape ->
         LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_appearance_upload_shape", "Uploading shape to grid…"))
@@ -411,7 +413,7 @@ fun formatSaveOutfitResultMessage(result: SaveOutfitResult): UiText = when (resu
             )
         } else {
             UiText.PluralResource(
-                ViewerResourceBridge.pluralResByName("social_inventory_saved_outfit_partial", "Warning: saved \"%1\$s\" with %2\$d linked and %3\$d failed; active outfit unchanged", "Warning: saved \"%1\$s\" with %2\$d linked and %3\$d failed; active outfit unchanged"),
+                UiComponentsR.plurals.social_inventory_saved_outfit_partial,
                 result.linkedItemCount,
                 result.outfitName,
                 result.linkedItemCount,

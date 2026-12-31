@@ -461,4 +461,55 @@ class PrefsGridScopedKeysTest {
         assertEquals(listOf(legacyRoutine), prefs.loadCustomRoutines(agniScope))
         assertEquals(1, prefs.loadAutomationRules(agniScope)?.size)
     }
+
+    @Test
+    fun customUiSoundUuidsMigrateLazilyIsolatePerGridAndPurgeOnCustomGridUpdateAndRemove() {
+        val sp = GridScopedTestSharedPreferences()
+        val legacySoundUuid = "11111111-2222-4333-8444-555555555555"
+        val customSoundUuid = "66666666-7777-4888-8999-aaaaaaaaaaaa"
+        val updatedSoundUuid = "bbbbbbbb-cccc-4ddd-8eee-ffffffffffff"
+        sp.data["ui_sound_custom_uuids"] = "IM_RECEIVED=$legacySoundUuid"
+
+        val prefs = Prefs(sp)
+        val agniScope = GridCacheKey.fromGrid(Grid.AGNI)
+        val customGrid = Grid(
+            key = "custom-sound-grid",
+            label = "Custom Sound Grid",
+            loginUrl = "http://sound-a.example:8002/",
+        )
+        val _ = prefs.addCustomGrid(customGrid)
+        val oldCustomScope = GridCacheKey.fromGrid(customGrid)
+
+        // First read on Agni lazily migrates the legacy global key and removes it.
+        prefs.activeGridCacheKey = agniScope
+        assertEquals(mapOf("IM_RECEIVED" to legacySoundUuid), prefs.uiSoundCustomUuids)
+        assertFalse(sp.contains("ui_sound_custom_uuids"))
+        assertTrue(sp.contains("${Prefs.KEY_UI_SOUND_CUSTOM_UUIDS_V2_PREFIX}$agniScope"))
+
+        // Switching to the custom grid must not inherit Agni's custom sound UUIDs.
+        prefs.activeGridCacheKey = oldCustomScope
+        assertTrue(prefs.uiSoundCustomUuids.isEmpty())
+
+        // Saving on the custom grid keeps both grids isolated.
+        prefs.uiSoundCustomUuids = mapOf("MONEY_INCREASE" to customSoundUuid)
+        assertTrue(sp.contains("${Prefs.KEY_UI_SOUND_CUSTOM_UUIDS_V2_PREFIX}$oldCustomScope"))
+        assertEquals(mapOf("MONEY_INCREASE" to customSoundUuid), prefs.loadUiSoundCustomUuids(oldCustomScope))
+        assertEquals(mapOf("IM_RECEIVED" to legacySoundUuid), prefs.loadUiSoundCustomUuids(agniScope))
+
+        // Re-pointing the custom grid URI purges the orphaned old scope key while preserving Agni.
+        val repointedGrid = customGrid.copy(loginUrl = "http://sound-b.example:8002/")
+        val _ = prefs.updateCustomGrid(customGrid.key, repointedGrid)
+        val newCustomScope = GridCacheKey.fromGrid(repointedGrid)
+        assertFalse(sp.contains("${Prefs.KEY_UI_SOUND_CUSTOM_UUIDS_V2_PREFIX}$oldCustomScope"))
+        assertTrue(prefs.loadUiSoundCustomUuids(oldCustomScope).isEmpty())
+        assertEquals(mapOf("IM_RECEIVED" to legacySoundUuid), prefs.loadUiSoundCustomUuids(agniScope))
+
+        // Saving on the repointed scope and then deleting the custom grid purges the new scope key.
+        prefs.saveUiSoundCustomUuids(mapOf("IM_RECEIVED" to updatedSoundUuid), newCustomScope)
+        assertTrue(sp.contains("${Prefs.KEY_UI_SOUND_CUSTOM_UUIDS_V2_PREFIX}$newCustomScope"))
+        val _ = prefs.removeCustomGrid(customGrid.key)
+        assertFalse(sp.contains("${Prefs.KEY_UI_SOUND_CUSTOM_UUIDS_V2_PREFIX}$newCustomScope"))
+        assertTrue(prefs.loadUiSoundCustomUuids(newCustomScope).isEmpty())
+        assertEquals(mapOf("IM_RECEIVED" to legacySoundUuid), prefs.loadUiSoundCustomUuids(agniScope))
+    }
 }

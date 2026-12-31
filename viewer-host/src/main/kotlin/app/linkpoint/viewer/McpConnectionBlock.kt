@@ -1,25 +1,92 @@
 package app.linkpoint.viewer
 
+/** Typed readiness issues that prevent an MCP connection block from being immediately usable. */
+enum class McpConnectionReadinessProblem {
+    PLACEHOLDER_ENDPOINT,
+    MISSING_BEARER_TOKEN,
+    SERVER_NOT_STARTED,
+    LOCAL_ONLY_ENDPOINT,
+    RELAY_SCOPE_NOT_SELECTED,
+}
+
 /**
- * One plain copy-paste block that connects any MCP agent to Linkpoint
- * (Joe, Dec 18, 2026: "Make the connection a copy paste bit. Nothing
- * complicated" and "Do the same for linkpoint and any agent ability").
- *
- * The MCP Control Center already had separate copy buttons for the URL,
- * the Bearer token, the relay token, the TLS fingerprint, and a client
- * JSON snippet. That is five pieces an agent (or Joe, on a keypad) has
- * to assemble correctly. This builds the single block Joe asked for:
- * paste the whole thing to any agent and it has the transport, the
- * endpoint, the credentials, and how to speak to the server.
+ * Localized user-facing prose for [McpConnectionBlock.build].
+ * Protocol-critical field prefixes (`Relay:`, `Token:`, `Endpoint:`, `Authorization: Bearer`,
+ * `Transport: Streamable HTTP MCP`, `TLS certificate SHA-256:`, `?role=client`, `initialize`,
+ * `tools/list`, `2025-03-26`) remain intact across locales so external MCP clients parse reliably.
+ */
+data class McpConnectionBlockStrings(
+    val relayHeader: String,
+    val relayProtocolLine: String,
+    val relayFooterLine: String,
+    val httpHeader: String,
+    val httpHowToConnectLine: String,
+    val httpTokenLifecycleLine: String,
+    val httpRulesLine: String,
+    val statusReadyLine: String,
+    val statusNotReadyPrefix: String,
+    val problemPlaceholderEndpoint: String,
+    val problemMissingBearerToken: String,
+    val problemServerNotStarted: String,
+    val problemLocalOnlyEndpoint: String,
+    val problemRelayScopeNotSelected: String,
+) {
+    fun describeProblem(problem: McpConnectionReadinessProblem): String = when (problem) {
+        McpConnectionReadinessProblem.PLACEHOLDER_ENDPOINT -> problemPlaceholderEndpoint
+        McpConnectionReadinessProblem.MISSING_BEARER_TOKEN -> problemMissingBearerToken
+        McpConnectionReadinessProblem.SERVER_NOT_STARTED -> problemServerNotStarted
+        McpConnectionReadinessProblem.LOCAL_ONLY_ENDPOINT -> problemLocalOnlyEndpoint
+        McpConnectionReadinessProblem.RELAY_SCOPE_NOT_SELECTED -> problemRelayScopeNotSelected
+    }
+
+    companion object {
+        val ENGLISH: McpConnectionBlockStrings = McpConnectionBlockStrings(
+            relayHeader = "MCP connection \u2014 Linkpoint",
+            relayProtocolLine = "Protocol: MCP JSON-RPC 2.0 over WebSocket. Connect with " +
+                "?role=client and Authorization: Bearer <Token>. Valid " +
+                "only while MCP controls are switched on in Linkpoint " +
+                "on this device; switching off revokes it.",
+            relayFooterLine = "Send initialize first, then tools/list. Per-tool " +
+                "permissions and approval prompts on this device still " +
+                "apply; the Emergency Kill Switch stops everything. " +
+                "Treat the token like a password: do not share or log it.",
+            httpHeader = "Linkpoint MCP connection - paste this whole block to any agent",
+            httpHowToConnectLine = "How to connect: POST JSON-RPC 2.0 to the endpoint with the " +
+                "Authorization header above. Send an MCP initialize " +
+                "request first (protocol 2025-03-26), then tools/list.",
+            httpTokenLifecycleLine = "The Bearer token is fresh every time MCP is switched on; " +
+                "switching MCP off revokes this block.",
+            httpRulesLine = "Rules: this only works while MCP is enabled in Linkpoint. Tool " +
+                "permissions and approval prompts on this device may apply; " +
+                "the Emergency Kill Switch stops everything. Treat the " +
+                "token like a password: do not share or log it.",
+            statusReadyLine = "Status: READY",
+            statusNotReadyPrefix = "Status: NOT READY YET - ",
+            problemPlaceholderEndpoint = "the endpoint below is still a placeholder - in Linkpoint, " +
+                "pick an access scope and set a real URL first",
+            problemMissingBearerToken = "no Bearer token is loaded yet - reopen the MCP Control Center",
+            problemServerNotStarted = "the MCP server is not started yet - start it in the MCP Control Center",
+            problemLocalOnlyEndpoint = "this endpoint is only reachable on this device or home Wi-Fi, " +
+                "not over the internet - select the Internet WSS Relay " +
+                "scope (device dials out to the relay, no PC needed) or a " +
+                "public https tunnel",
+            problemRelayScopeNotSelected = "select the Internet WSS Relay scope in Linkpoint so " +
+                "this device connects out to this relay address",
+        )
+    }
+}
+
+/**
+ * One plain copy-paste block that connects any MCP agent to Linkpoint.
  *
  * Honesty rules, pinned by McpConnectionBlockTest:
  * - A placeholder endpoint (the example.com / <wifi-ip> stand-ins the
- *   screen shows before Joe configures a scope) yields a NOT READY
+ *   screen shows before a scope is configured) yields a NOT READY
  *   block that says what to fix first, instead of a confident-looking
  *   block that can never connect.
  * - A stopped server or a missing token is likewise NOT READY, with
  *   the reason named; the configured values still ride along so the
- *   same paste works once Joe starts the server.
+ *   same paste works once the server starts.
  * - Tokens are only ever the MCP Bearer / relay registration tokens
  *   the screen already exposes for copying. No account credentials,
  *   session keys, or grid passwords ever enter this block.
@@ -51,9 +118,7 @@ object McpConnectionBlock {
     /**
      * True when [endpointUrl] can only be reached from this device or
      * the home Wi-Fi (loopback / private LAN / .local), never from
-     * the internet. Joe, Dec 18, 2026: phone-only, reachable from
-     * anywhere, no PC - so a LAN-only block is NOT READY, with the
-     * relay named as the fix, instead of looking connectable.
+     * the internet.
      */
     fun isLocalOnlyEndpoint(endpointUrl: String): Boolean {
         val host = endpointUrl.trim().lowercase()
@@ -73,7 +138,7 @@ object McpConnectionBlock {
 
     /**
      * The internet address an agent dials for a stored app relay URL:
-     * same relay room, client role. The phone dials out to the relay
+     * same relay room, client role. The device dials out to the relay
      * (role=app), so no inbound port, PC, or bridge is involved.
      */
     fun clientRelayEndpoint(appRelayUrl: String): String {
@@ -86,9 +151,39 @@ object McpConnectionBlock {
         }
     }
 
+    /** Evaluates the ordered list of typed readiness problems for the given connection configuration. */
+    fun readinessProblems(
+        endpointUrl: String,
+        bearerToken: String,
+        serverRunning: Boolean,
+        extraProblems: Set<McpConnectionReadinessProblem> = emptySet(),
+    ): List<McpConnectionReadinessProblem> {
+        val endpoint = endpointUrl.trim()
+        val token = bearerToken.trim()
+        return buildList {
+            if (isPlaceholderEndpoint(endpoint)) {
+                add(McpConnectionReadinessProblem.PLACEHOLDER_ENDPOINT)
+            }
+            if (token.isBlank()) {
+                add(McpConnectionReadinessProblem.MISSING_BEARER_TOKEN)
+            }
+            if (!serverRunning) {
+                add(McpConnectionReadinessProblem.SERVER_NOT_STARTED)
+            }
+            if (isLocalOnlyEndpoint(endpoint)) {
+                add(McpConnectionReadinessProblem.LOCAL_ONLY_ENDPOINT)
+            }
+            for (extra in extraProblems) {
+                if (extra !in this) {
+                    add(extra)
+                }
+            }
+        }
+    }
+
     /**
-     * Builds the paste-ready block. [relayToken] is included only for
-     * the relay transport; [tlsFingerprintSha256] only when present.
+     * Builds the paste-ready block. [relayToken] is never emitted in the client block;
+     * [tlsFingerprintSha256] is included only when present.
      */
     fun build(
         transport: String,
@@ -97,74 +192,43 @@ object McpConnectionBlock {
         relayToken: String? = null,
         tlsFingerprintSha256: String? = null,
         serverRunning: Boolean,
-        extraProblem: String? = null,
+        extraProblems: Set<McpConnectionReadinessProblem> = emptySet(),
+        strings: McpConnectionBlockStrings = McpConnectionBlockStrings.ENGLISH,
     ): String {
         val endpoint = endpointUrl.trim()
         val token = bearerToken.trim()
-        val relay = relayToken?.trim().orEmpty()
+        val _ = relayToken
         val fingerprint = tlsFingerprintSha256?.trim().orEmpty()
         val isRelay = transport == TRANSPORT_RELAY
 
-        val problems = buildList {
-            if (isPlaceholderEndpoint(endpoint)) {
-                add(
-                    "the endpoint below is still a placeholder - in Linkpoint, " +
-                        "pick an access scope and set a real URL first",
-                )
-            }
-            if (token.isBlank()) {
-                add("no Bearer token is loaded yet - reopen the MCP Control Center")
-            }
-            if (!serverRunning) {
-                add("the MCP server is not started yet - start it in the MCP Control Center")
-            }
-            if (isLocalOnlyEndpoint(endpoint)) {
-                add(
-                    "this endpoint is only reachable on this phone or home Wi-Fi, " +
-                        "not over the internet - select the Internet WSS Relay " +
-                        "scope (phone dials out to the relay, no PC needed) or a " +
-                        "public https tunnel",
-                )
-            }
-            if (!extraProblem.isNullOrBlank()) {
-                add(extraProblem)
-            }
-        }
+        val problems = readinessProblems(
+            endpointUrl = endpoint,
+            bearerToken = token,
+            serverRunning = serverRunning,
+            extraProblems = extraProblems,
+        ).map(strings::describeProblem)
 
         return buildString {
             if (isRelay) {
-                // Shared FlipPipe/TeleFlip/Linkpoint block shape
-                // (MCP-RELAY-BLOCK-SPEC.md, Dec 18, 2026): internet
-                // relay address + per-enable client token, phone-only.
-                appendLine("MCP connection \u2014 Linkpoint")
+                appendLine(strings.relayHeader)
                 appendLine("Relay: ${endpoint.substringBefore("?")}")
                 if (token.isNotBlank()) {
                     appendLine("Token: $token")
                 }
-                appendLine(
-                    "Protocol: MCP JSON-RPC 2.0 over WebSocket. Connect with " +
-                        "?role=client and Authorization: Bearer <Token>. Valid " +
-                        "only while MCP controls are switched on in Linkpoint " +
-                        "on Joe's phone; switching off revokes it.",
-                )
+                appendLine(strings.relayProtocolLine)
                 if (problems.isEmpty()) {
-                    appendLine("Status: READY")
+                    appendLine(strings.statusReadyLine)
                 } else {
-                    appendLine("Status: NOT READY YET - " + problems.joinToString("; "))
+                    appendLine(strings.statusNotReadyPrefix + problems.joinToString("; "))
                 }
-                appendLine(
-                    "Send initialize first, then tools/list. Per-tool " +
-                        "permissions and approval prompts on the phone still " +
-                        "apply; the Emergency Kill Switch stops everything. " +
-                        "Treat the token like a password: do not share or log it.",
-                )
+                appendLine(strings.relayFooterLine)
                 return@buildString
             }
-            appendLine("Linkpoint MCP connection - paste this whole block to any agent")
+            appendLine(strings.httpHeader)
             if (problems.isEmpty()) {
-                appendLine("Status: READY")
+                appendLine(strings.statusReadyLine)
             } else {
-                appendLine("Status: NOT READY YET - " + problems.joinToString("; "))
+                appendLine(strings.statusNotReadyPrefix + problems.joinToString("; "))
             }
             appendLine("Transport: Streamable HTTP MCP")
             appendLine("Endpoint: $endpoint")
@@ -174,21 +238,9 @@ object McpConnectionBlock {
             if (fingerprint.isNotBlank()) {
                 appendLine("TLS certificate SHA-256: $fingerprint")
             }
-            appendLine(
-                "How to connect: POST JSON-RPC 2.0 to the endpoint with the " +
-                    "Authorization header above. Send an MCP initialize " +
-                    "request first (protocol 2025-03-26), then tools/list.",
-            )
-            appendLine(
-                "The Bearer token is fresh every time MCP is switched on; " +
-                    "switching MCP off revokes this block.",
-            )
-            appendLine(
-                "Rules: this only works while MCP is enabled in Linkpoint. Tool " +
-                    "permissions and approval prompts on the phone may apply; " +
-                    "the Emergency Kill Switch stops everything. Treat the " +
-                    "token like a password: do not share or log it.",
-            )
+            appendLine(strings.httpHowToConnectLine)
+            appendLine(strings.httpTokenLifecycleLine)
+            appendLine(strings.httpRulesLine)
         }.trimEnd()
     }
 }

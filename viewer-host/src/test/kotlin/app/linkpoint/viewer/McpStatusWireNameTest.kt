@@ -39,7 +39,7 @@ class McpStatusWireNameTest {
                 lanEnabled = false,
                 port = 8765,
             ) to "Running",
-            McpRuntimeStatus.Failed("port in use") to "Failed",
+            McpRuntimeStatus.Failed(McpRuntimeFailureReason.ServerStartFailed("port in use")) to "Failed",
         )
         for ((status, expected) in statuses) {
             assertEquals(expected, status.wireName)

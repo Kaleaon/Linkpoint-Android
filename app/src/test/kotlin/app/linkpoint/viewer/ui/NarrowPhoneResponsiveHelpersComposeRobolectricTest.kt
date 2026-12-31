@@ -9,6 +9,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,7 +80,7 @@ class NarrowPhoneResponsiveHelpersComposeRobolectricTest {
     fun pspXmbShellCompactTabsKeepActiveAndInactiveBadgesUnclippedAt1xAnd2x() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var widthDp by mutableStateOf(320.dp)
-        var fontScale by mutableStateOf(1.0f)
+        var fontScale by mutableFloatStateOf(1.0f)
 
         composeRule.setContent {
             val baseDensity = LocalDensity.current
@@ -157,7 +158,7 @@ class NarrowPhoneResponsiveHelpersComposeRobolectricTest {
     fun pspXmbShellStartRailTabsKeepActiveAndInactiveBadgesUnclippedAt1xAnd2x() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var heightDp by mutableStateOf(720.dp)
-        var fontScale by mutableStateOf(1.0f)
+        var fontScale by mutableFloatStateOf(1.0f)
 
         composeRule.setContent {
             val baseDensity = LocalDensity.current
@@ -268,7 +269,7 @@ class NarrowPhoneResponsiveHelpersComposeRobolectricTest {
         var preset by mutableStateOf(TurnaroundPreset.LOOKBOOK_4)
         var selectedTile by mutableIntStateOf(0)
         var widthDp by mutableStateOf(320.dp)
-        var fontScale by mutableStateOf(1.0f)
+        var fontScale by mutableFloatStateOf(1.0f)
         var retakenIndex: Int? = null
         var swappedIndex: Int? = null
 
@@ -394,7 +395,7 @@ class NarrowPhoneResponsiveHelpersComposeRobolectricTest {
             nowMs = 5_000L,
         )
         var widthDp by mutableStateOf(320.dp)
-        var fontScale by mutableStateOf(1.0f)
+        var fontScale by mutableFloatStateOf(1.0f)
 
         composeRule.setContent {
             val baseDensity = LocalDensity.current
@@ -534,7 +535,7 @@ class NarrowPhoneResponsiveHelpersComposeRobolectricTest {
     @Test
     fun scriptDebugConsoleComposerControlsStayUnclippedAt320dpAnd2x() {
         var widthDp by mutableStateOf(320.dp)
-        var fontScale by mutableStateOf(1.0f)
+        var fontScale by mutableFloatStateOf(1.0f)
 
         composeRule.setContent {
             val baseDensity = LocalDensity.current
@@ -585,7 +586,7 @@ class NarrowPhoneResponsiveHelpersComposeRobolectricTest {
     fun phototoolsDomainChipsAndVenueProfileSummaryRowsStayUnclipped() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var widthDp by mutableStateOf(320.dp)
-        var fontScale by mutableStateOf(1.0f)
+        var fontScale by mutableFloatStateOf(1.0f)
 
         composeRule.setContent {
             val baseDensity = LocalDensity.current
@@ -638,7 +639,7 @@ class NarrowPhoneResponsiveHelpersComposeRobolectricTest {
     fun alphaBodyMapControlsKeep48dpTargetsAndStayUnclippedAt320dpAnd2x() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var widthDp by mutableStateOf(320.dp)
-        var fontScale by mutableStateOf(1.0f)
+        var fontScale by mutableFloatStateOf(1.0f)
 
         composeRule.setContent {
             val baseDensity = LocalDensity.current

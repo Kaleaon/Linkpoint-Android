@@ -238,8 +238,56 @@ class ViewerServiceSleepTimerNotificationTest {
                 clearedPosted,
                 refreshedPosted,
             )
+
+            // Background mute without an active override must cancel the MediaStyle notification.
+            ViewerService.syncMediaNotification(
+                context = context,
+                mediaSession = mediaSession,
+                metadata = metadata,
+                isPlaying = true,
+                masterMuted = false,
+                backgroundMuted = true,
+                sleepTimerRemainingText = null,
+            )
+            assertNull(
+                "Expected MediaStyle notification to be cancelled when backgroundMuted is true",
+                shadowNm.getNotification(ViewerService.MEDIA_NOTIFICATION_ID),
+            )
+
+            // Clearing backgroundMuted (e.g. Sleep Timer or Android Auto Play override) re-posts notification.
+            ViewerService.syncMediaNotification(
+                context = context,
+                mediaSession = mediaSession,
+                metadata = metadata,
+                isPlaying = true,
+                masterMuted = false,
+                backgroundMuted = false,
+                sleepTimerRemainingText = "15m",
+            )
+            assertNotNull(
+                "Expected MediaStyle notification to re-post once backgroundMuted clears",
+                shadowNm.getNotification(ViewerService.MEDIA_NOTIFICATION_ID),
+            )
         } finally {
             mediaSession.release()
         }
+    }
+
+    @Test
+    fun resolveForegroundServiceMediaActiveDropsWhenBackgroundMutedWithoutOverride() {
+        assertFalse(
+            "Background-muted audio with no active stream or continuity must drop media FGS type",
+            resolveForegroundServiceMediaActive(
+                mediaActive = false,
+                mediaContinuityActive = false,
+            ),
+        )
+        assertTrue(
+            "Active media continuity under Sleep Timer or media-control override must retain media FGS type",
+            resolveForegroundServiceMediaActive(
+                mediaActive = false,
+                mediaContinuityActive = true,
+            ),
+        )
     }
 }

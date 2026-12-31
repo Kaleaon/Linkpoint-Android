@@ -15,12 +15,15 @@ fun dispatchSoftKeyIfEligible(
     isImeVisible: Boolean = false,
 ): Boolean {
     val isTextEditorFocused = currentFocus?.onCheckIsTextEditor() == true
+    // Per-action allowDuringTextInput is enforced by softKeyHost.dispatchKeyEvent so opted-in
+    // dismiss/cancel/back right-soft-key actions still dispatch when text input is focused.
     val eligible = shouldInterceptSoftKeyEvent(
         keyCode = event.keyCode,
         textInputFocused = worldInput.textInputFocused,
         rebindCaptureActive = worldInput.captureListener != null,
         isTextEditorFocused = isTextEditorFocused,
         isImeVisible = isImeVisible,
+        allowDuringTextInput = true,
     )
     if (!eligible) return false
     return softKeyHost.dispatchKeyEvent(

@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.UiSourceRootManifest
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -47,6 +48,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.JoystickDirection
+import app.linkpoint.viewer.ui.MapScreenAccessibility
 import app.linkpoint.viewer.ui.RadarAccessibility
 import app.linkpoint.viewer.ui.RadarMarkerKind
 import app.linkpoint.viewer.ui.SplitCockpitPane
@@ -84,6 +86,14 @@ class AccessibleControlsTest {
             File("viewer-theme/$relativePath"),
             File("../viewer-ui-state/$relativePath"),
             File("viewer-ui-state/$relativePath"),
+            File("../viewer-ui-components/$relativePath"),
+            File("viewer-ui-components/$relativePath"),
+            File("../viewer-host-ui/$relativePath"),
+            File("viewer-host-ui/$relativePath"),
+            File("../feature-settings/$relativePath"),
+            File("feature-settings/$relativePath"),
+            File("../feature-build-studio/$relativePath"),
+            File("feature-build-studio/$relativePath"),
         )
         return candidates.firstOrNull { it.exists() } ?: File("app/$relativePath")
     }
@@ -377,6 +387,65 @@ class AccessibleControlsTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun teleportMilestoneColorsMeetHighContrastAndOpaqueFillAcrossAll1344PaletteByLayoutCombinations() {
+        assertEquals(64, Palettes.ALL.size)
+        assertEquals(21, LayoutPacks.ALL.size)
+        val failures = mutableListOf<String>()
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val scheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
+                for ((reached, failed) in listOf(false to false, true to false, true to true)) {
+                    val tag = "${palette.key}×${layout.key} (reached=$reached, failed=$failed)"
+                    val colors =
+                        AccessibleControlsDefaults.resolveTeleportMilestoneColors(
+                            reached = reached,
+                            isFailed = failed,
+                            surface = scheme.surface,
+                            surfaceVariant = scheme.surfaceVariant,
+                            onSurface = scheme.onSurface,
+                            onSurfaceVariant = scheme.onSurfaceVariant,
+                            primary = scheme.primary,
+                            error = scheme.error,
+                            outlineVariant = scheme.outlineVariant,
+                            highContrast = true,
+                        )
+                    if (reached) {
+                        if (colors.itemBackground.alpha < 1f) {
+                            failures += "$tag reached itemBackground alpha=${colors.itemBackground.alpha} (< 1.0)"
+                        }
+                        if (colors.itemBackground != colors.effectiveBackground) {
+                            failures += "$tag reached itemBackground != effectiveBackground"
+                        }
+                    } else if (colors.itemBackground != Color.Transparent) {
+                        failures += "$tag unreached itemBackground != Transparent"
+                    }
+                    val textRatio = ColorContrast.contrastRatio(colors.textTint, colors.effectiveBackground)
+                    val iconRatio = ColorContrast.contrastRatio(colors.iconTint, colors.effectiveBackground)
+                    val borderSurfaceRatio = ColorContrast.contrastRatio(colors.borderColor, scheme.surface)
+                    val borderInnerRatio = ColorContrast.contrastRatio(colors.borderColor, colors.effectiveBackground)
+
+                    if (textRatio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT) {
+                        failures += "$tag text=${"%.2f".format(textRatio)}:1 (< 7.0)"
+                    }
+                    if (iconRatio < ColorContrast.WCAG_HIGH_CONTRAST_CHROME) {
+                        failures += "$tag icon=${"%.2f".format(iconRatio)}:1 (< 4.5)"
+                    }
+                    if (borderSurfaceRatio < ColorContrast.WCAG_HIGH_CONTRAST_CHROME) {
+                        failures += "$tag borderVsSurface=${"%.2f".format(borderSurfaceRatio)}:1 (< 4.5)"
+                    }
+                    if (borderInnerRatio < ColorContrast.WCAG_HIGH_CONTRAST_CHROME) {
+                        failures += "$tag borderVsInner=${"%.2f".format(borderInnerRatio)}:1 (< 4.5)"
+                    }
+                }
+            }
+        }
+        assertTrue(
+            "Teleport milestone High Contrast violations (${failures.size}):\n${failures.take(20).joinToString("\n")}",
+            failures.isEmpty(),
+        )
     }
 
     @Test
@@ -1224,6 +1293,8 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorSearchAndSelectionSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorUi.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WorldMapCanvasAndTiles.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/WorldMapSearchAndControls.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/WorldMapTileRenderer.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WorldMapLiveOverlayAndMinimap.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorQuickActionsSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorTabsSection.kt",
@@ -1646,6 +1717,135 @@ class AccessibleControlsTest {
     }
 
     @Test
+    fun tintedSurfaceStatusBadgeAndStatusCardReturnOpaqueContainersInBrutalistMode() {
+        val samplePalettes = listOf(
+            Palettes.byKey("ink"),
+            Palettes.byKey("paper"),
+            Palettes.byKey("pipboy"),
+            Palettes.byKey("cyber"),
+        )
+        val layout = LayoutPacks.byKey("brutalist")
+        for (palette in samplePalettes) {
+            val scheme = buildLinkpointColorScheme(palette, layout)
+            val ok = Color(palette.c.getValue("ok"))
+            val warn = Color(palette.c.getValue("warn"))
+
+            for (highContrast in listOf(false, true)) {
+                val expectedTextFloor = ColorContrast.textFloor(highContrast) - 0.05
+                val expectedChromeFloor = ColorContrast.chromeFloor(highContrast) - 0.05
+
+                // 1. resolveTintedSurfaceColors
+                val tinted = AccessibleControlsDefaults.resolveTintedSurfaceColors(
+                    parentSurface = scheme.surface,
+                    tintSource = warn,
+                    blendFraction = 0.16f,
+                    brutalist = true,
+                    highContrast = highContrast,
+                )
+                assertEquals(
+                    "${palette.key} hc=$highContrast tinted containerColor must be opaque",
+                    1f,
+                    tinted.containerColor.alpha,
+                    1e-4f,
+                )
+                assertEquals(tinted.effectiveBackground, tinted.containerColor)
+                assertTrue(
+                    "${palette.key} hc=$highContrast tinted text contrast",
+                    ColorContrast.contrastRatio(tinted.textTint, tinted.containerColor) >= expectedTextFloor,
+                )
+                assertTrue(
+                    "${palette.key} hc=$highContrast tinted icon contrast",
+                    ColorContrast.contrastRatio(tinted.iconTint, tinted.containerColor) >= expectedChromeFloor,
+                )
+                assertTrue(
+                    "${palette.key} hc=$highContrast tinted border contrast",
+                    ColorContrast.contrastRatio(tinted.borderColor, tinted.containerColor) >= expectedChromeFloor,
+                )
+
+                // 2. resolveStatusBadgeColors across all tones
+                for (tone in StatusBadgeTone.entries) {
+                    val badge = AccessibleControlsDefaults.resolveStatusBadgeColors(
+                        tone = tone,
+                        surface = scheme.surface,
+                        surfaceVariant = scheme.surfaceVariant,
+                        onSurface = scheme.onSurface,
+                        onSurfaceVariant = scheme.onSurfaceVariant,
+                        primary = scheme.primary,
+                        error = scheme.error,
+                        ok = ok,
+                        warn = warn,
+                        outlineVariant = scheme.outlineVariant,
+                        brutalist = true,
+                        highContrast = highContrast,
+                    )
+                    assertEquals(
+                        "${palette.key} hc=$highContrast tone=$tone badge containerColor must be opaque",
+                        1f,
+                        badge.containerColor.alpha,
+                        1e-4f,
+                    )
+                    assertEquals(badge.effectiveBackground, badge.containerColor)
+                    assertTrue(
+                        "${palette.key} hc=$highContrast tone=$tone badge text contrast",
+                        ColorContrast.contrastRatio(badge.textTint, badge.containerColor) >= expectedTextFloor,
+                    )
+                    assertTrue(
+                        "${palette.key} hc=$highContrast tone=$tone badge icon contrast",
+                        ColorContrast.contrastRatio(badge.iconTint, badge.containerColor) >= expectedChromeFloor,
+                    )
+                    assertTrue(
+                        "${palette.key} hc=$highContrast tone=$tone badge border vs surface contrast",
+                        ColorContrast.contrastRatio(badge.borderColor, scheme.surface) >= expectedChromeFloor,
+                    )
+                    assertTrue(
+                        "${palette.key} hc=$highContrast tone=$tone badge border vs inner contrast",
+                        ColorContrast.contrastRatio(badge.borderColor, badge.containerColor) >= expectedChromeFloor,
+                    )
+
+                    // 3. resolveStatusCardColors across all tones
+                    val card = AccessibleControlsDefaults.resolveStatusCardColors(
+                        tone = tone,
+                        parentSurface = scheme.surfaceContainerHigh,
+                        surfaceVariant = scheme.surfaceVariant,
+                        onSurface = scheme.onSurface,
+                        onSurfaceVariant = scheme.onSurfaceVariant,
+                        primary = scheme.primary,
+                        error = scheme.error,
+                        ok = ok,
+                        warn = warn,
+                        outlineVariant = scheme.outlineVariant,
+                        brutalist = true,
+                        highContrast = highContrast,
+                    )
+                    assertEquals(
+                        "${palette.key} hc=$highContrast tone=$tone card containerColor must be opaque",
+                        1f,
+                        card.containerColor.alpha,
+                        1e-4f,
+                    )
+                    assertEquals(card.effectiveBackground, card.containerColor)
+                    assertTrue(
+                        "${palette.key} hc=$highContrast tone=$tone card primary text contrast",
+                        ColorContrast.contrastRatio(card.primaryTextColor, card.containerColor) >= expectedTextFloor,
+                    )
+                    assertTrue(
+                        "${palette.key} hc=$highContrast tone=$tone card title accent contrast",
+                        ColorContrast.contrastRatio(card.titleAccentColor, card.containerColor) >= expectedTextFloor,
+                    )
+                    assertTrue(
+                        "${palette.key} hc=$highContrast tone=$tone card secondary text contrast",
+                        ColorContrast.contrastRatio(card.secondaryTextColor, card.containerColor) >= expectedTextFloor,
+                    )
+                    assertTrue(
+                        "${palette.key} hc=$highContrast tone=$tone card border vs inner contrast",
+                        ColorContrast.contrastRatio(card.borderColor, card.containerColor) >= expectedChromeFloor,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
     fun themedHudChipSourceGuardrailBlocksDynamicActiveWithoutSemantics() {
         val appUiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
         val viewerThemeUiDir = listOf(
@@ -1726,11 +1926,10 @@ class AccessibleControlsTest {
 
     @Test
     fun themedHudChipExposesNonColorCuesLabelInNameAndSelectableGroups() {
-        val chromeSrc =
-            listOf(
-                "src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedHudChrome.kt",
-                "src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt",
-            ).joinToString("\n") { resolveAppFile(it).readText() }
+        val chromeSrc = KotlinPackageSourceLookup.readPackageSource(
+            moduleDir = "viewer-ui-components",
+            packageName = "app.linkpoint.viewer.ui.components",
+        )
         assertTrue("ThemedHudChip must bind checked to Modifier.audioToggleable", chromeSrc.contains("Modifier.audioToggleable("))
         assertTrue(
             "ThemedHudChip must bind selected to Modifier.audioSelectable",
@@ -1919,8 +2118,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioObjectTab.kt" to 2,
                 "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt" to 1,
                 "src/main/kotlin/app/linkpoint/viewer/ui/EstateToolsSection.kt" to 1,
-                // Source editor in LslScriptEditorDialog.kt; find, replace, and go-to-line in LslScriptEditorToolbars.kt.
-                "src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt" to 1,
+                // Find, replace, and go-to-line in LslScriptEditorToolbars.kt; source editor in LslScriptEditorDialog.kt uses autoWorldTextInputFocus().
                 "src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorToolbars.kt" to 3,
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt" to 3,
             )
@@ -1951,6 +2149,12 @@ class AccessibleControlsTest {
                     "Expected $expectedCount worldTextInputFocus sites in ${file.name}",
                     expectedCount,
                     actualCount,
+                )
+            }
+            if (file.name == "LslScriptEditorDialog.kt") {
+                assertTrue(
+                    "Expected LslScriptEditorDialog.kt BasicTextField to apply Modifier.autoWorldTextInputFocus()",
+                    source.contains(".autoWorldTextInputFocus()"),
                 )
             }
             if (file.name == "DesktopChromeControls.kt") {
@@ -2025,6 +2229,64 @@ class AccessibleControlsTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun masterAudioMuteColorsMeetHighContrastAndOpaqueFillAcrossAllPaletteByLayoutCombinations() {
+        assertEquals(64, Palettes.ALL.size)
+        assertEquals(21, LayoutPacks.ALL.size)
+        val failures = mutableListOf<String>()
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val scheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
+                for (muted in listOf(false, true)) {
+                    for (floating in listOf(false, true)) {
+                        val tag = "${palette.key}×${layout.key} (muted=$muted, floating=$floating)"
+                        val colors =
+                            AccessibleControlsDefaults.resolveMasterAudioMuteColors(
+                                muted = muted,
+                                surface = scheme.surface,
+                                surfaceContainer = scheme.surfaceContainerHigh,
+                                primary = scheme.primary,
+                                primaryContainer = scheme.primaryContainer,
+                                onPrimaryContainer = scheme.onPrimaryContainer,
+                                onSurfaceVariant = scheme.onSurfaceVariant,
+                                error = scheme.error,
+                                outlineVariant = scheme.outlineVariant,
+                                tonalFloating = floating,
+                                highContrast = true,
+                            )
+                        if (colors.containerColor.alpha < 1f) {
+                            failures += "$tag containerColor alpha=${colors.containerColor.alpha} (< 1.0)"
+                        }
+                        if (colors.containerColor != colors.effectiveBackground) {
+                            failures += "$tag containerColor != effectiveBackground"
+                        }
+                        val iconRatio = ColorContrast.contrastRatio(colors.iconTint, colors.effectiveBackground)
+                        val borderSurfaceRatio = ColorContrast.contrastRatio(colors.borderColor, scheme.surface)
+                        val borderInnerRatio =
+                            ColorContrast.contrastRatio(
+                                colors.borderColor,
+                                colors.effectiveBackground,
+                            )
+
+                        if (iconRatio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT) {
+                            failures += "$tag icon=${"%.2f".format(iconRatio)}:1 (< 7.0)"
+                        }
+                        if (borderSurfaceRatio < ColorContrast.WCAG_HIGH_CONTRAST_CHROME) {
+                            failures += "$tag borderVsSurface=${"%.2f".format(borderSurfaceRatio)}:1 (< 4.5)"
+                        }
+                        if (borderInnerRatio < ColorContrast.WCAG_HIGH_CONTRAST_CHROME) {
+                            failures += "$tag borderVsInner=${"%.2f".format(borderInnerRatio)}:1 (< 4.5)"
+                        }
+                    }
+                }
+            }
+        }
+        assertTrue(
+            "Master audio mute High Contrast violations (${failures.size}):\n${failures.take(20).joinToString("\n")}",
+            failures.isEmpty(),
+        )
     }
 
     @Test
@@ -2118,7 +2380,7 @@ class AccessibleControlsTest {
         val buildStudioFile = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt")
         assertTrue(buildStudioFile.exists())
         val source = buildStudioFile.readText() + "\n" +
-            KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "ResponsiveAxisTripleRow")
+            KotlinPackageSourceLookup.readSymbolSourceAcrossModules("app.linkpoint.viewer.ui", "ResponsiveAxisTripleRow")
 
         assertTrue(
             "BuildStudioSheet should use a ScrollableTabRow variant or scrollable ThemedSegmentedSubViewBar",
@@ -2198,9 +2460,21 @@ class AccessibleControlsTest {
 
     @Test
     fun panelTextFieldsAttachWorldTextInputFocusGuard() {
+        val mapDestinationSource =
+            KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "MapDestinationBar")
+        val mapCanvasSource =
+            KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "WorldMapCanvasPanel")
+        assertTrue(
+            "Expected testTag 'map_destination_input' in MapDestinationBar",
+            mapDestinationSource.contains("map_destination_input"),
+        )
+        assertTrue(
+            "Expected .worldTextInputFocus(host.worldInput) in WorldMapCanvasPanel",
+            mapCanvasSource.contains(".worldTextInputFocus(host.worldInput)"),
+        )
+
         val guardedScreens =
             listOf(
-                "src/main/kotlin/app/linkpoint/viewer/ui/WorldMapCanvasAndTiles.kt" to "map_destination_input",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt" to "grid_search_input",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PoserDrawer.kt" to "poser_save_name_input",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioControlRows.kt" to "build_texture_mode_toggle",
@@ -2980,39 +3254,52 @@ class AccessibleControlsTest {
             joystickSrc.contains("Virtual movement joystick: drag to walk"),
         )
 
-        // Source guardrail: interactive pointerInput containers in viewer/ui/ (outside components/ and MapScreen baseline)
-        // must pair with focusable()/linkpointFocusable() and onKeyEvent (passive PointerEventPass.Final observers are exempt).
-        val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
+        assertAllUiRootsPointerModifiersSupportKeyboardFocusAndKeys()
+    }
+
+    @Test
+    fun allUiRootsPointerModifiersRequireKeyboardFocusAndKeyHandlers() {
+        assertAllUiRootsPointerModifiersSupportKeyboardFocusAndKeys()
+    }
+
+    private fun assertAllUiRootsPointerModifiersSupportKeyboardFocusAndKeys() {
+        // Source guardrail: interactive pointerInput / pointerInteropFilter containers across all UI roots
+        // (outside components/) must pair with focusable()/linkpointFocusable()/linkpointDpadCapture() and key handlers
+        // (passive PointerEventPass.Final and non-consuming hover observers are exempt).
+        val uiDirs = UiSourceRootManifest.resolveUiDirs()
         val legacyExemptFiles = emptySet<String>()
+        val pointerModifierRegex = Regex("""\.pointer(?:Input\s*\(|InteropFilter\b)""")
         val violations = mutableListOf<String>()
-        uiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .filterNot { it.path.contains("${File.separator}components${File.separator}") }
-            .filterNot { it.name in legacyExemptFiles }
-            .forEach { file ->
-                val src = file.readText()
-                val pointerMatches = Regex("""\.pointerInput\s*\(""").findAll(src).toList()
-                if (pointerMatches.isEmpty()) return@forEach
-                val hasFocusable = listOf(".focusable(", ".linkpointFocusable(", ".linkpointDpadCapture(").any { it in src }
-                val hasOnKeyEvent = listOf(".onKeyEvent", ".linkpointDpadCapture(").any { it in src }
-                val hasKeyboardAccessibleTabs = ".shellTabSelectable(" in src
-                for (match in pointerMatches) {
-                    val window = src.substring(match.range.first, (match.range.first + 280).coerceAtMost(src.length))
-                    if (window.contains("PointerEventPass.Final")) continue
-                    // Passive non-consuming observers (e.g. tap-to-unfocus) are not controls.
-                    if ("PointerEventPass.Initial" in window &&
-                        "requireUnconsumed = false" in window
-                    ) {
-                        continue
-                    }
-                    if (!hasKeyboardAccessibleTabs && (!hasFocusable || !hasOnKeyEvent)) {
-                        val line = src.substring(0, match.range.first).count { it == '\n' } + 1
-                        violations += "${file.name}:$line uses raw pointerInput without focusable() and onKeyEvent"
+        for (uiDir in uiDirs) {
+            uiDir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .filterNot { it.path.contains("${File.separator}components${File.separator}") }
+                .filterNot { it.name in legacyExemptFiles }
+                .forEach { file ->
+                    val src = file.readText()
+                    val pointerMatches = pointerModifierRegex.findAll(src).toList()
+                    if (pointerMatches.isEmpty()) return@forEach
+                    val hasFocusable = listOf(".focusable(", ".linkpointFocusable(", ".linkpointDpadCapture(").any { it in src }
+                    val hasOnKeyEvent = listOf(".onKeyEvent", ".linkpointDpadCapture(").any { it in src }
+                    val hasKeyboardAccessibleTabs = ".shellTabSelectable(" in src
+                    for (match in pointerMatches) {
+                        val window = src.substring(match.range.first, (match.range.first + 500).coerceAtMost(src.length))
+                        if (window.contains("PointerEventPass.Final")) continue
+                        // Passive non-consuming observers (e.g. tap-to-unfocus or hover-to-switch-menu) are not controls.
+                        if ("PointerEventPass.Initial" in window &&
+                            ("requireUnconsumed = false" in window || "PointerEventType.Move" in window)
+                        ) {
+                            continue
+                        }
+                        if (!hasKeyboardAccessibleTabs && (!hasFocusable || !hasOnKeyEvent)) {
+                            val line = src.substring(0, match.range.first).count { it == '\n' } + 1
+                            violations += "${file.name}:$line uses raw ${match.value.trim()} without focusable() and onKeyEvent"
+                        }
                     }
                 }
-            }
+        }
         assertTrue(
-            "Interactive pointerInput controls must support keyboard focus and key events:\n${violations.joinToString("\n")}",
+            "Interactive pointerInput/pointerInteropFilter controls must support keyboard focus and key events:\n${violations.joinToString("\n")}",
             violations.isEmpty(),
         )
     }
@@ -3033,6 +3320,173 @@ class AccessibleControlsTest {
             }
         assertTrue(
             "Modal dialogs must not hide ModalSoftKeyBar without rendering a replacement:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun texturePreviewAndWorldMapKeyEventsSupportFlipPhoneAndDesktopZoom() {
+        val textureEvents = mutableListOf<String>()
+        fun dispatchTexture(key: Key, type: KeyEventType = KeyEventType.KeyDown): Boolean = TexturePreviewAccessibility.handlePreviewKeyEvent(
+            key = key,
+            type = type,
+            zoom = 2f,
+            onZoomIn = { textureEvents += "zoom_in" },
+            onZoomOut = { textureEvents += "zoom_out" },
+            onPan = { dx, dy -> textureEvents += "pan:$dx,$dy" },
+            onReset = { textureEvents += "reset" },
+            isCaptured = true,
+        )
+
+        assertTrue(dispatchTexture(Key.Two))
+        assertTrue(dispatchTexture(Key.VolumeUp))
+        assertTrue(dispatchTexture(Key.Pound))
+        assertTrue(dispatchTexture(Key.Plus))
+        assertTrue(dispatchTexture(Key.Eight))
+        assertTrue(dispatchTexture(Key.VolumeDown))
+        assertTrue(dispatchTexture(Key.Multiply))
+        assertTrue(dispatchTexture(Key.Minus))
+        assertTrue(dispatchTexture(Key.Zero))
+        assertTrue(dispatchTexture(Key.R))
+        assertFalse(dispatchTexture(Key.Two, KeyEventType.KeyUp))
+        assertFalse(dispatchTexture(Key.PageUp, KeyEventType.KeyDown))
+        assertEquals(
+            listOf(
+                "zoom_in",
+                "zoom_in",
+                "zoom_in",
+                "zoom_in",
+                "zoom_out",
+                "zoom_out",
+                "zoom_out",
+                "zoom_out",
+                "reset",
+                "reset",
+            ),
+            textureEvents,
+        )
+
+        val mapEvents = mutableListOf<String>()
+        fun dispatchMap(key: Key, type: KeyEventType = KeyEventType.KeyDown): Boolean = MapScreenAccessibility.handleWorldMapKeyEvent(
+            key = key,
+            type = type,
+            onPanNorth = { mapEvents += "north" },
+            onPanSouth = { mapEvents += "south" },
+            onPanEast = { mapEvents += "east" },
+            onPanWest = { mapEvents += "west" },
+            onZoomIn = { mapEvents += "zoom_in" },
+            onZoomOut = { mapEvents += "zoom_out" },
+            onSelectCenter = { mapEvents += "select" },
+        )
+
+        assertTrue(dispatchMap(Key.Two))
+        assertTrue(dispatchMap(Key.VolumeUp))
+        assertTrue(dispatchMap(Key.Pound))
+        assertTrue(dispatchMap(Key.PageUp))
+        assertTrue(dispatchMap(Key.Plus))
+        assertTrue(dispatchMap(Key.Eight))
+        assertTrue(dispatchMap(Key.VolumeDown))
+        assertTrue(dispatchMap(Key.Multiply))
+        assertTrue(dispatchMap(Key.PageDown))
+        assertTrue(dispatchMap(Key.Minus))
+        assertTrue(dispatchMap(Key.DirectionUp))
+        assertTrue(dispatchMap(Key.DirectionCenter))
+        assertFalse(dispatchMap(Key.Two, KeyEventType.KeyUp))
+        assertFalse(dispatchMap(Key.PageUp, KeyEventType.KeyUp))
+        assertEquals(
+            listOf(
+                "zoom_in",
+                "zoom_in",
+                "zoom_in",
+                "zoom_in",
+                "zoom_in",
+                "zoom_out",
+                "zoom_out",
+                "zoom_out",
+                "zoom_out",
+                "zoom_out",
+                "north",
+                "select",
+            ),
+            mapEvents,
+        )
+    }
+
+    @Test
+    fun zoomableDpadCaptureCanvasesUseSharedKeypadZoomClassifier() {
+        val moduleUiDirs = listOf(
+            "app" to listOf(
+                File("src/main/kotlin/app/linkpoint/viewer/ui"),
+                File("app/src/main/kotlin/app/linkpoint/viewer/ui"),
+            ),
+            "feature-build-studio" to listOf(
+                File("../feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui"),
+                File("feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui"),
+            ),
+            "viewer-ui-components" to listOf(
+                File("../viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui"),
+                File("viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui"),
+            ),
+            "viewer-ui-state" to listOf(
+                File("../viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui"),
+                File("viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui"),
+            ),
+        ).map { (module, candidates) ->
+            val dir = candidates.firstOrNull { it.isDirectory }
+            assertNotNull("Expected UI source directory for module :$module", dir)
+            module to dir!!
+        }
+
+        val requiredHandlers = setOf(
+            "OfflineBuildStudioViewport.kt",
+            "WorldTouchCockpit.kt",
+            "BuildStudioUvCanvas.kt",
+            "VisualLensCropOverlay.kt",
+            "OfflineDressingRoomSheet.kt",
+            "TexturePreviewAccessibility.kt",
+            "MapScreenAccessibility.kt",
+            "ParcelGridAccessibility.kt",
+            "ArSpatialInspectorSheet.kt",
+        )
+        val rawZoomKeyRegex = Regex("""Key\.(?:Plus|Equals|Minus|NumPadAdd|NumPadSubtract|ZoomIn|ZoomOut)\b""")
+        val foundHandlers = mutableSetOf<String>()
+        val violations = mutableListOf<String>()
+
+        for ((module, dir) in moduleUiDirs) {
+            dir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .forEach { file ->
+                    if (file.name == "KeypadZoomAction.kt") return@forEach
+                    val src = file.readText()
+                    if (file.name in requiredHandlers) {
+                        val _ = foundHandlers.add(file.name)
+                        if (!src.contains("classifyKeypadZoomKey(")) {
+                            violations += ":$module/${file.name} must delegate zoom keys to classifyKeypadZoomKey()"
+                        }
+                        if (file.name == "MapScreenAccessibility.kt" && !src.contains("includePageKeys = true")) {
+                            violations += ":$module/${file.name} must pass includePageKeys = true to classifyKeypadZoomKey()"
+                        }
+                    }
+                    val hasZoomCaptureOrKeyHandler =
+                        src.contains(".linkpointDpadCapture(") || src.contains("KeyEventType.KeyDown")
+                    if (hasZoomCaptureOrKeyHandler) {
+                        val rawMatch = rawZoomKeyRegex.find(src)
+                        if (rawMatch != null) {
+                            val line = src.substring(0, rawMatch.range.first).count { it == '\n' } + 1
+                            violations +=
+                                ":$module/${file.name}:$line binds ${rawMatch.value} directly instead of delegating to classifyKeypadZoomKey()"
+                        }
+                    }
+                }
+        }
+
+        assertEquals(
+            "All nine zoomable handlers must be discovered by the source-audit guardrail",
+            requiredHandlers,
+            foundHandlers,
+        )
+        assertTrue(
+            "Zoomable linkpointDpadCapture canvases must delegate zoom keys to classifyKeypadZoomKey():\n${violations.joinToString("\n")}",
             violations.isEmpty(),
         )
     }

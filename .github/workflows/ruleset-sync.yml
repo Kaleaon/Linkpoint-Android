@@ -23,10 +23,16 @@ name: Ruleset Sync
 #       `.github/rulesets/sync-branches-protection.json` (`import-build`,
 #       `tests-only`) without touching `main`, shared branches,
 #       `delete_branch_on_merge`, or the `production-release` environment.
+# - Supports environment-only policy reconciliation via `inputs.environments_only`
+#   and `inputs.environment`:
+#     * `environments_only: true`: Limit dry-run, apply, and post-apply
+#       `--verify` to the selected GitHub Environment (`production-release` or
+#       `physical-device-lab`) `main`-only deployment branch policy without
+#       touching branch protection rulesets or repository merge settings.
 # - When dispatched on `refs/heads/main` with `dry_run: false`, requires
 #   approval in the protected `ruleset-admin` GitHub Environment before
 #   exposing `secrets.RULESET_ADMIN_TOKEN` to apply and `--verify` live rulesets
-#   and the `production-release` environment policy.
+#   and/or environment policies.
 
 on:
   workflow_dispatch:
@@ -49,6 +55,19 @@ on:
         type: boolean
         required: false
         default: false
+      environments_only:
+        description: 'Apply and verify only the selected GitHub Environment main-only deployment branch policy without modifying branch rulesets or repository merge settings'
+        type: boolean
+        required: false
+        default: false
+      environment:
+        description: 'Target GitHub Environment when environments_only is true (ignored for full or sync_branches_only runs)'
+        type: choice
+        required: false
+        default: production-release
+        options:
+          - production-release
+          - physical-device-lab
 
 permissions:
   contents: read
@@ -76,6 +95,8 @@ jobs:
         env:
           RULESET_PHASE: ${{ inputs.phase || 'phase2' }}
           SYNC_BRANCHES_ONLY: ${{ inputs.sync_branches_only || false }}
+          ENVIRONMENTS_ONLY: ${{ inputs.environments_only || false }}
+          TARGET_ENVIRONMENT: ${{ inputs.environment || 'production-release' }}
         run: |
           set -euo pipefail
           PHASE="${RULESET_PHASE:-phase2}"
@@ -94,16 +115,45 @@ jobs:
               exit 1
               ;;
           esac
-          APPLY_ARGS=(--repo "${GITHUB_REPOSITORY}" --phase "${PHASE}")
-          SCOPE_LABEL="full (${PHASE})"
-          if [ "${SYNC_ONLY}" = "true" ]; then
-            APPLY_ARGS+=(--sync-branches-only)
-            SCOPE_LABEL="sync-branches-only"
+          ENV_ONLY="${ENVIRONMENTS_ONLY:-false}"
+          case "${ENV_ONLY}" in
+            true|false) ;;
+            *)
+              echo "::error title=Invalid environments_only value::Unsupported environments_only '${ENV_ONLY}' (expected 'true' or 'false')."
+              exit 1
+              ;;
+          esac
+          TARGET_ENV="${TARGET_ENVIRONMENT:-production-release}"
+          case "${TARGET_ENV}" in
+            production-release|physical-device-lab) ;;
+            *)
+              echo "::error title=Invalid target environment::Unsupported environment '${TARGET_ENV}' (expected 'production-release' or 'physical-device-lab')."
+              exit 1
+              ;;
+          esac
+          if [ "${SYNC_ONLY}" = "true" ] && [ "${ENV_ONLY}" = "true" ]; then
+            echo "::error title=Conflicting sync scope::environments_only=true and sync_branches_only=true cannot be combined."
+            exit 1
+          fi
+          if [ "${ENV_ONLY}" = "true" ]; then
+            APPLY_ARGS=(--repo "${GITHUB_REPOSITORY}" --environments-only --environment "${TARGET_ENV}")
+            SCOPE_LABEL="environments-only (${TARGET_ENV})"
+          else
+            APPLY_ARGS=(--repo "${GITHUB_REPOSITORY}" --phase "${PHASE}")
+            SCOPE_LABEL="full (${PHASE})"
+            if [ "${SYNC_ONLY}" = "true" ]; then
+              APPLY_ARGS+=(--sync-branches-only)
+              SCOPE_LABEL="sync-branches-only"
+            fi
           fi
           LOG_FILE="${RUNNER_TEMP}/ruleset-sync-dry-run.log"
           ./tools/ci/apply_main_ruleset.sh "${APPLY_ARGS[@]}" --dry-run 2>&1 | tee "${LOG_FILE}"
           {
-            if [ "${SYNC_ONLY}" = "true" ]; then
+            if [ "${ENV_ONLY}" = "true" ]; then
+              echo "### Ruleset Sync Dry-Run Passed (environments-only: ${TARGET_ENV})"
+              echo ""
+              echo "Dry-run only (scope=\`${SCOPE_LABEL}\`; no live GitHub settings were modified): validated the \`${TARGET_ENV}\` environment (\`main\`-only deployment branch policy) for \`${GITHUB_REPOSITORY}\` without touching branch protection rulesets or repository merge settings."
+            elif [ "${SYNC_ONLY}" = "true" ]; then
               echo "### Ruleset Sync Dry-Run Passed (sync-branches-only)"
               echo ""
               echo "Dry-run only (scope=\`${SCOPE_LABEL}\`; no live GitHub settings were modified): validated \`.github/rulesets/sync-branches-protection.json\` (\`import-build\`, \`tests-only\`) for \`${GITHUB_REPOSITORY}\`."
@@ -135,6 +185,8 @@ jobs:
           RULESET_ADMIN_TOKEN: ${{ secrets.RULESET_ADMIN_TOKEN }}
           RULESET_PHASE: ${{ inputs.phase || 'phase2' }}
           SYNC_BRANCHES_ONLY: ${{ inputs.sync_branches_only || false }}
+          ENVIRONMENTS_ONLY: ${{ inputs.environments_only || false }}
+          TARGET_ENVIRONMENT: ${{ inputs.environment || 'production-release' }}
         run: |
           set -euo pipefail
           PHASE="${RULESET_PHASE:-phase2}"
@@ -153,14 +205,43 @@ jobs:
               exit 1
               ;;
           esac
+          ENV_ONLY="${ENVIRONMENTS_ONLY:-false}"
+          case "${ENV_ONLY}" in
+            true|false) ;;
+            *)
+              echo "::error title=Invalid environments_only value::Unsupported environments_only '${ENV_ONLY}' (expected 'true' or 'false')."
+              exit 1
+              ;;
+          esac
+          TARGET_ENV="${TARGET_ENVIRONMENT:-production-release}"
+          case "${TARGET_ENV}" in
+            production-release|physical-device-lab) ;;
+            *)
+              echo "::error title=Invalid target environment::Unsupported environment '${TARGET_ENV}' (expected 'production-release' or 'physical-device-lab')."
+              exit 1
+              ;;
+          esac
+          if [ "${SYNC_ONLY}" = "true" ] && [ "${ENV_ONLY}" = "true" ]; then
+            echo "::error title=Conflicting sync scope::environments_only=true and sync_branches_only=true cannot be combined."
+            exit 1
+          fi
 
-          APPLY_ARGS=(--repo "${GITHUB_REPOSITORY}" --phase "${PHASE}")
-          SCOPE_LABEL="full (${PHASE})"
-          EXTRA_CMD_FLAG=""
-          if [ "${SYNC_ONLY}" = "true" ]; then
-            APPLY_ARGS+=(--sync-branches-only)
-            SCOPE_LABEL="sync-branches-only"
-            EXTRA_CMD_FLAG=" --sync-branches-only"
+          if [ "${ENV_ONLY}" = "true" ]; then
+            APPLY_ARGS=(--repo "${GITHUB_REPOSITORY}" --environments-only --environment "${TARGET_ENV}")
+            SCOPE_LABEL="environments-only (${TARGET_ENV})"
+            TARGET_DESC="${TARGET_ENV} environment policy"
+            CLI_FALLBACK_CMD="./tools/ci/apply_main_ruleset.sh --repo ${GITHUB_REPOSITORY} --environments-only --environment ${TARGET_ENV}"
+          else
+            APPLY_ARGS=(--repo "${GITHUB_REPOSITORY}" --phase "${PHASE}")
+            SCOPE_LABEL="full (${PHASE})"
+            TARGET_DESC="declarative rulesets or production-release environment policy"
+            EXTRA_CMD_FLAG=""
+            if [ "${SYNC_ONLY}" = "true" ]; then
+              APPLY_ARGS+=(--sync-branches-only)
+              SCOPE_LABEL="sync-branches-only"
+              EXTRA_CMD_FLAG=" --sync-branches-only"
+            fi
+            CLI_FALLBACK_CMD="./tools/ci/apply_main_ruleset.sh --repo ${GITHUB_REPOSITORY} --phase ${PHASE}${EXTRA_CMD_FLAG}"
           fi
 
           if [ -z "${RULESET_ADMIN_TOKEN:-}" ]; then
@@ -172,8 +253,8 @@ jobs:
               echo ""
               echo "Configure a fine-grained personal access token scoped to \`${GITHUB_REPOSITORY}\` with **Administration: Read and write** and **Environments: Read and write** permissions as the \`RULESET_ADMIN_TOKEN\` environment secret, or run locally with repository administrator credentials:"
               echo '```sh'
-              echo "./tools/ci/apply_main_ruleset.sh --repo ${GITHUB_REPOSITORY} --phase ${PHASE}${EXTRA_CMD_FLAG}"
-              echo "./tools/ci/apply_main_ruleset.sh --repo ${GITHUB_REPOSITORY} --phase ${PHASE}${EXTRA_CMD_FLAG} --verify"
+              echo "${CLI_FALLBACK_CMD}"
+              echo "${CLI_FALLBACK_CMD} --verify"
               echo '```'
             } >> "${GITHUB_STEP_SUMMARY}"
             exit 1
@@ -183,7 +264,7 @@ jobs:
           VERIFY_LOG="${RUNNER_TEMP}/ruleset-sync-verify.log"
 
           if ! env -u GITHUB_TOKEN GH_TOKEN="${RULESET_ADMIN_TOKEN}" ./tools/ci/apply_main_ruleset.sh "${APPLY_ARGS[@]}" 2>&1 | tee "${APPLY_LOG}"; then
-            echo "::error title=Ruleset or environment apply failed::Failed to apply declarative rulesets or production-release environment policy (scope=${SCOPE_LABEL}) to ${GITHUB_REPOSITORY}."
+            echo "::error title=Ruleset or environment apply failed::Failed to apply ${TARGET_DESC} (scope=${SCOPE_LABEL}) to ${GITHUB_REPOSITORY}."
             {
               echo "### Ruleset Sync Failed (Apply)"
               echo ""
@@ -197,7 +278,7 @@ jobs:
           fi
 
           if ! env -u GITHUB_TOKEN GH_TOKEN="${RULESET_ADMIN_TOKEN}" ./tools/ci/apply_main_ruleset.sh "${APPLY_ARGS[@]}" --verify 2>&1 | tee "${VERIFY_LOG}"; then
-            echo "::error title=Ruleset or environment verification failed::Applied rulesets or production-release environment policy (scope=${SCOPE_LABEL}) failed post-apply --verify on ${GITHUB_REPOSITORY}."
+            echo "::error title=Ruleset or environment verification failed::Applied ${TARGET_DESC} (scope=${SCOPE_LABEL}) failed post-apply --verify on ${GITHUB_REPOSITORY}."
             {
               echo "### Ruleset Sync Failed (Verify)"
               echo ""
@@ -211,7 +292,11 @@ jobs:
           fi
 
           {
-            if [ "${SYNC_ONLY}" = "true" ]; then
+            if [ "${ENV_ONLY}" = "true" ]; then
+              echo "### Ruleset Sync Applied & Verified (environments-only: ${TARGET_ENV})"
+              echo ""
+              echo "Live apply succeeded (scope=\`${SCOPE_LABEL}\`): applied and verified the \`${TARGET_ENV}\` environment (\`main\`-only deployment branch policy) on \`${GITHUB_REPOSITORY}\` without modifying branch protection rulesets or \`delete_branch_on_merge\`."
+            elif [ "${SYNC_ONLY}" = "true" ]; then
               echo "### Ruleset Sync Applied & Verified (sync-branches-only)"
               echo ""
               echo "Live apply succeeded (scope=\`${SCOPE_LABEL}\`): applied and verified \`.github/rulesets/sync-branches-protection.json\` (\`import-build\`, \`tests-only\`) on \`${GITHUB_REPOSITORY}\` without modifying \`main\`, shared branches, \`delete_branch_on_merge\`, or the \`production-release\` environment."

@@ -49,6 +49,16 @@ class SkinControlBorderWidthComposeRobolectricTest {
         )
     }
 
+    @org.junit.After
+    fun resetTestResourceBridge() {
+        ViewerResourceBridge.installNamedProviders(
+            stringProvider = { 0 },
+            pluralProvider = { 0 },
+            drawableProvider = { 0 },
+            mipmapProvider = { 0 },
+        )
+    }
+
     private fun extractSubtreeBorderWidthsDp(rootLayoutInfo: LayoutInfo): List<Dp> {
         val widths = mutableListOf<Dp>()
         val queue = ArrayDeque<LayoutInfo>()

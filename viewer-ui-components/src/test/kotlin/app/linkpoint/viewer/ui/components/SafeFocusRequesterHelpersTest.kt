@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -94,7 +95,7 @@ class SafeFocusRequesterHelpersTest {
 
     @Test
     fun precisionSliderDisablingWhileEditingDoesNotThrowOnFocusRequest() {
-        var sliderValue by mutableStateOf(0.5f)
+        var sliderValue by mutableFloatStateOf(0.5f)
         var sliderEnabled by mutableStateOf(true)
 
         composeRule.setContent {

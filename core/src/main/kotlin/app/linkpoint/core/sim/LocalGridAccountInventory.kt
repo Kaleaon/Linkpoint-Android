@@ -53,13 +53,40 @@ internal class AccountInventory(
             val objectsId = childId(rootId, "Objects")
             val notecardsId = childId(rootId, "Notecards")
             val texturesId = childId(rootId, "Textures")
+            val clothingId = childId(rootId, "Clothing")
+            val bodyPartsId = childId(rootId, "Body Parts")
+            val trashId = childId(rootId, "Trash")
+            val lostAndFoundId = childId(rootId, "Lost and Found")
+            val currentOutfitId = childId(rootId, "Current Outfit")
+            val myOutfitsId = childId(rootId, "My Outfits")
+            val receivedItemsId = childId(rootId, "Received Items")
             folders[objectsId] = InventoryFolder(objectsId, rootId, "Objects", 6, 1)
             folders[notecardsId] = InventoryFolder(notecardsId, rootId, "Notecards", 7, 1)
             folders[texturesId] = InventoryFolder(texturesId, rootId, "Textures", 0, 1)
+            folders[clothingId] = InventoryFolder(clothingId, rootId, "Clothing", 5, 1)
+            folders[bodyPartsId] = InventoryFolder(bodyPartsId, rootId, "Body Parts", 13, 1)
+            folders[trashId] = InventoryFolder(trashId, rootId, "Trash", 14, 1)
+            folders[lostAndFoundId] = InventoryFolder(lostAndFoundId, rootId, "Lost and Found", 16, 1)
+            folders[currentOutfitId] = InventoryFolder(currentOutfitId, rootId, "Current Outfit", 46, 1)
+            folders[myOutfitsId] = InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1)
+            folders[receivedItemsId] = InventoryFolder(receivedItemsId, rootId, "Received Items", 50, 1)
             addStarterItem(ownerId, objectsId, "Starter cube", 6)
             addStarterItem(ownerId, notecardsId, "Welcome", 7)
             addStarterItem(ownerId, texturesId, "Local texture", 0)
         }
+    }
+
+    fun findSystemFolderId(typeDefault: Int): UUID? = synchronized(lock) {
+        folders.values.firstOrNull { it.parentId == rootId && it.typeDefault == typeDefault }?.id
+            ?: folders.values.firstOrNull { it.typeDefault == typeDefault }?.id
+    }
+
+    fun addItem(item: InventoryItem): InventoryItem? = synchronized(lock) {
+        if (item.parentId !in folders) return@synchronized null
+        val stored = item.withRecomputedCrc32()
+        items[stored.id] = stored
+        incrementFolderVersionLocked(stored.parentId)
+        stored
     }
 
     fun foldersSnapshot(): List<InventoryFolder> = synchronized(lock) {

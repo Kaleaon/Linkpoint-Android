@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.scene.AvatarRenderOverride
+import app.linkpoint.viewer.RlvaPrivacyRedactor
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.AvatarOverrideCodec
 import app.linkpoint.viewer.data.AvatarOverrideRecord
@@ -67,6 +68,7 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 private enum class AvatarRenderFilter {
     ALL,
@@ -137,8 +139,13 @@ fun AvatarRenderSettingsScreen(
         avatarQuality.attachmentsClampedBySafetyCeiling
     val overrideRecords by host.avatarOverrideRecords.collectAsStateWithLifecycle()
     val friends by host.session.friends.collectAsStateWithLifecycle()
-    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val nearby by host.visibleNearby.collectAsStateWithLifecycle()
     val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val privacyPolicy = remember(rlvaEnabled, rlvaRestrictions) {
+        RlvaPrivacyRedactor.resolve(rlvaEnabled, host.session.rlva)
+    }
 
     var search by rememberSaveable { mutableStateOf("") }
     var activeFilter by rememberSaveable { mutableStateOf(AvatarRenderFilter.ALL) }
@@ -153,7 +160,8 @@ fun AvatarRenderSettingsScreen(
         nearby.mapNotNull { n -> n.name?.trim()?.takeIf { it.isNotEmpty() }?.let { n.id to it } }.toMap()
     }
 
-    LaunchedEffect(overrideRecords, knownNames, friendNames, nearbyNames) {
+    LaunchedEffect(overrideRecords, knownNames, friendNames, nearbyNames, privacyPolicy.canShowNames) {
+        if (privacyPolicy.hideNames) return@LaunchedEffect
         val missingIds = overrideRecords.values.mapNotNull { rec ->
             val known = knownNames[rec.avatarId]
                 ?: friendNames[rec.avatarId]
@@ -166,14 +174,15 @@ fun AvatarRenderSettingsScreen(
         }
     }
 
-    val allRows = remember(overrideRecords, knownNames, friendNames, nearbyNames, friendIds) {
+    val allRows = remember(overrideRecords, knownNames, friendNames, nearbyNames, friendIds, privacyPolicy) {
         overrideRecords.values
             .mapIndexed { index, record ->
-                val resolvedName = knownNames[record.avatarId]?.trim()?.takeIf { it.isNotEmpty() && it != "—" }
+                val rawName = knownNames[record.avatarId]?.trim()?.takeIf { it.isNotEmpty() && it != "—" }
                     ?: friendNames[record.avatarId]
                     ?: nearbyNames[record.avatarId]
                     ?: record.displayName?.trim()?.takeIf { it.isNotEmpty() && it != "—" }
                     ?: record.avatarId.toString()
+                val resolvedName = RlvaPrivacyRedactor.redactResidentName(rawName, privacyPolicy)
                 AvatarRenderDisplayRow(
                     record = record,
                     displayName = resolvedName,
@@ -219,7 +228,7 @@ fun AvatarRenderSettingsScreen(
     ResponsiveScreenContainer(
         modifier = modifier.fillMaxSize(),
         contentModifier = Modifier.testTag("avatar_render_settings_screen"),
-        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: header and LazyColumn apply their own horizontal/vertical insets
+        contentPadding = PaddingValues(),
     ) {
         val sectionSpacing = LocalLinkpointDensity.current.sectionSpacing
         val cardPadding = LocalLinkpointDensity.current.cardPadding
@@ -283,7 +292,7 @@ fun AvatarRenderSettingsScreen(
                                         .testTag("avatar_render_clear_all"),
                                 ) {
                                     Text(
-                                        text = viewerStringResource("avatar_render_settings_clear_all", "Clear All"),
+                                        text = stringResource(FeatureSettingsR.string.avatar_render_settings_clear_all),
                                         color = if (allRows.isNotEmpty()) contentCs.error else contentCs.onSurfaceVariant,
                                     )
                                 }
@@ -325,7 +334,7 @@ fun AvatarRenderSettingsScreen(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("avatar_render_add_resident"),
                                 ) {
-                                    Text(viewerStringResource("avatar_render_settings_add_resident", "+ Add Resident"))
+                                    Text(stringResource(FeatureSettingsR.string.avatar_render_settings_add_resident))
                                 }
                             }
 
@@ -390,10 +399,10 @@ fun AvatarRenderSettingsScreen(
                             ThemedSearchTextField(
                                 value = search,
                                 onValueChange = { search = it },
-                                accessibilityLabel = viewerStringResource("avatar_render_settings_search_placeholder", "Search resident name or UUID"),
+                                accessibilityLabel = stringResource(FeatureSettingsR.string.avatar_render_settings_search_placeholder),
                                 placeholder = {
                                     Text(
-                                        text = viewerStringResource("avatar_render_settings_search_placeholder", "Search resident name or UUID"),
+                                        text = stringResource(FeatureSettingsR.string.avatar_render_settings_search_placeholder),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -418,7 +427,7 @@ fun AvatarRenderSettingsScreen(
                                 ThemedChip(
                                     selected = activeFilter == AvatarRenderFilter.ALL,
                                     onClick = { activeFilter = AvatarRenderFilter.ALL },
-                                    label = { Text(viewerStringResource("avatar_render_settings_filter_all", "All (%1\$d)", allRows.size)) },
+                                    label = { Text(stringResource(FeatureSettingsR.string.avatar_render_settings_filter_all, allRows.size)) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("avatar_render_filter_all"),
@@ -428,11 +437,7 @@ fun AvatarRenderSettingsScreen(
                                     onClick = { activeFilter = AvatarRenderFilter.ALWAYS_RENDER },
                                     label = {
                                         Text(
-                                            viewerStringResource(
-                                                "avatar_render_settings_filter_always_render",
-                                                "Always Render (%1\$d)",
-                                                alwaysRenderCount,
-                                            ),
+                                            stringResource(FeatureSettingsR.string.avatar_render_settings_filter_always_render, alwaysRenderCount),
                                         )
                                     },
                                     modifier = Modifier
@@ -470,16 +475,16 @@ fun AvatarRenderSettingsScreen(
                                 LinkpointStateBlock(
                                     title = stringResource(
                                         if (allRows.isEmpty()) {
-                                            ViewerResourceBridge.stringResByName("avatar_render_settings_empty_title", "No avatar render exceptions")
+                                            FeatureSettingsR.string.avatar_render_settings_empty_title
                                         } else {
-                                            ViewerResourceBridge.stringResByName("avatar_render_settings_empty_filtered_title", "No matching residents")
+                                            FeatureSettingsR.string.avatar_render_settings_empty_filtered_title
                                         },
                                     ),
                                     message = stringResource(
                                         if (allRows.isEmpty()) {
-                                            ViewerResourceBridge.stringResByName("avatar_render_settings_empty_subtitle", "Add a resident or set Always Render / JellyDoll from 3D World or Nearby Radar.")
+                                            FeatureSettingsR.string.avatar_render_settings_empty_subtitle
                                         } else {
-                                            ViewerResourceBridge.stringResByName("avatar_render_settings_empty_filtered_subtitle", "Try a different name, UUID, or filter.")
+                                            FeatureSettingsR.string.avatar_render_settings_empty_filtered_subtitle
                                         },
                                     ),
                                     scrollable = false,
@@ -498,10 +503,10 @@ fun AvatarRenderSettingsScreen(
                             )
                             val metadataLine = when {
                                 row.isFriend && updatedText != null ->
-                                    viewerStringResource("avatar_render_settings_meta_friend_and_updated", "Friend · %1\$s", updatedText)
+                                    stringResource(FeatureSettingsR.string.avatar_render_settings_meta_friend_and_updated, updatedText)
 
                                 row.isFriend ->
-                                    viewerStringResource("avatar_render_settings_friend_label", "Friend")
+                                    stringResource(FeatureSettingsR.string.avatar_render_settings_friend_label)
 
                                 updatedText != null -> updatedText
 
@@ -541,7 +546,7 @@ fun AvatarRenderSettingsScreen(
     if (showAddResidentPicker) {
         FeatureSettingsHostBridge.host.ResidentPickerDialog(
             host = host,
-            dialogTitleOverride = viewerStringResource("avatar_render_settings_add_resident_dialog_title", "Add avatar render exception"),
+            dialogTitleOverride = stringResource(FeatureSettingsR.string.avatar_render_settings_add_resident_dialog_title),
             onDismiss = { showAddResidentPicker = false },
             onConfirmShare = { recipientId, recipientName ->
                 showAddResidentPicker = false
@@ -561,7 +566,7 @@ fun AvatarRenderSettingsScreen(
 
     if (showClearAllConfirm) {
         ThemedDialog(
-            title = viewerStringResource("avatar_render_settings_clear_all_title", "Clear all avatar render overrides?"),
+            title = stringResource(FeatureSettingsR.string.avatar_render_settings_clear_all_title),
             onDismissRequest = { showClearAllConfirm = false },
             modifier = Modifier.testTag("avatar_render_clear_all_dialog"),
             confirmButton = {
@@ -574,7 +579,7 @@ fun AvatarRenderSettingsScreen(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("avatar_render_clear_all_confirm"),
                 ) {
-                    Text(viewerStringResource("avatar_render_settings_clear_all_confirm", "Clear All"))
+                    Text(stringResource(FeatureSettingsR.string.avatar_render_settings_clear_all_confirm))
                 }
             },
             dismissButton = {
@@ -618,8 +623,7 @@ private fun AvatarRenderOverrideCard(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
-            // guardrail-allow-literal-spacing: tight micro-gap between title and metadata
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                 Text(
                     text = displayName,
                     style = MaterialTheme.typography.titleMedium,
@@ -678,9 +682,9 @@ private fun formatAvatarOverrideUpdatedLabel(
         val today = Instant.ofEpochMilli(nowMs).atZone(zoneId).toLocalDate()
         val days = ChronoUnit.DAYS.between(updatedDate, today)
         when {
-            days <= 0L -> context.getString(ViewerResourceBridge.stringResByName("avatar_render_settings_updated_today", "Updated today"))
+            days <= 0L -> context.getString(FeatureSettingsR.string.avatar_render_settings_updated_today)
 
-            days == 1L -> context.getString(ViewerResourceBridge.stringResByName("avatar_render_settings_updated_yesterday", "Updated yesterday"))
+            days == 1L -> context.getString(FeatureSettingsR.string.avatar_render_settings_updated_yesterday)
 
             days in 2L..6L -> context.resources.getQuantityString(
                 ViewerResourceBridge.pluralResByName("avatar_render_settings_updated_days_ago", "Updated %1\$d day ago", "Updated %1\$d days ago"),
@@ -688,10 +692,10 @@ private fun formatAvatarOverrideUpdatedLabel(
                 days.toInt(),
             )
 
-            days in 7L..13L -> context.getString(ViewerResourceBridge.stringResByName("avatar_render_settings_updated_last_week", "Updated last week"))
+            days in 7L..13L -> context.getString(FeatureSettingsR.string.avatar_render_settings_updated_last_week)
 
             else -> context.getString(
-                ViewerResourceBridge.stringResByName("avatar_render_settings_updated_on", "Updated %1\$s"),
+                FeatureSettingsR.string.avatar_render_settings_updated_on,
                 LocaleFormatters.formatLocalizedDateTime(
                     timestampMs = updatedAtMs,
                     zoneId = zoneId,

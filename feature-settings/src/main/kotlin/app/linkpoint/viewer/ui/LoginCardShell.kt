@@ -7,6 +7,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -36,7 +37,7 @@ import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceCornerGeometry
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
-import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @Composable
 fun LoginHandoffBanner(
@@ -48,13 +49,13 @@ fun LoginHandoffBanner(
     val cs = MaterialTheme.colorScheme
     val handoffText = when {
         active.hasLocalReleaseToken && localHandoffReleaseEnabled ->
-            viewerStringResource("shell_login_handoff_banner_local", "Handoff ready — signing in will ask your other device on this Wi-Fi network to log out cleanly first.")
+            stringResource(FeatureSettingsR.string.shell_login_handoff_banner_local)
 
         !active.regionName.isNullOrBlank() ->
-            viewerStringResource("shell_login_handoff_banner_region", "Continuing handoff to %1\$s (%2\$s tab).", active.regionName.orEmpty(), active.tab)
+            stringResource(FeatureSettingsR.string.shell_login_handoff_banner_region, active.regionName.orEmpty(), active.tab)
 
         else ->
-            viewerStringResource("shell_login_handoff_banner_tab", "Continuing handoff (%1\$s tab).", active.tab)
+            stringResource(FeatureSettingsR.string.shell_login_handoff_banner_tab, active.tab)
     }
     ThemedInlineStatusBanner(
         message = handoffText,
@@ -280,6 +281,7 @@ fun LoginCardShell(
                         colorScheme = cs,
                         accentColor = cs.primary,
                         surfaceBackground = look.cardSurface,
+                        highContrast = look.highContrast,
                     )
                     modifier.stargateTacticalFrame(
                         borderColor = tactical.border,
@@ -360,16 +362,19 @@ data class WinampLoginHeaderColors(
     val bitrateColor: Color,
 )
 
-fun resolveWinampLoginHeaderColors(colorScheme: ColorScheme): WinampLoginHeaderColors = WinampLoginHeaderColors(
+fun resolveWinampLoginHeaderColors(
+    colorScheme: ColorScheme,
+    textFloor: Double = ColorContrast.WCAG_AA_TEXT,
+): WinampLoginHeaderColors = WinampLoginHeaderColors(
     deckTitleColor = ColorContrast.ensureMinContrast(
         colorScheme.primary,
         colorScheme.surfaceContainerHighest,
-        ColorContrast.WCAG_AA_TEXT,
+        textFloor,
     ),
     bitrateColor = ColorContrast.ensureMinContrast(
         colorScheme.secondary,
         colorScheme.surfaceContainerHighest,
-        ColorContrast.WCAG_AA_TEXT,
+        textFloor,
     ),
 )
 

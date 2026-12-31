@@ -568,7 +568,7 @@ object SkinContractsVerifier {
             throw GradleException(
                 "skin-contracts.v1.json parity verification failed:\n" +
                     errors.joinToString("\n") { " - $it" } +
-                    "\nSync docs/skin-contracts.v1.json from linkpoint-design and re-run `./gradlew :app:verifyDesignTokensParity`.",
+                    "\nSync docs/skin-contracts.v1.json from linkpoint-design.",
             )
         }
     }

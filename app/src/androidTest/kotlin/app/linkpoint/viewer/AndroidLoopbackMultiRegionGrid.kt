@@ -85,6 +85,9 @@ internal class AndroidLoopbackMultiRegionGrid(
     internal val regionLocalIdStride: Long
         get() = engine.regionLocalIdStride
 
+    val effectiveTextureDimensions: List<Int>
+        get() = engine.effectiveTextureDimensions
+
     val regions: List<SoakRegion> = engine.regions.map(::SoakRegion)
     private val soakRegionByIndex: Map<Int, SoakRegion> = regions.associateBy { it.index }
 

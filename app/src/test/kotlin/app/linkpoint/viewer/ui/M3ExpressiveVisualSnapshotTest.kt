@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
@@ -130,6 +131,26 @@ object M3ExpressiveVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "m3_expressive_phone_360dp_material_dark_snackbar_overlay.png"
     const val SNAPSHOT_TABLET_MATERIAL_LIGHT_DESKTOP_WORKSPACE =
         "m3_expressive_tablet_1024dp_material_light_desktop_workspace.png"
+    const val SNAPSHOT_PHONE_412DP_MATERIAL_DARK_NAV_BAR =
+        "m3_expressive_phone_412dp_material_dark_nav_bar.png"
+    const val SNAPSHOT_PHONE_412DP_MATERIAL_DARK_HIGH_CONTRAST_NAV_BAR =
+        "m3_expressive_phone_412dp_material_dark_high_contrast_nav_bar.png"
+    const val SNAPSHOT_PHONE_MATERIAL_LIGHT_NATIVE_CONTROLS =
+        "m3_expressive_phone_360dp_material_light_native_controls.png"
+    const val SNAPSHOT_PHONE_MATERIAL_DARK_HIGH_CONTRAST_NATIVE_CONTROLS =
+        "m3_expressive_phone_360dp_material_dark_high_contrast_native_controls.png"
+    const val SNAPSHOT_PHONE_MATERIAL_LIGHT_THEMED_DIALOG =
+        "m3_expressive_phone_360dp_material_light_themed_dialog.png"
+    const val SNAPSHOT_PHONE_MATERIAL_DARK_HIGH_CONTRAST_THEMED_DIALOG =
+        "m3_expressive_phone_360dp_material_dark_high_contrast_themed_dialog.png"
+    const val SNAPSHOT_PHONE_MATERIAL_LIGHT_THEMED_BOTTOM_SHEET =
+        "m3_expressive_phone_360dp_material_light_themed_bottom_sheet.png"
+    const val SNAPSHOT_PHONE_MATERIAL_DARK_HIGH_CONTRAST_THEMED_BOTTOM_SHEET =
+        "m3_expressive_phone_360dp_material_dark_high_contrast_themed_bottom_sheet.png"
+    const val SNAPSHOT_PHONE_MATERIAL_LIGHT_SNACKBAR_OVERLAY =
+        "m3_expressive_phone_360dp_material_light_snackbar_overlay.png"
+    const val SNAPSHOT_PHONE_MATERIAL_DARK_HIGH_CONTRAST_SNACKBAR_OVERLAY =
+        "m3_expressive_phone_360dp_material_dark_high_contrast_snackbar_overlay.png"
 
     val REQUIRED_SNAPSHOTS: List<String> = listOf(
         SNAPSHOT_PHONE_MATERIAL_DARK_SHELL,
@@ -155,6 +176,16 @@ object M3ExpressiveVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         SNAPSHOT_PHONE_MATERIAL_DARK_THEMED_BOTTOM_SHEET,
         SNAPSHOT_PHONE_MATERIAL_DARK_SNACKBAR_OVERLAY,
         SNAPSHOT_TABLET_MATERIAL_LIGHT_DESKTOP_WORKSPACE,
+        SNAPSHOT_PHONE_412DP_MATERIAL_DARK_NAV_BAR,
+        SNAPSHOT_PHONE_412DP_MATERIAL_DARK_HIGH_CONTRAST_NAV_BAR,
+        SNAPSHOT_PHONE_MATERIAL_LIGHT_NATIVE_CONTROLS,
+        SNAPSHOT_PHONE_MATERIAL_DARK_HIGH_CONTRAST_NATIVE_CONTROLS,
+        SNAPSHOT_PHONE_MATERIAL_LIGHT_THEMED_DIALOG,
+        SNAPSHOT_PHONE_MATERIAL_DARK_HIGH_CONTRAST_THEMED_DIALOG,
+        SNAPSHOT_PHONE_MATERIAL_LIGHT_THEMED_BOTTOM_SHEET,
+        SNAPSHOT_PHONE_MATERIAL_DARK_HIGH_CONTRAST_THEMED_BOTTOM_SHEET,
+        SNAPSHOT_PHONE_MATERIAL_LIGHT_SNACKBAR_OVERLAY,
+        SNAPSHOT_PHONE_MATERIAL_DARK_HIGH_CONTRAST_SNACKBAR_OVERLAY,
     )
 
     override val expectedSnapshotFileNames: List<String>
@@ -166,20 +197,24 @@ object M3ExpressiveVisualSnapshotSpec : VisualSnapshotSuiteSpec {
 /**
  * Deterministic Roborazzi visual snapshot tests for Material 3 Expressive ([LayoutPacks.M3_EXPRESSIVE])
  * across:
- * - Compact phone (`w360dp-h800dp`) and wide tablet (`w1024dp-h768dp-land`) shell chrome in explicit
- *   Material palettes (`material_design_dark`, `material_design`, and `Palettes.MATERIAL_YOU` with
- *   pinned `-night` and `-notnight` qualifiers).
+ * - Compact phone (`w360dp-h800dp`) overflow dock, standard phone (`w412dp-h915dp-port`) native
+ *   Material 3 `NavigationBar` (normal and high-contrast), and wide tablet (`w1024dp-h768dp-land`)
+ *   shell chrome in explicit Material palettes (`material_design_dark`, `material_design`, and
+ *   `Palettes.MATERIAL_YOU` with pinned `-night` and `-notnight` qualifiers).
  * - World HUD overlays on [NavDestination.WORLD] with [WorldMinimapOverlay], [VirtualTouchJoystick],
  *   and [WorldChatBar].
  * - Desktop workspace ([DesktopWorkspaceShell]) with a floating [ThemedToolPanel] on tablet landscape
  *   in dark, dark high-contrast, and light palettes.
  * - Scrolled [M3ExpressiveShell] `TopAppBar` state exercising `resolveM3ExpressiveScrolledTopBarColor`.
- * - Compact landscape rail (`w640dp-h360dp-land`, `isCompactHeight = true`) exercising
- *   `compactPolicy.mergeHeaderIntoRail` and compressed rail metrics.
+ * - Compact landscape rail (`w640dp-h360dp-land`, `isWide = true`, `isCompactHeight = true`)
+ *   exercising `compactPolicy.mergeHeaderIntoRail`, [ShellCompactRailHeaderSection], and compressed
+ *   rail metrics.
  * - Accessibility `2.0f` font scaling and Material You high-contrast shells (dark and light).
  * - M3 Expressive native control gallery (`M3_EXPRESSIVE_PILL`, `M3_EXPRESSIVE_BOX`,
- *   `M3_EXPRESSIVE_RING`, `M3_EXPRESSIVE_BAR`, `SegStyle.FILL`, and `CardStyle.TONAL`).
- * - Tonal modal and transient overlays ([ThemedDialog], [ThemedBottomSheet], and [LinkpointSnackbarHost]).
+ *   `M3_EXPRESSIVE_RING`, `M3_EXPRESSIVE_BAR`, `SegStyle.FILL`, and `CardStyle.TONAL`) in dark,
+ *   light, and dark high-contrast variants.
+ * - Tonal modal and transient overlays ([ThemedDialog], [ThemedBottomSheet], and [LinkpointSnackbarHost])
+ *   in dark, light, and dark high-contrast variants.
  *
  * Baseline environment:
  * - Pinned to Linux JVM (`ubuntu-latest` CI runners) with Robolectric SDK 35, native graphics
@@ -679,7 +714,7 @@ class M3ExpressiveVisualSnapshotTest {
                     title = "Comms",
                     subtitle = "Ahern Sandbox",
                     balance = "L$ 2,500",
-                    isWide = false,
+                    isWide = true,
                     isCompactHeight = true,
                     snack = snack,
                     host = host,
@@ -718,6 +753,8 @@ class M3ExpressiveVisualSnapshotTest {
         captureRootSnapshot(
             fileName = M3ExpressiveVisualSnapshotSpec.SNAPSHOT_LANDSCAPE_MATERIAL_DARK_COMPRESSED_RAIL,
         )
+        val _ = composeRule.onNodeWithTag("shell_compact_rail_header").assertIsDisplayed()
+        composeRule.onNodeWithTag("shell_m3_expressive_top_bar").assertDoesNotExist()
     }
 
     @Test
@@ -860,17 +897,53 @@ class M3ExpressiveVisualSnapshotTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h800dp")
-    fun compactPhone360dpM3ExpressiveNativeControls() {
-        RuntimeEnvironment.setQualifiers("w360dp-h800dp-night")
+    @Config(qualifiers = "w412dp-h915dp-port")
+    fun standardPhone412dpM3ExpressiveNavBarMaterialDark() {
+        renderM3ExpressiveShellWithSettings(
+            palette = materialDarkPalette,
+            qualifiers = "w412dp-h915dp-port-night",
+            isWide = false,
+            expectedIsLight = false,
+            fileName = M3ExpressiveVisualSnapshotSpec.SNAPSHOT_PHONE_412DP_MATERIAL_DARK_NAV_BAR,
+        )
+        composeRule.onNodeWithTag(M3_EXPRESSIVE_PORTRAIT_NAV_TOP_DIVIDER_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
+    fun standardPhone412dpM3ExpressiveNavBarMaterialDarkHighContrast() {
+        renderM3ExpressiveShellWithSettings(
+            palette = materialDarkPalette,
+            qualifiers = "w412dp-h915dp-port-night",
+            isWide = false,
+            expectedIsLight = false,
+            fileName = M3ExpressiveVisualSnapshotSpec.SNAPSHOT_PHONE_412DP_MATERIAL_DARK_HIGH_CONTRAST_NAV_BAR,
+            highContrast = true,
+        )
+        val _ = composeRule.onNodeWithTag(M3_EXPRESSIVE_PORTRAIT_NAV_TOP_DIVIDER_TAG).assertIsDisplayed()
+    }
+
+    private fun renderM3ExpressiveNativeControls(
+        palette: PaletteDef,
+        qualifiers: String,
+        expectedIsLight: Boolean,
+        fileName: String,
+        highContrast: Boolean = false,
+    ) {
+        RuntimeEnvironment.setQualifiers(qualifiers)
         val subViews = listOf(
             SubViewEntry(id = "tonal", label = "Tonal", shortLabel = "TONAL"),
             SubViewEntry(id = "motion", label = "Motion", shortLabel = "MOTION"),
             SubViewEntry(id = "shape", label = "Shape", shortLabel = "SHAPE"),
         )
+        var observedIsLight: Boolean? = null
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            M3ExpressiveDeterministicFixture(palette = materialDarkPalette) {
+            M3ExpressiveDeterministicFixture(
+                palette = palette,
+                highContrastOverride = if (highContrast) true else null,
+            ) {
+                observedIsLight = LocalLinkpoint.current.isLight
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -930,18 +1003,30 @@ class M3ExpressiveVisualSnapshotTest {
                 }
             }
         }
-        captureRootSnapshot(
-            fileName = M3ExpressiveVisualSnapshotSpec.SNAPSHOT_PHONE_MATERIAL_DARK_NATIVE_CONTROLS,
+        captureRootSnapshot(fileName = fileName)
+        assertEquals(
+            "Expected LinkpointTheme isLight=$expectedIsLight for palette=${palette.key} qualifiers=$qualifiers",
+            expectedIsLight,
+            observedIsLight,
         )
     }
 
-    @Test
-    @Config(qualifiers = "w360dp-h800dp")
-    fun compactPhone360dpM3ExpressiveThemedDialog() {
-        RuntimeEnvironment.setQualifiers("w360dp-h800dp-night")
+    private fun renderM3ExpressiveThemedDialog(
+        palette: PaletteDef,
+        qualifiers: String,
+        expectedIsLight: Boolean,
+        fileName: String,
+        highContrast: Boolean = false,
+    ) {
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        var observedIsLight: Boolean? = null
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            M3ExpressiveDeterministicFixture(palette = materialDarkPalette) {
+            M3ExpressiveDeterministicFixture(
+                palette = palette,
+                highContrastOverride = if (highContrast) true else null,
+            ) {
+                observedIsLight = LocalLinkpoint.current.isLight
                 ThemedDialog(
                     title = "Parcel Permissions",
                     subtitle = "Ahern Welcome Plaza · Tonal Modal",
@@ -975,20 +1060,34 @@ class M3ExpressiveVisualSnapshotTest {
             }
         }
         captureRootSnapshot(
-            fileName = M3ExpressiveVisualSnapshotSpec.SNAPSHOT_PHONE_MATERIAL_DARK_THEMED_DIALOG,
+            fileName = fileName,
             settleTimeMs = 300L,
             useDialogRootIfPresent = true,
+        )
+        assertEquals(
+            "Expected LinkpointTheme isLight=$expectedIsLight for palette=${palette.key} qualifiers=$qualifiers",
+            expectedIsLight,
+            observedIsLight,
         )
     }
 
     @OptIn(ExperimentalMaterial3Api::class)
-    @Test
-    @Config(qualifiers = "w360dp-h800dp")
-    fun compactPhone360dpM3ExpressiveThemedBottomSheet() {
-        RuntimeEnvironment.setQualifiers("w360dp-h800dp-night")
+    private fun renderM3ExpressiveThemedBottomSheet(
+        palette: PaletteDef,
+        qualifiers: String,
+        expectedIsLight: Boolean,
+        fileName: String,
+        highContrast: Boolean = false,
+    ) {
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        var observedIsLight: Boolean? = null
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            M3ExpressiveDeterministicFixture(palette = materialDarkPalette) {
+            M3ExpressiveDeterministicFixture(
+                palette = palette,
+                highContrastOverride = if (highContrast) true else null,
+            ) {
+                observedIsLight = LocalLinkpoint.current.isLight
                 val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -1024,19 +1123,33 @@ class M3ExpressiveVisualSnapshotTest {
             }
         }
         captureRootSnapshot(
-            fileName = M3ExpressiveVisualSnapshotSpec.SNAPSHOT_PHONE_MATERIAL_DARK_THEMED_BOTTOM_SHEET,
+            fileName = fileName,
             settleTimeMs = 1000L,
             useDialogRootIfPresent = true,
         )
+        assertEquals(
+            "Expected LinkpointTheme isLight=$expectedIsLight for palette=${palette.key} qualifiers=$qualifiers",
+            expectedIsLight,
+            observedIsLight,
+        )
     }
 
-    @Test
-    @Config(qualifiers = "w360dp-h800dp")
-    fun compactPhone360dpM3ExpressiveSnackbarOverlay() {
-        RuntimeEnvironment.setQualifiers("w360dp-h800dp-night")
+    private fun renderM3ExpressiveSnackbarOverlay(
+        palette: PaletteDef,
+        qualifiers: String,
+        expectedIsLight: Boolean,
+        fileName: String,
+        highContrast: Boolean = false,
+    ) {
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        var observedIsLight: Boolean? = null
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            M3ExpressiveDeterministicFixture(palette = materialDarkPalette) {
+            M3ExpressiveDeterministicFixture(
+                palette = palette,
+                highContrastOverride = if (highContrast) true else null,
+            ) {
+                observedIsLight = LocalLinkpoint.current.isLight
                 val snack = remember { SnackbarHostState() }
                 LaunchedEffect(Unit) {
                     val _ = snack.showSnackbar(
@@ -1075,8 +1188,149 @@ class M3ExpressiveVisualSnapshotTest {
             }
         }
         captureRootSnapshot(
-            fileName = M3ExpressiveVisualSnapshotSpec.SNAPSHOT_PHONE_MATERIAL_DARK_SNACKBAR_OVERLAY,
+            fileName = fileName,
             settleTimeMs = 500L,
+        )
+        assertEquals(
+            "Expected LinkpointTheme isLight=$expectedIsLight for palette=${palette.key} qualifiers=$qualifiers",
+            expectedIsLight,
+            observedIsLight,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpM3ExpressiveNativeControls() {
+        renderM3ExpressiveNativeControls(
+            palette = materialDarkPalette,
+            qualifiers = "w360dp-h800dp-night",
+            expectedIsLight = false,
+            fileName = M3ExpressiveVisualSnapshotSpec.SNAPSHOT_PHONE_MATERIAL_DARK_NATIVE_CONTROLS,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpM3ExpressiveNativeControlsLight() {
+        renderM3ExpressiveNativeControls(
+            palette = materialLightPalette,
+            qualifiers = "w360dp-h800dp-notnight",
+            expectedIsLight = true,
+            fileName = M3ExpressiveVisualSnapshotSpec.SNAPSHOT_PHONE_MATERIAL_LIGHT_NATIVE_CONTROLS,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpM3ExpressiveNativeControlsHighContrast() {
+        renderM3ExpressiveNativeControls(
+            palette = materialDarkPalette,
+            qualifiers = "w360dp-h800dp-night",
+            expectedIsLight = false,
+            fileName = M3ExpressiveVisualSnapshotSpec.SNAPSHOT_PHONE_MATERIAL_DARK_HIGH_CONTRAST_NATIVE_CONTROLS,
+            highContrast = true,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpM3ExpressiveThemedDialog() {
+        renderM3ExpressiveThemedDialog(
+            palette = materialDarkPalette,
+            qualifiers = "w360dp-h800dp-night",
+            expectedIsLight = false,
+            fileName = M3ExpressiveVisualSnapshotSpec.SNAPSHOT_PHONE_MATERIAL_DARK_THEMED_DIALOG,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpM3ExpressiveThemedDialogLight() {
+        renderM3ExpressiveThemedDialog(
+            palette = materialLightPalette,
+            qualifiers = "w360dp-h800dp-notnight",
+            expectedIsLight = true,
+            fileName = M3ExpressiveVisualSnapshotSpec.SNAPSHOT_PHONE_MATERIAL_LIGHT_THEMED_DIALOG,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpM3ExpressiveThemedDialogHighContrast() {
+        renderM3ExpressiveThemedDialog(
+            palette = materialDarkPalette,
+            qualifiers = "w360dp-h800dp-night",
+            expectedIsLight = false,
+            fileName = M3ExpressiveVisualSnapshotSpec.SNAPSHOT_PHONE_MATERIAL_DARK_HIGH_CONTRAST_THEMED_DIALOG,
+            highContrast = true,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpM3ExpressiveThemedBottomSheet() {
+        renderM3ExpressiveThemedBottomSheet(
+            palette = materialDarkPalette,
+            qualifiers = "w360dp-h800dp-night",
+            expectedIsLight = false,
+            fileName = M3ExpressiveVisualSnapshotSpec.SNAPSHOT_PHONE_MATERIAL_DARK_THEMED_BOTTOM_SHEET,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpM3ExpressiveThemedBottomSheetLight() {
+        renderM3ExpressiveThemedBottomSheet(
+            palette = materialLightPalette,
+            qualifiers = "w360dp-h800dp-notnight",
+            expectedIsLight = true,
+            fileName = M3ExpressiveVisualSnapshotSpec.SNAPSHOT_PHONE_MATERIAL_LIGHT_THEMED_BOTTOM_SHEET,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpM3ExpressiveThemedBottomSheetHighContrast() {
+        renderM3ExpressiveThemedBottomSheet(
+            palette = materialDarkPalette,
+            qualifiers = "w360dp-h800dp-night",
+            expectedIsLight = false,
+            fileName = M3ExpressiveVisualSnapshotSpec.SNAPSHOT_PHONE_MATERIAL_DARK_HIGH_CONTRAST_THEMED_BOTTOM_SHEET,
+            highContrast = true,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpM3ExpressiveSnackbarOverlay() {
+        renderM3ExpressiveSnackbarOverlay(
+            palette = materialDarkPalette,
+            qualifiers = "w360dp-h800dp-night",
+            expectedIsLight = false,
+            fileName = M3ExpressiveVisualSnapshotSpec.SNAPSHOT_PHONE_MATERIAL_DARK_SNACKBAR_OVERLAY,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpM3ExpressiveSnackbarOverlayLight() {
+        renderM3ExpressiveSnackbarOverlay(
+            palette = materialLightPalette,
+            qualifiers = "w360dp-h800dp-notnight",
+            expectedIsLight = true,
+            fileName = M3ExpressiveVisualSnapshotSpec.SNAPSHOT_PHONE_MATERIAL_LIGHT_SNACKBAR_OVERLAY,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpM3ExpressiveSnackbarOverlayHighContrast() {
+        renderM3ExpressiveSnackbarOverlay(
+            palette = materialDarkPalette,
+            qualifiers = "w360dp-h800dp-night",
+            expectedIsLight = false,
+            fileName = M3ExpressiveVisualSnapshotSpec.SNAPSHOT_PHONE_MATERIAL_DARK_HIGH_CONTRAST_SNACKBAR_OVERLAY,
+            highContrast = true,
         )
     }
 

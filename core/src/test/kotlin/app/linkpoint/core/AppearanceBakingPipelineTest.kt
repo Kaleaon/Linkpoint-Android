@@ -7894,7 +7894,10 @@ class AppearanceBakingPipelineTest {
                     ),
                 )
                 val _ = session.appearanceSyncState.awaitState(timeoutMs = 5_000, what = "initial wearables bake finished") {
-                    !it.isActive && sim.appearancePackets.isNotEmpty()
+                    !it.isActive
+                }
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "initial wearables AgentSetAppearance packet") {
+                    sim.appearancePackets.isNotEmpty()
                 }
                 session.clearAppearanceSyncStatus()
                 sharedTextureFetches.set(0)
@@ -7910,6 +7913,10 @@ class AppearanceBakingPipelineTest {
                 val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
 
                 assertTrue("Expected AppearanceSyncState.Succeeded, got $result", result is AppearanceSyncState.Succeeded)
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "forced full rebake UDP packets") {
+                    sim.cachedTextureQueries.size >= cachedQueriesBefore + 1 &&
+                        sim.appearancePackets.size >= appearancePacketsBefore + 1
+                }
                 assertEquals(
                     "Forced full rebake must still send AgentCachedTexture",
                     cachedQueriesBefore + 1,
@@ -7920,9 +7927,12 @@ class AppearanceBakingPipelineTest {
                     appearancePacketsBefore + 1,
                     sim.appearancePackets.size,
                 )
+                // Coarse deadline bound (LEGACY_CACHE_WAIT_MS = 1_200 ms), not a tight benchmark:
+                // the rebake must finish before the legacy cache-wait budget would have elapsed.
+                val legacyCacheWaitBudgetMs = LEGACY_CACHE_WAIT_MS
                 assertTrue(
                     "Forced full rebake must not block for LEGACY_CACHE_WAIT_MS ($LEGACY_CACHE_WAIT_MS ms), took ${elapsedMs}ms",
-                    elapsedMs < LEGACY_CACHE_WAIT_MS,
+                    elapsedMs < legacyCacheWaitBudgetMs,
                 )
                 assertEquals(
                     "Shared skin texture across HEAD/UPPER/LOWER must be fetched once",

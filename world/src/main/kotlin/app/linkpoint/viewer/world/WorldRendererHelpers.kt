@@ -1669,3 +1669,45 @@ internal inline fun teardownArCorePassthroughLifecycle(
         restoreLighting()
     }
 }
+
+/**
+ * Restores the full mono viewport, camera projection, and stereoscopic teardown state when
+ * returning to mono rendering after a panorama capture (`lastAppliedFov = -1.0`), FOV change, or
+ * stereoscopic preview (`lastStereoApplied = true`).
+ *
+ * Viewport restoration and stereo cleanup are intentionally decoupled from [arCoreSessionActive]
+ * so active ARCore sessions do not stay cropped or leak stereo GPU targets after panorama or
+ * stereo passes while preserving [arCoreCustomProjection].
+ *
+ * @return the updated `lastAppliedFov` value (`fovDegrees` when restored, otherwise [lastAppliedFov]).
+ */
+internal inline fun restoreMonoViewportAndProjectionIfNeeded(
+    arCoreSessionActive: Boolean,
+    arCoreCustomProjection: DoubleArray?,
+    lastStereoApplied: Boolean,
+    lastAppliedFov: Double,
+    fovDegrees: Double,
+    viewportWidth: Int,
+    viewportHeight: Int,
+    restoreViewport: (width: Int, height: Int) -> Unit,
+    applyPerspectiveProjection: () -> Unit,
+    applyArCoreCustomProjection: (DoubleArray) -> Unit,
+    cleanupStereoState: () -> Unit,
+): Double {
+    val needsMonoRestore = lastStereoApplied || abs(lastAppliedFov - fovDegrees) > 0.05
+    if (!needsMonoRestore) {
+        return lastAppliedFov
+    }
+    if (viewportWidth > 0 && viewportHeight > 0) {
+        restoreViewport(viewportWidth, viewportHeight)
+    }
+    if (arCoreSessionActive && arCoreCustomProjection != null) {
+        applyArCoreCustomProjection(arCoreCustomProjection)
+    } else {
+        applyPerspectiveProjection()
+    }
+    if (lastStereoApplied) {
+        cleanupStereoState()
+    }
+    return fovDegrees
+}

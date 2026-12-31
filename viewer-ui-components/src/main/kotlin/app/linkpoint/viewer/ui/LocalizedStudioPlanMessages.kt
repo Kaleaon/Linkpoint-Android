@@ -2,11 +2,14 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import app.linkpoint.core.scene.StudioPlanParseException
 import app.linkpoint.core.scene.StudioPlanParseFailure
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 fun StudioPlanParseFailure.formatLocalized(context: Context): String = when (this) {
     StudioPlanParseFailure.EmptyFile ->
         context.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_parse_empty_file", "Studio plan file is empty."))
@@ -15,7 +18,7 @@ fun StudioPlanParseFailure.formatLocalized(context: Context): String = when (thi
         context.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_parse_invalid_json", "Invalid .pfs studio plan JSON."))
 
     StudioPlanParseFailure.InvalidArchive ->
-        context.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_parse_invalid_archive", "Invalid or unreadable .pfs studio project archive."))
+        context.getString(UiComponentsR.string.world_build_rez_studio_plan_parse_invalid_archive)
 
     is StudioPlanParseFailure.UnsupportedSchemaVersion ->
         context.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_parse_unsupported_version", "Unsupported .pfs schema version %1\$d (expected %2\$d)."), version, expectedVersion)
@@ -30,7 +33,7 @@ fun StudioPlanParseFailure.formatLocalized(context: Context): String = when (thi
 
     is StudioPlanParseFailure.PrimLimitExceeded ->
         context.resources.getQuantityString(
-            ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_parse_prim_limit_exceeded", "Studio plan contains %1\$d prim, exceeding the maximum allowed limit of %2\$d prims.", "Studio plan contains %1\$d prims, exceeding the maximum allowed limit of %2\$d prims."),
+            UiComponentsR.plurals.world_build_rez_studio_plan_parse_prim_limit_exceeded,
             primCount,
             primCount,
             maxPrims,
@@ -49,7 +52,7 @@ fun StudioPlanParseFailure.formatLocalized(): String = when (this) {
         viewerStringResource("world_build_rez_studio_plan_parse_invalid_json", "Invalid .pfs studio plan JSON.")
 
     StudioPlanParseFailure.InvalidArchive ->
-        viewerStringResource("world_build_rez_studio_plan_parse_invalid_archive", "Invalid or unreadable .pfs studio project archive.")
+        stringResource(UiComponentsR.string.world_build_rez_studio_plan_parse_invalid_archive)
 
     is StudioPlanParseFailure.UnsupportedSchemaVersion ->
         viewerStringResource("world_build_rez_studio_plan_parse_unsupported_version", "Unsupported .pfs schema version %1\$d (expected %2\$d).", version, expectedVersion)
@@ -65,7 +68,7 @@ fun StudioPlanParseFailure.formatLocalized(): String = when (this) {
         )
 
     is StudioPlanParseFailure.PrimLimitExceeded ->
-        viewerPluralStringResource("world_build_rez_studio_plan_parse_prim_limit_exceeded", "Studio plan contains %1\$d prim, exceeding the maximum allowed limit of %2\$d prims.", "Studio plan contains %1\$d prims, exceeding the maximum allowed limit of %2\$d prims.", primCount, primCount, maxPrims)
+        pluralStringResource(UiComponentsR.plurals.world_build_rez_studio_plan_parse_prim_limit_exceeded, primCount, primCount, maxPrims)
 
     StudioPlanParseFailure.InvalidLocalTextureId ->
         viewerStringResource("world_build_rez_studio_plan_parse_invalid_local_texture_id", "A local texture entry is missing a valid localTextureId UUID.")

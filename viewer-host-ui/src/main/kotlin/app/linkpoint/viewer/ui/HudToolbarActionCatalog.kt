@@ -7,6 +7,7 @@ import app.linkpoint.viewer.data.HudToolbarActionCategory
 import app.linkpoint.viewer.data.HudToolbarActionIds
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Curated descriptor for a single customizable HUD toolbar button in [HudToolbarActionCatalog].
@@ -53,7 +54,7 @@ object HudToolbarActionCatalog {
             // ---- Core HUD actions (WorldCamFlyActionCluster) ----
             HudToolbarActionSpec(
                 id = HudToolbarActionIds.CORE_POSTURE,
-                labelRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_posture", "Posture"),
+                labelRes = UiComponentsR.string.hud_toolbar_action_posture,
                 contentDescriptionRes = ViewerResourceBridge.stringResByName("world_posture_controls_cd", "Posture controls"),
                 icon = LinkpointIcons.Avatar.Stand,
                 category = HudToolbarActionCategory.CORE,
@@ -61,32 +62,32 @@ object HudToolbarActionCatalog {
             ),
             HudToolbarActionSpec(
                 id = HudToolbarActionIds.CORE_CAM,
-                labelRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_cam", "Camera"),
-                contentDescriptionRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_cam", "Camera"),
+                labelRes = UiComponentsR.string.hud_toolbar_action_cam,
+                contentDescriptionRes = UiComponentsR.string.hud_toolbar_action_cam,
                 icon = LinkpointIcons.Media.Video,
                 category = HudToolbarActionCategory.CORE,
                 keywords = listOf("cam", "camera", "orbit", "mouselook"),
             ),
             HudToolbarActionSpec(
                 id = HudToolbarActionIds.CORE_SIT,
-                labelRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_sit", "Sit"),
-                contentDescriptionRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_sit", "Sit"),
+                labelRes = UiComponentsR.string.hud_toolbar_action_sit,
+                contentDescriptionRes = UiComponentsR.string.hud_toolbar_action_sit,
                 icon = LinkpointIcons.Avatar.Sit,
                 category = HudToolbarActionCategory.CORE,
                 keywords = listOf("sit", "stand", "ground"),
             ),
             HudToolbarActionSpec(
                 id = HudToolbarActionIds.CORE_FLY,
-                labelRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_fly", "Fly"),
-                contentDescriptionRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_fly", "Fly"),
+                labelRes = UiComponentsR.string.hud_toolbar_action_fly,
+                contentDescriptionRes = UiComponentsR.string.hud_toolbar_action_fly,
                 icon = LinkpointIcons.Avatar.Fly,
                 category = HudToolbarActionCategory.CORE,
                 keywords = listOf("fly", "flight", "hover"),
             ),
             HudToolbarActionSpec(
                 id = HudToolbarActionIds.CORE_WORN_HUDS,
-                labelRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_worn_huds", "Worn HUDs"),
-                contentDescriptionRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_worn_huds", "Worn HUDs"),
+                labelRes = UiComponentsR.string.hud_toolbar_action_worn_huds,
+                contentDescriptionRes = UiComponentsR.string.hud_toolbar_action_worn_huds,
                 icon = LinkpointIcons.Layout.Layers,
                 category = HudToolbarActionCategory.CORE,
                 keywords = listOf("hud", "huds", "worn", "attachments"),
@@ -94,8 +95,8 @@ object HudToolbarActionCatalog {
             // ---- Secondary world tools (ActiveWorldTool) ----
             HudToolbarActionSpec(
                 id = HudToolbarActionIds.TOOL_PHOTOTOOLS,
-                labelRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_phototools", "Phototools"),
-                contentDescriptionRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_phototools", "Phototools"),
+                labelRes = UiComponentsR.string.hud_toolbar_action_phototools,
+                contentDescriptionRes = UiComponentsR.string.hud_toolbar_action_phototools,
                 icon = LinkpointIcons.System.Sliders,
                 category = HudToolbarActionCategory.TOOLS,
                 worldTool = ActiveWorldTool.PHOTOTOOLS,
@@ -103,8 +104,8 @@ object HudToolbarActionCatalog {
             ),
             HudToolbarActionSpec(
                 id = HudToolbarActionIds.TOOL_EEP,
-                labelRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_eep", "Environment"),
-                contentDescriptionRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_eep", "Environment"),
+                labelRes = UiComponentsR.string.hud_toolbar_action_eep,
+                contentDescriptionRes = UiComponentsR.string.hud_toolbar_action_eep,
                 icon = LinkpointIcons.World.EnvironmentSun,
                 category = HudToolbarActionCategory.TOOLS,
                 worldTool = ActiveWorldTool.EEP_EDITOR,
@@ -112,8 +113,8 @@ object HudToolbarActionCatalog {
             ),
             HudToolbarActionSpec(
                 id = HudToolbarActionIds.TOOL_POSER,
-                labelRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_poser", "Avatar Poser"),
-                contentDescriptionRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_poser", "Avatar Poser"),
+                labelRes = UiComponentsR.string.hud_toolbar_action_poser,
+                contentDescriptionRes = UiComponentsR.string.hud_toolbar_action_poser,
                 icon = LinkpointIcons.Avatar.Animation,
                 category = HudToolbarActionCategory.TOOLS,
                 worldTool = ActiveWorldTool.POSER,
@@ -121,8 +122,8 @@ object HudToolbarActionCatalog {
             ),
             HudToolbarActionSpec(
                 id = HudToolbarActionIds.TOOL_PLACES,
-                labelRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_places", "Places"),
-                contentDescriptionRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_places", "Places"),
+                labelRes = UiComponentsR.string.hud_toolbar_action_places,
+                contentDescriptionRes = UiComponentsR.string.hud_toolbar_action_places,
                 icon = LinkpointIcons.World.Compass,
                 category = HudToolbarActionCategory.TOOLS,
                 worldTool = ActiveWorldTool.PLACES,
@@ -130,8 +131,8 @@ object HudToolbarActionCatalog {
             ),
             HudToolbarActionSpec(
                 id = HudToolbarActionIds.TOOL_OUTFITS,
-                labelRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_outfits", "Outfits"),
-                contentDescriptionRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_outfits", "Outfits"),
+                labelRes = UiComponentsR.string.hud_toolbar_action_outfits,
+                contentDescriptionRes = UiComponentsR.string.hud_toolbar_action_outfits,
                 icon = LinkpointIcons.Avatar.Outfit,
                 category = HudToolbarActionCategory.TOOLS,
                 worldTool = ActiveWorldTool.OUTFITS,
@@ -139,8 +140,8 @@ object HudToolbarActionCatalog {
             ),
             HudToolbarActionSpec(
                 id = HudToolbarActionIds.TOOL_AO,
-                labelRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_ao", "Animation Override"),
-                contentDescriptionRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_ao", "Animation Override"),
+                labelRes = UiComponentsR.string.hud_toolbar_action_ao,
+                contentDescriptionRes = UiComponentsR.string.hud_toolbar_action_ao,
                 icon = LinkpointIcons.Avatar.Stand,
                 category = HudToolbarActionCategory.TOOLS,
                 worldTool = ActiveWorldTool.AO,
@@ -148,8 +149,8 @@ object HudToolbarActionCatalog {
             ),
             HudToolbarActionSpec(
                 id = HudToolbarActionIds.TOOL_GESTURES,
-                labelRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_gestures", "Gestures"),
-                contentDescriptionRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_gestures", "Gestures"),
+                labelRes = UiComponentsR.string.hud_toolbar_action_gestures,
+                contentDescriptionRes = UiComponentsR.string.hud_toolbar_action_gestures,
                 icon = LinkpointIcons.Avatar.GestureHand,
                 category = HudToolbarActionCategory.TOOLS,
                 worldTool = ActiveWorldTool.GESTURES,
@@ -157,8 +158,8 @@ object HudToolbarActionCatalog {
             ),
             HudToolbarActionSpec(
                 id = HudToolbarActionIds.TOOL_BUILD_STUDIO,
-                labelRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_build_studio", "Build Studio"),
-                contentDescriptionRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_build_studio", "Build Studio"),
+                labelRes = UiComponentsR.string.hud_toolbar_action_build_studio,
+                contentDescriptionRes = UiComponentsR.string.hud_toolbar_action_build_studio,
                 icon = LinkpointIcons.World.BuildTools,
                 category = HudToolbarActionCategory.TOOLS,
                 worldTool = ActiveWorldTool.BUILD_STUDIO,
@@ -166,8 +167,8 @@ object HudToolbarActionCatalog {
             ),
             HudToolbarActionSpec(
                 id = HudToolbarActionIds.TOOL_TERRAIN,
-                labelRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_terrain", "Terrain"),
-                contentDescriptionRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_terrain", "Terrain"),
+                labelRes = UiComponentsR.string.hud_toolbar_action_terrain,
+                contentDescriptionRes = UiComponentsR.string.hud_toolbar_action_terrain,
                 icon = LinkpointIcons.World.GridNetwork,
                 category = HudToolbarActionCategory.TOOLS,
                 worldTool = ActiveWorldTool.TERRAIN_SCULPT,
@@ -175,8 +176,8 @@ object HudToolbarActionCatalog {
             ),
             HudToolbarActionSpec(
                 id = HudToolbarActionIds.TOOL_SCRIPT_DEBUG,
-                labelRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_script_debug", "Script Debug"),
-                contentDescriptionRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_script_debug", "Script Debug"),
+                labelRes = UiComponentsR.string.hud_toolbar_action_script_debug,
+                contentDescriptionRes = UiComponentsR.string.hud_toolbar_action_script_debug,
                 icon = LinkpointIcons.Action.CodeScript,
                 category = HudToolbarActionCategory.TOOLS,
                 worldTool = ActiveWorldTool.SCRIPT_DEBUG,
@@ -185,8 +186,8 @@ object HudToolbarActionCatalog {
             // ---- Command Palette shortcuts ----
             HudToolbarActionSpec(
                 id = HudToolbarActionIds.SHORTCUT_SNAPSHOT,
-                labelRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_snapshot", "Snapshot"),
-                contentDescriptionRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_snapshot", "Snapshot"),
+                labelRes = UiComponentsR.string.hud_toolbar_action_snapshot,
+                contentDescriptionRes = UiComponentsR.string.hud_toolbar_action_snapshot,
                 icon = LinkpointIcons.Media.CameraSnapshot,
                 category = HudToolbarActionCategory.SHORTCUTS,
                 commandPaletteShortcutId = HudToolbarActionIds.SHORTCUT_SNAPSHOT,
@@ -194,8 +195,8 @@ object HudToolbarActionCatalog {
             ),
             HudToolbarActionSpec(
                 id = HudToolbarActionIds.SHORTCUT_WORLD_MAP,
-                labelRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_world_map", "World Map"),
-                contentDescriptionRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_world_map", "World Map"),
+                labelRes = UiComponentsR.string.hud_toolbar_action_world_map,
+                contentDescriptionRes = UiComponentsR.string.hud_toolbar_action_world_map,
                 icon = LinkpointIcons.Nav.WorldMap,
                 category = HudToolbarActionCategory.SHORTCUTS,
                 commandPaletteShortcutId = HudToolbarActionIds.SHORTCUT_WORLD_MAP,
@@ -203,8 +204,8 @@ object HudToolbarActionCatalog {
             ),
             HudToolbarActionSpec(
                 id = HudToolbarActionIds.SHORTCUT_MINI_MAP,
-                labelRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_mini_map", "Mini-Map"),
-                contentDescriptionRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_mini_map", "Mini-Map"),
+                labelRes = UiComponentsR.string.hud_toolbar_action_mini_map,
+                contentDescriptionRes = UiComponentsR.string.hud_toolbar_action_mini_map,
                 icon = LinkpointIcons.World.LocationPlace,
                 category = HudToolbarActionCategory.SHORTCUTS,
                 commandPaletteShortcutId = HudToolbarActionIds.SHORTCUT_MINI_MAP,
@@ -221,8 +222,8 @@ object HudToolbarActionCatalog {
             ),
             HudToolbarActionSpec(
                 id = HudToolbarActionIds.SHORTCUT_TELEPORT_HOME,
-                labelRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_teleport_home", "Teleport Home"),
-                contentDescriptionRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_teleport_home", "Teleport Home"),
+                labelRes = UiComponentsR.string.hud_toolbar_action_teleport_home,
+                contentDescriptionRes = UiComponentsR.string.hud_toolbar_action_teleport_home,
                 icon = LinkpointIcons.Nav.Home,
                 category = HudToolbarActionCategory.SHORTCUTS,
                 commandPaletteShortcutId = HudToolbarActionIds.SHORTCUT_TELEPORT_HOME,
@@ -230,8 +231,8 @@ object HudToolbarActionCatalog {
             ),
             HudToolbarActionSpec(
                 id = HudToolbarActionIds.SHORTCUT_FRIENDS,
-                labelRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_friends", "Friends"),
-                contentDescriptionRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_friends", "Friends"),
+                labelRes = UiComponentsR.string.hud_toolbar_action_friends,
+                contentDescriptionRes = UiComponentsR.string.hud_toolbar_action_friends,
                 icon = LinkpointIcons.Avatar.FriendOnline,
                 category = HudToolbarActionCategory.SHORTCUTS,
                 commandPaletteShortcutId = HudToolbarActionIds.SHORTCUT_FRIENDS,
@@ -239,8 +240,8 @@ object HudToolbarActionCatalog {
             ),
             HudToolbarActionSpec(
                 id = HudToolbarActionIds.SHORTCUT_GROUPS,
-                labelRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_groups", "Groups"),
-                contentDescriptionRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_groups", "Groups"),
+                labelRes = UiComponentsR.string.hud_toolbar_action_groups,
+                contentDescriptionRes = UiComponentsR.string.hud_toolbar_action_groups,
                 icon = LinkpointIcons.Nav.FriendsGroups,
                 category = HudToolbarActionCategory.SHORTCUTS,
                 commandPaletteShortcutId = HudToolbarActionIds.SHORTCUT_GROUPS,
@@ -248,8 +249,8 @@ object HudToolbarActionCatalog {
             ),
             HudToolbarActionSpec(
                 id = HudToolbarActionIds.SHORTCUT_RADAR,
-                labelRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_radar", "Nearby Radar"),
-                contentDescriptionRes = ViewerResourceBridge.stringResByName("hud_toolbar_action_radar", "Nearby Radar"),
+                labelRes = UiComponentsR.string.hud_toolbar_action_radar,
+                contentDescriptionRes = UiComponentsR.string.hud_toolbar_action_radar,
                 icon = LinkpointIcons.Nav.Radar,
                 category = HudToolbarActionCategory.SHORTCUTS,
                 commandPaletteShortcutId = HudToolbarActionIds.SHORTCUT_RADAR,

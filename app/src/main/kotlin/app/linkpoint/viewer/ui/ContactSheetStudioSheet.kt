@@ -179,7 +179,8 @@ fun ContactSheetStudioSheet(
         }
     }
 
-    val captureAnchor = remember(tiles.firstOrNull()?.bitmap) {
+    val firstTileBitmap = tiles.firstOrNull()?.bitmap
+    val captureAnchor = remember(firstTileBitmap) {
         captureSnapshotAnchor(host.session)
     }
     val resolvedMetadata = remember(snapshotMetadata, captureAnchor, host.session.selfName) {
@@ -237,6 +238,7 @@ fun ContactSheetStudioSheet(
         canDismiss = canDismiss,
         delegateHeaderFocus = true,
         compactHeightScrollAdaptive = true,
+        compactBodyHeaderReserve = 220.dp,
         headerFocusRequester = headerFocusRequester,
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         scrimTestTag = "contact_sheet_backdrop",

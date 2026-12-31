@@ -1,13 +1,22 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -29,9 +38,15 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.audio.InventorySoundPreviewController
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -40,6 +55,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.UUID
+import kotlin.math.sqrt
 
 @RunWith(RobolectricTestRunner::class)
 class InventoryMediaPreviewSheetRobolectricTest {
@@ -615,5 +631,172 @@ class InventoryMediaPreviewSheetRobolectricTest {
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         assertTrue(moreOpened)
+    }
+
+    @Test
+    fun wrappedPreviewErrorAndStatusBadgesUseBoundedTileShapeAtLargeFontScalesInM3Expressive() {
+        var fontScale by mutableFloatStateOf(1.5f)
+        var soundLoadState by mutableStateOf<SoundAssetLoadState>(SoundAssetLoadState.Loading)
+        var playbackNotice by mutableStateOf(PreviewPlaybackNotice.NONE)
+        var expectedTileShape: Shape? = null
+        var pillBadgeShape: Shape? = null
+        var densityPx = 1f
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            densityPx = baseDensity.density
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.M3_EXPRESSIVE,
+                ) {
+                    expectedTileShape = LocalLinkpointLook.current.tileShape
+                    pillBadgeShape = LocalLinkpointLook.current.badgeShape
+                    Box(modifier = Modifier.width(320.dp)) {
+                        InventoryMediaPreviewSheetContent(
+                            title = "Rainforest Canopy Loop",
+                            subtitle = "Sound · Copy",
+                            kind = InventoryMediaPreviewKind.SOUND,
+                            soundLoadState = soundLoadState,
+                            playbackNotice = playbackNotice,
+                            canPlayLocally = soundLoadState is SoundAssetLoadState.Ready,
+                            canPlayInWorld = true,
+                            canStop = false,
+                            onPlayLocally = {},
+                            onPlayInWorld = {},
+                            onStop = {},
+                            onRetryLoad = {},
+                            onAddToAo = null,
+                            onMoreActions = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+
+        // Single-line loading pill must remain on look.badgeShape.
+        val loadingNode = composeRule
+            .onNodeWithTag("inventory_preview_loading", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val loadingShapes = collectNodeShapes(loadingNode.layoutInfo)
+        val initialBadgeShape = requireNotNull(pillBadgeShape)
+        assertTrue(
+            "inventory_preview_loading must retain look.badgeShape ($initialBadgeShape), found $loadingShapes",
+            loadingShapes.contains(initialBadgeShape),
+        )
+
+        val radius = LayoutPacks.M3_EXPRESSIVE.cornerMedium.value
+
+        fun assertBadgeUsesTileShapeAndClearsCorners(tag: String, scale: Float) {
+            val tileShape = requireNotNull(expectedTileShape) as RoundedCornerShape
+            val badgeShape = requireNotNull(pillBadgeShape)
+            assertNotEquals(badgeShape, tileShape)
+
+            val node = composeRule
+                .onNodeWithTag(tag, useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            val appliedShapes = collectNodeShapes(node.layoutInfo)
+            assertTrue(
+                "$tag (m3_expressive @ ${scale}x) must apply look.tileShape ($tileShape), found $appliedShapes",
+                appliedShapes.contains(tileShape),
+            )
+            assertFalse(
+                "$tag (m3_expressive @ ${scale}x) must not apply pill badgeShape ($badgeShape), found $appliedShapes",
+                appliedShapes.contains(badgeShape),
+            )
+
+            val textNodes = collectTextDescendantNodes(node)
+            assertTrue("$tag @ ${scale}x must contain text", textNodes.isNotEmpty())
+            val badgeBounds = node.boundsInRoot
+            val badgeLeftDp = badgeBounds.left / densityPx
+            val badgeRightDp = badgeBounds.right / densityPx
+            val badgeTopDp = badgeBounds.top / densityPx
+            val badgeBottomDp = badgeBounds.bottom / densityPx
+
+            for (textNode in textNodes) {
+                val childBounds = textNode.boundsInRoot
+                val childLeftDp = childBounds.left / densityPx
+                val childRightDp = childBounds.right / densityPx
+                val childTopDp = childBounds.top / densityPx
+                val childBottomDp = childBounds.bottom / densityPx
+
+                assertTrue(
+                    "$tag text must stay within horizontal bounds @ ${scale}x",
+                    childLeftDp >= badgeLeftDp && childRightDp <= badgeRightDp,
+                )
+                assertTrue(
+                    "$tag text must stay within vertical bounds @ ${scale}x",
+                    childTopDp >= badgeTopDp && childBottomDp <= badgeBottomDp,
+                )
+                val topVerticalInset = (childTopDp - badgeTopDp).coerceAtLeast(0f)
+                val bottomVerticalInset = (badgeBottomDp - childBottomDp).coerceAtLeast(0f)
+                val minVerticalInset = minOf(topVerticalInset, bottomVerticalInset)
+                val requiredHorizontalInset = if (minVerticalInset < radius) {
+                    (radius - sqrt((minVerticalInset * (2f * radius - minVerticalInset)).toDouble())).toFloat()
+                } else {
+                    0f
+                }
+                val leftInset = childLeftDp - badgeLeftDp
+                val rightInset = badgeRightDp - childRightDp
+                assertTrue(
+                    "$tag text left inset (${leftInset}dp) must clear ${radius}dp corner (${requiredHorizontalInset}dp) @ ${scale}x",
+                    leftInset >= requiredHorizontalInset,
+                )
+                assertTrue(
+                    "$tag text right inset (${rightInset}dp) must clear ${radius}dp corner (${requiredHorizontalInset}dp) @ ${scale}x",
+                    rightInset >= requiredHorizontalInset,
+                )
+            }
+        }
+
+        composeRule.mainClock.autoAdvance = true
+        for (scale in listOf(1.5f, 2.0f)) {
+            composeRule.runOnUiThread {
+                fontScale = scale
+                soundLoadState = SoundAssetLoadState.Failed("HTTP 503")
+                playbackNotice = PreviewPlaybackNotice.NONE
+            }
+            composeRule.waitForIdle()
+            assertBadgeUsesTileShapeAndClearsCorners("inventory_preview_error", scale)
+
+            composeRule.runOnUiThread {
+                soundLoadState = SoundAssetLoadState.Ready(6_000L)
+                playbackNotice = PreviewPlaybackNotice.VOICE_OR_CALL_ACTIVE
+            }
+            composeRule.waitForIdle()
+            assertBadgeUsesTileShapeAndClearsCorners("inventory_preview_status_pill", scale)
+        }
+    }
+
+    private fun collectTextDescendantNodes(node: SemanticsNode): List<SemanticsNode> = buildList {
+        fun visit(current: SemanticsNode) {
+            if (SemanticsProperties.Text in current.config) {
+                add(current)
+            }
+            current.children.forEach(::visit)
+        }
+        node.children.forEach(::visit)
+    }
+
+    private fun collectNodeShapes(layoutInfo: LayoutInfo): List<Shape> = buildList {
+        layoutInfo.getModifierInfo().forEach { info ->
+            val mod = info.modifier
+            var clazz: Class<*>? = mod.javaClass
+            while (clazz != null && clazz != Any::class.java) {
+                clazz.declaredFields
+                    .filter { field -> field.name == "shape" && Shape::class.java.isAssignableFrom(field.type) }
+                    .forEach { field ->
+                        field.isAccessible = true
+                        (field.get(mod) as? Shape)?.let(::add)
+                    }
+                clazz = clazz.superclass
+            }
+        }
     }
 }

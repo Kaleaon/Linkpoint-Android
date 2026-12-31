@@ -46,6 +46,7 @@ internal fun ParcelDetailInspector(
     val region by host.session.region.collectAsStateWithLifecycle()
     val audioState by host.parcelAudio.state.collectAsStateWithLifecycle()
     val objectOwners by host.session.parcelObjectOwners.collectAsStateWithLifecycle()
+    val activeHighlight by host.session.parcelObjectHighlight.collectAsStateWithLifecycle()
 
     Column(
         modifier = modifier
@@ -155,15 +156,55 @@ internal fun ParcelDetailInspector(
                         )
                     }
                     if (selectedOwner != null) {
+                        val selectedOwnerLabel = knownNames.resolveAgentName(selectedOwner.ownerId, uuidFallback = true)
+                        val isOwnerHighlighted =
+                            activeHighlight != null &&
+                                activeHighlight?.returnType == app.linkpoint.core.model.ParcelReturnType.LIST &&
+                                activeHighlight?.ownerIds == setOf(selectedOwner.ownerId)
+                        val canManageParcel = host.session.canManageParcel(currentParcel)
                         ThemedHorizontalDivider()
                         DetailMetadataRow(
                             label = stringResource(R.string.inventory_properties_owner),
-                            value = knownNames.resolveAgentName(selectedOwner.ownerId, uuidFallback = true),
+                            value = selectedOwnerLabel,
                         )
                         DetailMetadataRow(
                             label = stringResource(R.string.split_detail_label_prims),
                             value = LocaleFormatters.formatInteger(selectedOwner.count),
                         )
+                        ThemedButton(
+                            onClick = {
+                                if (isOwnerHighlighted) {
+                                    host.session.clearParcelObjectHighlight()
+                                } else {
+                                    val _ = runCatching {
+                                        host.session.selectParcelObjects(
+                                            returnType = app.linkpoint.core.model.ParcelReturnType.LIST,
+                                            ownerIds = listOf(selectedOwner.ownerId),
+                                            label = selectedOwnerLabel,
+                                            primCount = selectedOwner.count,
+                                        )
+                                    }
+                                }
+                            },
+                            enabled = canManageParcel && connState == ConnectionState.CONNECTED,
+                            variant = if (isOwnerHighlighted) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("detail_parcel_owner_highlight_toggle"),
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (isOwnerHighlighted) {
+                                        R.string.settings_parcel_admin_clear_highlight
+                                    } else {
+                                        R.string.settings_parcel_admin_show_owner
+                                    },
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                     if (flagBadges.isNotEmpty()) {
                         ThemedHorizontalDivider()

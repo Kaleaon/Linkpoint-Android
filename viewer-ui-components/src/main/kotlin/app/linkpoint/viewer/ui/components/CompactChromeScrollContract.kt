@@ -55,22 +55,31 @@ import app.linkpoint.viewer.ui.resolveAdaptiveTileColumnCount
 val COMPACT_CHROME_MIN_BODY_HEIGHT_DP: Dp = 72.dp
 
 /**
+ * Default internal chrome reserve for titleless [ThemedBottomSheet] callers that render their own
+ * headers, search bars, or action footers inside the sheet body.
+ */
+val COMPACT_TITLELESS_SHEET_DEFAULT_HEADER_RESERVE_DP: Dp = 240.dp
+
+/**
  * `true` while an enclosing [ThemedToolPanel] has switched to unified vertical scrolling on a
  * compact-height viewport so child panes can avoid nested unbounded `verticalScroll` or `weight(1f)`.
  */
 val LocalCompactChromeUnifiedScroll = compositionLocalOf { false }
 
 /**
- * Computes the effective remaining-body height threshold below which [ThemedToolPanel] unpins its
- * header and footer into unified vertical scrolling.
+ * Computes the effective remaining-body height threshold below which [ThemedToolPanel] or
+ * [ThemedBottomSheet] unpins its header and footer into unified vertical scrolling.
  *
  * Sheets with fixed body headers (such as a search bar or category tab strip) declare their fixed
  * header height via [compactBodyHeaderReserve] so chrome unpins before the primary list or grid
- * starves to zero height.
+ * starves to zero height. When [fontScale] exceeds `1.0f`, the threshold scales proportionally so
+ * wrapped headers and larger accessibility typography trigger unified scrolling before middle
+ * content collapses.
  */
 fun resolveEffectiveCompactMinBodyHeight(
     compactMinBodyHeight: Dp = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
     compactBodyHeaderReserve: Dp = 0.dp,
+    fontScale: Float = 1.0f,
 ): Dp {
     val baseMin = if (compactMinBodyHeight.isSpecified) {
         compactMinBodyHeight.coerceAtLeast(0.dp)
@@ -82,7 +91,8 @@ fun resolveEffectiveCompactMinBodyHeight(
     } else {
         0.dp
     }
-    return baseMin + reserve
+    val safeFontScale = if (fontScale.isFinite() && fontScale > 1.0f) fontScale else 1.0f
+    return ((baseMin + reserve).value * safeFontScale).dp
 }
 
 /**
@@ -519,13 +529,12 @@ fun CompactChromeAdaptiveList(
                             renderMovableSlot("section_empty_${section.id}", empty)
                         }
                     }
-                } else {
-                    for (index in section.items.indices) {
-                        val itemKey = section.itemKey(index)
-                        val slotKey = "section_item_${section.id}_$itemKey"
-                        key(slotKey) {
-                            renderMovableItem(slotKey, section, index)
-                        }
+                }
+                for (index in section.items.indices) {
+                    val itemKey = section.itemKey(index)
+                    val slotKey = "section_item_${section.id}_$itemKey"
+                    key(slotKey) {
+                        renderMovableItem(slotKey, section, index)
                     }
                 }
             }
@@ -562,14 +571,13 @@ fun CompactChromeAdaptiveList(
                             renderMovableSlot(slotKey, empty)
                         }
                     }
-                } else {
-                    items(
-                        count = section.items.size,
-                        key = { index -> "section_item_${section.id}_${section.itemKey(index)}" },
-                    ) { index ->
-                        val slotKey = "section_item_${section.id}_${section.itemKey(index)}"
-                        renderMovableItem(slotKey, section, index)
-                    }
+                }
+                items(
+                    count = section.items.size,
+                    key = { index -> "section_item_${section.id}_${section.itemKey(index)}" },
+                ) { index ->
+                    val slotKey = "section_item_${section.id}_${section.itemKey(index)}"
+                    renderMovableItem(slotKey, section, index)
                 }
             }
             for (slot in footerSlots) {
@@ -756,28 +764,27 @@ fun <T> CompactChromeAdaptiveGrid(
                             section.emptyContent?.let { empty ->
                                 renderMovableSlot("empty_${section.id}", empty)
                             }
-                        } else {
-                            val rows = section.items.chunked(columns)
-                            for (rowItems in rows) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    for (entry in rowItems) {
-                                        val itemSlotKey = "item_${section.id}_${section.key(entry)}"
-                                        key(itemSlotKey) {
-                                            Box(
-                                                modifier = Modifier.weight(1f),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                renderMovableItem(itemSlotKey, entry)
-                                            }
+                        }
+                        val rows = section.items.chunked(columns)
+                        for (rowItems in rows) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                for (entry in rowItems) {
+                                    val itemSlotKey = "item_${section.id}_${section.key(entry)}"
+                                    key(itemSlotKey) {
+                                        Box(
+                                            modifier = Modifier.weight(1f),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            renderMovableItem(itemSlotKey, entry)
                                         }
                                     }
-                                    repeat(columns - rowItems.size) {
-                                        Spacer(modifier = Modifier.weight(1f))
-                                    }
+                                }
+                                repeat(columns - rowItems.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
                                 }
                             }
                         }
@@ -810,13 +817,12 @@ fun <T> CompactChromeAdaptiveGrid(
                                 renderMovableSlot("empty_${section.id}", empty)
                             }
                         }
-                    } else {
-                        items(
-                            items = section.items,
-                            key = section.key,
-                        ) { entry ->
-                            renderMovableItem("item_${section.id}_${section.key(entry)}", entry)
-                        }
+                    }
+                    items(
+                        items = section.items,
+                        key = section.key,
+                    ) { entry ->
+                        renderMovableItem("item_${section.id}_${section.key(entry)}", entry)
                     }
                 }
             }

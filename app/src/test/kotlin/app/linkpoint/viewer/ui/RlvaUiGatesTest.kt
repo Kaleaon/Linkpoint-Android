@@ -433,14 +433,14 @@ class RlvaUiGatesTest {
             item = item,
             rlvaAllowsShare = engine.canShare(),
         )
-        assertEquals("Sharing inventory is blocked by RLVa restrictions.", groupNoticeErr)
+        assertEquals(GroupNoticeAttachmentBlockedReason.RLVA_RESTRICTED, groupNoticeErr)
         val groupNoticeEval = InventorySharePickerLogic.evaluateGroupNoticeAttachment(
             state = state,
             item = item,
             rlvaAllowsShare = engine.canShare(),
         )
         assertFalse(groupNoticeEval.canAttach)
-        assertEquals("Sharing inventory is blocked by RLVa restrictions.", groupNoticeEval.blockedReason)
+        assertEquals(GroupNoticeAttachmentBlockedReason.RLVA_RESTRICTED, groupNoticeEval.blockedReason)
     }
 
     @Test

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import android.os.Build
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
@@ -35,7 +34,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
@@ -176,6 +174,7 @@ interface ViewerHostWorldNavigationDomain {
         routineId: String,
         triggerSource: String,
         userInitiated: Boolean = false,
+        actor: app.linkpoint.core.mcp.McpAuditActor = app.linkpoint.core.mcp.McpAuditActor.fromClientName(triggerSource),
     ): Boolean
     fun moveCustomRoutine(routineId: String, delta: Int)
     fun requestBuildStudioEdit(
@@ -533,7 +532,7 @@ internal class ViewerHostWorldNavigationDomainImpl(
 
     override val hypergridPassportStore = HypergridPassportStore(app).also { runtime.hypergridPassportStoreRef = it }
 
-    override val regionTrackerStore = RegionTrackerStore(app)
+    override val regionTrackerStore = RegionTrackerStore(app).also { runtime.regionTrackerStoreRef = it }
 
     override val regionTrackerController = RegionTrackerController(
         store = regionTrackerStore,
@@ -705,6 +704,7 @@ internal class ViewerHostWorldNavigationDomainImpl(
             val _ = runCatching { incomingCallRingtone.release() }
             val _ = runCatching { voiceTelecomCoordinator.close() }
             val _ = runCatching { castCoordinator.release() }
+            val _ = runCatching { voiceEngine.release() }
             val _ = runCatching { audioFocusCoordinator.release() }
             val _ = runCatching { sharedRenderPool.shutdown() }
         }
@@ -1149,11 +1149,13 @@ internal class ViewerHostWorldNavigationDomainImpl(
         routineId: String,
         triggerSource: String,
         userInitiated: Boolean,
+        actor: app.linkpoint.core.mcp.McpAuditActor,
     ): Boolean = with(host) {
         mcpController.runRoutineFromTrigger(
             routineId = routineId,
             triggerSource = triggerSource,
             userInitiated = userInitiated,
+            actor = actor,
         )
     }
 

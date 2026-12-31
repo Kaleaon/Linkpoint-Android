@@ -90,6 +90,7 @@ import app.linkpoint.viewer.KeywordAlertConfig
 import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.JoystickHorizontalMode
@@ -136,6 +137,7 @@ import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.DesktopMenuBarTrigger
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.PipBoyTerminalLogRow
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
@@ -151,6 +153,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.TranscriptSearchField
 import app.linkpoint.viewer.ui.components.TranscriptSearchMatch
@@ -3440,19 +3443,19 @@ class BrutalistLayoutContractRobolectricTest {
             )
         }
 
-        for (pack in listOf(LayoutPacks.STARGATE, LayoutPacks.POLISHED, LayoutPacks.METRO)) {
+        for (pack in listOf(LayoutPacks.STARGATE, LayoutPacks.METRO)) {
             val cs = buildLinkpointColorScheme(firstPalette, pack)
             val extra = buildLinkpointExtraColors(firstPalette, pack)
             val look = LookResolver.resolve(pack, cs, extra)
             val colors = resolveRadialPieSliceColors(cs, extra, look, glassEnabled = true)
             assertEquals(
-                "${pack.key} must preserve 0.28f activeStroke",
-                cs.onPrimaryContainer.copy(alpha = 0.28f),
+                "${pack.key} must route activeStroke through hudOverlayBorderColor",
+                cs.hudOverlayBorderColor(look, cs.onPrimaryContainer, look.hudOverlayBorderAlpha, colors.activeFill, true),
                 colors.activeStroke,
             )
             assertEquals(
-                "${pack.key} must preserve 0.16f inactiveStroke",
-                cs.onSurface.copy(alpha = 0.16f),
+                "${pack.key} must route inactiveStroke through hudOverlayBorderColor",
+                cs.hudOverlayBorderColor(look, cs.outlineVariant, look.hudOverlayBorderAlpha, colors.inactiveFill, true),
                 colors.inactiveStroke,
             )
         }
@@ -3811,5 +3814,140 @@ class BrutalistLayoutContractRobolectricTest {
                 )
             }
         }
+    }
+
+    private fun extractNodeBorderWidthsDp(layoutInfo: LayoutInfo): List<Dp> {
+        val widths = mutableListOf<Dp>()
+        for (info in layoutInfo.getModifierInfo()) {
+            val modifier = info.modifier
+            if (!modifier.javaClass.name.contains("BorderModifier")) continue
+            val widthField = generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+                .mapNotNull { cls -> runCatching { cls.getDeclaredField("width") }.getOrNull() }
+                .firstOrNull()
+            val widthDp = widthField?.let { field ->
+                field.isAccessible = true
+                when (val value = field.get(modifier)) {
+                    is Dp -> value
+                    is Float -> value.dp
+                    else -> null
+                }
+            }
+            if (widthDp != null) {
+                widths.add(widthDp)
+            }
+        }
+        return widths
+    }
+
+    @Test
+    fun brutalistSharedChromePrimitives_renderWithoutSpuriousOuterBoxBorders() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val palette = Palettes.ALL.first { !it.light }
+        val softKeyHost = SoftKeyHost()
+        val entries = listOf(
+            SubViewEntry(id = "all", label = "All", shortLabel = "ALL"),
+            SubViewEntry(id = "online", label = "Online", shortLabel = "ON"),
+        )
+        var selectedTab by mutableStateOf("all")
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            CompositionLocalProvider(LocalSoftKeyRegistry provides softKeyHost) {
+                LinkpointTheme(palette = palette, layout = brutalistPack) {
+                    val state = ShellChromeState(
+                        title = "Chat",
+                        subtitle = "Connected",
+                        balance = "L$ 500",
+                        isWide = false,
+                        snack = snack,
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.CHAT,
+                        onSelectDestination = {},
+                        layout = brutalistPack,
+                        look = LocalLinkpointLook.current,
+                    )
+                    BrutalistShell(state = state) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            ThemedSegmentedSubViewBar(
+                                entries = entries,
+                                selectedId = selectedTab,
+                                onSelect = { selectedTab = it },
+                                modifier = Modifier.testTag("brutalist_segmented_bar_container"),
+                                scrollable = false,
+                            )
+                            Row {
+                                DesktopMenuBarTrigger(
+                                    label = "File",
+                                    expanded = false,
+                                    containerColor = Color.Transparent,
+                                    onClick = {},
+                                    modifier = Modifier.testTag("brutalist_desktop_trigger_idle"),
+                                )
+                                DesktopMenuBarTrigger(
+                                    label = "Edit",
+                                    expanded = true,
+                                    onClick = {},
+                                    modifier = Modifier.testTag("brutalist_desktop_trigger_expanded"),
+                                )
+                            }
+                            SoftKeyBar(
+                                registry = softKeyHost,
+                                applySystemBarPadding = false,
+                                tagPrefix = "brutalist_soft_key",
+                                clampToBookLeadingPane = false,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. ThemedSegmentedSubViewBar (SegStyle.TEXT): zero outer box border strokes.
+        val segmentedBarNode = composeRule.onNodeWithTag("brutalist_segmented_bar_container", useUnmergedTree = true)
+        val _ = segmentedBarNode.assertIsDisplayed()
+        assertEquals(
+            "Brutalist ThemedSegmentedSubViewBar (SegStyle.TEXT) must not force an outer 1dp box border",
+            emptyList<Dp>(),
+            extractSubtreeBorderWidthsDp(segmentedBarNode.fetchSemanticsNode().layoutInfo),
+        )
+
+        // 2. DesktopMenuBarTrigger: idle transparent trigger has zero border strokes, expanded trigger retains 1dp border.
+        val idleTriggerNode = composeRule.onNodeWithTag("brutalist_desktop_trigger_idle", useUnmergedTree = true)
+        val _ = idleTriggerNode.assertIsDisplayed()
+        assertEquals(
+            "Brutalist idle transparent DesktopMenuBarTrigger must not force a 1dp box border",
+            emptyList<Dp>(),
+            extractSubtreeBorderWidthsDp(idleTriggerNode.fetchSemanticsNode().layoutInfo),
+        )
+        val expandedTriggerNode = composeRule.onNodeWithTag("brutalist_desktop_trigger_expanded", useUnmergedTree = true)
+        val _ = expandedTriggerNode.assertIsDisplayed()
+        assertEquals(
+            "Brutalist expanded DesktopMenuBarTrigger must retain its 1dp border",
+            listOf(1.dp),
+            extractSubtreeBorderWidthsDp(expandedTriggerNode.fetchSemanticsNode().layoutInfo),
+        )
+
+        // 3. SoftKeyHost bar: zero outer border strokes on ${tagPrefix}_bar (keeps top ThemedHorizontalDivider).
+        val softKeyBarNode = composeRule.onNodeWithTag("brutalist_soft_key_bar", useUnmergedTree = true)
+        val _ = softKeyBarNode.assertIsDisplayed()
+        assertEquals(
+            "Brutalist SoftKeyHost bar must not force a 4-sided 1dp box border",
+            emptyList<Dp>(),
+            extractSubtreeBorderWidthsDp(softKeyBarNode.fetchSemanticsNode().layoutInfo),
+        )
+
+        // 4. BrutalistShell bottom bar: zero outer border strokes on shell_brutalist_bar container itself.
+        val brutalistBarNode = composeRule.onNodeWithTag("shell_brutalist_bar", useUnmergedTree = true)
+        val _ = brutalistBarNode.assertIsDisplayed()
+        assertEquals(
+            "BrutalistShell shell_brutalist_bar container must not force a 4-sided 1dp box border",
+            emptyList<Dp>(),
+            extractNodeBorderWidthsDp(brutalistBarNode.fetchSemanticsNode().layoutInfo),
+        )
     }
 }

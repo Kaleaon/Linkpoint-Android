@@ -3,7 +3,7 @@
 
 Enforces that every Gradle module containing a ``<module>/src/test/kotlin`` source root
 is guarded by BOTH:
-  - ``WallClockPollingScanner.verifyModuleAgainstBaseline``
+  - ``WallClockPollingScanner.verifyNoWallClockPolling``
   - ``WallClockPollingScanner.verifyRealDispatcherBaseline``
 
 Coverage may be provided either by a module-local ``NoWallClockPollingGuardrailTest.kt``
@@ -31,11 +31,10 @@ from kotlin_source_roots import discover_kotlin_source_roots
 CORE_GUARDRAIL_TEST_REL = (
     "core/src/test/kotlin/app/linkpoint/core/NoWallClockPollingGuardrailTest.kt"
 )
-WALL_CLOCK_BASELINE_REL = "tools/ci/wall_clock_polling_baseline.txt"
 REAL_DISPATCHER_BASELINE_REL = "tools/ci/real_dispatcher_test_baseline.txt"
 
 _VERIFY_WALL_CLOCK_RE = re.compile(
-    r"\bWallClockPollingScanner\s*\.\s*verifyModuleAgainstBaseline\s*\((.*?)\)",
+    r"\bWallClockPollingScanner\s*\.\s*verifyNoWallClockPolling\s*\((.*?)\)",
     re.DOTALL,
 )
 _VERIFY_REAL_DISPATCHER_RE = re.compile(
@@ -70,9 +69,10 @@ def check_polling_guardrail_coverage(repo_root: Path) -> list[str]:
     resolved_root = Path(repo_root).resolve()
     errors: list[str] = []
 
-    for rel_path in (WALL_CLOCK_BASELINE_REL, REAL_DISPATCHER_BASELINE_REL):
-        if not (resolved_root / rel_path).is_file():
-            errors.append(f"Required polling guardrail baseline file is missing: {rel_path}")
+    if not (resolved_root / REAL_DISPATCHER_BASELINE_REL).is_file():
+        errors.append(
+            f"Required polling guardrail baseline file is missing: {REAL_DISPATCHER_BASELINE_REL}"
+        )
 
     core_wall_clock_modules: set[str] = set()
     core_real_dispatcher_modules: set[str] = set()
@@ -111,7 +111,7 @@ def check_polling_guardrail_coverage(repo_root: Path) -> list[str]:
         if not has_wall_clock:
             errors.append(
                 f"Module '{module_name}' ({root.rel_path.as_posix()}) is missing "
-                f"WallClockPollingScanner.verifyModuleAgainstBaseline coverage. "
+                f"WallClockPollingScanner.verifyNoWallClockPolling coverage. "
                 f"Add a NoWallClockPollingGuardrailTest.kt in '{module_name}' or scan it "
                 f"from {CORE_GUARDRAIL_TEST_REL}."
             )

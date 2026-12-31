@@ -18,6 +18,8 @@ import app.linkpoint.viewer.ui.FeatureBuildStudioHostBridge
 import app.linkpoint.viewer.ui.InventoryAssetPickerSheet
 import app.linkpoint.viewer.ui.InventoryTexturePickerDialog
 import app.linkpoint.viewer.ui.LslScriptEditorDialog
+import app.linkpoint.viewer.ui.NotecardEditMode
+import app.linkpoint.viewer.ui.NotecardEditorDialog
 import app.linkpoint.viewer.ui.NotecardReaderBottomSheet
 import app.linkpoint.viewer.ui.ProfilePortraitSlot
 import app.linkpoint.viewer.ui.ProfileTexturePreview
@@ -120,6 +122,33 @@ internal object AppFeatureBuildStudioHostBridge {
                         onCopyItem = onCopyItem,
                         translationController = translationController,
                         documentAudioReader = documentAudioReader,
+                    )
+                }
+
+                @Composable
+                override fun NotecardEditor(
+                    host: ViewerHost,
+                    taskId: UUID,
+                    notecardItem: TaskInventoryItem,
+                    initialText: String,
+                    embeddedItemsBlock: ByteArray?,
+                    embeddedItemCount: Int,
+                    embeddedItems: List<NotecardEmbeddedItem>,
+                    onSaved: (String) -> Unit,
+                    onDismiss: () -> Unit,
+                ) {
+                    NotecardEditorDialog(
+                        host = host,
+                        mode = NotecardEditMode.EditTask(
+                            taskId = taskId,
+                            item = notecardItem,
+                            initialText = initialText,
+                            embeddedItemsBlock = embeddedItemsBlock,
+                            embeddedItemCount = embeddedItemCount,
+                            embeddedItems = embeddedItems,
+                        ),
+                        onSaved = onSaved,
+                        onDismiss = onDismiss,
                     )
                 }
 

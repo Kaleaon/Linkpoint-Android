@@ -24,9 +24,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.RecentInteractionSource
 import app.linkpoint.core.RecentPerson
@@ -694,7 +694,8 @@ class TabletNonWorldSplitNestingRobolectricTest {
 
     @Test
     fun chatDetailInspector_isolatesReplyDraftAcrossThreadSwitches() {
-        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
         setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
         val peerA = UUID.fromString("00000000-0000-4000-8000-000000000901")
         val peerB = UUID.fromString("00000000-0000-4000-8000-000000000902")
@@ -715,17 +716,22 @@ class TabletNonWorldSplitNestingRobolectricTest {
         }
         advanceFrames()
 
-        // Thread context inspector never renders a duplicate reply composer.
+        // Thread context inspector shows Thread Context heading and never renders a duplicate reply composer.
+        val _ = composeRule
+            .onNodeWithText(app.getString(R.string.split_detail_chat_thread_context_title))
+            .assertIsDisplayed()
         composeRule.onNodeWithTag("detail_chat_reply_input").assertDoesNotExist()
         composeRule.onNodeWithTag("detail_chat_reply_send").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("detail_chat_thread_title").assertTextContains("Alice Resident")
         val _ = composeRule.onNodeWithTag("detail_chat_action_profile").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("detail_chat_action_mute").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("detail_chat_action_teleport").assertIsDisplayed()
 
         // Switching to Local Chat updates title and hides IM-specific actions.
         composeRule.runOnUiThread { selectionState.selectChatThread(ChatDetailSelection.Local) }
         advanceFrames()
         composeRule.onNodeWithTag("detail_chat_action_profile").assertDoesNotExist()
+        composeRule.onNodeWithTag("detail_chat_action_teleport").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("detail_chat_context_card").assertIsDisplayed()
 
         // Switching to another IM peer updates title cleanly.
@@ -735,6 +741,7 @@ class TabletNonWorldSplitNestingRobolectricTest {
         advanceFrames()
         val _ = composeRule.onNodeWithTag("detail_chat_thread_title").assertTextContains("Bob Resident")
         val _ = composeRule.onNodeWithTag("detail_chat_action_profile").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("detail_chat_action_teleport").assertIsDisplayed()
     }
 
     @Test
@@ -951,6 +958,7 @@ class TabletNonWorldSplitNestingRobolectricTest {
 
             val _ = composeRule.onNodeWithText(offlineStatus).assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("detail_chat_action_mute").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("detail_chat_action_teleport").assertIsNotEnabled()
             composeRule.onNodeWithText("Prior connected session IM").assertDoesNotExist()
         } finally {
             setSessionFlow(host.session, "_chat", emptyList<ChatEntry>())
@@ -1058,5 +1066,118 @@ class TabletNonWorldSplitNestingRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("upload_studio_two_pane_layout").assertIsDisplayed()
         composeRule.onNodeWithTag("upload_studio_single_column_layout").assertDoesNotExist()
+    }
+
+    @Test
+    fun peopleHubNearbyTab_clampsPersistentSidePaneToMapOnlyAndRestoresFriendsControls() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(host.session, "_agentPosition", Vec3(128f, 128f, 25f))
+        setSessionFlow(
+            host.session,
+            "_nearby",
+            listOf(
+                NearbyAvatar(
+                    id = UUID.fromString("00000000-0000-0000-0000-000000000991"),
+                    name = "Nearby Resident",
+                    x = 135,
+                    y = 130,
+                    z = 25,
+                    distance = 7.3,
+                ),
+            ),
+        )
+        val selectionState = NonWorldSplitSelectionState()
+        var paneMode by mutableStateOf(PersistentSidePaneMode.MAP)
+        var explicitSidePaneModeDestination by mutableStateOf<NavDestination?>(null)
+
+        try {
+            composeRule.mainClock.autoAdvance = false
+            composeRule.setContent {
+                val density = LocalDensity.current
+                val widthPx = with(density) { 1280.dp.toPx() }
+                val heightPx = with(density) { 800.dp.toPx() }
+                val activePeopleHubTab by host.activePeopleHubTab.collectAsStateWithLifecycle()
+                val effectiveDestination = resolveEffectiveSplitDestination(
+                    destination = NavDestination.FRIENDS,
+                    activeMoreSubscreen = null,
+                    activePeopleHubTab = activePeopleHubTab,
+                )
+                CompositionLocalProvider(
+                    LocalWindowLayoutClass provides classifyWindowLayout(widthDp = 1280f, heightDp = 800f),
+                    LocalDecorativeMotionAllowed provides false,
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                        Box(Modifier.fillMaxSize()) {
+                            NonWorldSplitHost(
+                                host = host,
+                                destination = NavDestination.FRIENDS,
+                                splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                                posture = WindowPostureState.FLAT,
+                                containerOriginInWindow = Offset.Zero,
+                                containerWidthPx = widthPx,
+                                containerHeightPx = heightPx,
+                                paneMode = paneMode,
+                                onCyclePaneMode = {
+                                    val next = cyclePersistentSidePane(
+                                        destination = NavDestination.FRIENDS,
+                                        paneMode = paneMode,
+                                        explicitSidePaneModeDestination = explicitSidePaneModeDestination,
+                                        activePeopleHubTab = activePeopleHubTab,
+                                    )
+                                    paneMode = next.paneMode
+                                    explicitSidePaneModeDestination = next.explicitSidePaneModeDestination
+                                },
+                                onSelectPaneMode = { selected ->
+                                    val allowed = allowedSidePaneModesFor(effectiveDestination)
+                                    if (allowed.size > 1 && selected in allowed) {
+                                        paneMode = selected
+                                        explicitSidePaneModeDestination = effectiveDestination
+                                    }
+                                },
+                                sidePaneVisible = true,
+                                selectionState = selectionState,
+                                hasExplicitPaneMode = explicitSidePaneModeDestination == effectiveDestination,
+                            ) {
+                                PeopleHubScreen(host = host)
+                            }
+                        }
+                    }
+                }
+            }
+            advanceFrames()
+
+            // Friends tab shows all mode chips; explicitly select BOTH mode for FRIENDS.
+            val _ = composeRule.onNodeWithTag("persistent_radar_map_pane").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("persistent_pane_mode_chip").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("persistent_pane_mode_radar").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("persistent_pane_mode_chip").performClick()
+            advanceFrames()
+            assertEquals(PersistentSidePaneMode.BOTH, paneMode)
+            assertEquals(NavDestination.FRIENDS, explicitSidePaneModeDestination)
+            val _ = composeRule.onNodeWithTag("persistent_pane_radar_section").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("persistent_pane_map_section").assertIsDisplayed()
+
+            // Switching to Nearby clamps side pane to Map-only and hides Both and Radar chips.
+            val _ = composeRule.onNodeWithTag("people_hub_tab_nearby").performClick()
+            advanceFrames()
+            val _ = composeRule.onNodeWithTag("persistent_radar_map_pane").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("persistent_pane_map_section").assertIsDisplayed()
+            composeRule.onNodeWithTag("persistent_pane_radar_section").assertDoesNotExist()
+            composeRule.onNodeWithTag("persistent_pane_mode_chip").assertDoesNotExist()
+            composeRule.onNodeWithTag("persistent_pane_mode_radar").assertDoesNotExist()
+            assertEquals(NavDestination.FRIENDS, explicitSidePaneModeDestination)
+
+            // Returning to Friends restores mode chips and preserves the user's explicit BOTH mode.
+            val _ = composeRule.onNodeWithTag("people_hub_tab_friends").performClick()
+            advanceFrames()
+            val _ = composeRule.onNodeWithTag("persistent_pane_mode_chip").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("persistent_pane_mode_radar").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("persistent_pane_radar_section").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("persistent_pane_map_section").assertIsDisplayed()
+        } finally {
+            host.activePeopleHubTab.value = null
+            setSessionFlow(host.session, "_nearby", emptyList<NearbyAvatar>())
+        }
     }
 }

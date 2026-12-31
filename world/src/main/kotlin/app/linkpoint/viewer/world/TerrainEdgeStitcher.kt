@@ -180,13 +180,14 @@ internal object TerrainEdgeStitcher {
             )
         }
         for (entry in neighbors) {
-            if (entry.heightmap.patchCount > 0) {
+            val entryHeightmap = entry.heightmapOrNull ?: continue
+            if (entryHeightmap.patchCount > 0) {
                 val _ = out.add(
                     TerrainRegionSnapshot(
                         handle = entry.handle,
                         sizeX = entry.regionSizeX,
                         sizeY = entry.regionSizeY,
-                        heightmap = entry.heightmap,
+                        heightmap = entryHeightmap,
                     ),
                 )
             }

@@ -1,8 +1,15 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -23,15 +30,25 @@ import app.linkpoint.viewer.data.TypedPrefValue
 import app.linkpoint.viewer.inspectDebugSetting
 import app.linkpoint.viewer.inspectDebugSettings
 import app.linkpoint.viewer.resetDebugSetting
+import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import app.linkpoint.viewer.writeDebugSetting
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 class DebugSettingsCompactLayoutComposeRobolectricTest {
@@ -155,5 +172,101 @@ class DebugSettingsCompactLayoutComposeRobolectricTest {
             RuntimeEnvironment.setFontScale(1.0f)
             val _ = host.resetDebugSetting(stringEntry.key)
         }
+    }
+
+    private fun renderNodeToBitmap(
+        rootView: View,
+        tag: String,
+    ): Bitmap {
+        val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val fullBitmap = Bitmap.createBitmap(
+            rootView.width.coerceAtLeast(1),
+            rootView.height.coerceAtLeast(1),
+            Bitmap.Config.ARGB_8888,
+        )
+        composeRule.runOnUiThread {
+            rootView.draw(Canvas(fullBitmap))
+        }
+        val left = bounds.left.roundToInt().coerceIn(0, fullBitmap.width - 1)
+        val top = bounds.top.roundToInt().coerceIn(0, fullBitmap.height - 1)
+        val width = bounds.width.roundToInt().coerceIn(1, fullBitmap.width - left)
+        val height = bounds.height.roundToInt().coerceIn(1, fullBitmap.height - top)
+        val cropped = Bitmap.createBitmap(fullBitmap, left, top, width, height)
+        fullBitmap.recycle()
+        return cropped
+    }
+
+    private fun assertToolbarDividerColor(
+        layout: LayoutPack,
+        highContrastOverride: Boolean?,
+        label: String,
+    ) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var capturedView: View? = null
+        var expectedDividerColor = Color.Unspecified
+        var rawOutlineVariant = Color.Unspecified
+
+        composeRule.setContent {
+            capturedView = LocalView.current
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = layout,
+                highContrastOverride = highContrastOverride,
+            ) {
+                expectedDividerColor = resolveThemedDividerStyle(
+                    look = LocalLinkpointLook.current,
+                    highContrast = LocalHighContrastEnabled.current,
+                ).color
+                rawOutlineVariant = MaterialTheme.colorScheme.outlineVariant
+                Box(Modifier.size(width = 640.dp, height = 640.dp)) {
+                    DebugSettingsScreen(host = app.host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("debug_settings_toolbar_divider").assertIsDisplayed()
+        val expectedArgb = expectedDividerColor.toArgb()
+        val rawArgb = rawOutlineVariant.toArgb()
+        assertFalse(
+            "$label test requires resolved divider color (${Integer.toHexString(expectedArgb)}) to differ from raw outlineVariant (${Integer.toHexString(rawArgb)})",
+            expectedArgb == rawArgb,
+        )
+
+        val bitmap = renderNodeToBitmap(requireNotNull(capturedView), "debug_settings_toolbar_divider")
+        try {
+            val actualArgb = bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)
+            val dr = abs(android.graphics.Color.red(actualArgb) - android.graphics.Color.red(expectedArgb))
+            val dg = abs(android.graphics.Color.green(actualArgb) - android.graphics.Color.green(expectedArgb))
+            val db = abs(android.graphics.Color.blue(actualArgb) - android.graphics.Color.blue(expectedArgb))
+            assertTrue(
+                "$label toolbar divider pixel=0x${Integer.toHexString(actualArgb)} should match resolved divider color 0x${Integer.toHexString(expectedArgb)} (raw outlineVariant=0x${Integer.toHexString(rawArgb)})",
+                dr <= 2 && dg <= 2 && db <= 2,
+            )
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    @Test
+    fun debugSettingsToolbarDividerUsesResolvedColorUnderTerminal() {
+        assertToolbarDividerColor(
+            layout = LayoutPacks.TERMINAL,
+            highContrastOverride = false,
+            label = "DebugSettingsScreen TERMINAL",
+        )
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    @Test
+    fun debugSettingsToolbarDividerUsesResolvedColorInHighContrast() {
+        assertToolbarDividerColor(
+            layout = LayoutPacks.TERMINAL,
+            highContrastOverride = true,
+            label = "DebugSettingsScreen TERMINAL HIGH_CONTRAST",
+        )
     }
 }

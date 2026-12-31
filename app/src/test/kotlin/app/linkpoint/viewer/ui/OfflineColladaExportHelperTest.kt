@@ -5,12 +5,15 @@ import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.scene.AlphaMode
+import app.linkpoint.core.scene.ColladaToGltfConverter
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshUploadEncoder
+import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.PrimToColladaExporter
 import app.linkpoint.core.scene.PrimVolume
@@ -1047,6 +1050,111 @@ class OfflineColladaExportHelperTest {
             assertArrayEquals(fakePng, entries[expectedTexEntry])
             val highXml = entries.getValue("high_lod.dae").toString(Charsets.UTF_8)
             assertTrue(highXml.contains("<init_from>$expectedTexEntry</init_from>"))
+        } finally {
+            val _ = cacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun foliagePreflightSingleDaeAndLodZipExportProceduralTreeAndGrassMeshes() {
+        val state = OfflineBuildStudioState()
+        val tree = state.createFoliage(pcode = PCode.TREE, speciesId = 1)
+        val grass = state.createFoliage(pcode = PCode.GRASS, speciesId = 0)
+        val foliagePrims = listOf(tree, grass)
+
+        // Preflight must inspect real foliage faces (2 for tree, 1 for grass), not fallback box/prim params.
+        val nineFaceParams = makeNineFaceCutHollowPrim().params
+        val treeWithNineFaceParams = tree.copy(params = nineFaceParams)
+        val grassWithNineFaceParams = grass.copy(params = nineFaceParams)
+        val preflight = OfflineColladaExportHelper.inspectPreflightWarnings(
+            prims = listOf(treeWithNineFaceParams, grassWithNineFaceParams),
+        )
+        assertTrue(
+            "Expected no face-limit warning for foliage objects, got ${preflight.baseWarnings}",
+            preflight.baseWarnings.isEmpty(),
+        )
+
+        // Single .dae export writes procedural tree (2 faces) and grass (1 face) with species default tints.
+        val expectedTreeHigh = FoliageMeshGenerator.build(tree, detailTier = 3, heightmap = null)
+        val expectedGrassHigh = FoliageMeshGenerator.build(grass, detailTier = 3, heightmap = null)
+        assertEquals(2, expectedTreeHigh.size)
+        assertEquals(1, expectedGrassHigh.size)
+        val expectedHighTris = (expectedTreeHigh + expectedGrassHigh).sumOf { it.indices.size / 3 }
+        val plainBoxTris = PrimVolume.build(PrimParams()).faces.sumOf { it.indices.size / 3 } * 2
+        assertTrue(expectedHighTris != plainBoxTris)
+
+        val singleOut = ByteArrayOutputStream()
+        val singleSummary = OfflineColladaExportHelper.exportSingleDaeToStream(
+            prims = foliagePrims,
+            output = singleOut,
+            faceLimitPolicy = PrimToColladaExporter.FaceLimitPolicy.FAIL,
+        )
+        val singleBytes = singleOut.toByteArray()
+        assertEquals(2, singleSummary.primCount)
+        assertEquals(2, singleSummary.geometryCount)
+        assertEquals(expectedHighTris, singleSummary.triangleCount)
+        val singleValidation = PrimToColladaExporter.validateCollada(singleBytes, assetName = "FoliageSingle")
+        assertEquals(3, singleValidation.parsedPrimitiveCount) // 2 tree faces + 1 grass face (not 12 box faces)
+        assertEquals(expectedHighTris, singleValidation.totalTriangles)
+        assertTrue(singleValidation.diagnostics.isHealthy)
+
+        val gltf = ColladaToGltfConverter.convert(singleBytes, "FoliageSingle.dae")
+        val oakSpec = FoliageMeshGenerator.treeSpecies(1)
+        val grassSpec = FoliageMeshGenerator.grassSpecies(0)
+        assertEquals(3, gltf.materials.size)
+        assertEquals(oakSpec.trunkColor[0], gltf.materials[0].baseColorFactor[0], 1e-3f)
+        assertEquals(oakSpec.foliageColor[1], gltf.materials[1].baseColorFactor[1], 1e-3f)
+        assertEquals(grassSpec.grassColor[1], gltf.materials[2].baseColorFactor[1], 1e-3f)
+
+        // 4-LOD ZIP export uses native foliage detail tiers 3..0 and emits non-empty physics_convex.dae.
+        val expectedTrisByTier = (0..3).associateWith { tier ->
+            (
+                FoliageMeshGenerator.build(tree, detailTier = tier, heightmap = null) +
+                    FoliageMeshGenerator.build(grass, detailTier = tier, heightmap = null)
+                ).sumOf { it.indices.size / 3 }
+        }
+        assertTrue(expectedTrisByTier.getValue(3) > expectedTrisByTier.getValue(2))
+        assertTrue(expectedTrisByTier.getValue(2) > expectedTrisByTier.getValue(1))
+        assertTrue(expectedTrisByTier.getValue(1) > expectedTrisByTier.getValue(0))
+
+        val cacheDir = Files.createTempDirectory("offline_collada_foliage_zip_").toFile()
+        try {
+            val zipOut = ByteArrayOutputStream()
+            val zipSummary = OfflineColladaExportHelper.exportLodZipToStream(
+                prims = foliagePrims,
+                output = zipOut,
+                cacheDir = cacheDir,
+                faceLimitPolicy = PrimToColladaExporter.FaceLimitPolicy.FAIL,
+            )
+            assertEquals(5, zipSummary.fileCount)
+            assertEquals(expectedTrisByTier.getValue(3), zipSummary.triangleCount)
+
+            val entries = LinkedHashMap<String, ByteArray>()
+            ZipInputStream(ByteArrayInputStream(zipOut.toByteArray())).use { zis ->
+                while (true) {
+                    val entry = zis.nextEntry ?: break
+                    entries[entry.name] = zis.readBytes()
+                    zis.closeEntry()
+                }
+            }
+            val tierEntries = listOf(
+                3 to "high_lod.dae",
+                2 to "medium_lod.dae",
+                1 to "low_lod.dae",
+                0 to "lowest_lod.dae",
+            )
+            for ((tier, entryName) in tierEntries) {
+                val daeBytes = entries.getValue(entryName)
+                val validation = PrimToColladaExporter.validateCollada(daeBytes, assetName = entryName)
+                assertEquals("$entryName face count", 3, validation.parsedPrimitiveCount)
+                assertEquals("$entryName triangle count", expectedTrisByTier.getValue(tier), validation.totalTriangles)
+                assertTrue("$entryName diagnostics unhealthy", validation.diagnostics.isHealthy)
+            }
+            val physicsBytes = entries.getValue("physics_convex.dae")
+            assertTrue(physicsBytes.isNotEmpty())
+            val physicsValidation = PrimToColladaExporter.validateCollada(physicsBytes, assetName = "physics_convex.dae")
+            assertTrue(physicsValidation.totalTriangles > 0)
+            assertTrue(physicsValidation.diagnostics.isHealthy)
         } finally {
             val _ = cacheDir.deleteRecursively()
         }
