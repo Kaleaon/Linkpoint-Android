@@ -324,7 +324,7 @@ fun SettingsScreen(
             .background(rootBackground)
             .testTag("settings_screen_root"),
         maxWidth = 760.dp,
-        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner settings header and LazyColumn own scroll insets
+        contentPadding = PaddingValues(),
         contentModifier = Modifier.testTag("settings_screen_content"),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {

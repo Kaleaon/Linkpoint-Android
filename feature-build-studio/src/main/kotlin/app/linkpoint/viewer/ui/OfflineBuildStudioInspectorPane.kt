@@ -537,7 +537,7 @@ fun OfflineBuildStudioInspectorPane(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
                         Text(viewerStringResource("offline_build_studio_create_prim", "Create Prim"))
                     }
 
@@ -554,7 +554,7 @@ fun OfflineBuildStudioInspectorPane(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
                         Text(viewerStringResource("offline_build_studio_select_all", "Select All"))
                     }
 
@@ -582,7 +582,7 @@ fun OfflineBuildStudioInspectorPane(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
                         Text(viewerStringResource("offline_build_collada_export_button", "Export DAE"))
                     }
                 }
@@ -654,7 +654,7 @@ fun OfflineBuildStudioInspectorPane(
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
                             Text(viewerStringResource("world_build_rez_studio_plan_queue_offline_button", "Queue for Sync"))
                         }
                     }
@@ -672,7 +672,7 @@ fun OfflineBuildStudioInspectorPane(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
                         Text(viewerStringResource("offline_grid_pfs_open_btn", "Open .pfs"))
                     }
 
@@ -689,7 +689,7 @@ fun OfflineBuildStudioInspectorPane(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
                         Text(viewerStringResource("offline_grid_pfs_save_btn", "Save .pfs"))
                     }
 
@@ -707,7 +707,7 @@ fun OfflineBuildStudioInspectorPane(
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
                             Text(viewerStringResource("offline_grid_pfs_recover_btn", "Recover autosave"))
                         }
                     }
@@ -792,7 +792,7 @@ fun OfflineBuildStudioInspectorPane(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
                         Text(viewerStringResource("offline_build_studio_delete", "Delete"))
                     }
                 }

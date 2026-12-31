@@ -373,7 +373,10 @@ fun GraphicsSettingsPanel(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = badgeFg,
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                        modifier = Modifier.padding(
+                            horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                            vertical = LocalLinkpointDensity.current.microSpacing,
+                        ),
                     )
                 }
             }
@@ -582,7 +585,7 @@ fun GraphicsSettingsPanel(
                         val contentCs = MaterialTheme.colorScheme
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(start = 4.dp),
+                            modifier = Modifier.padding(start = LocalLinkpointDensity.current.microSpacing),
                         ) {
                             ThemedChip(
                                 label = preset.name,
@@ -1606,7 +1609,10 @@ fun TelemetryPreviewTile(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(
+                    horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                    vertical = LocalLinkpointDensity.current.compactSpacing,
+                ),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Text(

@@ -802,7 +802,7 @@ fun ColumnScope.LoginStatusBanners(
                     layout = app.linkpoint.viewer.ui.components.LinkpointLoadingLayout.Inline,
                     size = 16.dp,
                     label = reconnectDetail,
-                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inline loading indicator inside padded reconnect banner
+                    contentPadding = PaddingValues(),
                     labelColor = cs.onSecondaryContainer,
                     action = {
                         ThemedButton(

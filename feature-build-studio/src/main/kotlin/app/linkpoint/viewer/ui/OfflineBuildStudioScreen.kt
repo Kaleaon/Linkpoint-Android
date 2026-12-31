@@ -1117,7 +1117,11 @@ fun OfflineBuildStudioScreen(
                         onCancel = { faceDropperActive = false },
                         modifier = Modifier
                             .align(Alignment.TopCenter)
-                            .padding(top = 8.dp, start = 12.dp, end = 12.dp),
+                            .padding(
+                                top = LocalLinkpointLook.current.densityTokens.menuItemVerticalPadding,
+                                start = LocalLinkpointLook.current.densityTokens.screenPadding,
+                                end = LocalLinkpointLook.current.densityTokens.screenPadding,
+                            ),
                     )
                 }
             }
