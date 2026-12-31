@@ -148,11 +148,13 @@ internal fun AppearancePhysicsHeaderRow(
                         }
                     }
                     onApplyPreview(resetWearable, resetParams)
+                    val expectedSlotRevision = host.appearanceDraft.state.value.slotRevisionFor(WearableType.PHYSICS, itemId)
                     onStatusChanged(ctx.getString(FeatureInventoryR.string.settings_outfits_appearance_physics_reset_status))
                     val msg = ctx.getString(FeatureInventoryR.string.settings_outfits_appearance_physics_reset_undo)
                     val undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo"))
                     scope.launch {
                         val _ = showUndoSnackbar(snack, msg, undoLabel) {
+                            val beforeRestore = host.appearanceDraft.state.value
                             val restored =
                                 host.appearanceDraft.restoreSlotSnapshot(
                                     slot = WearableType.PHYSICS,
@@ -160,7 +162,9 @@ internal fun AppearancePhysicsHeaderRow(
                                     previousParams = previousParams,
                                     wasSlotDirty = wasSlotDirty,
                                     itemId = itemId,
+                                    expectedSlotRevision = expectedSlotRevision,
                                 )
+                            if (restored === beforeRestore) return@showUndoSnackbar
                             onStatusChanged(ctx.getString(FeatureInventoryR.string.social_outfits_status_restored_sliders))
                             onErrorCleared()
                             applyShapePreviewToScene(host = host, selfId = selfId, nextParams = restored.params)
@@ -330,6 +334,7 @@ internal fun AppearanceWearableTintSection(
             val previousParams = current.params.copyOf()
             val wasSlotDirty = current.isSlotDirty(slot, itemId)
             val nextState = host.appearanceDraft.onResetWearableTint(slot, itemId)
+            val expectedSlotRevision = nextState.slotRevisionFor(slot, itemId)
             onStatusChanged(
                 ctx.getString(
                     FeatureInventoryR.string.settings_outfits_appearance_tint_reset_status,
@@ -358,13 +363,16 @@ internal fun AppearanceWearableTintSection(
             val undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo"))
             scope.launch {
                 val _ = showUndoSnackbar(snack, msg, undoLabel) {
+                    val beforeRestore = host.appearanceDraft.state.value
                     val restored = host.appearanceDraft.restoreSlotSnapshot(
                         slot = slot,
                         previousWearable = previousWearable,
                         previousParams = previousParams,
                         wasSlotDirty = wasSlotDirty,
                         itemId = itemId,
+                        expectedSlotRevision = expectedSlotRevision,
                     )
+                    if (restored === beforeRestore) return@showUndoSnackbar
                     onStatusChanged(
                         ctx.getString(
                             FeatureInventoryR.string.settings_outfits_appearance_tint_restored_status,
