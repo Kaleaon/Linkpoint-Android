@@ -1521,10 +1521,14 @@ private fun AppearanceShapeCategoryHeadingRow(
                 onClick = {
                     val itemId = wornItemId
                     val current = host.appearanceDraft.state.value
+                    val settled = current.onSliderDragFinished()
                     val previousWearable = current.activeWearableFor(WearableType.SHAPE, itemId)
                     val previousParams = current.params.copyOf()
                     val wasSlotDirty = current.isSlotDirty(WearableType.SHAPE, itemId)
+                    val previousUndoStack = settled.undoStack
+                    val previousRedoStack = settled.redoStack
                     val nextState = host.appearanceDraft.onResetNeutral(itemId)
+                    val expectedSlotRevision = nextState.slotRevisionFor(WearableType.SHAPE, itemId)
                     onStatusChanged(ctx.getString(FeatureInventoryR.string.social_outfits_status_reset_sliders))
                     onErrorCleared()
                     applyShapePreviewToScene(host = host, selfId = selfId, nextParams = nextState.params)
@@ -1532,6 +1536,7 @@ private fun AppearanceShapeCategoryHeadingRow(
                     val undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action"))
                     scope.launch {
                         val _ = showUndoSnackbar(snack, msg, undoLabel) {
+                            val beforeRestore = host.appearanceDraft.state.value
                             val restored =
                                 host.appearanceDraft.restoreSlotSnapshot(
                                     slot = WearableType.SHAPE,
@@ -1539,7 +1544,11 @@ private fun AppearanceShapeCategoryHeadingRow(
                                     previousParams = previousParams,
                                     wasSlotDirty = wasSlotDirty,
                                     itemId = itemId,
+                                    expectedSlotRevision = expectedSlotRevision,
+                                    previousUndoStack = previousUndoStack,
+                                    previousRedoStack = previousRedoStack,
                                 )
+                            if (restored === beforeRestore) return@showUndoSnackbar
                             onStatusChanged(ctx.getString(FeatureInventoryR.string.social_outfits_status_restored_sliders))
                             onErrorCleared()
                             applyShapePreviewToScene(host = host, selfId = selfId, nextParams = restored.params)

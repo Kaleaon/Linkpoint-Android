@@ -49,7 +49,7 @@ internal fun canPackTransmissionThicknessTransforms(
     thickness: TextureTransform,
 ): Boolean = transmission == thickness || (isUnitPeriodicTransform(transmission) && isUnitPeriodicTransform(thickness))
 
-private fun isUnitPeriodicTransform(transform: TextureTransform): Boolean = transform.rotation == 0f && transform.offsetU.isFinite() && transform.offsetV.isFinite() &&
+internal fun isUnitPeriodicTransform(transform: TextureTransform): Boolean = transform.rotation == 0f && transform.offsetU.isFinite() && transform.offsetV.isFinite() &&
     transform.scaleU.isFinite() && transform.scaleV.isFinite() &&
     transform.scaleU.toDouble() == floor(transform.scaleU.toDouble()) &&
     transform.scaleV.toDouble() == floor(transform.scaleV.toDouble())
@@ -328,7 +328,7 @@ fun packSplitTransmissionThicknessRg(
                 }
 
                 val dst = (y * outW + x) * 2
-                outRg[dst] = sampleBilinearChannel(
+                outRg[dst] = sampleSplitPackBilinearChannel(
                     src = transSrc,
                     width = tw,
                     height = th,
@@ -338,7 +338,7 @@ fun packSplitTransmissionThicknessRg(
                     u = tu,
                     v = tv,
                 )
-                outRg[dst + 1] = sampleBilinearChannel(
+                outRg[dst + 1] = sampleSplitPackBilinearChannel(
                     src = thickSrc,
                     width = vw,
                     height = vh,
@@ -381,13 +381,13 @@ fun packSplitTransmissionThicknessRg(
     )
 }
 
-private fun pixelByteStride(format: TexturePixelFormat): Int? = when (format) {
+internal fun pixelByteStride(format: TexturePixelFormat): Int? = when (format) {
     TexturePixelFormat.RGBA8 -> 4
     TexturePixelFormat.RG8 -> 2
     else -> null
 }
 
-private fun sampleBilinearChannel(
+internal fun sampleSplitPackBilinearChannel(
     src: ByteArray,
     width: Int,
     height: Int,
@@ -425,7 +425,7 @@ private fun sampleBilinearChannel(
     return blended.roundToInt().coerceIn(0, 255).toByte()
 }
 
-private fun buildLinearRg8MipChain(base: ByteArray, width: Int, height: Int): List<ByteArray> {
+internal fun buildLinearRg8MipChain(base: ByteArray, width: Int, height: Int): List<ByteArray> {
     val levels = ArrayList<ByteArray>()
     levels.add(base)
     var cur = base
