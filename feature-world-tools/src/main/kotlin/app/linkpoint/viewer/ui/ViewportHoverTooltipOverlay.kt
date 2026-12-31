@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -26,6 +28,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -69,13 +73,53 @@ import app.linkpoint.viewer.world.ViewportHoverTarget
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
 
+data class ViewportHoverTooltipCompositionMetrics(
+    var overlayCompositions: Int = 0,
+    var textMeasurements: Int = 0,
+)
+
+val LocalViewportHoverTooltipCompositionMetrics =
+    staticCompositionLocalOf<ViewportHoverTooltipCompositionMetrics?> { null }
+
+private data class HoverTooltipTextCacheKey(
+    val label: String,
+    val textStyle: TextStyle,
+    val maxTextWidth: Int,
+)
+
+internal class HoverTooltipTextLayoutCache {
+    private var cachedKey: HoverTooltipTextCacheKey? = null
+    private var cachedResult: TextLayoutResult? = null
+
+    fun getOrMeasure(
+        label: String,
+        textStyle: TextStyle,
+        maxTextWidth: Int,
+        measure: () -> TextLayoutResult,
+    ): TextLayoutResult {
+        val key = HoverTooltipTextCacheKey(
+            label = label,
+            textStyle = textStyle,
+            maxTextWidth = maxTextWidth,
+        )
+        val existing = cachedResult
+        if (existing != null && cachedKey == key) {
+            return existing
+        }
+        val measured = measure()
+        cachedKey = key
+        cachedResult = measured
+        return measured
+    }
+}
+
 /**
  * Lightweight, non-interactive 2D Compose overlay rendering a transient tooltip near the
  * physical mouse cursor when hovering over an in-world object, avatar, or worn HUD prim.
  *
- * Isolates [hoveredTargetFlow] collection inside this leaf composable so mouse hover updates
- * never trigger recomposition of `WorldScreen`, intercept zero pointer events, and add zero
- * TalkBack nodes.
+ * Isolates [hoveredTargetFlow] collection inside this leaf composable and defers cursor coordinate
+ * and label reads to the [Canvas] draw phase so mouse hover updates never trigger recomposition
+ * of `WorldScreen` or this overlay, intercept zero pointer events, and add zero TalkBack nodes.
  */
 @Composable
 fun ViewportHoverTooltipOverlay(
@@ -86,10 +130,16 @@ fun ViewportHoverTooltipOverlay(
 ) {
     if (!visible) return
 
-    val target by hoveredTargetFlow.collectAsStateWithLifecycle()
-    val label = target?.label?.takeIf { it.isNotBlank() } ?: return
-    val cursorX = target?.screenX ?: return
-    val cursorY = target?.screenY ?: return
+    val compositionMetrics = LocalViewportHoverTooltipCompositionMetrics.current
+    if (compositionMetrics != null) {
+        compositionMetrics.overlayCompositions++
+    }
+
+    val targetState = hoveredTargetFlow.collectAsStateWithLifecycle()
+    val hasVisibleLabel by remember(targetState) {
+        derivedStateOf { !targetState.value?.label.isNullOrBlank() }
+    }
+    if (!hasVisibleLabel) return
 
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -97,6 +147,7 @@ fun ViewportHoverTooltipOverlay(
     val look = LocalLinkpointLook.current
     val linkpointDensity = LocalLinkpointDensity.current
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val typography = MaterialTheme.typography
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val safeLeftPx = safeDrawingInsets.getLeft(density, layoutDirection).toFloat()
@@ -104,6 +155,7 @@ fun ViewportHoverTooltipOverlay(
     val safeRightPx = safeDrawingInsets.getRight(density, layoutDirection).toFloat()
     val safeBottomPx = safeDrawingInsets.getBottom(density).toFloat()
     val textMeasurer = rememberTextMeasurer(cacheSize = 16)
+    val textLayoutCache = remember { HoverTooltipTextLayoutCache() }
     val frameStyle = remember(layout, look, cs, lp, glassEnabled) {
         resolveViewportHoverTooltipFrameStyle(
             layout = layout,
@@ -116,10 +168,12 @@ fun ViewportHoverTooltipOverlay(
     val tooltipSpacing = remember(linkpointDensity) {
         resolveViewportHoverTooltipSpacing(linkpointDensity)
     }
-    val textStyle = MaterialTheme.typography.labelMedium.copy(
-        fontWeight = FontWeight.Medium,
-        color = frameStyle.textColor,
-    )
+    val textStyle = remember(typography, frameStyle.textColor) {
+        typography.labelMedium.copy(
+            fontWeight = FontWeight.Medium,
+            color = frameStyle.textColor,
+        )
+    }
     val framePath = remember { Path() }
     val bevelTopLeftPath = remember { Path() }
     val bevelBottomRightPath = remember { Path() }
@@ -131,6 +185,10 @@ fun ViewportHoverTooltipOverlay(
             .testTag("world_mouse_hover_tooltip"),
     ) {
         if (size.width <= 1f || size.height <= 1f) return@Canvas
+        val target = targetState.value ?: return@Canvas
+        val label = target.label.takeIf { it.isNotBlank() } ?: return@Canvas
+        val cursorX = target.screenX
+        val cursorY = target.screenY
         val padH = tooltipSpacing.horizontalPaddingDp.toPx()
         val padV = tooltipSpacing.verticalPaddingDp.toPx()
         val edgeInset = tooltipSpacing.edgeInsetDp.toPx()
@@ -144,13 +202,22 @@ fun ViewportHoverTooltipOverlay(
         val maxPillWidth = minOf(240.dp.toPx(), safeWidth).coerceAtLeast(48f)
         val maxTextWidth = (maxPillWidth - padH * 2f).roundToInt().coerceAtLeast(16)
 
-        val textLayout = textMeasurer.measure(
-            text = AnnotatedString(label),
-            style = textStyle,
-            overflow = TextOverflow.Ellipsis,
-            maxLines = 1,
-            constraints = Constraints(maxWidth = maxTextWidth),
-        )
+        val textLayout = textLayoutCache.getOrMeasure(
+            label = label,
+            textStyle = textStyle,
+            maxTextWidth = maxTextWidth,
+        ) {
+            if (compositionMetrics != null) {
+                compositionMetrics.textMeasurements++
+            }
+            textMeasurer.measure(
+                text = AnnotatedString(label),
+                style = textStyle,
+                overflow = TextOverflow.Ellipsis,
+                maxLines = 1,
+                constraints = Constraints(maxWidth = maxTextWidth),
+            )
+        }
         val pillW = textLayout.size.width.toFloat() + padH * 2f
         val pillH = textLayout.size.height.toFloat() + padV * 2f
 

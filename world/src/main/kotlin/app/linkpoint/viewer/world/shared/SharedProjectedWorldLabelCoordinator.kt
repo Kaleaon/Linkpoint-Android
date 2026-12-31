@@ -18,6 +18,8 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.voice.VoiceParticipant
+import app.linkpoint.core.voice.VoiceSessionState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -425,6 +427,11 @@ class SharedProjectedWorldLabelCoordinator {
         } else {
             emptyMap()
         }
+        val activeVoiceParticipants = if (session.voice.state.value == VoiceSessionState.CONNECTED) {
+            session.voice.participants.value
+        } else {
+            emptyMap()
+        }
         update(
             scene = session.scene,
             selfAvatarId = session.selfId,
@@ -466,6 +473,7 @@ class SharedProjectedWorldLabelCoordinator {
             maxAvatarDistanceMeters = maxAvatarDistanceMeters,
             isolatedLocalId = isolatedLocalId,
             avatarVisibilityFilter = avatarVisibilityFilter,
+            voiceParticipants = activeVoiceParticipants,
         )
     }
 
@@ -514,6 +522,7 @@ class SharedProjectedWorldLabelCoordinator {
         maxAvatarDistanceMeters: Float? = null,
         isolatedLocalId: Long? = null,
         avatarVisibilityFilter: AvatarVisibilityFilter? = null,
+        voiceParticipants: Map<UUID, VoiceParticipant> = emptyMap(),
     ) {
         val allowWorldHover = showWorldHoverTextLabels
         val allowHudHover = showHudHoverTextLabels
@@ -626,6 +635,7 @@ class SharedProjectedWorldLabelCoordinator {
                     localTypingPeerIds = localTypingPeerIds,
                     overheadChatUtterances = overheadChatUtterances,
                     voiceCaptionInputs = activeVoiceInputs,
+                    voiceParticipants = voiceParticipants,
                 )
             } else {
                 emptyMap()
@@ -681,6 +691,7 @@ class SharedProjectedWorldLabelCoordinator {
                 maxAvatarDistanceMeters = normalizedMaxAvatarDistanceMeters,
                 isolatedLocalId = effectiveIsolatedLocalId,
                 avatarVisibilityFilter = effectiveVisibilityFilter,
+                voiceParticipants = voiceParticipants,
             )
             val hudLabels = if (allowHudHover && !stereoPreviewEnabled && hudHoverLabelsProvider != null) {
                 hudHoverLabelsProvider()
@@ -810,6 +821,7 @@ class SharedProjectedWorldLabelCoordinator {
         localTypingPeerIds: Set<UUID>,
         overheadChatUtterances: Map<UUID, List<OverheadChatUtterance>>,
         voiceCaptionInputs: Map<UUID, ProjectedVoiceCaptionInput>,
+        voiceParticipants: Map<UUID, VoiceParticipant>,
     ): Map<UUID, Long> = synchronized(briefRevealLock) {
         val presentIds = HashSet<UUID>()
         for (avatar in scene.avatars()) {
@@ -819,6 +831,10 @@ class SharedProjectedWorldLabelCoordinator {
                 briefRevealTimestampsMs[id] = nowMs
             }
             if (id in localTypingPeerIds) {
+                briefRevealTimestampsMs[id] = nowMs
+            }
+            val voiceParticipant = voiceParticipants[id]
+            if (voiceParticipant != null && voiceParticipant.speaking && !voiceParticipant.muted) {
                 briefRevealTimestampsMs[id] = nowMs
             }
             val latestChatTs = overheadChatUtterances[id]?.maxOfOrNull { it.timestampMs }
@@ -889,13 +905,19 @@ class SharedProjectedWorldLabelCoordinator {
                             } else {
                                 label
                             }
-                            if (!allowAvatarNameplateLabels && (stripped.text.isNotEmpty() || stripped.isTyping || stripped.groupTitle != null)) {
+                            if (!allowAvatarNameplateLabels &&
+                                (stripped.text.isNotEmpty() || stripped.isTyping || stripped.groupTitle != null || stripped.voiceEnabled)
+                            ) {
                                 stripped.copy(
                                     text = "",
                                     isTyping = false,
                                     groupTitle = null,
                                     nameplateAccentKind = NameplateAccentKind.NONE,
                                     nameplateAccentColorArgb = null,
+                                    voiceEnabled = false,
+                                    voiceSpeaking = false,
+                                    voiceLevel = 0f,
+                                    voiceMuted = false,
                                 )
                             } else {
                                 stripped

@@ -676,59 +676,83 @@ class VoiceChannelSession(
     }
 
     private fun onInbound(events: List<SlData.Inbound>) {
-        for (e in events) {
-            when (e) {
-                is SlData.Inbound.PeerJoined -> {
-                    val pending = synchronized(pendingModeratorMuteLock) { pendingModeratorMute.remove(e.agentId) }
-                    _participants.update { it + (e.agentId to (it[e.agentId] ?: VoiceParticipant(e.agentId))) }
-                    // A mute that arrived before the join frame (U-62):
-                    // apply it now that the participant exists.
-                    if (pending != null) applyModeratorMute(e.agentId, pending)
-                }
+        if (events.isEmpty()) return
+        var selfModeratorMutes: MutableList<Boolean>? = null
+        val updated: Map<UUID, VoiceParticipant>? = synchronized(pendingModeratorMuteLock) {
+            val current = _participants.value
+            val next = LinkedHashMap<UUID, VoiceParticipant>(current)
+            var changed = false
 
-                is SlData.Inbound.PeerLeft -> {
-                    _participants.update { it - e.agentId }
-                    synchronized(pendingModeratorMuteLock) { pendingModeratorMute.remove(e.agentId) }
-                }
-
-                is SlData.Inbound.PeerLevel ->
-                    _participants.update {
-                        val p = it[e.agentId] ?: VoiceParticipant(e.agentId)
-                        it + (e.agentId to p.copy(level = e.level, speaking = e.speaking))
-                    }
-
-                is SlData.Inbound.ModeratorMute -> {
-                    if (_participants.value.containsKey(e.agentId)) {
-                        applyModeratorMute(e.agentId, e.muted)
-                    } else {
-                        // No participant yet — hold it for the join frame.
-                        synchronized(pendingModeratorMuteLock) { pendingModeratorMute[e.agentId] = e.muted }
-                    }
-                }
-
-                is SlData.Inbound.ModeratorGain ->
-                    _participants.update {
-                        val p = it[e.agentId] ?: VoiceParticipant(e.agentId)
-                        it + (e.agentId to p.copy(gain = e.gain))
-                    }
+            fun recordSelfModeratorMute(agentId: UUID, muted: Boolean) {
+                if (!isSpatial || agentId != localAgentId) return
+                val list = selfModeratorMutes ?: ArrayList<Boolean>(1).also { selfModeratorMutes = it }
+                list.add(muted)
             }
+
+            for (e in events) {
+                when (e) {
+                    is SlData.Inbound.PeerJoined -> {
+                        val pending = pendingModeratorMute.remove(e.agentId)
+                        val base = next[e.agentId] ?: VoiceParticipant(e.agentId)
+                        // A mute that arrived before the join frame (U-62):
+                        // apply it now that the participant exists.
+                        val joined = if (pending != null) {
+                            recordSelfModeratorMute(e.agentId, pending)
+                            base.copy(muted = pending)
+                        } else {
+                            base
+                        }
+                        if (next.put(e.agentId, joined) != joined) changed = true
+                    }
+
+                    is SlData.Inbound.PeerLeft -> {
+                        if (next.remove(e.agentId) != null) changed = true
+                        pendingModeratorMute.remove(e.agentId)
+                    }
+
+                    is SlData.Inbound.PeerLevel -> {
+                        val p = next[e.agentId] ?: VoiceParticipant(e.agentId)
+                        val leveled = p.copy(level = e.level, speaking = e.speaking)
+                        if (next.put(e.agentId, leveled) != leveled) changed = true
+                    }
+
+                    is SlData.Inbound.ModeratorMute -> {
+                        val existing = next[e.agentId]
+                        if (existing != null) {
+                            val mutedParticipant = existing.copy(muted = e.muted)
+                            if (next.put(e.agentId, mutedParticipant) != mutedParticipant) changed = true
+                            recordSelfModeratorMute(e.agentId, e.muted)
+                        } else {
+                            // No participant yet — hold it for the join frame.
+                            pendingModeratorMute[e.agentId] = e.muted
+                        }
+                    }
+
+                    is SlData.Inbound.ModeratorGain -> {
+                        val p = next[e.agentId] ?: VoiceParticipant(e.agentId)
+                        val gained = p.copy(gain = e.gain)
+                        if (next.put(e.agentId, gained) != gained) changed = true
+                    }
+                }
+            }
+            if (changed) next else null
+        }
+        if (updated != null) {
+            _participants.value = updated
+        }
+        selfModeratorMutes?.forEach { muted ->
+            applySelfModeratorMuteSideEffects(muted)
         }
     }
 
     /**
-     * Fold one moderator-mute flag into the participants map, and — when
-     * it targets the local user on the spatial channel (U-62) — cut the
-     * microphone and emit the self-muted event, on change only. The
+     * Apply the local spatial-channel moderator-mute side effects (U-62):
+     * cut the microphone and emit the self-muted event, on change only. The
      * unmute half never re-enables the microphone: the user presses
      * push-to-talk again, exactly as the viewer behaves
      * (`setMutedInfo` + `setUserPTTState(false)`).
      */
-    private fun applyModeratorMute(agentId: UUID, muted: Boolean) {
-        _participants.update {
-            val p = it[agentId] ?: VoiceParticipant(agentId)
-            it + (agentId to p.copy(muted = muted))
-        }
-        if (!isSpatial || agentId != localAgentId) return
+    private fun applySelfModeratorMuteSideEffects(muted: Boolean) {
         if (moderatorMutedSelf == muted) return
         moderatorMutedSelf = muted
         _moderatorMuted.value = muted

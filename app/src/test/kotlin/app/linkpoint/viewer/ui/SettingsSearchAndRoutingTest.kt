@@ -67,7 +67,7 @@ class SettingsSearchAndRoutingTest {
     fun panelDescriptorsHaveUniqueKeysAndDefaultCollapseStateForNichePanels() {
         val keys = SETTINGS_PANEL_DESCRIPTORS.map { it.key }
         assertEquals("Every Settings panel key must be unique", keys.size, keys.toSet().size)
-        assertEquals(26, SETTINGS_PANEL_DESCRIPTORS.size)
+        assertEquals(28, SETTINGS_PANEL_DESCRIPTORS.size)
         assertEquals(
             listOf(
                 SETTINGS_BRAND_HEADER_KEY,
@@ -83,6 +83,7 @@ class SettingsSearchAndRoutingTest {
                 SETTINGS_CONNECTION_PANEL_KEY,
                 SETTINGS_MATURITY_PANEL_KEY,
                 SETTINGS_AUDIO_VOICE_PANEL_KEY,
+                SETTINGS_VOICE_SHORTCUTS_PANEL_KEY,
                 SETTINGS_GRAPHICS_PANEL_KEY,
                 SETTINGS_CONTROLS_PANEL_KEY,
                 SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY,
@@ -92,6 +93,7 @@ class SettingsSearchAndRoutingTest {
                 SETTINGS_ADVANCED_PANEL_KEY,
                 SETTINGS_BUILD_LSL_PREPROCESSOR_PANEL_KEY,
                 SETTINGS_LOCAL_REGION_PANEL_KEY,
+                SETTINGS_ACCOUNT_PRIVACY_PANEL_KEY,
                 SETTINGS_SECURITY_PANEL_KEY,
                 SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY,
                 SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY,
@@ -256,6 +258,7 @@ class SettingsSearchAndRoutingTest {
                 SETTINGS_DISPLAY_NAME_PANEL_KEY,
                 SETTINGS_AVATAR_NAMEPLATES_PANEL_KEY,
                 SETTINGS_MATURITY_PANEL_KEY,
+                SETTINGS_ACCOUNT_PRIVACY_PANEL_KEY,
                 SETTINGS_SECURITY_PANEL_KEY,
                 SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY,
             ),
@@ -736,8 +739,8 @@ class SettingsSearchAndRoutingTest {
         for (category in SettingsPanelCategory.entries) {
             val filtered = filterSettingsPanelsByCategory(SETTINGS_PANEL_DESCRIPTORS, category)
             assertTrue(
-                "Category $category must map to 1..5 panels (got ${filtered.size})",
-                filtered.size in 1..5,
+                "Category $category must map to 1..6 panels (got ${filtered.size})",
+                filtered.size in 1..6,
             )
             assertTrue("All filtered panels must belong to $category", filtered.all { it.category == category })
         }
@@ -755,6 +758,7 @@ class SettingsSearchAndRoutingTest {
                 SETTINGS_DISPLAY_NAME_PANEL_KEY,
                 SETTINGS_AVATAR_NAMEPLATES_PANEL_KEY,
                 SETTINGS_MATURITY_PANEL_KEY,
+                SETTINGS_ACCOUNT_PRIVACY_PANEL_KEY,
                 SETTINGS_SECURITY_PANEL_KEY,
                 SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY,
             ),

@@ -149,6 +149,8 @@ fun RlvaLockedModalPlaceholder(
             Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
             Text(
                 text = stringResource(UiComponentsR.string.social_rlva_emergency_clear_all),
+                softWrap = true,
+                modifier = Modifier.weight(1f, fill = false),
             )
         }
         ThemedButton(

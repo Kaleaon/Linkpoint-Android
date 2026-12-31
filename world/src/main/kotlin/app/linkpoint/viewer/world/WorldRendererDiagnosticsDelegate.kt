@@ -145,6 +145,12 @@ internal class WorldRendererDiagnosticsDelegate(
             if (ormRepackGpuCacheLazy.isInitialized()) {
                 ormRepackGpuCache.trimMemory(aggressive)
             }
+            if (splitClearcoatGpuCacheLazy.isInitialized()) {
+                splitClearcoatGpuCache.trimMemory(aggressive)
+            }
+            if (splitSheenGpuCacheLazy.isInitialized()) {
+                splitSheenGpuCache.trimMemory(aggressive)
+            }
             if (clearcoatIridescenceGpuCacheLazy.isInitialized()) {
                 clearcoatIridescenceGpuCache.trimMemory(aggressive)
             }
@@ -237,6 +243,9 @@ internal class WorldRendererDiagnosticsDelegate(
                     },
                     releaseCubemapGgxPrefilter = { cubemapGgxPrefilterPass.releaseResources() },
                     teardownArCorePassthrough = ::teardownArCorePassthroughResources,
+                    cancelPendingHiResSnapshot = {
+                        val _ = cancelPendingHiResSnapshotRequest(pendingHiResSnapshotCapture)
+                    },
                 )
             }
             if (fromStoppedHandler) {
@@ -466,6 +475,18 @@ internal class WorldRendererDiagnosticsDelegate(
                     newMaxBytes = budget.gpuOrmRepackCacheBytes,
                 )
             }
+            if (splitClearcoatGpuCacheLazy.isInitialized()) {
+                splitClearcoatGpuCache.resize(
+                    newMaxEntries = budget.gpuSplitClearcoatCacheEntries,
+                    newMaxBytes = budget.gpuSplitClearcoatCacheBytes,
+                )
+            }
+            if (splitSheenGpuCacheLazy.isInitialized()) {
+                splitSheenGpuCache.resize(
+                    newMaxEntries = budget.gpuSplitSheenCacheEntries,
+                    newMaxBytes = budget.gpuSplitSheenCacheBytes,
+                )
+            }
             if (clearcoatIridescenceGpuCacheLazy.isInitialized()) {
                 clearcoatIridescenceGpuCache.resize(
                     newMaxEntries = budget.gpuOrmRepackCacheEntries,
@@ -617,6 +638,12 @@ internal class WorldRendererDiagnosticsDelegate(
                 if (ormRepackGpuCacheLazy.isInitialized()) {
                     ormRepackGpuCache.clear()
                 }
+                if (splitClearcoatGpuCacheLazy.isInitialized()) {
+                    splitClearcoatGpuCache.clear()
+                }
+                if (splitSheenGpuCacheLazy.isInitialized()) {
+                    splitSheenGpuCache.clear()
+                }
                 if (clearcoatIridescenceGpuCacheLazy.isInitialized()) {
                     clearcoatIridescenceGpuCache.clear()
                 }
@@ -687,6 +714,12 @@ internal class WorldRendererDiagnosticsDelegate(
             }
             if (ormRepackGpuCacheLazy.isInitialized()) {
                 ormRepackGpuCache.clear()
+            }
+            if (splitClearcoatGpuCacheLazy.isInitialized()) {
+                splitClearcoatGpuCache.clear()
+            }
+            if (splitSheenGpuCacheLazy.isInitialized()) {
+                splitSheenGpuCache.clear()
             }
             if (clearcoatIridescenceGpuCacheLazy.isInitialized()) {
                 clearcoatIridescenceGpuCache.clear()

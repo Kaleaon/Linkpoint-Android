@@ -1,0 +1,193 @@
+{
+  "$schema": "https://kaleaon.github.io/linkpoint-design/form-factor-tokens-schema.v1.json",
+  "schemaVersion": 1,
+  "id": "linkpoint-form-factor-tokens-v1",
+  "description": "Canonical secondary form-factor tokens for Wear OS dark-OLED companion/tile surfaces and macOS/visionOS desktop and spatial chrome.",
+  "wearOs": {
+    "minForegroundContrastRatio": 4.5,
+    "surfaces": {
+      "cardSurface": "#171A21",
+      "tileBackground": "#000000"
+    },
+    "palette": [
+      {
+        "name": "online",
+        "androidConst": "ONLINE_ARGB",
+        "argb": "0xFF4CAF50",
+        "hex": "#4CAF50",
+        "role": "foreground",
+        "contrastTargets": ["cardSurface", "tileBackground"]
+      },
+      {
+        "name": "away",
+        "androidConst": "AWAY_ARGB",
+        "argb": "0xFFCC7A00",
+        "hex": "#CC7A00",
+        "role": "foreground",
+        "contrastTargets": ["cardSurface", "tileBackground"]
+      },
+      {
+        "name": "busy",
+        "androidConst": "BUSY_ARGB",
+        "argb": "0xFFCC7A00",
+        "hex": "#CC7A00",
+        "role": "foreground",
+        "contrastTargets": ["cardSurface", "tileBackground"]
+      },
+      {
+        "name": "offline",
+        "androidConst": "OFFLINE_ARGB",
+        "argb": "0xFF8C97A8",
+        "hex": "#8C97A8",
+        "role": "foreground",
+        "contrastTargets": ["cardSurface", "tileBackground"]
+      },
+      {
+        "name": "error",
+        "androidConst": "ERROR_ARGB",
+        "argb": "0xFFFF8A80",
+        "hex": "#FF8A80",
+        "role": "foreground",
+        "contrastTargets": ["cardSurface", "tileBackground"]
+      },
+      {
+        "name": "cardSurface",
+        "androidConst": "CARD_SURFACE_ARGB",
+        "argb": "0xFF171A21",
+        "hex": "#171A21",
+        "role": "surface",
+        "contrastTargets": []
+      },
+      {
+        "name": "tileBackground",
+        "androidConst": "TILE_BACKGROUND_ARGB",
+        "argb": "0xFF000000",
+        "hex": "#000000",
+        "role": "surface",
+        "contrastTargets": []
+      },
+      {
+        "name": "textPrimary",
+        "androidConst": "TEXT_PRIMARY_ARGB",
+        "argb": "0xFFF3F6FA",
+        "hex": "#F3F6FA",
+        "role": "foreground",
+        "contrastTargets": ["cardSurface", "tileBackground"]
+      },
+      {
+        "name": "textSecondary",
+        "androidConst": "TEXT_SECONDARY_ARGB",
+        "argb": "0xFFB6C0D0",
+        "hex": "#B6C0D0",
+        "role": "foreground",
+        "contrastTargets": ["cardSurface", "tileBackground"]
+      },
+      {
+        "name": "textOnAmber",
+        "androidConst": "TEXT_ON_AMBER_ARGB",
+        "argb": "0xFF000000",
+        "hex": "#000000",
+        "role": "onContainer",
+        "contrastTargets": ["away", "busy"]
+      },
+      {
+        "name": "voiceLive",
+        "androidConst": "VOICE_LIVE_ARGB",
+        "argb": "0xFF238650",
+        "hex": "#238650",
+        "role": "container",
+        "contrastTargets": []
+      },
+      {
+        "name": "voiceMuted",
+        "androidConst": "VOICE_MUTED_ARGB",
+        "argb": "0xFF5A6577",
+        "hex": "#5A6577",
+        "role": "container",
+        "contrastTargets": []
+      },
+      {
+        "name": "chipSurface",
+        "androidConst": "CHIP_SURFACE_ARGB",
+        "argb": "0xFF283142",
+        "hex": "#283142",
+        "role": "surface",
+        "contrastTargets": []
+      },
+      {
+        "name": "chipDisabled",
+        "androidConst": "CHIP_DISABLED_ARGB",
+        "argb": "0xFF1E2430",
+        "hex": "#1E2430",
+        "role": "surface",
+        "contrastTargets": []
+      },
+      {
+        "name": "danger",
+        "androidConst": "DANGER_ARGB",
+        "argb": "0xFFB71C1C",
+        "hex": "#B71C1C",
+        "role": "container",
+        "contrastTargets": []
+      }
+    ],
+    "oledResolver": {
+      "defaultPaletteKey": "cobalt",
+      "minAaContrast": 4.6,
+      "maxCardLuminance": 0.035,
+      "maxChipLuminance": 0.065,
+      "maxMutedLuminance": 0.12,
+      "oledBackgroundHex": "#000000",
+      "onLightHex": "#000000",
+      "onDarkHex": "#F9FAFB"
+    },
+    "spacingDp": {
+      "screenHorizontalPadding": 10,
+      "screenVerticalPadding": 24,
+      "listItemSpacing": 6,
+      "actionRowSpacing": 4,
+      "tilePillCornerRadius": 20,
+      "tilePillHorizontalPadding": 12,
+      "tilePillVerticalPadding": 8,
+      "tileSpacer": 6
+    }
+  },
+  "desktopAndSpatial": {
+    "adaptiveSplitCockpit": {
+      "wideLayoutMinWidthPt": 840,
+      "minPaneWidthPt": 320,
+      "maxPaneWidthPt": 420,
+      "minTouchTargetPt": 44,
+      "toggleRailWidthPt": 48,
+      "defaultVisible": false,
+      "paneTestTag": "adaptive_split_cockpit_pane",
+      "collapseTestTag": "split_cockpit_collapse",
+      "toggleIdentifier": "non_world_side_pane_toggle",
+      "panes": ["chat", "radar", "search", "outfits", "voice"]
+    },
+    "macOs": {
+      "defaultViewportPx": {
+        "width": 1280,
+        "height": 800
+      },
+      "compactFallbackViewportPx": {
+        "width": 390,
+        "height": 844
+      },
+      "detachableWindowIds": [
+        "linkpoint.window.local-chat",
+        "linkpoint.window.inventory",
+        "linkpoint.window.world-map",
+        "linkpoint.window.build-studio"
+      ],
+      "secondaryDragThresholdPt": 6,
+      "middleDragThresholdPt": 4
+    },
+    "visionOs": {
+      "minAngularGazeTargetPt": 44,
+      "immersiveSpaceId": "LinkpointImmersiveWorld",
+      "presentationModel": "windows_and_volumes",
+      "requiresPointerAndGazeEquivalentForLongPress": true
+    }
+  }
+}

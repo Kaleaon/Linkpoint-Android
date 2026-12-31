@@ -196,47 +196,49 @@ internal fun Win95ClassicShell(
                         highContrast = state.look.highContrast,
                     )
                     if (compactPolicy.collapseHeaderToSingleLine) {
-                        ShellHeaderRow(
-                            state = state,
-                            titleText = stringResource(R.string.shell_classic_app_linkpoint, state.title),
-                            titleStyle = MaterialTheme.typography.titleSmall,
-                            titleFontWeight = FontWeight.Bold,
-                            titleColor = titlebarColors.content,
-                            leadingContent = {
-                                Box(
-                                    modifier = Modifier
-                                        .padding(end = LocalLinkpointDensity.current.compactSpacing)
-                                        .size(18.dp)
-                                        .background(cs.surface)
-                                        .retroBevelChrome(look = state.look, polarity = RetroBevelPolarity.RAISED, doubleBevel = false)
-                                        .testTag("shell_win95_titlebar_icon"),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(state.selectedDestination.icon, null, Modifier.size(12.dp), tint = cs.primary)
-                                }
-                            },
-                            trailingActions = {
-                                Row(
-                                    modifier = Modifier
-                                        .testTag("shell_win95_compact_action_tray")
-                                        .background(cs.surface)
-                                        .retroBevelChrome(look = state.look, polarity = RetroBevelPolarity.RAISED)
-                                        .padding(horizontal = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    CompositionLocalProvider(LocalContentColor provides cs.onSurface) {
-                                        HeaderActionIcons(
-                                            state = state,
-                                            reservedLeadingWidthDp = WIN95_SINGLE_LINE_HEADER_RESERVED_LEADING_WIDTH_DP,
-                                        )
+                        CompositionLocalProvider(LocalContentColor provides titlebarColors.content) {
+                            ShellHeaderRow(
+                                state = state,
+                                titleText = stringResource(R.string.shell_classic_app_linkpoint, state.title),
+                                titleStyle = MaterialTheme.typography.titleSmall,
+                                titleFontWeight = FontWeight.Bold,
+                                titleColor = titlebarColors.content,
+                                leadingContent = {
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(end = LocalLinkpointDensity.current.compactSpacing)
+                                            .size(18.dp)
+                                            .background(cs.surface)
+                                            .retroBevelChrome(look = state.look, polarity = RetroBevelPolarity.RAISED, doubleBevel = false)
+                                            .testTag("shell_win95_titlebar_icon"),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(state.selectedDestination.icon, null, Modifier.size(12.dp), tint = cs.primary)
                                     }
-                                }
-                            },
-                            modifier = Modifier
-                                .sharpBevelFrameInset(look = state.look, layout = state.layout)
-                                .background(Brush.horizontalGradient(listOf(titlebarColors.start, titlebarColors.end)))
-                                .padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding, end = LocalLinkpointDensity.current.microSpacing),
-                        )
+                                },
+                                trailingActions = {
+                                    Row(
+                                        modifier = Modifier
+                                            .testTag("shell_win95_compact_action_tray")
+                                            .background(cs.surface)
+                                            .retroBevelChrome(look = state.look, polarity = RetroBevelPolarity.RAISED)
+                                            .padding(horizontal = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        CompositionLocalProvider(LocalContentColor provides cs.onSurface) {
+                                            HeaderActionIcons(
+                                                state = state,
+                                                reservedLeadingWidthDp = WIN95_SINGLE_LINE_HEADER_RESERVED_LEADING_WIDTH_DP,
+                                            )
+                                        }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .sharpBevelFrameInset(look = state.look, layout = state.layout)
+                                    .background(Brush.horizontalGradient(listOf(titlebarColors.start, titlebarColors.end)))
+                                    .padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding, end = LocalLinkpointDensity.current.microSpacing),
+                            )
+                        }
                     } else {
                         val compactLargeFontHeader = shouldCompactWin95TwoRowHeader(
                             effectiveFontScale = currentEffectiveFontScale(),
@@ -266,47 +268,45 @@ internal fun Win95ClassicShell(
                                     },
                                 ),
                         ) {
-                            // Iconic Win95 vibrant titlebar
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(Brush.horizontalGradient(listOf(titlebarColors.start, titlebarColors.end)))
-                                    .padding(
-                                        start = LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                                        end = LocalLinkpointDensity.current.microSpacing,
-                                        top = if (compactLargeFontHeader) 1.dp else 3.dp,
-                                        bottom = if (compactLargeFontHeader) 1.dp else 3.dp,
-                                    ),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                            ) {
-                                Box(
+                            // Iconic Win95 vibrant titlebar delegated to ShellHeaderRow for subscreen parity
+                            CompositionLocalProvider(LocalContentColor provides titlebarColors.content) {
+                                ShellHeaderRow(
+                                    state = state,
+                                    titleText = stringResource(R.string.shell_classic_app_linkpoint, state.title),
+                                    titleStyle = if (compactLargeFontHeader) {
+                                        MaterialTheme.typography.labelSmall
+                                    } else {
+                                        MaterialTheme.typography.titleSmall
+                                    },
+                                    titleFontWeight = FontWeight.Bold,
+                                    titleColor = titlebarColors.content,
+                                    subtitleColor = titlebarColors.content,
+                                    showInlineSubtitle = !compactLargeFontHeader,
+                                    minHeight = 0.dp,
+                                    collapseToSingleLine = false,
+                                    leadingContent = {
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(end = LocalLinkpointDensity.current.compactSpacing)
+                                                .size(18.dp)
+                                                .background(cs.surface)
+                                                .retroBevelChrome(look = state.look, polarity = RetroBevelPolarity.RAISED, doubleBevel = false)
+                                                .testTag("shell_win95_titlebar_icon"),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(state.selectedDestination.icon, null, Modifier.size(12.dp), tint = cs.primary)
+                                        }
+                                    },
+                                    trailingActions = {},
                                     modifier = Modifier
-                                        .size(18.dp)
-                                        .background(cs.surface)
-                                        .retroBevelChrome(look = state.look, polarity = RetroBevelPolarity.RAISED, doubleBevel = false)
-                                        .testTag("shell_win95_titlebar_icon"),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(state.selectedDestination.icon, null, Modifier.size(12.dp), tint = cs.primary)
-                                }
-                                Column(Modifier.weight(1f)) {
-                                    ShellTitleHeading(
-                                        text = stringResource(R.string.shell_classic_app_linkpoint, state.title),
-                                        style = if (compactLargeFontHeader) MaterialTheme.typography.labelSmall else MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = titlebarColors.content,
-                                    )
-                                    if (!compactLargeFontHeader && state.subtitle.isNotBlank()) {
-                                        Text(
-                                            text = state.subtitle,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = titlebarColors.content,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
+                                        .background(Brush.horizontalGradient(listOf(titlebarColors.start, titlebarColors.end)))
+                                        .padding(
+                                            start = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                            end = LocalLinkpointDensity.current.microSpacing,
+                                            top = if (compactLargeFontHeader) 1.dp else 3.dp,
+                                            bottom = if (compactLargeFontHeader) 1.dp else 3.dp,
+                                        ),
+                                )
                             }
                             // Classic beveled interactive menu bar strip directly beneath titlebar
                             Row(

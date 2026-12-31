@@ -85,7 +85,6 @@ fun rememberWorldLiveFacePuppeteerBinding(
     }
     val liveFaceState by controller.state.collectAsStateWithLifecycle()
     val liveFaceOverrides by controller.liveFaceOverrides.collectAsStateWithLifecycle()
-    val voiceParticipants by host.session.voice.participants.collectAsStateWithLifecycle()
     val powerTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
     val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
@@ -130,9 +129,11 @@ fun rememberWorldLiveFacePuppeteerBinding(
         }
     }
 
-    LaunchedEffect(renderer, voiceParticipants, freezeFrameEnabled) {
+    LaunchedEffect(host, renderer, freezeFrameEnabled) {
         if (!freezeFrameEnabled) {
-            renderer.voiceLipSyncOverrides = VoiceLipSyncMapper.mapParticipants(voiceParticipants)
+            host.session.voice.participants.collect { participants ->
+                renderer.voiceLipSyncOverrides = VoiceLipSyncMapper.mapParticipants(participants)
+            }
         }
     }
 

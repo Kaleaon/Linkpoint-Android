@@ -577,7 +577,13 @@
     <string name="settings_graphics_god_rays_summary_constrained">制約端末で任意ポストエフェクトが制限されているため無効です</string>
     <string name="settings_graphics_god_rays_summary_thermal">GPU の発熱を抑えるため熱保護が有効な間は一時停止しています</string>
     <string name="settings_graphics_governor_priority_title">負荷優先度</string>
+    <string name="settings_graphics_local_attached_lights_synced">クイック設定およびフォトツールと同期</string>
+    <string name="settings_graphics_local_attached_lights_title">ローカルライトと装着ライト</string>
     <string name="settings_graphics_max_attachments_per_avatar_label">アバターごとの最大装着品数</string>
+    <string name="settings_graphics_max_local_lights_auto">自動</string>
+    <string name="settings_graphics_max_local_lights_label">最大ローカルライト数</string>
+    <string name="settings_graphics_max_local_lights_off">オフ (0)</string>
+    <string name="settings_graphics_max_local_lights_summary">近くのワールドライト数を制限します。オフ (0) にするとフォトツールのスタジオライトを維持したままワールドライトを無効にします。</string>
     <string name="settings_graphics_max_non_impostor_avatars_label">最大フル詳細アバター数</string>
     <string name="settings_graphics_max_non_impostor_avatars_unlimited">無制限</string>
     <plurals name="settings_graphics_panel_subtitle">
@@ -594,6 +600,8 @@
     <string name="settings_graphics_preset_high">高</string>
     <string name="settings_graphics_preset_low">低</string>
     <string name="settings_graphics_preset_mid">中</string>
+    <string name="settings_graphics_render_attached_lights_summary">フェイスライトや手持ちランプなど、アバターに装着されたライトを描画します。HUDライトは常に除外されます。</string>
+    <string name="settings_graphics_render_attached_lights_title">装着ライト（フェイスライト）</string>
     <string name="settings_graphics_sky_aurora_summary_battery_saver">バッテリー保護のためバッテリーセーバー有効中は一時停止しています</string>
     <string name="settings_graphics_sky_aurora_summary_constrained">制約端末で任意ポストエフェクトが制限されているため無効です</string>
     <string name="settings_graphics_sky_aurora_summary_thermal">GPU の発熱を抑えるため熱保護が有効な間は一時停止しています</string>
@@ -749,6 +757,7 @@
     <string name="settings_mcp_control_center_approval_timeout_summary">エージェント操作プロンプトが安全にタイムアウトするまで開いたままになる既定の時間です。アクティブなプロンプトは最大10回まで45秒ずつ延長できます。</string>
     <string name="settings_mcp_control_center_approval_timeout_title">承認プロンプトのタイムアウト</string>
     <string name="settings_mcp_control_center_bearer_token_android_keystore">ベアラートークン(Androidキーストア)</string>
+    <string name="settings_mcp_control_center_bearer_token_hidden_cd">Bearerトークンは非表示です</string>
     <string name="settings_mcp_control_center_bearer_token_rotated_notice">Bearerトークンをローテーションしました</string>
     <string name="settings_mcp_control_center_clipboard_label_bearer_token">Bearerトークン</string>
     <string name="settings_mcp_control_center_clipboard_label_client_json">MCPクライアントJSON</string>
@@ -774,6 +783,7 @@
     <string name="settings_mcp_control_center_quick_permission_profiles">迅速な許可プロファイル</string>
     <string name="settings_mcp_control_center_re_arm_mcp_server">MCPサーバー</string>
     <string name="settings_mcp_control_center_relay_registration_token">リレー登録トークン(WSSハンドシェイク)</string>
+    <string name="settings_mcp_control_center_relay_token_hidden_cd">リレー登録トークンは非表示です</string>
     <string name="settings_mcp_control_center_relay_token_rotated_notice">リレー登録トークンをローテーションしました</string>
     <string name="settings_mcp_control_center_relay_token_separation_note">wss:// リレーハンドシェイク中にのみ送信します。クライアントのエンベロップ内でフレームごとに検証されるローカル MCP ベアラートークンから分離します。</string>
     <string name="settings_mcp_control_center_rotate_relay_token">リレートークンを回転させる</string>
@@ -1003,6 +1013,7 @@
     <string name="settings_parcel_admin_hide_owner_cd">%1$s の3Dハイライトを解除</string>
     <string name="settings_parcel_admin_highlight_group_label">グループ</string>
     <string name="settings_parcel_admin_highlight_others_label">その他</string>
+    <string name="settings_parcel_admin_highlight_owner_label">所有者</string>
     <string name="settings_parcel_admin_highlight_selected">選択中をハイライト (%1$d)</string>
     <plurals name="settings_parcel_admin_highlight_selected_label">
         <item quantity="other">%1$d人の所有者</item>

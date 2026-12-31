@@ -10,6 +10,7 @@ import kotlin.math.max
  * Uncompressed [TexturePixelFormat.RGBA8] levels normally store rows bottom-up (SL `v = 0` at row 0),
  * unless [isTopDown] is `true` (pre-renormalized tangent-space normal mip chains).
  * [TexturePixelFormat.RG8] and hardware block-compressed levels ([TexturePixelFormat.ASTC_4X4],
+ * [TexturePixelFormat.ASTC_6X6], [TexturePixelFormat.ASTC_8X8],
  * [TexturePixelFormat.ETC2_EAC_RGBA8], [TexturePixelFormat.ETC2_RGB8]) store top-down rows/blocks
  * matching Filament's `flipUV: true` texture sampling orientation.
  */

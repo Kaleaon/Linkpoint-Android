@@ -1,5 +1,10 @@
 package app.linkpoint.viewer
 
+import android.app.Notification
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.os.Build
 import app.linkpoint.core.TestTimeoutRule
@@ -881,5 +886,218 @@ class ForegroundServicePersistenceTest {
         observer.start()
         assertTrue(observer.isRegistered)
         assertEquals(2, registerCount)
+    }
+
+    @Test
+    fun disconnectedMediaOnlyModePromotesMediaPlaybackUpgradesOnLoginDemotesOnLogoutAndHonorsTimeout() {
+        class FakeMediaIntent(
+            private val booleans: Map<String, Boolean> = emptyMap(),
+            private val strings: Map<String, String?> = emptyMap(),
+            private val ints: Map<String, Int> = emptyMap(),
+        ) : Intent() {
+            override fun getAction(): String? = null
+            override fun hasExtra(name: String?): Boolean = name in booleans || name in strings || name in ints
+            override fun getBooleanExtra(name: String?, defaultValue: Boolean): Boolean = booleans[name] ?: defaultValue
+            override fun getStringExtra(name: String?): String? = strings[name]
+            override fun getIntExtra(name: String?, defaultValue: Int): Int = ints[name] ?: defaultValue
+        }
+
+        class RecordingMediaOnlyViewerService : ViewerService() {
+            val foregroundCalls = mutableListOf<Pair<Int, Int>>()
+            var sessionNotificationCancelledCount = 0
+            var mediaNotificationCancelledCount = 0
+            var releaseMediaSessionCount = 0
+            var inPlaceSessionNotifyCount = 0
+            val stopSelfStartIds = mutableListOf<Int>()
+            val timeoutCallbacks = mutableListOf<Pair<Int, Boolean>>()
+            val publishedConnectedStates = mutableListOf<Boolean>()
+
+            override fun currentSdkInt(): Int = Build.VERSION_CODES.VANILLA_ICE_CREAM
+            override fun hasRecordAudioPermission(): Boolean = true
+            override fun buildNotification(
+                context: Context,
+                statusText: String,
+                voiceActive: Boolean,
+                mediaActive: Boolean,
+                nowPlaying: String?,
+            ): Notification = Notification()
+
+            override fun buildMediaOnlyNotification(
+                context: Context,
+                nowPlaying: String?,
+            ): Notification = Notification()
+
+            override fun startForegroundCompat(notificationId: Int, notification: Notification, fgsType: Int) {
+                foregroundCalls += notificationId to fgsType
+            }
+
+            override fun stopForegroundCompat(flags: Int) = Unit
+
+            override fun postNotificationInPlace(notification: Notification) {
+                inPlaceSessionNotifyCount++
+            }
+
+            override fun cancelSessionNotification() {
+                sessionNotificationCancelledCount++
+            }
+
+            override fun cancelMediaNotification() {
+                mediaNotificationCancelledCount++
+            }
+
+            override fun releaseMediaSession() {
+                releaseMediaSessionCount++
+            }
+
+            override fun requestStopSelf(startId: Int) {
+                stopSelfStartIds += startId
+            }
+
+            override fun invokeHostForegroundServiceTimeout(timedOutFgsTypes: Int, serviceStopped: Boolean) {
+                timeoutCallbacks += timedOutFgsTypes to serviceStopped
+            }
+
+            override fun syncWifiLock() = Unit
+
+            override fun logWarning(message: String, error: Throwable?) = Unit
+
+            override fun publishCurrentPresenceSnapshot(forceImmediate: Boolean) {
+                publishedConnectedStates += (isRunning && lastConnectionState == ConnectionState.CONNECTED)
+            }
+        }
+
+        ViewerService.isRunning = false
+        ViewerService.clearStopPending()
+        ViewerService.activeInstance = null
+        val service = RecordingMediaOnlyViewerService()
+        try {
+            // 1. Disconnected media-only start uses FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK only on ID 4.
+            val startResult = service.onStartCommand(
+                FakeMediaIntent(
+                    booleans = mapOf(
+                        ViewerService.EXTRA_ACTIVE_SESSION to false,
+                        ViewerService.EXTRA_MEDIA_ONLY to true,
+                        ViewerService.EXTRA_MEDIA_ACTIVE to true,
+                        ViewerService.EXTRA_FOREGROUND_ELIGIBLE to true,
+                    ),
+                    strings = mapOf(
+                        ViewerService.EXTRA_STATE to ConnectionState.DISCONNECTED.name,
+                        ViewerService.EXTRA_NOW_PLAYING to "SomaFM Groove Salad",
+                    ),
+                ),
+                0,
+                1,
+            )
+            assertEquals(Service.START_NOT_STICKY, startResult)
+            assertTrue(ViewerService.isRunning)
+            assertTrue(service.mediaOnlyMode)
+            assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK, service.currentFgsType)
+            assertEquals(
+                listOf(ViewerService.MEDIA_NOTIFICATION_ID to ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK),
+                service.foregroundCalls,
+            )
+            assertEquals(1, service.sessionNotificationCancelledCount)
+            assertEquals(0, service.inPlaceSessionNotifyCount)
+            assertEquals(listOf(false), service.publishedConnectedStates)
+
+            // 2. Logging in during offline playback upgrades in place to remoteMessaging | mediaPlayback on ID 1.
+            val upgraded = ViewerService.updateNotification(
+                context = service,
+                connectionState = ConnectionState.CONNECTED,
+                mediaActive = true,
+                nowPlaying = "SomaFM Groove Salad",
+            )
+            assertTrue(upgraded)
+            assertFalse(service.mediaOnlyMode)
+            assertEquals(
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING or
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+                service.currentFgsType,
+            )
+            assertEquals(
+                ViewerService.NOTIFICATION_ID to (
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING or
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                    ),
+                service.foregroundCalls.last(),
+            )
+            assertTrue(service.publishedConnectedStates.last())
+
+            // 3. Logging out while radio plays demotes in place back to mediaPlayback only on ID 4 and clears ID 1.
+            val demoted = ViewerService.updateNotification(
+                context = service,
+                connectionState = ConnectionState.DISCONNECTED,
+                mediaActive = true,
+                nowPlaying = "SomaFM Groove Salad",
+            )
+            assertTrue(demoted)
+            assertTrue(service.mediaOnlyMode)
+            assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK, service.currentFgsType)
+            assertEquals(
+                ViewerService.MEDIA_NOTIFICATION_ID to ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+                service.foregroundCalls.last(),
+            )
+            assertEquals(2, service.sessionNotificationCancelledCount)
+            assertFalse(service.publishedConnectedStates.last())
+
+            // 4. Android 15 onTimeout for MEDIA_PLAYBACK in media-only mode stops service, cancels ID 4, and notifies host.
+            service.onTimeout(startId = 9, fgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            assertFalse(ViewerService.isRunning)
+            assertFalse(service.mediaOnlyMode)
+            assertEquals(0, service.currentFgsType)
+            assertEquals(1, service.mediaNotificationCancelledCount)
+            assertEquals(1, service.releaseMediaSessionCount)
+            assertEquals(listOf(9), service.stopSelfStartIds)
+            assertEquals(
+                listOf(ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK to true),
+                service.timeoutCallbacks,
+            )
+        } finally {
+            ViewerService.isRunning = false
+            ViewerService.clearStopPending()
+            ViewerService.activeInstance = null
+        }
+    }
+
+    @Test
+    fun reconcileForegroundServiceOnForegroundReturnHandlesDisconnectedMediaActive() {
+        val starts = mutableListOf<String>()
+        val syncs = mutableListOf<String>()
+
+        assertFalse(
+            reconcileForegroundServiceOnForegroundReturn(
+                connectionState = ConnectionState.DISCONNECTED,
+                serviceRunning = false,
+                mediaActive = false,
+                onStartService = { starts += it },
+                onSync = { syncs += it },
+            ),
+        )
+        assertTrue(starts.isEmpty())
+        assertTrue(syncs.isEmpty())
+
+        assertTrue(
+            reconcileForegroundServiceOnForegroundReturn(
+                connectionState = ConnectionState.DISCONNECTED,
+                serviceRunning = false,
+                mediaActive = true,
+                onStartService = { starts += it },
+                onSync = { syncs += it },
+            ),
+        )
+        assertEquals(listOf("Music playing"), starts)
+        assertEquals(listOf("Music playing"), syncs)
+
+        assertTrue(
+            reconcileForegroundServiceOnForegroundReturn(
+                connectionState = ConnectionState.LOGGING_OUT,
+                serviceRunning = true,
+                mediaActive = true,
+                onStartService = { starts += it },
+                onSync = { syncs += it },
+            ),
+        )
+        assertEquals(listOf("Music playing"), starts)
+        assertEquals(listOf("Music playing", "Music playing"), syncs)
     }
 }

@@ -235,6 +235,16 @@ fun ProjectedWorldLabelOverlay(
             glassEnabled = glassEnabled,
         )
     }
+    val voiceIndicatorColors = remember(cs, lp, nameplateFill, aeroHighlightOrNull, frameStyle, look) {
+        resolveProjectedVoiceIndicatorColors(
+            colorScheme = cs,
+            extraColors = lp,
+            pillFill = nameplateFill,
+            look = look,
+            aeroHighlight = aeroHighlightOrNull,
+            frostedEnvelope = frameStyle.nameplateEnvelope,
+        )
+    }
     val framePath = remember { Path() }
     val pointerPath = remember { Path() }
     val pointerBorderPath = remember { Path() }
@@ -277,6 +287,10 @@ fun ProjectedWorldLabelOverlay(
             val bubbleNameplateGapPx = 8.dp.toPx()
             val voiceMicSizePx = 14.dp.toPx()
             val voiceMicGapPx = 6.dp.toPx()
+            val nameplateVoiceSpeakingWidthPx = 24.dp.toPx()
+            val nameplateVoiceCompactWidthPx = 14.dp.toPx()
+            val nameplateVoiceHeightPx = 16.dp.toPx()
+            val nameplateVoiceGapPx = 8.dp.toPx()
             val voiceBorderWidthPx = resolveProjectedEmphasisBorderWidth(look, 1.5.dp).toPx()
             val maxBubbleWidthPx = minOf(220.dp.toPx(), safeWidth).coerceAtLeast(48f)
             val maxBubbleTextWidthPx = (maxBubbleWidthPx - bubblePadH * 2f).roundToInt().coerceAtLeast(16)
@@ -296,6 +310,20 @@ fun ProjectedWorldLabelOverlay(
                     val candidate = labels[j]
                     if (candidate.kind != ProjectedWorldLabelKind.AVATAR_NAMEPLATE) continue
                     if (candidate.alpha.coerceIn(0f, 1f) <= 0.01f) continue
+                    val candidateVoiceBand = if (candidate.voiceEnabled) {
+                        WorldLabelProjector.voiceLevelBand(
+                            level = candidate.voiceLevel,
+                            speaking = candidate.voiceSpeaking,
+                            muted = candidate.voiceMuted,
+                        )
+                    } else {
+                        0
+                    }
+                    val candidateVoiceWidthPx = when {
+                        !candidate.voiceEnabled -> 0f
+                        candidate.voiceSpeaking && !candidate.voiceMuted && candidateVoiceBand > 0 -> nameplateVoiceSpeakingWidthPx
+                        else -> nameplateVoiceCompactWidthPx
+                    }
                     val measured = measureAvatarNameplateLayout(
                         label = candidate,
                         allowAvatarNames = allowAvatarNames,
@@ -314,6 +342,9 @@ fun ProjectedWorldLabelOverlay(
                         arcGap = arcGap,
                         arcPadH = arcPadH,
                         arcPadV = arcPadV,
+                        voiceIndicatorWidthPx = candidateVoiceWidthPx,
+                        voiceIndicatorHeightPx = nameplateVoiceHeightPx,
+                        voiceIndicatorGapPx = nameplateVoiceGapPx,
                     )
                     if (measured.contentW <= 0f || measured.contentH <= 0f) continue
                     val pillH = measured.contentH + padV * 2f
@@ -638,6 +669,22 @@ fun ProjectedWorldLabelOverlay(
                     if (labelAlpha <= 0.01f) continue
                     val severity = if (complexityXRayEnabled) label.complexitySeverity else null
                     val arcColors = severity?.let { xraySeverityColors[it] }
+                    val showVoiceIndicator = allowAvatarNames && label.voiceEnabled
+                    val voiceBand = if (showVoiceIndicator) {
+                        WorldLabelProjector.voiceLevelBand(
+                            level = label.voiceLevel,
+                            speaking = label.voiceSpeaking,
+                            muted = label.voiceMuted,
+                        )
+                    } else {
+                        0
+                    }
+                    val isVoiceSpeakingActive = showVoiceIndicator && label.voiceSpeaking && !label.voiceMuted && voiceBand > 0
+                    val voiceIndicatorWidthPx = when {
+                        !showVoiceIndicator -> 0f
+                        isVoiceSpeakingActive -> nameplateVoiceSpeakingWidthPx
+                        else -> nameplateVoiceCompactWidthPx
+                    }
                     val measured = measureAvatarNameplateLayout(
                         label = label,
                         allowAvatarNames = allowAvatarNames,
@@ -656,6 +703,9 @@ fun ProjectedWorldLabelOverlay(
                         arcGap = arcGap,
                         arcPadH = arcPadH,
                         arcPadV = arcPadV,
+                        voiceIndicatorWidthPx = voiceIndicatorWidthPx,
+                        voiceIndicatorHeightPx = nameplateVoiceHeightPx,
+                        voiceIndicatorGapPx = nameplateVoiceGapPx,
                     )
                     if (measured.contentW <= 0f || measured.contentH <= 0f) continue
                     val groupTitleLayout = measured.groupTitleLayout
@@ -681,10 +731,18 @@ fun ProjectedWorldLabelOverlay(
                         aeroHighlight = aeroHighlightOrNull,
                         frostedEnvelope = frameStyle.nameplateEnvelope,
                     )
-                    val activeBorderColor = (arcColors?.badgeBorderColor ?: accent.borderColor).let {
-                        it.copy(alpha = it.alpha * labelAlpha)
+                    val voiceGlyphColor = voiceIndicatorColors.colorForBand(if (isVoiceSpeakingActive) voiceBand else 0)
+                    val baseBorderColor = when {
+                        arcColors != null -> arcColors.badgeBorderColor
+                        isVoiceSpeakingActive -> voiceGlyphColor
+                        else -> accent.borderColor
                     }
-                    val activeBorderWidth = if (arcColors != null) maxOf(xrayBorderWidth, labelBorderWidth) else labelBorderWidth
+                    val activeBorderColor = baseBorderColor.copy(alpha = baseBorderColor.alpha * labelAlpha)
+                    val activeBorderWidth = when {
+                        arcColors != null -> maxOf(xrayBorderWidth, labelBorderWidth)
+                        isVoiceSpeakingActive -> maxOf(voiceBorderWidthPx, labelBorderWidth)
+                        else -> labelBorderWidth
+                    }
                     val activeFillColor = nameplateFill.copy(alpha = nameplateFill.alpha * labelAlpha)
 
                     drawProjectedLabelFrame(
@@ -704,13 +762,34 @@ fun ProjectedWorldLabelOverlay(
                         useAquaPorcelain = frameStyle.useAquaPorcelain,
                         glassEnabled = glassEnabled,
                     )
+                    val textAreaLeft = left + padH + measured.voiceLeadingWidth
+                    val textAreaWidth = (pillW - padH * 2f - measured.voiceLeadingWidth).coerceAtLeast(0f)
+                    if (showVoiceIndicator && measured.voiceLeadingWidth > 0f) {
+                        drawNameplateVoiceIndicator(
+                            topLeft = Offset(
+                                x = left + padH,
+                                y = top + (pillH - nameplateVoiceHeightPx) * 0.5f,
+                            ),
+                            widthPx = voiceIndicatorWidthPx,
+                            heightPx = nameplateVoiceHeightPx,
+                            voiceSpeaking = isVoiceSpeakingActive,
+                            voiceMuted = label.voiceMuted,
+                            voiceBand = voiceBand,
+                            color = voiceGlyphColor.copy(alpha = voiceGlyphColor.alpha * labelAlpha),
+                        )
+                    }
                     var cursorY = top + padV
                     if (groupTitleLayout != null) {
+                        val lineX = if (measured.voiceLeadingWidth > 0f) {
+                            textAreaLeft
+                        } else {
+                            textAreaLeft + (textAreaWidth - groupTitleLayout.size.width) * 0.5f
+                        }
                         drawText(
                             textLayoutResult = groupTitleLayout,
                             color = nameplateDistanceColor.copy(alpha = nameplateDistanceColor.alpha * labelAlpha),
                             topLeft = Offset(
-                                x = left + (pillW - groupTitleLayout.size.width) * 0.5f,
+                                x = lineX,
                                 y = cursorY,
                             ),
                         )
@@ -718,11 +797,16 @@ fun ProjectedWorldLabelOverlay(
                     }
                     if (titleLayout != null) {
                         if (groupTitleLayout != null) cursorY += lineGap
+                        val lineX = if (measured.voiceLeadingWidth > 0f) {
+                            textAreaLeft
+                        } else {
+                            textAreaLeft + (textAreaWidth - titleLayout.size.width) * 0.5f
+                        }
                         drawText(
                             textLayoutResult = titleLayout,
                             color = accent.nameTextColor.copy(alpha = accent.nameTextColor.alpha * labelAlpha),
                             topLeft = Offset(
-                                x = left + (pillW - titleLayout.size.width) * 0.5f,
+                                x = lineX,
                                 y = cursorY,
                             ),
                         )
@@ -730,11 +814,16 @@ fun ProjectedWorldLabelOverlay(
                     }
                     if (subLayout != null) {
                         if (groupTitleLayout != null || titleLayout != null) cursorY += lineGap
+                        val lineX = if (measured.voiceLeadingWidth > 0f) {
+                            textAreaLeft
+                        } else {
+                            textAreaLeft + (textAreaWidth - subLayout.size.width) * 0.5f
+                        }
                         drawText(
                             textLayoutResult = subLayout,
                             color = nameplateDistanceColor.copy(alpha = nameplateDistanceColor.alpha * labelAlpha),
                             topLeft = Offset(
-                                x = left + (pillW - subLayout.size.width) * 0.5f,
+                                x = lineX,
                                 y = cursorY,
                             ),
                         )
@@ -742,7 +831,11 @@ fun ProjectedWorldLabelOverlay(
                     }
                     if (arcLayout != null && arcColors != null) {
                         if (groupTitleLayout != null || titleLayout != null || subLayout != null) cursorY += arcGap
-                        val badgeLeft = left + (pillW - arcBadgeW) * 0.5f
+                        val badgeLeft = if (measured.voiceLeadingWidth > 0f) {
+                            textAreaLeft
+                        } else {
+                            textAreaLeft + (textAreaWidth - arcBadgeW) * 0.5f
+                        }
                         drawProjectedLabelFrame(
                             frameStyle = frameStyle,
                             framePath = framePath,

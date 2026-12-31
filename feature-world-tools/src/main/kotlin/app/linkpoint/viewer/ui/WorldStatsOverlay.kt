@@ -32,6 +32,7 @@ import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.net.CellularDataSaverPreset
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
@@ -299,6 +300,9 @@ fun WorldStatsAndPerformanceOverlay(
     maxOverlayHeight: Dp = Dp.Unspecified,
     telemetryVerbosity: TelemetryVerbosity = TelemetryVerbosity.SIMPLE,
     onOpenTextureConsole: (() -> Unit)? = null,
+    mobileHealthState: MobileHealthOverlayState? = null,
+    onSelectDataSaverPreset: ((CellularDataSaverPreset) -> Unit)? = null,
+    onToggleThermalCoordination: ((Boolean) -> Unit)? = null,
 ) {
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
@@ -352,7 +356,7 @@ fun WorldStatsAndPerformanceOverlay(
         null
     }
 
-    if (!budget.useCompactScrollHost && showLagMeter) {
+    if (!perfMonitorEnabled && !showRenderStats && showLagMeter) {
         WorldScopedLagMeterOverlay(
             latestWorldStatsFlow = latestWorldStatsFlow,
             simTelemetryFlow = simTelemetryFlow,
@@ -393,6 +397,9 @@ fun WorldStatsAndPerformanceOverlay(
                 expanded = effectivePerfExpanded,
                 onToggleExpanded = onTogglePerfExpanded,
                 onOpenTextureConsole = onOpenTextureConsole,
+                mobileHealthState = mobileHealthState,
+                onSelectDataSaverPreset = onSelectDataSaverPreset,
+                onToggleThermalCoordination = onToggleThermalCoordination,
             )
         } else if (showRenderStats) {
             val cs = MaterialTheme.colorScheme
@@ -569,35 +576,37 @@ fun WorldStatsAndPerformanceOverlay(
             }
         }
     }
-    if (budget.useCompactScrollHost) {
-        Column(
-            modifier = Modifier
-                .heightIn(max = maxOverlayHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET))
-                .verticalScroll(rememberScrollState())
-                .testTag("world_telemetry_compact_scroll_host"),
-            verticalArrangement = Arrangement.spacedBy(stackGap),
-        ) {
-            if (showLagMeter) {
-                WorldScopedLagMeterOverlay(
-                    latestWorldStatsFlow = latestWorldStatsFlow,
-                    simTelemetryFlow = simTelemetryFlow,
-                    regionName = regionName,
-                    vramBudgetMb = vramBudgetMb,
-                    onDisableOverlay = onDisableLagMeter,
-                    modifier = modifier,
-                    maxOverlayWidth = maxOverlayWidth,
-                    circuitPingRttMsProvider = circuitPingRttMsProvider,
-                    circuitPacketLossRatioProvider = circuitPacketLossRatioProvider,
-                    perfOverlayScale = perfOverlayScale,
-                    maxOverlayHeight = budget.lagMeterMaxHeight,
-                    telemetryVerbosity = telemetryVerbosity,
-                    expanded = lagMeterExpanded,
-                    onExpandedChange = onLagExpandedChange,
-                )
-            }
-            renderSecondaryOverlay()
-        }
+    val compactScrollState = rememberScrollState()
+    val hostModifier = if (budget.useCompactScrollHost) {
+        Modifier
+            .heightIn(max = maxOverlayHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET))
+            .verticalScroll(compactScrollState)
+            .testTag("world_telemetry_compact_scroll_host")
     } else {
+        Modifier
+    }
+    Column(
+        modifier = hostModifier,
+        verticalArrangement = Arrangement.spacedBy(stackGap),
+    ) {
+        if (showLagMeter) {
+            WorldScopedLagMeterOverlay(
+                latestWorldStatsFlow = latestWorldStatsFlow,
+                simTelemetryFlow = simTelemetryFlow,
+                regionName = regionName,
+                vramBudgetMb = vramBudgetMb,
+                onDisableOverlay = onDisableLagMeter,
+                modifier = modifier,
+                maxOverlayWidth = maxOverlayWidth,
+                circuitPingRttMsProvider = circuitPingRttMsProvider,
+                circuitPacketLossRatioProvider = circuitPacketLossRatioProvider,
+                perfOverlayScale = perfOverlayScale,
+                maxOverlayHeight = budget.lagMeterMaxHeight,
+                telemetryVerbosity = telemetryVerbosity,
+                expanded = lagMeterExpanded,
+                onExpandedChange = onLagExpandedChange,
+            )
+        }
         renderSecondaryOverlay()
     }
 }
@@ -622,6 +631,9 @@ private fun WorldScopedPerformanceMonitorOverlay(
     expanded: Boolean = true,
     onToggleExpanded: (() -> Unit)? = null,
     onOpenTextureConsole: (() -> Unit)? = null,
+    mobileHealthState: MobileHealthOverlayState? = null,
+    onSelectDataSaverPreset: ((CellularDataSaverPreset) -> Unit)? = null,
+    onToggleThermalCoordination: ((Boolean) -> Unit)? = null,
 ) {
     val preloadTelemetry by preloadTelemetryFlow.collectAsStateWithLifecycle()
     val simTelemetry by simTelemetryFlow.collectAsStateWithLifecycle()
@@ -648,6 +660,9 @@ private fun WorldScopedPerformanceMonitorOverlay(
         expanded = expanded,
         onToggleExpanded = onToggleExpanded,
         onOpenTextureConsole = onOpenTextureConsole,
+        mobileHealthState = mobileHealthState,
+        onSelectDataSaverPreset = onSelectDataSaverPreset,
+        onToggleThermalCoordination = onToggleThermalCoordination,
     )
 }
 

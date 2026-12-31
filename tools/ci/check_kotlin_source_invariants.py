@@ -1718,7 +1718,7 @@ _SCROLLABLE_BODY_TRUE_RE = re.compile(r"\bscrollableBody\s*=\s*true\b")
 _SCROLLABLE_BODY_EMBEDDED_RE = re.compile(r"\bscrollableBody\s*=\s*embeddedInSheet\b")
 _EMBEDDED_IN_SHEET_TRUE_RE = re.compile(r"\bembeddedInSheet\s*=\s*true\b")
 _VERTICAL_SCROLL_CALL_RE = re.compile(r"\.\s*verticalScroll\s*\(")
-_LAZY_COLUMN_CALL_RE = re.compile(r"\bLazyColumn\s*\(")
+_LAZY_COLUMN_CALL_RE = re.compile(r"\b(?:LazyColumn|CompactChromeAdaptiveList)\s*\(")
 _WEIGHT_1F_RE = re.compile(r"\.\s*weight\s*\(\s*1(?:\.0*)?[fF]\b")
 _ADAPTIVE_SHEET_LIST_HEIGHT_RE = re.compile(r"\.\s*adaptive(?:Sheet|Panel)ListHeight\s*\(")
 
@@ -2753,6 +2753,7 @@ def check_repo(
         )
     )
     violations.extend(find_duplicate_app_and_library_kotlin_path_violations(repo_root))
+    violations.extend(find_nearby_count_leaf_isolation_violations(main_sources))
 
     return violations, len(ui_files), len(main_files)
 
@@ -2957,6 +2958,93 @@ def find_robolectric_layout_invariant_native_graphics_violations(
             "and '@GraphicsMode(GraphicsMode.Mode.NATIVE)' so real native font metrics are measured)"
         )
 
+    return violations
+
+
+_NEARBY_COLLECT_RE = re.compile(
+    r"\b(?:visibleNearby|nearby)\s*\.\s*collectAsState(?:WithLifecycle)?\s*\("
+)
+
+_NEARBY_LEAF_ISOLATION_CONTRACTS: tuple[tuple[str, str, str], ...] = (
+    (
+        "app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt",
+        "PeopleHubScreen",
+        "PeopleHubTabBar(",
+    ),
+    (
+        "app/src/main/kotlin/app/linkpoint/viewer/ui/AdaptiveNonWorldSplitHost.kt",
+        "NonWorldDetailSidePane",
+        "NonWorldDetailSummaryLine(",
+    ),
+    (
+        "app/src/main/kotlin/app/linkpoint/viewer/ui/AdaptiveNonWorldSplitHost.kt",
+        "PersistentRadarMapPane",
+        "PersistentRadarMapCensusLabel(",
+    ),
+)
+
+
+def _extract_kotlin_fun_body(masked: str, fun_name: str) -> tuple[str, int] | None:
+    """Return `(body_text, body_start_offset)` for a top-level Kotlin function block."""
+    decl_re = re.compile(rf"\bfun\s+{re.escape(fun_name)}\s*\(")
+    match = decl_re.search(masked)
+    if not match:
+        return None
+    paren_depth = 0
+    idx = match.end() - 1
+    length = len(masked)
+    while idx < length:
+        ch = masked[idx]
+        if ch == "(":
+            paren_depth += 1
+        elif ch == ")":
+            paren_depth -= 1
+            if paren_depth == 0:
+                idx += 1
+                break
+        idx += 1
+    brace_start = masked.find("{", idx)
+    if brace_start < 0:
+        return None
+    brace_depth = 0
+    cursor = brace_start
+    while cursor < length:
+        ch = masked[cursor]
+        if ch == "{":
+            brace_depth += 1
+        elif ch == "}":
+            brace_depth -= 1
+            if brace_depth == 0:
+                return masked[brace_start : cursor + 1], brace_start
+        cursor += 1
+    return None
+
+
+def find_nearby_count_leaf_isolation_violations(
+    main_sources: dict[str, str],
+) -> list[str]:
+    """Ensure PeopleHubScreen, NonWorldDetailSidePane, and PersistentRadarMapPane isolate nearby reads in leaf composables."""
+    violations: list[str] = []
+    for rel_path, fun_name, required_delegate in _NEARBY_LEAF_ISOLATION_CONTRACTS:
+        source = main_sources.get(rel_path)
+        if source is None:
+            continue
+        masked = mask_kotlin_strings_and_comments_fast(source)
+        extracted = _extract_kotlin_fun_body(masked, fun_name)
+        if extracted is None:
+            continue
+        body_masked, body_start = extracted
+        for collect_match in _NEARBY_COLLECT_RE.finditer(body_masked):
+            line_no = source.count("\n", 0, body_start + collect_match.start()) + 1
+            violations.append(
+                f"{rel_path}:{line_no}: {fun_name} root must not directly collect nearby/visibleNearby "
+                f"(delegate count reads to {required_delegate.rstrip('(')} with derivedStateOf)"
+            )
+        if required_delegate not in body_masked:
+            line_no = source.count("\n", 0, body_start) + 1
+            violations.append(
+                f"{rel_path}:{line_no}: {fun_name} must delegate nearby count reads to {required_delegate.rstrip('(')}"
+            )
     return violations
 
 
