@@ -38,6 +38,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.isSpecified
@@ -772,8 +773,6 @@ internal fun RuleAndRailShell(
                         showSteppedTicks = true,
                         surfaceBackground = cs.surfaceContainerLow,
                     )
-                    val barHorizontalPadding = (spacingUnit * 0.25f).coerceIn(0.dp, 4.dp)
-                    val barTopPadding = LocalLinkpointDensity.current.microSpacing.coerceAtLeast(4.dp)
                     val activeCompactTabContentColor = ColorContrast.bestOnColor(
                         container = cs.primaryContainer,
                         preferred = cs.onPrimaryContainer,
@@ -796,10 +795,9 @@ internal fun RuleAndRailShell(
                     AdaptiveCompactNavBar(
                         items = state.navLayout.compactItems,
                         selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
-                        contentPadding = PaddingValues(
-                            start = barHorizontalPadding,
-                            top = barTopPadding,
-                            end = barHorizontalPadding,
+                        contentPadding = resolveRuleAndRailCompactBarContentPadding(
+                            spacingUnit = spacingUnit,
+                            microSpacing = LocalLinkpointDensity.current.microSpacing,
                         ),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
@@ -863,4 +861,21 @@ internal fun RuleAndRailShell(
             content = content,
         )
     }
+}
+
+/**
+ * Resolves the compact rule-rail bottom navigation bar [PaddingValues], preserving a `4.dp`
+ * top-padding floor on ultra-compact density modes so stepped Art Deco chrome borders do not
+ * clip tab focus rings.
+ */
+internal fun resolveRuleAndRailCompactBarContentPadding(
+    spacingUnit: Dp,
+    microSpacing: Dp,
+): PaddingValues {
+    val barHorizontalPadding = (spacingUnit * 0.25f).coerceIn(0.dp, 4.dp)
+    return PaddingValues(
+        start = barHorizontalPadding,
+        top = microSpacing.coerceAtLeast(4.dp),
+        end = barHorizontalPadding,
+    )
 }

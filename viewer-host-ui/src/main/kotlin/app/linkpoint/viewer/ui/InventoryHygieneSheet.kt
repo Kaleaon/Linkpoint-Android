@@ -50,7 +50,6 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.data.DuplicateAssetGroup
 import app.linkpoint.viewer.data.EmptyFolderEntry
 import app.linkpoint.viewer.data.InventoryHygieneReport
 import app.linkpoint.viewer.data.InventoryHygieneScanner
