@@ -63,6 +63,7 @@ import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderMemoryTrimmable
+import app.linkpoint.viewer.world.RenderSettingBounds
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VSyncMode
@@ -108,6 +109,8 @@ interface ViewerHostRenderDomain {
     val volumetricCloudsEnabled: MutableStateFlow<Boolean>
     val softShadowPcssEnabled: MutableStateFlow<Boolean>
     val effectsBudgetTier: MutableStateFlow<EffectsBudgetTier>
+    val renderAttachedLights: MutableStateFlow<Boolean>
+    val maxLocalLights: MutableStateFlow<Int>
     val pbrMaterialsEnabled: MutableStateFlow<Boolean>
     val bounceLightLevel: MutableStateFlow<Int>
     val maxTextureDimension: MutableStateFlow<Int>
@@ -204,6 +207,8 @@ interface ViewerHostRenderDomain {
     fun setVolumetricCloudsEnabled(enabled: Boolean)
     fun setSoftShadowPcssEnabled(enabled: Boolean)
     fun setEffectsBudgetTier(tier: EffectsBudgetTier)
+    fun setRenderAttachedLights(enabled: Boolean)
+    fun setMaxLocalLights(limit: Int)
     fun setPbrMaterialsEnabled(enabled: Boolean)
     fun setLslBridgeFlightAssist(enabled: Boolean)
     fun applyRenderMemoryBudget(requestedVramMb: Int)
@@ -477,6 +482,12 @@ internal class ViewerHostRenderDomainImpl(
 
     /** Explicit effects budget tier controlling local light, particle, and weather drop ceilings. */
     override val effectsBudgetTier = MutableStateFlow(prefs.effectsBudgetTier)
+
+    /** Whether body-attached avatar point/spot lights (e.g. face lights) are rendered. */
+    override val renderAttachedLights = MutableStateFlow(prefs.renderAttachedLights)
+
+    /** User local light cap (`-1` = Auto, `0` = Off, `1..24` = explicit cap). */
+    override val maxLocalLights = MutableStateFlow(prefs.maxLocalLights)
 
     /** User preference for glTF 2.0 PBR materials and PBR terrain (auto-disabled on Vulkan < 1.2). */
     override val pbrMaterialsEnabled = MutableStateFlow(prefs.pbrMaterialsEnabled)
@@ -870,7 +881,7 @@ internal class ViewerHostRenderDomainImpl(
             val normalizedScope = accountScope.trim()
             if (normalizedScope.isEmpty()) return
             val jobsToCancel = synchronized(inventorySnapshotJobsLock) {
-                pendingInventorySnapshotJobsByAccount.remove(normalizedScope)?.toList().orEmpty()
+                pendingInventorySnapshotJobsByAccount.remove(normalizedScope)?.map { it.job }.orEmpty()
             }
             for (job in jobsToCancel) {
                 job.cancel()
@@ -878,7 +889,10 @@ internal class ViewerHostRenderDomainImpl(
         }
     }
 
-    internal fun cancelPendingInventorySnapshotWritesForGrid(gridCacheKey: String) {
+    internal fun cancelPendingInventorySnapshotWritesForGrid(
+        gridCacheKey: String,
+        includeClosingSnapshots: Boolean = true,
+    ) {
         with(host) {
             val safeGrid = GridCacheKey.sanitize(gridCacheKey)
             val jobsToCancel = synchronized(inventorySnapshotJobsLock) {
@@ -887,7 +901,25 @@ internal class ViewerHostRenderDomainImpl(
                 }
                 val collected = ArrayList<Job>()
                 for (scopeKey in matchingScopes) {
-                    pendingInventorySnapshotJobsByAccount.remove(scopeKey)?.let { collected.addAll(it) }
+                    val entries = pendingInventorySnapshotJobsByAccount[scopeKey] ?: continue
+                    if (includeClosingSnapshots) {
+                        val _ = pendingInventorySnapshotJobsByAccount.remove(scopeKey)
+                        for (entry in entries) {
+                            val _ = collected.add(entry.job)
+                        }
+                    } else {
+                        val iterator = entries.iterator()
+                        while (iterator.hasNext()) {
+                            val entry = iterator.next()
+                            if (!entry.isClosingSnapshot) {
+                                iterator.remove()
+                                val _ = collected.add(entry.job)
+                            }
+                        }
+                        if (entries.isEmpty()) {
+                            val _ = pendingInventorySnapshotJobsByAccount.remove(scopeKey)
+                        }
+                    }
                 }
                 collected
             }
@@ -902,7 +934,9 @@ internal class ViewerHostRenderDomainImpl(
             val jobsToCancel = synchronized(inventorySnapshotJobsLock) {
                 val collected = ArrayList<Job>()
                 for (jobs in pendingInventorySnapshotJobsByAccount.values) {
-                    collected.addAll(jobs)
+                    for (entry in jobs) {
+                        val _ = collected.add(entry.job)
+                    }
                 }
                 pendingInventorySnapshotJobsByAccount.clear()
                 collected
@@ -916,18 +950,15 @@ internal class ViewerHostRenderDomainImpl(
     internal fun persistInventorySnapshotAsync(
         state: InventoryState,
         accountScope: String?,
-    ): Job? {
-        with(host) {
-            if (state.folders.isEmpty() && state.items.isEmpty()) return null
-            val targetScope = accountScope?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-            return trackInventorySnapshotWriteJob(targetScope) { epoch ->
-                val _ = offlineInventorySnapshotStore.saveSnapshot(
-                    accountScope = targetScope,
-                    state = state,
-                    expectedEpoch = epoch,
-                )
-            }
-        }
+        persistenceScope: SessionPersistenceScope? = null,
+        isClosingSnapshot: Boolean = false,
+    ): Job? = with(host) {
+        persistInventorySnapshotGuardedAsync(
+            state = state,
+            accountScope = accountScope,
+            persistenceScope = persistenceScope,
+            isClosingSnapshot = isClosingSnapshot,
+        )
     }
 
     /**
@@ -1117,6 +1148,21 @@ internal class ViewerHostRenderDomainImpl(
         with(host) {
             prefs.effectsBudgetTier = tier
             effectsBudgetTier.value = tier
+        }
+    }
+
+    override fun setRenderAttachedLights(enabled: Boolean) {
+        with(host) {
+            prefs.renderAttachedLights = enabled
+            renderAttachedLights.value = enabled
+        }
+    }
+
+    override fun setMaxLocalLights(limit: Int) {
+        with(host) {
+            val clamped = RenderSettingBounds.clampMaxLocalLights(limit)
+            prefs.maxLocalLights = clamped
+            maxLocalLights.value = clamped
         }
     }
 
@@ -1410,6 +1456,7 @@ internal class ViewerHostRenderDomainImpl(
                 z = z,
                 localServiceId = token?.serviceId,
                 localNonce = token?.nonce,
+                localCertPin = token?.certPin,
             )
         }
     }
@@ -1421,17 +1468,24 @@ internal class ViewerHostRenderDomainImpl(
                 existing
             } else {
                 activeLocalHandoffServer?.shutdown()
-                val server = LocalHandoffSourceServer(
-                    advertiser = AndroidNsdHandoffAdvertiser(app),
-                    onReleaseRequested = { logoutForHandoff() },
-                )
-                activeLocalHandoffServer = server
-                runCatching { server.start() }.getOrElse {
-                    server.shutdown()
-                    if (activeLocalHandoffServer === server) {
-                        activeLocalHandoffServer = null
-                    }
+                val bindAddress = LocalHandoffSourceServer.resolvePrivateLanIpv4Address()
+                if (bindAddress == null) {
+                    activeLocalHandoffServer = null
                     null
+                } else {
+                    val server = LocalHandoffSourceServer(
+                        advertiser = AndroidNsdHandoffAdvertiser(app),
+                        onReleaseRequested = { logoutForHandoff() },
+                        bindAddress = bindAddress,
+                    )
+                    activeLocalHandoffServer = server
+                    runCatching { server.start() }.getOrElse {
+                        server.shutdown()
+                        if (activeLocalHandoffServer === server) {
+                            activeLocalHandoffServer = null
+                        }
+                        null
+                    }
                 }
             }
         }
@@ -1475,6 +1529,7 @@ internal class ViewerHostRenderDomainImpl(
                     regionName = destination?.region,
                     localServiceId = payload.localServiceId,
                     localNonce = payload.localNonce,
+                    localCertPin = payload.localCertPin,
                 )
             } else if (destination != null) {
                 val currentRegion = session.region.value?.name
@@ -1487,7 +1542,7 @@ internal class ViewerHostRenderDomainImpl(
 
     override fun setKeywordAlertsHighlightStyle(style: KeywordHighlightStyle) {
         with(host) {
-            prefs.keywordAlertsHighlightStyle = style
+            prefs.setKeywordAlertsHighlightStyleForAccount(activeAccountKey(), style)
             keywordAlertConfig.update { it.copy(highlightStyle = style) }
         }
     }

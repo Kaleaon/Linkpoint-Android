@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -435,14 +434,13 @@ internal fun HeaderActionIcons(
             val parcelAudioState by host.parcelAudio.state.collectAsStateWithLifecycle()
             val voice = host.session.voice
             val voiceState by voice.state.collectAsStateWithLifecycle()
-            val voiceParticipants by voice.participants.collectAsStateWithLifecycle()
+            val activeSpeakers by voice.activeSpeakerCount.collectAsStateWithLifecycle()
             val voiceMicMuted by voice.microphoneMuted.collectAsStateWithLifecycle()
             val voiceListenOnly by voice.listenOnly.collectAsStateWithLifecycle()
             val voiceModeratorMuted by voice.moderatorMuted.collectAsStateWithLifecycle()
             val voicePttEnabled by voice.pttEnabled.collectAsStateWithLifecycle()
             val voicePttActive by voice.pttActive.collectAsStateWithLifecycle()
             val activeCallLabel by host.session.activeVoiceChannelLabel.collectAsStateWithLifecycle()
-            val activeSpeakers = voiceParticipants.values.count { it.speaking }
 
             val soundIndicator = resolveHeaderSoundIndicator(
                 audioSettings = audioSettings,
@@ -738,25 +736,25 @@ internal fun HeaderActionIcons(
 
                 // Presence Quick-Switch Strip
                 if (host != null) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        ThemedSectionTitle(stringResource(R.string.automation_step_presence))
-                        ThemedButton(
-                            onClick = {
-                                setShowAccountHub(false)
-                                showPresenceDialog = true
-                            },
-                            modifier = Modifier.testTag("account_hub_autoreply_button"),
-                            variant = ThemedButtonVariant.TEXT,
-                        ) {
-                            Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                            Text(stringResource(R.string.shell_root_auto_reply))
-                        }
-                    }
+                    AdaptiveCompactEntityHeader(
+                        title = {
+                            ThemedSectionTitle(stringResource(R.string.automation_step_presence))
+                        },
+                        trailing = {
+                            ThemedButton(
+                                onClick = {
+                                    setShowAccountHub(false)
+                                    showPresenceDialog = true
+                                },
+                                modifier = Modifier.testTag("account_hub_autoreply_button"),
+                                variant = ThemedButtonVariant.TEXT,
+                            ) {
+                                Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                                Text(stringResource(R.string.shell_root_auto_reply))
+                            }
+                        },
+                    )
                     FlowRow(
                         modifier =
                         Modifier
@@ -1599,6 +1597,16 @@ internal fun SubViewBarHost(
                             else -> "outfits_tab_appearance"
                         }
 
+                        ScreenSubViewRegistry.SCREEN_CALENDAR -> "calendar_tab_${entry.id}"
+
+                        ScreenSubViewRegistry.SCREEN_ASSET_BLACKLIST -> "blacklist_scope_${entry.id}"
+
+                        ScreenSubViewRegistry.SCREEN_ROUTINES_AND_RULES -> "automation_tab_${entry.id}"
+
+                        ScreenSubViewRegistry.SCREEN_SOUND -> "sound_screen_tab_${entry.id}"
+
+                        ScreenSubViewRegistry.SCREEN_DESTINATIONS -> "destinations_tab_${entry.id}"
+
                         else -> "subview_tab_${screenKey.lowercase()}_${entry.id}"
                     }
                 },
@@ -1670,6 +1678,10 @@ internal fun resolveSubViewKey(
         "DIAGNOSTICS" -> ScreenSubViewRegistry.SCREEN_DIAGNOSTICS
         "OFFLINE_GRID" -> ScreenSubViewRegistry.SCREEN_OFFLINE_GRID
         "GRID_CONSOLE" -> ScreenSubViewRegistry.SCREEN_GRID_CONSOLE
+        "CALENDAR" -> ScreenSubViewRegistry.SCREEN_CALENDAR
+        "SOUND" -> ScreenSubViewRegistry.SCREEN_SOUND
+        "ASSET_BLACKLIST" -> ScreenSubViewRegistry.SCREEN_ASSET_BLACKLIST
+        "DESTINATIONS" -> ScreenSubViewRegistry.SCREEN_DESTINATIONS
         else -> null
     }
 }

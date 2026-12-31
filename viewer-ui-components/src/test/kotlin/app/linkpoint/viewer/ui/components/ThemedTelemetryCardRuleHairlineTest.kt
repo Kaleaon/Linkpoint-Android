@@ -356,9 +356,37 @@ class ThemedTelemetryCardRuleHairlineTest {
         )
         assertNull(cyberChrome.pipBoyBorderColor)
         assertNotNull(cyberChrome.cyberpunkCardColors)
+        assertNull(cyberChrome.stargateCardColors)
         assertNotNull(cyberChrome.border)
         assertFalse(cyberChrome.useDefaultBorder)
         assertFalse(cyberChrome.allowRuleBorderRouting)
+
+        // Stargate Command preserves tactical corner brackets and contrast-verified border without rule routing
+        val stargateCs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE, highContrast = false)
+        val stargateExtra = buildLinkpointExtraColors(palette, LayoutPacks.STARGATE, highContrast = false)
+        val stargateLook = LookResolver.resolve(LayoutPacks.STARGATE, stargateCs, stargateExtra, highContrast = false)
+        for (showBorder in listOf(true, false)) {
+            val stargateChrome = resolveThemedTelemetryCardChromeSpec(
+                pack = LayoutPacks.STARGATE,
+                look = stargateLook,
+                colorScheme = stargateCs,
+                useBadgeShape = !showBorder,
+                containerColor = stargateCs.surfaceContainerLow,
+                accentColor = stargateCs.primary,
+                borderColor = null,
+                showBorder = showBorder,
+                backdropColor = stargateLook.cardContrastSurface,
+                highContrast = false,
+            )
+            assertNull(stargateChrome.pipBoyBorderColor)
+            assertNull(stargateChrome.cyberpunkCardColors)
+            assertNotNull(stargateChrome.stargateCardColors)
+            assertNotNull(stargateChrome.border)
+            assertEquals(LayoutPacks.STARGATE.cornerSmall.coerceAtLeast(4.dp), stargateChrome.stargateChamferSize)
+            assertEquals(LayoutPacks.STARGATE.borderWidth.coerceAtLeast(1.dp), stargateChrome.stargateStrokeWidth)
+            assertFalse(stargateChrome.useDefaultBorder)
+            assertFalse(stargateChrome.allowRuleBorderRouting)
+        }
 
         // showBorder = false suppresses both 4-sided border and hairline rules in Art Deco
         val ruleCs = buildLinkpointColorScheme(palette, LayoutPacks.RULE_RAIL, highContrast = false)

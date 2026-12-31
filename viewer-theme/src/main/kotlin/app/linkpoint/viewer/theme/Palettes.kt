@@ -2,6 +2,7 @@ package app.linkpoint.viewer.theme
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 
 /** Shadow effect block from linkpoint-design `palette-schema.v2.json`. */
 @Immutable
@@ -156,7 +157,53 @@ object Palettes {
     const val MATERIAL_YOU_LIGHT_FALLBACK_KEY: String = "material_design"
 
     /** All 64 canonical palettes from linkpoint-design. */
-    val ALL: List<PaletteDef> = CanonicalPalettes.ALL
+    private val win95HardShadowEffect: ShadowEffect = ShadowEffect(
+        enabled = true,
+        elevation = 2.0f,
+        blur = 0.0f,
+        color = 0x73000000,
+    )
+
+    private fun normalizeWin95PaletteShadows(palette: PaletteDef): PaletteDef = when (palette.key) {
+        "win95_classic", "retro_os" -> {
+            val normalizedDesktop = palette.desktopAdaptation?.let { da ->
+                da.copy(
+                    windowChrome = da.windowChrome.copy(
+                        shadow = da.windowChrome.shadow.copy(
+                            enabled = true,
+                            offsetX = 2.dp,
+                            offsetY = 2.dp,
+                            blurRadius = 0.dp,
+                            color = Color(0x73000000),
+                        ),
+                    ),
+                )
+            }
+            val normalizedEffects = palette.effects?.copy(shadows = win95HardShadowEffect)
+                ?: PaletteEffects(shadows = win95HardShadowEffect)
+            PaletteDef(
+                key = palette.key,
+                name = palette.name,
+                light = palette.light,
+                note = palette.note,
+                c = palette.c,
+                surfaceDim = palette.surfaceDim,
+                surfaceContainerLowest = palette.surfaceContainerLowest,
+                surfaceContainerLow = palette.surfaceContainerLow,
+                surfaceContainer = palette.surfaceContainer,
+                surfaceContainerHigh = palette.surfaceContainerHigh,
+                surfaceContainerHighest = palette.surfaceContainerHighest,
+                surfaceBright = palette.surfaceBright,
+                effects = normalizedEffects,
+                desktopAdaptation = normalizedDesktop,
+                colorScheme = palette.colorScheme,
+            )
+        }
+
+        else -> palette
+    }
+
+    val ALL: List<PaletteDef> = CanonicalPalettes.ALL.map(::normalizeWin95PaletteShadows)
 
     private val materialDesignDarkBaseline: PaletteDef =
         ALL.firstOrNull { it.key == MATERIAL_YOU_DARK_FALLBACK_KEY } ?: ALL.first()

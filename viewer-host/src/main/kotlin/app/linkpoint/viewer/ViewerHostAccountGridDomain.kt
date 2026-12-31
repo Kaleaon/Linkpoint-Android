@@ -705,7 +705,7 @@ internal class ViewerHostAccountGridDomainImpl(
             audioSettings.value = updatedAudio
             uiSounds.onSettingsChanged(updatedAudio)
             reloadPersistedGroupChatSilence(targetKey, clearUntilRelog = clearUntilRelogGroupSnoozes)
-            val reloadedRlvaOwners = prefs.loadRlvaTrustedOwners(targetKey)
+            val reloadedRlvaOwners = prefs.loadRlvaTrustedOwnersForAccount(activeAccountKey(), targetKey)
             rlvaTrustedOwners.value = reloadedRlvaOwners
             val reloadedRlvaPolicy = prefs.loadRlvaTrustPolicy(targetKey)
             rlvaTrustPolicy.value = reloadedRlvaPolicy
@@ -923,11 +923,12 @@ internal class ViewerHostAccountGridDomainImpl(
         }
     }
 
-    /** Resets the per-session metered MB counter and clears any active budget warning. */
+    /** Resets the per-session metered MB counter, breakdown buckets, and clears any active budget warnings. */
     override fun resetMeteredSessionTraffic() {
         with(host) {
             meteredTrafficTracker.resetSession(isMeteredNow = networkMonitor.isMetered.value)
             _cellularBudgetWarningActive.value = false
+            _cellularHourlyBudgetWarningActive.value = false
         }
     }
 

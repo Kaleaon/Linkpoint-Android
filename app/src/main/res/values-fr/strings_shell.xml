@@ -360,7 +360,10 @@
     <string name="offline_grid_iar_limit_total_size">L\'archive dépasse la taille totale décompressée (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">L\'archive contient un chemin non sécurisé ou invalide.</string>
     <string name="offline_grid_iar_open_failed">Impossible d\'ouvrir l\'archive .iar sélectionnée.</string>
+    <string name="offline_grid_iar_select_all_btn">Tout sélectionner</string>
     <string name="offline_grid_iar_select_folders">Sélectionner les dossiers à importer</string>
+    <string name="offline_grid_iar_select_none_btn">Ne rien sélectionner</string>
+    <string name="offline_grid_iar_selected_count">Sélectionnés : %1$s / %2$s</string>
     <string name="offline_grid_iar_server_required">Démarrez le serveur de grille locale avant d\'importer une archive .iar.</string>
     <string name="offline_grid_iar_summary">Version %1$s · Dossiers : %2$s · Objets : %3$s · Ressources : %4$s</string>
     <string name="offline_grid_iar_working">Lecture de l\'archive .iar…</string>
@@ -1180,6 +1183,8 @@
     <string name="shell_state_off">ARRÊT</string>
     <string name="shell_state_on">MARCHE</string>
     <string name="shell_subview_cache">Mémoire cache</string>
+    <string name="shell_subview_destinations_categories">Catégories</string>
+    <string name="shell_subview_destinations_featured">À la une</string>
     <string name="shell_subview_world_camera_short">CAMÉ</string>
     <string name="shell_subview_world_graphics_short">GRAPH</string>
     <plurals name="shell_tab_unread_count">

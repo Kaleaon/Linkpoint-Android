@@ -46,6 +46,7 @@ internal class ViewerSessionSocialDelegate(
     override val knownGroupNames: StateFlow<Map<UUID, String>> by lazy(LazyThreadSafetyMode.PUBLICATION) { with(session) { _knownGroupNames.asStateFlow() } }
     override val displayNameFormat: StateFlow<DisplayNameFormat> get() = with(session) { _displayNameFormat }
     override val accountMaturity: StateFlow<AccountMaturityState> get() = with(session) { _accountMaturity }
+    override val userInfo: StateFlow<UserInfoState> get() = with(session) { _userInfo }
     override val canSetDisplayName: Boolean get() = with(session) { _capabilities.value.containsKey("SetDisplayName") }
     override val hasDisplayNamesCap: Boolean get() = with(session) { _capabilities.value.containsKey("GetDisplayNames") }
     override val groupOwnedObjects: StateFlow<Set<UUID>> get() = with(session) { _groupOwnedObjects }
@@ -208,6 +209,18 @@ internal class ViewerSessionSocialDelegate(
     }
     override fun updateAgentLanguage(language: String, isPublic: Boolean) = with(session) { updateAgentLanguageImpl(language, isPublic) }
     override suspend fun updateAccountMaturity(target: MaturityRating): Result<MaturityRating> = with(session) { updateAccountMaturityImpl(target) }
+    override fun requestUserInfo() = with(session) { requestUserInfoImpl() }
+    override suspend fun updateUserInfo(
+        imViaEmail: Boolean?,
+        onlyFriendsOnline: Boolean?,
+        timeoutMs: Long,
+    ): Result<UserInfoState> = with(session) {
+        updateUserInfoImpl(
+            imViaEmail = imViaEmail,
+            onlyFriendsOnline = onlyFriendsOnline,
+            timeoutMs = timeoutMs,
+        )
+    }
     override fun activateGroup(groupId: UUID?): Boolean = with(session) { activateGroupImpl(groupId) }
     override fun requestGroupProfile(groupId: UUID) = with(session) { requestGroupProfileImpl(groupId) }
     override suspend fun requestGroupProfileAsync(groupId: UUID): GroupProfile? = with(session) { requestGroupProfileAsyncImpl(groupId) }

@@ -6,8 +6,11 @@ import app.linkpoint.core.scene.AdaptiveExposure
 import app.linkpoint.core.scene.BounceLight
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.LocalReflectionProbeAmbiance
+import app.linkpoint.core.scene.MAX_LOCAL_LIGHT_LUMINANCE
 import app.linkpoint.core.scene.RenderTierPolicy
-import app.linkpoint.core.scene.exposureLuminanceProxy
+import app.linkpoint.core.scene.localExposureLuminanceProxy
+import app.linkpoint.core.scene.localLightExposureContribution
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.Materials
@@ -195,21 +198,53 @@ internal fun resolveGlesAdaptiveExposureEnabled(
 )
 
 /**
- * Pure-Kotlin helper synchronizing the shared [BounceLight] and [AdaptiveExposure] controllers
- * onto OpenGL ES [Lighting.ambient] and returning the quantized EV offset for [GlesPostBloomPass].
- * Mirrors Filament's `WorldRenderer.syncEnvironment()` so both backends respond identically to
- * `bounceLightLevel`, `adaptiveExposureEnabled`, and EEP v2 camera exposure bounds/offsets.
+ * Zero-allocation accumulator computing the analytic exposure luminance contribution at the
+ * camera position from the active budgeted OpenGL ES local lights ([GlesLightUniform]).
  */
-internal fun syncGlesInteriorLighting(
+internal fun glesLocalLightsExposureLuminance(
+    lights: List<GlesLightUniform>,
+    camX: Float,
+    camY: Float,
+    camZ: Float,
+    fwdX: Float,
+    fwdY: Float,
+    fwdZ: Float,
+): Float {
+    var total = 0f
+    for (i in 0 until lights.size) {
+        val light = lights[i]
+        total += localLightExposureContribution(
+            camX = camX,
+            camY = camY,
+            camZ = camZ,
+            fwdX = fwdX,
+            fwdY = fwdY,
+            fwdZ = fwdZ,
+            lightX = light.x,
+            lightY = light.y,
+            lightZ = light.z,
+            radius = light.radius,
+            colorR = light.r,
+            colorG = light.g,
+            colorB = light.b,
+            intensity = light.intensity,
+            falloff = light.falloff,
+        )
+        if (total >= MAX_LOCAL_LIGHT_LUMINANCE) return MAX_LOCAL_LIGHT_LUMINANCE
+    }
+    return if (total.isFinite()) total.coerceIn(0f, MAX_LOCAL_LIGHT_LUMINANCE) else 0f
+}
+
+/**
+ * Pure-Kotlin helper updating [BounceLight] on OpenGL ES [Lighting.ambient] on the environment
+ * sync cadence without touching [AdaptiveExposure].
+ */
+internal fun syncGlesBounceLight(
     lighting: Lighting,
     bounceLight: BounceLight,
-    adaptiveExposure: AdaptiveExposure,
     bounceLightLevel: Int,
-    adaptiveExposureEnabled: Boolean,
     dtSeconds: Float,
-    sky: Sky? = null,
-    look: CinematicLookSettings = CinematicLookSettings.DEFAULT,
-): Float {
+) {
     val tintedAmbient = bounceLight.update(
         level = bounceLightLevel,
         ambient = lighting.ambient,
@@ -218,10 +253,36 @@ internal fun syncGlesInteriorLighting(
         dtSeconds = dtSeconds,
     )
     lighting.ambient = tintedAmbient
+}
+
+/**
+ * Pure-Kotlin per-frame OpenGL ES adaptive exposure helper returning the quantized EV offset for
+ * [GlesPostBloomPass]. Uses [localExposureLuminanceProxy] with optional local probe SH irradiance,
+ * `localProbeAmbiance`-scaled sky fallback, and budgeted `activeLights` irradiance while preserving
+ * EEP v2 bounds, static offsets, Phototools exposure overrides, and power/thermal shedding gates.
+ */
+internal fun updateGlesAdaptiveExposure(
+    lighting: Lighting,
+    adaptiveExposure: AdaptiveExposure,
+    adaptiveExposureEnabled: Boolean,
+    dtSeconds: Float,
+    sky: Sky? = null,
+    look: CinematicLookSettings = CinematicLookSettings.DEFAULT,
+    probeSh: FloatArray? = null,
+    localProbeAmbiance: Float = LocalReflectionProbeAmbiance.OUTDOOR_AMBIANCE,
+    localLightLuminance: Float = 0f,
+): Float {
     val bounds = FilamentRenderPolicy.resolveEepCameraExposureBounds(sky, look)
     return if (adaptiveExposureEnabled) {
+        val luminanceProxy = localExposureLuminanceProxy(
+            ambient = lighting.ambient,
+            lightColor = lighting.lightColor,
+            probeSh = probeSh,
+            localProbeAmbiance = localProbeAmbiance,
+            localLightLuminance = localLightLuminance,
+        )
         adaptiveExposure.update(
-            luminanceProxy = exposureLuminanceProxy(lighting.ambient, lighting.lightColor),
+            luminanceProxy = luminanceProxy,
             dtSeconds = dtSeconds,
             minEv = bounds.minEv,
             maxEv = bounds.maxEv,
@@ -235,6 +296,45 @@ internal fun syncGlesInteriorLighting(
             0f
         }
     }
+}
+
+/**
+ * Pure-Kotlin helper synchronizing the shared [BounceLight] and [AdaptiveExposure] controllers
+ * onto OpenGL ES [Lighting.ambient] and returning the quantized EV offset for [GlesPostBloomPass].
+ * Mirrors Filament's interior lighting controllers so both backends respond identically to
+ * `bounceLightLevel`, `adaptiveExposureEnabled`, local probe/light luminance, and EEP v2 camera
+ * exposure bounds/offsets.
+ */
+internal fun syncGlesInteriorLighting(
+    lighting: Lighting,
+    bounceLight: BounceLight,
+    adaptiveExposure: AdaptiveExposure,
+    bounceLightLevel: Int,
+    adaptiveExposureEnabled: Boolean,
+    dtSeconds: Float,
+    sky: Sky? = null,
+    look: CinematicLookSettings = CinematicLookSettings.DEFAULT,
+    probeSh: FloatArray? = null,
+    localProbeAmbiance: Float = LocalReflectionProbeAmbiance.OUTDOOR_AMBIANCE,
+    localLightLuminance: Float = 0f,
+): Float {
+    syncGlesBounceLight(
+        lighting = lighting,
+        bounceLight = bounceLight,
+        bounceLightLevel = bounceLightLevel,
+        dtSeconds = dtSeconds,
+    )
+    return updateGlesAdaptiveExposure(
+        lighting = lighting,
+        adaptiveExposure = adaptiveExposure,
+        adaptiveExposureEnabled = adaptiveExposureEnabled,
+        dtSeconds = dtSeconds,
+        sky = sky,
+        look = look,
+        probeSh = probeSh,
+        localProbeAmbiance = localProbeAmbiance,
+        localLightLuminance = localLightLuminance,
+    )
 }
 
 /**
@@ -257,13 +357,14 @@ internal fun resolveGlesOffscreenPostProgram(
     adaptiveExposureEv: Float = 0f,
     visionSphereActive: Boolean = false,
     postProcessingSupported: Boolean = true,
+    fxaaActive: Boolean = false,
 ): GlesProgram? {
     val visionSphereDepthActive = visionSphereActive && postProcessingSupported && !depthTexUnsupported
     val depthPostActive = (ssaoActive || ssrEnabled) && !depthTexUnsupported
     val exposureActive =
         adaptiveExposureActive || (adaptiveExposureEv.isFinite() && abs(adaptiveExposureEv) > 1e-4f)
     val anyOptionalPostActive =
-        allowOptionalPost && (bloomEnabled || gradeActive || toneMapperActive || exposureActive || depthPostActive)
+        allowOptionalPost && (bloomEnabled || gradeActive || toneMapperActive || exposureActive || depthPostActive || fxaaActive)
     if (!isEs3 || fboBroken || !postProcessingSupported || !(anyOptionalPostActive || visionSphereDepthActive)) {
         return null
     }

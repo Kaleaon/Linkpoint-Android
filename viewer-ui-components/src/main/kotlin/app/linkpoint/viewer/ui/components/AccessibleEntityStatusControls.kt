@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalFrostedCompositeEnvelope
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -289,6 +291,8 @@ fun ThemedStatusBadge(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    val highContrast = LocalHighContrastEnabled.current || look.highContrast
+    val backgroundEnvelope = LocalFrostedCompositeEnvelope.current
     val colors = AccessibleControlsDefaults.resolveStatusBadgeColors(
         tone = tone,
         surface = surface,
@@ -302,7 +306,8 @@ fun ThemedStatusBadge(
         outlineVariant = cs.outlineVariant,
         blendFraction = blendFraction,
         brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
-        highContrast = look.highContrast,
+        highContrast = highContrast,
+        backgroundEnvelope = backgroundEnvelope,
     )
     ThemedSurface(
         modifier = modifier.semantics(
@@ -364,6 +369,8 @@ fun ThemedStatusCard(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    val highContrast = LocalHighContrastEnabled.current || look.highContrast
+    val backgroundEnvelope = LocalFrostedCompositeEnvelope.current
     val colors = AccessibleControlsDefaults.resolveStatusCardColors(
         tone = tone,
         parentSurface = parentSurface,
@@ -378,7 +385,8 @@ fun ThemedStatusCard(
         blendFraction = blendFraction,
         rawTitleAccent = rawTitleAccent,
         brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
-        highContrast = look.highContrast,
+        highContrast = highContrast,
+        backgroundEnvelope = backgroundEnvelope,
     )
     val borderStroke = borderWidth?.let { width ->
         look.borderStroke(color = colors.borderColor, width = width)

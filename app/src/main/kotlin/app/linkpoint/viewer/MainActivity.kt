@@ -594,6 +594,10 @@ class MainActivity :
                     action = event.action,
                     keyCode = event.keyCode,
                     pointerCaptured = host.worldInput.pointerCaptured.value,
+                    hasModifiers = event.isShiftPressed ||
+                        event.isCtrlPressed ||
+                        event.isAltPressed ||
+                        event.isMetaPressed,
                     releasePointerCapture = ::releaseWindowPointerCapture,
                 )
             ) {
@@ -1200,11 +1204,13 @@ internal fun tryConsumeEscapePointerCaptureRelease(
     action: Int,
     keyCode: Int,
     pointerCaptured: Boolean,
+    hasModifiers: Boolean = false,
     releasePointerCapture: () -> Unit,
 ): Boolean {
     if (action == KeyEvent.ACTION_DOWN &&
         keyCode == KeyEvent.KEYCODE_ESCAPE &&
-        pointerCaptured
+        pointerCaptured &&
+        !hasModifiers
     ) {
         releasePointerCapture()
         return true

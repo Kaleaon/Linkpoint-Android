@@ -261,6 +261,12 @@ internal class MonoOffscreenTargetSizeCoordinator {
         this.height = height
     }
 
+    /** Clear recorded dimensions so the next [syncIfNeeded] forces a full unbind, resize, and cache invalidation. */
+    fun invalidate() {
+        width = 0
+        height = 0
+    }
+
     fun syncIfNeeded(
         targetWidth: Int,
         targetHeight: Int,

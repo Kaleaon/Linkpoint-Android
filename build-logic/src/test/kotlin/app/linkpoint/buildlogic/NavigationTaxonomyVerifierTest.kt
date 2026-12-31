@@ -60,7 +60,21 @@ class NavigationTaxonomyVerifierTest {
     @Test
     fun liveNavigationTaxonomyPassesOfflineVerification() {
         assertTrue("Expected navigation-taxonomy.v1.json at ${liveTaxonomyFile.absolutePath}", liveTaxonomyFile.isFile)
-        NavigationTaxonomyVerifier.verify(liveTaxonomyFile)
+        val upstreamRepoDir =
+            (
+                System.getProperty("linkpoint.upstreamDesignRepoDir")
+                    ?: System.getenv("LINKPOINT_UPSTREAM_DESIGN_REPO_DIR")
+                )?.trim()?.takeIf { it.isNotEmpty() }?.let(::File)
+        val verifyUpstreamRemote =
+            (
+                System.getProperty("linkpoint.verifyUpstreamRemote")
+                    ?: System.getenv("LINKPOINT_VERIFY_UPSTREAM_REMOTE")
+                )?.trim()?.equals("true", ignoreCase = true) == true
+        NavigationTaxonomyVerifier.verify(
+            navigationTaxonomyFile = liveTaxonomyFile,
+            upstreamDesignRepoDir = upstreamRepoDir,
+            verifyUpstreamRemote = verifyUpstreamRemote,
+        )
     }
 
     @Test
@@ -109,6 +123,74 @@ class NavigationTaxonomyVerifierTest {
             writeJson(file, invalid)
             expectFailure("compactTabIds entry 'Radar' must also be declared in wideRailIds") {
                 NavigationTaxonomyVerifier.verify(file)
+            }
+        } finally {
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun legacyStringMoreCategoriesAndMissingRequiresDeveloperModeFailVerification() {
+        val tempDir = Files.createTempDirectory("nav-taxonomy-schema-").toFile()
+        try {
+            val legacyCategories = cloneLive()
+            legacyCategories["moreCategories"] = listOf("World and Assets", "Social and Grid", "System and Account")
+            val catHash = SkinContractsVerifier.computeContentHash(legacyCategories)
+            legacyCategories["contentHash"] = catHash
+            legacyCategories["sourceContentHash"] = catHash
+            val catFile = File(tempDir, "legacy-categories.json")
+            writeJson(catFile, legacyCategories)
+            expectFailure("moreCategories entry must be a JSON object") {
+                NavigationTaxonomyVerifier.verify(catFile)
+            }
+
+            val missingDevFlag = cloneLive()
+
+            @Suppress("UNCHECKED_CAST")
+            val destinations = (missingDevFlag["moreHubDestinations"] as List<Map<String, Any?>>).mapIndexed { i, entry ->
+                if (i == 0) entry.toMutableMap().apply { remove("requiresDeveloperMode") } else entry
+            }
+            missingDevFlag["moreHubDestinations"] = destinations
+            val devHash = SkinContractsVerifier.computeContentHash(missingDevFlag)
+            missingDevFlag["contentHash"] = devHash
+            missingDevFlag["sourceContentHash"] = devHash
+            val devFile = File(tempDir, "missing-dev-mode.json")
+            writeJson(devFile, missingDevFlag)
+            expectFailure("must declare boolean 'requiresDeveloperMode'") {
+                NavigationTaxonomyVerifier.verify(devFile)
+            }
+        } finally {
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun wideRailAndMoreHubOverlapAndUnknownPivotScreenFailVerification() {
+        val tempDir = Files.createTempDirectory("nav-taxonomy-overlap-").toFile()
+        try {
+            val overlapping = cloneLive()
+            overlapping["wideRailIds"] = listOf("Chat", "Friends", "Map", "3D View", "Inventory", "More")
+            val overlapHash = SkinContractsVerifier.computeContentHash(overlapping)
+            overlapping["contentHash"] = overlapHash
+            overlapping["sourceContentHash"] = overlapHash
+            val overlapFile = File(tempDir, "overlap.json")
+            writeJson(overlapFile, overlapping)
+            expectFailure("moreHubDestinations entry 'Inventory' must not overlap with wideRailIds") {
+                NavigationTaxonomyVerifier.verify(overlapFile)
+            }
+
+            val unknownPivot = cloneLive()
+            unknownPivot["compactPivotSections"] = listOf(
+                mapOf("id" to "3d", "screen" to "3D View"),
+                mapOf("id" to "unknown", "screen" to "NonExistent"),
+            )
+            val pivotHash = SkinContractsVerifier.computeContentHash(unknownPivot)
+            unknownPivot["contentHash"] = pivotHash
+            unknownPivot["sourceContentHash"] = pivotHash
+            val pivotFile = File(tempDir, "unknown-pivot.json")
+            writeJson(pivotFile, unknownPivot)
+            expectFailure("not in wideRailIds or moreHubDestinations") {
+                NavigationTaxonomyVerifier.verify(pivotFile)
             }
         } finally {
             val _ = tempDir.deleteRecursively()
