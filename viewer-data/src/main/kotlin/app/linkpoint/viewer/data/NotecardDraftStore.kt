@@ -16,6 +16,10 @@ sealed interface NotecardDraftKey {
         override val storageKey: String = "edit-$itemId"
     }
 
+    data class EditTask(val taskId: UUID, val itemId: UUID) : NotecardDraftKey {
+        override val storageKey: String = "task-$taskId-$itemId"
+    }
+
     data class Create(val folderId: UUID) : NotecardDraftKey {
         override val storageKey: String = "create-$folderId"
     }

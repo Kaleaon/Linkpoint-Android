@@ -34,6 +34,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -81,9 +82,22 @@ internal suspend fun ViewerHost.captureFullSceneForBugReportImpl(
         return CapturedWorldSceneBundle(snapshot = fallbackSnap)
     }
 
+    val rlvaActive = rlvaEnabled.value
+    val privacy = RlvaPrivacyRedactor.resolve(rlvaActive, session.rlva)
+    val hoverTextPredicate: ((UUID?, Boolean) -> Boolean)? = if (rlvaActive) {
+        { objectId, isHud -> session.rlva.canShowHoverTextForObject(objectId, isHud) }
+    } else {
+        null
+    }
+    val selfUuid = session.selfId
+
     if (resolveMissingNames) {
+        val skipOtherAvatarNames = privacy.hideNames || privacy.hideNearby
         val missing = allObjects.asSequence()
             .filter { obj ->
+                if (skipOtherAvatarNames && obj.isAvatar && obj.fullId != selfUuid) {
+                    return@filter false
+                }
                 val name = session.objectPropertiesFor(obj.localId, obj.fullId)?.name
                     ?: obj.fullId?.let { session.knownName(it) }
                 name.isNullOrBlank() && !(obj.isAvatar && obj.fullId == null)
@@ -98,7 +112,6 @@ internal suspend fun ViewerHost.captureFullSceneForBugReportImpl(
     }
 
     val byId = allObjects.associateBy { it.localId }
-    val selfUuid = session.selfId
     val selfAv = selfUuid?.let { id -> allObjects.firstOrNull { it.isAvatar && it.fullId == id } }
     val selfAvPos = selfAv?.position ?: Vec3(128f, 128f, 25f)
     val eye = selfAvPos + Vec3(0f, -3f, 1.5f)
@@ -263,11 +276,16 @@ internal suspend fun ViewerHost.captureFullSceneForBugReportImpl(
         simTelemetry = session.simTelemetry.value.takeIf { it.hasLiveSample },
         avatarComplexity = avatarComplexitySummarySnapshot(),
     )
+    val redactedSnapshot = RlvaPrivacyRedactor.redactDiagnosticsSnapshot(
+        snapshot = snapshotObj,
+        policy = privacy,
+        canShowHoverTextForObject = hoverTextPredicate,
+    )
     return CapturedWorldSceneBundle(
-        sceneReportMarkdown = SceneDiagnosticsFormatter.toFullSceneMarkdown(snapshotObj),
-        sceneReportJson = SceneDiagnosticsFormatter.toJson(snapshotObj),
-        sceneObjectCount = allObjects.size,
-        sceneDrawnCount = 0,
+        sceneReportMarkdown = SceneDiagnosticsFormatter.toFullSceneMarkdown(redactedSnapshot),
+        sceneReportJson = SceneDiagnosticsFormatter.toJson(redactedSnapshot),
+        sceneObjectCount = redactedSnapshot.regionObjectCount,
+        sceneDrawnCount = redactedSnapshot.drawnCount,
         snapshot = fallbackSnap,
     )
 }
@@ -393,6 +411,7 @@ internal fun ViewerHost.trimMemoryImpl(tier: MemoryTrimTier) {
     chatTranslationController.trimMemory(tier)
     chatIntelligenceController.trimMemory(tier)
     voiceLiveCaptions.trimMemory(tier)
+    voiceEngine.trimMemory(tier)
     bugReporter.trimMemory(tier)
     if (updatesDelegate.isInitialized()) {
         updatesDelegate.value.trimMemory(tier)
