@@ -156,6 +156,7 @@ fun CustomThemeStudioTabContent(
     onRenameTheme: (String) -> Unit,
     onSelectToken: (EditableThemeToken) -> Unit,
     modifier: Modifier = Modifier,
+    adjustedContrastWarnings: List<ThemeContrastWarning> = emptyList(),
     useVoidBackground: Boolean = false,
     activeLayoutName: String = "",
     isLightPalette: Boolean = CustomThemeCodec.isLightPalette(draftTheme.colors, fallbackColors),
@@ -222,7 +223,7 @@ fun CustomThemeStudioTabContent(
                 )
             }
 
-            if (contrastWarnings.isNotEmpty()) {
+            if (contrastWarnings.isNotEmpty() || adjustedContrastWarnings.isNotEmpty()) {
                 val warningLook = LocalLinkpointLook.current
                 ThemedStatusCard(
                     tone = StatusBadgeTone.WARNING,
@@ -259,14 +260,34 @@ fun CustomThemeStudioTabContent(
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.titleAccentColor,
                             )
-                            val warningSummary = contrastWarnings.map { warning ->
-                                "${stringResource(warning.labelRes)}: ${LocaleFormatters.formatDecimal(warning.ratio, decimals = 1)}:1"
-                            }.joinToString(" · ")
-                            Text(
-                                text = warningSummary,
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                                color = colors.secondaryTextColor,
-                            )
+                            if (contrastWarnings.isNotEmpty()) {
+                                val warningSummary = contrastWarnings.map { warning ->
+                                    "${stringResource(warning.labelRes)}: ${LocaleFormatters.formatDecimal(warning.ratio, decimals = 1)}:1"
+                                }.joinToString(" · ")
+                                Text(
+                                    text = warningSummary,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+                                    color = colors.secondaryTextColor,
+                                )
+                            }
+                            if (adjustedContrastWarnings.isNotEmpty()) {
+                                Text(
+                                    text = viewerStringResource(
+                                        "theme_studio_low_contrast_adjusted_note",
+                                        "Linkpoint adjusts rendered colors to protect contrast.",
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.secondaryTextColor,
+                                )
+                                val adjustedSummary = adjustedContrastWarnings.map { warning ->
+                                    "${stringResource(warning.labelRes)}: ${LocaleFormatters.formatDecimal(warning.ratio, decimals = 1)}:1"
+                                }.joinToString(" · ")
+                                Text(
+                                    text = adjustedSummary,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+                                    color = colors.secondaryTextColor,
+                                )
+                            }
                         }
                     }
                 }
