@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -27,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -60,18 +62,27 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSlider
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedCheckbox
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.ThemedTelemetryCard
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.world.WorldStats
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -94,20 +105,43 @@ object ArtDecoVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
     suiteClassName = "ArtDecoVisualSnapshotTest",
     testMethodNames = listOf(
         "compactPhone360dpArtDecoBottomSheetOverlayDark",
+        "compactPhone360dpArtDecoBottomSheetOverlayLight",
         "compactPhone360dpArtDecoControlsDark",
         "compactPhone360dpArtDecoControlsHighContrastDark",
         "compactPhone360dpArtDecoControlsHighContrastLight",
+        "compactPhone360dpArtDecoControlsLight",
         "compactPhone360dpArtDecoDialogOverlayDark",
+        "compactPhone360dpArtDecoDialogOverlayLight",
+        "compactPhone360dpArtDecoDropdownMenuOverlayDark",
+        "compactPhone360dpArtDecoDropdownMenuOverlayLight",
+        "compactPhone360dpArtDecoLiveDesignPreviewCardDark",
+        "compactPhone360dpArtDecoLiveDesignPreviewCardLight",
         "compactPhone360dpArtDecoLoginDark",
+        "compactPhone360dpArtDecoLoginLight",
+        "compactPhone360dpArtDecoMoreScreenDark",
+        "compactPhone360dpArtDecoMoreScreenLight",
+        "compactPhone360dpArtDecoPhototoolsDrawerDark",
+        "compactPhone360dpArtDecoPhototoolsDrawerLight",
+        "compactPhone360dpArtDecoQuickPrefsDrawerDark",
+        "compactPhone360dpArtDecoQuickPrefsDrawerLight",
+        "compactPhone360dpArtDecoRuleControlsDark",
+        "compactPhone360dpArtDecoRuleControlsLight",
         "compactPhone360dpArtDecoShellDark",
         "compactPhone360dpArtDecoShellHighContrastDark",
         "compactPhone360dpArtDecoShellHighContrastLight",
         "compactPhone360dpArtDecoShellLight",
+        "compactPhone360dpArtDecoSnackbarOverlayDark",
+        "compactPhone360dpArtDecoSnackbarOverlayLight",
         "compactPhone360dpArtDecoSoundRadarOverlayDark",
+        "compactPhone360dpArtDecoSoundRadarOverlayLight",
         "compactPhone360dpArtDecoWorldHudDark",
+        "compactPhone360dpArtDecoWorldHudLight",
         "compactPhone360dpArtDecoWorldLagMeterOverlayDark",
+        "compactPhone360dpArtDecoWorldLagMeterOverlayLight",
         "desktop1440dpArtDecoSteppedFloatersDark",
+        "desktop1440dpArtDecoSteppedFloatersLight",
         "tablet1024dpArtDecoWideRailDark",
+        "tablet1024dpArtDecoWideRailLight",
     ),
 )
 
@@ -119,17 +153,24 @@ object ArtDecoVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
  * Covers:
  * - Compact phone (`w360dp-h800dp`) `NavChrome.LEFT_RAIL` shell in `deco` dark and light catalog
  *   palettes, plus dark and light high-contrast shells (`highContrast = true`),
- * - Wide tablet (`w1024dp-h768dp-land`) persistent `NavChrome.LEFT_RAIL` shell in `deco` palette,
+ * - Wide tablet (`w1024dp-h768dp-land`) persistent `NavChrome.LEFT_RAIL` shell in `deco` dark and
+ *   standard light palettes,
  * - Desktop (`w1440dp-h900dp-land`) [DesktopWorkspaceShell] + [DesktopFloatersHost] stepped
- *   Art Deco floaters (`DesktopHeaderStyle.GEOMETRIC_STEPPED`) in `deco` palette,
+ *   Art Deco floaters (`DesktopHeaderStyle.GEOMETRIC_STEPPED`) in `deco` dark and standard light
+ *   palettes,
  * - Art Deco themed controls ([ThemedSegmentedSubViewBar], [ThemedToolPanel], [ThemedSwitch],
- *   [ThemedCheckbox], [ThemedRadioRow], [SkinSlider], [ThemedButton]) in default static
- *   metallic gold gradient mode and dark/light high-contrast solid chrome fallback modes,
- * - Compact phone [LoginScreen] in `deco` gold metallic palette (`LoginHeaderStyle.ART_DECO_RULE`),
+ *   [ThemedCheckbox], [ThemedRadioRow], [SkinSlider], [ThemedButton]) in `deco` dark metallic,
+ *   standard light, and dark/light high-contrast solid chrome fallback modes,
+ * - Companion Art Deco rule-controls showcase ([ThemedCard] with `CardStyle.RULE`,
+ *   [ThemedTelemetryCard], [ThemedInlineStatusBanner], [ThemedTextField], and [ThemedChip]) in
+ *   `deco` dark metallic and standard light palettes,
+ * - Compact phone [LoginScreen], [QuickPrefsDrawer], [PhototoolsDrawer], [LiveDesignPreviewCard],
+ *   and [MoreScreen] in `deco` dark metallic and standard light palettes,
  * - Art Deco World HUD overlays ([WorldMinimapOverlay], [SoundRadarOverlay],
- *   [WorldLagMeterOverlay], [NearbyChatOverlayStrip], and active [WorldChatBar]) under `deco`
- *   with `reduceMotion = false`,
- * - Modal overlays ([ThemedDialog] and [ThemedBottomSheet]).
+ *   [WorldLagMeterOverlay], [NearbyChatOverlayStrip], and active [WorldChatBar]) in `deco` dark
+ *   and standard light palettes with `reduceMotion = false`,
+ * - Modal and transient overlays ([ThemedDialog], [ThemedBottomSheet], [ThemedDropdownMenu], and
+ *   [LinkpointSnackbarHost]) in `deco` dark metallic and standard light palettes.
  *
  * Baseline environment:
  * - Pinned to Linux JVM (`ubuntu-latest` CI runners) with Robolectric SDK 35, pinned `1.0f` font
@@ -213,6 +254,21 @@ class ArtDecoVisualSnapshotTest {
             surfaceId = configName,
             configName = configName,
             useDialogRootIfPresent = true,
+        )
+    }
+
+    private fun capturePopupSnapshot(
+        frameCount: Int = 6,
+        settleTimeMs: Long = 300L,
+    ) {
+        advanceDeterministicFrames(frameCount = frameCount, settleTimeMs = settleTimeMs)
+        val configName = ArtDecoVisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
+        VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+            composeRule = composeRule,
+            surfaceId = configName,
+            configName = configName,
+            targetNode = composeRule.onNode(isPopup()),
+            invariantRootNode = composeRule.onNode(isPopup(), useUnmergedTree = true).fetchSemanticsNode(),
         )
     }
 
@@ -401,8 +457,7 @@ class ArtDecoVisualSnapshotTest {
     @Test
     @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpArtDecoShellDark() {
-        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
-        host.networkMonitor.setOnlineStatus(true)
+        val host = seedDeterministicHost()
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             ArtDecoShellFixture(
@@ -423,8 +478,7 @@ class ArtDecoVisualSnapshotTest {
     @Test
     @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpArtDecoShellLight() {
-        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
-        host.networkMonitor.setOnlineStatus(true)
+        val host = seedDeterministicHost()
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             ArtDecoShellFixture(
@@ -445,8 +499,7 @@ class ArtDecoVisualSnapshotTest {
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun tablet1024dpArtDecoWideRailDark() {
-        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
-        host.networkMonitor.setOnlineStatus(true)
+        val host = seedDeterministicHost()
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             ArtDecoShellFixture(
@@ -466,6 +519,92 @@ class ArtDecoVisualSnapshotTest {
     }
 
     @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpArtDecoWideRailLight() {
+        val host = seedDeterministicHost()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoShellFixture(
+                host = host,
+                isWide = true,
+                palette = lightCatalogPalette,
+                selected = NavDestination.INVENTORY,
+                title = "Inventory",
+            ) {
+                ArtDecoSampleContent(
+                    heading = "Wide Tablet Rail",
+                    body = "Persistent Art Deco left rail in the light catalog palette with geometric hairline rules.",
+                )
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Composable
+    private fun ArtDecoDesktopFloatersFixture(
+        desktopHost: ViewerHost,
+        palette: PaletteDef,
+    ) {
+        ArtDecoThemeFixture(palette = palette) {
+            val layoutState by desktopHost.layoutState.collectAsStateWithLifecycle()
+            val floaters = remember(layoutState) {
+                buildDesktopFloatersFromLayout(layoutState = layoutState)
+            }
+            val chromeState = ShellChromeState(
+                title = "Ahern",
+                subtitle = "Resident",
+                balance = "L$ 2,500",
+                isWide = true,
+                isCompactHeight = false,
+                snack = remember { SnackbarHostState() },
+                host = desktopHost,
+                onOpenBalance = {},
+                onOpenMyProfile = {},
+                onOpenAppearance = {},
+                onLogout = {},
+                selectedDestination = NavDestination.WORLD,
+                onSelectDestination = {},
+                layout = LocalLinkpointLayout.current,
+                look = LocalLinkpointLook.current,
+                telemetry = ShellTelemetrySummary(
+                    fps = 60,
+                    simStatus = "SIM OK",
+                    regionName = "Ahern",
+                    regionMaturity = "G",
+                    connectionState = ConnectionState.CONNECTED,
+                ),
+                desktopChrome = DesktopChromeState(
+                    enabled = true,
+                    floaters = floaters,
+                    clockText = "14:25",
+                ),
+                splitMode = SplitCockpitMode.DESKTOP_FLOATERS,
+            )
+            DesktopWorkspaceShell(state = chromeState) {
+                DesktopFloatersHost(
+                    host = desktopHost,
+                    mountWorldViewport = true,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.background),
+                        )
+                    },
+                    showMinimisedTray = false,
+                    panelContentOverride = { panelId ->
+                        Text(
+                            text = "Art Deco Floater: $panelId",
+                            modifier = Modifier.padding(12.dp),
+                        )
+                    },
+                )
+            }
+        }
+    }
+
+    @Test
     @Config(qualifiers = "w1440dp-h900dp-land")
     fun desktop1440dpArtDecoSteppedFloatersDark() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -474,63 +613,30 @@ class ArtDecoVisualSnapshotTest {
             configureDeterministicMultiFloaterWorkspace(desktopHost)
             composeRule.mainClock.autoAdvance = false
             composeRule.setContent {
-                ArtDecoThemeFixture(palette = decoPalette) {
-                    val layoutState by desktopHost.layoutState.collectAsStateWithLifecycle()
-                    val floaters = remember(layoutState) {
-                        buildDesktopFloatersFromLayout(layoutState = layoutState)
-                    }
-                    val chromeState = ShellChromeState(
-                        title = "Ahern",
-                        subtitle = "Resident",
-                        balance = "L$ 2,500",
-                        isWide = true,
-                        isCompactHeight = false,
-                        snack = remember { SnackbarHostState() },
-                        host = desktopHost,
-                        onOpenBalance = {},
-                        onOpenMyProfile = {},
-                        onOpenAppearance = {},
-                        onLogout = {},
-                        selectedDestination = NavDestination.WORLD,
-                        onSelectDestination = {},
-                        layout = LocalLinkpointLayout.current,
-                        look = LocalLinkpointLook.current,
-                        telemetry = ShellTelemetrySummary(
-                            fps = 60,
-                            simStatus = "SIM OK",
-                            regionName = "Ahern",
-                            regionMaturity = "G",
-                            connectionState = ConnectionState.CONNECTED,
-                        ),
-                        desktopChrome = DesktopChromeState(
-                            enabled = true,
-                            floaters = floaters,
-                            clockText = "14:25",
-                        ),
-                        splitMode = SplitCockpitMode.DESKTOP_FLOATERS,
-                    )
-                    DesktopWorkspaceShell(state = chromeState) {
-                        DesktopFloatersHost(
-                            host = desktopHost,
-                            mountWorldViewport = true,
-                            toggleZen = {},
-                            worldViewport = { _, _, _, _ ->
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(MaterialTheme.colorScheme.background),
-                                )
-                            },
-                            showMinimisedTray = false,
-                            panelContentOverride = { panelId ->
-                                Text(
-                                    text = "Art Deco Floater: $panelId",
-                                    modifier = Modifier.padding(12.dp),
-                                )
-                            },
-                        )
-                    }
-                }
+                ArtDecoDesktopFloatersFixture(
+                    desktopHost = desktopHost,
+                    palette = decoPalette,
+                )
+            }
+            captureRootSnapshot()
+        } finally {
+            desktopHost.close()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
+    fun desktop1440dpArtDecoSteppedFloatersLight() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val desktopHost = ViewerHost(app)
+        try {
+            configureDeterministicMultiFloaterWorkspace(desktopHost)
+            composeRule.mainClock.autoAdvance = false
+            composeRule.setContent {
+                ArtDecoDesktopFloatersFixture(
+                    desktopHost = desktopHost,
+                    palette = lightCatalogPalette,
+                )
             }
             captureRootSnapshot()
         } finally {
@@ -683,6 +789,18 @@ class ArtDecoVisualSnapshotTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpArtDecoControlsLight() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoThemeFixture(palette = lightCatalogPalette) {
+                ArtDecoControlsShowcase()
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpArtDecoControlsHighContrastDark() {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
@@ -696,45 +814,280 @@ class ArtDecoVisualSnapshotTest {
         captureRootSnapshot()
     }
 
+    @Composable
+    private fun ArtDecoRuleControlsShowcase() {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "Art Deco Rule Card",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "Top hairline rule framing via CardStyle.RULE with sharp 0.dp geometry.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            ThemedTelemetryCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = "REGION TELEMETRY",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = "Sim FPS: 45.0 · Dilation: 1.00 · Ping: 42 ms",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+            ThemedInlineStatusBanner(
+                title = "Parcel Notice",
+                message = "Stepped brass border rules active on Ahern Welcome Plaza.",
+                tone = StatusBadgeTone.PRIMARY,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            ThemedTextField(
+                value = "Ahern Welcome Plaza",
+                onValueChange = {},
+                label = { Text("Parcel Name") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ThemedChip(
+                    selected = true,
+                    onClick = {},
+                    playInteractionSound = false,
+                    label = { Text("Gilded") },
+                )
+                ThemedChip(
+                    selected = false,
+                    onClick = {},
+                    playInteractionSound = false,
+                    label = { Text("Hairline") },
+                )
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpArtDecoRuleControlsDark() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoThemeFixture(palette = decoPalette) {
+                ArtDecoRuleControlsShowcase()
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpArtDecoRuleControlsLight() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoThemeFixture(palette = lightCatalogPalette) {
+                ArtDecoRuleControlsShowcase()
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Composable
+    private fun ArtDecoDialogOverlayFixture(palette: PaletteDef) {
+        ArtDecoThemeFixture(palette = palette) {
+            ThemedDialog(
+                title = "Parcel Permissions",
+                subtitle = "Ahern Welcome Plaza · Art Deco Modal",
+                onDismissRequest = {},
+                playTransitionSound = false,
+                dismissButton = {
+                    ThemedButton(
+                        onClick = {},
+                        variant = ThemedButtonVariant.OUTLINED,
+                        playInteractionSound = false,
+                    ) {
+                        Text("Cancel")
+                    }
+                },
+                confirmButton = {
+                    ThemedButton(
+                        onClick = {},
+                        variant = ThemedButtonVariant.PRIMARY,
+                        playInteractionSound = false,
+                    ) {
+                        Text("Apply")
+                    }
+                },
+            ) {
+                Text(
+                    text = "Allow group members to rez objects and run scripts on this parcel.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+    }
+
     @Test
     @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpArtDecoDialogOverlayDark() {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            ArtDecoThemeFixture(palette = decoPalette) {
-                ThemedDialog(
-                    title = "Parcel Permissions",
-                    subtitle = "Ahern Welcome Plaza · Art Deco Modal",
-                    onDismissRequest = {},
-                    playTransitionSound = false,
-                    dismissButton = {
-                        ThemedButton(
+            ArtDecoDialogOverlayFixture(palette = decoPalette)
+        }
+        captureDialogOrRootSnapshot(settleTimeMs = 300L)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpArtDecoDialogOverlayLight() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoDialogOverlayFixture(palette = lightCatalogPalette)
+        }
+        captureDialogOrRootSnapshot(settleTimeMs = 300L)
+    }
+
+    @Composable
+    private fun ArtDecoDropdownMenuOverlayFixture(palette: PaletteDef) {
+        ArtDecoThemeFixture(palette = palette) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(16.dp),
+            ) {
+                Box {
+                    ThemedButton(
+                        onClick = {},
+                        playInteractionSound = false,
+                    ) {
+                        Text("Parcel Actions")
+                    }
+                    ThemedDropdownMenu(
+                        expanded = true,
+                        onDismissRequest = {},
+                    ) {
+                        ThemedDropdownMenuItem(
+                            text = { Text("Set Home Here") },
                             onClick = {},
-                            variant = ThemedButtonVariant.OUTLINED,
                             playInteractionSound = false,
-                        ) {
-                            Text("Cancel")
-                        }
-                    },
-                    confirmButton = {
-                        ThemedButton(
+                        )
+                        ThemedDropdownMenuItem(
+                            text = { Text("Copy SLURL") },
                             onClick = {},
-                            variant = ThemedButtonVariant.PRIMARY,
                             playInteractionSound = false,
-                        ) {
-                            Text("Apply")
-                        }
-                    },
-                ) {
-                    Text(
-                        text = "Allow group members to rez objects and run scripts on this parcel.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+                        )
+                        ThemedDropdownMenuItem(
+                            text = { Text("Region Telemetry") },
+                            onClick = {},
+                            playInteractionSound = false,
+                        )
+                    }
                 }
             }
         }
-        captureDialogOrRootSnapshot(settleTimeMs = 300L)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpArtDecoDropdownMenuOverlayDark() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoDropdownMenuOverlayFixture(palette = decoPalette)
+        }
+        capturePopupSnapshot(frameCount = 6, settleTimeMs = 300L)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpArtDecoDropdownMenuOverlayLight() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoDropdownMenuOverlayFixture(palette = lightCatalogPalette)
+        }
+        capturePopupSnapshot(frameCount = 6, settleTimeMs = 300L)
+    }
+
+    @Composable
+    private fun ArtDecoSnackbarOverlayFixture(palette: PaletteDef) {
+        ArtDecoThemeFixture(palette = palette) {
+            val snack = remember { SnackbarHostState() }
+            LaunchedEffect(Unit) {
+                val _ = snack.showSnackbar(
+                    message = "Saved Art Deco parcel preset",
+                    actionLabel = "Undo",
+                    duration = SnackbarDuration.Indefinite,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(16.dp),
+                ) {
+                    ThemedToolPanel(
+                        title = "Preset Archive",
+                        subtitle = "Ahern · Art Deco Snackbar Check",
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "Active preset: Grand Ballroom Gold",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+                LinkpointSnackbarHost(
+                    hostState = snack,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpArtDecoSnackbarOverlayDark() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoSnackbarOverlayFixture(palette = decoPalette)
+        }
+        captureDialogOrRootSnapshot(frameCount = 6, settleTimeMs = 500L)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpArtDecoSnackbarOverlayLight() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoSnackbarOverlayFixture(palette = lightCatalogPalette)
+        }
+        captureDialogOrRootSnapshot(frameCount = 6, settleTimeMs = 500L)
     }
 
     @Test
@@ -816,143 +1169,227 @@ class ArtDecoVisualSnapshotTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    fun compactPhone360dpArtDecoWorldHudDark() {
+    fun compactPhone360dpArtDecoLoginLight() {
         val host = seedDeterministicHost()
-        val nearbyAvatars = listOf(
-            NearbyAvatar(
-                id = AVATAR_RESIDENT_A_ID,
-                name = "Gatsby Architect",
-                x = 136,
-                y = 140,
-                z = 25,
-                distance = 14.4,
-            ),
-            NearbyAvatar(
-                id = AVATAR_RESIDENT_B_ID,
-                name = "Deco Curator",
-                x = 116,
-                y = 122,
-                z = 25,
-                distance = 13.4,
-            ),
-        )
-        val activeToasts = listOf(
-            NearbyChatToastItem(
-                entry = ChatEntry(
-                    id = 301L,
-                    timestampMs = FIXED_TIMESTAMP_MS,
-                    kind = ChatKind.LOCAL,
-                    fromId = AVATAR_RESIDENT_A_ID,
-                    fromName = "Gatsby Architect",
-                    text = "Welcome to Ahern Grand Ballroom.",
-                ),
-                expiresAtMs = FIXED_TIMESTAMP_MS + 10_000L,
-            ),
-            NearbyChatToastItem(
-                entry = ChatEntry(
-                    id = 302L,
-                    timestampMs = FIXED_TIMESTAMP_MS + 1_000L,
-                    kind = ChatKind.LOCAL,
-                    fromId = AVATAR_RESIDENT_B_ID,
-                    fromName = "Deco Curator",
-                    text = "Stepped brass perimeters and local chat active.",
-                ),
-                expiresAtMs = FIXED_TIMESTAMP_MS + 11_000L,
-            ),
-        )
+        host.setLayout(artDecoPack.key)
+        host.setPalette(lightCatalogPalette.key)
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             ArtDecoThemeFixture(
-                palette = decoPalette,
+                palette = lightCatalogPalette,
                 reduceMotion = false,
             ) {
-                val look = LocalLinkpointLook.current
-                Box(
+                LoginScreen(host = host)
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Composable
+    private fun ArtDecoWorldHudFixture(
+        host: ViewerHost,
+        palette: PaletteDef,
+    ) {
+        val nearbyAvatars = remember {
+            listOf(
+                NearbyAvatar(
+                    id = AVATAR_RESIDENT_A_ID,
+                    name = "Gatsby Architect",
+                    x = 136,
+                    y = 140,
+                    z = 25,
+                    distance = 14.4,
+                ),
+                NearbyAvatar(
+                    id = AVATAR_RESIDENT_B_ID,
+                    name = "Deco Curator",
+                    x = 116,
+                    y = 122,
+                    z = 25,
+                    distance = 13.4,
+                ),
+            )
+        }
+        val activeToasts = remember {
+            listOf(
+                NearbyChatToastItem(
+                    entry = ChatEntry(
+                        id = 301L,
+                        timestampMs = FIXED_TIMESTAMP_MS,
+                        kind = ChatKind.LOCAL,
+                        fromId = AVATAR_RESIDENT_A_ID,
+                        fromName = "Gatsby Architect",
+                        text = "Welcome to Ahern Grand Ballroom.",
+                    ),
+                    expiresAtMs = FIXED_TIMESTAMP_MS + 10_000L,
+                ),
+                NearbyChatToastItem(
+                    entry = ChatEntry(
+                        id = 302L,
+                        timestampMs = FIXED_TIMESTAMP_MS + 1_000L,
+                        kind = ChatKind.LOCAL,
+                        fromId = AVATAR_RESIDENT_B_ID,
+                        fromName = "Deco Curator",
+                        text = "Stepped brass perimeters and local chat active.",
+                    ),
+                    expiresAtMs = FIXED_TIMESTAMP_MS + 11_000L,
+                ),
+            )
+        }
+        ArtDecoThemeFixture(
+            palette = palette,
+            reduceMotion = false,
+        ) {
+            val look = LocalLinkpointLook.current
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(12.dp),
+            ) {
+                WorldMinimapOverlay(
+                    state = MiniMapState(visible = true, showChatRings = true),
+                    selfPos = Vec3(128f, 128f, 25f),
+                    selfId = AVATAR_SELF_ID,
+                    cameraYawRad = 0f,
+                    nearbyAvatars = nearbyAvatars,
+                    rlvaCanShowMinimap = true,
+                    rlvaCanShowLocation = true,
+                    onTapWalk = { _, _ -> },
+                    onLongPressTeleport = { _, _ -> },
+                    onCycleZoom = {},
+                    onToggleRotate = {},
+                    onClose = {},
+                    compact = false,
+                    modifier = Modifier.align(Alignment.TopEnd),
+                )
+                Column(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background)
-                        .padding(12.dp),
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    WorldMinimapOverlay(
-                        state = MiniMapState(visible = true, showChatRings = true),
-                        selfPos = Vec3(128f, 128f, 25f),
-                        selfId = AVATAR_SELF_ID,
-                        cameraYawRad = 0f,
-                        nearbyAvatars = nearbyAvatars,
-                        rlvaCanShowMinimap = true,
-                        rlvaCanShowLocation = true,
-                        onTapWalk = { _, _ -> },
-                        onLongPressTeleport = { _, _ -> },
-                        onCycleZoom = {},
-                        onToggleRotate = {},
-                        onClose = {},
-                        compact = false,
-                        modifier = Modifier.align(Alignment.TopEnd),
+                    NearbyChatOverlayStrip(
+                        toasts = activeToasts,
+                        translationStates = emptyMap(),
+                        privacyShieldActive = false,
+                        shape = look.feedShape,
+                        onTapToast = {},
                     )
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        NearbyChatOverlayStrip(
-                            toasts = activeToasts,
-                            translationStates = emptyMap(),
-                            privacyShieldActive = false,
-                            shape = look.feedShape,
-                            onTapToast = {},
-                        )
-                        WorldChatBar(
-                            host = host,
-                            focusRequester = remember { FocusRequester() },
-                            onOpenFullChat = {},
-                            compactLayout = true,
-                            recessed = false,
-                        )
-                    }
+                    WorldChatBar(
+                        host = host,
+                        focusRequester = remember { FocusRequester() },
+                        onOpenFullChat = {},
+                        compactLayout = true,
+                        recessed = false,
+                    )
                 }
             }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpArtDecoWorldHudDark() {
+        val host = seedDeterministicHost()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoWorldHudFixture(host = host, palette = decoPalette)
         }
         captureRootSnapshot(frameCount = 6)
     }
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    fun compactPhone360dpArtDecoSoundRadarOverlayDark() {
-        val blipsFlow = MutableStateFlow(
-            listOf(
-                SoundRadarBlip(
-                    id = "voice:1",
-                    kind = SoundRadarBlipKind.VOICE,
-                    azimuthRad = 0f,
-                    elevationRad = (PI / 3.0).toFloat(),
-                    distanceMeters = 6f,
-                    intensity = 0.85f,
-                    label = "Ballroom Stage",
-                ),
-            ),
-        )
+    fun compactPhone360dpArtDecoWorldHudLight() {
+        val host = seedDeterministicHost()
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            ArtDecoThemeFixture(
-                palette = decoPalette,
-                reduceMotion = false,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background),
-                ) {
-                    SoundRadarOverlay(
-                        blipsFlow = blipsFlow,
-                        visible = true,
-                        hudTopClearance = 80.dp,
-                        hudBottomClearance = 120.dp,
-                    )
-                }
-            }
+            ArtDecoWorldHudFixture(host = host, palette = lightCatalogPalette)
         }
         captureRootSnapshot(frameCount = 6)
+    }
+
+    @Composable
+    private fun ArtDecoSoundRadarOverlayFixture(palette: PaletteDef) {
+        val blipsFlow = remember {
+            MutableStateFlow(
+                listOf(
+                    SoundRadarBlip(
+                        id = "voice:1",
+                        kind = SoundRadarBlipKind.VOICE,
+                        azimuthRad = 0f,
+                        elevationRad = (PI / 3.0).toFloat(),
+                        distanceMeters = 6f,
+                        intensity = 0.85f,
+                        label = "Ballroom Stage",
+                    ),
+                ),
+            )
+        }
+        ArtDecoThemeFixture(
+            palette = palette,
+            reduceMotion = false,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background),
+            ) {
+                SoundRadarOverlay(
+                    blipsFlow = blipsFlow,
+                    visible = true,
+                    hudTopClearance = 80.dp,
+                    hudBottomClearance = 120.dp,
+                )
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpArtDecoSoundRadarOverlayDark() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoSoundRadarOverlayFixture(palette = decoPalette)
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpArtDecoSoundRadarOverlayLight() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoSoundRadarOverlayFixture(palette = lightCatalogPalette)
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Composable
+    private fun ArtDecoWorldLagMeterOverlayFixture(palette: PaletteDef) {
+        ArtDecoThemeFixture(
+            palette = palette,
+            reduceMotion = false,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(12.dp),
+            ) {
+                WorldLagMeterOverlay(
+                    worldStats = sampleWorldStats(),
+                    simTelemetry = sampleLiveHealthySimTelemetry(FIXED_TIMESTAMP_MS),
+                    regionName = "Ahern",
+                    vramBudgetMb = 512,
+                    onDisableOverlay = {},
+                    initialExpanded = true,
+                    nowMsOverride = FIXED_TIMESTAMP_MS,
+                    telemetryVerbosity = TelemetryVerbosity.ADVANCED,
+                )
+            }
+        }
     }
 
     @Test
@@ -960,74 +1397,250 @@ class ArtDecoVisualSnapshotTest {
     fun compactPhone360dpArtDecoWorldLagMeterOverlayDark() {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            ArtDecoThemeFixture(
-                palette = decoPalette,
-                reduceMotion = false,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background)
-                        .padding(12.dp),
-                ) {
-                    WorldLagMeterOverlay(
-                        worldStats = sampleWorldStats(),
-                        simTelemetry = sampleLiveHealthySimTelemetry(FIXED_TIMESTAMP_MS),
-                        regionName = "Ahern",
-                        vramBudgetMb = 512,
-                        onDisableOverlay = {},
-                        initialExpanded = true,
-                        nowMsOverride = FIXED_TIMESTAMP_MS,
-                        telemetryVerbosity = TelemetryVerbosity.ADVANCED,
-                    )
-                }
-            }
+            ArtDecoWorldLagMeterOverlayFixture(palette = decoPalette)
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpArtDecoWorldLagMeterOverlayLight() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoWorldLagMeterOverlayFixture(palette = lightCatalogPalette)
         }
         captureRootSnapshot(frameCount = 6)
     }
 
     @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    private fun ArtDecoBottomSheetOverlayFixture(palette: PaletteDef) {
+        ArtDecoThemeFixture(palette = palette) {
+            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background,
+            ) {
+                ThemedBottomSheet(
+                    onDismissRequest = {},
+                    title = "Region Telemetry",
+                    subtitle = "Ahern · Art Deco Sheet",
+                    sheetState = sheetState,
+                    playTransitionSound = false,
+                    archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = "Simulator dilation: 1.00 · Script time: 3.4 ms",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "Art Deco bottom sheet renders with sharp 0.dp framing and gold metallic hairline accents.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     @Test
     @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpArtDecoBottomSheetOverlayDark() {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            ArtDecoThemeFixture(palette = decoPalette) {
-                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background,
-                ) {
-                    ThemedBottomSheet(
-                        onDismissRequest = {},
-                        title = "Region Telemetry",
-                        subtitle = "Ahern · Art Deco Sheet",
-                        sheetState = sheetState,
-                        playTransitionSound = false,
-                        archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = "Simulator dilation: 1.00 · Script time: 3.4 ms",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = "Art Deco bottom sheet renders with sharp 0.dp framing and gold metallic hairline accents.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
+            ArtDecoBottomSheetOverlayFixture(palette = decoPalette)
         }
         captureDialogOrRootSnapshot(settleTimeMs = 1000L)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpArtDecoBottomSheetOverlayLight() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoBottomSheetOverlayFixture(palette = lightCatalogPalette)
+        }
+        captureDialogOrRootSnapshot(settleTimeMs = 1000L)
+    }
+
+    @Composable
+    private fun ArtDecoQuickPrefsDrawerFixture(
+        host: ViewerHost,
+        palette: PaletteDef,
+    ) {
+        ArtDecoThemeFixture(palette = palette) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background,
+            ) {
+                QuickPrefsDrawer(
+                    host = host,
+                    onClose = {},
+                    embeddedInSheet = true,
+                )
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpArtDecoQuickPrefsDrawerDark() {
+        val host = seedDeterministicHost()
+        host.setLayout(artDecoPack.key)
+        host.setPalette(decoPalette.key)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoQuickPrefsDrawerFixture(host = host, palette = decoPalette)
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpArtDecoQuickPrefsDrawerLight() {
+        val host = seedDeterministicHost()
+        host.setLayout(artDecoPack.key)
+        host.setPalette(lightCatalogPalette.key)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoQuickPrefsDrawerFixture(host = host, palette = lightCatalogPalette)
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Composable
+    private fun ArtDecoPhototoolsDrawerFixture(
+        host: ViewerHost,
+        palette: PaletteDef,
+    ) {
+        ArtDecoThemeFixture(palette = palette) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background,
+            ) {
+                PhototoolsDrawer(
+                    host = host,
+                    cameraRig = null,
+                    onClose = {},
+                    embeddedInSheet = true,
+                )
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpArtDecoPhototoolsDrawerDark() {
+        val host = seedDeterministicHost()
+        host.setLayout(artDecoPack.key)
+        host.setPalette(decoPalette.key)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoPhototoolsDrawerFixture(host = host, palette = decoPalette)
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpArtDecoPhototoolsDrawerLight() {
+        val host = seedDeterministicHost()
+        host.setLayout(artDecoPack.key)
+        host.setPalette(lightCatalogPalette.key)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoPhototoolsDrawerFixture(host = host, palette = lightCatalogPalette)
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Composable
+    private fun ArtDecoLiveDesignPreviewCardFixture(palette: PaletteDef) {
+        ArtDecoThemeFixture(palette = palette) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(16.dp),
+            ) {
+                LiveDesignPreviewCard(
+                    activeLayout = artDecoPack,
+                    activePalette = palette,
+                    crtEffectsEnabled = false,
+                    glassEffectsEnabled = false,
+                )
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpArtDecoLiveDesignPreviewCardDark() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoLiveDesignPreviewCardFixture(palette = decoPalette)
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpArtDecoLiveDesignPreviewCardLight() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoLiveDesignPreviewCardFixture(palette = lightCatalogPalette)
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Composable
+    private fun ArtDecoMoreScreenFixture(
+        host: ViewerHost,
+        palette: PaletteDef,
+    ) {
+        ArtDecoThemeFixture(palette = palette) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background),
+            ) {
+                MoreScreen(host = host)
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpArtDecoMoreScreenDark() {
+        val host = seedDeterministicHost()
+        host.setLayout(artDecoPack.key)
+        host.setPalette(decoPalette.key)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoMoreScreenFixture(host = host, palette = decoPalette)
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpArtDecoMoreScreenLight() {
+        val host = seedDeterministicHost()
+        host.setLayout(artDecoPack.key)
+        host.setPalette(lightCatalogPalette.key)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoMoreScreenFixture(host = host, palette = lightCatalogPalette)
+        }
+        captureRootSnapshot(frameCount = 6)
     }
 
     private companion object {
