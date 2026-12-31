@@ -1203,6 +1203,7 @@ enum class ViewerHostStringKey(
     SOCIAL_RADAR_SUMMARY_WITH_ROLES("Region radar: %1\$s, %2\$s"),
     SPLIT_DETAIL_INVENTORY_TRASH_FAILED("Could not move \\\"%1\$s\\\" to Trash"),
     TAB_CHAT_COMPACT("Chat"),
+    TAB_INVENTORY_COMPACT("Inv"),
     TAB_MORE("More"),
     TAB_PEOPLE("People"),
     TAB_PEOPLE_COMPACT("People"),

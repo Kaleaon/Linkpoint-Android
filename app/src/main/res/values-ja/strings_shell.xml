@@ -2217,6 +2217,7 @@
     <string name="tab_friends">フレンド</string>
     <string name="tab_groups">グループ</string>
     <string name="tab_inventory">インベントリ</string>
+    <string name="tab_inventory_compact">持ち物</string>
     <string name="tab_map">マップ</string>
     <string name="tab_more">その他</string>
     <string name="tab_mute_list">ミュート一覧</string>

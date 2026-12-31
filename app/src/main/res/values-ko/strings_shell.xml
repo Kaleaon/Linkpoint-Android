@@ -2217,6 +2217,7 @@
     <string name="tab_friends">친구</string>
     <string name="tab_groups">그룹</string>
     <string name="tab_inventory">인벤토리</string>
+    <string name="tab_inventory_compact">인벤</string>
     <string name="tab_map">지도</string>
     <string name="tab_more">더보기</string>
     <string name="tab_mute_list">차단 목록</string>

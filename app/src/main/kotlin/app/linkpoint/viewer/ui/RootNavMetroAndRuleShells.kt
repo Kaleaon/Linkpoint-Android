@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,11 +34,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
@@ -382,6 +385,34 @@ internal fun MetroPivotShell(
     }
 }
 
+/**
+ * Derives the Art Deco micro navigation label style (`10.sp` Jost with tightened tracking `<= 0.1em`)
+ * from [baseLabelStyle] (`MaterialTheme.typography.labelSmall`) without mutating global typography.
+ *
+ * Aligns both the compact `360dp` bottom bar and the `104dp` wide rail to the upstream `10px` micro
+ * nav scale so all six compact tabs fit in equal-weight slots and long single-word wide-rail labels
+ * (`TRANSACTIONS`, `TRANSAKTIONEN`, `TRANSACCIONES`, `ABBIGLIAMENTO`) remain intact on one line.
+ */
+internal fun resolveRuleAndRailNavLabelStyle(
+    baseLabelStyle: TextStyle,
+    isCompressed: Boolean = false,
+    allowCompressedTwoLines: Boolean = false,
+): TextStyle {
+    val baseSizeSp = if (baseLabelStyle.fontSize.isSpecified) baseLabelStyle.fontSize.value else 11f
+    val microSizeSp = (baseSizeSp * (10f / 11f)).coerceAtLeast(10f)
+    val microLineHeight = if (isCompressed && allowCompressedTwoLines && baseLabelStyle.lineHeight.isSpecified) {
+        (baseLabelStyle.lineHeight.value * 0.8125f).sp
+    } else {
+        baseLabelStyle.lineHeight
+    }
+    val microLetterSpacing = if (isCompressed) 0.25.sp else 0.5.sp
+    return baseLabelStyle.copy(
+        fontSize = microSizeSp.sp,
+        lineHeight = microLineHeight,
+        letterSpacing = microLetterSpacing,
+    )
+}
+
 /** 5. Art Deco: architectural left rail on wide screens and double-ruled bottom bar on phones. */
 @Composable
 internal fun RuleAndRailShell(
@@ -562,21 +593,19 @@ internal fun RuleAndRailShell(
                                 useRailLabel = true,
                             )
                             val railTabColor = if (active) activeTabContentColor else cs.onSurfaceVariant
-                            val baseLabelStyle = MaterialTheme.typography.labelSmall
-                            val railTabStyle = if (isCompressed) {
-                                baseLabelStyle.copy(
-                                    letterSpacing = 0.2.sp,
-                                    lineHeight = if (allowCompressedTwoLines) (baseLabelStyle.lineHeight.value * 0.8125f).sp else baseLabelStyle.lineHeight,
-                                )
-                            } else {
-                                baseLabelStyle
-                            }
-                            if (isCompressed && !allowCompressedTwoLines) {
+                            val railTabStyle = resolveRuleAndRailNavLabelStyle(
+                                baseLabelStyle = MaterialTheme.typography.labelSmall,
+                                isCompressed = isCompressed,
+                                allowCompressedTwoLines = allowCompressedTwoLines,
+                            )
+                            val allowMultiLine = railTabLabel.any { it.isWhitespace() } &&
+                                (!isCompressed || allowCompressedTwoLines)
+                            if (allowMultiLine) {
                                 Text(
                                     text = railTabLabel,
                                     style = railTabStyle,
                                     color = railTabColor,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     softWrap = true,
                                     textAlign = TextAlign.Center,
                                     overflow = TextOverflow.Ellipsis,
@@ -589,8 +618,8 @@ internal fun RuleAndRailShell(
                                     text = railTabLabel,
                                     style = railTabStyle,
                                     color = railTabColor,
-                                    maxLines = 2,
-                                    softWrap = true,
+                                    maxLines = 1,
+                                    softWrap = false,
                                     textAlign = TextAlign.Center,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier
@@ -727,7 +756,7 @@ internal fun RuleAndRailShell(
                         alternate = cs.onSurface,
                         minRatio = state.look.textFloor,
                     )
-                    val ruleRailTabLabelStyle = MaterialTheme.typography.labelSmall
+                    val ruleRailTabLabelStyle = resolveRuleAndRailNavLabelStyle(MaterialTheme.typography.labelSmall)
                     val ruleRailTabHorizontalPadding = 2.dp
                     // Book posture: the bar spans only the leading split
                     // pane, so resolve through the book-pane clamp instead
@@ -800,6 +829,7 @@ internal fun RuleAndRailShell(
                                     maxLines = 1,
                                     softWrap = false,
                                     overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                    modifier = if (isScrollable) Modifier.width(IntrinsicSize.Max) else Modifier,
                                 )
                             }
                         }

@@ -2448,6 +2448,7 @@
     <string name="tab_friends">Друзья</string>
     <string name="tab_groups">Группы</string>
     <string name="tab_inventory">Инвентарь</string>
+    <string name="tab_inventory_compact">Инв.</string>
     <string name="tab_map">Карта</string>
     <string name="tab_more">Ещё</string>
     <string name="tab_mute_list">Чёрный список</string>
