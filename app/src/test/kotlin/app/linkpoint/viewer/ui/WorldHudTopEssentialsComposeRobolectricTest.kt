@@ -1683,9 +1683,13 @@ class WorldHudTopEssentialsComposeRobolectricTest {
                 .getUnclippedBoundsInRoot()
             val killSwitchBounds = composeRule.onNodeWithTag("world_mcp_kill_switch_chip")
                 .assertIsDisplayed()
+                .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
                 .getUnclippedBoundsInRoot()
             val zenToggleBounds = composeRule.onNodeWithTag("world_zen_toggle")
                 .assertIsDisplayed()
+                .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
                 .getUnclippedBoundsInRoot()
 
             assertEquals(
@@ -1724,9 +1728,13 @@ class WorldHudTopEssentialsComposeRobolectricTest {
             val restoreLabel = "restore controls @ ${scale}x"
             val quickPrefsRestoreBounds = composeRule.onNodeWithTag("world_hud_quick_prefs_restore_button")
                 .assertIsDisplayed()
+                .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
                 .getUnclippedBoundsInRoot()
             val restoreChipBounds = composeRule.onNodeWithTag("world_hud_restore_chip")
                 .assertIsDisplayed()
+                .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
                 .getUnclippedBoundsInRoot()
 
             assertEquals(
@@ -1761,9 +1769,13 @@ class WorldHudTopEssentialsComposeRobolectricTest {
             val zenLabel = "zen mode @ ${scale}x"
             val muteBounds = composeRule.onNodeWithTag("world_zen_master_mute_button")
                 .assertIsDisplayed()
+                .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
                 .getUnclippedBoundsInRoot()
             val bellBounds = composeRule.onNodeWithTag("world_zen_notifications_button")
                 .assertIsDisplayed()
+                .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
                 .getUnclippedBoundsInRoot()
 
             assertEquals(
