@@ -338,6 +338,11 @@ class ViewerHost private constructor(
         set(value) {
             runtime.rentLeaseStoreRef = value
         }
+    internal var tenantLeaseStoreRef: TenantLeaseStore?
+        get() = runtime.tenantLeaseStoreRef
+        set(value) {
+            runtime.tenantLeaseStoreRef = value
+        }
     internal var studioLocalAssetStoreRef: StudioLocalAssetStore?
         get() = runtime.studioLocalAssetStoreRef
         set(value) {

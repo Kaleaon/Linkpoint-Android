@@ -374,6 +374,14 @@ internal class ViewerHostAccountGridDomainImpl(
                 )
             }
         },
+        onReceivedIncomingPayment = { accountKey, notice ->
+            with(host) {
+                val _ = landWatchdog.onIncomingPayment(
+                    accountKey = accountKey,
+                    notice = notice,
+                )
+            }
+        },
     )
 
     internal var recentPeopleBoundAccountScope: String? = null
