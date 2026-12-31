@@ -424,8 +424,12 @@ class MultiTeleportPssSoakInstrumentationTest {
                     File(context.filesDir, "soak_reports")
                 }
                 val _ = dir.mkdirs()
-                File(dir, "$progressPrefix-soak-progress-$backendName.txt")
-                    .appendText("$stage\n", Charsets.UTF_8)
+                val progressFile = File(dir, "$progressPrefix-soak-progress-$backendName.txt")
+                java.io.FileOutputStream(progressFile, true).use { fos ->
+                    fos.write("$stage\n".toByteArray(Charsets.UTF_8))
+                    fos.flush()
+                    val _ = runCatching { fos.fd.sync() }
+                }
             }
         }
         markStage("start")
@@ -813,6 +817,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                             frameFixtureRegion = ::frameRegion,
                             frameDiagnostics = ::frameDiagnosticsSummary,
                         )
+                        markStage(if (useRegionCrossing) "crossing-cycle-$cycle-settled" else "teleport-cycle-$cycle-settled")
                         if (useRegionCrossing && localGrid != null) {
                             assertTrue(
                                 "[$backendName] Region crossing must preserve flight (clearFlight=false) on cycle $cycle",
@@ -827,6 +832,14 @@ class MultiTeleportPssSoakInstrumentationTest {
                                     "(teleportHistory=${localGrid.teleportHistory})",
                                 localGrid.teleportHistory.isEmpty(),
                             )
+                            if (!useGles) {
+                                // Proactively evict the departed region's textures and meshes from
+                                // Filament before enabling the next neighbour simulator so SwiftShader
+                                // never retains two regions' worth of native allocations simultaneously.
+                                val departedRegion = localGrid.regions[cycle - 1]
+                                filamentRenderer?.evictTextures(departedRegion.primTextureIds)
+                                filamentRenderer?.evictMeshes(departedRegion.meshAssetIds)
+                            }
                         }
                         android.util.Log.i(
                             "PssSoakSuite",
@@ -1079,11 +1092,15 @@ class MultiTeleportPssSoakInstrumentationTest {
                     // Stop Choreographer frame submission first so Filament's backend thread
                     // (SwiftShader) can drain any in-flight frame while we disconnect the session,
                     // before WorldRenderer.destroy() calls flushAndWait + engine.destroy().
+                    markStage("teardown-stop-renderers")
                     val stopLatch = CountDownLatch(1)
                     val _ = teardownHandler.post {
                         try {
                             surfaceReadyCallbackRef.getAndSet(null)?.let { (holder, callback) ->
                                 holder.removeCallback(callback)
+                            }
+                            filamentRenderer?.let { renderer ->
+                                surfaceViewRef?.holder?.removeCallback(renderer)
                             }
                             stopActiveRenderersOnMainThread()
                         } finally {
@@ -1091,6 +1108,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                         }
                     }
                     val stopped = stopLatch.await(5, TimeUnit.SECONDS)
+                    markStage("teardown-logout")
                     if (host.session.state.value != ConnectionState.DISCONNECTED) {
                         val _ = runCatching { host.logout() }
                         val _ = awaitCondition(timeoutMs = 3_000L) {
@@ -1101,6 +1119,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                     // (before ActivityScenario.close() tears down the window/surface). Wait long
                     // enough for SwiftShader to finish engine.destroy() so ActivityScenario.close()
                     // never races with Filament teardown or hits an Activity destroy ANR.
+                    markStage("teardown-destroy-renderers")
                     val teardownLatch = CountDownLatch(1)
                     val _ = teardownHandler.post {
                         try {
@@ -1109,19 +1128,24 @@ class MultiTeleportPssSoakInstrumentationTest {
                             teardownLatch.countDown()
                         }
                     }
-                    val destroyed = teardownLatch.await(20, TimeUnit.SECONDS)
-                    val teardownElapsedMs = System.currentTimeMillis() - teardownStartMs
-                    Log.i(
-                        LOG_TAG,
-                        "teardown[$backendName]: stopped=$stopped destroyed=$destroyed abandoned=${filamentTeardownAbandoned.get()} elapsedMs=$teardownElapsedMs",
-                    )
+                    var destroyed = teardownLatch.await(20, TimeUnit.SECONDS)
                     if (!destroyed) {
+                        filamentTeardownAbandoned.set(true)
                         val mainThread = android.os.Looper.getMainLooper().thread
                         Log.e(LOG_TAG, "teardown[$backendName]: renderer destroy timed out; main state=${mainThread.state}")
                         for (frame in mainThread.stackTrace.take(24)) {
                             Log.e(LOG_TAG, "teardown[$backendName]:   at $frame")
                         }
+                        // Allow a brief final grace window so an almost-finished engine.destroy()
+                        // does not race ActivityScenario.close().
+                        destroyed = teardownLatch.await(5, TimeUnit.SECONDS)
                     }
+                    val teardownElapsedMs = System.currentTimeMillis() - teardownStartMs
+                    Log.i(
+                        LOG_TAG,
+                        "teardown[$backendName]: stopped=$stopped destroyed=$destroyed abandoned=${filamentTeardownAbandoned.get()} elapsedMs=$teardownElapsedMs",
+                    )
+                    markStage(if (destroyed) "teardown-complete" else "teardown-destroy-timeout")
                     markStage("scenario-close")
                 }
             } finally {
@@ -1151,6 +1175,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                     LOG_TAG,
                     "scenario-close[$backendName]: closed=$closed abandoned=$abandoned elapsedMs=${System.currentTimeMillis() - closeStartMs}",
                 )
+                markStage(if (closed) "scenario-closed" else "scenario-close-timeout")
             }
         } finally {
             if (filamentRenderer != null || glesRenderer != null) {

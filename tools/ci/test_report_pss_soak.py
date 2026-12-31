@@ -1585,6 +1585,37 @@ class ReportPssSoakTest(unittest.TestCase):
                 report_pss_soak.STATUS_FAIL,
             )
 
+    def test_discovers_orchestrator_isolated_multi_teleport_and_region_crossing_reports(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fil_tp_dir = os.path.join(tmp, "debugAndroidTest", "pixel6Api34Atd", "test_filament_tp")
+            fil_rc_dir = os.path.join(tmp, "debugAndroidTest", "pixel6Api34Atd", "test_filament_rc")
+            gles_tp_dir = os.path.join(tmp, "debugAndroidTest", "pixel6Api34Atd", "test_gles_tp")
+            os.makedirs(fil_tp_dir, exist_ok=True)
+            os.makedirs(fil_rc_dir, exist_ok=True)
+            os.makedirs(gles_tp_dir, exist_ok=True)
+            crossing_report = _sample_soak_report("filament")
+            crossing_report["workloadContract"] = baseline_common.build_report_workload_contract("region-crossing")
+            _write_json(
+                os.path.join(fil_tp_dir, "multi-teleport-pss-soak-report-filament.json"),
+                _sample_soak_report("filament"),
+            )
+            _write_json(
+                os.path.join(fil_rc_dir, "region-crossing-pss-soak-report-filament.json"),
+                crossing_report,
+            )
+            _write_json(
+                os.path.join(gles_tp_dir, "multi-teleport-pss-soak-report-gles.json"),
+                _sample_soak_report("gles"),
+            )
+
+            reports, parse_errors, file_count = report_pss_soak.parse_soak_reports([tmp])
+            self.assertEqual(parse_errors, [])
+            self.assertEqual(file_count, 3)
+            self.assertEqual(
+                sorted(reports.keys()),
+                ["filament", "filament::region-crossing", "gles"],
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

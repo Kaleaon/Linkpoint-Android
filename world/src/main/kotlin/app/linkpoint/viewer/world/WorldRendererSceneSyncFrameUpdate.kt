@@ -317,11 +317,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             forceSync = true
         }
         val regionHandleForFrame = session.region.value?.handle ?: 0L
-        if (regionHandleForFrame != lastLightRegionHandle && lastLightRegionHandle != 0L) {
-            terrain.onRegionChanged()
-            neighborTrimCooldown.clear()
-            forceSync = true
-        }
+        val _ = onRegionChangedBeforeSync(regionHandleForFrame)
         val anyPendingStreams = hasPendingStreams || hudRenderer.hasPendingHudAssets || geometryWorker.hasPendingWork()
         val syncIntervalNs = WorldRenderOptimization.syncIntervalNanos(anyPendingStreams)
         val shouldSyncNow = FilamentRenderPolicy.shouldRunSceneSync(

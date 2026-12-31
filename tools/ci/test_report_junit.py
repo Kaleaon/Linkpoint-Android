@@ -3226,6 +3226,39 @@ class SharedReportJunitTest(unittest.TestCase):
                 expected_instrumentation_sha256=expected_digest,
             )
 
+    def test_parses_orchestrator_per_test_xml_with_isolated_crash(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for idx in range(42):
+                suite_dir = os.path.join(tmp, f"test_{idx:02d}")
+                os.makedirs(suite_dir, exist_ok=True)
+                xml_path = os.path.join(suite_dir, f"TEST-pixel6Api34Atd-test_{idx:02d}.xml")
+                with open(xml_path, "w", encoding="utf-8") as fh:
+                    fh.write(
+                        f'<testsuite name="app.linkpoint.viewer.Suite{idx % 7}" tests="1" failures="0" errors="0">'
+                        f'<testcase classname="app.linkpoint.viewer.Suite{idx % 7}" name="testCase{idx}" time="0.25"/>'
+                        f"</testsuite>"
+                    )
+            crash_dir = os.path.join(tmp, "test_42_crash")
+            os.makedirs(crash_dir, exist_ok=True)
+            with open(os.path.join(crash_dir, "TEST-pixel6Api34Atd-crash.xml"), "w", encoding="utf-8") as fh:
+                fh.write(
+                    '<testsuite name="app.linkpoint.viewer.MultiTeleportPssSoakInstrumentationTest" '
+                    'tests="1" failures="1" errors="0">'
+                    '<testcase classname="app.linkpoint.viewer.MultiTeleportPssSoakInstrumentationTest" '
+                    'name="filamentRegionCrossingPssSoakAndTrimReclamation" time="12.5">'
+                    '<failure message="Instrumentation run failed due to Process crashed (status -1)">status -1</failure>'
+                    "</testcase></testsuite>"
+                )
+
+            totals, failures = report_junit.parse_junit_reports([tmp])
+            self.assertEqual(totals["files"], 43)
+            self.assertEqual(totals["tests"], 43)
+            self.assertEqual(totals["passed"], 42)
+            self.assertEqual(totals["failures"], 1)
+            self.assertEqual(totals["errors"], 0)
+            self.assertEqual(len(failures), 1)
+            self.assertEqual(failures[0]["name"], "filamentRegionCrossingPssSoakAndTrimReclamation")
+
 
 if __name__ == "__main__":
     unittest.main()

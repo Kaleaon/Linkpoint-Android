@@ -1884,6 +1884,7 @@ class WorldRenderer(
     override fun evictLocalTextures() = diagnosticsDelegate.evictLocalTextures()
     override fun evictMeshes(ids: Collection<UUID>) = diagnosticsDelegate.evictMeshes(ids)
     override fun evictLocalMeshes() = diagnosticsDelegate.evictLocalMeshes()
+    internal fun onRegionChangedBeforeSync(regionHandle: Long): Boolean = diagnosticsDelegate.onRegionChangedBeforeSync(regionHandle)
     override fun captureSceneDiagnostics(
         includeMeshIntegrityCheck: Boolean,
         includeAllRegionObjects: Boolean,

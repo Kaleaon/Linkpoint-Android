@@ -694,6 +694,45 @@ internal class WorldRendererDiagnosticsDelegate(
         }
     }
 
+    fun onRegionChangedBeforeSync(regionHandle: Long): Boolean = with(host) {
+        FilamentRegionChangeCoordinator.handleRegionChangeBeforeSync(
+            previousRegionHandle = lastLightRegionHandle,
+            newRegionHandle = regionHandle,
+            isSoftwareGlRenderer = isSoftwareGlRenderer,
+            updateRegionHandle = { next -> lastLightRegionHandle = next },
+            resetFadeState = {
+                lightFader.reset()
+                lightSyncGate.invalidate()
+                lastBudgetedLightCount = 0
+                lightSpecsScratch.clear()
+                appliedLightVisibility.clear()
+                avatarRevealCoordinator.clear()
+            },
+            onDepartingRegionResetState = {
+                freezeFrameEnabled = false
+                terrain.onRegionChanged()
+                neighborTrimCooldown.clear()
+            },
+            destroyPriorRegionEntities = {
+                for (d in drawn.values) destroyDrawn(d)
+                drawn.clear()
+                destroyAllNeighborObjects()
+                staticInstancePool.destroyAll()
+                ownedDrawnGeometryTracker.clear()
+                animatedDrawnIds.clear()
+                flexDrawnIds.clear()
+                texAnimDrawnIds.clear()
+                clearMultiFaceBlendTracking()
+                cpuSkinRequiredIds.clear()
+                readyAttachmentsVersion++
+                for (localId in lightEntities.keys.toList()) destroyLightEntity(localId)
+            },
+            evictInactiveCaches = { evictInactiveCachesOnRegionChange() },
+            scheduleReclaimMemorySkipFrame = { pendingTrimReclaimMemorySkipFrame = true },
+            markForceSync = { forceSync = true },
+        )
+    }
+
     fun evictInactiveCachesOnRegionChange() {
         with(host) {
             neighborTrimCooldown.clear()
