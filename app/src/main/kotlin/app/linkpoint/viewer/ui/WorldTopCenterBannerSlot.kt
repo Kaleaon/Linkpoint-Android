@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.mcp.McpKillSwitchSource
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.scene.CameraFocusTarget
@@ -248,7 +249,7 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                                 pending = pendingApproval,
                                 queueCount = mcpPendingApprovals.size,
                                 onDecision = host::resolveMcpApproval,
-                                onKillSwitch = { host.triggerMcpKillSwitch("Approval Card") },
+                                onKillSwitch = { host.triggerMcpKillSwitch(McpKillSwitchSource.APPROVAL_CARD) },
                                 onExtend = host::extendMcpApproval,
                                 restoreFocusRequester = if (mcpChipVisible) mcpKillChipFocusRequester else null,
                             )

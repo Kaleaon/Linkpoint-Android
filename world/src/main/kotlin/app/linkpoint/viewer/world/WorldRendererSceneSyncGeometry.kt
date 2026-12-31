@@ -52,7 +52,6 @@ internal fun WorldRendererSceneSyncDelegate.syncWaterPrimsImpl(nowMs: Long) {
         val powerPolicy = currentPowerLoadPolicy()
         val waterPrimEffectsEnabled = WaterPrimEffectsPolicy.isEnabled(
             deviceTier = deviceTier,
-            presetLevel = currentGraphicsPreset().level,
             batterySaverEnabled = effectiveBatterySaver,
             thermalThrottling = powerPolicy.thermalThrottling,
             conserveMode = powerPolicy.conserveMode,

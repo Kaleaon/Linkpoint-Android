@@ -2640,6 +2640,7 @@
         <item quantity="other">%1$d / %2$d etichette</item>
     </plurals>
     <string name="outfits_tag_editor_empty">Nessun tag ancora. Scegli una categoria e aggiungine uno sopra.</string>
+    <string name="outfits_tag_editor_facet_label">Categoria tag</string>
     <string name="outfits_tag_editor_placeholder">es. Maitreya, EvoX, Addams, Casual</string>
     <string name="outfits_tag_editor_remove_cd">Rimuovi tag %1$s</string>
     <string name="outfits_tag_editor_title">Tag per %1$s</string>
@@ -2648,6 +2649,12 @@
     <string name="outfits_tag_facet_head">Testa</string>
     <string name="outfits_tag_facet_style">Stile</string>
     <string name="outfits_tag_filter_all">Tutti i tag</string>
+    <string name="outfits_tag_filter_group_cd">Filtra outfit per tag</string>
+    <plurals name="outfits_tags_overflow_cd">
+        <item quantity="one">%1$d altro tag</item>
+        <item quantity="many">%1$d altri tag</item>
+        <item quantity="other">%1$d altri tag</item>
+    </plurals>
     <string name="outfits_update_in_place_fallback_success">Abbigliamento attivo aggiornato</string>
     <string name="outfits_updating_folder_status">Aggiornamento di %1$s…</string>
     <string name="pay_price_load_failed">La regione non ha fornito opzioni di pagamento per questo oggetto.</string>
