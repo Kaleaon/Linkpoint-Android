@@ -328,6 +328,7 @@ internal fun WinampClassicShell(
                         ),
                         horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
+                        overflowFadeColor = cs.surfaceContainerHigh,
                         overflowLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         overflowLabelCasing = ShellTabLabelCasing.UPPERCASE,
                         overflowTabHorizontalPadding = LocalLinkpointDensity.current.microSpacing,
