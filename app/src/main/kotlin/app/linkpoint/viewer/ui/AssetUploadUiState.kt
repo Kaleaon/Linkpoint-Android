@@ -30,7 +30,7 @@ import app.linkpoint.viewer.PendingInboundUpload
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
-import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.data.SafPendingActionStore
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.world.ArSpatialInspectorSubject
 import kotlinx.coroutines.CancellationException
@@ -65,8 +65,6 @@ internal class AssetUploadUiState(
     var colladaOptions by mutableStateOf(ColladaToGltfOptions())
     var meshUploadOptions by mutableStateOf(MeshUploadOptions())
     var meshReencodeJob by mutableStateOf<Job?>(null)
-    var pendingCustomLodTier by mutableStateOf<MeshLodTier?>(null)
-    var pendingCustomPhysicsPick by mutableStateOf(false)
     var meshStage by mutableStateOf(MeshConversionStage.NO_FILE)
 
     var bvhOptions by mutableStateOf(BvhEncodeOptions())
@@ -797,11 +795,11 @@ internal class AssetUploadUiState(
         }
     }
 
-    fun handleCustomMeshSlotPicked(uri: Uri?) {
-        val targetTier = pendingCustomLodTier
-        val targetPhysics = pendingCustomPhysicsPick
-        pendingCustomLodTier = null
-        pendingCustomPhysicsPick = false
+    fun handleCustomMeshSlotPicked(
+        uri: Uri?,
+        targetTier: MeshLodTier?,
+        targetPhysics: Boolean,
+    ) {
         if (uri == null || (targetTier == null && !targetPhysics)) return
         parseError = null
         scope.launch {
@@ -906,20 +904,24 @@ internal class AssetUploadUiState(
         }
     }
 
-    fun handleGlbExportUri(uri: Uri?) {
-        val glb = (inspection as? AssetInspection.Mesh)?.glbBytes
-        if (uri == null || glb == null) return
-        scope.launch {
+    fun handleGlbExportUri(
+        uri: Uri,
+        token: String?,
+    ) {
+        val _ = scope.launch {
             val saved = withContext(Dispatchers.IO) {
-                SafDocumentWriter.writeBytes(
+                SafPendingActionStore.writeStagedPayloadToUri(
                     context = ctx,
                     uri = uri,
-                    bytes = glb,
+                    token = token,
                     openErrorMessage = ctx.getString(R.string.commerce_upload_error_open_output_stream),
                 )
             }
-            saved.onSuccess {
-                statusNotice = ctx.getString(R.string.commerce_upload_notice_saved_glb, AssetUploadLogic.formatByteSize(glb.size))
+            saved.onSuccess { bytesWritten ->
+                statusNotice = ctx.getString(
+                    R.string.commerce_upload_notice_saved_glb,
+                    AssetUploadLogic.formatByteSize(bytesWritten.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()),
+                )
             }.onFailure { err ->
                 uploadError = ctx.getString(
                     R.string.commerce_upload_error_save_glb,

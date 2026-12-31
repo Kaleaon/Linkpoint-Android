@@ -284,12 +284,20 @@ data class ThemedControlStateTokens(
                 alternate = dropdownSelectedContentColor,
                 minRatio = chromeFloor,
             )
-            val dropdownUnselectedContentColor = ColorContrast.bestOnColor(
-                container = dropdownBaseSurface,
-                preferred = colorScheme.onSurface,
-                alternate = null,
-                minRatio = textFloor,
-            )
+            val dropdownUnselectedContentColor = if (frostedBackdropEnvelope.isEmpty()) {
+                ColorContrast.bestOnColor(
+                    container = dropdownBaseSurface,
+                    preferred = colorScheme.onSurface,
+                    alternate = null,
+                    minRatio = textFloor,
+                )
+            } else {
+                ColorContrast.ensureMinContrastAgainstAll(
+                    fg = colorScheme.onSurface,
+                    backgrounds = listOf(dropdownBaseSurface) + frostedBackdropEnvelope,
+                    minRatio = textFloor,
+                )
+            }
             val dropdownDisabledContentColor = if (frostedBackdropEnvelope.isEmpty()) {
                 ColorContrast.ensureMinContrast(
                     fg = ColorContrast.blend(dropdownUnselectedContentColor, dropdownBaseSurface, 0.35f),
@@ -510,7 +518,7 @@ data class ThemedControlStateTokens(
                 opaqueOverSurface(look.cardContrastSurface, surfaceOpaque),
                 opaqueOverSurface(colorScheme.background, surfaceOpaque),
                 trackFill?.let { opaqueOverSurface(it, surfaceOpaque) },
-            )
+            ) + frostedBackdropEnvelope
             val switchUncheckedAccentBorderColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = ColorContrast.blend(colorScheme.primary, surfaceOpaque, 0.45f),
                 backgrounds = activeInactiveControlBackgrounds,
@@ -547,17 +555,17 @@ data class ThemedControlStateTokens(
             // against panel, card, and surface containers across all 64 palettes x 21 layout packs.
             val hoveredBorderColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = ColorContrast.blend(colorScheme.primary, colorScheme.onSurface, 0.25f),
-                backgrounds = listRowDisabledBackgrounds,
+                backgrounds = listRowDisabledCalibratedBackgrounds,
                 minRatio = chromeFloor,
             )
             val pressedBorderColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = colorScheme.primary,
-                backgrounds = listRowDisabledBackgrounds,
+                backgrounds = listRowDisabledCalibratedBackgrounds,
                 minRatio = chromeFloor,
             )
             val draggedBorderColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = ColorContrast.blend(colorScheme.primary, colorScheme.tertiary, 0.30f),
-                backgrounds = listRowDisabledBackgrounds,
+                backgrounds = listRowDisabledCalibratedBackgrounds,
                 minRatio = chromeFloor,
             )
             val hoveredSurfaceOverlayColor = hoveredBorderColor.copy(alpha = HOVER_OVERLAY_ALPHA)
