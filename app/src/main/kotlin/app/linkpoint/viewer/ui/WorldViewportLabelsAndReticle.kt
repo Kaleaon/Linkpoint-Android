@@ -16,12 +16,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.scene.CameraMode
@@ -165,6 +172,28 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
             )
             val regionBlocksTerraform = terrainRegion?.blockTerraform == true
             val screenPadding = LocalLinkpointDensity.current.screenPadding
+            val topLeadingClearance = LocalShellTopLeadingClearance.current
+            val composeDensity = LocalDensity.current
+            val layoutDirection = LocalLayoutDirection.current
+            val topSafeAreaInsetDp = with(composeDensity) { WindowInsets.safeDrawing.getTop(this).toDp() }
+            val safeStartDp = with(composeDensity) {
+                (
+                    if (layoutDirection == LayoutDirection.Rtl) {
+                        WindowInsets.safeDrawing.getRight(this, layoutDirection)
+                    } else {
+                        WindowInsets.safeDrawing.getLeft(this, layoutDirection)
+                    }
+                    ).toDp()
+            }
+            val safeEndDp = with(composeDensity) {
+                (
+                    if (layoutDirection == LayoutDirection.Rtl) {
+                        WindowInsets.safeDrawing.getLeft(this, layoutDirection)
+                    } else {
+                        WindowInsets.safeDrawing.getRight(this, layoutDirection)
+                    }
+                    ).toDp()
+            }
             HingeSafeOverlayFrame(
                 verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
                 horizontalAnchor = resolveWorldOverlayHorizontalAnchor(dockedTrailingDrawerActive),
@@ -177,6 +206,21 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
                 } else {
                     420.dp
                 }
+                var terrainPillWidthPx by remember { mutableIntStateOf(0) }
+                val effectiveTerrainPillWidthDp = if (terrainPillWidthPx > 0) {
+                    with(composeDensity) { terrainPillWidthPx.toDp() }
+                } else {
+                    minOf(maxPillWidth, 320.dp)
+                }
+                val effectiveTerrainTopClearance = topLeadingClearance.resolveCenteredOverlayTopClearanceDp(
+                    baseTopClearanceDp = hudTopClearance,
+                    topSafeAreaInsetDp = topSafeAreaInsetDp,
+                    containerWidthDp = overlayMetrics.paneWidthDp,
+                    centeredWidthDp = effectiveTerrainPillWidthDp,
+                    startPaddingDp = safeStartDp + screenPadding,
+                    endPaddingDp = safeEndDp + screenPadding,
+                    clearanceGapDp = HUD_SLOT_VERTICAL_GUTTER,
+                )
                 TerrainSculptTopStatusPill(
                     elevationMeters = terrainSculptLiveElevation,
                     lockedHeightMeters = if (terrainSculptAction == app.linkpoint.core.model.TerraformAction.FLATTEN) {
@@ -208,11 +252,16 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
                         .align(Alignment.TopCenter)
                         .windowInsetsPadding(WindowInsets.safeDrawing)
                         .padding(
-                            top = hudTopClearance,
+                            top = effectiveTerrainTopClearance,
                             start = screenPadding,
                             end = screenPadding,
                         )
-                        .widthIn(max = maxPillWidth),
+                        .widthIn(max = maxPillWidth)
+                        .onSizeChanged { size ->
+                            if (size.width != terrainPillWidthPx) {
+                                terrainPillWidthPx = size.width
+                            }
+                        },
                 )
             }
         }
