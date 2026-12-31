@@ -1142,6 +1142,7 @@ internal fun NonWorldDetailSidePane(
                                         NavDestination.CHAT -> ChatDetailInspector(
                                             host = host,
                                             selectionState = selectionState,
+                                            actionCoordinator = actionCoordinator,
                                             modifier = Modifier.fillMaxSize(),
                                         )
 
