@@ -153,6 +153,7 @@ internal fun DesktopTaskbar(
     val isStargateCommand = state.layout.navChrome == NavChrome.STARGATE_COMMAND
     val isSwissGrid = isSwissGridLayout(state.layout)
     val showFullBleedSwissDivider = isSwissGrid && !isFloatingDock && !showFullBleedFrostedDivider
+    val isOrbitalHud = state.layout.navChrome == NavChrome.ORBITAL_HUD
     val showLcarsSweep = taskbarChrome.showElbowBar
     val lcarsLeadingCapWidth = if (showLcarsSweep && leadingContent == null && !isFrutigerAero && !isWin95Classic) {
         (taskbarChrome.elbowWidth * 0.67f)
@@ -201,15 +202,25 @@ internal fun DesktopTaskbar(
         paletteOverlayBlendMode = overlayBlendMode,
         minTextContrast = state.look.textFloor,
     )
-    val barBorder = if (isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isCyberpunk || isStargateCommand || showFullBleedSwissDivider) {
-        null
-    } else {
-        resolveDesktopBarBorder(state.look, cs.outlineVariant, isSharpBevel = isSharpBevel)
-    }
     val chromeRuleWidth = resolveHighContrastShellRuleWidth(
         layoutBorderWidth = state.layout.borderWidth,
         controlBorderWidth = state.look.controlBorderWidth,
     )
+    val orbitalAccentBorderColor = if (isOrbitalHud) {
+        resolveOrbitalCapsuleBorderColor(cs, highContrast = state.look.highContrast)
+    } else {
+        null
+    }
+    val barBorder = when {
+        orbitalAccentBorderColor != null ->
+            state.look.borderStroke(orbitalAccentBorderColor, width = chromeRuleWidth)
+
+        isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isCyberpunk || isStargateCommand || showFullBleedSwissDivider ->
+            null
+
+        else ->
+            resolveDesktopBarBorder(state.look, cs.outlineVariant, isSharpBevel = isSharpBevel)
+    }
     val chromeElevation = resolveShellChromeElevation(
         shadowPolicy = state.look.shadowPolicy,
         cardElevation = state.look.cardElevation,
@@ -272,7 +283,7 @@ internal fun DesktopTaskbar(
                             refractionStrength = ColorContrast.LIQUID_GLASS_DOCK_REFRACTION,
                             tintOverride = barContainerColor,
                             rimWidth = chromeRuleWidth,
-                            drawRim = useFrostedCapsuleChrome,
+                            drawRim = useFrostedCapsuleChrome && barBorder == null,
                         )
                         .clip(dockShape)
                         .then(if (useFrostedCapsuleChrome) Modifier.consumeDesktopOverlayPointers() else Modifier)

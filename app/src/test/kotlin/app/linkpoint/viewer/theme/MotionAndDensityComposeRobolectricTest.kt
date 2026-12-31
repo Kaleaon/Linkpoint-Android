@@ -340,7 +340,7 @@ class MotionAndDensityComposeRobolectricTest {
                     ThemedChip(
                         onClick = {},
                         selected = true,
-                        label = { Text("Filter") },
+                        label = { Text("Filter Options") },
                         modifier = Modifier.testTag("themed_filter_chip"),
                     )
                     ThemedChip(
@@ -1117,8 +1117,8 @@ class MotionAndDensityComposeRobolectricTest {
             composeRule.waitForIdle()
             val root = composeRule.onNodeWithTag("help_grid_status_screen").getUnclippedBoundsInRoot()
             val livePanel = composeRule.onNodeWithTag("help_grid_status_live_panel").getUnclippedBoundsInRoot()
-            val linksPanel = composeRule.onNodeWithTag("help_grid_status_links_panel").getUnclippedBoundsInRoot()
-            return (livePanel.left - root.left).value to (linksPanel.top - livePanel.bottom).value
+            val multiGridPanel = composeRule.onNodeWithTag("help_multi_grid_health_panel").getUnclippedBoundsInRoot()
+            return (livePanel.left - root.left).value to (multiGridPanel.top - livePanel.bottom).value
         }
 
         val (compactInset, compactGap) = capture()

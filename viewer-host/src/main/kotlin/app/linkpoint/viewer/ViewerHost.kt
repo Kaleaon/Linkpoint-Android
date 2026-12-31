@@ -114,6 +114,7 @@ class ViewerHost private constructor(
         networkMonitorOverride: NetworkMonitor? = null,
         notificationIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
         persistenceIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        freeSpaceProviderOverride: ((File) -> Long)? = null,
     ) : this(
         ViewerHostRuntime(
             app = app,
@@ -127,6 +128,7 @@ class ViewerHost private constructor(
             networkMonitorOverride = networkMonitorOverride,
             notificationIoDispatcher = notificationIoDispatcher,
             persistenceIoDispatcher = persistenceIoDispatcher,
+            freeSpaceProviderOverride = freeSpaceProviderOverride,
         ),
     )
 
