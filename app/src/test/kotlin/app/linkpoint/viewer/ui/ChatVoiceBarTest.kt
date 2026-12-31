@@ -226,6 +226,54 @@ class ChatVoiceBarTest {
         )
     }
 
+    @Test
+    fun speakingDetectionAcceptsActiveSpeakerCount() {
+        assertTrue(
+            isChatVoiceSpeaking(
+                voiceState = VoiceSessionState.CONNECTED,
+                micMuted = true,
+                listenOnly = true,
+                moderatorMuted = true,
+                pttEnabled = false,
+                pttActive = false,
+                activeSpeakerCount = 2,
+            ),
+        )
+        assertFalse(
+            isChatVoiceSpeaking(
+                voiceState = VoiceSessionState.CONNECTED,
+                micMuted = true,
+                listenOnly = false,
+                moderatorMuted = false,
+                pttEnabled = false,
+                pttActive = false,
+                activeSpeakerCount = 0,
+            ),
+        )
+        assertTrue(
+            isChatVoiceSpeaking(
+                voiceState = VoiceSessionState.CONNECTED,
+                micMuted = false,
+                listenOnly = false,
+                moderatorMuted = false,
+                pttEnabled = false,
+                pttActive = false,
+                activeSpeakerCount = 0,
+            ),
+        )
+        assertTrue(
+            isChatVoiceSpeaking(
+                voiceState = VoiceSessionState.IDLE,
+                micMuted = true,
+                listenOnly = false,
+                moderatorMuted = false,
+                pttEnabled = true,
+                pttActive = true,
+                activeSpeakerCount = 0,
+            ),
+        )
+    }
+
     @Suppress("UNCHECKED_CAST")
     private fun setVoiceState(
         voice: app.linkpoint.core.voice.VoiceController,

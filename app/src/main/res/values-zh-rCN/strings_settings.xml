@@ -131,7 +131,7 @@
     <string name="enum_graphics_settings_tab_hardware">硬件与 XR</string>
     <string name="enum_joystick_horizontal_mode_strafe">左右平移</string>
     <string name="enum_joystick_horizontal_mode_turn">向左 / 向右转</string>
-    <string name="enum_layer_manager_category_all">全部( A)</string>
+    <string name="enum_layer_manager_category_all">全部</string>
     <string name="enum_layer_manager_category_attachments">附着物</string>
     <string name="enum_layer_manager_category_body_parts">身体部位</string>
     <string name="enum_layer_manager_category_bom">BoM 图层</string>
@@ -424,7 +424,7 @@
     <string name="settings_color_vision_preview_online">在线 (Alex)</string>
     <string name="settings_connection_bandwidth_kbps">%1$s kbps</string>
     <string name="settings_connection_panel_subtitle">%1$s · %2$s</string>
-    <string name="settings_connection_panel_title">连接背景( B)</string>
+    <string name="settings_connection_panel_title">连接与后台</string>
     <string name="settings_connection_subtitle_battery_optimized">电池优化</string>
     <string name="settings_connection_subtitle_battery_restricted">电池受限</string>
     <string name="settings_connection_subtitle_battery_unrestricted">电池不受限制</string>
@@ -436,7 +436,7 @@
     <string name="settings_controller_button_y">Y / 三角</string>
     <string name="settings_controller_map_button_action">映射 %1$s</string>
     <string name="settings_controller_mapping_dia_actions">行动</string>
-    <string name="settings_controller_mapping_dia_all">全部( A)</string>
+    <string name="settings_controller_mapping_dia_all">全部</string>
     <string name="settings_controller_mapping_dia_d_pad">D-PAD</string>
     <string name="settings_controller_mapping_state_pressed">已按下</string>
     <string name="settings_controller_mapping_unbound">未绑定</string>
@@ -577,7 +577,13 @@
     <string name="settings_graphics_god_rays_summary_constrained">受限设备已限制可选后处理特效，因此不可开启</string>
     <string name="settings_graphics_god_rays_summary_thermal">温控保护生效期间已暂停以降低 GPU 发热</string>
     <string name="settings_graphics_governor_priority_title">负载优先级</string>
+    <string name="settings_graphics_local_attached_lights_synced">与快捷偏好和摄影工具同步</string>
+    <string name="settings_graphics_local_attached_lights_title">本地与附着灯光</string>
     <string name="settings_graphics_max_attachments_per_avatar_label">每个化身最大附着物数</string>
+    <string name="settings_graphics_max_local_lights_auto">自动</string>
+    <string name="settings_graphics_max_local_lights_label">最大本地灯光数</string>
+    <string name="settings_graphics_max_local_lights_off">关闭 (0)</string>
+    <string name="settings_graphics_max_local_lights_summary">限制附近的世界灯光数量。设为关闭 (0) 可禁用世界点光源/聚光灯，同时保持摄影工具影棚灯可用。</string>
     <string name="settings_graphics_max_non_impostor_avatars_label">最大完整细节化身上限</string>
     <string name="settings_graphics_max_non_impostor_avatars_unlimited">无限制</string>
     <plurals name="settings_graphics_panel_subtitle">
@@ -594,6 +600,8 @@
     <string name="settings_graphics_preset_high">高</string>
     <string name="settings_graphics_preset_low">低</string>
     <string name="settings_graphics_preset_mid">中</string>
+    <string name="settings_graphics_render_attached_lights_summary">渲染佩戴在虚拟形象上的灯光，如面部补光和手持灯。HUD 灯光始终排除。</string>
+    <string name="settings_graphics_render_attached_lights_title">附着灯光（面部补光）</string>
     <string name="settings_graphics_sky_aurora_summary_battery_saver">省电模式开启时已暂停以延长续航</string>
     <string name="settings_graphics_sky_aurora_summary_constrained">受限设备已限制可选后处理特效，因此不可开启</string>
     <string name="settings_graphics_sky_aurora_summary_thermal">温控保护生效期间已暂停以降低 GPU 发热</string>
@@ -749,6 +757,7 @@
     <string name="settings_mcp_control_center_approval_timeout_summary">代理操作提示在安全超时前保持打开的默认时长。活动提示最多还可延长 10 次，每次 45 秒。</string>
     <string name="settings_mcp_control_center_approval_timeout_title">审批提示超时时间</string>
     <string name="settings_mcp_control_center_bearer_token_android_keystore">Bearer 令牌（Android 密钥库）</string>
+    <string name="settings_mcp_control_center_bearer_token_hidden_cd">Bearer 令牌已隐藏</string>
     <string name="settings_mcp_control_center_bearer_token_rotated_notice">Bearer 令牌已轮换</string>
     <string name="settings_mcp_control_center_clipboard_label_bearer_token">Bearer 令牌</string>
     <string name="settings_mcp_control_center_clipboard_label_client_json">MCP 客户端 JSON</string>
@@ -774,6 +783,7 @@
     <string name="settings_mcp_control_center_quick_permission_profiles">快速权限配置</string>
     <string name="settings_mcp_control_center_re_arm_mcp_server">重新Arm MCP 服务器</string>
     <string name="settings_mcp_control_center_relay_registration_token">中继注册托肯( WSS 握手)</string>
+    <string name="settings_mcp_control_center_relay_token_hidden_cd">中继注册令牌已隐藏</string>
     <string name="settings_mcp_control_center_relay_token_rotated_notice">中继注册令牌已轮换</string>
     <string name="settings_mcp_control_center_relay_token_separation_note">仅在 wss:// 中继握手期间发送。与您的本地 MCP Bearer 令牌分开，后者在客户端信封中逐帧验证。</string>
     <string name="settings_mcp_control_center_rotate_relay_token">旋转中继键</string>
@@ -1003,6 +1013,7 @@
     <string name="settings_parcel_admin_hide_owner_cd">清除 %1$s 的 3D 高亮</string>
     <string name="settings_parcel_admin_highlight_group_label">群组</string>
     <string name="settings_parcel_admin_highlight_others_label">其他</string>
+    <string name="settings_parcel_admin_highlight_owner_label">所有者</string>
     <string name="settings_parcel_admin_highlight_selected">高亮所选 (%1$d)</string>
     <plurals name="settings_parcel_admin_highlight_selected_label">
         <item quantity="other">%1$d 位所有者</item>

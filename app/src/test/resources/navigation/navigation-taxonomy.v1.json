@@ -1,22 +1,15 @@
 {
   "schemaVersion": 1,
   "id": "linkpoint-navigation-taxonomy-v1",
-  "description": "Shared navigation taxonomy contract governing primary wide-rail items (12), compact bottom tabs (6), compact Metro pivot sections (4), canonical More hub categories (3), and all 31 combined More hub destinations with explicit platform visibility flags.",
-  "sourceCommit": "e11a36578ad1d6c4220a038972c2d7d135bb3e50",
-  "contentHash": "sha256:487eb1fd1489c370760db7d83b484e7af865c26375c60b88a19f8d363b6dc9ce",
-  "sourceContentHash": "sha256:487eb1fd1489c370760db7d83b484e7af865c26375c60b88a19f8d363b6dc9ce",
+  "description": "Shared navigation taxonomy contract governing primary wide-rail items (5), compact bottom tabs (5), compact Metro pivot sections (4), canonical More hub categories (3), and all 31 combined More hub destinations with explicit platform visibility flags and zero overlap with wideRailIds.",
+  "sourceCommit": "9cf18d0abf2ef1679e576851eabb21c51fae8f07",
+  "contentHash": "sha256:01525d215a177bc0763e93f84719c7b32db906be442087459e1ef660a8c8e2a1",
+  "sourceContentHash": "sha256:01525d215a177bc0763e93f84719c7b32db906be442087459e1ef660a8c8e2a1",
   "wideRailIds": [
     "Chat",
     "Friends",
-    "Groups",
     "Map",
     "3D View",
-    "Inventory",
-    "Outfits",
-    "Objects",
-    "Parcel",
-    "Transactions",
-    "Mute List",
     "More"
   ],
   "compactTabIds": [
@@ -24,7 +17,6 @@
     "Friends",
     "Map",
     "3D View",
-    "Inventory",
     "More"
   ],
   "compactPivotSections": [
@@ -46,9 +38,18 @@
     }
   ],
   "moreCategories": [
-    "World and Assets",
-    "Social and Grid",
-    "System and Account"
+    {
+      "id": "World and Assets",
+      "defaultExpanded": true
+    },
+    {
+      "id": "Social and Grid",
+      "defaultExpanded": true
+    },
+    {
+      "id": "System and Account",
+      "defaultExpanded": false
+    }
   ],
   "moreHubDestinations": [
     {
@@ -59,7 +60,8 @@
         "android",
         "apple",
         "design"
-      ]
+      ],
+      "requiresDeveloperMode": false
     },
     {
       "id": "Places",
@@ -68,7 +70,8 @@
       "platforms": [
         "android",
         "design"
-      ]
+      ],
+      "requiresDeveloperMode": false
     },
     {
       "id": "Outfits",
@@ -78,7 +81,8 @@
         "android",
         "apple",
         "design"
-      ]
+      ],
+      "requiresDeveloperMode": false
     },
     {
       "id": "Objects",
@@ -88,7 +92,8 @@
         "android",
         "apple",
         "design"
-      ]
+      ],
+      "requiresDeveloperMode": false
     },
     {
       "id": "Parcel",
@@ -98,7 +103,8 @@
         "android",
         "apple",
         "design"
-      ]
+      ],
+      "requiresDeveloperMode": false
     },
     {
       "id": "Profile",
@@ -107,7 +113,8 @@
       "platforms": [
         "android",
         "design"
-      ]
+      ],
+      "requiresDeveloperMode": false
     },
     {
       "id": "Groups",
@@ -117,7 +124,8 @@
         "android",
         "apple",
         "design"
-      ]
+      ],
+      "requiresDeveloperMode": false
     },
     {
       "id": "Notices",
@@ -126,7 +134,8 @@
       "platforms": [
         "android",
         "design"
-      ]
+      ],
+      "requiresDeveloperMode": false
     },
     {
       "id": "Transactions",
@@ -135,7 +144,8 @@
       "platforms": [
         "android",
         "design"
-      ]
+      ],
+      "requiresDeveloperMode": false
     },
     {
       "id": "Mute List",
@@ -145,7 +155,8 @@
         "android",
         "apple",
         "design"
-      ]
+      ],
+      "requiresDeveloperMode": false
     },
     {
       "id": "Search",
@@ -155,7 +166,8 @@
         "android",
         "apple",
         "design"
-      ]
+      ],
+      "requiresDeveloperMode": false
     },
     {
       "id": "Settings",
@@ -165,7 +177,8 @@
         "android",
         "apple",
         "design"
-      ]
+      ],
+      "requiresDeveloperMode": false
     },
     {
       "id": "Cache",
@@ -174,7 +187,8 @@
       "platforms": [
         "android",
         "design"
-      ]
+      ],
+      "requiresDeveloperMode": false
     },
     {
       "id": "Diagnostics",
@@ -184,7 +198,8 @@
         "android",
         "apple",
         "design"
-      ]
+      ],
+      "requiresDeveloperMode": true
     },
     {
       "id": "Offline Grid",
@@ -193,7 +208,8 @@
       "platforms": [
         "android",
         "design"
-      ]
+      ],
+      "requiresDeveloperMode": false
     },
     {
       "id": "Grid Console",
@@ -202,7 +218,8 @@
       "platforms": [
         "android",
         "design"
-      ]
+      ],
+      "requiresDeveloperMode": true
     },
     {
       "id": "Login",
@@ -210,7 +227,8 @@
       "category": "System and Account",
       "platforms": [
         "design"
-      ]
+      ],
+      "requiresDeveloperMode": false
     },
     {
       "id": "GESTURES",
@@ -218,8 +236,10 @@
       "category": "World and Assets",
       "platforms": [
         "android",
-        "apple"
-      ]
+        "apple",
+        "design"
+      ],
+      "requiresDeveloperMode": false
     },
     {
       "id": "ASSET_UPLOAD",
@@ -227,8 +247,10 @@
       "category": "World and Assets",
       "platforms": [
         "android",
-        "apple"
-      ]
+        "apple",
+        "design"
+      ],
+      "requiresDeveloperMode": false
     },
     {
       "id": "CONTROLS",
@@ -236,8 +258,10 @@
       "category": "World and Assets",
       "platforms": [
         "android",
-        "apple"
-      ]
+        "apple",
+        "design"
+      ],
+      "requiresDeveloperMode": false
     },
     {
       "id": "SOUND",
@@ -245,8 +269,10 @@
       "category": "World and Assets",
       "platforms": [
         "android",
-        "apple"
-      ]
+        "apple",
+        "design"
+      ],
+      "requiresDeveloperMode": false
     },
     {
       "id": "PERFORMANCE_DECK",
@@ -254,15 +280,19 @@
       "category": "World and Assets",
       "platforms": [
         "android"
-      ]
+      ],
+      "requiresDeveloperMode": false
     },
     {
       "id": "ASSET_BLACKLIST",
       "label": "Asset Blacklist",
       "category": "World and Assets",
       "platforms": [
-        "android"
-      ]
+        "android",
+        "apple",
+        "design"
+      ],
+      "requiresDeveloperMode": false
     },
     {
       "id": "AVATAR_RENDER_SETTINGS",
@@ -270,7 +300,8 @@
       "category": "World and Assets",
       "platforms": [
         "android"
-      ]
+      ],
+      "requiresDeveloperMode": false
     },
     {
       "id": "MY_LAND",
@@ -278,15 +309,18 @@
       "category": "World and Assets",
       "platforms": [
         "android"
-      ]
+      ],
+      "requiresDeveloperMode": false
     },
     {
       "id": "EXPERIENCES",
       "label": "Experiences",
       "category": "Social and Grid",
       "platforms": [
-        "android"
-      ]
+        "android",
+        "apple"
+      ],
+      "requiresDeveloperMode": false
     },
     {
       "id": "CALENDAR",
@@ -294,32 +328,43 @@
       "category": "Social and Grid",
       "platforms": [
         "android",
-        "apple"
-      ]
+        "apple",
+        "design"
+      ],
+      "requiresDeveloperMode": false
     },
     {
       "id": "MCP_AGENT",
       "label": "MCP Agent",
       "category": "System and Account",
       "platforms": [
-        "android"
-      ]
+        "android",
+        "apple",
+        "design"
+      ],
+      "requiresDeveloperMode": true
     },
     {
       "id": "HELP_GRID_STATUS",
       "label": "Help & Grid Status",
       "category": "System and Account",
       "platforms": [
-        "android"
-      ]
+        "android",
+        "apple",
+        "design"
+      ],
+      "requiresDeveloperMode": false
     },
     {
       "id": "REPORT_ABUSE",
       "label": "Report Abuse",
       "category": "Social and Grid",
       "platforms": [
-        "android"
-      ]
+        "android",
+        "apple",
+        "design"
+      ],
+      "requiresDeveloperMode": false
     },
     {
       "id": "DEVELOPER_SETTINGS",
@@ -327,8 +372,10 @@
       "category": "System and Account",
       "platforms": [
         "android",
-        "apple"
-      ]
+        "apple",
+        "design"
+      ],
+      "requiresDeveloperMode": true
     }
   ]
 }

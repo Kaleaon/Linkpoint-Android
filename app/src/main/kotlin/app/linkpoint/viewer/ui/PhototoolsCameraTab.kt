@@ -9,15 +9,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -38,6 +41,7 @@ import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -49,11 +53,14 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.VideoRecordingSnapshot
 import app.linkpoint.viewer.xr.GyroViewfinderState
 import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -83,7 +90,12 @@ internal fun PhototoolsCameraTabContent(
     onStopCameraRail: () -> Unit,
     expandedAccordions: Set<String> = emptySet(),
     onToggleAccordion: (String) -> Unit = {},
+    snackbarHostState: SnackbarHostState? = LocalSnackbarHostState.current,
+    snackbarScope: CoroutineScope = rememberCoroutineScope(),
+    onRequestDeleteBookmark: (CameraBookmark) -> Unit = { host.removeCameraBookmark(it.name) },
+    onRequestDeleteRail: (CameraRail) -> Unit = { host.removeCameraRail(it.id) },
 ) {
+    val ctx = LocalContext.current
     val bookmarks by host.cameraBookmarks.collectAsStateWithLifecycle()
     val savedRails by host.cameraRails.collectAsStateWithLifecycle()
     val flycamSpeedMetersPerSec by host.flycamSpeedMetersPerSec.collectAsStateWithLifecycle()
@@ -272,6 +284,10 @@ internal fun PhototoolsCameraTabContent(
             label = stringResource(R.string.world_phototools_reset_cam),
             icon = LinkpointIcons.Action.ResetUndo,
             onClick = {
+                val previous = captureCameraBookmark(
+                    cameraRig = cameraRig,
+                    name = "undo_reset_cam",
+                )
                 cameraRig.resetToDefault(host.session.bodyYawRadians)
                 cameraRig.fovDegrees = 60f
                 cameraRig.rollDegrees = 0f
@@ -282,6 +298,22 @@ internal fun PhototoolsCameraTabContent(
                 }
                 onCameraChanged()
                 cameraResetFeedback = true
+                if (snackbarHostState != null) {
+                    val msg = ctx.getString(R.string.world_phototools_reset_cam_undo)
+                    val undoLabel = ctx.getString(R.string.shell_undo_action)
+                    val _ = snackbarScope.launch {
+                        val _ = showUndoSnackbar(snackbarHostState, msg, undoLabel) {
+                            cameraRig.applyBookmark(previous)
+                            cameraResetFeedback = false
+                            onFovDegChange(cameraRig.fovDegrees)
+                            onRollDegChange(cameraRig.rollDegrees)
+                            if (gyroViewfinderState.enabled) {
+                                onRecenterGyroViewfinder()
+                            }
+                            onCameraChanged()
+                        }
+                    }
+                }
             },
             modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("phototools_reset_cam"),
         )
@@ -364,6 +396,7 @@ internal fun PhototoolsCameraTabContent(
                         icon = LinkpointIcons.Action.Save,
                         iconSize = 18.dp,
                         onClick = {
+                            val previous = b
                             host.addCameraBookmark(
                                 captureCameraBookmark(
                                     cameraRig = cameraRig,
@@ -371,6 +404,15 @@ internal fun PhototoolsCameraTabContent(
                                     id = b.id,
                                 ),
                             )
+                            if (snackbarHostState != null) {
+                                val msg = ctx.getString(R.string.world_phototools_overwrite_bookmark_undo, previous.name)
+                                val undoLabel = ctx.getString(R.string.shell_undo_action)
+                                val _ = snackbarScope.launch {
+                                    val _ = showUndoSnackbar(snackbarHostState, msg, undoLabel) {
+                                        host.addCameraBookmark(previous)
+                                    }
+                                }
+                            }
                         },
                         modifier = Modifier.testTag("phototools_overwrite_bookmark_${b.id}"),
                     )
@@ -379,7 +421,7 @@ internal fun PhototoolsCameraTabContent(
                         entityName = b.name,
                         icon = LinkpointIcons.Action.Trash,
                         iconSize = 18.dp,
-                        onClick = { host.removeCameraBookmark(b.name) },
+                        onClick = { onRequestDeleteBookmark(b) },
                         modifier = Modifier.testTag("phototools_delete_bookmark_${b.id}"),
                     )
                 }
@@ -409,7 +451,7 @@ internal fun PhototoolsCameraTabContent(
                 videoRecordingSupported = videoRecordingSupported,
                 videoRecordingBusy = videoRecordingBusy,
                 onSaveRail = { rail -> host.addCameraRail(rail) },
-                onDeleteRail = { id -> host.removeCameraRail(id) },
+                onDeleteRail = { rail -> onRequestDeleteRail(rail) },
                 onPreviewRail = { rail ->
                     val _ = cameraRig.startCameraRail(
                         rail = rail,
@@ -451,7 +493,7 @@ internal fun PhototoolsCameraRailSection(
     videoRecordingSupported: Boolean,
     videoRecordingBusy: Boolean,
     onSaveRail: (CameraRail) -> Unit,
-    onDeleteRail: (String) -> Unit,
+    onDeleteRail: (CameraRail) -> Unit,
     onPreviewRail: (CameraRail) -> Unit,
     onRecordRail: (CameraRail) -> Unit,
     onStopRail: () -> Unit,
@@ -719,7 +761,7 @@ internal fun PhototoolsCameraRailSection(
                         entityName = rail.name,
                         icon = LinkpointIcons.Action.Trash,
                         iconSize = 18.dp,
-                        onClick = { onDeleteRail(rail.id) },
+                        onClick = { onDeleteRail(rail) },
                         modifier = Modifier.testTag("phototools_delete_rail_${rail.id}"),
                     )
                 }

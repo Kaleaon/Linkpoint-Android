@@ -190,4 +190,63 @@ class AuroraAtmosphereTest {
         assertEquals(above.skyFogHorizonColor[2], below.skyFogHorizonColor[2], 1e-6f)
         assertTrue("Underwater fogDensity must still reflect EEP water density", below.fogDensity > below.skyFogDensity)
     }
+
+    @Test
+    fun snapshotAspectUpdatesSunScreenUWhilePreservingSunScreenV() {
+        val camera = CameraPose(
+            eye = Vec3(128f, 128f, 25f),
+            center = Vec3(138f, 128f, 26f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+        // Off-axis sun shifted to the camera's right (-Y in Z-up when looking along +X).
+        val offAxisSun = sampleWithLight(sunDir = doubleArrayOf(0.88, -0.42, 0.22))
+        val portraitAspect = 9f / 16f
+        val squareAspect = 1f
+        val landscapeAspect = 16f / 9f
+
+        val portraitFrame = AuroraAtmosphere.evaluate(
+            sample = offAxisSun,
+            cameraPose = camera,
+            aspectRatio = portraitAspect,
+            waterHeight = 20f,
+            timeSeconds = 4f,
+            settings = AuroraRenderSettings(godRaysEnabled = true, godRaysIntensity = 0.8f),
+        )
+        val squareFrame = AuroraAtmosphere.evaluate(
+            sample = offAxisSun,
+            cameraPose = camera,
+            aspectRatio = squareAspect,
+            waterHeight = 20f,
+            timeSeconds = 4f,
+            settings = AuroraRenderSettings(godRaysEnabled = true, godRaysIntensity = 0.8f),
+        )
+        val landscapeFrame = AuroraAtmosphere.evaluate(
+            sample = offAxisSun,
+            cameraPose = camera,
+            aspectRatio = landscapeAspect,
+            waterHeight = 20f,
+            timeSeconds = 4f,
+            settings = AuroraRenderSettings(godRaysEnabled = true, godRaysIntensity = 0.8f),
+        )
+
+        // Vertical screen coordinate depends only on vertical FOV, so it remains invariant across aspects.
+        assertEquals(portraitFrame.sunScreenV, squareFrame.sunScreenV, 1e-5f)
+        assertEquals(portraitFrame.sunScreenV, landscapeFrame.sunScreenV, 1e-5f)
+
+        // Wider horizontal frustum pulls the off-axis sun closer to screen center (0.5):
+        // portraitOffset > squareOffset > landscapeOffset > 0.
+        val portraitOffset = portraitFrame.sunScreenU - 0.5f
+        val squareOffset = squareFrame.sunScreenU - 0.5f
+        val landscapeOffset = landscapeFrame.sunScreenU - 0.5f
+        assertTrue("Expected positive horizontal offset for right-of-center sun", landscapeOffset > 0.1f)
+        assertTrue("Square aspect should have larger sunScreenU offset than 16:9", squareOffset > landscapeOffset)
+        assertTrue("Portrait aspect should have larger sunScreenU offset than 1:1", portraitOffset > squareOffset)
+        // Within unclamped NDC bounds, (sunScreenU - 0.5) scales inversely with aspectRatio.
+        assertEquals(squareOffset / landscapeAspect, landscapeOffset, 1e-4f)
+        assertTrue(
+            "Wider 16:9 snapshot frustum should bring off-screen portrait sun into strong god-ray visibility",
+            landscapeFrame.godRaysStrength > portraitFrame.godRaysStrength,
+        )
+    }
 }

@@ -1,16 +1,22 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.mock.ObjectPackets
+import app.linkpoint.core.mock.ObjectSpec
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
+import app.linkpoint.core.net.Received
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.LslBridgeConfig
 import app.linkpoint.core.tools.LslBridgeConnectionState
@@ -271,6 +277,302 @@ class LslBridgeSessionIntegrationTest {
             }
             assertFalse(session.lslBridgeStatus.value.flightAssistBoostActive)
             assertTrue(stopSent.all { it.channel == expectedChannel && it.channel < 0 })
+        } finally {
+            session.logout()
+            sim.close()
+            sessionScope.cancel()
+        }
+    }
+
+    @Test
+    fun objectSitGroundSitStandUpFollowOwnAvatarAndPauseHaltSyncMoveLockAndFlightAssist() = runBlocking {
+        val fakeClock = FakeMonotonicClock(20_000L)
+        val sim = BridgeFakeSim()
+        val sessionScope = CoroutineScope(SupervisorJob())
+        val session = createTestViewerSession(
+            http = stubHttp(),
+            scope = sessionScope,
+            clock = { fakeClock.get() },
+            monotonicClock = { fakeClock.get() },
+        )
+        try {
+            session.configureLslBridge(
+                LslBridgeConfig(
+                    enabled = true,
+                    flightAssistEnabled = true,
+                    moveLockEnabled = true,
+                    moveLockAutoRelease = true,
+                ),
+            )
+            val login = LoginResult(
+                agentId = sim.agentId.toString(),
+                sessionId = UUID.randomUUID().toString(),
+                secureSessionId = "",
+                circuitCode = 43,
+                simIp = "127.0.0.1",
+                simPort = sim.socket.localPort,
+                seedCapability = "",
+                firstName = "Bridge",
+                lastName = "Tester",
+                regionX = sim.regionX,
+                regionY = sim.regionY,
+                message = "",
+                buddies = emptyList(),
+                inventoryRootId = UUID.randomUUID().toString(),
+                mfaHash = null,
+                raw = emptyMap(),
+            )
+            session.connect(login)
+            val _ = session.state.awaitState(what = "session connected") { it == ConnectionState.CONNECTED }
+            val _ = sim.receivedViewerChat.awaitState(what = "bridge handshake probe") { it.isNotEmpty() }
+
+            val expectedChannel = LslClientBridgeController.deriveBridgeChannel(sim.agentId)
+            val bridgeObj = UUID.randomUUID()
+            sim.sendOwnerSay(
+                bridgeObj,
+                "#Firestorm LSL Bridge v2.27",
+                sim.agentId,
+                "<bridgeURL>https://sim.example/cap</bridgeURL><bridgeVer>2.27</bridgeVer>",
+            )
+            val _ = session.lslBridgeStatus.awaitState(what = "bridge connected with MoveLock active") {
+                it.connectionState == LslBridgeConnectionState.CONNECTED && it.moveLockActive
+            }
+
+            // Register a seat prim and the self avatar in the scene.
+            val seatLocalId = 10L
+            val seatId = UUID.randomUUID()
+            val avatarLocalId = 40L
+            val _ = session.scene.process(
+                Received(
+                    Msg.ObjectUpdate,
+                    ObjectPackets.full(
+                        ObjectSpec(
+                            localId = seatLocalId,
+                            fullId = seatId,
+                            pcode = PCode.PRIM,
+                            position = Vec3(128f, 128f, 25f),
+                        ),
+                    ),
+                ),
+            )
+            val _ = session.scene.process(
+                Received(
+                    Msg.ObjectUpdate,
+                    ObjectPackets.full(
+                        ObjectSpec(
+                            localId = avatarLocalId,
+                            fullId = sim.agentId,
+                            pcode = PCode.AVATAR,
+                            position = Vec3(128f, 128f, 25f),
+                        ),
+                    ),
+                ),
+            )
+
+            // 1. Object sit confirmation while NOT flying must release MoveLock immediately.
+            assertFalse(session.isFlying.value)
+            sim.clearReceivedViewerChat()
+            fakeClock.advanceBy(500L)
+            assertTrue(session.sitOn(seatId))
+            session.onAvatarSitResponseForTest(
+                Incoming.AvatarSitResponse(
+                    targetId = seatId,
+                    autoPilot = false,
+                    sitPosition = Vec3(0f, 0f, 0.5f),
+                    sitRotation = Quat.IDENTITY,
+                    cameraEyeOffset = Vec3.ZERO,
+                    cameraAtOffset = Vec3.ZERO,
+                    forceMouselook = false,
+                ),
+            )
+            val sitUnlock = sim.receivedViewerChat.awaitState(what = "MoveLock release on object sit") { list ->
+                list.any { it.text.endsWith("|lslMoveLock|0") }
+            }
+            assertFalse(session.lslBridgeStatus.value.moveLockActive)
+            assertTrue(sitUnlock.all { it.channel == expectedChannel && it.channel < 0 })
+
+            // Simulator parents avatar onto seat: followOwnAvatar keeps MoveLock released.
+            val _ = session.scene.process(
+                Received(
+                    Msg.ObjectUpdate,
+                    ObjectPackets.full(
+                        ObjectSpec(
+                            localId = avatarLocalId,
+                            fullId = sim.agentId,
+                            pcode = PCode.AVATAR,
+                            parent = seatLocalId,
+                            position = Vec3(0f, 0f, 0.5f),
+                        ),
+                    ),
+                ),
+            )
+            session.followOwnAvatar()
+            assertTrue(session.isSeated.value)
+            assertFalse(session.lslBridgeStatus.value.moveLockActive)
+
+            // 2. Stand up from object sit -> MoveLock re-engages immediately.
+            sim.clearReceivedViewerChat()
+            fakeClock.advanceBy(500L)
+            assertTrue(session.standUp())
+            val standRelock = sim.receivedViewerChat.awaitState(what = "MoveLock re-engage on stand up") { list ->
+                list.any { it.text.endsWith("|lslMoveLock|1") }
+            }
+            assertTrue(session.lslBridgeStatus.value.moveLockActive)
+            assertTrue(standRelock.all { it.channel == expectedChannel && it.channel < 0 })
+
+            // Unparent avatar in scene so stand-up completes cleanly.
+            val _ = session.scene.process(
+                Received(
+                    Msg.ObjectUpdate,
+                    ObjectPackets.full(
+                        ObjectSpec(
+                            localId = avatarLocalId,
+                            fullId = sim.agentId,
+                            pcode = PCode.AVATAR,
+                            parent = 0L,
+                            position = Vec3(128f, 128f, 25f),
+                        ),
+                    ),
+                ),
+            )
+            session.followOwnAvatar()
+            assertFalse(session.isSeated.value)
+            assertTrue(session.lslBridgeStatus.value.moveLockActive)
+
+            // 3. Ground sit -> releases MoveLock; stand up -> re-engages MoveLock.
+            sim.clearReceivedViewerChat()
+            fakeClock.advanceBy(500L)
+            assertTrue(session.sitOnGround())
+            val groundSitUnlock = sim.receivedViewerChat.awaitState(what = "MoveLock release on ground sit") { list ->
+                list.any { it.text.endsWith("|lslMoveLock|0") }
+            }
+            assertTrue(session.isSeated.value)
+            assertFalse(session.lslBridgeStatus.value.moveLockActive)
+            assertTrue(groundSitUnlock.all { it.channel == expectedChannel && it.channel < 0 })
+
+            sim.clearReceivedViewerChat()
+            fakeClock.advanceBy(500L)
+            assertTrue(session.standUp())
+            val groundStandRelock = sim.receivedViewerChat.awaitState(what = "MoveLock re-engage after ground sit") { list ->
+                list.any { it.text.endsWith("|lslMoveLock|1") }
+            }
+            assertFalse(session.isSeated.value)
+            assertTrue(session.lslBridgeStatus.value.moveLockActive)
+            assertTrue(groundStandRelock.all { it.channel == expectedChannel && it.channel < 0 })
+            session.followOwnAvatar()
+
+            // 4. Pause halt while walking -> resets intentional movement and re-engages MoveLock.
+            sim.clearReceivedViewerChat()
+            fakeClock.advanceBy(500L)
+            session.setMovement(forward = 1, strafe = 0, up = 0)
+            val walkUnlock = sim.receivedViewerChat.awaitState(what = "MoveLock auto-release while walking") { list ->
+                list.any { it.text.endsWith("|lslMoveLock|0") }
+            }
+            assertFalse(session.lslBridgeStatus.value.moveLockActive)
+            assertTrue(session.lslBridgeStatus.value.moveLockTemporarilyReleased)
+            assertTrue(walkUnlock.all { it.channel == expectedChannel && it.channel < 0 })
+
+            sim.clearReceivedViewerChat()
+            fakeClock.advanceBy(500L)
+            session.haltMovement()
+            val haltRelock = sim.receivedViewerChat.awaitState(what = "MoveLock re-engage on haltMovement") { list ->
+                list.any { it.text.endsWith("|lslMoveLock|1") }
+            }
+            assertTrue(session.lslBridgeStatus.value.moveLockActive)
+            assertFalse(session.lslBridgeStatus.value.moveLockTemporarilyReleased)
+            assertTrue(haltRelock.all { it.channel == expectedChannel && it.channel < 0 })
+
+            // 5. Simulator parenting change via followOwnAvatar (with altitude shift) releases MoveLock,
+            // and subsequent unparenting + followOwnAvatar re-engages MoveLock without short-circuiting.
+            sim.clearReceivedViewerChat()
+            fakeClock.advanceBy(500L)
+            val _ = session.scene.process(
+                Received(
+                    Msg.ObjectUpdate,
+                    ObjectPackets.full(
+                        ObjectSpec(
+                            localId = avatarLocalId,
+                            fullId = sim.agentId,
+                            pcode = PCode.AVATAR,
+                            parent = seatLocalId,
+                            position = Vec3(0f, 0f, 1.0f),
+                        ),
+                    ),
+                ),
+            )
+            session.followOwnAvatar()
+            val followSitUnlock = sim.receivedViewerChat.awaitState(what = "MoveLock release on simulator parenting") { list ->
+                list.any { it.text.endsWith("|lslMoveLock|0") }
+            }
+            assertTrue(session.isSeated.value)
+            assertFalse(session.lslBridgeStatus.value.moveLockActive)
+            assertTrue(followSitUnlock.all { it.channel == expectedChannel && it.channel < 0 })
+
+            sim.clearReceivedViewerChat()
+            fakeClock.advanceBy(500L)
+            val _ = session.scene.process(
+                Received(
+                    Msg.ObjectUpdate,
+                    ObjectPackets.full(
+                        ObjectSpec(
+                            localId = avatarLocalId,
+                            fullId = sim.agentId,
+                            pcode = PCode.AVATAR,
+                            parent = 0L,
+                            position = Vec3(128f, 128f, 320f),
+                        ),
+                    ),
+                ),
+            )
+            session.followOwnAvatar()
+            val followUnsitRelock = sim.receivedViewerChat.awaitState(what = "MoveLock re-engage on simulator unparenting") { list ->
+                list.any { it.text.endsWith("|lslMoveLock|1") }
+            }
+            assertFalse(session.isSeated.value)
+            assertTrue(session.lslBridgeStatus.value.moveLockActive)
+            assertTrue(followUnsitRelock.all { it.channel == expectedChannel && it.channel < 0 })
+
+            // Flying at 320m with directional movement held activates Flight Assist and keeps MoveLock auto-released;
+            // stopping movement re-engages MoveLock while keeping Flight Assist active.
+            sim.clearReceivedViewerChat()
+            fakeClock.advanceBy(500L)
+            session.setMovement(forward = 1, strafe = 0, up = 0, fly = true)
+            val flyStart = sim.receivedViewerChat.awaitState(what = "Flight Assist start and MoveLock auto-release") { list ->
+                list.any { it.text.contains("|lslFlightAssist|") } && list.any { it.text.endsWith("|lslMoveLock|0") }
+            }
+            assertTrue(session.lslBridgeStatus.value.flightAssistBoostActive)
+            assertFalse(session.lslBridgeStatus.value.moveLockActive)
+            assertTrue(flyStart.all { it.channel == expectedChannel && it.channel < 0 })
+
+            // Altitude change in followOwnAvatar while flying+moving must keep MoveLock released and NOT short-circuit later stop.
+            sim.clearReceivedViewerChat()
+            fakeClock.advanceBy(500L)
+            val _ = session.scene.process(
+                Received(
+                    Msg.ObjectUpdate,
+                    ObjectPackets.full(
+                        ObjectSpec(
+                            localId = avatarLocalId,
+                            fullId = sim.agentId,
+                            pcode = PCode.AVATAR,
+                            parent = 0L,
+                            position = Vec3(128f, 128f, 350f),
+                        ),
+                    ),
+                ),
+            )
+            session.followOwnAvatar()
+            assertTrue(session.lslBridgeStatus.value.flightAssistBoostActive)
+            assertFalse(session.lslBridgeStatus.value.moveLockActive)
+
+            fakeClock.advanceBy(500L)
+            session.setMovement(forward = 0, strafe = 0, up = 0, fly = true)
+            val stopMoveRelock = sim.receivedViewerChat.awaitState(what = "MoveLock re-engage after stopping flight movement") { list ->
+                list.any { it.text.endsWith("|lslMoveLock|1") }
+            }
+            assertTrue(session.lslBridgeStatus.value.flightAssistBoostActive)
+            assertTrue(session.lslBridgeStatus.value.moveLockActive)
+            assertTrue(stopMoveRelock.all { it.channel == expectedChannel && it.channel < 0 })
         } finally {
             session.logout()
             sim.close()

@@ -20,8 +20,8 @@ object ScreenCatalogVerifier {
             "androidOverlays",
         )
     private const val EXPECTED_CANONICAL_SCREEN_COUNT = 23
-    private const val EXPECTED_ANDROID_UNMODELED_SCREEN_COUNT = 23
-    private const val EXPECTED_OVERLAY_ARCHETYPE_COUNT = 4
+    private const val EXPECTED_ANDROID_UNMODELED_SCREEN_COUNT = 1
+    private const val EXPECTED_OVERLAY_ARCHETYPE_COUNT = 5
     private const val EXPECTED_ANDROID_OVERLAY_COUNT = 22
 
     @Suppress("UNCHECKED_CAST")

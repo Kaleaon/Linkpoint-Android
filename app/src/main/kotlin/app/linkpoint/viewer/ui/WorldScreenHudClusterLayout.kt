@@ -304,6 +304,20 @@ internal fun applySnapshotPreviewMemoryTrim(
     }
 }
 
+internal fun applyContactSheetMemoryTrim(
+    tier: MemoryTrimTier,
+    canDismiss: Boolean,
+    clearStudio: () -> Unit,
+    markTrimPending: () -> Unit,
+) {
+    if (tier != MemoryTrimTier.AGGRESSIVE) return
+    if (canDismiss) {
+        clearStudio()
+    } else {
+        markTrimPending()
+    }
+}
+
 internal fun isSevereAdaptiveFrameBudget(stats: WorldStats): Boolean {
     val effectiveBudgetTier = stats.thermalGovernor?.budgetTier ?: stats.budgetTier
     return effectiveBudgetTier.equals(AdaptiveFrameGovernor.BudgetTier.CONSERVE.name, ignoreCase = true)

@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -21,7 +19,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -52,6 +49,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
+import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -475,50 +473,24 @@ fun EstateTopObjectsContent(
             else -> {
                 val unifiedScroll = LocalCompactChromeUnifiedScroll.current
                 val cardStackSpacing = LocalLinkpointLook.current.cardStackSpacing
-                if (unifiedScroll) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(cardStackSpacing),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("estate_top_objects_list"),
-                    ) {
-                        for (entry in visibleEntries) {
-                            key("${entry.taskId}_${entry.taskLocalId}_${entry.taskName}") {
-                                EstateTopObjectCard(
-                                    entry = entry,
-                                    scoreText = EstateTopObjectsState.formatScore(entry.score, msTemplate, locale = activeLocale),
-                                    isBeaconActive = EstateTopObjectsState.matchesBeacon(entry, activeBeacon),
-                                    isConnected = isConnected,
-                                    onToggleBeacon = { onToggleBeacon(entry) },
-                                    onTeleport = { onTeleport(entry) },
-                                    onReturn = { onRequestReturn(entry) },
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(cardStackSpacing),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f, fill = false)
-                            .testTag("estate_top_objects_list"),
-                    ) {
-                        items(
-                            items = visibleEntries,
-                            key = { "${it.taskId}_${it.taskLocalId}_${it.taskName}" },
-                        ) { entry ->
-                            EstateTopObjectCard(
-                                entry = entry,
-                                scoreText = EstateTopObjectsState.formatScore(entry.score, msTemplate, locale = activeLocale),
-                                isBeaconActive = EstateTopObjectsState.matchesBeacon(entry, activeBeacon),
-                                isConnected = isConnected,
-                                onToggleBeacon = { onToggleBeacon(entry) },
-                                onTeleport = { onTeleport(entry) },
-                                onReturn = { onRequestReturn(entry) },
-                            )
-                        }
-                    }
+                CompactChromeAdaptiveList(
+                    items = visibleEntries,
+                    key = { "${it.taskId}_${it.taskLocalId}_${it.taskName}" },
+                    verticalArrangement = Arrangement.spacedBy(cardStackSpacing),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (unifiedScroll) Modifier else Modifier.weight(1f, fill = false))
+                        .testTag("estate_top_objects_list"),
+                ) { entry ->
+                    EstateTopObjectCard(
+                        entry = entry,
+                        scoreText = EstateTopObjectsState.formatScore(entry.score, msTemplate, locale = activeLocale),
+                        isBeaconActive = EstateTopObjectsState.matchesBeacon(entry, activeBeacon),
+                        isConnected = isConnected,
+                        onToggleBeacon = { onToggleBeacon(entry) },
+                        onTeleport = { onTeleport(entry) },
+                        onReturn = { onRequestReturn(entry) },
+                    )
                 }
             }
         }
