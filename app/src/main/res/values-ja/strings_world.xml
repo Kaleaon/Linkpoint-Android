@@ -76,6 +76,32 @@
     <string name="automation_add_step_button">ルーチンにステップを追加</string>
     <string name="automation_add_step_section_title">ステップを追加</string>
     <string name="automation_back_cd">戻る</string>
+    <string name="automation_banner_fallback_parcel">パーセル</string>
+    <string name="automation_banner_fallback_region">リージョン</string>
+    <string name="automation_banner_trigger_app_background">アプリがバックグラウンドに移行したため %1$s を実行しました</string>
+    <string name="automation_banner_trigger_battery_saver">バッテリーセーバーが有効になったため %1$s を実行しました</string>
+    <string name="automation_banner_trigger_bt_connected">Bluetooth オーディオが接続されたため %1$s を実行しました</string>
+    <string name="automation_banner_trigger_bt_connected_device">Bluetooth オーディオ（%2$s）が接続されたため %1$s を実行しました</string>
+    <string name="automation_banner_trigger_bt_disconnected">Bluetooth オーディオが切断されたため %1$s を実行しました</string>
+    <string name="automation_banner_trigger_car_connected">Android Auto が接続されたため %1$s を実行しました</string>
+    <string name="automation_banner_trigger_car_disconnected">Android Auto が切断されたため %1$s を実行しました</string>
+    <plurals name="automation_banner_trigger_crowd_count_high">
+        <item quantity="other">周辺のアバター数が %2$d 人に達したため %1$s を実行しました</item>
+    </plurals>
+    <plurals name="automation_banner_trigger_crowd_count_low">
+        <item quantity="other">周辺のアバター数が %2$d 人以下に減ったため %1$s を実行しました</item>
+    </plurals>
+    <string name="automation_banner_trigger_friend_nearby">一致するフレンドが近くに現れたため %1$s を実行しました</string>
+    <string name="automation_banner_trigger_friend_online">一致するフレンドがオンラインになったため %1$s を実行しました</string>
+    <string name="automation_banner_trigger_network_cellular">モバイルデータ通信に切り替わったため %1$s を実行しました</string>
+    <string name="automation_banner_trigger_network_wifi">Wi-Fi に接続されたため %1$s を実行しました</string>
+    <string name="automation_banner_trigger_parcel_enter">%2$s に入ったため %1$s を実行しました</string>
+    <string name="automation_banner_trigger_power_battery_saver">バッテリーセーバーにより %1$s を実行しました</string>
+    <string name="automation_banner_trigger_power_thermal_throttle">サーマルスロットリングにより %1$s を実行しました</string>
+    <string name="automation_banner_trigger_region_enter">%2$s に到着したため %1$s を実行しました</string>
+    <string name="automation_banner_trigger_region_maturity_enter">%2$s リージョンに入ったため %1$s を実行しました</string>
+    <string name="automation_banner_trigger_schedule_window_start">予定時間帯 %2$s に %1$s を実行しました</string>
+    <string name="automation_banner_trigger_thermal_throttle">サーマルスロットリングにより %1$s を実行しました</string>
     <string name="automation_builder_edit_title">ルーチンを編集</string>
     <string name="automation_builder_new_title">新しいルーチン</string>
     <string name="automation_builtin_routines_heading">組み込みルーチン</string>
@@ -163,7 +189,10 @@
     <string name="automation_maturity_any">すべてのレーティング</string>
     <string name="automation_maturity_general">一般</string>
     <string name="automation_maturity_moderate">モデレート</string>
+    <string name="automation_maturity_offline">オフライン</string>
     <string name="automation_maturity_tiers_label">リージョン区分を選択</string>
+    <string name="automation_maturity_unknown">不明</string>
+    <string name="automation_maturity_water">水域</string>
     <string name="automation_move_down_cd">下へ移動</string>
     <string name="automation_move_up_cd">上へ移動</string>
     <string name="automation_new_button">新規</string>
@@ -1203,7 +1232,9 @@
     <string name="unpack_verifying_progress">コピーしたアイテムを確認中（%1$d/%2$d）…</string>
     <string name="venue_profile_auto_revert_summary">退出時に以前の設定へ戻します</string>
     <string name="venue_profile_auto_revert_title">区画を離れるときに自動で元に戻す</string>
+    <string name="venue_profile_banner_applied">%1$s の会場プロフィールを適用しました</string>
     <string name="venue_profile_banner_keep">維持</string>
+    <string name="venue_profile_banner_reverted">%1$s を離れたため設定を復元しました</string>
     <string name="venue_profile_close_cd">会場プロファイルを閉じる</string>
     <string name="venue_profile_complexity_k_arc">%1$d千 ARC</string>
     <string name="venue_profile_complexity_unlimited">無制限</string>

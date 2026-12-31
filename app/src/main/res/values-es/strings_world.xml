@@ -80,6 +80,36 @@
     <string name="automation_add_step_button">Añadir paso a la rutina</string>
     <string name="automation_add_step_section_title">Añadir paso</string>
     <string name="automation_back_cd">Volver</string>
+    <string name="automation_banner_fallback_parcel">parcela</string>
+    <string name="automation_banner_fallback_region">región</string>
+    <string name="automation_banner_trigger_app_background">%1$s se ejecutó al pasar la app a segundo plano</string>
+    <string name="automation_banner_trigger_battery_saver">%1$s se ejecutó al activarse el ahorro de batería</string>
+    <string name="automation_banner_trigger_bt_connected">%1$s se ejecutó al conectarse el audio Bluetooth</string>
+    <string name="automation_banner_trigger_bt_connected_device">%1$s se ejecutó al conectarse el audio Bluetooth (%2$s)</string>
+    <string name="automation_banner_trigger_bt_disconnected">%1$s se ejecutó al desconectarse el audio Bluetooth</string>
+    <string name="automation_banner_trigger_car_connected">%1$s se ejecutó al conectarse Android Auto</string>
+    <string name="automation_banner_trigger_car_disconnected">%1$s se ejecutó al desconectarse Android Auto</string>
+    <plurals name="automation_banner_trigger_crowd_count_high">
+        <item quantity="one">%1$s se ejecutó cuando la multitud cercana alcanzó %2$d avatar</item>
+        <item quantity="many">%1$s se ejecutó cuando la multitud cercana alcanzó %2$d avatares</item>
+        <item quantity="other">%1$s se ejecutó cuando la multitud cercana alcanzó %2$d avatares</item>
+    </plurals>
+    <plurals name="automation_banner_trigger_crowd_count_low">
+        <item quantity="one">%1$s se ejecutó cuando la multitud cercana bajó a %2$d avatar</item>
+        <item quantity="many">%1$s se ejecutó cuando la multitud cercana bajó a %2$d avatares</item>
+        <item quantity="other">%1$s se ejecutó cuando la multitud cercana bajó a %2$d avatares</item>
+    </plurals>
+    <string name="automation_banner_trigger_friend_nearby">%1$s se ejecutó cuando un amigo coincidente llegó cerca</string>
+    <string name="automation_banner_trigger_friend_online">%1$s se ejecutó cuando un amigo coincidente se conectó</string>
+    <string name="automation_banner_trigger_network_cellular">%1$s se ejecutó al cambiar a datos móviles</string>
+    <string name="automation_banner_trigger_network_wifi">%1$s se ejecutó al conectarse a Wi-Fi</string>
+    <string name="automation_banner_trigger_parcel_enter">%1$s se ejecutó al entrar en %2$s</string>
+    <string name="automation_banner_trigger_power_battery_saver">%1$s se ejecutó por el ahorro de batería</string>
+    <string name="automation_banner_trigger_power_thermal_throttle">%1$s se ejecutó por limitación térmica</string>
+    <string name="automation_banner_trigger_region_enter">%1$s se ejecutó al llegar a %2$s</string>
+    <string name="automation_banner_trigger_region_maturity_enter">%1$s se ejecutó al entrar en una región %2$s</string>
+    <string name="automation_banner_trigger_schedule_window_start">%1$s se ejecutó en la franja programada %2$s</string>
+    <string name="automation_banner_trigger_thermal_throttle">%1$s se ejecutó por limitación térmica</string>
     <string name="automation_builder_edit_title">Editar rutina</string>
     <string name="automation_builder_new_title">Nueva rutina</string>
     <string name="automation_builtin_routines_heading">Rutinas integradas</string>
@@ -169,7 +199,10 @@
     <string name="automation_maturity_any">Cualquier madurez</string>
     <string name="automation_maturity_general">General</string>
     <string name="automation_maturity_moderate">Moderado</string>
+    <string name="automation_maturity_offline">Sin conexión</string>
     <string name="automation_maturity_tiers_label">Niveles de clasificación</string>
+    <string name="automation_maturity_unknown">Desconocida</string>
+    <string name="automation_maturity_water">Agua</string>
     <string name="automation_move_down_cd">Bajar</string>
     <string name="automation_move_up_cd">Subir</string>
     <string name="automation_new_button">Nuevo</string>
@@ -1257,7 +1290,9 @@
     <string name="unpack_verifying_progress">Verificando objetos copiados (%1$d/%2$d)…</string>
     <string name="venue_profile_auto_revert_summary">Restaura tu configuración anterior al salir</string>
     <string name="venue_profile_auto_revert_title">Revertir automáticamente al salir de la parcela</string>
+    <string name="venue_profile_banner_applied">Perfil de lugar aplicado para %1$s</string>
     <string name="venue_profile_banner_keep">Mantener</string>
+    <string name="venue_profile_banner_reverted">Ajustes restaurados al salir de %1$s</string>
     <string name="venue_profile_close_cd">Cerrar perfil del lugar</string>
     <string name="venue_profile_complexity_k_arc">%1$d mil ARC</string>
     <string name="venue_profile_complexity_unlimited">Ilimitado</string>
