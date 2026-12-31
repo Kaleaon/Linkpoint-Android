@@ -702,7 +702,7 @@ fun SkinSlider(
 
                         SliderTrackStyle.HAIRLINE -> {
                             val hairlineColors = resolveHairlineSliderTrackColors(resolved)
-                            val h = 2.dp.toPx()
+                            val h = resolveHairlineSliderTrackHeight(highContrast).toPx().coerceAtMost(size.height)
                             val activeWidth = resolveSliderActiveFillWidth(size.width, frac)
                             val activeStartX = resolveSliderActiveFillStartX(size.width, activeWidth, isRtl)
                             drawRect(
