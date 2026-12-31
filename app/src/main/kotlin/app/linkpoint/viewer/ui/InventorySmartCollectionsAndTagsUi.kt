@@ -234,7 +234,16 @@ internal fun InventoryItemTagBadgesRow(
     val visibleLimit = maxVisibleTags.coerceAtLeast(0)
     val visibleTags = entry.tags.take(visibleLimit)
     val overflowCount = (entry.tags.size - visibleLimit).coerceAtLeast(0)
-    val tagContainerColor = if (invertedOnPrimary) cs.themedSurfaceTint(cs.onPrimary, alpha = 0.18f) else cs.surfaceContainerHighest
+    val tagContainerColor = if (invertedOnPrimary) {
+        cs.themedSurfaceTint(
+            tint = cs.onPrimary,
+            alpha = 0.18f,
+            opaqueFallback = cs.primary,
+            backdrops = listOf(cs.primary),
+        )
+    } else {
+        cs.surfaceContainerHighest
+    }
     val tagBorderColor = if (invertedOnPrimary) cs.onPrimary else null
     val tagTextColor = if (invertedOnPrimary) cs.onPrimary else cs.onSurfaceVariant
     ThemedFlowActionRow(
@@ -249,7 +258,12 @@ internal fun InventoryItemTagBadgesRow(
                 role = ThemedSurfaceRole.BADGE,
                 shape = badgeShape,
                 containerColor = if (invertedOnPrimary) {
-                    cs.themedSurfaceTint(cs.onPrimary, alpha = 0.18f)
+                    cs.themedSurfaceTint(
+                        tint = cs.onPrimary,
+                        alpha = 0.18f,
+                        opaqueFallback = cs.primary,
+                        backdrops = listOf(cs.primary),
+                    )
                 } else {
                     cs.themedSubtleContainerTint(label.containerTone(), alpha = 0.16f)
                 },

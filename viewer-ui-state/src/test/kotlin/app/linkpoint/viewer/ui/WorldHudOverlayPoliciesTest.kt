@@ -117,6 +117,31 @@ class WorldHudOverlayPoliciesTest {
     }
 
     @Test
+    fun bannerQueueSelectsParcelObjectHighlightBelowHigherPriorityBanners() {
+        assertEquals(
+            TopCenterBannerKind.PARCEL_OBJECT_HIGHLIGHT,
+            WorldHudBannerQueue.selectHighestPriority(
+                parcelObjectHighlightActive = true,
+            ),
+        )
+        assertEquals(
+            TopCenterBannerKind.FRIENDS_ONLY,
+            WorldHudBannerQueue.selectHighestPriority(
+                friendsOnlyActive = true,
+                parcelObjectHighlightActive = true,
+            ),
+        )
+        assertEquals(
+            TopCenterBannerKind.PARCEL_OBJECT_HIGHLIGHT,
+            WorldHudBannerQueue.selectHighestPriority(
+                parcelObjectHighlightActive = true,
+                cameraDecoupled = true,
+                landQuotaBannerVisible = true,
+            ),
+        )
+    }
+
+    @Test
     fun shouldShowWorldDockedOverlayBandReturnsFalseWhenNoBandContentIsActive() {
         assertFalse(
             shouldShowWorldDockedOverlayBand(

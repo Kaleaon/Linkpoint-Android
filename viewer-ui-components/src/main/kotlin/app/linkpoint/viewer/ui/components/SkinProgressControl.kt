@@ -126,6 +126,8 @@ fun resolveHairlineSliderTrackColors(look: ResolvedLook): HairlineSliderTrackCol
     endTickColor = look.controlBorder,
 )
 
+fun resolveHairlineSliderTrackHeight(highContrast: Boolean): Dp = if (highContrast) 3.dp else 2.dp
+
 data class SkeuomorphRecessedLighting(
     val topShadowColor: Color,
     val bottomCatchlightColor: Color,
@@ -533,7 +535,9 @@ fun SkinRetroCircularProgressIndicator(
     strokeWidth: Dp = 4.dp,
 ) {
     val look = LocalLinkpointLook.current
+    val highContrast = LocalHighContrastEnabled.current || look.highContrast
     val retroBevel = look.retroControlBevel
+    val effectiveBevelThickness = resolveCircularSunkenBevelStrokeWidth(retroBevel.thickness, highContrast)
     val motionCollapsed = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = progress?.invoke()?.let { value ->
         if (value.isNaN()) 0f else value.coerceIn(0f, 1f)
@@ -586,7 +590,7 @@ fun SkinRetroCircularProgressIndicator(
             )
 
             val strokePx = strokeWidth.toPx().coerceAtMost(radius * 0.4f).coerceAtLeast(1.5.dp.toPx())
-            val insetPx = (retroBevel.thickness + 3.dp).toPx() + strokePx / 2f
+            val insetPx = (effectiveBevelThickness.coerceAtLeast(retroBevel.thickness) + 3.dp).toPx() + strokePx / 2f
             val arcDiameter = (minDim - insetPx * 2f).coerceAtLeast(0f)
             if (arcDiameter <= 0f) return@Canvas
 

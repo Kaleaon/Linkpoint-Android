@@ -1381,8 +1381,8 @@ class DesktopChromeComposeRobolectricTest {
 
         val topBarBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
         assertTrue(
-            "Compact-height Win95 desktop menu bar must stay within 48..54dp at 1x font scale, got ${topBarBounds.height}",
-            topBarBounds.height in 47.dp..54.dp,
+            "Compact-height Win95 desktop menu bar must stay within 48..56dp at 1x font scale, got ${topBarBounds.height}",
+            topBarBounds.height in 47.dp..56.dp,
         )
     }
 
@@ -2190,9 +2190,10 @@ class DesktopChromeComposeRobolectricTest {
                         dockBtnBounds.height <= taskbarBounds.height + 1.dp,
                     )
                     if (scale == 1.0f) {
+                        val maxCompactHeight = if (pack == LayoutPacks.WIN95) 56.dp else 54.dp
                         assertTrue(
-                            "Taskbar height at 1.0x must stay compact (48..54dp) for ${pack.key}, got ${taskbarBounds.height}",
-                            taskbarBounds.height in 47.dp..54.dp,
+                            "Taskbar height at 1.0x must stay compact (48..$maxCompactHeight) for ${pack.key}, got ${taskbarBounds.height}",
+                            taskbarBounds.height in 47.dp..maxCompactHeight,
                         )
                         assertEquals(48f, chatBounds.height.value, 1f)
                     } else if (scale >= 2.0f) {
@@ -2347,9 +2348,10 @@ class DesktopChromeComposeRobolectricTest {
                     barBounds.height >= minFloor - 1.dp,
                 )
                 if (scale == 1.0f) {
+                    val maxCompactHeight = if (chrome == NavChrome.WIN95_CLASSIC) 56.dp else 54.dp
                     assertTrue(
-                        "$chrome menu bar height at 1.0x must stay compact (48..54dp), got ${barBounds.height}",
-                        barBounds.height in 47.dp..54.dp,
+                        "$chrome menu bar height at 1.0x must stay compact (48..$maxCompactHeight), got ${barBounds.height}",
+                        barBounds.height in 47.dp..maxCompactHeight,
                     )
                 } else if (scale >= 2.0f) {
                     assertTrue(

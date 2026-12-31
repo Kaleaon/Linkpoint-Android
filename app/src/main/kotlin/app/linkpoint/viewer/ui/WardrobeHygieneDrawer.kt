@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,11 +38,10 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.predictiveBackSheetPreview
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
@@ -125,6 +125,7 @@ internal fun WardrobeHygieneDrawer(
         ),
         right = SoftKeyAction(
             label = backSoftKeyLabel,
+            allowDuringTextInput = true,
             onInvoke = onClose,
         ),
     )
@@ -137,81 +138,58 @@ internal fun WardrobeHygieneDrawer(
                 progress = previewState.progress,
                 reducedMotion = reducedMotion,
             )
+            .adaptiveViewportMaxHeight(
+                viewportFraction = 0.50f,
+                fallbackMaxHeight = 360.dp,
+            )
             .testTag("wardrobe_hygiene_drawer"),
     ) {
-        val contentCs = MaterialTheme.colorScheme
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = density.sectionSpacing, vertical = density.cardPadding)
-                .adaptiveViewportMaxHeight(
-                    viewportFraction = 0.50f,
-                    fallbackMaxHeight = 360.dp,
-                )
-                .compactChromeAdaptiveVerticalScroll(),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f),
+        ThemedToolPanel(
+            title = stringResource(R.string.outfits_hygiene_title),
+            onClose = onClose,
+            closeTestTag = "wardrobe_hygiene_close",
+            closeContentDescription = stringResource(R.string.outfits_hygiene_close_cd),
+            headerActions = {
+                val badgeCs = MaterialTheme.colorScheme
+                ThemedSurface(
+                    shape = LocalLinkpointLook.current.badgeShape,
+                    containerColor = if (report.totalIssueCount > 0) {
+                        badgeCs.tertiaryContainer
+                    } else {
+                        badgeCs.secondaryContainer
+                    },
+                    modifier = Modifier.testTag("wardrobe_hygiene_issue_badge"),
                 ) {
                     Text(
-                        text = stringResource(R.string.outfits_hygiene_title),
-                        style = MaterialTheme.typography.titleMedium,
+                        text = if (report.totalIssueCount > 0) {
+                            pluralStringResource(
+                                R.plurals.outfits_hygiene_issues_count,
+                                report.totalIssueCount,
+                                report.totalIssueCount,
+                            )
+                        } else {
+                            stringResource(R.string.outfits_hygiene_clean_badge)
+                        },
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                    )
-                    ThemedSurface(
-                        shape = LocalLinkpointLook.current.badgeShape,
-                        containerColor = if (report.totalIssueCount > 0) {
-                            contentCs.tertiaryContainer
+                        color = if (report.totalIssueCount > 0) {
+                            badgeCs.onTertiaryContainer
                         } else {
-                            contentCs.secondaryContainer
+                            badgeCs.onSecondaryContainer
                         },
-                        modifier = Modifier.testTag("wardrobe_hygiene_issue_badge"),
-                    ) {
-                        Text(
-                            text = if (report.totalIssueCount > 0) {
-                                pluralStringResource(
-                                    R.plurals.outfits_hygiene_issues_count,
-                                    report.totalIssueCount,
-                                    report.totalIssueCount,
-                                )
-                            } else {
-                                stringResource(R.string.outfits_hygiene_clean_badge)
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (report.totalIssueCount > 0) {
-                                contentCs.onTertiaryContainer
-                            } else {
-                                contentCs.onSecondaryContainer
-                            },
-                            modifier = Modifier.padding(horizontal = density.textButtonHorizontalPadding, vertical = 2.dp),
-                        )
-                    }
-                }
-                ThemedIconButton(
-                    onClick = onClose,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("wardrobe_hygiene_close"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Close,
-                        contentDescription = stringResource(R.string.outfits_hygiene_close_cd),
-                        tint = contentCs.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = density.textButtonHorizontalPadding, vertical = 2.dp),
                     )
                 }
-            }
+            },
+            embeddedInSheet = true,
+            scrollableBody = true,
+            bodyPaddingOverride = PaddingValues(horizontal = density.sectionSpacing, vertical = density.cardPadding),
+            bodySpacingOverride = density.listSpacing,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            val contentCs = MaterialTheme.colorScheme
 
             if (!report.isCrawlComplete) {
                 Column(

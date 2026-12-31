@@ -23,17 +23,6 @@ class RlvaEngine(
     @Volatile var ownerVerificationMode: RlvaOwnerVerificationMode = RlvaOwnerVerificationMode.OWNER_ONLY,
     @Volatile var trustPolicy: RlvaTrustPolicy = RlvaTrustPolicy.forPreset(RlvaTrustPreset.STRICT_OWNER_ONLY),
 ) {
-    private data class ResolvedThisLockKey(
-        val objectId: UUID,
-        val behaviour: String,
-        val option: String,
-    )
-
-    private data class FilteredClearRecord(
-        val commandSeq: Long,
-        val filter: String,
-    )
-
     /** Thread-safe storage separating active restrictions from per-option exceptions. */
     private val store = RlvaRestrictionStore()
     private val thisLockStateLock = Any()
@@ -41,9 +30,9 @@ class RlvaEngine(
     private var nextCommandSeq: Long = 0L
     private val objectClearEpochs = HashMap<UUID, Long>()
     private val pendingThisLockObjects = HashSet<UUID>()
-    private val filteredClearsByObject = HashMap<UUID, ArrayDeque<FilteredClearRecord>>()
+    private val filteredClearsByObject = HashMap<UUID, ArrayDeque<RlvaFilteredClearRecord>>()
     private val filteredClearFloorSeqByObject = HashMap<UUID, Long>()
-    private val resolvedThisFolderLocks = ConcurrentHashMap<ResolvedThisLockKey, MutableSet<String>>()
+    private val resolvedThisFolderLocks = ConcurrentHashMap<RlvaResolvedThisLockKey, MutableSet<String>>()
     private val notifyStore = RlvaNotifyStore()
     private val objectNames = ConcurrentHashMap<UUID, String>()
     private val objectOwners = ConcurrentHashMap<UUID, UUID>()
@@ -662,8 +651,9 @@ class RlvaEngine(
         option: String,
         param: String,
     ) {
-        applySetSphereCommand(store, sphereParamsByObject, objectId, option, param)
-        emitNotifyForMutationParam(effects, "setsphere", option, param)
+        if (applySetSphereCommand(store, sphereParamsByObject, objectId, option, param)) {
+            emitNotifyForMutationParam(effects, "setsphere", option, param)
+        }
     }
 
     private fun handleSetSphereParam(
@@ -673,8 +663,9 @@ class RlvaEngine(
         option: String,
         param: String,
     ) {
-        applySetSphereParam(store, sphereParamsByObject, objectId, behaviour, option, param)
-        emitNotifyForMutationParam(effects, behaviour, option, param)
+        if (applySetSphereParam(store, sphereParamsByObject, objectId, behaviour, option, param)) {
+            emitNotifyForMutationParam(effects, behaviour, option, param)
+        }
     }
 
     private fun emitNotifyForMutationParam(
@@ -709,7 +700,7 @@ class RlvaEngine(
                 filteredClearFloorSeqByObject[objectId] = evicted.commandSeq
             }
         }
-        history.addLast(FilteredClearRecord(commandSeq = seq, filter = filter))
+        history.addLast(RlvaFilteredClearRecord(commandSeq = seq, filter = filter))
     }
 
     private fun emitThisFolderLockEffect(
@@ -763,87 +754,87 @@ class RlvaEngine(
         globalEpoch: Long? = null,
         objectEpoch: Long? = null,
         commandSeq: Long? = null,
-    ): Boolean {
+    ): Boolean = applyResolvedThisFolderLockInternal(
+        objectId = objectId,
+        sourceBehaviour = sourceBehaviour,
+        sourceOption = sourceOption,
+        canonicalBehaviour = canonicalBehaviour,
+        resolvedPaths = resolvedPaths,
+        param = param,
+        globalEpoch = globalEpoch,
+        objectEpoch = objectEpoch,
+        commandSeq = commandSeq,
+        collectEffects = false,
+    ).changed
+
+    /**
+     * Same as [applyResolvedThisFolderLock], additionally collecting any `@notify` effects for
+     * locks whose restriction state actually changed.
+     */
+    fun applyResolvedThisFolderLockWithEffects(
+        objectId: UUID,
+        sourceBehaviour: String,
+        sourceOption: String,
+        canonicalBehaviour: String,
+        resolvedPaths: Collection<String>,
+        param: String,
+        globalEpoch: Long? = null,
+        objectEpoch: Long? = null,
+        commandSeq: Long? = null,
+    ): RlvaResolvedThisFolderLockResult = applyResolvedThisFolderLockInternal(
+        objectId = objectId,
+        sourceBehaviour = sourceBehaviour,
+        sourceOption = sourceOption,
+        canonicalBehaviour = canonicalBehaviour,
+        resolvedPaths = resolvedPaths,
+        param = param,
+        globalEpoch = globalEpoch,
+        objectEpoch = objectEpoch,
+        commandSeq = commandSeq,
+        collectEffects = true,
+    )
+
+    private fun applyResolvedThisFolderLockInternal(
+        objectId: UUID,
+        sourceBehaviour: String,
+        sourceOption: String,
+        canonicalBehaviour: String,
+        resolvedPaths: Collection<String>,
+        param: String,
+        globalEpoch: Long?,
+        objectEpoch: Long?,
+        commandSeq: Long?,
+        collectEffects: Boolean,
+    ): RlvaResolvedThisFolderLockResult {
         val normParam = param.trim().lowercase()
         val normSourceBehaviour = sourceBehaviour.trim().lowercase()
         val normSourceOption = normalizeOption(sourceOption)
         val normCanonical = canonicalBehaviour.trim().lowercase()
-        val key = ResolvedThisLockKey(objectId, normSourceBehaviour, normSourceOption)
         val normalizedPaths = resolvedPaths
             .map { normalizeOption(it) }
             .filter { it.isNotEmpty() }
             .distinct()
-
         return synchronized(thisLockStateLock) {
-            if (globalEpoch != null && globalEpoch != globalClearEpoch) return@synchronized false
-            if (objectEpoch != null && objectEpoch != (objectClearEpochs[objectId] ?: 0L)) return@synchronized false
-
-            when (normParam) {
-                "n", "add" -> {
-                    if (!enabled || normalizedPaths.isEmpty()) return@synchronized false
-                    val eligiblePaths = if (commandSeq != null) {
-                        val floorSeq = filteredClearFloorSeqByObject[objectId] ?: 0L
-                        if (commandSeq <= floorSeq) return@synchronized false
-                        val laterClears = filteredClearsByObject[objectId]
-                            ?.filter { it.commandSeq > commandSeq }
-                            .orEmpty()
-                        if (laterClears.isNotEmpty()) {
-                            val sourceSpec = if (normSourceOption.isEmpty()) {
-                                normSourceBehaviour
-                            } else {
-                                "$normSourceBehaviour:$normSourceOption"
-                            }
-                            if (laterClears.any { sourceSpec.contains(it.filter, ignoreCase = true) }) {
-                                return@synchronized false
-                            }
-                            normalizedPaths.filter { path ->
-                                val canonicalKey = "$normCanonical:$path"
-                                laterClears.none { canonicalKey.contains(it.filter, ignoreCase = true) }
-                            }
-                        } else {
-                            normalizedPaths
-                        }
-                    } else {
-                        normalizedPaths
-                    }
-                    if (eligiblePaths.isEmpty()) return@synchronized false
-                    var changed = false
-                    val _ = resolvedThisFolderLocks.compute(key) { _, existing ->
-                        val set = existing ?: ConcurrentHashMap.newKeySet()
-                        for (path in eligiblePaths) {
-                            if (store.applyAndReportChange(objectId, normCanonical, path, "n")) {
-                                changed = true
-                            }
-                            val _ = set.add("$normCanonical:$path")
-                        }
-                        set
-                    }
-                    changed
-                }
-
-                "y", "rem" -> {
-                    var changed = false
-                    val recorded = resolvedThisFolderLocks.remove(key).orEmpty()
-                    for (canonicalKey in recorded) {
-                        val sepIdx = canonicalKey.indexOf(':')
-                        if (sepIdx > 0) {
-                            val beh = canonicalKey.substring(0, sepIdx)
-                            val opt = canonicalKey.substring(sepIdx + 1)
-                            if (store.applyAndReportChange(objectId, beh, opt, "y")) {
-                                changed = true
-                            }
-                        }
-                    }
-                    for (path in normalizedPaths) {
-                        if (store.applyAndReportChange(objectId, normCanonical, path, "y")) {
-                            changed = true
-                        }
-                    }
-                    changed
-                }
-
-                else -> false
-            }
+            applyResolvedThisFolderLockLocked(
+                enabled = enabled,
+                store = store,
+                notifyStore = notifyStore,
+                resolvedThisFolderLocks = resolvedThisFolderLocks,
+                globalClearEpoch = globalClearEpoch,
+                objectClearEpochs = objectClearEpochs,
+                filteredClearsByObject = filteredClearsByObject,
+                filteredClearFloorSeqByObject = filteredClearFloorSeqByObject,
+                objectId = objectId,
+                normSourceBehaviour = normSourceBehaviour,
+                normSourceOption = normSourceOption,
+                normCanonical = normCanonical,
+                normalizedPaths = normalizedPaths,
+                normParam = normParam,
+                globalEpoch = globalEpoch,
+                objectEpoch = objectEpoch,
+                commandSeq = commandSeq,
+                collectEffects = collectEffects,
+            )
         }
     }
 
@@ -960,27 +951,56 @@ class RlvaEngine(
      *
      * @return `true` if at least one entry was removed.
      */
-    fun releaseObjects(objectIds: Collection<UUID>): Boolean {
-        if (objectIds.isEmpty()) return false
+    fun releaseObjects(objectIds: Collection<UUID>): Boolean = releaseObjectsInternal(objectIds, collectEffects = false).first
+
+    /**
+     * Remove restrictions, exceptions, `@notify` subscriptions, object names, owners, and vision spheres owned by
+     * any object in [objectIds], returning a single `/clear` `@notify` batch for surviving subscribers if any
+     * released object held active locks, vision spheres, or debug settings.
+     */
+    fun releaseObjectsWithEffects(objectIds: Collection<UUID>): List<RlvaEffect> = releaseObjectsInternal(objectIds, collectEffects = true).second
+
+    private fun releaseObjectsInternal(
+        objectIds: Collection<UUID>,
+        collectEffects: Boolean,
+    ): Pair<Boolean, List<RlvaEffect>> {
+        if (objectIds.isEmpty()) return false to emptyList()
         val idSet = objectIds.toSet()
+        var hadActiveLocks = false
         val removed = synchronized(thisLockStateLock) {
-            var anyRemoved = store.clearObjects(idSet)
-            if (resolvedThisFolderLocks.keys.removeIf { it.objectId in idSet }) anyRemoved = true
+            val removedFromStore = store.clearObjects(idSet)
+            val removedThisLocks = resolvedThisFolderLocks.keys.removeIf { it.objectId in idSet }
+            var anyRemoved = removedFromStore || removedThisLocks
+            var removedSphere = false
+            var removedDebug = false
             for (objectId in idSet) {
                 if (objectId in pendingThisLockObjects) anyRemoved = true
                 bumpObjectClearEpochLocked(objectId)
                 if (notifyStore.clearObject(objectId)) anyRemoved = true
                 if (objectNames.remove(objectId) != null) anyRemoved = true
                 if (objectOwners.remove(objectId) != null) anyRemoved = true
-                if (sphereParamsByObject.remove(objectId) != null) anyRemoved = true
-                if (debugSettingsByObject.remove(objectId) != null) anyRemoved = true
+                if (sphereParamsByObject.remove(objectId) != null) {
+                    anyRemoved = true
+                    removedSphere = true
+                }
+                val removedDebugEntries = debugSettingsByObject.remove(objectId)
+                if (removedDebugEntries != null) {
+                    anyRemoved = true
+                    if (removedDebugEntries.isNotEmpty()) removedDebug = true
+                }
             }
+            hadActiveLocks = removedFromStore || removedThisLocks || removedSphere || removedDebug
             anyRemoved
         }
         for (objectId in idSet) {
             debugSettingBridge?.restoreForObject(objectId)
         }
-        return removed
+        if (!collectEffects || !enabled || !hadActiveLocks || notifyStore.isEmpty()) {
+            return removed to emptyList()
+        }
+        val effects = ArrayList<RlvaEffect>()
+        emitNotifyEffects(effects, "/clear")
+        return removed to effects
     }
 
     /**
@@ -1439,18 +1459,30 @@ class RlvaEngine(
     )
 
     /** Target classification for scoped RLVa edit evaluation (`@editworld` vs `@editattach`). */
-    enum class EditScope(internal val behaviour: String) {
-        WORLD("editworld"),
-        ATTACHMENT("editattach"),
+    enum class EditScope(
+        internal val behaviour: String,
+        internal val compositeRestrictBehaviours: List<String>,
+        internal val additionalExceptionBehaviours: List<String>,
+    ) {
+        WORLD(
+            behaviour = "editworld",
+            compositeRestrictBehaviours = listOf("edit"),
+            additionalExceptionBehaviours = listOf("edit"),
+        ),
+        ATTACHMENT(
+            behaviour = "editattach",
+            compositeRestrictBehaviours = listOf("edit"),
+            additionalExceptionBehaviours = listOf("edit"),
+        ),
     }
 
     /** True if global object editing is permitted (`@edit=n`, `@edit_sec=n`, and `@interact=n` inactive). */
-    fun canEdit(): Boolean = canEditScoped(scopeBehaviour = null, targetIds = emptyList())
+    fun canEdit(): Boolean = canEditScoped(scope = null, targetIds = emptyList())
 
     /**
      * True if the user may edit an in-world (non-attachment) object identified by [objectId].
-     * Enforces `@interact=n`, `@editobj:<uuid>=n`, `@edit` / `@edit_sec`, and `@editworld`,
-     * honoring explicit `@edit:<uuid>=add` and `@editworld:<uuid>=add` exceptions.
+     * Enforces `@interact=n`, `@editobj:<uuid>=n`, `@edit` / `@edit_sec`, and `@editworld` /
+     * `@editworld_sec`, honoring explicit `@edit:<uuid>=add` and `@editworld:<uuid>=add` exceptions.
      */
     fun canEditWorld(objectId: UUID? = null): Boolean = canEditTarget(
         scope = EditScope.WORLD,
@@ -1459,8 +1491,8 @@ class RlvaEngine(
 
     /**
      * True if the user may edit a worn attachment identified by [objectId].
-     * Enforces `@interact=n`, `@editobj:<uuid>=n`, `@edit` / `@edit_sec`, and `@editattach`,
-     * honoring explicit `@edit:<uuid>=add` and `@editattach:<uuid>=add` exceptions.
+     * Enforces `@interact=n`, `@editobj:<uuid>=n`, `@edit` / `@edit_sec`, and `@editattach` /
+     * `@editattach_sec`, honoring explicit `@edit:<uuid>=add` and `@editattach:<uuid>=add` exceptions.
      */
     fun canEditAttach(objectId: UUID? = null): Boolean = canEditTarget(
         scope = EditScope.ATTACHMENT,
@@ -1473,13 +1505,14 @@ class RlvaEngine(
      * the given [scope].
      *
      * Enforces `@interact=n`, per-object `@editobj:<uuid>=n` across every candidate UUID,
-     * `@edit` / `@edit_sec`, and the scoped behaviour (`@editworld` or `@editattach`), honoring
-     * `@permissive=n` per-object exception ownership across all candidate UUIDs in one pass.
+     * `@edit` / `@edit_sec`, and the scoped behaviour (`@editworld` / `@editworld_sec` or
+     * `@editattach` / `@editattach_sec`), honoring `@permissive=n` per-object exception ownership
+     * across all candidate UUIDs in one pass.
      */
     fun canEditTarget(
         scope: EditScope,
         targetIds: Collection<UUID>,
-    ): Boolean = canEditScoped(scopeBehaviour = scope.behaviour, targetIds = targetIds)
+    ): Boolean = canEditScoped(scope = scope, targetIds = targetIds)
 
     /**
      * True if the user may edit the object identified by [objectId].
@@ -1487,12 +1520,12 @@ class RlvaEngine(
      * explicit `@edit:<uuid>=add` exceptions.
      */
     fun canEditObject(objectId: UUID? = null): Boolean = canEditScoped(
-        scopeBehaviour = null,
+        scope = null,
         targetIds = objectId?.let(::listOf) ?: emptyList(),
     )
 
     private fun canEditScoped(
-        scopeBehaviour: String?,
+        scope: EditScope?,
         targetIds: Collection<UUID>,
     ): Boolean {
         if (!enabled) return true
@@ -1512,9 +1545,16 @@ class RlvaEngine(
         for (key in targetKeys) {
             if (isRestricted("editobj", key)) return false
         }
-        if (!store.canPerformExceptable("edit", targetKeys)) return false
-        if (scopeBehaviour != null && !store.canPerformExceptable(scopeBehaviour, targetKeys)) return false
-        return true
+        return if (scope == null) {
+            store.canPerformExceptable("edit", targetKeys)
+        } else {
+            store.canPerformExceptable(
+                behaviour = scope.behaviour,
+                targetKeys = targetKeys,
+                compositeRestrictBehaviours = scope.compositeRestrictBehaviours,
+                additionalExceptionBehaviours = scope.additionalExceptionBehaviours,
+            )
+        }
     }
 
     /** True if [objectId] holds a bare `@detach=n` self-lock while RLVa is enabled. */
@@ -1927,25 +1967,7 @@ class RlvaEngine(
          * Canonical RLVa `@getoutfit` wearable order (RLV 2.9.28 / RLVa 2.4.2):
          * 9 alphabetical clothing layers, 4 mandatory body parts, and 4 BoM / physics layers.
          */
-        val RLVA_OUTFIT_ORDER: List<WearableType> = listOf(
-            WearableType.GLOVES,
-            WearableType.JACKET,
-            WearableType.PANTS,
-            WearableType.SHIRT,
-            WearableType.SHOES,
-            WearableType.SKIRT,
-            WearableType.SOCKS,
-            WearableType.UNDERPANTS,
-            WearableType.UNDERSHIRT,
-            WearableType.SKIN,
-            WearableType.EYES,
-            WearableType.HAIR,
-            WearableType.SHAPE,
-            WearableType.ALPHA,
-            WearableType.TATTOO,
-            WearableType.PHYSICS,
-            WearableType.UNIVERSAL,
-        )
+        val RLVA_OUTFIT_ORDER: List<WearableType> = RLVA_DEFAULT_OUTFIT_ORDER
 
         /** Format an RLVa `@getattach[:<point>]` reply from the set of occupied attachment point IDs (`1..55`). */
         fun formatGetAttachReply(

@@ -444,8 +444,12 @@ class LoginMfaFlowTest {
             "LoginAuthAndLayoutHelpers.kt",
             "LoginCardShell.kt",
         ).joinToString("\n") { name ->
-            val direct = File("src/main/kotlin/app/linkpoint/viewer/ui/$name")
-            (if (direct.exists()) direct else File("app/src/main/kotlin/app/linkpoint/viewer/ui/$name")).readText()
+            listOf(
+                File("src/main/kotlin/app/linkpoint/viewer/ui/$name"),
+                File("app/src/main/kotlin/app/linkpoint/viewer/ui/$name"),
+                File("../feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/$name"),
+                File("feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/$name"),
+            ).first { it.exists() }.readText()
         }
 
         assertFalse("Top bar must not render login_mcp_button", loginSrc.contains("login_mcp_button"))
