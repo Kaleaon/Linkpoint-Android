@@ -12,6 +12,13 @@ enum class BuildCoordinateFrame {
     REFERENCE,
     ;
 
+    /** Cycles coordinate frames in HUD order: World -> Local -> Reference -> World. */
+    fun next(): BuildCoordinateFrame = when (this) {
+        WORLD -> LOCAL
+        LOCAL -> REFERENCE
+        REFERENCE -> WORLD
+    }
+
     companion object {
         fun fromKey(raw: String?): BuildCoordinateFrame = entries.firstOrNull {
             it.name.equals(raw?.trim(), ignoreCase = true)

@@ -11,6 +11,7 @@ import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpAuditDecision
 import app.linkpoint.core.mcp.McpCatalog
 import app.linkpoint.core.mcp.McpExecutionResult
+import app.linkpoint.core.mcp.McpKillSwitchSource
 import app.linkpoint.core.mcp.McpPolicyController
 import app.linkpoint.core.mcp.McpSessionBridge
 import app.linkpoint.core.mcp.McpToolPermission
@@ -229,7 +230,7 @@ class AppFunctionsBridgeTest {
         assertTrue(bridge.calls.isEmpty())
 
         // Engaging Kill Switch disables ALL functions and blocks invocations
-        policy.triggerKillSwitch("Test") { bridge.onKillSwitchTriggered() }
+        policy.triggerKillSwitch(McpKillSwitchSource.USER) { bridge.onKillSwitchTriggered() }
         val afterKill = syncController.sync(
             masterEnabled = true,
             permissions = policy.permissions.value,
@@ -884,7 +885,7 @@ class AppFunctionsBridgeTest {
         assertEquals(McpRuntimeStatus.Stopped, McpRuntime.status.value)
 
         // 4. Kill switch engaged -> DENIED even with valid token.
-        policy.triggerKillSwitch("test") {}
+        policy.triggerKillSwitch(McpKillSwitchSource.USER) {}
         val killedRes = ExternalRoutineTriggerReceiver.handleIntent(app, validIntent, execContext)
         assertTrue(killedRes is AppFunctionDispatchResult.Error)
         assertEquals(AppFunctionErrorKind.DENIED, (killedRes as AppFunctionDispatchResult.Error).kind)

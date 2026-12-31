@@ -120,6 +120,7 @@
     <string name="bedtime_wind_down_preset_minutes">%1$d分</string>
     <string name="bedtime_wind_down_title">おやすみリラックス</string>
     <string name="bedtime_wind_down_when_ends_label">タイマー終了時の動作</string>
+    <string name="camera_mode_flycam">フライカム</string>
     <string name="camera_mode_follow">フォロー</string>
     <string name="camera_mode_free_orbit">フリーオービット</string>
     <string name="camera_mode_mouselook">マウスルック</string>
@@ -987,6 +988,10 @@
         <item quantity="other">スヌーズ中 %1$d分</item>
     </plurals>
     <string name="group_mute_status_until_relog">再ログインまで</string>
+    <string name="group_notice_attachment_blocked_current_outfit_item">現在のアウトフィット内のアイテムはグループ通知に添付できません。</string>
+    <string name="group_notice_attachment_blocked_library_item">ライブラリアイテムはグループ通知に添付できません。先にインベントリへコピーしてください。</string>
+    <string name="group_notice_attachment_blocked_link_item">インベントリリンクはグループ通知に添付できません。</string>
+    <string name="group_notice_attachment_blocked_trash_item">グループ通知に添付する前にこのアイテムをごみ箱から移動してください。</string>
     <string name="group_notice_attachment_picker_close_cd">添付ファイルピッカーを閉じる</string>
     <string name="group_notice_attachment_picker_title">インベントリアイテムを添付</string>
     <string name="group_notice_load_failed">お知らせの本文を読み込めませんでした。</string>
@@ -1110,6 +1115,10 @@
     <string name="group_roles_panel_subtitle">役職の肩書き、説明、メンバー権限を管理</string>
     <string name="group_roles_panel_title">グループ役職</string>
     <string name="group_roles_this_group">このグループ</string>
+    <string name="group_scheduled_notice_error_attachment_unavailable">添付されたインベントリアイテムは利用できなくなりました。</string>
+    <string name="group_scheduled_notice_error_invalid_attachment">添付ファイルのIDが無効です。</string>
+    <string name="group_scheduled_notice_error_invalid_group">グループIDが無効です。</string>
+    <string name="group_scheduled_notice_error_send_failed">グループ通知を送信できませんでした。</string>
     <string name="group_search_clear_cd">グループ検索をクリア</string>
     <string name="group_search_empty_title">「%1$s」に一致するグループはありません。</string>
     <string name="group_search_members_generic">会員検索</string>
@@ -2036,6 +2045,11 @@
     <string name="notecard_asset_type_settings">環境設定</string>
     <string name="notecard_asset_type_sound">サウンド</string>
     <string name="notecard_asset_type_texture">テクスチャ</string>
+    <string name="notecard_attach_blocked_library_item">ライブラリアイテムはノートカードに埋め込めません。</string>
+    <string name="notecard_attach_blocked_link_item">インベントリリンクはノートカードに埋め込めません。</string>
+    <string name="notecard_attach_blocked_no_copy">コピー不可のアイテムはノートカードに埋め込めません。</string>
+    <string name="notecard_attach_blocked_no_transfer">譲渡不可のアイテムはノートカードに埋め込めません。</string>
+    <string name="notecard_attach_blocked_trash_item">ごみ箱内のアイテムはノートカードに埋め込めません。</string>
     <string name="notecard_attach_picker_attach">添付</string>
     <string name="notecard_attach_picker_back_cd">親フォルダへ移動</string>
     <string name="notecard_attach_picker_empty">このフォルダにアイテムはありません。</string>
@@ -2414,6 +2428,7 @@
         <item quantity="other">%1$d / %2$d 件のタグ</item>
     </plurals>
     <string name="outfits_tag_editor_empty">まだタグがありません。上のカテゴリを選んでタグを追加してください。</string>
+    <string name="outfits_tag_editor_facet_label">タグカテゴリ</string>
     <string name="outfits_tag_editor_placeholder">例: Maitreya, EvoX, Addams, カジュアル</string>
     <string name="outfits_tag_editor_remove_cd">タグ「%1$s」を削除</string>
     <string name="outfits_tag_editor_title">%1$s のタグ</string>
@@ -2422,6 +2437,10 @@
     <string name="outfits_tag_facet_head">ヘッド</string>
     <string name="outfits_tag_facet_style">スタイル</string>
     <string name="outfits_tag_filter_all">すべてのタグ</string>
+    <string name="outfits_tag_filter_group_cd">タグでアウトフィットを絞り込む</string>
+    <plurals name="outfits_tags_overflow_cd">
+        <item quantity="other">他 %1$d 件のタグ</item>
+    </plurals>
     <string name="outfits_update_in_place_fallback_success">現在のアウトフィットを更新しました</string>
     <string name="outfits_updating_folder_status">%1$s を更新中…</string>
     <string name="pay_price_load_failed">この領域は、このオブジェクトの支払いオプションを報告しなかった。</string>

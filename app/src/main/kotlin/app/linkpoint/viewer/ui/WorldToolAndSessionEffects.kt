@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
@@ -14,6 +15,7 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.VideoResolution
+import app.linkpoint.viewer.world.shared.GizmoCoordFrame
 import app.linkpoint.viewer.world.shared.GizmoMode
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
@@ -71,8 +73,8 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
         renderer,
         activeTool,
         gizmoMode,
-        gizmoCoordFrame,
-        gizmoSnapEnabled,
+        buildGridSettings,
+        buildReferenceLocalId,
         measurePointA,
         measurePointB,
         measureShowAvatarSilhouette,
@@ -94,14 +96,14 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
         terrainCanTerraform,
         terrainGroups.size,
         terrainSculptLockedHeight,
-        buildGridSettings.showLightRadius,
-        buildGridSettings.showHiddenSelection,
     ) {
         val selectedBuildIds = when {
             buildMultiSelectedIds.isNotEmpty() -> buildMultiSelectedIds
             buildStudioTarget?.first?.obj != null -> listOf(buildStudioTarget!!.first!!.obj.localId)
             else -> emptyList()
         }
+        val resolvedReferenceLocalId = buildReferenceLocalId?.takeIf { it in selectedBuildIds }
+            ?: selectedBuildIds.lastOrNull()
         val kind = when (activeTool) {
             ActiveWorldTool.BUILD_STUDIO -> ViewportGizmoKind.BUILD_STUDIO
             ActiveWorldTool.POSER -> ViewportGizmoKind.AVATAR_POSER
@@ -112,8 +114,11 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
             ViewportGizmoConfig(
                 kind = kind,
                 mode = gizmoMode,
-                coordFrame = gizmoCoordFrame,
-                snapEnabled = gizmoSnapEnabled,
+                coordFrame = GizmoCoordFrame.fromBuildCoordinateFrame(buildGridSettings.frame),
+                snapEnabled = buildGridSettings.snapEnabled,
+                gridSnapMeters = buildGridSettings.effectiveLinearStepMeters,
+                angleSnapDegrees = buildGridSettings.rotationStepDegrees,
+                scaleSnapMeters = buildGridSettings.effectiveLinearStepMeters,
                 isObjectLocked = isBuildLocked,
                 buildEditLinkedMode = buildEditLinkedMode,
                 buildMultiSelectMode = buildMultiSelectMode,
@@ -139,6 +144,7 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
                 },
                 showLightRadius = buildGridSettings.showLightRadius,
                 showHiddenSelection = buildGridSettings.showHiddenSelection,
+                referenceObjectLocalId = resolvedReferenceLocalId,
             ),
         )
     }
@@ -226,6 +232,7 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
             null
         }
     }
+    val parcelHighlightedLocalIds by host.session.parcelHighlightedLocalIds.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, selectedPick, buildStudioTarget, buildMultiSelectedIds, quickBuyTarget, sharedMediaTarget) {
         val ids = LinkedHashSet<Long>()
         selectedPick?.obj?.localId?.let { ids += it }
@@ -234,6 +241,9 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
         quickBuyTarget?.obj?.localId?.let { ids += it }
         sharedMediaTarget?.hit?.obj?.localId?.let { ids += it }
         renderer.selectedLocalIds = ids
+    }
+    LaunchedEffect(renderer, parcelHighlightedLocalIds) {
+        renderer.parcelHighlightedLocalIds = parcelHighlightedLocalIds
     }
     DisposableEffect(renderer, host) {
         renderer.setGizmoCallbacks(
@@ -374,6 +384,34 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
     }
     LaunchedEffect(renderer, disableCameraConstraints) {
         renderer.cameraRig.setDisableCameraConstraints(disableCameraConstraints)
+    }
+    val flycamSpeedMetersPerSec = host.flycamSpeedMetersPerSec.collectAsStateWithLifecycle().value
+    val flycamFeathering = host.flycamFeathering.collectAsStateWithLifecycle().value
+    val flycamAutoLeveling = host.flycamAutoLeveling.collectAsStateWithLifecycle().value
+    val flycamEnabled = host.flycamEnabled.collectAsStateWithLifecycle().value
+    LaunchedEffect(renderer, flycamSpeedMetersPerSec, flycamFeathering, flycamAutoLeveling) {
+        renderer.cameraRig.flycamSpeedMetersPerSec = flycamSpeedMetersPerSec
+        renderer.cameraRig.flycamFeathering = flycamFeathering
+        renderer.cameraRig.flycamAutoLeveling = flycamAutoLeveling
+    }
+    LaunchedEffect(renderer, host) {
+        renderer.cameraRig.modeFlow.collect { mode ->
+            host.syncFlycamActive(mode == app.linkpoint.core.scene.CameraMode.FLYCAM)
+        }
+    }
+    LaunchedEffect(renderer, host, flycamEnabled) {
+        val rigIsFlycam = renderer.cameraRig.mode == app.linkpoint.core.scene.CameraMode.FLYCAM
+        if (flycamEnabled != rigIsFlycam) {
+            renderer.cameraRig.selectMode(
+                target = if (flycamEnabled) {
+                    app.linkpoint.core.scene.CameraMode.FLYCAM
+                } else {
+                    app.linkpoint.core.scene.CameraMode.ORBIT
+                },
+                avatarYaw = host.session.bodyYawRadians,
+            )
+            host.syncFlycamActive(renderer.cameraRig.mode == app.linkpoint.core.scene.CameraMode.FLYCAM)
+        }
     }
     LaunchedEffect(deviceTier, effectiveBatterySaver, thermalProtectionActive) {
         val clampedFormat = SnapshotCapture.clampFormatForDevice(
@@ -613,7 +651,9 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
             touchFirePressed = false
         }
     }
-    LaunchedEffect(currentRegion?.regionId, currentRegion?.handle) {
+    val currentRegionId = currentRegion?.regionId
+    val currentRegionHandle = currentRegion?.handle
+    LaunchedEffect(currentRegionId, currentRegionHandle) {
         val previous = lastRegionIdentity
         val currentIdentity = regionIdentity
         if (currentIdentity != null) {

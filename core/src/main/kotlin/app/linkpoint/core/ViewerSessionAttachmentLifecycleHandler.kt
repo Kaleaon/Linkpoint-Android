@@ -333,10 +333,8 @@ internal fun ViewerSession.detachInventoryItemInternal(
         recordOptimisticCofRemovalWithoutSync = recordOptimisticCofRemoval,
         syncAppearanceWhenCofMissing = true,
     )
-    attachmentRlvaGate.releaseDetachedItem(itemId, targetId)
-    if (rlva.enabled) {
-        publishRlvaRestrictionsState()
-    }
+    val releaseEffects = attachmentRlvaGate.releaseDetachedItem(itemId, targetId)
+    dispatchRlvaReleaseEffects(releaseEffects, publishOnlyWhenEnabled = true)
     return OutfitActionResult.Success(itemCount = 1, detail = "Detached attachment")
 }
 
@@ -644,10 +642,9 @@ internal fun ViewerSession.detachAttachmentsBatchResult(
             cofId = cofId,
         )
     }
-    for (id in rlvaReleaseIds) {
-        rlva.releaseObject(id)
-    }
-    if (rlva.enabled) {
+    if (rlvaReleaseIds.isNotEmpty()) {
+        releaseRlvaObjectsAndDispatch(rlvaReleaseIds, publishOnlyWhenEnabled = true)
+    } else if (rlva.enabled) {
         publishRlvaRestrictionsState()
     }
 
@@ -930,17 +927,17 @@ internal fun ViewerSession.detachSceneObjectInternal(localId: Long, attachmentPo
     }
     circuit!!.send(Messages.objectDetach(agentId, sessionId, listOf(targetLocalId)))
     val attachItemId = root?.attachItemId ?: obj?.attachItemId
-    attachmentRlvaGate.releaseDetachedSceneObject(obj, root)
+    val rlvaReleaseIds = LinkedHashSet<UUID>(attachmentRlvaGate.collectObjectIdsForSceneObject(obj, root))
     if (attachItemId != null) {
         val idsToClear = recordDetachAndSyncCof(
             itemIds = setOf(attachItemId),
             syncCof = !isTemporary,
         )
-        for (id in idsToClear) {
-            rlva.releaseObject(id)
-        }
+        val _ = rlvaReleaseIds.addAll(idsToClear)
     }
-    if (rlva.enabled) {
+    if (rlvaReleaseIds.isNotEmpty()) {
+        releaseRlvaObjectsAndDispatch(rlvaReleaseIds, publishOnlyWhenEnabled = true)
+    } else if (rlva.enabled) {
         publishRlvaRestrictionsState()
     }
     system("Detaching scene object #$targetLocalId…")
@@ -1177,12 +1174,7 @@ internal fun ViewerSession.applyTransitionReconcileOutcome(outcome: AttachmentSt
     if (!attachmentStateReconciler.isCurrentCompletedTransition(completedEpoch)) return
     regionTransitionReconcileJob.getAndSet(null)?.cancel()
     if (outcome.rlvaReleaseIds.isNotEmpty()) {
-        for (id in outcome.rlvaReleaseIds) {
-            rlva.releaseObject(id)
-        }
-        if (rlva.enabled) {
-            publishRlvaRestrictionsState()
-        }
+        releaseRlvaObjectsAndDispatch(outcome.rlvaReleaseIds, publishOnlyWhenEnabled = true)
     }
     // Keep deferred COF links intact. A transition result is not an authorization to
     // delete later: queued mutation, COF fetch, AIS retries and UDP fallback can cross
@@ -1240,6 +1232,7 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
     val canProcessLifecycle = canProcessSimulatorAttachmentLifecycle()
     val events = attachmentStateReconciler.collectLifecycleEventsForReconcile(scene, ownerLocalId, canProcessLifecycle)
     var rlvaChanged = false
+    val rlvaReleaseIds = LinkedHashSet<UUID>()
     val canMutateCof = canProcessLifecycle && !attachmentStateReconciler.hasActiveRegionTransition()
     val cofId = currentOutfitFolderId()
 
@@ -1275,6 +1268,7 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
                                 ownerLocalId = ownerLocalId,
                                 matches = replaceMatches,
                                 cofId = cofId,
+                                rlvaReleaseIdsOut = rlvaReleaseIds,
                             )
                         ) {
                             rlvaChanged = true
@@ -1331,13 +1325,9 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
                     }
                     if (idsToClear.isNotEmpty()) {
                         attachmentStateReconciler.onSimulatorDetached(idsToClear)
-                        for (id in idsToClear) {
-                            rlva.releaseObject(id)
-                        }
+                        val _ = rlvaReleaseIds.addAll(idsToClear)
                     }
-                    for (descendantId in event.descendantFullIds) {
-                        rlva.releaseObject(descendantId)
-                    }
+                    val _ = rlvaReleaseIds.addAll(event.descendantFullIds)
                     rlvaChanged = true
                     continue
                 }
@@ -1360,13 +1350,9 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
                 }
                 val hadPendingOptimisticCofAdd = attachmentStateReconciler.hasAnyPendingOptimisticCofAdd(idsToClear)
                 attachmentStateReconciler.onSimulatorDetached(idsToClear)
-                for (id in idsToClear) {
-                    rlva.releaseObject(id)
-                }
-                event.fullId?.let { rlva.releaseObject(it) }
-                for (descendantId in event.descendantFullIds) {
-                    rlva.releaseObject(descendantId)
-                }
+                val _ = rlvaReleaseIds.addAll(idsToClear)
+                event.fullId?.let { val _ = rlvaReleaseIds.add(it) }
+                val _ = rlvaReleaseIds.addAll(event.descendantFullIds)
                 rlvaChanged = true
 
                 val alreadyRemovedOptimistically = idsToClear.any { attachmentStateReconciler.consumeOptimisticCofRemoval(it) }
@@ -1387,7 +1373,9 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
         }
     }
 
-    if (rlvaChanged && rlva.enabled) {
+    if (rlvaReleaseIds.isNotEmpty()) {
+        releaseRlvaObjectsAndDispatch(rlvaReleaseIds, publishOnlyWhenEnabled = true)
+    } else if (rlvaChanged && rlva.enabled) {
         publishRlvaRestrictionsState()
     }
 
@@ -1406,6 +1394,7 @@ private fun ViewerSession.detachPreBatchDisplacedAttachmentsOnConfirm(
     ownerLocalId: Long,
     matches: List<AttachmentStateReconciler.PendingReplacePointMatch>,
     cofId: UUID?,
+    rlvaReleaseIdsOut: MutableSet<UUID>,
 ): Boolean {
     val c = circuit ?: return false
     val inv = _inventory.value
@@ -1457,7 +1446,7 @@ private fun ViewerSession.detachPreBatchDisplacedAttachmentsOnConfirm(
 
             if (sceneSeenLocalIds.add(root.localId)) {
                 sceneLocalIdsToDetach += root.localId
-                attachmentRlvaGate.releaseDetachedSceneObject(root, root)
+                val _ = rlvaReleaseIdsOut.addAll(attachmentRlvaGate.collectObjectIdsForSceneObject(root, root))
                 rlvaChanged = true
                 if (rootAttachItemId != null) {
                     val _ = handledItemIds.addAll(expandedRootIds)
@@ -1486,7 +1475,7 @@ private fun ViewerSession.detachPreBatchDisplacedAttachmentsOnConfirm(
             val _ = handledItemIds.addAll(expanded)
             fallbackTargetsToDetach += targetId
             val _ = detachedItemIds.addAll(expanded)
-            attachmentRlvaGate.releaseDetachedItem(candidateId, targetId)
+            val _ = rlvaReleaseIdsOut.addAll(attachmentRlvaGate.collectDetachedItemReleaseIds(candidateId, targetId))
             rlvaChanged = true
         }
     }
