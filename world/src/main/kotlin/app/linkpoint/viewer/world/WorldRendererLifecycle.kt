@@ -122,6 +122,24 @@ internal fun WorldRenderer.createOrmRepackGpuCache(): FilamentOrmRepackCache = F
     }
 }
 
+internal fun WorldRenderer.createClearcoatIridescenceGpuCache(): FilamentClearcoatIridescenceCache = FilamentClearcoatIridescenceCache(
+    engine = engine,
+    textureDestroyer = textureDestroyer,
+    maxEntries = lastResolvedBudget.gpuOrmRepackCacheEntries,
+    maxBytes = lastResolvedBudget.gpuOrmRepackCacheBytes,
+    stagingPool = sharedPool.textureStagingPool,
+).also { cache ->
+    cache.onBeforeDestroyTexture = { oldTexture ->
+        materials.onBeforeDestroyTexture(
+            oldTexture = oldTexture,
+            replacement = null,
+            replacementRequiresShaderSrgbDecode = false,
+            replacementIsRg8 = false,
+        )
+        forceSync = true
+    }
+}
+
 internal fun WorldRenderer.initializeWorldRenderer() {
     view.scene = scene
     view.camera = camera
@@ -181,6 +199,10 @@ internal fun WorldRenderer.initializeWorldRenderer() {
                 val _ = ormRepackGpuCache.evictBySourceTextureId(textureId)
             }
             val _ = ormRepackPackCache.evictBySourceTextureId(textureId)
+            if (clearcoatIridescenceGpuCacheLazy.isInitialized()) {
+                val _ = clearcoatIridescenceGpuCache.evictBySourceTextureId(textureId)
+            }
+            val _ = clearcoatIridescencePackCache.evictBySourceTextureId(textureId)
             if (activeBoundProjectors.any { it.texture == textureId }) {
                 lightSyncGate.invalidate()
             }
