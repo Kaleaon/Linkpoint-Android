@@ -1003,6 +1003,8 @@ internal fun GlesWorldRenderer.scheduleBackgroundCullingIfStale(selfLocalId: Lon
         maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
         isRiggedMesh = meshes::peekIsRigged,
         alwaysShowFriends = avatarTracker.alwaysShowFriends,
+        avatarOverrides = avatarTracker.avatarOverrides,
+        avatarOverridesVersion = avatarTracker.avatarOverridesVersion,
     )
 }
 
@@ -1062,6 +1064,7 @@ internal fun GlesWorldRenderer.syncSceneObjects(
     )
     val avatarQuality = resolveAvatarQualityPolicy(budget)
     val jellyStateVer = avatarTracker.jellyDollStateVersion
+    val avatarOverridesVer = avatarTracker.avatarOverridesVersion
     val reflCuller = reflectionCulling.reflectionFrustumCuller
     val reflWaterHeight = session.region.value?.waterHeight ?: lighting.waterHeight
     val localProbeVol = reflectionCulling.localProbeCullingVolume
@@ -1105,6 +1108,7 @@ internal fun GlesWorldRenderer.syncSceneObjects(
                     maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
                     maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
                     alwaysShowFriends = avatarTracker.alwaysShowFriends,
+                    avatarOverridesVersion = avatarOverridesVer,
                     occlusionEnabled = occlusionEnabled,
                 )
             }
@@ -1145,6 +1149,7 @@ internal fun GlesWorldRenderer.syncSceneObjects(
             maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
             isRiggedMesh = meshes::peekIsRigged,
             alwaysShowFriends = avatarTracker.alwaysShowFriends,
+            avatarOverrides = avatarTracker.avatarOverrides,
         )
     cubemapCapture.markSceneSynced(activeFrameCubemapToken)
     val candidates = culling.candidates
@@ -1891,6 +1896,16 @@ internal fun shouldRunGlesSceneSync(
     jellyDollStateVersion != lastJellyDollStateVersion ||
     nowNanos - lastSyncNanos > syncIntervalNanos
 
+internal fun shouldRetainMouselookHeadForReflections(
+    isMouselook: Boolean,
+    mouselookSelfVisibility: MouselookSelfVisibility,
+    isolatedLocalId: Long?,
+    hasAnyActiveReflectionPass: Boolean,
+): Boolean = isMouselook &&
+    mouselookSelfVisibility == MouselookSelfVisibility.HIDE_HEAD_ONLY &&
+    isolatedLocalId == null &&
+    hasAnyActiveReflectionPass
+
 internal fun GlesWorldRenderer.syncRetainedDrawCacheRenderFlags() {
     val currentHighlightTransparent = renderDebugFilter.highlightTransparent
     if (currentHighlightTransparent != lastHighlightTransparent) {
@@ -1917,6 +1932,16 @@ internal fun GlesWorldRenderer.syncRetainedDrawCacheRenderFlags() {
     val currentPbrAutoDisabledForVulkan = pbrAutoDisabledForVulkan
     if (currentPbrAutoDisabledForVulkan != lastPbrAutoDisabledForVulkan) {
         lastPbrAutoDisabledForVulkan = currentPbrAutoDisabledForVulkan
+        retainedDrawCache.invalidate()
+    }
+    val currentRetainMouselookHeadForReflections = shouldRetainMouselookHeadForReflections(
+        isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
+        mouselookSelfVisibility = renderDebugFilter.mouselookSelfVisibility,
+        isolatedLocalId = renderDebugFilter.isolatedLocalId,
+        hasAnyActiveReflectionPass = reflectionCulling.hasAnyActivePass,
+    )
+    if (currentRetainMouselookHeadForReflections != lastRetainMouselookHeadForReflections) {
+        lastRetainMouselookHeadForReflections = currentRetainMouselookHeadForReflections
         retainedDrawCache.invalidate()
     }
 }

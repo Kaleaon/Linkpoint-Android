@@ -40,7 +40,7 @@ import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.GroupChatEntry
-import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.input.TextInputFocusController
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DEFAULT_FOCUS_HALO_WIDTH
 import app.linkpoint.viewer.theme.DEFAULT_FOCUS_RING_WIDTH
@@ -83,7 +83,7 @@ enum class SliderNumericInputMode {
  */
 data class SliderNumericInputConfig(
     val mode: SliderNumericInputMode = SliderNumericInputMode.INTEGER_0_TO_100,
-    val worldInput: WorldInputController? = null,
+    val worldInput: TextInputFocusController? = null,
     val onNumericCommit: (Float) -> Unit,
 )
 
