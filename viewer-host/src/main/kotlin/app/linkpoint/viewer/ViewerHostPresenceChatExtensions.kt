@@ -619,20 +619,38 @@ internal fun ViewerHost.ensureRecentPeopleHydratedImpl(accountScope: String = ac
         lifecycle.hydratingAccountScope = targetScope
         lifecycle.hydrationJob = scope.launch(persistenceIoDispatcher) {
             val loaded = prefs.loadRecentPeople(targetScope)
-            val shouldApply = synchronized(recentPeoplePersistenceLock) {
+            val merged = synchronized(recentPeoplePersistenceLock) {
                 if (recentPeopleBoundAccountScope != targetScope || lifecycle.hydratingAccountScope != targetScope) {
-                    false
+                    null
                 } else {
+                    // Merge instead of replacing: entries recorded (or seeded)
+                    // before this async hydration completes must not be lost
+                    // when the persisted list is empty or stale. Newer
+                    // lastSeenAtMs wins per id, mirroring
+                    // persistRecentPeopleIfChanged's pre-hydration merge.
+                    val mergedById = LinkedHashMap<UUID, RecentPerson>(loaded.size + session.recentPeople.value.size)
+                    for (item in loaded) {
+                        mergedById[item.id] = item
+                    }
+                    for (item in session.recentPeople.value) {
+                        val existing = mergedById[item.id]
+                        if (existing == null || item.lastSeenAtMs >= existing.lastSeenAtMs) {
+                            mergedById[item.id] = item
+                        }
+                    }
+                    val mergedEntries = mergedById.values
+                        .sortedByDescending { it.lastSeenAtMs }
+                        .take(RecentPeopleTracker.MAX_ENTRIES)
                     lifecycle.hydratedAccountScope = targetScope
                     lifecycle.hydratingAccountScope = null
                     lifecycle.hydrationJob = null
                     lastPersistedRecentAccountScope = targetScope
-                    lastPersistedRecentPeople = loaded
-                    true
+                    lastPersistedRecentPeople = mergedEntries
+                    mergedEntries
                 }
             }
-            if (shouldApply) {
-                session.hydrateRecentPeople(loaded)
+            if (merged != null) {
+                session.hydrateRecentPeople(merged)
             }
         }
     }

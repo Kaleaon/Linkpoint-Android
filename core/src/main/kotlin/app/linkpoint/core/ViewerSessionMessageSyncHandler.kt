@@ -1117,7 +1117,6 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
             } else {
                 _parcelHighlightedLocalIds.value + m.objectLocalIds
             }
-            _parcelHighlightedLocalIds.value = nextIds
             val currentHighlight = _parcelObjectHighlight.value
             if (currentHighlight != null) {
                 _parcelObjectHighlight.value = currentHighlight.copy(objectCount = nextIds.size)
@@ -1128,6 +1127,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                     objectCount = nextIds.size,
                 )
             }
+            _parcelHighlightedLocalIds.value = nextIds
         }
 
         is Incoming.ParcelDwellReply -> {
