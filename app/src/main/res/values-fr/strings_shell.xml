@@ -1155,6 +1155,7 @@
     <string name="shell_slurl_webview_back_cd">Revenir à la page précédente</string>
     <string name="shell_soft_key_back">Retour</string>
     <string name="shell_soft_key_close">Fermer</string>
+    <string name="shell_soft_key_dismiss">Ignorer</string>
     <string name="shell_soft_key_options">Options</string>
     <string name="shell_soft_key_select">Sélectionner</string>
     <string name="shell_split_cockpit_pane_search">Recherche</string>

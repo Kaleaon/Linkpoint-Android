@@ -35,6 +35,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyPress
@@ -47,10 +48,14 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.window.layout.FoldingFeature
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.NotificationCategory
+import app.linkpoint.core.model.NotificationKind
+import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.WardrobeHygieneReport
 import app.linkpoint.viewer.input.InputConfig
@@ -2416,5 +2421,245 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
             ),
         )
         assertEquals(1, leftInvoked)
+    }
+
+    @Test
+    fun softKeyHostResolvesByPriorityTierThenLifoWithinTierAndRemainsIdempotent() {
+        val softKeyHost = SoftKeyHost()
+        val events = mutableListOf<String>()
+
+        softKeyHost.pushOrUpdate(
+            SoftKeyEntry(
+                id = "screen",
+                right = SoftKeyAction("Back") { events += "screen" },
+                priority = SoftKeyPriority.SCREEN,
+            ),
+        )
+        softKeyHost.pushOrUpdate(
+            SoftKeyEntry(
+                id = "modal_1",
+                right = SoftKeyAction("Close") { events += "modal_1" },
+                priority = SoftKeyPriority.MODAL,
+            ),
+        )
+        // Late-arriving TOP_OVERLAY must not displace active MODAL.
+        softKeyHost.pushOrUpdate(
+            SoftKeyEntry(
+                id = "top_overlay",
+                right = SoftKeyAction("Dismiss") { events += "top_overlay_v1" },
+                priority = SoftKeyPriority.TOP_OVERLAY,
+            ),
+        )
+
+        assertEquals("modal_1", softKeyHost.activeEntry.value?.id)
+        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        assertEquals(listOf("modal_1"), events)
+
+        // Second MODAL wins by LIFO within the MODAL tier.
+        softKeyHost.pushOrUpdate(
+            SoftKeyEntry(
+                id = "modal_2",
+                right = SoftKeyAction("Close") { events += "modal_2" },
+                priority = SoftKeyPriority.MODAL,
+            ),
+        )
+        assertEquals("modal_2", softKeyHost.activeEntry.value?.id)
+        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        assertEquals(listOf("modal_1", "modal_2"), events)
+
+        // Popping modal_2 restores modal_1 above top_overlay.
+        softKeyHost.pop("modal_2")
+        assertEquals("modal_1", softKeyHost.activeEntry.value?.id)
+
+        // Popping modal_1 exposes top_overlay above screen.
+        softKeyHost.pop("modal_1")
+        val publishedOverlay = softKeyHost.activeEntry.value
+        assertEquals("top_overlay", publishedOverlay?.id)
+        assertEquals("Dismiss", publishedOverlay?.right?.label)
+
+        // Re-pushing identical visible state stays idempotent while updating the dispatch lambda.
+        softKeyHost.pushOrUpdate(
+            SoftKeyEntry(
+                id = "top_overlay",
+                right = SoftKeyAction("Dismiss") { events += "top_overlay_v2" },
+                priority = SoftKeyPriority.TOP_OVERLAY,
+            ),
+        )
+        assertSame(publishedOverlay, softKeyHost.activeEntry.value)
+        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        assertEquals(listOf("modal_1", "modal_2", "top_overlay_v2"), events)
+
+        // Popping top_overlay restores screen.
+        softKeyHost.pop("top_overlay")
+        assertEquals("screen", softKeyHost.activeEntry.value?.id)
+        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        assertEquals(listOf("modal_1", "modal_2", "top_overlay_v2", "screen"), events)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun lateArrivingTopOverlayToastYieldsToGlobalAndScreenLocalModalsUntilModalCloses() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val wasDnd = host.session.doNotDisturb.value
+        host.session.setDoNotDisturb(false)
+        host.setPrivacyShieldManualEnabled(false)
+        host.onScreenRecordingStateChanged(false)
+        host.notificationPresentation.reset()
+        host.quickReplyToasts.clear()
+
+        val softKeyHost = SoftKeyHost()
+        val modalCases = listOf(
+            "themed_dialog",
+            "themed_bottom_sheet",
+            "accessible_overlay",
+            "balance_dialog",
+            "appearance_sheet",
+        )
+        var activeModal by mutableStateOf<String?>(null)
+        var modalDismissCount = 0
+        var screenBackCount = 0
+        val createdAlertIds = mutableListOf<String>()
+
+        try {
+            composeRule.setContent {
+                val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
+                KeypadTestShell(softKeyHost = softKeyHost) {
+                    RegisterSoftKeys(
+                        left = SoftKeyAction("Options") {},
+                        center = SoftKeyAction("Select", legendOnly = true),
+                        right = SoftKeyAction("Back", allowDuringTextInput = true) { screenBackCount++ },
+                    )
+                    Box(Modifier.fillMaxSize()) {
+                        RootMainTopOverlayHost(
+                            host = host,
+                            privacyShield = privacyShield,
+                            zenMode = false,
+                            shellTopOverlayInsetDp = 0.dp,
+                            onOpenOptions = {},
+                        )
+                        SoftKeyBar(applySystemBarPadding = false)
+                        when (activeModal) {
+                            "themed_dialog" -> ThemedDialog(
+                                title = "Screen Local Dialog",
+                                onDismissRequest = {
+                                    modalDismissCount++
+                                    activeModal = null
+                                },
+                            ) {
+                                Text("Dialog Body")
+                            }
+
+                            "themed_bottom_sheet" -> ThemedBottomSheet(
+                                title = "Screen Local Sheet",
+                                onDismissRequest = {
+                                    modalDismissCount++
+                                    activeModal = null
+                                },
+                            ) {
+                                Text("Sheet Body")
+                            }
+
+                            "accessible_overlay" -> AccessibleModalOverlayHost(
+                                paneTitle = "Screen Local Overlay",
+                                overlayTestTag = "modal_priority_accessible_overlay",
+                                onDismiss = {
+                                    modalDismissCount++
+                                    activeModal = null
+                                },
+                            ) { _, _ ->
+                                Text("Overlay Body")
+                            }
+
+                            "balance_dialog" -> BalanceAndPaymentsDialog(
+                                host = host,
+                                onDismiss = {
+                                    modalDismissCount++
+                                    activeModal = null
+                                },
+                            )
+
+                            "appearance_sheet" -> AppearanceBottomSheet(
+                                host = host,
+                                onDismiss = {
+                                    modalDismissCount++
+                                    activeModal = null
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            modalCases.forEachIndexed { index, modalKind ->
+                val alertId = "late-toast-$modalKind"
+                createdAlertIds += alertId
+
+                // 1. Open modal first so its MODAL entry registers before the toast arrives.
+                composeRule.runOnUiThread { activeModal = modalKind }
+                composeRule.waitForIdle()
+                assertEquals(
+                    "Expected Close right soft key while $modalKind is open",
+                    "Close",
+                    softKeyHost.activeEntry.value?.right?.label,
+                )
+
+                // 2. Post a late-arriving alert toast while the modal is already open.
+                host.notificationPresentation.onLiveNotification(
+                    NotificationRecord(
+                        id = alertId,
+                        category = NotificationCategory.ALERTS,
+                        kind = NotificationKind.SIMULATOR_ALERT,
+                        title = "Late Toast ($modalKind)",
+                        subtitle = "",
+                        body = "Arrived while modal was open",
+                        timestampMs = 1_700_000_000_000L + index,
+                        modal = false,
+                    ),
+                )
+                composeRule.waitUntil(timeoutMillis = 5_000L) {
+                    composeRule.onAllNodesWithTag("alert_toast_card_$alertId").fetchSemanticsNodes().isNotEmpty()
+                }
+                composeRule.waitForIdle()
+
+                // 3. Blocking modal must keep Close ownership on Right Soft Key.
+                assertEquals(
+                    "Late toast must not hijack Right Soft Key from $modalKind",
+                    "Close",
+                    softKeyHost.activeEntry.value?.right?.label,
+                )
+
+                // 4. First Right Soft Key closes the modal and leaves the toast active.
+                composeRule.runOnUiThread {
+                    assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+                }
+                composeRule.waitForIdle()
+                assertEquals("Expected $modalKind to close on first Right Soft Key", index + 1, modalDismissCount)
+                assertEquals(1, host.activeAlertToasts.value.size)
+
+                // 5. After modal closes, remaining top overlay takes over with Dismiss.
+                assertEquals(
+                    "Expected Dismiss right soft key after $modalKind closed",
+                    "Dismiss",
+                    softKeyHost.activeEntry.value?.right?.label,
+                )
+                val _ = composeRule.onNodeWithTag("soft_key_right").assertTextEquals("Dismiss")
+
+                // 6. Second Right Soft Key dismisses the toast and restores underlying Back.
+                composeRule.runOnUiThread {
+                    assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+                }
+                composeRule.waitForIdle()
+                assertTrue(host.activeAlertToasts.value.isEmpty())
+                assertEquals(0, screenBackCount)
+                assertEquals("Back", softKeyHost.activeEntry.value?.right?.label)
+            }
+        } finally {
+            createdAlertIds.forEach { host.dismissAlertToast(it) }
+            host.quickReplyToasts.clear()
+            host.dismissPrivacyShieldScreenshotNotice()
+            host.session.setDoNotDisturb(wasDnd)
+        }
     }
 }

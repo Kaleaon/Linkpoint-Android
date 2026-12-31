@@ -52,7 +52,6 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.data.DemoHygieneEntry
 import app.linkpoint.viewer.data.DuplicateAssetGroup
 import app.linkpoint.viewer.data.EmptyFolderEntry
 import app.linkpoint.viewer.data.FolderBloatEntry
@@ -80,7 +79,6 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.ThemedTintedBadge
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -1431,93 +1429,6 @@ private fun BrokenLinkHygieneRow(
                 tint = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("inventory_hygiene_broken_jump_${entry.linkItem.id}"),
             )
-        }
-    }
-}
-
-@Composable
-private fun DemoHygieneRow(
-    entry: DemoHygieneEntry,
-    selected: Boolean,
-    onToggle: () -> Unit,
-) {
-    val look = LocalLinkpointLook.current
-    val density = LocalLinkpointDensity.current
-
-    ThemedCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("inventory_hygiene_demo_row_${entry.id}"),
-    ) {
-        val contentCs = MaterialTheme.colorScheme
-        val rowModifier = if (entry.isLockedFromTrash) {
-            Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 56.dp)
-        } else {
-            Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 56.dp)
-                .themedAudioToggleable(
-                    value = selected,
-                    role = Role.Checkbox,
-                    onValueChange = { onToggle() },
-                )
-        }
-        Row(
-            modifier = rowModifier,
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            if (entry.isLockedFromTrash) {
-                Icon(
-                    imageVector = LinkpointIcons.System.Locked,
-                    contentDescription = stringResource(UiComponentsR.string.inventory_hygiene_locked_cd),
-                    tint = contentCs.secondary,
-                    modifier = Modifier.size(20.dp),
-                )
-            } else {
-                ThemedCheckbox(
-                    checked = selected,
-                    onCheckedChange = null,
-                )
-            }
-            Icon(
-                imageVector = if (entry.isFolder) LinkpointIcons.Inventory.Folder else LinkpointIcons.Inventory.Object,
-                contentDescription = null,
-                tint = contentCs.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = LocaleFormatters.isolateBidi(entry.name),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = contentCs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = LocaleFormatters.isolateBidi(entry.folderBreadcrumb),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = contentCs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (entry.isLockedFromTrash) {
-                    val lockLabel = if (entry.isWornOrHasWornDescendant) {
-                        stringResource(UiComponentsR.string.inventory_hygiene_badge_worn_protected)
-                    } else {
-                        stringResource(UiComponentsR.string.inventory_hygiene_badge_folder_protected)
-                    }
-                    ThemedTintedBadge(
-                        text = lockLabel,
-                        tintColor = contentCs.secondary,
-                        tintAlpha = 0.15f,
-                        useDefaultBorder = true,
-                    )
-                }
-            }
         }
     }
 }

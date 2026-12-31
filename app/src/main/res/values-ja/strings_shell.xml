@@ -1049,6 +1049,7 @@
     <string name="shell_slurl_webview_back_cd">前のページに戻る</string>
     <string name="shell_soft_key_back">戻る</string>
     <string name="shell_soft_key_close">閉じる</string>
+    <string name="shell_soft_key_dismiss">閉じる</string>
     <string name="shell_soft_key_options">オプション</string>
     <string name="shell_soft_key_select">選択</string>
     <string name="shell_split_cockpit_pane_search">検索</string>

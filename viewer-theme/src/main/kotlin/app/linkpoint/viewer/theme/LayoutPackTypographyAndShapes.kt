@@ -316,44 +316,48 @@ internal fun layoutPackTypographyFor(
     }
 }
 
+internal fun layoutPackIsLargeTypeScale(typography: Typography): Boolean = (typography.titleLarge.fontSize.isSp && typography.titleLarge.fontSize.value >= 26f) ||
+    (typography.bodyMedium.fontSize.isSp && typography.bodyMedium.fontSize.value >= 18f) ||
+    (typography.labelSmall.fontSize.isSp && typography.labelSmall.fontSize.value >= 14f)
+
 /**
  * Resolves the shared editorial masthead title style for [HeadStyle.EDITORIAL] chrome:
- * serif [LayoutPack.bodyFontFamily], [FontWeight.SemiBold], tight negative tracking (`-0.25.sp`),
- * and `1.12x` line height derived from the active [Typography.titleLarge] scale.
+ * serif [LayoutPack.bodyFontFamily], [FontWeight.SemiBold], `28.sp` (default) / `32.sp` (Large Type),
+ * tight negative tracking (`-0.25.sp`), and `1.12x` line height (`31.36.sp` / `35.84.sp`).
  */
 internal fun layoutPackEditorialMastheadTitleStyle(
     pack: LayoutPack,
     typography: Typography,
+    largeTypeEnabled: Boolean = layoutPackIsLargeTypeScale(typography),
 ): TextStyle {
-    val base = typography.titleLarge
-    val fontSize = base.fontSize
-    return base.copy(
+    val fontSize = if (largeTypeEnabled) 32.sp else 28.sp
+    return typography.titleLarge.copy(
         fontFamily = pack.bodyFontFamily,
         fontWeight = FontWeight.SemiBold,
+        fontSize = fontSize,
         letterSpacing = (-0.25f).sp,
-        lineHeight = if (fontSize.isSp) (fontSize.value * 1.12f).sp else base.lineHeight,
+        lineHeight = (fontSize.value * 1.12f).sp,
     )
 }
 
 /**
  * Resolves the shared editorial masthead subtitle style for [HeadStyle.EDITORIAL] chrome:
- * serif [LayoutPack.bodyFontFamily] with at least `1.5x` line height derived from the active
- * [Typography.labelSmall] scale.
+ * serif [LayoutPack.bodyFontFamily], `12.sp` (default) / `15.sp` (Large Type), `0.sp` letter spacing,
+ * and at least `1.5x` line height (`18.sp` / `22.5.sp`).
  */
 internal fun layoutPackEditorialMastheadSubtitleStyle(
     pack: LayoutPack,
     typography: Typography,
+    largeTypeEnabled: Boolean = layoutPackIsLargeTypeScale(typography),
 ): TextStyle {
     val base = typography.labelSmall
-    val fontSize = base.fontSize
-    val minLineHeight = if (fontSize.isSp) {
-        maxOf(if (base.lineHeight.isSp) base.lineHeight.value else 0f, fontSize.value * 1.5f).sp
-    } else {
-        base.lineHeight
-    }
+    val fontSize = if (largeTypeEnabled) 15.sp else 12.sp
+    val baseLineHeightSp = if (base.lineHeight.isSp) base.lineHeight.value else 0f
     return base.copy(
         fontFamily = pack.bodyFontFamily,
-        lineHeight = minLineHeight,
+        fontSize = fontSize,
+        letterSpacing = 0.sp,
+        lineHeight = maxOf(baseLineHeightSp, fontSize.value * 1.5f).sp,
     )
 }
 

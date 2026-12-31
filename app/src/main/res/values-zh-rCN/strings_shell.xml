@@ -1049,6 +1049,7 @@
     <string name="shell_slurl_webview_back_cd">返回上一页</string>
     <string name="shell_soft_key_back">返回</string>
     <string name="shell_soft_key_close">关闭</string>
+    <string name="shell_soft_key_dismiss">关闭</string>
     <string name="shell_soft_key_options">选项</string>
     <string name="shell_soft_key_select">选择</string>
     <string name="shell_split_cockpit_pane_search">搜索</string>
