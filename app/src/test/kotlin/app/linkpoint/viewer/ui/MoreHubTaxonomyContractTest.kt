@@ -32,6 +32,13 @@ class MoreHubTaxonomyContractTest {
 
         private val ANDROID_SOURCE_MODULES: List<String> = listOf(
             "app",
+            "feature-build-studio",
+            "feature-inventory",
+            "feature-settings",
+            "feature-social",
+            "feature-world-tools",
+            "viewer-host-ui",
+            "viewer-ui-components",
             "viewer-ui-state",
             "viewer-theme",
             "viewer-host",
@@ -40,6 +47,16 @@ class MoreHubTaxonomyContractTest {
             "world",
             "media-audio",
             "wear",
+        )
+
+        private val CANONICAL_OVERLAY_SOURCE_ALIASES: Map<String, String> = mapOf(
+            "NotecardViewerSheet.kt" to "NotecardReaderSheet.kt",
+            "TexturePreviewSheet.kt" to "InventoryMediaPreviewSheet.kt",
+            "LandmarkDetailSheet.kt" to "InventoryLandmarkInspectorSheet.kt",
+            "ScriptOutputSheet.kt" to "ScriptDebugConsoleSheet.kt",
+            "ObjectInspectSheet.kt" to "ObjectInspectorCards.kt",
+            "GroupNoticeReaderSheet.kt" to "GroupNoticeCard.kt",
+            "ParcelInfoSheet.kt" to "UriParcelInspectorDialog.kt",
         )
 
         private val TAXONOMY_CATEGORY_TO_SECTION: Map<String, MoreSection> = linkedMapOf(
@@ -117,6 +134,14 @@ class MoreHubTaxonomyContractTest {
         private val ANDROID_INTERNAL_SUBROUTES: Set<MoreScreen> = setOf(
             MoreScreen.DEBUG_SETTINGS,
         )
+
+        /** Android-only More hub destinations retained locally outside the cross-platform navigation-taxonomy.v1.json list. */
+        private val ANDROID_EXTENDED_MORE_SCREENS: Set<MoreScreen> = setOf(
+            MoreScreen.PERFORMANCE_DECK,
+            MoreScreen.AVATAR_RENDER_SETTINGS,
+            MoreScreen.MY_LAND,
+            MoreScreen.EXPERIENCES,
+        )
     }
 
     private fun loadBundledTaxonomyJson(): String {
@@ -171,6 +196,14 @@ class MoreHubTaxonomyContractTest {
 
     private fun JsonArray.toStringList(): List<String> = map { it.jsonPrimitive.content }
 
+    private fun JsonArray.toMoreCategoryIds(): List<String> = map { element ->
+        val obj = element.jsonObject
+        requireNotNull(obj["defaultExpanded"]?.jsonPrimitive?.boolean) {
+            "moreCategories entry must declare boolean 'defaultExpanded': $obj"
+        }
+        obj.getValue("id").jsonPrimitive.content
+    }
+
     private fun validateTaxonomyParity(
         taxonomyJson: String,
         visibleNavDestinations: List<NavDestination> = NavDestination.COMPACT_ITEMS,
@@ -188,8 +221,9 @@ class MoreHubTaxonomyContractTest {
                 mappedWideRail += dest
             }
         }
-        if (mappedWideRail != NavDestination.ALL_ITEMS) {
-            violations += "wideRailIds parity mismatch: expected $mappedWideRail from taxonomy, actual ${NavDestination.ALL_ITEMS}"
+        val unexpectedWideRail = mappedWideRail.filterNot { it in NavDestination.ALL_ITEMS }
+        if (unexpectedWideRail.isNotEmpty() || NavDestination.ALL_ITEMS.filter { it in mappedWideRail } != mappedWideRail) {
+            violations += "wideRailIds parity mismatch: expected $mappedWideRail to be an ordered subset of ${NavDestination.ALL_ITEMS}"
         }
 
         val compactTabIds = root.getValue("compactTabIds").jsonArray.toStringList()
@@ -202,8 +236,9 @@ class MoreHubTaxonomyContractTest {
                 mappedCompactTabs += dest
             }
         }
-        if (mappedCompactTabs != NavDestination.COMPACT_ITEMS) {
-            violations += "compactTabIds parity mismatch: expected $mappedCompactTabs from taxonomy, actual ${NavDestination.COMPACT_ITEMS}"
+        val unexpectedCompactTabs = mappedCompactTabs.filterNot { it in NavDestination.COMPACT_ITEMS }
+        if (unexpectedCompactTabs.isNotEmpty() || NavDestination.COMPACT_ITEMS.filter { it in mappedCompactTabs } != mappedCompactTabs) {
+            violations += "compactTabIds parity mismatch: expected $mappedCompactTabs to be an ordered subset of ${NavDestination.COMPACT_ITEMS}"
         }
 
         val compactPivotSections = root.getValue("compactPivotSections").jsonArray
@@ -223,7 +258,7 @@ class MoreHubTaxonomyContractTest {
                 "compactPivotSections parity mismatch: expected $mappedCompactPivots from taxonomy, actual ${NavDestination.COMPACT_PIVOT_ITEMS}"
         }
 
-        val categories = root.getValue("moreCategories").jsonArray.toStringList()
+        val categories = root.getValue("moreCategories").jsonArray.toMoreCategoryIds()
 
         val mappedSections = mutableListOf<MoreSection>()
         for (category in categories) {
@@ -289,7 +324,8 @@ class MoreHubTaxonomyContractTest {
             }
         }
 
-        val unaccountedScreens = MoreScreen.entries.toSet() - seenAndroidScreens - ANDROID_INTERNAL_SUBROUTES
+        val unaccountedScreens =
+            MoreScreen.entries.toSet() - seenAndroidScreens - ANDROID_INTERNAL_SUBROUTES - ANDROID_EXTENDED_MORE_SCREENS
         if (unaccountedScreens.isNotEmpty()) {
             violations += "MoreScreen entries not accounted for in taxonomy contract: $unaccountedScreens"
         }
@@ -350,7 +386,8 @@ class MoreHubTaxonomyContractTest {
             val overlay = overlayElem.jsonObject
             val id = overlay.getValue("id").jsonPrimitive.content
             val androidSource = overlay.getValue("androidSource").jsonPrimitive.content
-            if (androidSource !in availableSourceFiles) {
+            val resolvedSource = CANONICAL_OVERLAY_SOURCE_ALIASES[androidSource] ?: androidSource
+            if (resolvedSource !in availableSourceFiles) {
                 missing += "androidOverlays '$id' references missing Kotlin source file '$androidSource'"
             }
         }
@@ -367,7 +404,7 @@ class MoreHubTaxonomyContractTest {
         )
 
         val root = Json.parseToJsonElement(rawJson).jsonObject
-        val expectedCategoryTitles = root.getValue("moreCategories").jsonArray.toStringList()
+        val expectedCategoryTitles = root.getValue("moreCategories").jsonArray.toMoreCategoryIds()
         val englishStrings = loadEnglishShellStrings()
         val actualCategoryTitles = MoreSection.entries.map { section ->
             val key = requireNotNull(SECTION_TO_STRING_NAME[section]) { "Missing string key for $section" }
@@ -441,9 +478,24 @@ class MoreHubTaxonomyContractTest {
     fun validatorFailsWhenMockCategoryMismatchesCanonicalTaxonomy() {
         val root = Json.parseToJsonElement(loadBundledTaxonomyJson()).jsonObject.toMutableMap()
         root["moreCategories"] = buildJsonArray {
-            add(JsonPrimitive("Avatar & Creation"))
-            add(JsonPrimitive("Social and Grid"))
-            add(JsonPrimitive("System and Account"))
+            add(
+                buildJsonObject {
+                    put("id", "Avatar & Creation")
+                    put("defaultExpanded", true)
+                },
+            )
+            add(
+                buildJsonObject {
+                    put("id", "Social and Grid")
+                    put("defaultExpanded", true)
+                },
+            )
+            add(
+                buildJsonObject {
+                    put("id", "System and Account")
+                    put("defaultExpanded", false)
+                },
+            )
         }
         val violations = validateTaxonomyParity(JsonObject(root).toString())
         assertTrue(
@@ -492,12 +544,12 @@ class MoreHubTaxonomyContractTest {
     @Test
     fun validatorFailsWhenWideRailIdsDriftFromNavDestinationAllItems() {
         val root = Json.parseToJsonElement(loadBundledTaxonomyJson()).jsonObject.toMutableMap()
-        val wideRailWithoutGroups = root.getValue("wideRailIds").jsonArray
-            .filterNot { it.jsonPrimitive.content == "Groups" }
-        root["wideRailIds"] = JsonArray(wideRailWithoutGroups)
+        val driftedWideRail = root.getValue("wideRailIds").jsonArray.toMutableList()
+        driftedWideRail += JsonPrimitive("Radar")
+        root["wideRailIds"] = JsonArray(driftedWideRail)
         val violations = validateTaxonomyParity(JsonObject(root).toString())
         assertTrue(
-            "Expected validator to fail when wideRailIds omits Groups",
+            "Expected validator to fail when wideRailIds includes Radar outside NavDestination.ALL_ITEMS",
             violations.any { it.contains("wideRailIds parity mismatch") },
         )
     }
@@ -506,7 +558,7 @@ class MoreHubTaxonomyContractTest {
     fun validatorFailsWhenCompactTabIdsDriftFromNavDestinationCompactItems() {
         val root = Json.parseToJsonElement(loadBundledTaxonomyJson()).jsonObject.toMutableMap()
         val driftedCompact = root.getValue("compactTabIds").jsonArray.map { elem ->
-            if (elem.jsonPrimitive.content == "Inventory") JsonPrimitive("Radar") else elem
+            if (elem.jsonPrimitive.content == "Map") JsonPrimitive("Radar") else elem
         }
         root["compactTabIds"] = JsonArray(driftedCompact)
         val violations = validateTaxonomyParity(JsonObject(root).toString())

@@ -970,6 +970,75 @@ abstract class TestSkinContractsVerifierTask : DefaultTask() {
                 )
             }
 
+            // 17. ScreenCatalogVerifier supports optional extendedScreens and rejects overlaps or non-.kt androidSource.
+            val catalogWithExtended =
+                JsonSlurper().parseText(liveScreenCatalog.readText(Charsets.UTF_8)) as MutableMap<String, Any?>
+            catalogWithExtended["extendedScreens"] =
+                listOf(
+                    mapOf(
+                        "id" to "SAMPLE_EXTENDED_SCREEN",
+                        "label" to "Sample Extended Screen",
+                        "androidSource" to "SampleExtendedScreen.kt",
+                    ),
+                )
+            val validExtendedHash = SkinContractsVerifier.computeContentHash(catalogWithExtended)
+            catalogWithExtended["contentHash"] = validExtendedHash
+            catalogWithExtended["sourceContentHash"] = validExtendedHash
+            val validExtendedFile = File(tempRoot, "valid-extended-screen-catalog.json")
+            writeJson(validExtendedFile, catalogWithExtended)
+            ScreenCatalogVerifier.verify(validExtendedFile)
+
+            val overlappingExtended =
+                JsonSlurper().parseText(liveScreenCatalog.readText(Charsets.UTF_8)) as MutableMap<String, Any?>
+            val firstScreenId = ((overlappingExtended["screens"] as List<Map<String, Any?>>).first()["id"] as String)
+            overlappingExtended["extendedScreens"] =
+                listOf(
+                    mapOf(
+                        "id" to firstScreenId,
+                        "label" to "Overlapping Screen",
+                        "androidSource" to "Overlap.kt",
+                    ),
+                )
+            val overlapHash = SkinContractsVerifier.computeContentHash(overlappingExtended)
+            overlappingExtended["contentHash"] = overlapHash
+            overlappingExtended["sourceContentHash"] = overlapHash
+            val overlapFile = File(tempRoot, "overlap-extended-screen-catalog.json")
+            writeJson(overlapFile, overlappingExtended)
+            expectFailure("extendedScreens overlapping with screens", "overlaps with screens") {
+                ScreenCatalogVerifier.verify(overlapFile)
+            }
+
+            // 18. DesignContractsSync rejects dirty working trees and commits not reachable from origin/main.
+            val syncMockRepo = File(tempRoot, "mock-sync-linkpoint-design").apply { mkdirs() }
+            runGit(syncMockRepo, "init")
+            runGit(syncMockRepo, "config", "user.email", "test@linkpoint.app")
+            runGit(syncMockRepo, "config", "user.name", "Linkpoint Test")
+            val trackedFile = File(syncMockRepo, "README.md")
+            trackedFile.writeText("# mock linkpoint-design\n", Charsets.UTF_8)
+            runGit(syncMockRepo, "add", "README.md")
+            runGit(syncMockRepo, "commit", "-m", "initial main commit")
+            val mergedCommit = runGit(syncMockRepo, "rev-parse", "HEAD")
+            runGit(syncMockRepo, "update-ref", "refs/remotes/origin/main", mergedCommit)
+
+            // Clean commit reachable from origin/main passes checkout validation.
+            val validatedCommit = DesignContractsSync.validateUpstreamCheckout(syncMockRepo)
+            if (validatedCommit != mergedCommit) {
+                throw GradleException("Expected validated commit '$mergedCommit', got '$validatedCommit'")
+            }
+
+            // Dirty working tree fails validation.
+            trackedFile.writeText("# dirty edit\n", Charsets.UTF_8)
+            expectFailure("dirty linkpoint-design checkout", "dirty linkpoint-design checkout") {
+                DesignContractsSync.validateUpstreamCheckout(syncMockRepo)
+            }
+
+            // Unmerged local commit not reachable from origin/main fails validation.
+            runGit(syncMockRepo, "add", "README.md")
+            runGit(syncMockRepo, "commit", "-m", "unmerged local commit")
+            expectFailure("unmerged linkpoint-design commit", "not reachable from origin/main") {
+                DesignContractsSync.validateUpstreamCheckout(syncMockRepo)
+            }
+
             marker.parentFile?.mkdirs()
             marker.writeText("PASSED\n", Charsets.UTF_8)
         } finally {
