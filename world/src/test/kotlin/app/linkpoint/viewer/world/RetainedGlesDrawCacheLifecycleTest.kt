@@ -103,27 +103,15 @@ class RetainedGlesDrawCacheLifecycleTest {
     )
 
     private fun glesFile(name: String): String {
+        if (name == "GlesWorldRenderer.kt") {
+            return app.linkpoint.core.KotlinPackageSourceLookup.readPackageSource("world", "app.linkpoint.viewer.world.gles")
+        }
         val relPath = "src/main/kotlin/app/linkpoint/viewer/world/gles/$name"
         val candidates = listOf(File(relPath), File("app", relPath))
         val file =
             candidates.firstOrNull { it.exists() }
                 ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
-                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
-                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
-                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
-                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
-                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
+        return file.readText()
     }
 
     @Test
