@@ -117,6 +117,7 @@ internal fun WorldRenderer.destroyWorldRenderer() {
             bindWaterRefractionMap(null)
             bindParticleSceneDepthMap(null)
             terrainCoordinator.destroyAll()
+            sharedTerrainPbrResources.destroy(engine)
             environmentRenderer.destroy()
             visionSphereOverlay.destroy()
             weatherRenderer.destroy()
@@ -255,6 +256,7 @@ internal fun WorldRenderer.abandonStalledEngineOnDestroy() {
     secondaryViews.abandonAll()
     drawn.clear()
     clearNeighborRenderablesCpuOnly()
+    sharedTerrainPbrResources.clearCpuOnly()
     ownedDrawnGeometryTracker.clear()
     preparedStaticCandidateCache.clear()
     readyAttachmentsVersion++
