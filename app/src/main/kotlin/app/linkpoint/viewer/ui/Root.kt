@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.mcp.McpKillSwitchSource
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.PictureInPicturePolicy
 import app.linkpoint.viewer.R
@@ -302,7 +303,7 @@ fun LinkpointApp(
                                 pending = mcpPending.first(),
                                 queueCount = mcpPending.size,
                                 onDecision = { id, choice -> host.resolveMcpApproval(id, choice) },
-                                onKillSwitch = { host.triggerMcpKillSwitch("Global App Overlay") },
+                                onKillSwitch = { host.triggerMcpKillSwitch(McpKillSwitchSource.GLOBAL_APP_OVERLAY) },
                                 onExtend = { id -> host.extendMcpApproval(id) },
                                 modifier = Modifier.widthIn(max = 460.dp),
                             )

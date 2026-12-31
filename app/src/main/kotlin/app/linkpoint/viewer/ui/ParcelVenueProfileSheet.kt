@@ -86,10 +86,13 @@ fun ParcelVenueProfileSheet(
         stringResource(R.string.venue_profile_location_subtitle, parcelName, regionName)
     }
 
-    var draftAutoRevert by remember(savedProfile?.key?.stableId, savedProfile?.autoRevertOnExit) {
-        mutableStateOf(savedProfile?.autoRevertOnExit ?: true)
+    val savedProfileStableId = savedProfile?.key?.stableId
+    val savedProfileAutoRevert = savedProfile?.autoRevertOnExit
+    val savedProfileUpdatedAtEpochMs = savedProfile?.updatedAtEpochMs
+    var draftAutoRevert by remember(savedProfileStableId, savedProfileAutoRevert) {
+        mutableStateOf(savedProfileAutoRevert ?: true)
     }
-    var justSaved by remember(savedProfile?.updatedAtEpochMs) { mutableStateOf(false) }
+    var justSaved by remember(savedProfileUpdatedAtEpochMs) { mutableStateOf(false) }
 
     val matchedPreset = remember(graphicsSnapshot, renderBackendStatus.activeBackend) {
         WorldRenderOptimization.matchingWorldPreset(

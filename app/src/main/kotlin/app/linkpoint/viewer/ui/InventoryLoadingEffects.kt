@@ -193,7 +193,9 @@ internal fun InventoryLoadingEffects(
 
         // Fetch notecard asset text whenever a notecard is opened or retried.
         val resolvedReadingNotecard = readingNotecard?.let { inv.resolveItem(it) }
-        LaunchedEffect(readingNotecard?.id, resolvedReadingNotecard?.assetId, notecardReloadNonce) {
+        val readingNotecardId = readingNotecard?.id
+        val resolvedReadingNotecardAssetId = resolvedReadingNotecard?.assetId
+        LaunchedEffect(readingNotecardId, resolvedReadingNotecardAssetId, notecardReloadNonce) {
             val card = readingNotecard ?: return@LaunchedEffect
             notecardLoading = true
             notecardError = null
@@ -227,7 +229,8 @@ internal fun InventoryLoadingEffects(
         }
 
         // Fetch existing notecard text before opening the editor so failures never overwrite with blank text.
-        LaunchedEffect(editingNotecardItem?.id, editingNotecardReloadNonce) {
+        val editingNotecardItemId = editingNotecardItem?.id
+        LaunchedEffect(editingNotecardItemId, editingNotecardReloadNonce) {
             val card = editingNotecardItem ?: return@LaunchedEffect
             editingNotecardLoading = true
             editingNotecardError = null
