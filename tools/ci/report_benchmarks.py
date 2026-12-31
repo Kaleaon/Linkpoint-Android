@@ -2305,6 +2305,120 @@ def validate_baseline_workflow_alignment(
         job_label=job_label,
     )
 
+    if is_opensim_baseline:
+        _validate_opensim_workload_workflow_parity(workflow_path)
+
+
+def _strip_yaml_comment_lines(text: str) -> str:
+    return "\n".join(
+        line for line in text.splitlines() if not line.lstrip().startswith("#")
+    )
+
+
+def _validate_opensim_workload_workflow_parity(
+    workflow_path: str,
+    *,
+    manifest_path: str | os.PathLike[str] | None = None,
+) -> None:
+    """Verify OpenSim refresh and sibling live workflows cover all canonical workload tiers and stay fail-closed."""
+    resolved_workflow = os.path.abspath(workflow_path)
+    with open(resolved_workflow, "r", encoding="utf-8") as fh:
+        refresh_text = fh.read()
+    refresh_active = _strip_yaml_comment_lines(refresh_text)
+
+    if re.search(r"--allow-missing-metrics\b", refresh_active):
+        raise ValueError(
+            f"OpenSim refresh workflow {workflow_path!r} must not pass --allow-missing-metrics "
+            f"(incomplete candidates must fail closed instead of exiting green)."
+        )
+
+    if (
+        "tools/ci/promote_device_baselines.py" not in refresh_active
+        or "--opensim-workload-candidate" not in refresh_active
+    ):
+        raise ValueError(
+            f"OpenSim refresh workflow {workflow_path!r} must verify the generated candidate "
+            f"through tools/ci/promote_device_baselines.py --opensim-workload-candidate --dry-run."
+        )
+
+    if manifest_path is None:
+        wf_dir = os.path.dirname(resolved_workflow)
+        candidate_manifest = os.path.join(
+            os.path.dirname(os.path.dirname(wf_dir)),
+            "tools",
+            "ci",
+            "canonical_workloads.json",
+        )
+        effective_manifest: str | os.PathLike[str] = (
+            candidate_manifest if os.path.isfile(candidate_manifest) else _CANONICAL_WORKLOADS_PATH
+        )
+    else:
+        effective_manifest = manifest_path
+
+    manifest = load_canonical_workloads(effective_manifest)
+    canonical_tiers = [str(tier["id"]).strip() for tier in manifest["tiers"]]
+
+    refresh_uses_dynamic_matrix = (
+        "tools/ci/canonical_workload_matrix.py" in refresh_active
+        and "fromJson(" in refresh_active
+    )
+    if not refresh_uses_dynamic_matrix:
+        missing_in_refresh = [
+            tier for tier in canonical_tiers if not re.search(rf"\b{re.escape(tier)}\b", refresh_active)
+        ]
+        if missing_in_refresh:
+            raise ValueError(
+                f"OpenSim refresh workflow {workflow_path!r} is missing canonical workload tier(s): "
+                f"{', '.join(missing_in_refresh)} (manifest: {effective_manifest})"
+            )
+
+    workflows_dir = os.path.dirname(resolved_workflow)
+
+    reusable_path = os.path.join(workflows_dir, "reusable-opensim-live.yml")
+    if os.path.isfile(reusable_path):
+        with open(reusable_path, "r", encoding="utf-8") as fh:
+            reusable_active = _strip_yaml_comment_lines(fh.read())
+        reusable_uses_dynamic_matrix = (
+            "tools/ci/canonical_workload_matrix.py" in reusable_active
+            and "fromJson(" in reusable_active
+            and "workload_profiles" in reusable_active
+        )
+        if not reusable_uses_dynamic_matrix:
+            missing_in_reusable = [
+                tier for tier in canonical_tiers if not re.search(rf"\b{re.escape(tier)}\b", reusable_active)
+            ]
+            if missing_in_reusable:
+                raise ValueError(
+                    f"OpenSim live workflow {reusable_path!r} is missing canonical workload tier(s): "
+                    f"{', '.join(missing_in_reusable)} (manifest: {effective_manifest})"
+                )
+
+    opensim_live_path = os.path.join(workflows_dir, "opensim-live.yml")
+    if os.path.isfile(opensim_live_path):
+        with open(opensim_live_path, "r", encoding="utf-8") as fh:
+            opensim_live_active = _strip_yaml_comment_lines(fh.read())
+        options_match = re.search(
+            r"^\s*workload_profile:\s*\n(?:^\s+(?!options:).*\n)*?^\s*options:\s*\n((?:^\s*-\s+.*\n)+)",
+            opensim_live_active,
+            re.MULTILINE,
+        )
+        if not options_match:
+            raise ValueError(
+                f"OpenSim live workflow {opensim_live_path!r} is missing "
+                f"workflow_dispatch.inputs.workload_profile.options."
+            )
+        dispatch_options = [
+            match.group(1).strip().strip("'\"")
+            for match in re.finditer(r"^\s*-\s+(.+?)\s*$", options_match.group(1), re.MULTILINE)
+        ]
+        missing_in_dispatch = [tier for tier in canonical_tiers if tier not in dispatch_options]
+        if missing_in_dispatch:
+            raise ValueError(
+                f"OpenSim live workflow {opensim_live_path!r} workflow_dispatch.inputs.workload_profile.options "
+                f"is missing canonical workload tier(s): {', '.join(missing_in_dispatch)} "
+                f"(manifest: {effective_manifest})"
+            )
+
 
 def load_baseline(
     baseline_path: str | None,
@@ -2449,6 +2563,22 @@ def compare_against_baseline(
     unbaselined_renderer_trace_keys: list[str] = []
     flagged_renderer_trace_cases: set[tuple[str, str]] = set()
 
+    pending_uncalibrated_suites: set[str] = set()
+    if isinstance(baseline, dict) and isinstance(baseline.get("workloadContract"), dict):
+        wc = baseline["workloadContract"]
+        pending_cal = wc.get("pendingCalibration")
+        if isinstance(pending_cal, dict) and isinstance(pending_cal.get("targetTierFingerprints"), dict):
+            calibrated_tiers = (
+                set(wc["tierFingerprints"].keys())
+                if isinstance(wc.get("tierFingerprints"), dict)
+                else set()
+            )
+            pending_uncalibrated_suites = {
+                str(tier_id).strip()
+                for tier_id in pending_cal["targetTierFingerprints"].keys()
+                if str(tier_id).strip() and str(tier_id).strip() not in calibrated_tiers
+            }
+
     if isinstance(baseline, dict) and isinstance(baseline.get("commit"), dict) and isinstance(baseline.get("benchmarks"), dict):
         recorded_digest_raw = baseline["commit"].get("benchmarksSha256")
         if recorded_digest_raw is not None:
@@ -2555,16 +2685,30 @@ def compare_against_baseline(
                     ),
                 })
             elif fail_on_new:
-                new_status = STATUS_FAIL
-                failures.append({
-                    "key": key,
-                    "kind": "unbaselined",
-                    "message": (
-                        f"Unbaselined benchmark metric {key} "
-                        f"(median={rec['median']:.4f} {rec['unit']}, p95={rec['p95']:.4f} {rec['unit']}) "
-                        f"is missing from the baseline file; add a calibrated baseline entry before merging."
-                    ),
-                })
+                if str(rec["suite"]).strip() in pending_uncalibrated_suites:
+                    new_status = STATUS_WARN
+                    warnings.append({
+                        "key": key,
+                        "kind": "pending_calibration_unbaselined",
+                        "message": (
+                            f"Unbaselined benchmark metric {key} "
+                            f"(median={rec['median']:.4f} {rec['unit']}, p95={rec['p95']:.4f} {rec['unit']}) "
+                            f"belongs to suite {rec['suite']!r} listed in "
+                            f"workloadContract.pendingCalibration.targetTierFingerprints; "
+                            f"warning until a calibrated 6-tier baseline is promoted."
+                        ),
+                    })
+                else:
+                    new_status = STATUS_FAIL
+                    failures.append({
+                        "key": key,
+                        "kind": "unbaselined",
+                        "message": (
+                            f"Unbaselined benchmark metric {key} "
+                            f"(median={rec['median']:.4f} {rec['unit']}, p95={rec['p95']:.4f} {rec['unit']}) "
+                            f"is missing from the baseline file; add a calibrated baseline entry before merging."
+                        ),
+                    })
             elif baseline is not None and is_renderer_trace:
                 unbaselined_renderer_trace_keys.append(key)
             if rec["sampleCount"] < default_min_samples:

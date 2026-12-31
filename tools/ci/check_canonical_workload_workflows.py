@@ -222,6 +222,24 @@ def _check_opensim_workload_baseline_refresh(doc: dict[str, Any], errors: list[s
             errors.append(
                 f"{rel} (job {job_id}): hardcoded sequential 'for profile in sparse-baseline ...' loop is forbidden"
             )
+        if re.search(r"--allow-missing-metrics\b", runs):
+            errors.append(
+                f"{rel} (job {job_id}): must not pass --allow-missing-metrics (incomplete candidates must fail closed)"
+            )
+
+    refresh_job = jobs.get("refresh-opensim-baseline")
+    if isinstance(refresh_job, dict):
+        refresh_runs = _job_run_scripts(refresh_job)
+        if (
+            "tools/ci/promote_device_baselines.py" not in refresh_runs
+            or "--scope opensim-workload" not in refresh_runs
+            or "--opensim-workload-candidate" not in refresh_runs
+            or "--dry-run" not in refresh_runs
+        ):
+            errors.append(
+                f"{rel} (job refresh-opensim-baseline): must validate the generated candidate via "
+                f"tools/ci/promote_device_baselines.py --scope opensim-workload --opensim-workload-candidate ... --dry-run"
+            )
 
 
 def _check_physical_device_lab(doc: dict[str, Any], canonical_tiers: Sequence[str], errors: list[str]) -> None:

@@ -7780,6 +7780,306 @@ jobs:
                 self.assertEqual(rc_missing, 1)
                 self.assertIn(missing_key, stderr_missing.getvalue())
 
+    def test_validate_baseline_workflow_alignment_enforces_opensim_workflow_parity_and_no_allow_missing(self) -> None:
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        baseline_path = os.path.join(repo_root, "tools", "ci", "opensim_workload_baseline.json")
+        baseline = report_benchmarks.load_baseline(baseline_path, require_commit=True, require_max_spread=True)
+        assert baseline is not None
+
+        with tempfile.TemporaryDirectory() as tmp:
+            wf_dir = os.path.join(tmp, ".github", "workflows")
+            ci_dir = os.path.join(tmp, "tools", "ci")
+            os.makedirs(wf_dir, exist_ok=True)
+            os.makedirs(ci_dir, exist_ok=True)
+            for name in (
+                "opensim-workload-baseline-refresh.yml",
+                "reusable-opensim-live.yml",
+                "opensim-live.yml",
+            ):
+                src = os.path.join(repo_root, ".github", "workflows", name)
+                with open(src, "r", encoding="utf-8") as fh:
+                    content = fh.read()
+                with open(os.path.join(wf_dir, name), "w", encoding="utf-8") as fh:
+                    fh.write(content)
+            with open(os.path.join(repo_root, "tools", "ci", "canonical_workloads.json"), "r", encoding="utf-8") as fh:
+                manifest_text = fh.read()
+            with open(os.path.join(ci_dir, "canonical_workloads.json"), "w", encoding="utf-8") as fh:
+                fh.write(manifest_text)
+
+            refresh_wf = os.path.join(wf_dir, "opensim-workload-baseline-refresh.yml")
+            reusable_wf = os.path.join(wf_dir, "reusable-opensim-live.yml")
+            live_wf = os.path.join(wf_dir, "opensim-live.yml")
+
+            # Clean copy passes.
+            report_benchmarks.validate_baseline_workflow_alignment(
+                baseline,
+                refresh_wf,
+                baseline_source=baseline_path,
+            )
+
+            # 1. Re-introducing --allow-missing-metrics fails closed.
+            with open(refresh_wf, "r", encoding="utf-8") as fh:
+                original_refresh = fh.read()
+            with open(refresh_wf, "w", encoding="utf-8") as fh:
+                fh.write(
+                    original_refresh.replace(
+                        "--no-fail-on-regression",
+                        "--no-fail-on-regression \\\n            --allow-missing-metrics",
+                    )
+                )
+            with self.assertRaisesRegex(ValueError, r"--allow-missing-metrics"):
+                report_benchmarks.validate_baseline_workflow_alignment(
+                    baseline,
+                    refresh_wf,
+                    baseline_source=baseline_path,
+                )
+
+            # 2. Removing promote_device_baselines.py candidate validation fails closed.
+            with open(refresh_wf, "w", encoding="utf-8") as fh:
+                fh.write(
+                    original_refresh.replace(
+                        "python3 tools/ci/promote_device_baselines.py",
+                        "# skipped promote_device_baselines.py",
+                    )
+                )
+            with self.assertRaisesRegex(ValueError, r"promote_device_baselines\.py"):
+                report_benchmarks.validate_baseline_workflow_alignment(
+                    baseline,
+                    refresh_wf,
+                    baseline_source=baseline_path,
+                )
+            with open(refresh_wf, "w", encoding="utf-8") as fh:
+                fh.write(original_refresh)
+
+            # 3. Omitting a canonical tier from opensim-live.yml dispatch options fails closed.
+            with open(live_wf, "r", encoding="utf-8") as fh:
+                original_live = fh.read()
+            with open(live_wf, "w", encoding="utf-8") as fh:
+                fh.write(original_live.replace("          - 'region-crossing'\n", ""))
+            with self.assertRaisesRegex(ValueError, r"region-crossing"):
+                report_benchmarks.validate_baseline_workflow_alignment(
+                    baseline,
+                    refresh_wf,
+                    baseline_source=baseline_path,
+                )
+            with open(live_wf, "w", encoding="utf-8") as fh:
+                fh.write(original_live)
+
+            # 4. Hardcoding reusable-opensim-live.yml without heavy-combined fails closed.
+            with open(reusable_wf, "r", encoding="utf-8") as fh:
+                original_reusable = fh.read()
+            with open(reusable_wf, "w", encoding="utf-8") as fh:
+                fh.write(
+                    original_reusable.replace(
+                        "profile: ${{ fromJson(needs.opensim-live-gate.outputs.workload_profiles) }}",
+                        "profile: [sparse-baseline, dense-pbr, crowded-avatars, teleport-churn]",
+                    )
+                )
+            with self.assertRaisesRegex(ValueError, r"heavy-combined"):
+                report_benchmarks.validate_baseline_workflow_alignment(
+                    baseline,
+                    refresh_wf,
+                    baseline_source=baseline_path,
+                )
+
+    def test_fail_on_new_warns_for_pending_calibration_tiers_and_fails_for_calibrated_or_unknown_suites(self) -> None:
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        baseline_path = os.path.join(repo_root, "tools", "ci", "opensim_workload_baseline.json")
+        baseline = report_benchmarks.load_baseline(baseline_path, require_commit=True, require_max_spread=True)
+        assert baseline is not None
+
+        # Pending calibration tiers (heavy-combined, region-crossing) warn instead of failing under --fail-on-new.
+        for pending_suite in ("heavy-combined", "region-crossing"):
+            records = {
+                f"{pending_suite}::loginDurationMs": {
+                    "suite": pending_suite,
+                    "metric": "loginDurationMs",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 5,
+                    "median": 3200.0,
+                    "p95": 3600.0,
+                    "samples": [3100.0, 3150.0, 3200.0, 3400.0, 3600.0],
+                }
+            }
+            comparison = report_benchmarks.compare_against_baseline(
+                records,
+                baseline,
+                suites=[pending_suite],
+                min_samples=5,
+                fail_on_new=True,
+            )
+            self.assertEqual(comparison["failures"], [])
+            self.assertTrue(
+                any(w.get("kind") == "pending_calibration_unbaselined" for w in comparison["warnings"]),
+                comparison["warnings"],
+            )
+
+        # Already-calibrated suite (sparse-baseline) with an unbaselined metric still fails closed.
+        calibrated_new = {
+            "sparse-baseline::brandNewMetricMs": {
+                "suite": "sparse-baseline",
+                "metric": "brandNewMetricMs",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 5,
+                "median": 120.0,
+                "p95": 140.0,
+                "samples": [110.0, 115.0, 120.0, 130.0, 140.0],
+            }
+        }
+        cmp_cal = report_benchmarks.compare_against_baseline(
+            calibrated_new,
+            baseline,
+            suites=["sparse-baseline"],
+            min_samples=5,
+            fail_on_new=True,
+        )
+        self.assertTrue(
+            any(f.get("kind") == "unbaselined" and f.get("key") == "sparse-baseline::brandNewMetricMs" for f in cmp_cal["failures"]),
+            cmp_cal["failures"],
+        )
+
+        # Undeclared suite still fails closed.
+        rogue_new = {
+            "rogue-suite::loginDurationMs": {
+                "suite": "rogue-suite",
+                "metric": "loginDurationMs",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 5,
+                "median": 120.0,
+                "p95": 140.0,
+                "samples": [110.0, 115.0, 120.0, 130.0, 140.0],
+            }
+        }
+        cmp_rogue = report_benchmarks.compare_against_baseline(
+            rogue_new,
+            baseline,
+            suites=["rogue-suite"],
+            min_samples=5,
+            fail_on_new=True,
+        )
+        self.assertTrue(
+            any(f.get("kind") == "unbaselined" and f.get("key") == "rogue-suite::loginDurationMs" for f in cmp_rogue["failures"]),
+            cmp_rogue["failures"],
+        )
+
+        # Once pendingCalibration is cleared (post-promotion), heavy-combined fails closed on new metrics.
+        promoted_baseline = json.loads(json.dumps(baseline))
+        promoted_baseline["workloadContract"].pop("pendingCalibration", None)
+        cmp_promoted = report_benchmarks.compare_against_baseline(
+            {
+                "heavy-combined::loginDurationMs": {
+                    "suite": "heavy-combined",
+                    "metric": "loginDurationMs",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 5,
+                    "median": 3200.0,
+                    "p95": 3600.0,
+                    "samples": [3100.0, 3150.0, 3200.0, 3400.0, 3600.0],
+                }
+            },
+            promoted_baseline,
+            suites=["heavy-combined"],
+            min_samples=5,
+            fail_on_new=True,
+        )
+        self.assertTrue(
+            any(f.get("kind") == "unbaselined" for f in cmp_promoted["failures"]),
+            cmp_promoted["failures"],
+        )
+
+    def test_six_tier_opensim_candidate_passes_promote_validation_and_four_tier_fails(self) -> None:
+        from pathlib import Path
+        import promote_device_baselines
+
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        baseline_path = os.path.join(repo_root, "tools", "ci", "opensim_workload_baseline.json")
+
+        def _write_profile_samples(root_dir: str, profiles: tuple[str, ...]) -> None:
+            for profile in profiles:
+                metric_keys = sorted(report_benchmarks.OPENSIM_WORKLOAD_METRICS_BY_PROFILE[profile])
+                for sample_idx in range(1, 6):
+                    sample_dir = os.path.join(root_dir, profile, f"sample-{sample_idx}")
+                    os.makedirs(sample_dir, exist_ok=True)
+                    payload: dict[str, Any] = {
+                        "schemaVersion": 1,
+                        "profile": profile,
+                        "status": "passed",
+                    }
+                    for idx, metric_key in enumerate(metric_keys, start=1):
+                        base_val = 20.0 + idx * 5.0 if metric_key.endswith("Mb") else 200.0 + idx * 30.0
+                        payload[metric_key] = round(base_val + sample_idx * 2.0, 3)
+                    _write_json(os.path.join(sample_dir, f"workload-{profile}.json"), payload)
+
+        all_six = tuple(report_benchmarks.OPENSIM_WORKLOAD_METRICS_BY_PROFILE.keys())
+        self.assertEqual(len(all_six), 6)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            samples_dir = os.path.join(tmp, "samples-6")
+            _write_profile_samples(samples_dir, all_six)
+            candidate_path = os.path.join(tmp, "opensim_workload_baseline_candidate.json")
+            stdout_buf = io.StringIO()
+            ci_env = {
+                "GITHUB_SHA": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
+                "GITHUB_REF_NAME": "main",
+            }
+            with mock.patch.dict(os.environ, ci_env), mock.patch.object(sys, "stdout", stdout_buf):
+                rc = report_benchmarks.main([
+                    "--title", "Test 6-Tier OpenSim Candidate",
+                    "--results-dir", samples_dir,
+                    "--baseline", baseline_path,
+                    "--write-baseline", candidate_path,
+                    "--soft-threshold-pct", "35",
+                    "--hard-threshold-pct", "75",
+                    "--p95-hard-threshold-pct", "100",
+                    "--min-samples", "5",
+                    "--provenance-workflow", "OpenSim Workload Baseline Refresh",
+                    "--provenance-run-id", "52703882373",
+                    "--no-fail-on-regression",
+                ])
+            self.assertEqual(rc, 0, stdout_buf.getvalue())
+
+            # Passes promote_device_baselines.validate_opensim_workload_candidate without error.
+            validated = promote_device_baselines.validate_opensim_workload_candidate(
+                Path(candidate_path),
+                repo_root=Path(repo_root),
+            )
+            self.assertEqual(validated.artifact_key, "opensim_workload")
+
+            # A 4-tier candidate (omitting heavy-combined and region-crossing) fails closed in promote_device_baselines.
+            four_dir = os.path.join(tmp, "samples-4")
+            _write_profile_samples(
+                four_dir,
+                ("sparse-baseline", "dense-pbr", "crowded-avatars", "teleport-churn"),
+            )
+            four_candidate = os.path.join(tmp, "opensim_workload_baseline_candidate_4tier.json")
+            with mock.patch.dict(os.environ, ci_env), mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_four = report_benchmarks.main([
+                    "--title", "Test 4-Tier OpenSim Candidate",
+                    "--results-dir", four_dir,
+                    "--baseline", baseline_path,
+                    "--write-baseline", four_candidate,
+                    "--soft-threshold-pct", "35",
+                    "--hard-threshold-pct", "75",
+                    "--p95-hard-threshold-pct", "100",
+                    "--min-samples", "5",
+                    "--provenance-workflow", "OpenSim Workload Baseline Refresh",
+                    "--provenance-run-id", "52703882373",
+                    "--no-fail-on-regression",
+                ])
+            self.assertEqual(rc_four, 0)
+            with self.assertRaisesRegex(
+                promote_device_baselines.PromotionValidationError,
+                r"heavy-combined.*region-crossing",
+            ):
+                promote_device_baselines.validate_opensim_workload_candidate(
+                    Path(four_candidate),
+                    repo_root=Path(repo_root),
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
