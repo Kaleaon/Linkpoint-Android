@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
@@ -135,6 +136,10 @@ class BuildStudioRlvaEditComposeRobolectricTest {
 
         // Initially unrestricted: no edit banner, delink is enabled.
         composeRule.onNodeWithTag("build_rlva_edit_restricted_banner").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag(BuildStudioAccordionSections.headerTestTag(BuildStudioAccordionSections.CREATE_SELECTED_ACTIONS))
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("build_delink").performScrollTo().assertIsEnabled()
 
         // Apply global @edit=n -> edit banner appears and delink disables.

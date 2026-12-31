@@ -131,6 +131,13 @@ class BuildStudioRlvaRezComposeRobolectricTest {
                 .performScrollTo()
                 .assertIsNotEnabled()
         }
+        val _ = composeRule.onNodeWithTag(BuildStudioAccordionSections.headerTestTag(BuildStudioAccordionSections.CREATE_SELECTED_ACTIONS))
+            .performScrollTo()
+            .performClick()
+        val _ = composeRule.onNodeWithTag(BuildStudioAccordionSections.headerTestTag(BuildStudioAccordionSections.CREATE_SELECTION_LINKING))
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("build_duplicate").performScrollTo().assertIsNotEnabled()
 
         // Non-rez controls remain enabled when connected
@@ -162,6 +169,10 @@ class BuildStudioRlvaRezComposeRobolectricTest {
         // Initially unrestricted: rez and duplicate chips enabled, no RLVa banner
         composeRule.onNodeWithTag("build_rlva_rez_restricted_banner").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("build_rez_box").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag(BuildStudioAccordionSections.headerTestTag(BuildStudioAccordionSections.CREATE_SELECTED_ACTIONS))
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("build_duplicate").performScrollTo().assertIsEnabled()
 
         // Apply @rez=n while Build Studio is already open
@@ -224,6 +235,10 @@ class BuildStudioRlvaRezComposeRobolectricTest {
         }
 
         val _ = composeRule.onNodeWithTag("build_rez_box").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag(BuildStudioAccordionSections.headerTestTag(BuildStudioAccordionSections.CREATE_SELECTED_ACTIONS))
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("build_duplicate").performScrollTo().performClick()
         composeRule.waitForIdle()
 

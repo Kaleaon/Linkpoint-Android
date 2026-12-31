@@ -187,11 +187,20 @@ class BuildStudioShapeTabComposeRobolectricTest {
         }
 
         // Torus, Tube, and Ring display all five circular-path sliders.
+        var expandedCircularPath = false
         for (preset in listOf(PrimPreset.TORUS, PrimPreset.TUBE, PrimPreset.RING)) {
             val _ = composeRule.onNodeWithTag("build_prim_preset_${preset.name.lowercase()}")
                 .performScrollTo()
                 .performClick()
             composeRule.waitForIdle()
+            if (!expandedCircularPath) {
+                val _ = composeRule
+                    .onNodeWithTag(BuildStudioAccordionSections.headerTestTag(BuildStudioAccordionSections.SHAPE_CIRCULAR_PATH))
+                    .performScrollTo()
+                    .performClick()
+                composeRule.waitForIdle()
+                expandedCircularPath = true
+            }
             for (tag in circularSliderTags) {
                 val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
             }

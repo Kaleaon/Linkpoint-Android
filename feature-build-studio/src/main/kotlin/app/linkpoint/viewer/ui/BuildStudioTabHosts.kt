@@ -264,6 +264,7 @@ fun BuildStudioCreateTabHost(
     foliageSelection: FoliageRezzerSelectionState,
     selectionModes: BuildStudioSelectionModes,
     rezPlatformSizeMeters: Float = 5f,
+    accordionState: BuildStudioAccordionState = rememberBuildStudioAccordionState(),
     onStatus: (String, Boolean) -> Unit,
 ) {
     LocalBuildStudioRecompositionObserver.current?.onActiveTabComposition?.invoke(BuildStudioTab.CREATE)
@@ -289,6 +290,7 @@ fun BuildStudioCreateTabHost(
         foliageSelection = foliageSelection,
         selectionModes = selectionModes,
         rezPlatformSizeMeters = rezPlatformSizeMeters,
+        accordionState = accordionState,
         onStatus = onStatus,
     )
 }
@@ -395,6 +397,7 @@ fun BuildStudioShapeTabHost(
     onRecordShapeEdit: (PrimParams, SculptInfo?) -> Unit,
     onStatus: (String, Boolean) -> Unit,
     host: ViewerHost,
+    accordionState: BuildStudioAccordionState = rememberBuildStudioAccordionState(),
 ) {
     LocalBuildStudioRecompositionObserver.current?.onActiveTabComposition?.invoke(BuildStudioTab.SHAPE)
     BuildStudioShapeTab(
@@ -414,6 +417,7 @@ fun BuildStudioShapeTabHost(
         onRecordShapeEdit = onRecordShapeEdit,
         onStatus = onStatus,
         host = host,
+        accordionState = accordionState,
     )
 }
 
@@ -454,6 +458,7 @@ fun BuildStudioTextureTabHost(
     onClose: () -> Unit,
     materialEnv: BuildMaterialEnvironment,
     colorSampler: BuildStudioColorSamplerState,
+    accordionState: BuildStudioAccordionState = rememberBuildStudioAccordionState(),
 ) {
     LocalBuildStudioRecompositionObserver.current?.onActiveTabComposition?.invoke(BuildStudioTab.TEXTURE)
     val capabilities by session.capabilities.collectAsStateWithLifecycle()
@@ -481,6 +486,7 @@ fun BuildStudioTextureTabHost(
         onClose = onClose,
         materialEnv = materialEnv,
         colorSampler = colorSampler,
+        accordionState = accordionState,
     )
 }
 
@@ -497,6 +503,7 @@ fun BuildStudioFeaturesTabHost(
     host: ViewerHost,
     onRecordFeatureEdit: (BuildFeaturesSnapshot, BuildFeaturesSnapshot) -> Unit,
     colorSampler: BuildStudioColorSamplerState,
+    accordionState: BuildStudioAccordionState = rememberBuildStudioAccordionState(),
 ) {
     LocalBuildStudioRecompositionObserver.current?.onActiveTabComposition?.invoke(BuildStudioTab.FEATURES)
     val capabilities by session.capabilities.collectAsStateWithLifecycle()
@@ -512,6 +519,7 @@ fun BuildStudioFeaturesTabHost(
         host = host,
         onRecordFeatureEdit = onRecordFeatureEdit,
         colorSampler = colorSampler,
+        accordionState = accordionState,
     )
 }
 

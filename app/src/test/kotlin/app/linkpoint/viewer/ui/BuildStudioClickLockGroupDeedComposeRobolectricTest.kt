@@ -244,6 +244,11 @@ class BuildStudioClickLockGroupDeedComposeRobolectricTest {
             app.host.subViews.select(ScreenSubViewRegistry.SCREEN_BUILD, "create")
         }
         composeRule.waitForIdle()
+        val _ = composeRule
+            .onNodeWithTag(BuildStudioAccordionSections.headerTestTag(BuildStudioAccordionSections.CREATE_SELECTED_ACTIONS))
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("build_delete").performScrollTo().performClick()
         composeRule.waitForIdle()
 

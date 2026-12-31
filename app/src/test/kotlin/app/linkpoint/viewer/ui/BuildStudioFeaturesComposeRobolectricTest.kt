@@ -104,6 +104,16 @@ class BuildStudioFeaturesComposeRobolectricTest {
                     capabilities = emptyMap(),
                     isConnected = false,
                     host = app.host,
+                    accordionState = BuildStudioAccordionState(
+                        defaultExpandedIds = setOf(
+                            BuildStudioAccordionSections.FEATURES_REFLECTION_PROBE,
+                            BuildStudioAccordionSections.FEATURES_ANIMESH,
+                            BuildStudioAccordionSections.FEATURES_POINT_LIGHT,
+                            BuildStudioAccordionSections.FEATURES_LIGHT_PROJECTOR,
+                            BuildStudioAccordionSections.FEATURES_FLEXIBLE_PATH,
+                            BuildStudioAccordionSections.FEATURES_PHYSICS,
+                        ),
+                    ),
                     onOpenAssetPicker = { _, _, _ -> },
                     onStatus = { _, _ -> },
                 )
@@ -147,6 +157,16 @@ class BuildStudioFeaturesComposeRobolectricTest {
                     capabilities = mapOf("GetObjectPhysicsData" to "https://sim.example.org/cap/physics"),
                     isConnected = true,
                     host = app.host,
+                    accordionState = BuildStudioAccordionState(
+                        defaultExpandedIds = setOf(
+                            BuildStudioAccordionSections.FEATURES_REFLECTION_PROBE,
+                            BuildStudioAccordionSections.FEATURES_ANIMESH,
+                            BuildStudioAccordionSections.FEATURES_POINT_LIGHT,
+                            BuildStudioAccordionSections.FEATURES_LIGHT_PROJECTOR,
+                            BuildStudioAccordionSections.FEATURES_FLEXIBLE_PATH,
+                            BuildStudioAccordionSections.FEATURES_PHYSICS,
+                        ),
+                    ),
                     onOpenAssetPicker = { _, _, _ -> },
                     onStatus = { _, _ -> },
                 )
@@ -201,6 +221,11 @@ class BuildStudioFeaturesComposeRobolectricTest {
             }
         }
 
+        expandFeatureAccordions(
+            BuildStudioAccordionSections.FEATURES_REFLECTION_PROBE,
+            BuildStudioAccordionSections.FEATURES_ANIMESH,
+            scroll = false,
+        )
         val _ = composeRule.onNodeWithTag("features_reflection_probe_toggle").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("features_reflection_probe_mesh_note").assertExists()
         val _ = composeRule.onNodeWithTag("features_animesh_toggle").assertIsNotEnabled()
@@ -258,6 +283,7 @@ class BuildStudioFeaturesComposeRobolectricTest {
             }
         }
         composeRule.waitForIdle()
+        expandFeatureAccordions(BuildStudioAccordionSections.FEATURES_REFLECTION_PROBE)
 
         val _ = composeRule.onNodeWithTag("features_reflection_probe_volume_sphere").assertExists()
         val _ = composeRule.onNodeWithTag("features_reflection_probe_volume_box").assertExists()
@@ -317,6 +343,7 @@ class BuildStudioFeaturesComposeRobolectricTest {
             }
         }
         composeRule.waitForIdle()
+        expandFeatureAccordions(BuildStudioAccordionSections.FEATURES_PHYSICS)
 
         val _ = composeRule.onNodeWithTag("features_physics_material_wood").assertIsSelected()
         val _ = composeRule.onNodeWithTag("features_physics_current_material")
@@ -403,6 +430,7 @@ class BuildStudioFeaturesComposeRobolectricTest {
             }
         }
         composeRule.waitForIdle()
+        expandFeatureAccordions(BuildStudioAccordionSections.FEATURES_PHYSICS)
 
         val _ = composeRule.onNodeWithTag("features_physics_current_material")
             .assertTextContains(BuildStudioFeaturesLogic.UNKNOWN_VALUE, substring = true)
@@ -553,6 +581,11 @@ class BuildStudioFeaturesComposeRobolectricTest {
             }
         }
         composeRule.waitForIdle()
+        expandFeatureAccordions(
+            BuildStudioAccordionSections.FEATURES_REFLECTION_PROBE,
+            BuildStudioAccordionSections.FEATURES_FLEXIBLE_PATH,
+            BuildStudioAccordionSections.FEATURES_PHYSICS,
+        )
 
         assertVerticalColumn(
             listOf(
@@ -694,6 +727,18 @@ class BuildStudioFeaturesComposeRobolectricTest {
                     )
                 }
             }
+        }
+        composeRule.waitForIdle()
+        expandFeatureAccordions(
+            BuildStudioAccordionSections.FEATURES_FLEXIBLE_PATH,
+            BuildStudioAccordionSections.FEATURES_PHYSICS,
+        )
+    }
+
+    private fun expandFeatureAccordions(vararg sectionIds: String, scroll: Boolean = true) {
+        for (sectionId in sectionIds) {
+            val node = composeRule.onNodeWithTag(BuildStudioAccordionSections.headerTestTag(sectionId))
+            val _ = if (scroll) node.performScrollTo().performClick() else node.performClick()
         }
         composeRule.waitForIdle()
     }

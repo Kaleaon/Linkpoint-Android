@@ -106,6 +106,12 @@ class BuildStudioPathfindingComposeRobolectricTest {
         val _ = card.performScrollTo()
         val _ = card.assertExists()
 
+        val _ = composeRule
+            .onNodeWithTag(BuildStudioAccordionSections.headerTestTag(BuildStudioAccordionSections.FEATURES_PATHFINDING))
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
         val staticChip = composeRule.onNodeWithTag("features_pathfinding_type_static_obstacle")
         val _ = staticChip.performScrollTo()
         val _ = staticChip.assertIsSelected()
@@ -143,6 +149,12 @@ class BuildStudioPathfindingComposeRobolectricTest {
                 }
             }
         }
+        composeRule.waitForIdle()
+
+        val _ = composeRule
+            .onNodeWithTag(BuildStudioAccordionSections.headerTestTag(BuildStudioAccordionSections.FEATURES_PATHFINDING))
+            .performScrollTo()
+            .performClick()
         composeRule.waitForIdle()
 
         val note = composeRule.onNodeWithTag("features_pathfinding_unavailable_note")
@@ -188,6 +200,12 @@ class BuildStudioPathfindingComposeRobolectricTest {
                 }
             }
         }
+        composeRule.waitForIdle()
+
+        val _ = composeRule
+            .onNodeWithTag(BuildStudioAccordionSections.headerTestTag(BuildStudioAccordionSections.FEATURES_PATHFINDING))
+            .performScrollTo()
+            .performClick()
         composeRule.waitForIdle()
 
         val readOnly = composeRule.onNodeWithTag("features_pathfinding_readonly_note")

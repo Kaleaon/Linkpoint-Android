@@ -87,6 +87,7 @@ internal class BuildStudioSheetState(
     val availableTabs: List<BuildStudioTab>,
     val activeTab: BuildStudioTab,
     val tabScrollState: ScrollState,
+    val accordionState: BuildStudioAccordionState,
     val shapeClipboard: BuildShapeClipboard?,
     val copyWearFeedback: AsyncActionFeedback,
     val copyingContents: Boolean,
@@ -624,6 +625,7 @@ internal fun rememberBuildStudioSheetState(
         availableTabs.firstOrNull { it.name.equals(activeBuildId, ignoreCase = true) }
             ?: availableTabs.first()
     val tabScrollState = rememberScrollState()
+    val accordionState = rememberBuildStudioAccordionState()
     LaunchedEffect(activeTab) {
         tabScrollState.scrollTo(0)
     }
@@ -923,6 +925,7 @@ internal fun rememberBuildStudioSheetState(
         availableTabs,
         activeTab,
         tabScrollState,
+        accordionState,
         shapeClipboard,
         copyWearFeedback,
         copyingContents,
@@ -1015,6 +1018,7 @@ internal fun rememberBuildStudioSheetState(
             availableTabs = availableTabs,
             activeTab = activeTab,
             tabScrollState = tabScrollState,
+            accordionState = accordionState,
             shapeClipboard = shapeClipboard,
             copyWearFeedback = copyWearFeedback,
             copyingContents = copyingContents,

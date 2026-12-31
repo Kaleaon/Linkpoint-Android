@@ -70,6 +70,13 @@ class BuildStudioFoliageComposeRobolectricTest {
             }
         }
 
+        // Expand Linden Foliage accordion
+        val _ = composeRule
+            .onNodeWithTag(BuildStudioAccordionSections.headerTestTag(BuildStudioAccordionSections.CREATE_FOLIAGE))
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
         // Verify 48dp minimum touch targets and default Oak selection
         val _ = composeRule.onNodeWithTag("build_foliage_mode_tree")
             .performScrollTo()
@@ -161,6 +168,12 @@ class BuildStudioFoliageComposeRobolectricTest {
                 }
             }
         }
+
+        val _ = composeRule
+            .onNodeWithTag(BuildStudioAccordionSections.headerTestTag(BuildStudioAccordionSections.CREATE_FOLIAGE))
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("build_rez_tree").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("build_rez_foliage_random").performScrollTo().assertIsNotEnabled()

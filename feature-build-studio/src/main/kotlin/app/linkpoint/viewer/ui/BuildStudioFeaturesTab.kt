@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,14 +55,13 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
-import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.viewerStringResource
@@ -309,6 +309,7 @@ fun BuildStudioFeaturesTab(
     onRecordFeatureEdit: (BuildFeaturesSnapshot, BuildFeaturesSnapshot) -> Unit = { _, _ -> },
     assetDisplayNames: Map<UUID, String> = emptyMap(),
     colorSampler: BuildStudioColorSamplerState? = null,
+    accordionState: BuildStudioAccordionState = rememberBuildStudioAccordionState(),
 ) {
     val isOfflineLocked = !backend.isLiveSession && backend.isObjectLocked(selectedObject.localId)
     val canModify = remember(inspectInfo, backend.isLiveSession, backend.selfId, backend.activeGroupId, isOfflineLocked, rlvaAllowsEdit) {
@@ -809,20 +810,25 @@ fun BuildStudioFeaturesTab(
                 probeClipError = false
             },
             onApplyNearClip = { commitReflectionProbe(enabled = true) },
+            expanded = accordionState.isExpanded(BuildStudioAccordionSections.FEATURES_REFLECTION_PROBE),
+            onToggleExpanded = { accordionState.toggle(BuildStudioAccordionSections.FEATURES_REFLECTION_PROBE) },
         )
 
         // ---- 2. Animated Mesh ----
-        ThemedCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("features_animesh_card"),
+        ThemedAccordionSection(
+            title = stringResource(BuildStudioR.string.world_build_studio_features_section_animesh),
+            expanded = accordionState.isExpanded(BuildStudioAccordionSections.FEATURES_ANIMESH),
+            onToggle = { accordionState.toggle(BuildStudioAccordionSections.FEATURES_ANIMESH) },
+            hasActiveOverride = animeshEnabled,
+            modifier = Modifier.testTag(BuildStudioAccordionSections.headerTestTag(BuildStudioAccordionSections.FEATURES_ANIMESH)),
+            containerModifier = Modifier.testTag("features_animesh_card"),
+            activeBadgeTestTag = BuildStudioAccordionSections.activeBadgeTestTag(BuildStudioAccordionSections.FEATURES_ANIMESH),
         ) {
             val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
-                ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_features_section_animesh))
                 ThemedSwitchRow(
                     title = stringResource(BuildStudioR.string.world_build_studio_features_animesh_enable),
                     checked = animeshEnabled,
@@ -846,16 +852,19 @@ fun BuildStudioFeaturesTab(
         }
 
         // ---- 3. Point Light ----
-        ThemedCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("features_light_card"),
+        ThemedAccordionSection(
+            title = stringResource(BuildStudioR.string.world_build_studio_features_section_light),
+            expanded = accordionState.isExpanded(BuildStudioAccordionSections.FEATURES_POINT_LIGHT),
+            onToggle = { accordionState.toggle(BuildStudioAccordionSections.FEATURES_POINT_LIGHT) },
+            hasActiveOverride = lightEnabled,
+            modifier = Modifier.testTag(BuildStudioAccordionSections.headerTestTag(BuildStudioAccordionSections.FEATURES_POINT_LIGHT)),
+            containerModifier = Modifier.testTag("features_light_card"),
+            activeBadgeTestTag = BuildStudioAccordionSections.activeBadgeTestTag(BuildStudioAccordionSections.FEATURES_POINT_LIGHT),
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
-                ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_features_section_light))
                 ThemedSwitchRow(
                     title = stringResource(BuildStudioR.string.world_build_studio_features_light_enable),
                     checked = lightEnabled,
@@ -928,18 +937,21 @@ fun BuildStudioFeaturesTab(
             }
         }
 
-        // ---- 2. Light Projector ----
-        ThemedCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("features_projector_card"),
+        // ---- 4. Light Projector ----
+        ThemedAccordionSection(
+            title = stringResource(BuildStudioR.string.world_build_studio_features_section_projector),
+            expanded = accordionState.isExpanded(BuildStudioAccordionSections.FEATURES_LIGHT_PROJECTOR),
+            onToggle = { accordionState.toggle(BuildStudioAccordionSections.FEATURES_LIGHT_PROJECTOR) },
+            hasActiveOverride = projectorUuid.isNotBlank() || committedProjector?.isSpotlight == true,
+            modifier = Modifier.testTag(BuildStudioAccordionSections.headerTestTag(BuildStudioAccordionSections.FEATURES_LIGHT_PROJECTOR)),
+            containerModifier = Modifier.testTag("features_projector_card"),
+            activeBadgeTestTag = BuildStudioAccordionSections.activeBadgeTestTag(BuildStudioAccordionSections.FEATURES_LIGHT_PROJECTOR),
         ) {
             val frostedCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
-                ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_features_section_projector))
                 val resolvedProjectorName = remember(assetDisplayNames, projectorUuid) {
                     BuildStudioTextureLogic.resolveAssetDisplayName(
                         assetDisplayNames,
@@ -1052,17 +1064,22 @@ fun BuildStudioFeaturesTab(
             }
         }
 
-        // ---- 3. Flexible Path ----
-        ThemedCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("features_flexible_card"),
+        // ---- 5. Flexible Path ----
+        ThemedAccordionSection(
+            title = stringResource(BuildStudioR.string.world_build_studio_features_section_flexible),
+            expanded = accordionState.isExpanded(BuildStudioAccordionSections.FEATURES_FLEXIBLE_PATH),
+            onToggle = { accordionState.toggle(BuildStudioAccordionSections.FEATURES_FLEXIBLE_PATH) },
+            hasActiveOverride = flexibleEnabled,
+            modifier = Modifier.testTag(BuildStudioAccordionSections.headerTestTag(BuildStudioAccordionSections.FEATURES_FLEXIBLE_PATH)),
+            containerModifier = Modifier.testTag("features_flexible_card"),
+            activeBadgeTestTag = BuildStudioAccordionSections.activeBadgeTestTag(BuildStudioAccordionSections.FEATURES_FLEXIBLE_PATH),
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = density.compactSpacing),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
-                ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_features_section_flexible))
                 ThemedSwitchRow(
                     title = stringResource(BuildStudioR.string.world_build_studio_features_flexible_enable),
                     checked = flexibleEnabled,
@@ -1173,18 +1190,25 @@ fun BuildStudioFeaturesTab(
             }
         }
 
-        // ---- 4. Physics Shape Type & ExtraPhysics ----
-        ThemedCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("features_physics_card"),
+        // ---- 6. Physics Shape Type & ExtraPhysics ----
+        ThemedAccordionSection(
+            title = stringResource(BuildStudioR.string.world_build_studio_features_section_physics),
+            expanded = accordionState.isExpanded(BuildStudioAccordionSections.FEATURES_PHYSICS),
+            onToggle = { accordionState.toggle(BuildStudioAccordionSections.FEATURES_PHYSICS) },
+            hasActiveOverride = BuildStudioAccordionBadgeLogic.hasNonDefaultPhysics(
+                physicalMaterial = committedPhysicalMaterial,
+                physicsShapeType = physicsShapeType,
+                physicsData = fetchedPhysics,
+            ),
+            modifier = Modifier.testTag(BuildStudioAccordionSections.headerTestTag(BuildStudioAccordionSections.FEATURES_PHYSICS)),
+            containerModifier = Modifier.testTag("features_physics_card"),
+            activeBadgeTestTag = BuildStudioAccordionSections.activeBadgeTestTag(BuildStudioAccordionSections.FEATURES_PHYSICS),
         ) {
             val innerCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
-                ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_features_section_physics))
                 BuildStudioPhysicalMaterialSection(
                     selectedMaterial = committedPhysicalMaterial,
                     canEdit = canEdit,
@@ -1284,6 +1308,8 @@ fun BuildStudioFeaturesTab(
             canEdit = canEditPathfinding,
             currentType = fetchedPathfinding?.useType ?: PathfindingLinksetUseType.UNKNOWN,
             onSelectType = { nextType -> commitPathfindingUseType(nextType) },
+            expanded = accordionState.isExpanded(BuildStudioAccordionSections.FEATURES_PATHFINDING),
+            onToggleExpanded = { accordionState.toggle(BuildStudioAccordionSections.FEATURES_PATHFINDING) },
         )
     }
 }

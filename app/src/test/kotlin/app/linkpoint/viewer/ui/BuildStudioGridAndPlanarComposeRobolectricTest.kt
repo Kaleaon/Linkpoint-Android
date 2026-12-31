@@ -510,6 +510,12 @@ class BuildStudioGridAndPlanarComposeRobolectricTest {
                 }
             }
 
+            val _ = composeRule
+                .onNodeWithTag(BuildStudioAccordionSections.headerTestTag(BuildStudioAccordionSections.TEXTURE_UV_OFFSETS))
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+
             val _ = composeRule.onNodeWithTag("build_align_planar_faces")
                 .performScrollTo()
                 .assertIsDisplayed()
@@ -610,6 +616,12 @@ class BuildStudioGridAndPlanarComposeRobolectricTest {
                     )
                 }
             }
+
+            val _ = composeRule
+                .onNodeWithTag(BuildStudioAccordionSections.headerTestTag(BuildStudioAccordionSections.CREATE_SELECTION_LINKING))
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
 
             val _ = composeRule.onNodeWithTag("build_filter_owned_only_chip")
                 .performScrollTo()

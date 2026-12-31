@@ -90,6 +90,7 @@ class BuildStudioUvCanvasComposeRobolectricTest {
         }
 
         val _ = composeRule.onNodeWithTag("offline_build_tab_texture").performScrollTo().performClick()
+        expandAccordion(BuildStudioAccordionSections.TEXTURE_UV_OFFSETS)
 
         // Diffuse Touch UV Canvas, fallback wireframe badge, readout strip, and chips meet 48dp touch floor
         val _ = composeRule.onNodeWithTag("build_diffuse_uv_canvas").performScrollTo().assertIsDisplayed()
@@ -119,10 +120,12 @@ class BuildStudioUvCanvasComposeRobolectricTest {
 
         // Bumpiness (Normal UV) and Shininess (Specular UV) also render interactive UV canvases
         val _ = composeRule.onNodeWithTag("build_legacy_channel_bumpiness").performScrollTo().performClick()
+        expandAccordion(BuildStudioAccordionSections.TEXTURE_LEGACY_NORMAL_UV)
         val _ = composeRule.onNodeWithTag("build_legacy_normal_uv_canvas").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("build_legacy_normal_uv_canvas_fallback_badge").assertIsDisplayed()
 
         val _ = composeRule.onNodeWithTag("build_legacy_channel_shininess").performScrollTo().performClick()
+        expandAccordion(BuildStudioAccordionSections.TEXTURE_LEGACY_SPECULAR_UV)
         val _ = composeRule.onNodeWithTag("build_legacy_specular_uv_canvas").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("build_legacy_specular_uv_canvas_fallback_badge").assertIsDisplayed()
     }
@@ -183,6 +186,7 @@ class BuildStudioUvCanvasComposeRobolectricTest {
         }
 
         // Perform a drag gesture on the Diffuse UV canvas
+        expandAccordion(BuildStudioAccordionSections.TEXTURE_UV_OFFSETS)
         val canvas = composeRule.onNodeWithTag("build_diffuse_uv_canvas")
         val _ = canvas.performScrollTo()
         val _ = canvas.performTouchInput { swipeRight() }
@@ -254,6 +258,7 @@ class BuildStudioUvCanvasComposeRobolectricTest {
         }
 
         // Enable 0.25 repeat snap, then pinch inward to increase repeats
+        expandAccordion(BuildStudioAccordionSections.TEXTURE_UV_OFFSETS)
         val _ = composeRule.onNodeWithTag("build_diffuse_uv_snap_repeat_chip").performScrollTo().performClick()
         val canvas = composeRule.onNodeWithTag("build_diffuse_uv_canvas")
         val _ = canvas.performScrollTo()
@@ -329,6 +334,7 @@ class BuildStudioUvCanvasComposeRobolectricTest {
         }
 
         val _ = composeRule.onNodeWithTag("build_texture_readonly_notice").performScrollTo().assertIsDisplayed()
+        expandAccordion(BuildStudioAccordionSections.TEXTURE_UV_OFFSETS)
         val _ = composeRule.onNodeWithTag("build_diffuse_uv_live_preview_chip").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("build_diffuse_uv_lock_aspect_chip").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("build_diffuse_uv_snap_rotation_chip").assertIsNotEnabled()
@@ -390,6 +396,7 @@ class BuildStudioUvCanvasComposeRobolectricTest {
             }
         }
 
+        expandAccordion(BuildStudioAccordionSections.TEXTURE_UV_OFFSETS)
         val canvasNode = composeRule.onNodeWithTag("build_diffuse_uv_canvas").performScrollTo().fetchSemanticsNode()
         val actions = canvasNode.config[SemanticsActions.CustomActions]
         val actionLabels = actions.map { it.label }.toSet()
@@ -609,6 +616,7 @@ class BuildStudioUvCanvasComposeRobolectricTest {
         }
 
         val _ = composeRule.onNodeWithTag("offline_build_tab_texture").performScrollTo().performClick()
+        expandAccordion(BuildStudioAccordionSections.TEXTURE_UV_OFFSETS)
 
         // Diffuse Flip H & Flip V meet 48dp minimum height and start off
         val diffuseFlipH = composeRule.onNodeWithTag("build_diffuse_flip_h")
@@ -636,6 +644,7 @@ class BuildStudioUvCanvasComposeRobolectricTest {
 
         // Normal channel Flip H/V and Sync with Diffuse UV preserve signed repeats
         val _ = composeRule.onNodeWithTag("build_legacy_channel_bumpiness").performScrollTo().performClick()
+        expandAccordion(BuildStudioAccordionSections.TEXTURE_LEGACY_NORMAL_UV)
         val normalFlipH = composeRule.onNodeWithTag("build_legacy_normal_flip_h")
         val normalFlipV = composeRule.onNodeWithTag("build_legacy_normal_flip_v")
         val _ = normalFlipH.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertIsOff()
@@ -654,6 +663,7 @@ class BuildStudioUvCanvasComposeRobolectricTest {
 
         // Specular channel Flip V negates Repeat V and updates active state
         val _ = composeRule.onNodeWithTag("build_legacy_channel_shininess").performScrollTo().performClick()
+        expandAccordion(BuildStudioAccordionSections.TEXTURE_LEGACY_SPECULAR_UV)
         val specularFlipV = composeRule.onNodeWithTag("build_legacy_specular_flip_v")
         val _ = specularFlipV.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertIsOff()
         val _ = specularFlipV.performClick()
@@ -742,6 +752,7 @@ class BuildStudioUvCanvasComposeRobolectricTest {
         }
 
         // 1. Invalid Repeats per meter input does not mutate object
+        expandAccordion(BuildStudioAccordionSections.TEXTURE_UV_OFFSETS)
         val diffuseRpm = composeRule.onNodeWithTag("build_diffuse_repeats_per_meter")
         val diffuseApply = composeRule.onNodeWithTag("build_diffuse_repeats_per_meter_apply")
         val _ = diffuseApply.performScrollTo().assertHeightIsAtLeast(48.dp)
@@ -768,6 +779,7 @@ class BuildStudioUvCanvasComposeRobolectricTest {
 
         // 3. Normal UV card Repeats per meter updates Normal Repeat U/V
         val _ = composeRule.onNodeWithTag("build_legacy_channel_bumpiness").performScrollTo().performClick()
+        expandAccordion(BuildStudioAccordionSections.TEXTURE_LEGACY_NORMAL_UV)
         val normRpm = composeRule.onNodeWithTag("build_legacy_normal_repeats_per_meter")
         normRpm.performScrollTo().performTextClearance()
         normRpm.performTextInput("3.00")
@@ -779,6 +791,7 @@ class BuildStudioUvCanvasComposeRobolectricTest {
         // 4. PBR Repeats per meter commits MaterialEdit.TextureScale while preserving offset and rotation
         val _ = composeRule.onNodeWithTag("build_texture_mode_pbr").performScrollTo().performClick()
         composeRule.waitForIdle()
+        expandAccordion(BuildStudioAccordionSections.TEXTURE_PBR_TEXTURES)
         val pbrRpm = composeRule.onNodeWithTag("build_pbr_repeats_per_meter")
         pbrRpm.performScrollTo().performTextClearance()
         pbrRpm.performTextInput("2.00")
@@ -791,5 +804,12 @@ class BuildStudioUvCanvasComposeRobolectricTest {
         assertEquals(0.25f, pbrTf.offsetU, 1e-4f)
         assertEquals(0.1f, pbrTf.offsetV, 1e-4f)
         assertEquals(0.5f, pbrTf.rotation, 1e-4f)
+    }
+
+    private fun expandAccordion(sectionId: String) {
+        val _ = composeRule.onNodeWithTag(BuildStudioAccordionSections.headerTestTag(sectionId))
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
     }
 }

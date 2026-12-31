@@ -40,6 +40,7 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -213,6 +214,7 @@ fun BuildStudioShapeTab(
     onStatus: (String, Boolean) -> Unit,
     onBufferedEditsDirtyChange: (Boolean) -> Unit = {},
     resetRevision: Int = 0,
+    accordionState: BuildStudioAccordionState = rememberBuildStudioAccordionState(),
 ) {
     val resources = LocalContext.current.resources
     val cs = MaterialTheme.colorScheme
@@ -598,380 +600,429 @@ fun BuildStudioShapeTab(
         }
     }
 
-    ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_section_prim_type_preset))
-    ThemedRadioChipGroup(
-        horizontalSpacing = density.listSpacing,
-        verticalSpacing = density.listSpacing,
+    ThemedAccordionSection(
+        title = viewerStringResource("world_build_studio_shape_section_core", "Core Shape"),
+        expanded = accordionState.isExpanded(BuildStudioAccordionSections.SHAPE_CORE),
+        onToggle = { accordionState.toggle(BuildStudioAccordionSections.SHAPE_CORE) },
+        modifier = Modifier.testTag(BuildStudioAccordionSections.headerTestTag(BuildStudioAccordionSections.SHAPE_CORE)),
+        activeBadgeTestTag = BuildStudioAccordionSections.activeBadgeTestTag(BuildStudioAccordionSections.SHAPE_CORE),
     ) {
-        for (preset in PrimPreset.entries) {
-            RadioChip(
-                selected = !isSculptMode &&
-                    shapeParams.pathCurve == preset.pathCurve &&
-                    (shapeParams.profileCurve and BuildStudioShapeLogic.PROFILE_CURVE_MASK) == preset.profileCurve,
-                enabled = canEdit,
-                onClick = {
-                    val nextParams = BuildStudioShapeLogic.applyPresetPreservingHollow(shapeParams, preset)
-                    val clearingSculpt = sculptInfo?.kind == SculptKind.SCULPT
-                    val shapeOk = backend.updateObjectShape(
-                        selectedObject.localId,
-                        nextParams,
-                        onError = { onStatus(it, true) },
-                    )
-                    if (shapeOk) {
-                        val sculptOk = if (clearingSculpt) {
-                            backend.updateObjectSculpt(
-                                selectedObject.localId,
-                                null,
-                                onError = { onStatus(it, true) },
-                            )
-                        } else {
-                            true
-                        }
-                        if (sculptOk) {
-                            isSculptMode = false
-                            if (clearingSculpt) {
-                                onSculptInfoChange(null)
-                            }
-                            onRecordShapeEdit?.invoke(nextParams, if (clearingSculpt) null else sculptInfo)
-                            onShapeParamsChange(nextParams)
-                            onStatus(
-                                resources.getString(
-                                    ViewerResourceBridge.stringResByName("world_build_studio_status_changed_shape", "Changed shape to %1\$s"),
-                                    resources.getString(preset.labelRes()),
-                                ),
-                                false,
-                            )
-                        }
-                    }
-                },
-                label = { Text(stringResource(preset.labelRes())) },
-                modifier = Modifier.testTag("build_prim_preset_${preset.name.lowercase()}"),
-            )
-        }
-        RadioChip(
-            selected = isSculptMode,
-            enabled = canEdit,
-            onClick = { isSculptMode = true },
-            label = { Text(stringResource(BuildStudioR.string.world_build_studio_prim_type_sculpted)) },
-            modifier = Modifier.testTag("build_prim_preset_sculpted"),
-        )
-    }
-
-    if (isSculptMode && !isMeshObject) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("build_sculpt_controls"),
-            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_sculpt_map_label))
-            val resolvedSculptName = remember(assetDisplayNames, sculptUuid, pickedSculptName) {
-                pickedSculptName ?: BuildStudioTextureLogic.resolveAssetDisplayName(
-                    assetDisplayNames,
-                    BuildStudioTextureLogic.parseRequiredUuid(sculptUuid),
-                )
-            }
-            if (!resolvedSculptName.isNullOrBlank()) {
-                Text(
-                    text = resolvedSculptName,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.primary,
-                    modifier = Modifier.testTag("build_sculpt_map_name"),
-                )
-            }
-            ThemedTextField(
-                value = sculptUuid,
-                onValueChange = {
-                    sculptUuid = it
-                    pickedSculptName = null
-                    sculptUuidError = null
-                },
-                label = { Text(stringResource(BuildStudioR.string.world_build_studio_sculpt_map_label)) },
-                singleLine = true,
-                enabled = canEdit,
-                isError = sculptUuidError != null,
-                errorMessage = sculptUuidError,
-                supportingText = sculptUuidError?.let { err -> { Text(err) } },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
-                    .testTag("build_sculpt_map_uuid"),
-            )
-            ThemedButton(
-                enabled = canEdit,
-                variant = ThemedButtonVariant.OUTLINED,
-                onClick = {
-                    onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, sculptPickerTitle) { pickedId, pickedName ->
-                        sculptUuid = pickedId.toString()
-                        pickedSculptName = pickedName
-                        sculptUuidError = null
-                    }
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("build_sculpt_pick_texture"),
-            ) {
-                Text(stringResource(BuildStudioR.string.world_build_studio_sculpt_map_pick))
-            }
-
-            ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_sculpt_stitching))
-            ThemedRadioChipGroup(
-                horizontalSpacing = density.listSpacing,
-                verticalSpacing = density.listSpacing,
-            ) {
-                for (stitching in SculptStitchingType.entries) {
-                    RadioChip(
-                        selected = sculptStitching == stitching.code,
-                        enabled = canEdit,
-                        onClick = { sculptStitching = stitching.code },
-                        label = { Text(stringResource(stitching.labelRes)) },
-                        modifier = Modifier.testTag(stitching.testTag),
-                    )
-                }
-            }
-
-            ThemedSwitchRow(
-                title = stringResource(BuildStudioR.string.world_build_studio_sculpt_mirror),
-                checked = sculptMirror,
-                enabled = canEdit,
-                onCheckedChange = { sculptMirror = it },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("build_sculpt_mirror"),
-            )
-            ThemedSwitchRow(
-                title = stringResource(BuildStudioR.string.world_build_studio_sculpt_invert),
-                checked = sculptInvert,
-                enabled = canEdit,
-                onCheckedChange = { sculptInvert = it },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("build_sculpt_invert"),
-            )
-
-            ThemedButton(
-                enabled = canEdit,
-                onClick = {
-                    val parsedId = BuildStudioTextureLogic.parseRequiredUuid(sculptUuid)
-                    val isNil = parsedId == null || (parsedId.mostSignificantBits == 0L && parsedId.leastSignificantBits == 0L)
-                    if (isNil) {
-                        sculptUuidError = invalidUuidMsg
-                        onStatus(invalidUuidMsg, true)
-                        return@ThemedButton
-                    }
-                    sculptUuidError = null
-                    val nextSculpt = SculptInfo(
-                        assetId = parsedId,
-                        type = BuildStudioShapeLogic.encodeSculptType(
-                            stitchingCode = sculptStitching,
-                            mirror = sculptMirror,
-                            invert = sculptInvert,
-                        ),
-                    )
-                    if (backend.updateObjectSculpt(selectedObject.localId, nextSculpt, onError = { onStatus(it, true) })) {
-                        onSculptInfoChange(nextSculpt)
-                        onRecordShapeEdit?.invoke(shapeParams, nextSculpt)
-                        onStatus(sculptUpdatedMsg, false)
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("build_apply_sculpt"),
-            ) {
-                Text(stringResource(BuildStudioR.string.world_build_studio_sculpt_apply))
-            }
-        }
-    } else {
-        ShapeSlider(
-            label = stringResource(BuildStudioR.string.world_build_studio_hollow),
-            value = shapeParams.profileHollow,
-            range = 0f..0.95f,
-            defaultValue = 0f,
-            host = host,
-            enabled = canEdit,
-            modifier = Modifier.testTag("build_shape_slider_hollow"),
-        ) {
-            onShapeParamsChange(shapeParams.copy(profileHollow = it))
-        }
-
-        ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_hollow_shape))
+        ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_section_prim_type_preset))
         ThemedRadioChipGroup(
             horizontalSpacing = density.listSpacing,
             verticalSpacing = density.listSpacing,
         ) {
-            val activeHollowBits = shapeParams.profileCurve and BuildStudioShapeLogic.HOLLOW_SHAPE_MASK
-            for (hollowShape in PrimHollowShape.entries) {
+            for (preset in PrimPreset.entries) {
                 RadioChip(
-                    selected = activeHollowBits == hollowShape.bits,
+                    selected = !isSculptMode &&
+                        shapeParams.pathCurve == preset.pathCurve &&
+                        (shapeParams.profileCurve and BuildStudioShapeLogic.PROFILE_CURVE_MASK) == preset.profileCurve,
                     enabled = canEdit,
                     onClick = {
-                        onShapeParamsChange(BuildStudioShapeLogic.withHollowShape(shapeParams, hollowShape))
+                        val nextParams = BuildStudioShapeLogic.applyPresetPreservingHollow(shapeParams, preset)
+                        val clearingSculpt = sculptInfo?.kind == SculptKind.SCULPT
+                        val shapeOk = backend.updateObjectShape(
+                            selectedObject.localId,
+                            nextParams,
+                            onError = { onStatus(it, true) },
+                        )
+                        if (shapeOk) {
+                            val sculptOk = if (clearingSculpt) {
+                                backend.updateObjectSculpt(
+                                    selectedObject.localId,
+                                    null,
+                                    onError = { onStatus(it, true) },
+                                )
+                            } else {
+                                true
+                            }
+                            if (sculptOk) {
+                                isSculptMode = false
+                                if (clearingSculpt) {
+                                    onSculptInfoChange(null)
+                                }
+                                onRecordShapeEdit?.invoke(nextParams, if (clearingSculpt) null else sculptInfo)
+                                onShapeParamsChange(nextParams)
+                                onStatus(
+                                    resources.getString(
+                                        ViewerResourceBridge.stringResByName("world_build_studio_status_changed_shape", "Changed shape to %1\$s"),
+                                        resources.getString(preset.labelRes()),
+                                    ),
+                                    false,
+                                )
+                            }
+                        }
                     },
-                    label = { Text(stringResource(hollowShape.labelRes)) },
-                    modifier = Modifier.testTag(hollowShape.testTag),
+                    label = { Text(stringResource(preset.labelRes())) },
+                    modifier = Modifier.testTag("build_prim_preset_${preset.name.lowercase()}"),
                 )
             }
+            RadioChip(
+                selected = isSculptMode,
+                enabled = canEdit,
+                onClick = { isSculptMode = true },
+                label = { Text(stringResource(BuildStudioR.string.world_build_studio_prim_type_sculpted)) },
+                modifier = Modifier.testTag("build_prim_preset_sculpted"),
+            )
         }
 
+        if (isSculptMode && !isMeshObject) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("build_sculpt_controls"),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ) {
+                ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_sculpt_map_label))
+                val resolvedSculptName = remember(assetDisplayNames, sculptUuid, pickedSculptName) {
+                    pickedSculptName ?: BuildStudioTextureLogic.resolveAssetDisplayName(
+                        assetDisplayNames,
+                        BuildStudioTextureLogic.parseRequiredUuid(sculptUuid),
+                    )
+                }
+                if (!resolvedSculptName.isNullOrBlank()) {
+                    Text(
+                        text = resolvedSculptName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.primary,
+                        modifier = Modifier.testTag("build_sculpt_map_name"),
+                    )
+                }
+                ThemedTextField(
+                    value = sculptUuid,
+                    onValueChange = {
+                        sculptUuid = it
+                        pickedSculptName = null
+                        sculptUuidError = null
+                    },
+                    label = { Text(stringResource(BuildStudioR.string.world_build_studio_sculpt_map_label)) },
+                    singleLine = true,
+                    enabled = canEdit,
+                    isError = sculptUuidError != null,
+                    errorMessage = sculptUuidError,
+                    supportingText = sculptUuidError?.let { err -> { Text(err) } },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
+                        .testTag("build_sculpt_map_uuid"),
+                )
+                ThemedButton(
+                    enabled = canEdit,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    onClick = {
+                        onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, sculptPickerTitle) { pickedId, pickedName ->
+                            sculptUuid = pickedId.toString()
+                            pickedSculptName = pickedName
+                            sculptUuidError = null
+                        }
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("build_sculpt_pick_texture"),
+                ) {
+                    Text(stringResource(BuildStudioR.string.world_build_studio_sculpt_map_pick))
+                }
+
+                ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_sculpt_stitching))
+                ThemedRadioChipGroup(
+                    horizontalSpacing = density.listSpacing,
+                    verticalSpacing = density.listSpacing,
+                ) {
+                    for (stitching in SculptStitchingType.entries) {
+                        RadioChip(
+                            selected = sculptStitching == stitching.code,
+                            enabled = canEdit,
+                            onClick = { sculptStitching = stitching.code },
+                            label = { Text(stringResource(stitching.labelRes)) },
+                            modifier = Modifier.testTag(stitching.testTag),
+                        )
+                    }
+                }
+
+                ThemedSwitchRow(
+                    title = stringResource(BuildStudioR.string.world_build_studio_sculpt_mirror),
+                    checked = sculptMirror,
+                    enabled = canEdit,
+                    onCheckedChange = { sculptMirror = it },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("build_sculpt_mirror"),
+                )
+                ThemedSwitchRow(
+                    title = stringResource(BuildStudioR.string.world_build_studio_sculpt_invert),
+                    checked = sculptInvert,
+                    enabled = canEdit,
+                    onCheckedChange = { sculptInvert = it },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("build_sculpt_invert"),
+                )
+
+                ThemedButton(
+                    enabled = canEdit,
+                    onClick = {
+                        val parsedId = BuildStudioTextureLogic.parseRequiredUuid(sculptUuid)
+                        val isNil = parsedId == null || (parsedId.mostSignificantBits == 0L && parsedId.leastSignificantBits == 0L)
+                        if (isNil) {
+                            sculptUuidError = invalidUuidMsg
+                            onStatus(invalidUuidMsg, true)
+                            return@ThemedButton
+                        }
+                        sculptUuidError = null
+                        val nextSculpt = SculptInfo(
+                            assetId = parsedId,
+                            type = BuildStudioShapeLogic.encodeSculptType(
+                                stitchingCode = sculptStitching,
+                                mirror = sculptMirror,
+                                invert = sculptInvert,
+                            ),
+                        )
+                        if (backend.updateObjectSculpt(selectedObject.localId, nextSculpt, onError = { onStatus(it, true) })) {
+                            onSculptInfoChange(nextSculpt)
+                            onRecordShapeEdit?.invoke(shapeParams, nextSculpt)
+                            onStatus(sculptUpdatedMsg, false)
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("build_apply_sculpt"),
+                ) {
+                    Text(stringResource(BuildStudioR.string.world_build_studio_sculpt_apply))
+                }
+            }
+        } else {
+            ShapeSlider(
+                label = stringResource(BuildStudioR.string.world_build_studio_hollow),
+                value = shapeParams.profileHollow,
+                range = 0f..0.95f,
+                defaultValue = 0f,
+                host = host,
+                enabled = canEdit,
+                modifier = Modifier.testTag("build_shape_slider_hollow"),
+            ) {
+                onShapeParamsChange(shapeParams.copy(profileHollow = it))
+            }
+
+            ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_hollow_shape))
+            ThemedRadioChipGroup(
+                horizontalSpacing = density.listSpacing,
+                verticalSpacing = density.listSpacing,
+            ) {
+                val activeHollowBits = shapeParams.profileCurve and BuildStudioShapeLogic.HOLLOW_SHAPE_MASK
+                for (hollowShape in PrimHollowShape.entries) {
+                    RadioChip(
+                        selected = activeHollowBits == hollowShape.bits,
+                        enabled = canEdit,
+                        onClick = {
+                            onShapeParamsChange(BuildStudioShapeLogic.withHollowShape(shapeParams, hollowShape))
+                        },
+                        label = { Text(stringResource(hollowShape.labelRes)) },
+                        modifier = Modifier.testTag(hollowShape.testTag),
+                    )
+                }
+            }
+        }
+    }
+
+    if (!(isSculptMode && !isMeshObject)) {
         if (BuildStudioShapeLogic.isCircularPathPrim(shapeParams)) {
-            ShapeSlider(
-                label = stringResource(BuildStudioR.string.world_build_studio_hole_size_x),
-                value = shapeParams.pathScaleX,
-                range = BuildStudioShapeLogic.HOLE_SIZE_X_RANGE,
-                defaultValue = 1.0f,
-                host = host,
-                enabled = canEdit,
-                modifier = Modifier.testTag("build_shape_slider_hole_size_x"),
+            ThemedAccordionSection(
+                title = viewerStringResource("world_build_studio_shape_section_circular_path", "Circular Path"),
+                expanded = accordionState.isExpanded(BuildStudioAccordionSections.SHAPE_CIRCULAR_PATH),
+                onToggle = { accordionState.toggle(BuildStudioAccordionSections.SHAPE_CIRCULAR_PATH) },
+                activeCount = BuildStudioAccordionBadgeLogic.circularPathActiveCount(shapeParams),
+                modifier = Modifier.testTag(BuildStudioAccordionSections.headerTestTag(BuildStudioAccordionSections.SHAPE_CIRCULAR_PATH)),
+                activeBadgeTestTag = BuildStudioAccordionSections.activeBadgeTestTag(BuildStudioAccordionSections.SHAPE_CIRCULAR_PATH),
             ) {
-                onShapeParamsChange(shapeParams.copy(pathScaleX = it))
-            }
-            ShapeSlider(
-                label = stringResource(BuildStudioR.string.world_build_studio_hole_size_y),
-                value = shapeParams.pathScaleY,
-                range = BuildStudioShapeLogic.HOLE_SIZE_Y_RANGE,
-                defaultValue = 0.25f,
-                host = host,
-                enabled = canEdit,
-                modifier = Modifier.testTag("build_shape_slider_hole_size_y"),
-            ) {
-                onShapeParamsChange(shapeParams.copy(pathScaleY = it))
-            }
-            ShapeSlider(
-                label = stringResource(BuildStudioR.string.world_build_studio_revolutions),
-                value = shapeParams.revolutions,
-                range = BuildStudioShapeLogic.REVOLUTIONS_RANGE,
-                defaultValue = 1.0f,
-                host = host,
-                enabled = canEdit,
-                modifier = Modifier.testTag("build_shape_slider_revolutions"),
-            ) {
-                onShapeParamsChange(shapeParams.copy(revolutions = it))
-            }
-            ShapeSlider(
-                label = stringResource(BuildStudioR.string.world_build_studio_radius_offset),
-                value = shapeParams.radiusOffset,
-                range = BuildStudioShapeLogic.RADIUS_OFFSET_RANGE,
-                defaultValue = 0.0f,
-                host = host,
-                enabled = canEdit,
-                modifier = Modifier.testTag("build_shape_slider_radius_offset"),
-            ) {
-                onShapeParamsChange(shapeParams.copy(radiusOffset = it))
-            }
-            ShapeSlider(
-                label = stringResource(BuildStudioR.string.world_build_studio_skew),
-                value = shapeParams.skew,
-                range = BuildStudioShapeLogic.SKEW_RANGE,
-                defaultValue = 0.0f,
-                host = host,
-                enabled = canEdit,
-                modifier = Modifier.testTag("build_shape_slider_skew"),
-            ) {
-                onShapeParamsChange(shapeParams.copy(skew = it))
+                ShapeSlider(
+                    label = stringResource(BuildStudioR.string.world_build_studio_hole_size_x),
+                    value = shapeParams.pathScaleX,
+                    range = BuildStudioShapeLogic.HOLE_SIZE_X_RANGE,
+                    defaultValue = 1.0f,
+                    host = host,
+                    enabled = canEdit,
+                    modifier = Modifier.testTag("build_shape_slider_hole_size_x"),
+                ) {
+                    onShapeParamsChange(shapeParams.copy(pathScaleX = it))
+                }
+                ShapeSlider(
+                    label = stringResource(BuildStudioR.string.world_build_studio_hole_size_y),
+                    value = shapeParams.pathScaleY,
+                    range = BuildStudioShapeLogic.HOLE_SIZE_Y_RANGE,
+                    defaultValue = 0.25f,
+                    host = host,
+                    enabled = canEdit,
+                    modifier = Modifier.testTag("build_shape_slider_hole_size_y"),
+                ) {
+                    onShapeParamsChange(shapeParams.copy(pathScaleY = it))
+                }
+                ShapeSlider(
+                    label = stringResource(BuildStudioR.string.world_build_studio_revolutions),
+                    value = shapeParams.revolutions,
+                    range = BuildStudioShapeLogic.REVOLUTIONS_RANGE,
+                    defaultValue = 1.0f,
+                    host = host,
+                    enabled = canEdit,
+                    modifier = Modifier.testTag("build_shape_slider_revolutions"),
+                ) {
+                    onShapeParamsChange(shapeParams.copy(revolutions = it))
+                }
+                ShapeSlider(
+                    label = stringResource(BuildStudioR.string.world_build_studio_radius_offset),
+                    value = shapeParams.radiusOffset,
+                    range = BuildStudioShapeLogic.RADIUS_OFFSET_RANGE,
+                    defaultValue = 0.0f,
+                    host = host,
+                    enabled = canEdit,
+                    modifier = Modifier.testTag("build_shape_slider_radius_offset"),
+                ) {
+                    onShapeParamsChange(shapeParams.copy(radiusOffset = it))
+                }
+                ShapeSlider(
+                    label = stringResource(BuildStudioR.string.world_build_studio_skew),
+                    value = shapeParams.skew,
+                    range = BuildStudioShapeLogic.SKEW_RANGE,
+                    defaultValue = 0.0f,
+                    host = host,
+                    enabled = canEdit,
+                    modifier = Modifier.testTag("build_shape_slider_skew"),
+                ) {
+                    onShapeParamsChange(shapeParams.copy(skew = it))
+                }
             }
         }
 
-        ShapeSlider(
-            label = stringResource(BuildStudioR.string.world_build_studio_path_cut_begin),
-            value = shapeParams.pathBegin,
-            range = 0f..0.95f,
-            defaultValue = 0f,
-            host = host,
-            enabled = canEdit,
+        ThemedAccordionSection(
+            title = viewerStringResource("world_build_studio_shape_section_path_cut", "Path Cut"),
+            expanded = accordionState.isExpanded(BuildStudioAccordionSections.SHAPE_PATH_CUT),
+            onToggle = { accordionState.toggle(BuildStudioAccordionSections.SHAPE_PATH_CUT) },
+            activeCount = BuildStudioAccordionBadgeLogic.pathCutActiveCount(shapeParams),
+            modifier = Modifier.testTag(BuildStudioAccordionSections.headerTestTag(BuildStudioAccordionSections.SHAPE_PATH_CUT)),
+            activeBadgeTestTag = BuildStudioAccordionSections.activeBadgeTestTag(BuildStudioAccordionSections.SHAPE_PATH_CUT),
         ) {
-            onShapeParamsChange(shapeParams.copy(pathBegin = minOf(it, shapeParams.pathEnd - 0.02f)))
+            ShapeSlider(
+                label = stringResource(BuildStudioR.string.world_build_studio_path_cut_begin),
+                value = shapeParams.pathBegin,
+                range = 0f..0.95f,
+                defaultValue = 0f,
+                host = host,
+                enabled = canEdit,
+            ) {
+                onShapeParamsChange(shapeParams.copy(pathBegin = minOf(it, shapeParams.pathEnd - 0.02f)))
+            }
+            ShapeSlider(
+                label = stringResource(BuildStudioR.string.world_build_studio_path_cut_end),
+                value = shapeParams.pathEnd,
+                range = 0.05f..1f,
+                defaultValue = 1f,
+                host = host,
+                enabled = canEdit,
+            ) {
+                onShapeParamsChange(shapeParams.copy(pathEnd = maxOf(it, shapeParams.pathBegin + 0.02f)))
+            }
+            ShapeSlider(
+                label = stringResource(BuildStudioR.string.world_build_studio_profile_cut_begin),
+                value = shapeParams.profileBegin,
+                range = 0f..0.95f,
+                defaultValue = 0f,
+                host = host,
+                enabled = canEdit,
+            ) {
+                onShapeParamsChange(shapeParams.copy(profileBegin = minOf(it, shapeParams.profileEnd - 0.02f)))
+            }
+            ShapeSlider(
+                label = stringResource(BuildStudioR.string.world_build_studio_profile_cut_end),
+                value = shapeParams.profileEnd,
+                range = 0.05f..1f,
+                defaultValue = 1f,
+                host = host,
+                enabled = canEdit,
+            ) {
+                onShapeParamsChange(shapeParams.copy(profileEnd = maxOf(it, shapeParams.profileBegin + 0.02f)))
+            }
         }
-        ShapeSlider(
-            label = stringResource(BuildStudioR.string.world_build_studio_path_cut_end),
-            value = shapeParams.pathEnd,
-            range = 0.05f..1f,
-            defaultValue = 1f,
-            host = host,
-            enabled = canEdit,
+
+        ThemedAccordionSection(
+            title = viewerStringResource("world_build_studio_shape_section_twist_taper", "Twist & Taper"),
+            expanded = accordionState.isExpanded(BuildStudioAccordionSections.SHAPE_TWIST_TAPER),
+            onToggle = { accordionState.toggle(BuildStudioAccordionSections.SHAPE_TWIST_TAPER) },
+            activeCount = BuildStudioAccordionBadgeLogic.twistTaperActiveCount(shapeParams),
+            modifier = Modifier.testTag(BuildStudioAccordionSections.headerTestTag(BuildStudioAccordionSections.SHAPE_TWIST_TAPER)),
+            activeBadgeTestTag = BuildStudioAccordionSections.activeBadgeTestTag(BuildStudioAccordionSections.SHAPE_TWIST_TAPER),
         ) {
-            onShapeParamsChange(shapeParams.copy(pathEnd = maxOf(it, shapeParams.pathBegin + 0.02f)))
+            ShapeSlider(
+                label = stringResource(BuildStudioR.string.world_build_studio_twist),
+                value = shapeParams.twist,
+                range = -1f..1f,
+                defaultValue = 0f,
+                host = host,
+                enabled = canEdit,
+            ) {
+                onShapeParamsChange(shapeParams.copy(twist = it))
+            }
+            ShapeSlider(
+                label = stringResource(BuildStudioR.string.world_build_studio_twist_begin),
+                value = shapeParams.twistBegin,
+                range = -1f..1f,
+                defaultValue = 0f,
+                host = host,
+                enabled = canEdit,
+            ) {
+                onShapeParamsChange(shapeParams.copy(twistBegin = it))
+            }
+            ShapeSlider(
+                label = stringResource(BuildStudioR.string.world_build_studio_taper_x),
+                value = shapeParams.taperX,
+                range = -1f..1f,
+                defaultValue = 0f,
+                host = host,
+                enabled = canEdit,
+            ) {
+                onShapeParamsChange(shapeParams.copy(taperX = it))
+            }
+            ShapeSlider(
+                label = stringResource(BuildStudioR.string.world_build_studio_taper_y),
+                value = shapeParams.taperY,
+                range = -1f..1f,
+                defaultValue = 0f,
+                host = host,
+                enabled = canEdit,
+            ) {
+                onShapeParamsChange(shapeParams.copy(taperY = it))
+            }
         }
-        ShapeSlider(
-            label = stringResource(BuildStudioR.string.world_build_studio_profile_cut_begin),
-            value = shapeParams.profileBegin,
-            range = 0f..0.95f,
-            defaultValue = 0f,
-            host = host,
-            enabled = canEdit,
+
+        ThemedAccordionSection(
+            title = viewerStringResource("world_build_studio_shape_section_shear", "Shear"),
+            expanded = accordionState.isExpanded(BuildStudioAccordionSections.SHAPE_SHEAR),
+            onToggle = { accordionState.toggle(BuildStudioAccordionSections.SHAPE_SHEAR) },
+            activeCount = BuildStudioAccordionBadgeLogic.shearActiveCount(shapeParams),
+            modifier = Modifier.testTag(BuildStudioAccordionSections.headerTestTag(BuildStudioAccordionSections.SHAPE_SHEAR)),
+            activeBadgeTestTag = BuildStudioAccordionSections.activeBadgeTestTag(BuildStudioAccordionSections.SHAPE_SHEAR),
         ) {
-            onShapeParamsChange(shapeParams.copy(profileBegin = minOf(it, shapeParams.profileEnd - 0.02f)))
+            ShapeSlider(
+                label = stringResource(BuildStudioR.string.world_build_studio_top_shear_x),
+                value = shapeParams.shearX,
+                range = -0.5f..0.5f,
+                defaultValue = 0f,
+                host = host,
+                enabled = canEdit,
+            ) {
+                onShapeParamsChange(shapeParams.copy(shearX = it))
+            }
+            ShapeSlider(
+                label = stringResource(BuildStudioR.string.world_build_studio_top_shear_y),
+                value = shapeParams.shearY,
+                range = -0.5f..0.5f,
+                defaultValue = 0f,
+                host = host,
+                enabled = canEdit,
+            ) {
+                onShapeParamsChange(shapeParams.copy(shearY = it))
+            }
         }
-        ShapeSlider(
-            label = stringResource(BuildStudioR.string.world_build_studio_profile_cut_end),
-            value = shapeParams.profileEnd,
-            range = 0.05f..1f,
-            defaultValue = 1f,
-            host = host,
-            enabled = canEdit,
-        ) {
-            onShapeParamsChange(shapeParams.copy(profileEnd = maxOf(it, shapeParams.profileBegin + 0.02f)))
-        }
-        ShapeSlider(
-            label = stringResource(BuildStudioR.string.world_build_studio_twist),
-            value = shapeParams.twist,
-            range = -1f..1f,
-            defaultValue = 0f,
-            host = host,
-            enabled = canEdit,
-        ) {
-            onShapeParamsChange(shapeParams.copy(twist = it))
-        }
-        ShapeSlider(
-            label = stringResource(BuildStudioR.string.world_build_studio_twist_begin),
-            value = shapeParams.twistBegin,
-            range = -1f..1f,
-            defaultValue = 0f,
-            host = host,
-            enabled = canEdit,
-        ) {
-            onShapeParamsChange(shapeParams.copy(twistBegin = it))
-        }
-        ShapeSlider(
-            label = stringResource(BuildStudioR.string.world_build_studio_taper_x),
-            value = shapeParams.taperX,
-            range = -1f..1f,
-            defaultValue = 0f,
-            host = host,
-            enabled = canEdit,
-        ) {
-            onShapeParamsChange(shapeParams.copy(taperX = it))
-        }
-        ShapeSlider(
-            label = stringResource(BuildStudioR.string.world_build_studio_taper_y),
-            value = shapeParams.taperY,
-            range = -1f..1f,
-            defaultValue = 0f,
-            host = host,
-            enabled = canEdit,
-        ) {
-            onShapeParamsChange(shapeParams.copy(taperY = it))
-        }
-        ShapeSlider(
-            label = stringResource(BuildStudioR.string.world_build_studio_top_shear_x),
-            value = shapeParams.shearX,
-            range = -0.5f..0.5f,
-            defaultValue = 0f,
-            host = host,
-            enabled = canEdit,
-        ) {
-            onShapeParamsChange(shapeParams.copy(shearX = it))
-        }
-        ShapeSlider(
-            label = stringResource(BuildStudioR.string.world_build_studio_top_shear_y),
-            value = shapeParams.shearY,
-            range = -0.5f..0.5f,
-            defaultValue = 0f,
-            host = host,
-            enabled = canEdit,
-        ) {
-            onShapeParamsChange(shapeParams.copy(shearY = it))
-        }
+
         ThemedButton(
             enabled = canEdit,
             onClick = {

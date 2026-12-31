@@ -462,6 +462,7 @@ private fun BuildStudioActiveTabContent(
                 foliageSelection = foliageSelection,
                 selectionModes = selectionModes,
                 rezPlatformSizeMeters = rezPlatformSizeMeters,
+                accordionState = state.accordionState,
                 onStatus = state::setStatus,
             )
         }
@@ -535,6 +536,7 @@ private fun BuildStudioActiveTabContent(
                     },
                     onStatus = state::setStatus,
                     host = host,
+                    accordionState = state.accordionState,
                 )
             }
         }
@@ -600,6 +602,7 @@ private fun BuildStudioActiveTabContent(
                     onStatus = { msg, isError -> state.setStatus(msg, isError) },
                     host = host,
                 ),
+                accordionState = state.accordionState,
             )
         }
 
@@ -641,6 +644,7 @@ private fun BuildStudioActiveTabContent(
                         onStatus = { msg, isError -> state.setStatus(msg, isError) },
                         host = host,
                     ),
+                    accordionState = state.accordionState,
                 )
             }
         }

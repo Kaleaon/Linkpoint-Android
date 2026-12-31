@@ -169,6 +169,10 @@ class BuildStudioLocaleValidationComposeRobolectricTest {
                 }
             }
 
+            val _ = composeRule.onNodeWithTag(BuildStudioAccordionSections.headerTestTag(BuildStudioAccordionSections.TEXTURE_UV_OFFSETS))
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
             val repU = composeRule.onNodeWithTag("build_repeat_u")
             val _ = repU.performScrollTo()
             val _ = repU.assertTextContains("1,00")
