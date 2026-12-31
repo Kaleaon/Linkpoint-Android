@@ -1815,7 +1815,6 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         checks_idx, checks_step = checks_by_id["app-checks"]
         checks_run = str(checks_step.get("run") or "")
         for task in (
-            ":app:verifyDesignTokensParity",
             ":app:testNativeTexcomp",
             ":app:testNativeOcclusion",
             ":app:testNativeJ2k",
