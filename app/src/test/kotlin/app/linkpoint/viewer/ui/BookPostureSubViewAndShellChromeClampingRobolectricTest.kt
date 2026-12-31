@@ -55,7 +55,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
-import app.linkpoint.viewer.ui.components.PredictiveBackPreviewState
+import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -1273,7 +1273,7 @@ class BookPostureSubViewAndShellChromeClampingRobolectricTest {
                             destination = NavDestination.WORLD,
                             formattedTitle = "Ahern Welcome Hub",
                             navLayout = NavigationLayoutProjection.DEFAULT,
-                            zenBackPreviewState = remember { PredictiveBackPreviewState() },
+                            zenBackPreviewState = rememberPredictiveBackPreviewState(),
                             zenReducedMotion = false,
                             onExitZenMode = {},
                         ) { _, _, _ ->
