@@ -3,10 +3,12 @@ package app.linkpoint.viewer.ui
 import android.app.Application
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -20,6 +22,7 @@ import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -236,5 +239,43 @@ class BlockedListComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("blocked_all_channels_off_$residentId")
             .performScrollTo()
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun blockedTypeBadgeRendersThroughThemedSurfaceInBrutalistModeAcrossSummaryMuteAndSoundCards() {
+        val host = createHost("blocked_list_brutalist_badge_test")
+        val residentId = UUID.fromString("55555555-6666-4777-8888-999999999999")
+        val soundId = UUID.fromString("66666666-7777-4888-8999-aaaaaaaaaaaa")
+        setMuteEntries(
+            host,
+            listOf(
+                MuteEntry(residentId, "Brutalist Resident", MuteType.AGENT, MuteFlags.DEFAULT),
+            ),
+        )
+        assertTrue(host.derenderPermanent(soundId, "Brutalist Alarm", AssetBlacklistType.SOUND))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("brutalist"),
+            ) {
+                BlockedListScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Default 'all' view renders summary card + resident mute card + sound card badges (3 total).
+        val _ = composeRule.onNodeWithTag("blocked_summary_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("blocked_mute_card_${residentId}_Brutalist Resident").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("blocked_sound_card_$soundId").assertIsDisplayed()
+        val _ = composeRule.onAllNodesWithTag("blocked_type_badge").assertCountEquals(3)
+
+        // Switch to Sounds sub-view -> summary card + sound card each render a BlockedTypeBadge (2 total).
+        composeRule.runOnUiThread {
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_MUTE_LIST, "sounds")
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("blocked_sound_card_$soundId").assertIsDisplayed()
+        val _ = composeRule.onAllNodesWithTag("blocked_type_badge").assertCountEquals(2)
     }
 }

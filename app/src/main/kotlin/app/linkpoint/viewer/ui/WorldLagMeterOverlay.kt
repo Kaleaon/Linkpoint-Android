@@ -53,6 +53,7 @@ import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.TelemetryVerbosity
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -589,6 +590,8 @@ private fun LagMeterCauseSection(
             warn = lp.warn,
             outlineVariant = cs.outlineVariant,
             blendFraction = 0.14f,
+            brutalist = resolvedLook.chromeProfile == ChromeProfile.BRUTALIST,
+            highContrast = resolvedLook.highContrast,
         )
 
         LagSeverity.WARNING -> AccessibleControlsDefaults.resolveStatusBadgeColors(
@@ -603,6 +606,8 @@ private fun LagMeterCauseSection(
             warn = lp.warn,
             outlineVariant = cs.outlineVariant,
             blendFraction = 0.14f,
+            brutalist = resolvedLook.chromeProfile == ChromeProfile.BRUTALIST,
+            highContrast = resolvedLook.highContrast,
         )
 
         LagSeverity.NORMAL, LagSeverity.UNKNOWN -> null
@@ -1022,6 +1027,7 @@ private fun LagSubsystemTile(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp
     val labelSmallScaled = MaterialTheme.typography.labelSmall.scaledForHudOverlay(scale, minMetadataDp)
     val valueTextStyle = MaterialTheme.typography.labelSmall
@@ -1034,6 +1040,8 @@ private fun LagSubsystemTile(
             parentSurface = cs.surfaceContainerLow,
             tintSource = highlightColor,
             blendFraction = 0.14f,
+            brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
+            highContrast = look.highContrast,
         )
     } else {
         null

@@ -49,6 +49,7 @@ import app.linkpoint.core.scene.ColladaToGltfOptions
 import app.linkpoint.core.scene.MeshLodTier
 import app.linkpoint.core.scene.MeshUploadOptions
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -476,6 +477,7 @@ private fun PipelineStepPill(
             warn = lp.warn,
             outlineVariant = cs.outlineVariant,
             blendFraction = 0.14f,
+            brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
             highContrast = look.highContrast,
         )
 
@@ -491,6 +493,7 @@ private fun PipelineStepPill(
             warn = lp.warn,
             outlineVariant = cs.outlineVariant,
             blendFraction = 0.14f,
+            brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
             highContrast = look.highContrast,
         )
 

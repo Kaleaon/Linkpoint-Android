@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
@@ -234,7 +235,8 @@ internal fun RadarElevationBadge(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val parentSurface = LocalLinkpointLook.current.cardContrastSurface
+    val look = LocalLinkpointLook.current
+    val parentSurface = look.cardContrastSurface
     val label = when {
         hideLocation || deltaMeters == null -> stringResource(R.string.radar_elevation_hidden)
         deltaMeters == 0 -> stringResource(R.string.radar_elevation_level)
@@ -288,6 +290,8 @@ internal fun RadarElevationBadge(
                 warn = lp.warn,
                 outlineVariant = cs.outlineVariant,
                 blendFraction = 0.22f,
+                brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
+                highContrast = look.highContrast,
             )
             containerColor = badgeColors.containerColor
             borderColor = badgeColors.borderColor
@@ -325,6 +329,7 @@ internal fun resolveRadarDistanceChipColors(
     parentSurface: Color,
     colorScheme: ColorScheme,
     linkpointColors: LinkpointColors,
+    brutalist: Boolean = false,
 ): RadarDistanceChipColors {
     val tintSource = when (distanceBand) {
         RadarDistanceBand.WHISPER -> colorScheme.primary
@@ -337,6 +342,7 @@ internal fun resolveRadarDistanceChipColors(
             parentSurface = parentSurface,
             tintSource = tintSource,
             blendFraction = 0.14f,
+            brutalist = brutalist,
         )
         return RadarDistanceChipColors(
             containerColor = badgeColors.containerColor,
@@ -373,12 +379,14 @@ internal fun RadarDistanceChip(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val parentSurface = LocalLinkpointLook.current.cardContrastSurface
+    val look = LocalLinkpointLook.current
+    val parentSurface = look.cardContrastSurface
     val chipColors = resolveRadarDistanceChipColors(
         distanceBand = distanceBand,
         parentSurface = parentSurface,
         colorScheme = cs,
         linkpointColors = lp,
+        brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
     )
     val roundedMeters = RadarAccessibility.displayRoundedMeters(distanceMeters)
     val bandLabel = stringResource(

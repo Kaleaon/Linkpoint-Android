@@ -34,7 +34,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboard
@@ -62,6 +61,7 @@ import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -651,20 +651,29 @@ private fun BlockedTypeBadge(
         ok = lp.ok,
         warn = lp.warn,
         outlineVariant = cs.outlineVariant,
+        brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
+        highContrast = look.highContrast,
     )
-    Box(
+    ThemedSurface(
         modifier = modifier
             .size(36.dp)
-            .clip(look.tileShape)
-            .background(badgeColors.containerColor),
-        contentAlignment = Alignment.Center,
+            .testTag("blocked_type_badge"),
+        role = ThemedSurfaceRole.BADGE,
+        shape = look.tileShape,
+        containerColor = badgeColors.containerColor,
+        borderColor = badgeColors.borderColor,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = badgeColors.iconTint,
-            modifier = Modifier.size(20.dp),
-        )
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = badgeColors.iconTint,
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }
 
