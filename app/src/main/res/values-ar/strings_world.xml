@@ -604,7 +604,7 @@
     <string name="world_action_arc_triage_over_limit">فوق الحد</string>
     <string name="world_action_attach_blocked_rlva">الإرفاق محظور بواسطة RLVa</string>
     <string name="world_action_attached_object">تم إرفاق %1$s</string>
-    <string name="world_action_backup_object_chip">نسخ احتياطي للكائن</string>
+    <string name="world_action_backup_object_chip">تصدير الكائن</string>
     <string name="world_action_block_particle_owner">حظر مالك الجسيمات</string>
     <string name="world_action_build_chip">بناء</string>
     <string name="world_action_buy_linden">شراء &#x2066;L$%1$d&#x2069;</string>

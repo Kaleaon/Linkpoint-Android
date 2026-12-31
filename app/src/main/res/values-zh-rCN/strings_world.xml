@@ -504,7 +504,7 @@
     <string name="world_action_arc_triage_over_limit">超出上限</string>
     <string name="world_action_attach_blocked_rlva">RLVa 限制了附加操作</string>
     <string name="world_action_attached_object">已附加 %1$s</string>
-    <string name="world_action_backup_object_chip">备份对象</string>
+    <string name="world_action_backup_object_chip">导出对象</string>
     <string name="world_action_block_particle_owner">屏蔽粒子所有者</string>
     <string name="world_action_build_chip">建造</string>
     <string name="world_action_buy_linden">购买 %1$d 美元</string>

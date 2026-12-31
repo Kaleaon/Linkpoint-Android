@@ -400,7 +400,7 @@ private fun BuildStudioSelectionActionBarSection(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("build_bar_backup_object"),
                 ) {
-                    Text(viewerStringResource("world_action_backup_object_chip", "Backup Object"))
+                    Text(viewerStringResource("world_action_backup_object_chip", "Export Object"))
                 }
             }
         },
