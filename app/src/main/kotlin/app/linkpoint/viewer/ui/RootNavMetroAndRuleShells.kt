@@ -741,6 +741,7 @@ internal fun RuleAndRailShell(
                         surfaceBackground = cs.surfaceContainerLow,
                     )
                     val barHorizontalPadding = (spacingUnit * 0.25f).coerceIn(0.dp, 4.dp)
+                    val barTopPadding = LocalLinkpointDensity.current.microSpacing.coerceAtLeast(4.dp)
                     val activeCompactTabContentColor = ColorContrast.bestOnColor(
                         container = cs.primaryContainer,
                         preferred = cs.onPrimaryContainer,
@@ -765,7 +766,7 @@ internal fun RuleAndRailShell(
                         selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
                         contentPadding = PaddingValues(
                             start = barHorizontalPadding,
-                            top = LocalLinkpointDensity.current.microSpacing.coerceAtLeast(4.dp),
+                            top = barTopPadding,
                             end = barHorizontalPadding,
                         ),
                         horizontalArrangement = Arrangement.SpaceEvenly,
