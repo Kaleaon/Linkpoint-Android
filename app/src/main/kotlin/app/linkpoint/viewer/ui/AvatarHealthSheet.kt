@@ -1221,7 +1221,6 @@ private fun AvatarHealthCharacterTestCard(
     onRequestCharacterTest: (CharacterTestGender) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
     val densityTokens = LocalLinkpointLook.current.densityTokens
 
@@ -1230,6 +1229,7 @@ private fun AvatarHealthCharacterTestCard(
             .fillMaxWidth()
             .testTag("avatar_health_character_test_card"),
     ) {
+        val cs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1335,7 +1335,6 @@ private fun AvatarHealthCharacterTestConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val titleRes = when (gender) {
         CharacterTestGender.MALE -> R.string.world_avatar_health_character_test_dialog_title_male
         CharacterTestGender.FEMALE -> R.string.world_avatar_health_character_test_dialog_title_female
@@ -1385,6 +1384,7 @@ private fun AvatarHealthCharacterTestConfirmDialog(
             }
         },
     ) {
+        val cs = MaterialTheme.colorScheme
         Text(
             text = stringResource(bodyRes),
             style = MaterialTheme.typography.bodyMedium,
