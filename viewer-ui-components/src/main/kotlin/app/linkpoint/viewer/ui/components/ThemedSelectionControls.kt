@@ -175,11 +175,6 @@ fun ThemedChip(
     } else {
         null
     }
-    val chipBevelRaised = resolveRetroChipBevelRaised(
-        selected = effectiveSelected ?: if (active) true else null,
-        isPressed = isPressed,
-        tokens = retroBevel,
-    )
     val chipBevelPolarity = resolveRetroBevelPolarity(
         selectedOrChecked = isActiveVisual,
         pressed = isPressed,
@@ -241,15 +236,9 @@ fun ThemedChip(
         .linkpointFocusRingIndicator(resolvedInteractionSource)
         .then(
             when {
-                retroBevel.enabled -> retroBevelChipSurfaceModifier.bevel3DFrame(
-                    raised = chipBevelRaised,
-                    thickness = retroBevel.thickness,
-                )
-
-                isRetroBevel -> retroBevelChipSurfaceModifier.retroBevelChrome(
+                applyRetroBevel -> retroBevelChipSurfaceModifier.retroBevelChrome(
                     look = look,
                     polarity = chipBevelPolarity,
-                    doubleBevel = false,
                 )
 
                 isSkeuomorphBevel && look.chipsEnabled -> Modifier.skeuomorphRoundedBevelForShape(
@@ -1086,24 +1075,28 @@ fun ThemedTabRow(
         inFrostedHost = LocalFrostedBackdropHost.current,
         glassEnabled = LocalGlassEffectsEnabled.current,
         colorScheme = MaterialTheme.colorScheme,
+        inAeroGlossHost = LocalAeroGlossHost.current,
     ).containerColor,
     contentColor: Color = resolveThemedTabRowStyle(
         look = LocalLinkpointLook.current,
         inFrostedHost = LocalFrostedBackdropHost.current,
         glassEnabled = LocalGlassEffectsEnabled.current,
         colorScheme = MaterialTheme.colorScheme,
+        inAeroGlossHost = LocalAeroGlossHost.current,
     ).contentColor,
     dividerColor: Color = resolveThemedTabRowStyle(
         look = LocalLinkpointLook.current,
         inFrostedHost = LocalFrostedBackdropHost.current,
         glassEnabled = LocalGlassEffectsEnabled.current,
         colorScheme = MaterialTheme.colorScheme,
+        inAeroGlossHost = LocalAeroGlossHost.current,
     ).dividerColor,
     indicatorShape: Shape = resolveThemedTabRowStyle(
         look = LocalLinkpointLook.current,
         inFrostedHost = LocalFrostedBackdropHost.current,
         glassEnabled = LocalGlassEffectsEnabled.current,
         colorScheme = MaterialTheme.colorScheme,
+        inAeroGlossHost = LocalAeroGlossHost.current,
     ).indicatorShape,
     scrollable: Boolean = false,
     tabs: @Composable () -> Unit,
@@ -1112,6 +1105,7 @@ fun ThemedTabRow(
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
     val inFrostedHost = LocalFrostedBackdropHost.current
+    val inAeroGlossHost = LocalAeroGlossHost.current
     val isRetroBevel = look.usesRetroBevelChrome()
     val isPivot = look.look.seg == SegStyle.PIVOT
     val isTextSeg = look.look.seg == SegStyle.TEXT
@@ -1120,19 +1114,21 @@ fun ThemedTabRow(
     val isAquaPorcelain = !isRetroBevel && look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
     val isGlossSurface = !isRetroBevel && look.surfaceTreatment == SurfaceTreatment.GLOSS
     val nestedInFrostedHost = isFrostedSurface && glassEnabled && inFrostedHost
+    val nestedInAeroGlossHost = isGlossSurface && inAeroGlossHost
     val useFrostedGlass = isFrostedSurface && glassEnabled && !inFrostedHost && containerColor != Color.Transparent
     val useAquaPorcelainRow = isAquaPorcelain && containerColor != Color.Transparent
-    val useAeroGlossRow = isGlossSurface && containerColor != Color.Transparent && containerColor.alpha > 0f
+    val useAeroGlossRow = isGlossSurface && !inAeroGlossHost && containerColor != Color.Transparent && containerColor.alpha > 0f
     val tabRowStyle = resolveThemedTabRowStyle(
         look = look,
         inFrostedHost = inFrostedHost,
         glassEnabled = glassEnabled,
         colorScheme = cs,
+        inAeroGlossHost = inAeroGlossHost,
     )
     val effectiveContainerColor = when {
         useFrostedGlass || useAeroGlossRow -> Color.Transparent
 
-        nestedInFrostedHost && containerColor != Color.Transparent -> resolveFrostedInsetContainerColor(
+        (nestedInFrostedHost || nestedInAeroGlossHost) && containerColor != Color.Transparent -> resolveFrostedInsetContainerColor(
             colorScheme = cs,
             isLight = look.isLight,
         )
@@ -1343,6 +1339,7 @@ fun ThemedTab(
         inFrostedHost = LocalFrostedBackdropHost.current,
         glassEnabled = LocalGlassEffectsEnabled.current,
         colorScheme = cs,
+        inAeroGlossHost = inAeroGlossHost,
     )
     val applyAquaTabGel = !isRetroBevel &&
         look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN &&

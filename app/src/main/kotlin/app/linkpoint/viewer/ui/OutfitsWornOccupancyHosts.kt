@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AttachConflictPreview
 import app.linkpoint.core.model.AttachmentOccupancySnapshot
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.previewAttachConflict
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -176,6 +177,7 @@ internal fun OutfitsWornAttachPickerAndConflictHost(
     onShowAttachPickerForFreeSlot: (InventoryItem) -> Unit,
     onSetPendingAttachConflict: (AttachConflictPreview?) -> Unit,
     onStatus: (OutfitStatusMessage) -> Unit,
+    onAttachResult: (InventoryItem, OutfitActionResult) -> Unit = { _, _ -> },
 ) {
     attachPickerItem?.let { pendingAttach ->
         val defaultReplacePreview = remember(
@@ -235,6 +237,7 @@ internal fun OutfitsWornAttachPickerAndConflictHost(
                         ?: formatAttachToPointMessage(ctx, add, pendingAttach.name, ptName)
                 }
                 onStatus(OutfitStatusMessage(text = message, isError = !result.isSuccess))
+                onAttachResult(pendingAttach, result)
                 onDismissAttachPicker()
             },
         )
@@ -302,6 +305,7 @@ internal fun OutfitsWornAttachPickerAndConflictHost(
                     ?: formatAttachToPointMessage(ctx, add = add, itemName = conflict.item.name, ptName = ptLabel)
             }
             onStatus(OutfitStatusMessage(text = message, isError = !res.isSuccess))
+            onAttachResult(conflict.item, res)
         }
         AttachmentConflictResolverSheet(
             preview = conflict,

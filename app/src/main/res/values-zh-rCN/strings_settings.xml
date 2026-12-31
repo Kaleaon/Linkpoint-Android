@@ -1986,6 +1986,7 @@
     <string name="settings_land_experiences_add_dialog_subtitle">按体验名称搜索或输入体验 UUID。</string>
     <string name="settings_land_experiences_add_dialog_subtitle_uuid_only">输入要添加到此列表的体验 UUID。</string>
     <string name="settings_land_experiences_add_dialog_title">添加体验</string>
+    <string name="settings_land_experiences_add_failed">无法添加此体验。请重试。</string>
     <string name="settings_land_experiences_add_item_action">添加</string>
     <string name="settings_land_experiences_already_in_list">此体验已在所选列表中。</string>
     <string name="settings_land_experiences_chip_allowed">已允许 (%1$d)</string>
@@ -2006,7 +2007,11 @@
     <string name="settings_land_experiences_read_only_notice">只读视图。只有土地所有者或经授权的管理员才能修改体验。</string>
     <string name="settings_land_experiences_remove">移除</string>
     <string name="settings_land_experiences_remove_cd">移除体验 %1$s</string>
+    <string name="settings_land_experiences_remove_confirm_body">要从此列表中移除“%1$s”吗？属于此体验的脚本将不再使用此列表项。</string>
+    <string name="settings_land_experiences_remove_confirm_title">移除体验？</string>
+    <string name="settings_land_experiences_remove_failed">无法移除此体验。请重试。</string>
     <string name="settings_land_experiences_search_empty">未找到与“%1$s”匹配的体验。</string>
+    <string name="settings_land_experiences_search_failed">无法搜索体验。请重试。</string>
     <string name="settings_land_experiences_search_label">体验名称或 UUID</string>
     <string name="settings_land_experiences_search_label_uuid_only">体验 UUID</string>
     <string name="settings_land_experiences_searching">正在搜索体验…</string>
@@ -2235,7 +2240,7 @@
     <string name="settings_mcp_confirm_rotate_token_message">立即取消当前 Bearer 令牌。 连接的 MCP 客户端需要新令牌才能重新连接 。</string>
     <string name="settings_mcp_confirm_rotate_token_title">旋转 MCP 熊熊托肯 ?</string>
     <string name="settings_mcp_connection_block_http_header">Linkpoint MCP 连接 - 将整个代码块粘贴给任意代理</string>
-    <string name="settings_mcp_connection_block_http_how_to_connect_line">连接方式：使用上方的 Authorization 请求头向该端点发送 JSON-RPC 2.0 POST 请求。请先发送 MCP initialize 请求（协议 2025-03-26），再发送 tools/list。</string>
+    <string name="settings_mcp_connection_block_http_how_to_connect_line" tools:ignore="TypographyDashes">连接方式：使用上方的 Authorization 请求头向该端点发送 JSON-RPC 2.0 POST 请求。请先发送 MCP initialize 请求（协议 2025-03-26），再发送 tools/list。</string>
     <string name="settings_mcp_connection_block_http_rules_line">规则：仅在 Linkpoint 启用 MCP 时可用。当前设备上的工具权限和审批提示可能生效；紧急停止开关会立即停止一切操作。请像对待密码一样保管此令牌：切勿分享或记录日志。</string>
     <string name="settings_mcp_connection_block_http_token_lifecycle_line">每次开启 MCP 都会生成新的 Bearer 令牌；关闭 MCP 会立即吊销此连接块。</string>
     <string name="settings_mcp_connection_block_problem_local_only_endpoint">此端点仅可在本机或家庭 Wi-Fi 访问，无法通过互联网访问 - 请选择互联网 WSS 中继范围（设备主动连接中继，无需电脑）或公共 https 隧道</string>
@@ -2719,6 +2724,7 @@
     <string name="settings_parcel_admin_brush_radius">画笔半径</string>
     <string name="settings_parcel_admin_brush_size">刷子大小: %1$s</string>
     <string name="settings_parcel_admin_brush_small">小</string>
+    <string name="settings_parcel_admin_clear_highlight">清除高亮</string>
     <string name="settings_parcel_admin_confirm_return_group_message">将此地块上所有群组拥有或设为群组的对象退回至其所有者的库存中。此操作无法撤销。</string>
     <string name="settings_parcel_admin_confirm_return_group_title">返回组对象 ?</string>
     <string name="settings_parcel_admin_confirm_return_others_message">将其他居民拥有的此地块上的所有对象返回到其所有者的库存中。 无法撤销 。</string>
@@ -2736,6 +2742,11 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">请输入有效的居民 UUID（例如 00000000-0000-0000-0000-000000000000）。</string>
     <string name="settings_parcel_admin_error_select_resident">请先搜索并选择一位居民。</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">隐藏高级 UUID 条目</string>
+    <string name="settings_parcel_admin_hide_owner_cd">清除 %1$s 的 3D 高亮</string>
+    <string name="settings_parcel_admin_highlight_group_label">群组</string>
+    <string name="settings_parcel_admin_highlight_others_label">其他</string>
+    <string name="settings_parcel_admin_highlight_selected">高亮所选 (%1$d)</string>
+    <string name="settings_parcel_admin_highlight_selected_label">%1$d 位所有者</string>
     <string name="settings_parcel_admin_keep_editing">继续编辑</string>
     <string name="settings_parcel_admin_keep_local_edits">保留本地编辑</string>
     <string name="settings_parcel_admin_land_and_parcel">土地与地块</string>
@@ -2816,6 +2827,10 @@
     <string name="settings_parcel_admin_see_avatars_title">其他地块上的虚拟形象可以查看此地块上的虚拟形象并与其聊天</string>
     <string name="settings_parcel_admin_see_avatars_unsupported">此区域不支持地块虚拟形象隐私设置。</string>
     <string name="settings_parcel_admin_selected_resident">选中: %1$s</string>
+    <string name="settings_parcel_admin_show_group">显示群组</string>
+    <string name="settings_parcel_admin_show_others">显示其他</string>
+    <string name="settings_parcel_admin_show_owner">显示</string>
+    <string name="settings_parcel_admin_show_owner_cd">在 3D 中高亮 %1$s 的物体</string>
     <string name="settings_parcel_admin_sound_local_summary">将手势和物体声音限制在地块边界内</string>
     <string name="settings_parcel_admin_sound_local_title">将声音限制在此地块</string>
     <string name="settings_parcel_admin_subtitle">区域：%1$s · %2$d m² · 图元 %3$s/%4$s</string>
