@@ -2241,6 +2241,7 @@
     <string name="shell_slurl_webview_renderer_closed">Рендерер веб-предпросмотра закрылся — нажмите «Перезагрузить» или «Открыть в браузере».</string>
     <string name="shell_soft_key_back">Назад</string>
     <string name="shell_soft_key_close">Закрыть</string>
+    <string name="shell_soft_key_dismiss">Скрыть</string>
     <string name="shell_soft_key_options">Опции</string>
     <string name="shell_soft_key_select">Выбрать</string>
     <string name="shell_split_cockpit_pane_search">Поиск</string>

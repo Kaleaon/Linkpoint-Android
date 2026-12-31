@@ -433,20 +433,26 @@ class TypographyScaleAndMicroLabelTest {
         assertEquals(PackFontRegistry.SOURCE_SERIF_4, defaultMasthead.fontFamily)
         assertEquals(FontWeight.SemiBold, defaultMasthead.fontWeight)
         assertEquals((-0.25f).sp, defaultMasthead.letterSpacing)
-        assertEquals(22.sp, defaultMasthead.fontSize)
-        assertEquals(pressDefault.titleLarge.fontSize.value * 1.12f, defaultMasthead.lineHeight.value, 0.01f)
+        assertEquals(28.sp, defaultMasthead.fontSize)
+        assertEquals(28f * 1.12f, defaultMasthead.lineHeight.value, 0.01f)
         assertEquals(PackFontRegistry.SOURCE_SERIF_4, largeMasthead.fontFamily)
-        assertEquals(26.sp, largeMasthead.fontSize)
+        assertEquals(32.sp, largeMasthead.fontSize)
         assertTrue(
             "Press Large Type masthead must exceed default masthead",
             largeMasthead.fontSize.value > defaultMasthead.fontSize.value,
         )
-        assertEquals(pressLarge.titleLarge.fontSize.value * 1.12f, largeMasthead.lineHeight.value, 0.01f)
+        assertEquals(32f * 1.12f, largeMasthead.lineHeight.value, 0.01f)
 
         val defaultSubtitle = LayoutPacks.editorialMastheadSubtitleStyle(LayoutPacks.PRESS, pressDefault)
         val largeSubtitle = LayoutPacks.editorialMastheadSubtitleStyle(LayoutPacks.PRESS, pressLarge)
-        assertEquals(16.5.sp, defaultSubtitle.lineHeight)
-        assertEquals(22.sp, largeSubtitle.lineHeight)
+        assertEquals(PackFontRegistry.SOURCE_SERIF_4, defaultSubtitle.fontFamily)
+        assertEquals(12.sp, defaultSubtitle.fontSize)
+        assertEquals(18.sp, defaultSubtitle.lineHeight)
+        assertEquals(0.sp, defaultSubtitle.letterSpacing)
+        assertEquals(PackFontRegistry.SOURCE_SERIF_4, largeSubtitle.fontFamily)
+        assertEquals(15.sp, largeSubtitle.fontSize)
+        assertEquals(22.5.sp, largeSubtitle.lineHeight)
+        assertEquals(0.sp, largeSubtitle.letterSpacing)
 
         // Terminal keeps its tight body line heights (20.sp / 18.sp / 15.sp), while all other 19
         // layout packs keep Material 3 default body line heights and standard large-type tokens unchanged.
