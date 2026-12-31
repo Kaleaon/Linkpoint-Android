@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsNode
@@ -38,6 +40,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
@@ -194,6 +197,154 @@ class Bevel3DFrameTest {
     }
 
     @Test
+    fun bevel3DFrameHonorsExplicitIsLightSurfaceOverrideAndFallsBackToGlobalThemePolarity() {
+        val retro = Palettes.byKey("retro_os")
+        val retroCs = buildLinkpointColorScheme(retro, LayoutPacks.WIN95)
+        val retroLp = buildLinkpointExtraColors(retro, LayoutPacks.WIN95)
+        assertTrue("Expected retro_os to be a light palette", retroLp.isLight)
+
+        val darkContainer = Color(0xFF1C1B1F)
+        val expectedDarkBevel = resolveBevel3DColors(
+            isLight = false,
+            specularHighlight = retroLp.specularHighlight,
+            surfaceBright = retroCs.surfaceBright,
+            scrim = retroCs.scrim,
+        )
+        val expectedLightBevel = resolveBevel3DColors(
+            isLight = true,
+            specularHighlight = retroLp.specularHighlight,
+            surfaceBright = retroCs.surfaceBright,
+            scrim = retroCs.scrim,
+        )
+        lateinit var rootView: View
+        var darkSurfaceTreatmentMod: Modifier = Modifier
+        var lightSurfaceTreatmentMod: Modifier = Modifier
+        var unspecifiedSurfaceTreatmentMod: Modifier = Modifier
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                LinkpointTheme(palette = retro, layout = LayoutPacks.WIN95) {
+                    val cs = MaterialTheme.colorScheme
+                    darkSurfaceTreatmentMod = Modifier.themedSurfaceTreatment(
+                        surfaceTreatment = SurfaceTreatment.BEVEL,
+                        resolvedContainer = darkContainer,
+                        isLight = true,
+                        colorScheme = cs,
+                        cornerRadius = 0.dp,
+                        bevelThickness = 4.dp,
+                        glassEnabled = false,
+                        useShaderBackdrop = false,
+                        isSharpBevel = true,
+                    )
+                    lightSurfaceTreatmentMod = Modifier.themedSurfaceTreatment(
+                        surfaceTreatment = SurfaceTreatment.BEVEL,
+                        resolvedContainer = cs.surfaceContainerHigh,
+                        isLight = true,
+                        colorScheme = cs,
+                        cornerRadius = 0.dp,
+                        bevelThickness = 4.dp,
+                        glassEnabled = false,
+                        useShaderBackdrop = false,
+                        isSharpBevel = true,
+                    )
+                    unspecifiedSurfaceTreatmentMod = Modifier.themedSurfaceTreatment(
+                        surfaceTreatment = SurfaceTreatment.BEVEL,
+                        resolvedContainer = Color.Unspecified,
+                        isLight = true,
+                        colorScheme = cs,
+                        cornerRadius = 0.dp,
+                        bevelThickness = 4.dp,
+                        glassEnabled = false,
+                        useShaderBackdrop = false,
+                        isSharpBevel = true,
+                    )
+                    Row {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .background(darkContainer)
+                                .bevel3DFrame(
+                                    sunken = false,
+                                    doubleBevel = true,
+                                    strokeWidth = 4.dp,
+                                    isLightSurface = false,
+                                )
+                                .testTag("bevel_explicit_dark_on_light_theme"),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .background(darkContainer)
+                                .bevel3DFrame(
+                                    sunken = false,
+                                    doubleBevel = true,
+                                    strokeWidth = 4.dp,
+                                )
+                                .testTag("bevel_default_fallback_on_light_theme"),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .background(darkContainer)
+                                .then(darkSurfaceTreatmentMod)
+                                .testTag("bevel_surface_treatment_dark_container"),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Explicit isLightSurface = false uses dark-mode bevel alphas on a dark container under a light theme
+        val explicitDarkBitmap = captureNodeBitmap(rootView, "bevel_explicit_dark_on_light_theme")
+        assertColorClose(
+            "isLightSurface = false outerLight uses dark-mode bevel formula",
+            expectedDarkBevel.outerLight.compositeOver(darkContainer),
+            explicitDarkBitmap.pixelColor(32, 1),
+        )
+        assertColorClose(
+            "isLightSurface = false outerDark uses dark-mode 0.92f scrim",
+            expectedDarkBevel.outerDark.compositeOver(darkContainer),
+            explicitDarkBitmap.pixelColor(32, 62),
+        )
+
+        // Omitting isLightSurface falls back to global lp.isLight (true on retro_os)
+        val defaultFallbackBitmap = captureNodeBitmap(rootView, "bevel_default_fallback_on_light_theme")
+        assertColorClose(
+            "omitted isLightSurface outerLight falls back to lp.isLight",
+            expectedLightBevel.outerLight.compositeOver(darkContainer),
+            defaultFallbackBitmap.pixelColor(32, 1),
+        )
+        assertColorClose(
+            "omitted isLightSurface outerDark falls back to lp.isLight 0.58f scrim",
+            expectedLightBevel.outerDark.compositeOver(darkContainer),
+            defaultFallbackBitmap.pixelColor(32, 62),
+        )
+
+        // themedSurfaceTreatment forwards container isLightBackdrop into Bevel3DFrameElement.isLightSurface
+        fun extractBevel(mod: Modifier): Bevel3DFrameElement {
+            val elements = mutableListOf<Modifier.Element>()
+            mod.foldIn(Unit) { _, element -> elements += element }
+            return elements.filterIsInstance<Bevel3DFrameElement>().single()
+        }
+        assertEquals(false, extractBevel(darkSurfaceTreatmentMod).isLightSurface)
+        assertEquals(true, extractBevel(lightSurfaceTreatmentMod).isLightSurface)
+        assertEquals(true, extractBevel(unspecifiedSurfaceTreatmentMod).isLightSurface)
+
+        val surfaceTreatmentBitmap = captureNodeBitmap(rootView, "bevel_surface_treatment_dark_container")
+        assertColorClose(
+            "themedSurfaceTreatment dark container renders dark-mode outerLight",
+            expectedDarkBevel.outerLight.compositeOver(darkContainer),
+            surfaceTreatmentBitmap.pixelColor(32, 1),
+        )
+        assertColorClose(
+            "themedSurfaceTreatment dark container renders dark-mode outerDark",
+            expectedDarkBevel.outerDark.compositeOver(darkContainer),
+            surfaceTreatmentBitmap.pixelColor(32, 62),
+        )
+    }
+
+    @Test
     fun miteredCornersHaveClean45DegreeJoinsAndNoDoubleBlendedCornerDots() {
         val bg = Color(0xFF202020)
         val translucentLight = Color.White.copy(alpha = 0.5f)
@@ -303,6 +454,7 @@ class Bevel3DFrameTest {
             specularHighlight = lp.specularHighlight,
             surfaceBright = cs.surfaceBright,
             scrim = cs.scrim,
+            hostSurfaces = bevel3DHostSurfaceEnvelope(cs),
         )
         val expectedOuterLight = expectedResolved.outerLight.compositeOver(bg)
         val expectedInnerLight = expectedResolved.innerLight.compositeOver(bg)
@@ -1275,6 +1427,7 @@ class Bevel3DFrameTest {
                 specularHighlight = lp.specularHighlight,
                 surfaceBright = cs.surfaceBright,
                 scrim = cs.scrim,
+                hostSurfaces = bevel3DHostSurfaceEnvelope(cs),
             )
             val expectedDarkOnTrack = bevel.outerDark.compositeOver(lp.trackFill)
             val expectedLightOnTrack = bevel.outerLight.compositeOver(lp.trackFill)
@@ -1543,6 +1696,7 @@ class Bevel3DFrameTest {
                 specularHighlight = lp.specularHighlight,
                 surfaceBright = cs.surfaceBright,
                 scrim = cs.scrim,
+                hostSurfaces = bevel3DHostSurfaceEnvelope(cs),
             )
             val surface = cs.surface
             val expectedOuterDark = resolved.outerDark.compositeOver(surface)
@@ -1670,6 +1824,7 @@ class Bevel3DFrameTest {
             specularHighlight = winampLp.specularHighlight,
             surfaceBright = winampCs.surfaceBright,
             scrim = winampCs.scrim,
+            hostSurfaces = bevel3DHostSurfaceEnvelope(winampCs),
         )
         val raisedBitmap = captureNodeBitmap(rootView, "circular_raised_winamp")
         val cx = raisedBitmap.width / 2
@@ -1849,6 +2004,70 @@ class Bevel3DFrameTest {
                 .filter { it.modifier.javaClass.simpleName == "ThemedMacAquaPorcelainSurfaceElement" }
                 .map { it.modifier.toString() }
         }
+    }
+
+    @Test
+    fun themedDividersUseSolidHighContrastAndKeepPhysicalLtrGrooveInRtl() {
+        val palette = Palettes.byKey("winamp_classic")
+        val layout = LayoutPacks.WINAMP
+        var highContrast by mutableStateOf(false)
+        lateinit var rootView: View
+        var surfaceBg = Color.Unspecified
+        var expectedEtched = ResolvedEtchedDividerColors(Color.Unspecified, Color.Unspecified)
+        var expectedHcColor = Color.Unspecified
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(1f),
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+            ) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = layout,
+                    highContrastOverride = highContrast,
+                ) {
+                    val cs = MaterialTheme.colorScheme
+                    val lp = app.linkpoint.viewer.theme.LocalLinkpoint.current
+                    val look = LocalLinkpointLook.current
+                    surfaceBg = cs.surfaceContainerHighest
+                    expectedEtched = resolveEtchedDividerColors(lp.isLight, cs, lp.specularHighlight)
+                    expectedHcColor = resolveThemedDividerStyle(look, highContrast = highContrast).color
+                    Column(modifier = Modifier.background(surfaceBg).padding(4.dp)) {
+                        ThemedHorizontalDivider(
+                            modifier = Modifier.width(24.dp).testTag("etched_h_div"),
+                        )
+                        ThemedVerticalDivider(
+                            modifier = Modifier.height(24.dp).testTag("etched_v_div"),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Standard mode in RTL: vertical groove must keep outerDark on physical left, outerLight on physical right.
+        val rtlVertical = captureNodeBitmap(rootView, "etched_v_div")
+        val leftPixel = rtlVertical.pixelColor(0, 12)
+        val rightPixel = rtlVertical.pixelColor(rtlVertical.width - 1, 12)
+        assertColorClose("RTL vertical groove physical left must be outerDark", expectedEtched.outerDark.compositeOver(surfaceBg), leftPixel)
+        assertColorClose("RTL vertical groove physical right must be outerLight", expectedEtched.outerLight.compositeOver(surfaceBg), rightPixel)
+        assertTrue(
+            "RTL vertical groove physical right highlight must be brighter than physical left shadow",
+            ColorContrast.relativeLuminance(rightPixel) > ColorContrast.relativeLuminance(leftPixel),
+        )
+        assertTrue(
+            "Standard etched vertical highlight must meet 3.0:1 on surfaceContainerHighest",
+            ColorContrast.contrastRatio(rightPixel, surfaceBg) >= ColorContrast.WCAG_AA_CHROME - 0.05,
+        )
+
+        // High-contrast mode: both dividers must render solid verified color instead of 2-layer etched bevel.
+        composeRule.runOnIdle { highContrast = true }
+        val hcHorizontal = captureNodeBitmap(rootView, "etched_h_div")
+        assertColorClose("HC horizontal top row must be solid verified color", expectedHcColor, hcHorizontal.pixelColor(12, 0))
+        assertColorClose("HC horizontal bottom row must be solid verified color", expectedHcColor, hcHorizontal.pixelColor(12, hcHorizontal.height - 1))
+        val hcVertical = captureNodeBitmap(rootView, "etched_v_div")
+        assertColorClose("HC vertical left column must be solid verified color", expectedHcColor, hcVertical.pixelColor(0, 12))
+        assertColorClose("HC vertical right column must be solid verified color", expectedHcColor, hcVertical.pixelColor(hcVertical.width - 1, 12))
     }
 
     private fun captureTouchBoundsBitmap(rootView: View, tag: String): Bitmap {

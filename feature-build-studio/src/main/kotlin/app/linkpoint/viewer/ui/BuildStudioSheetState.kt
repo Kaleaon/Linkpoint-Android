@@ -82,6 +82,7 @@ internal class BuildStudioSheetState(
     val canModifyObject: Boolean,
     val canMutateContents: Boolean,
     val readOnlyObjectMsg: String,
+    val hasUpdateNotecardTaskCap: Boolean,
     val objectCostController: ObjectCostUiController,
     val availableTabs: List<BuildStudioTab>,
     val activeTab: BuildStudioTab,
@@ -126,8 +127,15 @@ internal class BuildStudioSheetState(
     private val readingNotecardState: MutableState<TaskInventoryItem?>,
     private val notecardBodyState: MutableState<String?>,
     private val notecardEmbeddedItemsState: MutableState<List<NotecardEmbeddedItem>>,
+    private val notecardEmbeddedItemsBlockState: MutableState<ByteArray?>,
+    private val notecardEmbeddedItemCountState: MutableIntState,
     private val notecardLoadingState: MutableState<Boolean>,
     private val notecardErrorState: MutableState<String?>,
+    private val editingNotecardState: MutableState<TaskInventoryItem?>,
+    private val editingNotecardInitialBodyState: MutableState<String>,
+    private val editingNotecardEmbeddedItemsBlockState: MutableState<ByteArray?>,
+    private val editingNotecardEmbeddedItemCountState: MutableIntState,
+    private val editingNotecardEmbeddedItemsState: MutableState<List<NotecardEmbeddedItem>>,
     private val notecardReloadNonceState: MutableIntState,
     private val showAddItemDialogState: MutableState<Boolean>,
     private val pendingNoCopyAddItemState: MutableState<InventoryItem?>,
@@ -153,8 +161,15 @@ internal class BuildStudioSheetState(
     var readingNotecard by readingNotecardState
     var notecardBody by notecardBodyState
     var notecardEmbeddedItems by notecardEmbeddedItemsState
+    var notecardEmbeddedItemsBlock by notecardEmbeddedItemsBlockState
+    var notecardEmbeddedItemCount by notecardEmbeddedItemCountState
     var notecardLoading by notecardLoadingState
     var notecardError by notecardErrorState
+    var editingNotecard by editingNotecardState
+    var editingNotecardInitialBody by editingNotecardInitialBodyState
+    var editingNotecardEmbeddedItemsBlock by editingNotecardEmbeddedItemsBlockState
+    var editingNotecardEmbeddedItemCount by editingNotecardEmbeddedItemCountState
+    var editingNotecardEmbeddedItems by editingNotecardEmbeddedItemsState
     var notecardReloadNonce by notecardReloadNonceState
     var showAddItemDialog by showAddItemDialogState
     var pendingNoCopyAddItem by pendingNoCopyAddItemState
@@ -546,6 +561,17 @@ internal fun rememberBuildStudioSheetState(
             .distinctUntilChanged()
     }
     val hasObjectCostCap by hasObjectCostCapFlow.collectAsStateWithLifecycle(initialValue = initialHasObjectCostCap)
+    val initialHasUpdateNotecardTaskCap = remember(session) {
+        !session.capabilities.value["UpdateNotecardTaskInventory"].isNullOrBlank()
+    }
+    val hasUpdateNotecardTaskCapFlow = remember(session) {
+        session.capabilities
+            .map { !it["UpdateNotecardTaskInventory"].isNullOrBlank() }
+            .distinctUntilChanged()
+    }
+    val hasUpdateNotecardTaskCap by hasUpdateNotecardTaskCapFlow.collectAsStateWithLifecycle(
+        initialValue = initialHasUpdateNotecardTaskCap,
+    )
     val objectCostController = rememberObjectCostUiController(
         session = session,
         selectionKey = selectedObjectId,
@@ -666,8 +692,17 @@ internal fun rememberBuildStudioSheetState(
     val notecardEmbeddedItemsState = remember(selectedObjectId, objId) {
         mutableStateOf<List<NotecardEmbeddedItem>>(emptyList())
     }
+    val notecardEmbeddedItemsBlockState = remember(selectedObjectId, objId) { mutableStateOf<ByteArray?>(null) }
+    val notecardEmbeddedItemCountState = remember(selectedObjectId, objId) { mutableIntStateOf(0) }
     val notecardLoadingState = remember(selectedObjectId, objId) { mutableStateOf(false) }
     val notecardErrorState = remember(selectedObjectId, objId) { mutableStateOf<String?>(null) }
+    val editingNotecardState = remember(selectedObjectId, objId) { mutableStateOf<TaskInventoryItem?>(null) }
+    val editingNotecardInitialBodyState = remember(selectedObjectId, objId) { mutableStateOf("") }
+    val editingNotecardEmbeddedItemsBlockState = remember(selectedObjectId, objId) { mutableStateOf<ByteArray?>(null) }
+    val editingNotecardEmbeddedItemCountState = remember(selectedObjectId, objId) { mutableIntStateOf(0) }
+    val editingNotecardEmbeddedItemsState = remember(selectedObjectId, objId) {
+        mutableStateOf<List<NotecardEmbeddedItem>>(emptyList())
+    }
     val notecardLoadFailedMsg = viewerStringResource("world_build_studio_notecard_load_failed", "Could not load notecard.")
     val notecardReloadNonceState = remember(selectedObjectId, objId) { mutableIntStateOf(0) }
     val showAddItemDialogState = remember { mutableStateOf(false) }
@@ -685,10 +720,14 @@ internal fun rememberBuildStudioSheetState(
         notecardErrorState.value = null
         notecardBodyState.value = null
         notecardEmbeddedItemsState.value = emptyList()
+        notecardEmbeddedItemsBlockState.value = null
+        notecardEmbeddedItemCountState.intValue = 0
         try {
             val parsed = session.fetchTaskNotecard(taskId, card.itemId, card.ownerId, card.assetId)
             notecardBodyState.value = parsed.bodyText
             notecardEmbeddedItemsState.value = parsed.embeddedItems
+            notecardEmbeddedItemsBlockState.value = parsed.embeddedItemsBlock
+            notecardEmbeddedItemCountState.intValue = parsed.embeddedItemCount
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -879,6 +918,7 @@ internal fun rememberBuildStudioSheetState(
         canModifyObject,
         canMutateContents,
         readOnlyObjectMsg,
+        hasUpdateNotecardTaskCap,
         objectCostController,
         availableTabs,
         activeTab,
@@ -923,8 +963,15 @@ internal fun rememberBuildStudioSheetState(
         readingNotecardState,
         notecardBodyState,
         notecardEmbeddedItemsState,
+        notecardEmbeddedItemsBlockState,
+        notecardEmbeddedItemCountState,
         notecardLoadingState,
         notecardErrorState,
+        editingNotecardState,
+        editingNotecardInitialBodyState,
+        editingNotecardEmbeddedItemsBlockState,
+        editingNotecardEmbeddedItemCountState,
+        editingNotecardEmbeddedItemsState,
         notecardReloadNonceState,
         showAddItemDialogState,
         pendingNoCopyAddItemState,
@@ -963,6 +1010,7 @@ internal fun rememberBuildStudioSheetState(
             canModifyObject = canModifyObject,
             canMutateContents = canMutateContents,
             readOnlyObjectMsg = readOnlyObjectMsg,
+            hasUpdateNotecardTaskCap = hasUpdateNotecardTaskCap,
             objectCostController = objectCostController,
             availableTabs = availableTabs,
             activeTab = activeTab,
@@ -1007,8 +1055,15 @@ internal fun rememberBuildStudioSheetState(
             readingNotecardState = readingNotecardState,
             notecardBodyState = notecardBodyState,
             notecardEmbeddedItemsState = notecardEmbeddedItemsState,
+            notecardEmbeddedItemsBlockState = notecardEmbeddedItemsBlockState,
+            notecardEmbeddedItemCountState = notecardEmbeddedItemCountState,
             notecardLoadingState = notecardLoadingState,
             notecardErrorState = notecardErrorState,
+            editingNotecardState = editingNotecardState,
+            editingNotecardInitialBodyState = editingNotecardInitialBodyState,
+            editingNotecardEmbeddedItemsBlockState = editingNotecardEmbeddedItemsBlockState,
+            editingNotecardEmbeddedItemCountState = editingNotecardEmbeddedItemCountState,
+            editingNotecardEmbeddedItemsState = editingNotecardEmbeddedItemsState,
             notecardReloadNonceState = notecardReloadNonceState,
             showAddItemDialogState = showAddItemDialogState,
             pendingNoCopyAddItemState = pendingNoCopyAddItemState,
