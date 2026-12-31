@@ -1986,6 +1986,7 @@
     <string name="settings_land_experiences_add_dialog_subtitle">익스피리언스 이름으로 검색하거나 UUID를 입력하세요.</string>
     <string name="settings_land_experiences_add_dialog_subtitle_uuid_only">이 목록에 추가할 익스피리언스 UUID를 입력하세요.</string>
     <string name="settings_land_experiences_add_dialog_title">익스피리언스 추가</string>
+    <string name="settings_land_experiences_add_failed">이 경험을 추가할 수 없습니다. 다시 시도해 주세요.</string>
     <string name="settings_land_experiences_add_item_action">추가</string>
     <string name="settings_land_experiences_already_in_list">이 익스피리언스는 선택한 목록에 이미 있습니다.</string>
     <string name="settings_land_experiences_chip_allowed">허용됨 (%1$d)</string>
@@ -2006,7 +2007,11 @@
     <string name="settings_land_experiences_read_only_notice">읽기 전용 보기입니다. 토지 소유자 또는 권한이 있는 관리자만 익스피리언스를 수정할 수 있습니다.</string>
     <string name="settings_land_experiences_remove">제거</string>
     <string name="settings_land_experiences_remove_cd">익스피리언스 %1$s 제거</string>
+    <string name="settings_land_experiences_remove_confirm_body">이 목록에서 \"%1$s\"을(를) 제거할까요? 이 경험의 스크립트는 더 이상 이 목록 항목을 사용하지 않습니다.</string>
+    <string name="settings_land_experiences_remove_confirm_title">경험을 제거할까요?</string>
+    <string name="settings_land_experiences_remove_failed">이 경험을 제거할 수 없습니다. 다시 시도해 주세요.</string>
     <string name="settings_land_experiences_search_empty">\"%1$s\"와 일치하는 익스피리언스를 찾지 못했습니다.</string>
+    <string name="settings_land_experiences_search_failed">경험을 검색할 수 없습니다. 다시 시도해 주세요.</string>
     <string name="settings_land_experiences_search_label">익스피리언스 이름 또는 UUID</string>
     <string name="settings_land_experiences_search_label_uuid_only">익스피리언스 UUID</string>
     <string name="settings_land_experiences_searching">익스피리언스 검색 중…</string>
@@ -2235,7 +2240,7 @@
     <string name="settings_mcp_confirm_rotate_token_message">즉시 현재 Bearer 토큰을 유효하게합니다. 연결된 MCP 클라이언트는 새로운 토큰을 다시 연결해야 합니다.</string>
     <string name="settings_mcp_confirm_rotate_token_title">MCP Bearer 토큰을 회전?</string>
     <string name="settings_mcp_connection_block_http_header">Linkpoint MCP 연결 - 이 블록 전체를 에이전트에 붙여넣으세요</string>
-    <string name="settings_mcp_connection_block_http_how_to_connect_line">연결 방법: 위의 Authorization 헤더와 함께 엔드포인트로 JSON-RPC 2.0을 POST하세요. 먼저 MCP initialize 요청(프로토콜 2025-03-26)을 보낸 뒤 tools/list를 보내세요.</string>
+    <string name="settings_mcp_connection_block_http_how_to_connect_line" tools:ignore="TypographyDashes">연결 방법: 위의 Authorization 헤더와 함께 엔드포인트로 JSON-RPC 2.0을 POST하세요. 먼저 MCP initialize 요청(프로토콜 2025-03-26)을 보낸 뒤 tools/list를 보내세요.</string>
     <string name="settings_mcp_connection_block_http_rules_line">규칙: Linkpoint에서 MCP가 활성화되어 있을 때만 작동합니다. 이 기기의 도구 권한 및 승인 프롬프트가 적용될 수 있으며, 긴급 중지 스위치가 모든 작업을 중지합니다. 토큰을 비밀번호처럼 취급하고 공유하거나 기록하지 마세요.</string>
     <string name="settings_mcp_connection_block_http_token_lifecycle_line">Bearer 토큰은 MCP를 켤 때마다 새로 발급되며, MCP를 끄면 이 블록은 무효화됩니다.</string>
     <string name="settings_mcp_connection_block_problem_local_only_endpoint">이 엔드포인트는 인터넷이 아니라 이 기기나 홈 Wi-Fi에서만 연결할 수 있습니다 - 인터넷 WSS 릴레이 범위(PC 없이 기기가 릴레이에 연결) 또는 공개 https 터널을 선택하세요</string>
@@ -2719,6 +2724,7 @@
     <string name="settings_parcel_admin_brush_radius">브러시 반경</string>
     <string name="settings_parcel_admin_brush_size">솔 크기: %1$s</string>
     <string name="settings_parcel_admin_brush_small">작게</string>
+    <string name="settings_parcel_admin_clear_highlight">강조 표시 해제</string>
     <string name="settings_parcel_admin_confirm_return_group_message">이 구획에 있는 그룹 소유 또는 그룹 설정 오브젝트를 모두 소유자의 인벤토리로 반환합니다. 이 작업은 되돌릴 수 없습니다.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">그룹 개체를 반환?</string>
     <string name="settings_parcel_admin_confirm_return_others_message">이 구획에 있는 다른 주민 소유의 오브젝트를 모두 소유자의 인벤토리로 반환합니다. 이 작업은 되돌릴 수 없습니다.</string>
@@ -2736,6 +2742,11 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">올바른 주민 UUID를 입력하세요(예: 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">먼저 주민을 검색하여 선택해 주세요.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">UUID 항목 숨기기</string>
+    <string name="settings_parcel_admin_hide_owner_cd">%1$s의 3D 강조 표시 해제</string>
+    <string name="settings_parcel_admin_highlight_group_label">그룹</string>
+    <string name="settings_parcel_admin_highlight_others_label">기타</string>
+    <string name="settings_parcel_admin_highlight_selected">선택 항목 강조 (%1$d)</string>
+    <string name="settings_parcel_admin_highlight_selected_label">소유자 %1$d명</string>
     <string name="settings_parcel_admin_keep_editing">계속 편집</string>
     <string name="settings_parcel_admin_keep_local_edits">로컬 편집 유지</string>
     <string name="settings_parcel_admin_land_and_parcel">토지 및 구획</string>
@@ -2816,6 +2827,10 @@
     <string name="settings_parcel_admin_see_avatars_title">다른 구획의 아바타가 이 구획의 아바타를 보고 채팅할 수 있음</string>
     <string name="settings_parcel_admin_see_avatars_unsupported">이 리전은 구획 아바타 개인정보 보호를 지원하지 않습니다.</string>
     <string name="settings_parcel_admin_selected_resident">선택: %1$s</string>
+    <string name="settings_parcel_admin_show_group">그룹 표시</string>
+    <string name="settings_parcel_admin_show_others">기타 표시</string>
+    <string name="settings_parcel_admin_show_owner">표시</string>
+    <string name="settings_parcel_admin_show_owner_cd">%1$s의 오브젝트를 3D로 강조 표시</string>
     <string name="settings_parcel_admin_sound_local_summary">제스처 및 오브젝트 소리를 토지 경계 내로 제한합니다</string>
     <string name="settings_parcel_admin_sound_local_title">이 토지로 소리 제한</string>
     <string name="settings_parcel_admin_subtitle">지역: %1$s · %2$d m² · 프림 %3$s/%4$s</string>

@@ -1539,26 +1539,6 @@ internal fun ViewerSession.cancelAllUdpDownloads() {
     }
 }
 
-// A script/notecard save whose new_asset comes back as a blank/invisible/
-// BoM texture sentinel is masked exactly like the null UUID: it names no
-// readable text asset, so it must never be cached under a sentinel
-// script/notecard key, stamped onto the inventory/task item, or handed
-// back as the new asset id. (Texture uploads keep parseNonNilLlsdUuid:
-// blank/invisible are real texture assets there.)
-internal fun ViewerSession.parseReadableTextAssetId(raw: Any?): UUID? = parseNonNilLlsdUuid(raw)?.takeUnless { isSentinelTextAssetId(it) }
-
-internal fun ViewerSession.parseNonNilLlsdUuid(raw: Any?): UUID? = run {
-    when (raw) {
-        is UUID -> raw
-
-        is String -> raw.trim().takeIf { it.isNotEmpty() }?.let { trimmed ->
-            runCatching { UUID.fromString(trimmed) }.getOrNull()
-        }
-
-        else -> null
-    }?.takeUnless { it == Messages.NULL_UUID }
-}
-
 internal suspend fun ViewerSession.uploadLegacyBakedTexture(
     j2kBytes: ByteArray,
     uploadSemaphore: Semaphore,

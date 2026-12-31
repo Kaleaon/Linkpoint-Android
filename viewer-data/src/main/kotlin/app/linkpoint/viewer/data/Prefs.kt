@@ -265,6 +265,8 @@ class Prefs private constructor(
         internal const val KEY_CHAT_TRANSLATION_TARGET_LANG = "chat_translation_target_lang"
         internal const val KEY_CHAT_TRANSLATION_AUTO_THREADS_LEGACY = "chat_translation_auto_threads"
         const val KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX = "chat_translation_auto_threads_v2_"
+        internal const val KEY_UI_SOUND_CUSTOM_UUIDS_LEGACY = "ui_sound_custom_uuids"
+        const val KEY_UI_SOUND_CUSTOM_UUIDS_V2_PREFIX = "ui_sound_custom_uuids_v2_"
         const val KEY_CHAT_AI_DIGEST_ENABLED = "chat_ai_digest_enabled"
         const val KEY_POSE_STAND_AUTO_STAND = "pose_stand_auto_stand"
         const val KEY_POSE_STAND_SELECTED_STANCE = "pose_stand_selected_stance"
