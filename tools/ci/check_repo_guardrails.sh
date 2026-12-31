@@ -2485,9 +2485,9 @@ expected_sdk_cache_keys = [
   "android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v3",
   "android-sdk-linux-37.0-37.0.0-v3"
 ]
-workflow_paths = Dir.glob(File.join(repo_root, ".github", "workflows", "*.yml")).sort
+workflow_paths = Dir.glob(File.join(repo_root, ".github", "workflows", "*.{yml,yaml}")).sort
 errors << "workflows: no .github/workflows/*.yml files found" if workflow_paths.empty?
-action_paths = Dir.glob(File.join(repo_root, ".github", "actions", "*", "action.yml")).sort
+action_paths = Dir.glob(File.join(repo_root, ".github", "actions", "*", "action.{yml,yaml}")).sort
 
 # 3a. Reject duplicate YAML mapping keys inside the same mapping block across all workflows and composite actions.
 check_yaml_duplicate_keys = lambda do |node, rel_path|
