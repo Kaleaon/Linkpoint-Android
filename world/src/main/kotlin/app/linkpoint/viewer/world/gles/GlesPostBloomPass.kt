@@ -546,6 +546,7 @@ class GlesPostBloomPass(
         restoreViewportY: Int,
         restoreViewportW: Int,
         restoreViewportH: Int,
+        counters: GlesFrameCounters? = null,
     ): Boolean {
         if (!isEs3 || !activeOffscreen || sceneFbo == 0 || fboWidth <= 0 || fboHeight <= 0 || godRaysFboUnsupported) {
             return false
@@ -582,7 +583,7 @@ class GlesPostBloomPass(
                 cameraFar = cameraFar,
                 sampleCount = sampleCount,
             )
-        drawQuad(program)
+        drawQuad(program, counters)
         if (boundDepth) unbindGlesGodRaysDepthTexture()
 
         glBindFramebuffer(GLES20.GL_FRAMEBUFFER, sceneFbo)
@@ -642,6 +643,7 @@ class GlesPostBloomPass(
                     restoreViewportY = sceneViewportY,
                     restoreViewportW = sceneViewportW.coerceAtLeast(1),
                     restoreViewportH = sceneViewportH.coerceAtLeast(1),
+                    counters = counters,
                 )
             } else {
                 releaseGodRaysTarget()
@@ -669,9 +671,8 @@ class GlesPostBloomPass(
                     sampleCount = sampleCount,
                 )
             }
-        drawQuad(program)
+        drawQuad(program, counters)
         if (boundTexture) unbindGlesGodRaysDepthTexture()
-        counters?.recordQuad()
 
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         GLES20.glDisable(GLES20.GL_BLEND)
@@ -912,8 +913,7 @@ class GlesPostBloomPass(
                 anamorphicScaleY / fboHeight.coerceAtLeast(1),
             )
             glUniform1i(uMode, 0)
-            drawQuad(program)
-            counters?.recordQuad()
+            drawQuad(program, counters)
 
             // Pass 1: Dual-Kawase downsample chain (bloomTextures[i - 1] -> bloomFbos[i])
             for (i in 1 until bloomLevelCount) {
@@ -928,8 +928,7 @@ class GlesPostBloomPass(
                     anamorphicScaleY / bloomHeights[i - 1].coerceAtLeast(1),
                 )
                 glUniform1i(uMode, 1)
-                drawQuad(program)
-                counters?.recordQuad()
+                drawQuad(program, counters)
             }
 
             // Pass 5: Dual-Kawase additive upsample chain (bloomTextures[i] -> bloomFbos[i - 1])
@@ -949,8 +948,7 @@ class GlesPostBloomPass(
                         anamorphicScaleY / bloomHeights[i].coerceAtLeast(1),
                     )
                     glUniform1i(uMode, 5)
-                    drawQuad(program)
-                    counters?.recordQuad()
+                    drawQuad(program, counters)
 
                     // Keep the lowest mip alive until Pass 2 finishes sampling it for lens flare.
                     val keepForFlare = (runLensFlare || runRefLensFlare) && i == bloomLevelCount - 1
@@ -979,8 +977,7 @@ class GlesPostBloomPass(
             glUniform1i(uScene, 0)
             GLES20.glUniform2f(uTexel, 1f / fboWidth.coerceAtLeast(1), 1f / fboHeight.coerceAtLeast(1))
             glUniform1i(uMode, 6)
-            drawQuad(program)
-            counters?.recordQuad()
+            drawQuad(program, counters)
 
             // Pass 7a: Horizontal depth-aware separable bilateral blur (ssaoTexA -> ssaoFboB)
             glBindFramebuffer(GLES20.GL_FRAMEBUFFER, ssaoFboB)
@@ -990,8 +987,7 @@ class GlesPostBloomPass(
             glUniform1i(uScene, 0)
             GLES20.glUniform2f(uTexel, 1f / halfW, 0f)
             glUniform1i(uMode, 7)
-            drawQuad(program)
-            counters?.recordQuad()
+            drawQuad(program, counters)
 
             // Pass 7b: Vertical depth-aware separable bilateral blur (ssaoTexB -> ssaoFboA)
             glBindFramebuffer(GLES20.GL_FRAMEBUFFER, ssaoFboA)
@@ -1002,8 +998,7 @@ class GlesPostBloomPass(
             glUniform1i(uScene, 0)
             GLES20.glUniform2f(uTexel, 0f, 1f / halfH)
             glUniform1i(uMode, 7)
-            drawQuad(program)
-            counters?.recordQuad()
+            drawQuad(program, counters)
 
             if (isEs3) {
                 GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, ssaoFboB)
@@ -1023,8 +1018,7 @@ class GlesPostBloomPass(
             glUniform1i(uMaterialMask, 1)
             GLES20.glUniform2f(uTexel, 1f / fboWidth.coerceAtLeast(1), 1f / fboHeight.coerceAtLeast(1))
             glUniform1i(uMode, 8)
-            drawQuad(program)
-            counters?.recordQuad()
+            drawQuad(program, counters)
 
             if (isEs3 && sceneFbo != 0 && isMaterialMaskReady) {
                 GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, sceneFbo)
@@ -1053,8 +1047,7 @@ class GlesPostBloomPass(
             glUniform1i(uSsr, 6)
             GLES20.glUniform2f(uTexel, 1.4f / halfW, 0f)
             glUniform1i(uMode, 3)
-            drawQuad(program)
-            counters?.recordQuad()
+            drawQuad(program, counters)
 
             // Pass 4: Vertical depth-aware separable DoF bokeh blur (dofTexA -> dofFboB)
             glBindFramebuffer(GLES20.GL_FRAMEBUFFER, dofFboB)
@@ -1064,8 +1057,7 @@ class GlesPostBloomPass(
             glUniform1i(uScene, 0)
             GLES20.glUniform2f(uTexel, 0f, 1.4f / halfH)
             glUniform1i(uMode, 4)
-            drawQuad(program)
-            counters?.recordQuad()
+            drawQuad(program, counters)
 
             if (isEs3) {
                 GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, dofFboA)
@@ -1102,8 +1094,7 @@ class GlesPostBloomPass(
         glUniform1i(uSsr, 6)
         GLES20.glUniform2f(uTexel, 1f / dstW, 1f / dstH)
         glUniform1i(uMode, 2)
-        drawQuad(program)
-        counters?.recordQuad()
+        drawQuad(program, counters)
 
         lastCompositeExecuted = true
         lastBloomExecuted = runBloom
@@ -1174,7 +1165,10 @@ class GlesPostBloomPass(
         GLES30.glInvalidateFramebuffer(target, attachments.size, attachments, 0)
     }
 
-    private fun drawQuad(program: GlesProgram) {
+    private fun drawQuad(
+        program: GlesProgram,
+        counters: GlesFrameCounters? = null,
+    ) {
         val locPos = program.attrib("aPosition")
         val locUv = program.attrib("aUv")
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, quadVbo)
@@ -1187,6 +1181,7 @@ class GlesPostBloomPass(
             GLES20.glVertexAttribPointer(locUv, 2, GLES20.GL_FLOAT, false, 16, 8)
         }
         glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        counters?.recordQuad()
         if (locPos >= 0) GLES20.glDisableVertexAttribArray(locPos)
         if (locUv >= 0) GLES20.glDisableVertexAttribArray(locUv)
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)

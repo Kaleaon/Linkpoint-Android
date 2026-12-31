@@ -1243,7 +1243,7 @@
     <string name="venue_profile_complexity_k_arc">%1$dk ARC</string>
     <string name="venue_profile_complexity_unlimited">Unlimited</string>
     <string name="venue_profile_delete_cd">Delete venue profile</string>
-    <string name="venue_profile_device_caps_note">Active device data, battery, or thermal limits remain enforced as upper bounds.</string>
+    <string name="venue_profile_device_caps_note">Active device hardware tier, data, battery, or thermal limits remain enforced as upper bounds.</string>
     <string name="venue_profile_graphics_custom">Custom</string>
     <string name="venue_profile_graphics_value">%1$s · %2$d m Draw</string>
     <string name="venue_profile_location_subtitle">%1$s · %2$s</string>
@@ -1733,6 +1733,20 @@
         <item quantity="one">Captured control</item>
         <item quantity="other">Captured controls</item>
     </plurals>
+    <string name="world_avatar_health_character_test_backup_summary">Saves to My Outfits before resetting</string>
+    <string name="world_avatar_health_character_test_backup_title">Save backup of current outfit first</string>
+    <string name="world_avatar_health_character_test_blocked_crowd_diet">Restore Crowd Diet before running Character Test.</string>
+    <string name="world_avatar_health_character_test_blocked_try_on">Finish or revert Try-On before running Character Test.</string>
+    <string name="world_avatar_health_character_test_cancel_button">Cancel</string>
+    <string name="world_avatar_health_character_test_confirm_button">Reset Avatar</string>
+    <string name="world_avatar_health_character_test_description">Replace your Current Outfit with a clean Library starter avatar to fix cloud states.</string>
+    <string name="world_avatar_health_character_test_dialog_body_female">This replaces your Current Outfit Folder and worn attachments with the clean Library female starter avatar.</string>
+    <string name="world_avatar_health_character_test_dialog_body_male">This replaces your Current Outfit Folder and worn attachments with the clean Library male starter avatar.</string>
+    <string name="world_avatar_health_character_test_dialog_title_female">Reset to Default Female Avatar?</string>
+    <string name="world_avatar_health_character_test_dialog_title_male">Reset to Default Male Avatar?</string>
+    <string name="world_avatar_health_character_test_female_button">Test Female</string>
+    <string name="world_avatar_health_character_test_male_button">Test Male</string>
+    <string name="world_avatar_health_character_test_title">Character Test (Default Avatar)</string>
     <string name="world_avatar_health_close_cd">Close Avatar Health</string>
     <string name="world_avatar_health_complexity_detach">Detach</string>
     <string name="world_avatar_health_complexity_empty">No worn body attachments detected.</string>
@@ -2012,6 +2026,7 @@
     <string name="world_build_redo_kind_cd">Redo %1$s</string>
     <string name="world_build_refresh_contents_cd">Refresh contents</string>
     <string name="world_build_remove_item_cd">Remove item</string>
+    <string name="world_build_rez_platform_chip">Rez Platform (%1$sm)</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">Advisory est. Land Impact: ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">Advisory estimate only; simulator GetObjectCost is authoritative when connected.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Advisory weights — Download: %1$s · Physics: %2$s · Server: %3$s</string>
@@ -2850,6 +2865,11 @@
     <string name="world_build_studio_remove_from_object_title">Remove from object?</string>
     <string name="world_build_studio_repeat_u">Repeat U</string>
     <string name="world_build_studio_repeat_v">Repeat V</string>
+    <string name="world_build_studio_repeats_per_meter">Repeats per meter</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">All faces · per-face dimensions</string>
+    <string name="world_build_studio_repeats_per_meter_apply">Apply</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">%1$sm × %2$sm face</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">Enter a value between 0.01 and 100</string>
     <string name="world_build_studio_revolutions">Revolutions</string>
     <string name="world_build_studio_rgb_channels">R %1$d  G %2$d  B %3$d</string>
     <string name="world_build_studio_rot_x">Rot X</string>
@@ -3028,6 +3048,7 @@
     <string name="world_build_studio_status_object_uuid_unavailable">Object UUID unavailable</string>
     <string name="world_build_studio_status_removed_item">Removed %1$s</string>
     <string name="world_build_studio_status_rezzed_foliage">Rezzed %1$s</string>
+    <string name="world_build_studio_status_rezzed_platform">Rezzed %1$sm platform beneath avatar</string>
     <string name="world_build_studio_status_rezzed_preset">Rezzed %1$s 2m ahead</string>
     <string name="world_build_studio_status_rezzed_random_grass">Rezzed random grass</string>
     <string name="world_build_studio_status_rezzed_random_tree">Rezzed random tree</string>
@@ -3163,6 +3184,7 @@
     <string name="world_chat_error_invalid_slash_command">Invalid slash command: %1$s</string>
     <string name="world_chat_error_no_nearby_resident">No nearby resident matching \"%1$s\"</string>
     <string name="world_chat_error_region_lookup_failed">Region lookup failed</string>
+    <string name="world_chat_error_rez_platform_failed">Could not rez platform</string>
     <string name="world_chat_error_teleport_altitude_not_started">Altitude teleport could not be started</string>
     <string name="world_chat_error_teleport_camera_not_started">Camera teleport could not be started</string>
     <string name="world_chat_error_teleport_ground_not_started">Ground teleport could not be started</string>
@@ -3184,6 +3206,7 @@
     <string name="world_chat_error_usage_mapto">Usage: %1$smapto &lt;region&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">Enter a message after /%1$s</string>
     <string name="world_chat_error_usage_message_command">Usage: /%1$s &lt;message&gt;</string>
+    <string name="world_chat_error_usage_rezplat">Usage: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">Usage: /roll [private] &lt;NdS[+/-M]&gt; (e.g. /roll 1d20+4)</string>
     <string name="world_chat_error_usage_tp">Usage: /tp x y [z] or /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">Usage: %1$stp2 &lt;resident name&gt;</string>
@@ -3206,6 +3229,7 @@
     <string name="world_chat_status_landmark_created">Landmark created</string>
     <string name="world_chat_status_landmark_created_named">Landmark \"%1$s\" created</string>
     <string name="world_chat_status_looking_at">Looking at %1$s</string>
+    <string name="world_chat_status_rez_platform">Rezzed %1$sm platform beneath avatar</string>
     <string name="world_chat_status_teleport_altitude">Teleporting to altitude %1$d m</string>
     <string name="world_chat_status_teleport_camera">Teleporting to camera (%1$d, %2$d, %3$d)</string>
     <string name="world_chat_status_teleport_coords">Teleporting to %1$d, %2$d, %3$d</string>
@@ -3746,11 +3770,13 @@
     <string name="world_inline_cam_orbit">ORBIT</string>
     <string name="world_inline_cam_orbit_cd">Switch camera to orbit mode</string>
     <string name="world_inline_gfx_battery_cd">Battery mode: %1$s. Tap to toggle.</string>
+    <string name="world_inline_gfx_battery_disabled_cd">Battery mode: %1$s. Managed by %2$s.</string>
     <string name="world_inline_gfx_battery_full">FULL</string>
     <string name="world_inline_gfx_battery_full_simple">Full Power</string>
     <string name="world_inline_gfx_battery_label">BATTERY</string>
     <string name="world_inline_gfx_battery_saver">SAVER</string>
     <string name="world_inline_gfx_battery_saver_simple">Saver Mode</string>
+    <string name="world_inline_gfx_disabled_cd">%1$s: %2$s. Currently unavailable.</string>
     <string name="world_inline_gfx_draw_cd">Draw distance: %1$s. Tap to cycle.</string>
     <string name="world_inline_gfx_draw_cd_simple">View distance: %1$s. Tap to cycle.</string>
     <string name="world_inline_gfx_draw_label">DRAW</string>
@@ -3759,12 +3785,14 @@
     <string name="world_inline_gfx_fps_cd_simple">Frame rate: %1$s. Tap to cycle.</string>
     <string name="world_inline_gfx_fps_label">FPS</string>
     <string name="world_inline_gfx_fps_label_simple">FRAME RATE</string>
+    <string name="world_inline_gfx_policy_capped_cd">%1$s Limited by %2$s.</string>
     <string name="world_inline_gfx_quality_cd">Graphics quality: %1$s. Tap to cycle.</string>
     <string name="world_inline_gfx_quality_label">QUALITY</string>
     <string name="world_inline_gfx_quality_label_simple">GRAPHICS</string>
     <string name="world_inline_gfx_shadows_all">ALL</string>
     <string name="world_inline_gfx_shadows_all_simple">All</string>
     <string name="world_inline_gfx_shadows_cd">Shadows: %1$s. Tap to cycle.</string>
+    <string name="world_inline_gfx_shadows_disabled_cd">Shadows: %1$s. Unavailable due to %2$s.</string>
     <string name="world_inline_gfx_shadows_label">SHADOWS</string>
     <string name="world_inline_gfx_shadows_off">OFF</string>
     <string name="world_inline_gfx_shadows_off_simple">Disabled</string>
@@ -5199,7 +5227,9 @@
     <string name="world_poser_reset_all_avatars_undo">All staged avatar poses and offsets cleared</string>
     <string name="world_poser_reset_all_undo">Reset all posed avatar bones</string>
     <string name="world_poser_reset_joint_chip">Reset Joint</string>
+    <string name="world_poser_reset_joint_undo">Reset %1$s joint</string>
     <string name="world_poser_reset_target">Reset Target</string>
+    <string name="world_poser_reset_target_undo">Target avatar pose and offset cleared</string>
     <string name="world_poser_save">Save</string>
     <string name="world_poser_save_group_preset_name">Group preset name</string>
     <string name="world_poser_save_pose_name">Save Pose Name</string>
@@ -5221,6 +5251,7 @@
     <string name="world_poser_target_self">Me (Self)</string>
     <string name="world_poser_timeline_add_keyframe">Add Keyframe</string>
     <string name="world_poser_timeline_delete_keyframe">Delete</string>
+    <string name="world_poser_timeline_delete_keyframe_undo">Keyframe deleted</string>
     <string name="world_poser_timeline_duplicate_keyframe">Duplicate</string>
     <string name="world_poser_timeline_empty_hint">Add keyframes or record a camera clip to build a multi-frame Second Life animation (up to 60s).</string>
     <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$ss</string>
@@ -5418,7 +5449,9 @@
     <string name="world_script_debug_command_placeholder">Command on ch %1$d…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">Copied to clipboard</string>
-    <string name="world_script_debug_copy_line_cd">Copy error line</string>
+    <string name="world_script_debug_copy_entry_cd">Copy %1$s from %2$s at %3$s</string>
+    <string name="world_script_debug_copy_entry_unnamed_cd">Copy %1$s at %2$s</string>
+    <string name="world_script_debug_copy_outbound_cd">Copy outbound command on channel %1$d at %2$s</string>
     <string name="world_script_debug_empty_body">LSL runtime errors and DEBUG_CHANNEL warnings appear here instead of local chat.</string>
     <string name="world_script_debug_empty_filtered_body">No messages match the selected filter.</string>
     <string name="world_script_debug_empty_title">No script errors</string>
@@ -5452,6 +5485,8 @@
     <string name="world_script_debug_tag_error">[Error]</string>
     <string name="world_script_debug_tag_object">[Object]</string>
     <string name="world_script_debug_tag_owner_say">[OwnerSay]</string>
+    <string name="world_script_debug_tag_runtime_error">[Runtime Error]</string>
+    <string name="world_script_debug_title">Script Debug</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="one">%1$d / %2$d byte</item>
         <item quantity="other">%1$d / %2$d bytes</item>

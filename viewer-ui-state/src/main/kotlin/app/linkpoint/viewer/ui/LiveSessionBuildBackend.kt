@@ -126,6 +126,21 @@ class LiveSessionBuildBackend(
         return executed && rezzed
     }
 
+    override fun rezPlatform(
+        widthMeters: Float,
+        onError: (String) -> Unit,
+    ): Boolean {
+        var rezzed = false
+        val executed = runConnectedSessionAction(
+            session = session,
+            disconnectedMessage = disconnectedMessage,
+            onDisconnected = onError,
+        ) {
+            rezzed = session.rezPlatform(widthMeters) != null
+        }
+        return executed && rezzed
+    }
+
     override fun rezFoliage(
         pcode: Int,
         speciesId: Int?,

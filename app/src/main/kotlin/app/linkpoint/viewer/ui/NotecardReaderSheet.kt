@@ -436,8 +436,9 @@ internal fun NotecardReaderBottomSheet(
                         val isThisDocActive = readerState?.isDocumentActive(documentId) == true
                         val activeParagraphIndex = if (isThisDocActive) readerState.currentParagraphIndex else -1
 
-                        LaunchedEffect(isThisDocActive, activeParagraphIndex, readerState?.isPlaying) {
-                            if (isThisDocActive && readerState.isPlaying && activeParagraphIndex >= 0) {
+                        val isReaderPlaying = readerState?.isPlaying == true
+                        LaunchedEffect(isThisDocActive, activeParagraphIndex, isReaderPlaying) {
+                            if (isThisDocActive && isReaderPlaying && activeParagraphIndex >= 0) {
                                 val targetY = paragraphOffsets[activeParagraphIndex]
                                 if (targetY != null) {
                                     bodyScrollState.animateScrollTo(targetY.coerceAtLeast(0))

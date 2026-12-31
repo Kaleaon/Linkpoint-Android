@@ -383,7 +383,7 @@ class AutomationRuleEngineTest {
         delay(30L)
 
         // Engage kill switch before debounce finishes.
-        policy.triggerKillSwitch("Test") { bridge.onKillSwitchTriggered() }
+        policy.triggerKillSwitch(McpKillSwitchSource.USER) { bridge.onKillSwitchTriggered() }
         engine.onKillSwitchTriggered()
         delay(180L)
 
