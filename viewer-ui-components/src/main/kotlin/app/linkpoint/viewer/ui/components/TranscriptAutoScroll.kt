@@ -38,6 +38,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -56,6 +58,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 /**
  * Lightweight descriptor of a single item in a live chat transcript.
  *
@@ -420,15 +423,13 @@ fun TranscriptJumpToBottomPill(
     val motion = rememberEffectiveLinkpointMotion()
 
     val pillContentDescription = if (unreadBelowCount > 0) {
-        viewerPluralStringResource(
-            "chat_jump_to_bottom_unread_cd",
-            "%1\$d new message below. Jump to latest.",
-            "%1\$d new messages below. Jump to latest.",
+        pluralStringResource(
+            UiComponentsR.plurals.chat_jump_to_bottom_unread_cd,
             unreadBelowCount,
             unreadBelowCount,
         )
     } else {
-        viewerStringResource("chat_jump_to_bottom_cd", "Jump to latest messages")
+        stringResource(UiComponentsR.string.chat_jump_to_bottom_cd)
     }
 
     if (visible && unreadBelowCount > 0) {
@@ -485,10 +486,8 @@ fun TranscriptJumpToBottomPill(
                     )
                 } else {
                     Text(
-                        text = viewerPluralStringResource(
-                            "chat_jump_to_bottom_new_messages",
-                            "%1\$d new message",
-                            "%1\$d new messages",
+                        text = pluralStringResource(
+                            UiComponentsR.plurals.chat_jump_to_bottom_new_messages,
                             unreadBelowCount,
                             unreadBelowCount,
                         ),

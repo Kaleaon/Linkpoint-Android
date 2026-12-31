@@ -62,6 +62,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RadarCrosshairStyle
+import app.linkpoint.viewer.theme.RadarPerimeterStyle
 import app.linkpoint.viewer.theme.RadarRingStyle
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -996,6 +997,44 @@ private fun RadarPlotCanvas(
             null
         }
     }
+    val stargatePeopleRadarColors = remember(
+        navChrome,
+        reticleStroke,
+        primary,
+        okColor,
+        tertiary,
+        radarSurfaceColor,
+        highContrast,
+    ) {
+        val profile = LookResolver.radarChromeProfileFor(navChrome)
+        if (
+            profile.ringStyle == RadarRingStyle.STARGATE_TACTICAL ||
+            profile.crosshairStyle == RadarCrosshairStyle.STARGATE_RETICLE
+        ) {
+            resolveStargatePeopleRadarColors(
+                reticleStroke = reticleStroke,
+                primary = primary,
+                okColor = okColor,
+                tertiary = tertiary,
+                radarSurfaceColor = radarSurfaceColor,
+                highContrast = highContrast,
+            )
+        } else {
+            null
+        }
+    }
+    val stargateTickColors = remember(navChrome, primary, secondary, lp.reticleHalo, highContrast) {
+        if (LookResolver.radarChromeProfileFor(navChrome).perimeterStyle == RadarPerimeterStyle.STARGATE_CHEVRONS) {
+            resolveStargateRadarTickColors(
+                primary = primary,
+                secondary = secondary,
+                reticleHalo = lp.reticleHalo,
+                highContrast = highContrast,
+            )
+        } else {
+            null
+        }
+    }
     val elevationTagColors = remember(primary, cs.error, cs.onSurfaceVariant, radarSurfaceColor, highContrast) {
         resolveRadarElevationTagColors(
             primary = primary,
@@ -1194,7 +1233,7 @@ private fun RadarPlotCanvas(
 
         // Cardinal crosshair axes centered on self (Pip-Boy delegates crosshairs + 16 ticks to shared helper)
         val crosshairColor = when (radarProfile.crosshairStyle) {
-            RadarCrosshairStyle.STARGATE_RETICLE -> reticleStroke.copy(alpha = 0.55f)
+            RadarCrosshairStyle.STARGATE_RETICLE -> requireNotNull(stargatePeopleRadarColors).crosshair
             RadarCrosshairStyle.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).crosshair
             RadarCrosshairStyle.TOP_PIVOT_PRIMARY -> primary.copy(alpha = 0.45f)
             RadarCrosshairStyle.ART_DECO -> requireNotNull(artDecoRadarColors).crosshair
@@ -1231,12 +1270,14 @@ private fun RadarPlotCanvas(
             cyberpunkRadarColors = cyberpunkRadarColors,
             pipBoyTokens = pipBoyTokens,
             artDecoRadarColors = artDecoRadarColors,
+            stargateTickColors = stargateTickColors,
             orbitalDualRingColors = orbitalDualRingColors,
         )
 
         // Three concentric self-centered polar rings: SHOUT 100m, CHAT 20m, WHISPER 10m
         drawCircle(
             color = when (radarProfile.ringStyle) {
+                RadarRingStyle.STARGATE_TACTICAL -> requireNotNull(stargatePeopleRadarColors).shoutRing
                 RadarRingStyle.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).shoutRing
                 RadarRingStyle.ART_DECO -> requireNotNull(artDecoRadarColors).shoutRing
                 RadarRingStyle.PIP_BOY -> requireNotNull(pipBoyRadarRingColors).shoutRing
@@ -1251,6 +1292,7 @@ private fun RadarPlotCanvas(
         )
         drawCircle(
             color = when (radarProfile.ringStyle) {
+                RadarRingStyle.STARGATE_TACTICAL -> requireNotNull(stargatePeopleRadarColors).chatRing
                 RadarRingStyle.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).chatRing
                 RadarRingStyle.ART_DECO -> requireNotNull(artDecoRadarColors).chatRing
                 RadarRingStyle.PIP_BOY -> requireNotNull(pipBoyRadarRingColors).chatRing
@@ -1262,6 +1304,7 @@ private fun RadarPlotCanvas(
         )
         drawCircle(
             color = when (radarProfile.ringStyle) {
+                RadarRingStyle.STARGATE_TACTICAL -> requireNotNull(stargatePeopleRadarColors).whisperRing
                 RadarRingStyle.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).whisperRing
                 RadarRingStyle.ART_DECO -> requireNotNull(artDecoRadarColors).whisperRing
                 RadarRingStyle.PIP_BOY -> requireNotNull(pipBoyRadarRingColors).whisperRing

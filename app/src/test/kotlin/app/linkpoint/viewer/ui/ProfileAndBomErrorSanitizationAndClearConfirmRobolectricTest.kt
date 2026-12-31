@@ -64,6 +64,7 @@ import java.net.UnknownHostException
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
 @RunWith(RobolectricTestRunner::class)
 class ProfileAndBomErrorSanitizationAndClearConfirmRobolectricTest {
@@ -356,7 +357,7 @@ class ProfileAndBomErrorSanitizationAndClearConfirmRobolectricTest {
             composeRule.waitForIdle()
 
             assertEquals("Opening offline must not trigger COF fetch", 0, fetchCount.get())
-            composeRule.onNodeWithText(app.getString(R.string.bom_layer_error_refresh_cof)).assertDoesNotExist()
+            composeRule.onNodeWithText(app.getString(FeatureInventoryR.string.bom_layer_error_refresh_cof)).assertDoesNotExist()
             val _ = composeRule.onNodeWithTag("bom_refresh_button").assertIsNotEnabled()
 
             // Reconnecting should automatically fetch the unloaded COF and enable manual refresh.
@@ -368,7 +369,7 @@ class ProfileAndBomErrorSanitizationAndClearConfirmRobolectricTest {
             composeRule.waitForIdle()
 
             assertEquals(1, fetchCount.get())
-            composeRule.onNodeWithText(app.getString(R.string.bom_layer_error_refresh_cof)).assertDoesNotExist()
+            composeRule.onNodeWithText(app.getString(FeatureInventoryR.string.bom_layer_error_refresh_cof)).assertDoesNotExist()
             val _ = composeRule.onNodeWithTag("bom_refresh_button").assertIsEnabled()
         } finally {
             val _ = swapSessionHttp(host.session, prevHttp)
@@ -438,7 +439,7 @@ class ProfileAndBomErrorSanitizationAndClearConfirmRobolectricTest {
             composeRule.waitForIdle()
 
             assertEquals(1, fetchCount.get())
-            val _ = composeRule.onNodeWithText(app.getString(R.string.bom_layer_status_synced_cof)).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(app.getString(FeatureInventoryR.string.bom_layer_status_synced_cof)).assertIsDisplayed()
         } finally {
             val _ = pendingResponse.complete(emptyFolderDescendentsResponse(cofId))
             val _ = swapSessionHttp(host.session, prevHttp)

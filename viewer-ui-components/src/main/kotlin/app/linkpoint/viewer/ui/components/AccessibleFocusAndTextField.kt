@@ -62,6 +62,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
@@ -83,6 +84,7 @@ import app.linkpoint.viewer.ui.BackHandlerWithSoftKey
 import app.linkpoint.viewer.ui.SoftKeyPriority
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 private const val NON_MODAL_PANEL_FOCUS_MAX_ATTEMPTS = 10
 
@@ -573,7 +575,7 @@ fun Modifier.linkpointDpadCapture(
     val coordinator = LocalDpadCaptureCoordinator.current
     val cs = MaterialTheme.colorScheme
     val fallbackShape = shape ?: LocalFocusRingShape.current ?: LocalLinkpointLook.current.cardShape
-    val capturedStateLabel = viewerStringResource("a11y_dpad_capture_active", "Control captured. Use arrows to adjust, Back to exit.")
+    val capturedStateLabel = stringResource(UiComponentsR.string.a11y_dpad_capture_active)
 
     val exitCapture: (Boolean) -> Unit = remember {
         { emitAudio ->

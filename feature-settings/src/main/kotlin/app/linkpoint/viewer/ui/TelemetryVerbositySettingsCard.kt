@@ -23,11 +23,11 @@ import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
 import kotlin.math.roundToInt
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @Composable
 fun TelemetryVerbositySettingsCard(
@@ -61,9 +61,9 @@ fun TelemetryVerbositySettingsCard(
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
-                ThemedSectionTitle(viewerStringResource("settings_graphics_telemetry_verbosity_title", "Telemetry verbosity"))
+                ThemedSectionTitle(stringResource(FeatureSettingsR.string.settings_graphics_telemetry_verbosity_title))
                 Text(
-                    text = viewerStringResource("settings_graphics_telemetry_verbosity_summary", "Choose plain-language labels or raw protocol telemetry for world overlays."),
+                    text = stringResource(FeatureSettingsR.string.settings_graphics_telemetry_verbosity_summary),
                     style = MaterialTheme.typography.bodySmall,
                     color = contentCs.onSurfaceVariant,
                 )
@@ -76,15 +76,15 @@ fun TelemetryVerbositySettingsCard(
                 verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
             ) {
                 ThemedRadioRow(
-                    title = viewerStringResource("settings_graphics_telemetry_verbosity_simple_title", "Simple (Friendly)"),
-                    summary = viewerStringResource("settings_graphics_telemetry_verbosity_simple_summary", "Plain labels like View distance, Frame rate, and Smooth."),
+                    title = stringResource(FeatureSettingsR.string.settings_graphics_telemetry_verbosity_simple_title),
+                    summary = stringResource(FeatureSettingsR.string.settings_graphics_telemetry_verbosity_simple_summary),
                     selected = isSimple,
                     onClick = { onSelectVerbosity(TelemetryVerbosity.SIMPLE) },
                     modifier = Modifier.testTag("settings_telemetry_verbosity_simple"),
                 )
                 ThemedRadioRow(
-                    title = viewerStringResource("settings_graphics_telemetry_verbosity_advanced_title", "Advanced (Technical)"),
-                    summary = viewerStringResource("settings_graphics_telemetry_verbosity_advanced_summary", "Raw counters like draw distance, objs, VRAM, and ping ms."),
+                    title = stringResource(FeatureSettingsR.string.settings_graphics_telemetry_verbosity_advanced_title),
+                    summary = stringResource(FeatureSettingsR.string.settings_graphics_telemetry_verbosity_advanced_summary),
                     selected = !isSimple,
                     onClick = { onSelectVerbosity(TelemetryVerbosity.ADVANCED) },
                     modifier = Modifier.testTag("settings_telemetry_verbosity_advanced"),
@@ -100,7 +100,7 @@ fun TelemetryVerbositySettingsCard(
                 verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
             ) {
                 Text(
-                    text = viewerStringResource("settings_graphics_telemetry_verbosity_preview_label", "World readout preview"),
+                    text = stringResource(FeatureSettingsR.string.settings_graphics_telemetry_verbosity_preview_label),
                     style = MaterialTheme.typography.labelSmall,
                     color = contentCs.onSurfaceVariant,
                 )
@@ -122,7 +122,7 @@ fun TelemetryVerbositySettingsCard(
                         verticalArrangement = Arrangement.spacedBy(density.microSpacing),
                     ) {
                         Text(
-                            text = viewerStringResource("settings_graphics_telemetry_verbosity_preview_region", "Heliotrope (Center)"),
+                            text = stringResource(FeatureSettingsR.string.settings_graphics_telemetry_verbosity_preview_region),
                             style = MaterialTheme.typography.labelLarge,
                             color = contentCs.onSurface,
                             maxLines = 1,
@@ -130,17 +130,9 @@ fun TelemetryVerbositySettingsCard(
                         )
                         Text(
                             text = if (isSimple) {
-                                viewerStringResource(
-                                    "settings_graphics_telemetry_verbosity_preview_simple",
-                                    "View distance %1\$d m · Smooth (34 fps)",
-                                    roundedDistance,
-                                )
+                                stringResource(FeatureSettingsR.string.settings_graphics_telemetry_verbosity_preview_simple, roundedDistance)
                             } else {
-                                viewerStringResource(
-                                    "settings_graphics_telemetry_verbosity_preview_advanced",
-                                    "DD %1\$dm · 1,420 objs · 412 MB VRAM · 48 ms",
-                                    roundedDistance,
-                                )
+                                stringResource(FeatureSettingsR.string.settings_graphics_telemetry_verbosity_preview_advanced, roundedDistance)
                             },
                             style = MaterialTheme.typography.bodySmall.withTelemetryTabularMono(),
                             color = contentCs.primary,

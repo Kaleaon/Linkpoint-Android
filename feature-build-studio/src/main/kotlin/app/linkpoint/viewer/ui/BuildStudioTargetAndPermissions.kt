@@ -54,6 +54,7 @@ import app.linkpoint.viewer.ui.components.ThemedToggleChip
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 @Composable
 fun BuildStudioTargetFaceSelector(
@@ -67,13 +68,13 @@ fun BuildStudioTargetFaceSelector(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ThemedSectionTitle(viewerStringResource("world_build_section_target_face", "Target Face"))
+        ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_section_target_face))
         Text(
             text =
             if (faceIdx < 0) {
                 viewerStringResource("world_build_studio_all_faces_count", "All Faces (%1\$d)", faceCount)
             } else {
-                viewerStringResource("world_build_studio_face_selected", "Face F%1\$d", faceIdx)
+                stringResource(BuildStudioR.string.world_build_studio_face_selected, faceIdx)
             },
             style = MaterialTheme.typography.labelSmall,
             color = cs.primary,
@@ -124,14 +125,9 @@ fun BuildStudioEditLinkedBar(
             .coerceAtLeast(0)
     val partBadgeText =
         if (activePartIndex == 0) {
-            viewerStringResource("world_build_studio_part_root_badge", "Root (1 of %1\$d)", linksetMembers.size)
+            stringResource(BuildStudioR.string.world_build_studio_part_root_badge, linksetMembers.size)
         } else {
-            viewerStringResource(
-                "world_build_studio_part_child_badge",
-                "Child %1\$d of %2\$d",
-                activePartIndex + 1,
-                linksetMembers.size,
-            )
+            stringResource(BuildStudioR.string.world_build_studio_part_child_badge, activePartIndex + 1, linksetMembers.size)
         }
     val toggleCd = stringResource(
         if (outlinerExpanded) {
@@ -154,7 +150,7 @@ fun BuildStudioEditLinkedBar(
             verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
         ) {
             ThemedSwitchRow(
-                title = viewerStringResource("world_build_studio_edit_linked", "Edit linked"),
+                title = stringResource(BuildStudioR.string.world_build_studio_edit_linked),
                 checked = editLinkedEnabled,
                 onCheckedChange = onToggleEditLinked,
                 modifier = Modifier.testTag("build_edit_linked_toggle"),
@@ -174,7 +170,7 @@ fun BuildStudioEditLinkedBar(
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.Nav.ChevronLeft,
-                            contentDescription = viewerStringResource("world_build_studio_prev_part", "Previous part"),
+                            contentDescription = stringResource(BuildStudioR.string.world_build_studio_prev_part),
                         )
                     }
                 }
@@ -251,7 +247,7 @@ fun BuildStudioEditLinkedBar(
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.Nav.ChevronRight,
-                            contentDescription = viewerStringResource("world_build_studio_next_part", "Next part"),
+                            contentDescription = stringResource(BuildStudioR.string.world_build_studio_next_part),
                         )
                     }
                 }
@@ -296,12 +292,12 @@ fun BuildStudioObjectNameDescSection(
         onClick = {
             if (backend.renameObject(selectedObject.localId, name, desc, onError = { onStatus(it, true) })) {
                 onMetadataSaved(name, desc)
-                onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_saved_object_info", "Saved object info")), false)
+                onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_saved_object_info), false)
             }
         },
         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_save_meta"),
         variant = ThemedButtonVariant.OUTLINED,
-    ) { Text(viewerStringResource("world_build_studio_update_name_description", "Update Name & Description")) }
+    ) { Text(stringResource(BuildStudioR.string.world_build_studio_update_name_description)) }
 }
 
 @Composable
@@ -326,9 +322,9 @@ fun BuildStudioQuickPermissionsSection(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ThemedSectionTitle(viewerStringResource("world_build_studio_quick_permissions", "Quick Permissions"))
+        ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_quick_permissions))
         Text(
-            text = viewerStringResource("world_build_studio_perms_next_owner", "Next Owner"),
+            text = stringResource(BuildStudioR.string.world_build_studio_perms_next_owner),
             style = MaterialTheme.typography.labelSmall,
             color = cs.onSurfaceVariant,
         )
@@ -354,7 +350,7 @@ fun BuildStudioQuickPermissionsSection(
                 onError = { onStatus(it, true) },
             )
         ) {
-            onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_updated_next_owner_perms", "Updated Next Owner permissions")), false)
+            onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_updated_next_owner_perms), false)
         }
     }
     val effectiveOwner = if (ownerMask == 0L) ObjectPermissionsLogic.PERM_ALL else ownerMask
@@ -394,7 +390,7 @@ fun BuildStudioQuickPermissionsSection(
             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_open_full_perms"),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
-            Text(viewerStringResource("world_build_studio_open_full_perms", "Open Full Perms Tab"))
+            Text(stringResource(BuildStudioR.string.world_build_studio_open_full_perms))
         }
     }
 }
@@ -419,11 +415,11 @@ fun BuildStudioPlanarAlignButton(
         variant = ThemedButtonVariant.OUTLINED,
         onClick = {
             if (!isPlanarMapping) {
-                onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_align_planar_requires_planar", "Switch mapping to Planar before aligning faces")), true)
+                onStatus(resources.getString(BuildStudioR.string.world_build_studio_align_planar_requires_planar), true)
                 return@ThemedButton
             }
             if (effectiveSelectedIds.size < 2) {
-                onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_align_planar_need_selection", "Select at least two prims with Planar mapping to align")), true)
+                onStatus(resources.getString(BuildStudioR.string.world_build_studio_align_planar_need_selection), true)
                 return@ThemedButton
             }
             val alignResult = backend.applyPlanarTextureAlign(
@@ -432,7 +428,7 @@ fun BuildStudioPlanarAlignButton(
                 onError = { onStatus(it, true) },
             ) ?: return@ThemedButton
             if (alignResult.updates.isEmpty()) {
-                onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_align_planar_no_changes", "No planar faces required alignment")), false)
+                onStatus(resources.getString(BuildStudioR.string.world_build_studio_align_planar_no_changes), false)
                 return@ThemedButton
             }
             val selfUpdate = alignResult.updates.firstOrNull { it.localId == liveObject.localId }
@@ -462,7 +458,7 @@ fun BuildStudioPlanarAlignButton(
             .defaultMinSize(minHeight = 48.dp)
             .testTag("build_align_planar_faces"),
     ) {
-        Text(viewerStringResource("world_build_studio_align_planar_faces", "Align planar faces"))
+        Text(stringResource(BuildStudioR.string.world_build_studio_align_planar_faces))
     }
 }
 

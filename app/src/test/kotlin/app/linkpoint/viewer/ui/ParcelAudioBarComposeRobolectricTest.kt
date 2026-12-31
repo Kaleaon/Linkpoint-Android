@@ -14,6 +14,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -918,7 +919,7 @@ class ParcelAudioBarComposeRobolectricTest {
         host.cancelSleepTimer()
 
         var containerWidth by mutableStateOf(360.dp)
-        var fontScale by mutableStateOf(1.0f)
+        var fontScale by mutableFloatStateOf(1.0f)
 
         try {
             composeRule.setContent {
@@ -1088,7 +1089,7 @@ class ParcelAudioBarComposeRobolectricTest {
         host.parcelAudio.setCustomMusicUrl("https://stream.example.test/orbital-canopy-radio.mp3")
         host.cancelSleepTimer()
 
-        var fontScale by mutableStateOf(1.0f)
+        var fontScale by mutableFloatStateOf(1.0f)
 
         try {
             composeRule.setContent {

@@ -15,7 +15,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -25,8 +24,8 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
-import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlin.math.roundToInt
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @Composable
 fun SettingsOverheadChatBubblesSection(
@@ -39,15 +38,15 @@ fun SettingsOverheadChatBubblesSection(
     val cs = MaterialTheme.colorScheme
 
     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-    ThemedSectionTitle(viewerStringResource("settings_overhead_chat_bubbles_section_title", "In-world overhead chat bubbles"))
+    ThemedSectionTitle(stringResource(FeatureSettingsR.string.settings_overhead_chat_bubbles_section_title))
     ThemedSwitchRow(
-        title = viewerStringResource("settings_overhead_chat_bubbles_toggle_title", "Show overhead chat bubbles"),
+        title = stringResource(FeatureSettingsR.string.settings_overhead_chat_bubbles_toggle_title),
         summary =
         stringResource(
             if (showChatBubbles) {
-                ViewerResourceBridge.stringResByName("settings_overhead_chat_bubbles_toggle_summary_on", "Active — floating speech bubbles appear above speaking avatars in the 3D scene (separate from Android notification bubbles)")
+                FeatureSettingsR.string.settings_overhead_chat_bubbles_toggle_summary_on
             } else {
-                ViewerResourceBridge.stringResByName("settings_overhead_chat_bubbles_toggle_summary_off", "Off — nearby local speech appears only in the chat sheet")
+                FeatureSettingsR.string.settings_overhead_chat_bubbles_toggle_summary_off
             },
         ),
         checked = showChatBubbles,
@@ -55,7 +54,7 @@ fun SettingsOverheadChatBubblesSection(
         modifier = Modifier.testTag("settings_overhead_chat_bubbles_toggle"),
     )
     ThemedLabeledSlider(
-        label = viewerStringResource("settings_overhead_chat_bubbles_opacity_label", "Bubble opacity"),
+        label = stringResource(FeatureSettingsR.string.settings_overhead_chat_bubbles_opacity_label),
         value = chatBubbleOpacity,
         onValueChange = { host.setChatBubbleOpacity(it) },
         sliderModifier = Modifier.testTag("settings_overhead_chat_bubbles_opacity_slider"),
@@ -63,11 +62,11 @@ fun SettingsOverheadChatBubblesSection(
         steps = 11,
         unit = SliderValueUnit.PERCENT,
         valueFormatter = { v -> "${(v * 100f).roundToInt()}%" },
-        summary = viewerStringResource("settings_overhead_chat_bubbles_opacity_summary", "Adjust translucency of in-world speech bubbles from 40% to 100%"),
+        summary = stringResource(FeatureSettingsR.string.settings_overhead_chat_bubbles_opacity_summary),
         enabled = showChatBubbles,
     )
     Text(
-        text = viewerStringResource("settings_overhead_chat_bubbles_fade_label", "Fade duration"),
+        text = stringResource(FeatureSettingsR.string.settings_overhead_chat_bubbles_fade_label),
         style = MaterialTheme.typography.labelLarge,
         color = if (showChatBubbles) cs.onSurface else cs.onSurfaceVariant,
     )
@@ -100,13 +99,13 @@ fun SettingsOverheadChatBubblesSection(
         }
     }
     ThemedSwitchRow(
-        title = viewerStringResource("settings_overhead_chat_bubbles_object_title", "Show scripted object chat bubbles"),
+        title = stringResource(FeatureSettingsR.string.settings_overhead_chat_bubbles_object_title),
         summary =
         stringResource(
             if (showObjectChatBubbles) {
-                ViewerResourceBridge.stringResByName("settings_overhead_chat_bubbles_object_summary_on", "Active — speaking in-world objects also display fading bubbles")
+                FeatureSettingsR.string.settings_overhead_chat_bubbles_object_summary_on
             } else {
-                ViewerResourceBridge.stringResByName("settings_overhead_chat_bubbles_object_summary_off", "Off — only nearby avatars display overhead chat bubbles")
+                FeatureSettingsR.string.settings_overhead_chat_bubbles_object_summary_off
             },
         ),
         checked = showObjectChatBubbles,

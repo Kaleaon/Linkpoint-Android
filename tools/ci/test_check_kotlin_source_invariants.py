@@ -2153,32 +2153,32 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
     def test_real_repo_overlay_archetype_reclassifications_and_allowlist_pass(self) -> None:
         repo_root = Path(__file__).resolve().parents[2]
         self.assertNotIn(
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/ChangeThumbnailSheet.kt",
+            "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/ChangeThumbnailSheet.kt",
             CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
         )
         change_thumb = (
-            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/ChangeThumbnailSheet.kt"
+            repo_root / "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/ChangeThumbnailSheet.kt"
         ).read_text(encoding="utf-8")
         self.assertIn("archetype = AdaptiveSheetArchetype.CONTENT_READER", change_thumb)
         self.assertNotIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", change_thumb)
 
         roleplay_ui = (
-            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/RoleplayStudioUi.kt"
+            repo_root / "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/RoleplayStudioUi.kt"
         ).read_text(encoding="utf-8")
         self.assertIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", roleplay_ui)
         self.assertIn("LocalAdaptiveSheetSpec.current", roleplay_ui)
         self.assertNotIn(
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/RoleplayStudioUi.kt",
+            "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/RoleplayStudioUi.kt",
             CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
         )
 
         routines = (
-            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt"
+            repo_root / "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt"
         ).read_text(encoding="utf-8")
         self.assertIn("archetype = AdaptiveSheetArchetype.CONTENT_READER", routines)
         self.assertNotIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", routines)
         self.assertNotIn(
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt",
+            "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt",
             CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
         )
 
@@ -2208,12 +2208,12 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
         self.assertEqual(CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST, frozenset())
 
         link_manager = (
-            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt"
+            repo_root / "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt"
         ).read_text(encoding="utf-8")
         self.assertIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", link_manager)
         self.assertIn("LocalAdaptiveSheetSpec.current", link_manager)
         self.assertNotIn(
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt",
+            "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt",
             CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
         )
 
@@ -3497,6 +3497,9 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui",
                 "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui",
                 "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui",
+                "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui",
+                "feature-social/src/main/kotlin/app/linkpoint/viewer/ui",
+                "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui",
                 "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui",
                 "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui",
                 "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui",
