@@ -1,10 +1,11 @@
 package app.linkpoint.core.env
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.EffectsQualityTier
 
 /**
- * Resolved per-prim water optical effect values after applying tier, graphics preset, Battery
- * Saver, thermal-throttling, and conserve-budget guardrails.
+ * Resolved per-prim water optical effect values after applying tier, effects-budget, Battery
+ * Saver, thermal-throttling, conserve-budget, and GPU-overload guardrails.
  */
 data class WaterPrimEffects(
     val caustics: Float,
@@ -20,13 +21,13 @@ data class WaterPrimEffects(
 
 /**
  * Shared pure-JVM policy gating marked water-prim surface caustics (`C`) and underwater volumetric
- * lighting (`V`) under the same device-tier, graphics-preset, Battery Saver, thermal-throttling,
- * and conserve-budget guardrails as [UnderwaterCausticsPolicy].
+ * lighting (`V`) under the same device-tier, effects-budget, Battery Saver, thermal-throttling,
+ * conserve-budget, and GPU-overload guardrails as [UnderwaterCausticsPolicy].
  *
- * When any guardrail is active (`DeviceTier.CONSTRAINED`, `presetLevel <= 1`, Battery Saver,
- * thermal throttling, or `conserveMode`), effective water-prim `caustics` clamps to `0f` and
- * `volumetricLighting` clamps to `false`. When all guardrails are clear, sanitized authored values
- * pass through unchanged.
+ * When any guardrail is active (`DeviceTier.CONSTRAINED`, `EffectsQualityTier.LOW`, Battery Saver,
+ * thermal throttling, `conserveMode`, or `gpuOverloaded`), effective water-prim `caustics` clamps
+ * to `0f` and `volumetricLighting` clamps to `false`. When all guardrails are clear, sanitized
+ * authored values pass through unchanged.
  */
 object WaterPrimEffectsPolicy {
     /** Upper bound of the Killer Frost water-prim `C` (caustics) specification range `[0, 10]`. */
@@ -34,20 +35,25 @@ object WaterPrimEffectsPolicy {
 
     /**
      * Returns `true` when water-prim caustics and volumetric lighting are allowed for the current
-     * device tier, preset, and power/thermal state (aligned with [UnderwaterCausticsPolicy.resolve]).
+     * device tier, effects budget, and power/thermal/GPU state (aligned with
+     * [UnderwaterCausticsPolicy.resolve]).
      */
     fun isEnabled(
         deviceTier: DeviceTier,
-        presetLevel: Int,
+        presetLevel: Int = 2,
         batterySaverEnabled: Boolean = false,
         thermalThrottling: Boolean = false,
         conserveMode: Boolean = false,
+        effectsBudgetTier: EffectsQualityTier = EffectsQualityTier.DEFAULT,
+        gpuOverloaded: Boolean = false,
     ): Boolean = UnderwaterCausticsPolicy.resolve(
         deviceTier = deviceTier,
         presetLevel = presetLevel,
         batterySaverEnabled = batterySaverEnabled,
         thermalThrottling = thermalThrottling,
         conserveMode = conserveMode,
+        effectsBudgetTier = effectsBudgetTier,
+        gpuOverloaded = gpuOverloaded,
     ).enabled
 
     /**
@@ -67,16 +73,19 @@ object WaterPrimEffectsPolicy {
 
     /**
      * Resolves effective water-prim [WaterPrimEffects] from authored parameters and live tier,
-     * preset, Battery Saver, thermal-throttling, and conserve-budget guardrails.
+     * effects-budget, Battery Saver, thermal-throttling, conserve-budget, and GPU-overload
+     * guardrails.
      */
     fun resolve(
         rawCaustics: Float?,
         rawVolumetricLighting: Boolean?,
         deviceTier: DeviceTier,
-        presetLevel: Int,
+        presetLevel: Int = 2,
         batterySaverEnabled: Boolean = false,
         thermalThrottling: Boolean = false,
         conserveMode: Boolean = false,
+        effectsBudgetTier: EffectsQualityTier = EffectsQualityTier.DEFAULT,
+        gpuOverloaded: Boolean = false,
     ): WaterPrimEffects {
         val enabled = isEnabled(
             deviceTier = deviceTier,
@@ -84,6 +93,8 @@ object WaterPrimEffectsPolicy {
             batterySaverEnabled = batterySaverEnabled,
             thermalThrottling = thermalThrottling,
             conserveMode = conserveMode,
+            effectsBudgetTier = effectsBudgetTier,
+            gpuOverloaded = gpuOverloaded,
         )
         if (!enabled) return WaterPrimEffects.DISABLED
         return WaterPrimEffects(
