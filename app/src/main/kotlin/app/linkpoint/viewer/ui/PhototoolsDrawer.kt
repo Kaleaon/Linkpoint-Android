@@ -430,6 +430,7 @@ fun PhototoolsDrawer(
         bodySpacingOverride = 8.dp,
         embeddedInSheet = embeddedInSheet,
         playCloseSound = false,
+        stargateChevronIndex = effectiveTab.ordinal,
         footer = {
             Column(
                 modifier = Modifier

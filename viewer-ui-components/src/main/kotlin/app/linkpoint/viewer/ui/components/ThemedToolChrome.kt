@@ -84,6 +84,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.LocalTonalContainerTier
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
@@ -266,6 +267,8 @@ fun ThemedToolPanel(
     bodySpacingOverride: Dp? = null,
     applyReadingMeasure: Boolean = true,
     widthPolicy: PanelContentWidthPolicy = PanelContentWidthPolicy.READING,
+    stargateChevronIndex: Int? = null,
+    stargateChevronTestTag: String = "tool_panel_stargate_chevron_accent",
     footer: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -528,6 +531,38 @@ fun ThemedToolPanel(
                     .onSizeChanged { measuredHeaderHeightPx = it.height },
             ) {
                 headerSlot()
+                if (effectiveShowBody && pack.navChrome == NavChrome.STARGATE_COMMAND && stargateChevronIndex != null) {
+                    val layoutDirection = LocalLayoutDirection.current
+                    val effectivePadding = bodyPaddingOverride ?: style.bodyPadding
+                    val chevronSurfaceBg = if (style.containerColor.alpha >= 1f) {
+                        style.containerColor
+                    } else {
+                        resolvedLook.panelSurface
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(chevronSurfaceBg),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        StargateChevronTelemetryAccent(
+                            activeIndex = stargateChevronIndex,
+                            accentColor = accentColor,
+                            surfaceBackground = chevronSurfaceBg,
+                            highContrast = resolvedLook.highContrast,
+                            modifier = Modifier
+                                .then(if (maxMeasure != null) Modifier.widthIn(max = maxMeasure) else Modifier)
+                                .fillMaxWidth()
+                                .padding(
+                                    start = effectivePadding.calculateStartPadding(layoutDirection),
+                                    end = effectivePadding.calculateEndPadding(layoutDirection),
+                                    top = LocalLinkpointDensity.current.microSpacing,
+                                )
+                                .height(4.dp)
+                                .testTag(stargateChevronTestTag),
+                        )
+                    }
+                }
             }
         }
         val measuredFooterSlot: (@Composable () -> Unit)? = footerSlot?.let { slot ->

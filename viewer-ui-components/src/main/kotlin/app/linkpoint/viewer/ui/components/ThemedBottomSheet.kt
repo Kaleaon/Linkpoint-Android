@@ -847,6 +847,8 @@ fun ThemedDockedSheetSurface(
     applyImePadding: Boolean = true,
     shape: Shape? = null,
     insetsModifier: Modifier? = null,
+    topSurfaceColor: Color? = null,
+    frameContainerColor: Color? = null,
     dragHandle: (@Composable (SheetDragHandleStyle, Color) -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -897,6 +899,13 @@ fun ThemedDockedSheetSurface(
     val isFrostedHost = decorationKind == ChromeSurfaceDecorationKind.FROSTED
     val isAeroGlossHost = decorationKind == ChromeSurfaceDecorationKind.GLOSS
 
+    val frameSurfaceColors = resolveDockedSheetFrameSurfaceColors(
+        tokens = tokens,
+        hasTopDragHandle = dragHandle != null || showDragHandle,
+        topSurfaceColor = topSurfaceColor,
+        frameContainerColor = frameContainerColor,
+    )
+
     Surface(
         modifier = baseSurfaceModifier,
         shape = sheetShape,
@@ -918,8 +927,10 @@ fun ThemedDockedSheetSurface(
                     drawRim = tokens.border == null,
                     glassEnabled = glassEnabled,
                     cornerRadii = shaderCornerRadii,
+                    topSurfaceColor = frameSurfaceColors.topSurfaceColor,
+                    frameContainerColor = frameSurfaceColors.frameContainerColor,
                     frameSurfaceBackground = tokens.surfaceColor,
-                    showChevronNotches = dragHandle == null && !showDragHandle,
+                    showChevronNotches = frameSurfaceColors.showChevronNotches,
                 )
                 .then(
                     when {

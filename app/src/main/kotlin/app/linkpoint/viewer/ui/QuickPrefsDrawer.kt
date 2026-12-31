@@ -238,6 +238,7 @@ fun QuickPrefsDrawer(
         scrollableBody = true,
         embeddedInSheet = embeddedInSheet,
         playCloseSound = false,
+        stargateChevronIndex = if (isEditMode) 1 else 0,
         modifier = modifier.testTag("world_quick_prefs_drawer"),
     ) {
         if (isEditMode) {
