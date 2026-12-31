@@ -1655,9 +1655,10 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
     def test_opensim_workload_calibration_requires_strict_single_attempt_samples(self) -> None:
         jobs = _load_workflow(OPENSIM_WORKLOAD_BASELINE_REFRESH_YML)["jobs"]
-        steps = jobs["refresh-opensim-baseline"]["steps"]
-        capture = next(step["run"] for step in steps if step.get("name") == "Run multi-sample OpenSim workload profiles")
-        aggregate = next(step["run"] for step in steps if step.get("name") == "Aggregate multi-sample OpenSim workload baseline candidate")
+        capture_steps = jobs["capture-opensim-profile"]["steps"]
+        refresh_steps = jobs["refresh-opensim-baseline"]["steps"]
+        capture = next(step["run"] for step in capture_steps if step.get("name") == "Run multi-sample OpenSim workload profile")
+        aggregate = next(step["run"] for step in refresh_steps if step.get("name") == "Aggregate multi-sample OpenSim workload baseline candidate")
         self.assertIn("set -euo pipefail", capture)
         self.assertIn("--strict-budgets", capture)
         self.assertEqual(capture.count("python3 tools/opensim/live.py"), 1)
@@ -3109,7 +3110,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         preflight_outputs = self._jobs["detect-changes"]["outputs"]
         self.assertEqual(
             preflight_outputs.get("firestore_rules"),
-            "${{ steps.changes.outputs.firestore_rules }}",
+            "${{ steps.changes.outputs.firestore_rules || 'false' }}",
         )
 
         self.assertIn("firestore-rules-tests", self._jobs)
@@ -3242,7 +3243,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         preflight_outputs = self._jobs["detect-changes"]["outputs"]
         self.assertEqual(
             preflight_outputs.get("benchmarks"),
-            "${{ steps.changes.outputs.benchmarks }}",
+            "${{ steps.changes.outputs.benchmarks || 'false' }}",
         )
 
         benchmarks_job = self._jobs["benchmarks"]
@@ -5430,14 +5431,22 @@ fi
 
         opensim_dispatch_refresh_inputs = opensim_refresh_triggers["workflow_dispatch"]["inputs"]
         self.assertEqual(opensim_dispatch_refresh_inputs["opensim_samples"]["default"], "5")
-        self.assertEqual(list(opensim_refresh_wf["jobs"].keys()), ["refresh-opensim-baseline"])
+        self.assertEqual(
+            list(opensim_refresh_wf["jobs"].keys()),
+            ["resolve-workload-profiles", "capture-opensim-profile", "refresh-opensim-baseline"],
+        )
+
+        opensim_capture_steps = opensim_refresh_wf["jobs"]["capture-opensim-profile"]["steps"]
+        opensim_capture_runs = "\n".join(
+            str(s.get("run") or "") for s in opensim_capture_steps if isinstance(s, dict)
+        )
+        self.assertIn("python3 tools/opensim/live.py", opensim_capture_runs)
+        self.assertIn("--strict-budgets", opensim_capture_runs)
 
         opensim_refresh_steps = opensim_refresh_wf["jobs"]["refresh-opensim-baseline"]["steps"]
         opensim_refresh_runs = "\n".join(
             str(s.get("run") or "") for s in opensim_refresh_steps if isinstance(s, dict)
         )
-        self.assertIn("python3 tools/opensim/live.py", opensim_refresh_runs)
-        self.assertIn("--strict-budgets", opensim_refresh_runs)
         self.assertIn("--write-baseline build/reports/opensim_workload_baseline_candidate.json", opensim_refresh_runs)
         self.assertIn("--validate-baseline build/reports/opensim_workload_baseline_candidate.json", opensim_refresh_runs)
         self.assertIn(
@@ -6439,6 +6448,46 @@ fi
                                 ).is_file(),
                                 msg=f"Missing rehydrated additional output for slice {slice_name}",
                             )
+
+    def test_detect_changes_outputs_declare_fail_closed_fallbacks(self) -> None:
+        outputs = self._jobs["detect-changes"].get("outputs")
+        self.assertIsInstance(outputs, dict)
+        assert isinstance(outputs, dict)
+        self.assertIn("duplicate_pr", outputs)
+        self.assertIn("sensitive_categories", outputs)
+        self.assertGreater(len(outputs), 2)
+
+        for key, raw_value in outputs.items():
+            value = str(raw_value).strip()
+            with self.subTest(output=key):
+                self.assertTrue(
+                    value.startswith("${{") and value.endswith("}}"),
+                    f"detect-changes output {key!r} must be a GitHub Actions expression: {value!r}",
+                )
+                inner = value[3:-2].strip()
+                if key == "duplicate_pr":
+                    self.assertTrue(
+                        inner.endswith("|| 'false'"),
+                        f"detect-changes output 'duplicate_pr' must default to 'false': {value!r}",
+                    )
+                    self.assertEqual(
+                        value,
+                        "${{ steps.duplicate-guard.outputs.duplicate_pr || 'false' }}",
+                    )
+                elif key == "sensitive_categories":
+                    self.assertTrue(
+                        inner.endswith("|| ''"),
+                        f"detect-changes output 'sensitive_categories' must default to '': {value!r}",
+                    )
+                    self.assertEqual(
+                        value,
+                        "${{ steps.changes.outputs.sensitive_categories || '' }}",
+                    )
+                else:
+                    self.assertEqual(
+                        value,
+                        f"${{{{ steps.changes.outputs.{key} || 'false' }}}}",
+                    )
 
 
 if __name__ == "__main__":

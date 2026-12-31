@@ -937,22 +937,24 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             ("core-and-mockgrid", "    name: Core & MockGrid JVM Tests\n", "    needs: [detect-changes]\n"),
             ("android-spotless", "    name: Android Spotless\n", "    needs: [detect-changes]\n"),
             ("app-compile-debug", "    name: Android App Debug Compile Warm-Up\n", "    needs: [detect-changes]\n"),
-            ("app-checks", "    name: Android App Checks & Library Unit Tests\n", "    needs: [detect-changes, app-compile-debug]\n"),
+            ("app-checks", "    name: Android App Checks & Native Host Tests\n", "    needs: [detect-changes, app-compile-debug]\n"),
+            ("lib-unit-tests", "    name: Android Library Unit Tests (Shard ${{ matrix.shard_index }}/3)\n", "    needs: [detect-changes, app-compile-debug]\n"),
+            ("app-benchmark-dex-check", "    name: Android App Benchmark DEX Check\n", "    needs: [detect-changes, app-compile-debug]\n"),
             ("app-unit-tests", "    name: Android App Unit Tests (Shard ${{ matrix.shard_index }}/4)\n", "    needs: [detect-changes, app-compile-debug]\n"),
             ("app-roborazzi", "    name: Android App Roborazzi Snapshots\n", "    needs: [detect-changes, app-compile-debug]\n"),
             ("app-lint-debug", "    name: Android App Debug Lint\n", "    needs: [detect-changes, app-compile-debug]\n"),
             ("lib-lint-debug", "    name: Android Library Debug Lint\n", "    needs: [detect-changes, app-compile-debug]\n"),
-            ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-build]\n"),
-            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
-            ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
-            ("app-macrobenchmark", "    name: Android App Macrobenchmarks\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
+            ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-build]\n"),
+            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
+            ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
+            ("app-macrobenchmark", "    name: Android App Macrobenchmarks\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
             ("wear-test-and-lint", "    name: Wear OS Unit Tests & Lint\n", "    needs: [detect-changes]\n"),
-            ("import-build-compile", "    name: Slim Import-Build Compile Check\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
-            ("benchmarks", "    name: JVM Benchmarks\n", "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
+            ("import-build-compile", "    name: Slim Import-Build Compile Check\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
+            ("benchmarks", "    name: JVM Benchmarks\n", "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
             (
                 "verify-gate",
                 "    name: Verify Gate\n",
-                "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n",
+                "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n",
             ),
         )
         for job_id, name_line, needs_line in downstream_jobs:
@@ -975,7 +977,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         content = workflow_path.read_text(encoding="utf-8")
         target = (
             "  app-checks:\n"
-            "    name: Android App Checks & Library Unit Tests\n"
+            "    name: Android App Checks & Native Host Tests\n"
             "    needs: [detect-changes, app-compile-debug]\n"
         )
         self.assertIn(target, content)
@@ -983,7 +985,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             content.replace(
                 target,
                 "  app-checks:\n"
-                "    name: Android App Checks & Library Unit Tests\n"
+                "    name: Android App Checks & Native Host Tests\n"
                 "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n",
                 1,
             ),
@@ -998,7 +1000,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         heavy_target = (
             "  app-build:\n"
             "    name: Android App Debug & Release APKs\n"
-            "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"
+            "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"
         )
         self.assertIn(heavy_target, content_heavy)
         workflow_heavy.write_text(
@@ -1006,7 +1008,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 heavy_target,
                 "  app-build:\n"
                 "    name: Android App Debug & Release APKs\n"
-                "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n",
+                "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n",
                 1,
             ),
             encoding="utf-8",
@@ -9130,6 +9132,91 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(strict_res.returncode, 0)
         self.assertIn("check_repo_guardrails error: stale baseline 'tools/ci/pss_soak_baseline.json'", strict_res.stderr)
         self.assertIn(".github/workflows/pss-soak-baseline-refresh.yml", strict_res.stderr)
+
+    def test_workflow_yaml_duplicate_mapping_key_guardrail(self) -> None:
+        with self.subTest(case="valid workflow with yaml-like shell lines inside run block passes"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            workflow = fixture / ".github/workflows/reusable-sensitive-path-gate.yml"
+            content = workflow.read_text(encoding="utf-8")
+            valid_step = (
+                "\n      - name: Emit YAML-like output inside shell block\n"
+                "        run: |\n"
+                "          cat <<'EOF'\n"
+                "          task-signature: first\n"
+                "          task-signature: second\n"
+                "          EOF\n"
+            )
+            workflow.write_text(content + valid_step, encoding="utf-8")
+
+            result = self._run_guardrails(fixture, "--docs-only")
+            self.assertEqual(
+                result.returncode,
+                0,
+                msg=(
+                    "Expected valid workflow with YAML-like lines inside run: | to pass.\n"
+                    f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
+                ),
+            )
+
+        with self.subTest(case="duplicate key inside workflow with block fails with file and line numbers"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            workflow = fixture / ".github/workflows/reusable-verify.yml"
+            lines = workflow.read_text(encoding="utf-8").splitlines(keepends=True)
+            target_prefix = '          task-signature: ":app:verifyDesignTokensParity '
+            match_idx = next(
+                (idx for idx, line in enumerate(lines) if line.startswith(target_prefix)),
+                None,
+            )
+            self.assertIsNotNone(match_idx, "Expected app-checks task-signature line in reusable-verify.yml")
+            assert match_idx is not None
+            first_line_no = match_idx + 1
+            dup_line_no = match_idx + 3
+            lines.insert(match_idx + 1, "\n")
+            lines.insert(
+                match_idx + 2,
+                '          task-signature: ":app:verifyDesignTokensParity :app:mergeDexBenchmark"\n',
+            )
+            workflow.write_text("".join(lines), encoding="utf-8")
+
+            result = self._run_guardrails(fixture, "--docs-only")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                f'.github/workflows/reusable-verify.yml: duplicate YAML mapping key "task-signature" '
+                f"(first defined at line {first_line_no}, duplicated at line {dup_line_no})",
+                result.stderr,
+            )
+
+        with self.subTest(case="duplicate key inside composite action fails with file and line numbers"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            action = fixture / ".github/actions/setup-gradle-config-cache/action.yml"
+            lines = action.read_text(encoding="utf-8").splitlines(keepends=True)
+            target_line = "  task-signature:\n"
+            match_idx = next(
+                (idx for idx, line in enumerate(lines) if line == target_line),
+                None,
+            )
+            self.assertIsNotNone(match_idx, "Expected task-signature input in setup-gradle-config-cache/action.yml")
+            assert match_idx is not None
+            first_line_no = match_idx + 1
+            # Insert duplicate key right after the 3-line task-signature input block (description, required, default).
+            insert_idx = match_idx + 4
+            dup_line_no = insert_idx + 1
+            lines.insert(
+                insert_idx,
+                "  task-signature:\n"
+                "    description: 'Duplicate input key'\n"
+                "    required: false\n"
+                "    default: ''\n",
+            )
+            action.write_text("".join(lines), encoding="utf-8")
+
+            result = self._run_guardrails(fixture, "--docs-only")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                f'.github/actions/setup-gradle-config-cache/action.yml: duplicate YAML mapping key "task-signature" '
+                f"(first defined at line {first_line_no}, duplicated at line {dup_line_no})",
+                result.stderr,
+            )
 
 
 def load_tests(

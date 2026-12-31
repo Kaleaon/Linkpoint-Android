@@ -120,6 +120,7 @@ def validate_baseline_workload_contract(
     *,
     required_tiers: Sequence[str],
     manifest_path: str = CANONICAL_WORKLOADS_PATH,
+    allow_pending_calibration: bool = True,
 ) -> dict[str, Any]:
     """Validate a baseline document's workloadContract (and optional pendingCalibration) against canonical_workloads.json."""
     canonical = load_canonical_workload_contract(manifest_path)
@@ -157,6 +158,12 @@ def validate_baseline_workload_contract(
 
     required_tier_set = set(required_tiers)
     pending = contract.get("pendingCalibration")
+    if not allow_pending_calibration and pending is not None:
+        raise ValueError(
+            f"Baseline {source!r} workloadContract must not contain 'pendingCalibration'; "
+            f"recalibrate against {canonical['manifest']}"
+        )
+
     if pending is not None:
         if not tier_fps or not set(tier_fps.keys()).issubset(required_tier_set):
             raise ValueError(
@@ -195,7 +202,7 @@ def validate_baseline_workload_contract(
             )
         return contract
 
-    if not isinstance(pending, dict):
+    if not allow_pending_calibration or not isinstance(pending, dict):
         raise ValueError(
             f"Baseline {source!r} workloadContract does not match current {canonical['manifest']} "
             f"(baseline manifestSha256={manifest_sha}, current={canonical['manifestSha256']}) "
