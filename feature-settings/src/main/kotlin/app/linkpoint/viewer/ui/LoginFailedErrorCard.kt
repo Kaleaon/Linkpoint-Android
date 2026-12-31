@@ -7,6 +7,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.login.Grid
@@ -22,7 +23,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
-import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @Composable
 fun LoginFailedErrorCard(
@@ -78,7 +79,7 @@ fun LoginFailedErrorCard(
                     )
                     if (showAlreadyLoggedInRetry && pendingHandoff?.guidedFallbackActive == true) {
                         Text(
-                            text = viewerStringResource("shell_login_already_logged_in_handoff_hint", "The previous device may still be closing its session. Wait a moment or log out there, then retry sign in."),
+                            text = stringResource(FeatureSettingsR.string.shell_login_already_logged_in_handoff_hint),
                             style = MaterialTheme.typography.bodySmall,
                             color = contentCs.onErrorContainer,
                             modifier = Modifier.testTag("login_already_logged_in_handoff_hint"),
@@ -101,7 +102,7 @@ fun LoginFailedErrorCard(
                                 .testTag("login_already_logged_in_retry_button"),
                             variant = ThemedButtonVariant.TONAL,
                         ) {
-                            Text(viewerStringResource("shell_login_already_logged_in_retry", "Retry sign in"))
+                            Text(stringResource(FeatureSettingsR.string.shell_login_already_logged_in_retry))
                         }
                     }
                     if (showResetInError && passwordUrl != null) {
@@ -114,7 +115,7 @@ fun LoginFailedErrorCard(
                                 .testTag("login_reset_password_button"),
                             variant = ThemedButtonVariant.TEXT,
                         ) {
-                            Text(viewerStringResource("shell_login_reset_password", "Reset password"))
+                            Text(stringResource(FeatureSettingsR.string.shell_login_reset_password))
                         }
                     }
                     if (showHelpInError && helpUrl != null) {
@@ -127,7 +128,7 @@ fun LoginFailedErrorCard(
                                 .testTag("login_error_help_button"),
                             variant = ThemedButtonVariant.TEXT,
                         ) {
-                            Text(viewerStringResource("shell_login_need_help_logging_in", "Need help logging in?"))
+                            Text(stringResource(FeatureSettingsR.string.shell_login_need_help_logging_in))
                         }
                     }
                 }

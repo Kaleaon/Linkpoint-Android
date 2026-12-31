@@ -38,20 +38,20 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.tools.PoseStandStance
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @StringRes
 private fun PoseStandStance.labelRes(): Int = when (this) {
-    PoseStandStance.T_POSE -> ViewerResourceBridge.stringResByName("world_pose_stand_stance_t_pose", "T-Pose")
-    PoseStandStance.ARMS_DOWNWARD -> ViewerResourceBridge.stringResByName("world_pose_stand_stance_arms_downward", "Arms Down")
-    PoseStandStance.ARMS_FORWARD -> ViewerResourceBridge.stringResByName("world_pose_stand_stance_arms_forward", "Arms Forward")
-    PoseStandStance.ARMS_STRAIGHT -> ViewerResourceBridge.stringResByName("world_pose_stand_stance_arms_straight", "Arms Straight")
-    PoseStandStance.ARMS_UPWARD -> ViewerResourceBridge.stringResByName("world_pose_stand_stance_arms_upward", "Arms Up")
-    PoseStandStance.NEUTRAL_STAND -> ViewerResourceBridge.stringResByName("world_pose_stand_stance_neutral_stand", "Stand")
-    PoseStandStance.NEUTRAL_SIT -> ViewerResourceBridge.stringResByName("world_pose_stand_stance_neutral_sit", "Sit")
+    PoseStandStance.T_POSE -> UiComponentsR.string.world_pose_stand_stance_t_pose
+    PoseStandStance.ARMS_DOWNWARD -> UiComponentsR.string.world_pose_stand_stance_arms_downward
+    PoseStandStance.ARMS_FORWARD -> UiComponentsR.string.world_pose_stand_stance_arms_forward
+    PoseStandStance.ARMS_STRAIGHT -> UiComponentsR.string.world_pose_stand_stance_arms_straight
+    PoseStandStance.ARMS_UPWARD -> UiComponentsR.string.world_pose_stand_stance_arms_upward
+    PoseStandStance.NEUTRAL_STAND -> UiComponentsR.string.world_pose_stand_stance_neutral_stand
+    PoseStandStance.NEUTRAL_SIT -> UiComponentsR.string.world_pose_stand_stance_neutral_sit
 }
 
 /**
@@ -142,9 +142,9 @@ fun PoseStandControlCard(
                             Text(
                                 text = stringResource(
                                     if (poseStand.active) {
-                                        ViewerResourceBridge.stringResByName("world_pose_stand_on", "Pose Stand: On")
+                                        UiComponentsR.string.world_pose_stand_on
                                     } else {
-                                        ViewerResourceBridge.stringResByName("world_pose_stand_off", "Pose Stand: Off")
+                                        UiComponentsR.string.world_pose_stand_off
                                     },
                                 ),
                                 style = MaterialTheme.typography.labelMedium,
@@ -156,7 +156,7 @@ fun PoseStandControlCard(
 
                     if (poseStand.aoPausedByStand) {
                         Text(
-                            text = viewerStringResource("world_pose_stand_ao_paused", "AO Paused"),
+                            text = stringResource(UiComponentsR.string.world_pose_stand_ao_paused),
                             style = MaterialTheme.typography.labelSmall,
                             color = contentCs.onSurfaceVariant,
                             modifier = Modifier
@@ -233,9 +233,8 @@ fun PoseStandControlCard(
 
             poseStand.localPreviewStance?.let { previewStance ->
                 Text(
-                    text = viewerStringResource(
-                        "world_pose_stand_local_preview",
-                        "Local preview · %1\$s",
+                    text = stringResource(
+                        UiComponentsR.string.world_pose_stand_local_preview,
                         stringResource(previewStance.labelRes()),
                     ),
                     style = MaterialTheme.typography.bodySmall,
@@ -256,12 +255,11 @@ fun PoseStandControlCard(
                         viewerStringResource("world_ao_server_override_fallback", "Server-side AO")
 
                     app.linkpoint.core.tools.ExternalAoConflictKind.HUD, null ->
-                        viewerStringResource("world_pose_stand_hud_ao_default_name", "HUD AO")
+                        stringResource(UiComponentsR.string.world_pose_stand_hud_ao_default_name)
                 }
                 Text(
-                    text = viewerStringResource(
-                        "world_pose_stand_hud_ao_hint",
-                        "Scripted HUD AO (%1\$s) may override Pose Stand until paused.",
+                    text = stringResource(
+                        UiComponentsR.string.world_pose_stand_hud_ao_hint,
                         aoRuntime.hudAoConflictSourceName?.takeIf { it.isNotBlank() } ?: fallbackExternalName,
                     ),
                     style = MaterialTheme.typography.bodySmall,

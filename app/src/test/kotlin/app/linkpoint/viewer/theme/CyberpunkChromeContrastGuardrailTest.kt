@@ -15,6 +15,7 @@ import app.linkpoint.viewer.ui.components.resolveCyberpunkCheckboxColors
 import app.linkpoint.viewer.ui.components.resolveCyberpunkRadioColors
 import app.linkpoint.viewer.ui.components.resolveCyberpunkSliderThumbColors
 import app.linkpoint.viewer.ui.components.resolveCyberpunkSwitchColors
+import app.linkpoint.viewer.ui.components.resolveCyberpunkTacticalFrameColors
 import app.linkpoint.viewer.ui.components.resolveCyberpunkTelemetryCardColors
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarBackdropColor
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderColors
@@ -2221,6 +2222,194 @@ class CyberpunkChromeContrastGuardrailTest {
 
         assertTrue(
             "Cyberpunk desktop bar / dialog footer rule contrast failures (${failures.size}):\n${failures.take(30).joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun cyberpunkTacticalColorsHandleOpaqueTranslucentAndTransparentSurfacesAcrossAll64PalettesAndProfiles() {
+        assertEquals(64, Palettes.ALL.size)
+        val profiles = listOf(
+            Triple("STANDARD", LayoutPacks.CYBERPUNK, false),
+            Triple("OLED_VOID", LayoutPacks.CYBERPUNK.copy(useVoidBackground = true), false),
+            Triple("HIGH_CONTRAST", LayoutPacks.CYBERPUNK, true),
+            Triple("OLED_VOID_HIGH_CONTRAST", LayoutPacks.CYBERPUNK.copy(useVoidBackground = true), true),
+        )
+        val failures = mutableListOf<String>()
+
+        for ((profileName, layout, highContrast) in profiles) {
+            val chromeFloor = ColorContrast.chromeFloor(highContrast)
+            val textFloor = ColorContrast.textFloor(highContrast)
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, layout, highContrast = highContrast)
+                val tag = "$profileName/${palette.key}"
+                val fallbackSurface = cs.surface.copy(alpha = 1f)
+
+                // 1. Opaque surface
+                val opaqueBg = cs.surfaceContainerLow.copy(alpha = 1f)
+                val opaqueColors = cyberpunkTacticalColors(
+                    colorScheme = cs,
+                    accentColor = cs.primary,
+                    surfaceBackground = opaqueBg,
+                    highContrast = highContrast,
+                )
+                checkContrast(failures, "$tag opaque border", opaqueColors.border, opaqueBg, chromeFloor)
+                checkContrast(failures, "$tag opaque tick", opaqueColors.tick, opaqueBg, chromeFloor)
+                checkContrast(failures, "$tag opaque telemetryActive", opaqueColors.telemetryActive, opaqueBg, chromeFloor)
+                checkContrast(failures, "$tag opaque telemetryIdle", opaqueColors.telemetryIdle, opaqueBg, chromeFloor)
+                checkContrast(failures, "$tag opaque divider", opaqueColors.divider, opaqueBg, chromeFloor)
+                checkContrast(failures, "$tag opaque labelColor", opaqueColors.labelColor, opaqueBg, textFloor)
+
+                // 2. Translucent surfaces (0.96f and 0.5f)
+                val translucentCases = listOf(
+                    "alpha0.96" to cs.surfaceContainerLow.copy(alpha = 0.96f),
+                    "alpha0.50" to cs.surfaceContainerHigh.copy(alpha = 0.5f),
+                )
+                for ((alphaLabel, translucentBg) in translucentCases) {
+                    val opaqueTint = translucentBg.copy(alpha = 1f)
+                    val compositedBg = ColorContrast.compositeOver(
+                        foreground = translucentBg,
+                        background = fallbackSurface,
+                    )
+                    val translucentColors = cyberpunkTacticalColors(
+                        colorScheme = cs,
+                        accentColor = cs.primary,
+                        surfaceBackground = translucentBg,
+                        highContrast = highContrast,
+                    )
+                    for ((bgLabel, expectedBg) in listOf("tint" to opaqueTint, "composited" to compositedBg)) {
+                        checkContrast(failures, "$tag $alphaLabel border vs $bgLabel", translucentColors.border, expectedBg, chromeFloor)
+                        checkContrast(failures, "$tag $alphaLabel tick vs $bgLabel", translucentColors.tick, expectedBg, chromeFloor)
+                        checkContrast(failures, "$tag $alphaLabel telemetryActive vs $bgLabel", translucentColors.telemetryActive, expectedBg, chromeFloor)
+                        checkContrast(failures, "$tag $alphaLabel telemetryIdle vs $bgLabel", translucentColors.telemetryIdle, expectedBg, chromeFloor)
+                        checkContrast(failures, "$tag $alphaLabel divider vs $bgLabel", translucentColors.divider, expectedBg, chromeFloor)
+                    }
+                    checkContrast(failures, "$tag $alphaLabel labelColor vs composited", translucentColors.labelColor, compositedBg, textFloor)
+                }
+
+                // 3. Color.Transparent and Color.Unspecified must fall back to opaque colorScheme.surface
+                val surfaceReference = cyberpunkTacticalColors(
+                    colorScheme = cs,
+                    accentColor = cs.primary,
+                    surfaceBackground = fallbackSurface,
+                    highContrast = highContrast,
+                )
+                for ((fallbackLabel, fallbackInput) in listOf(
+                    "transparent" to Color.Transparent,
+                    "unspecified" to Color.Unspecified,
+                )) {
+                    val fallbackColors = cyberpunkTacticalColors(
+                        colorScheme = cs,
+                        accentColor = cs.primary,
+                        surfaceBackground = fallbackInput,
+                        highContrast = highContrast,
+                    )
+                    assertEquals(
+                        "$tag $fallbackLabel must fall back to colorScheme.surface instead of black",
+                        surfaceReference,
+                        fallbackColors,
+                    )
+                    checkContrast(failures, "$tag $fallbackLabel border vs surface", fallbackColors.border, fallbackSurface, chromeFloor)
+                    checkContrast(failures, "$tag $fallbackLabel tick vs surface", fallbackColors.tick, fallbackSurface, chromeFloor)
+                    checkContrast(failures, "$tag $fallbackLabel telemetryActive vs surface", fallbackColors.telemetryActive, fallbackSurface, chromeFloor)
+                    checkContrast(failures, "$tag $fallbackLabel telemetryIdle vs surface", fallbackColors.telemetryIdle, fallbackSurface, chromeFloor)
+                    checkContrast(failures, "$tag $fallbackLabel divider vs surface", fallbackColors.divider, fallbackSurface, chromeFloor)
+                    checkContrast(failures, "$tag $fallbackLabel labelColor vs surface", fallbackColors.labelColor, fallbackSurface, textFloor)
+                }
+            }
+        }
+
+        assertTrue(
+            "Cyberpunk tactical colors contrast failures (${failures.size}):\n${failures.take(30).joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun resolveCyberpunkTacticalFrameColorsMeetContrastForSingleAndDualZoneAcrossAll64PalettesAndProfiles() {
+        assertEquals(64, Palettes.ALL.size)
+        val profiles = listOf(
+            Triple("STANDARD", LayoutPacks.CYBERPUNK, false),
+            Triple("OLED_VOID", LayoutPacks.CYBERPUNK.copy(useVoidBackground = true), false),
+            Triple("HIGH_CONTRAST", LayoutPacks.CYBERPUNK, true),
+            Triple("OLED_VOID_HIGH_CONTRAST", LayoutPacks.CYBERPUNK.copy(useVoidBackground = true), true),
+        )
+        val failures = mutableListOf<String>()
+
+        for ((profileName, layout, highContrast) in profiles) {
+            val chromeFloor = ColorContrast.chromeFloor(highContrast)
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, layout, highContrast = highContrast)
+                val tag = "$profileName/${palette.key}"
+                val fallbackSurface = cs.surface.copy(alpha = 1f)
+
+                // 1. Single-zone opaque container
+                val singleOpaque = resolveCyberpunkTacticalFrameColors(
+                    accentColor = cs.primary,
+                    containerColor = cs.surfaceContainerLow,
+                    colorScheme = cs,
+                    topSurfaceColor = null,
+                    highContrast = highContrast,
+                )
+                assertEquals("$tag single-zone opaque topBorderColor must equal bottomBorderColor", singleOpaque.bottomBorderColor, singleOpaque.topBorderColor)
+                assertEquals("$tag single-zone opaque tickColor must equal bottomBorderColor", singleOpaque.bottomBorderColor, singleOpaque.tickColor)
+                checkContrast(failures, "$tag single-zone opaque bottom", singleOpaque.bottomBorderColor, cs.surfaceContainerLow, chromeFloor)
+
+                // 2. Dual-zone opaque container + opaque top header strip
+                val dualOpaqueHeader = resolveCyberpunkTacticalFrameColors(
+                    accentColor = cs.primary,
+                    containerColor = cs.surfaceContainerLow,
+                    colorScheme = cs,
+                    topSurfaceColor = cs.primaryContainer,
+                    highContrast = highContrast,
+                )
+                checkContrast(failures, "$tag dual-zone opaque header top", dualOpaqueHeader.topBorderColor, cs.primaryContainer, chromeFloor)
+                checkContrast(failures, "$tag dual-zone opaque header tick", dualOpaqueHeader.tickColor, cs.primaryContainer, chromeFloor)
+                checkContrast(failures, "$tag dual-zone opaque header bottom", dualOpaqueHeader.bottomBorderColor, cs.surfaceContainerLow, chromeFloor)
+
+                // 3. Dual-zone translucent container + translucent header strip
+                val translucentContainer = cs.surfaceContainerLow.copy(alpha = 0.85f)
+                val resolvedOpaqueContainer = ColorContrast.compositeOver(
+                    foreground = translucentContainer,
+                    background = fallbackSurface,
+                )
+                val translucentHeader = cs.primary.copy(alpha = 0.24f)
+                val compositedHeader = ColorContrast.compositeOver(
+                    foreground = translucentHeader,
+                    background = resolvedOpaqueContainer,
+                )
+                val dualTranslucent = resolveCyberpunkTacticalFrameColors(
+                    accentColor = cs.primary,
+                    containerColor = translucentContainer,
+                    colorScheme = cs,
+                    topSurfaceColor = translucentHeader,
+                    highContrast = highContrast,
+                )
+                checkContrast(failures, "$tag dual-zone translucent top vs composited header", dualTranslucent.topBorderColor, compositedHeader, chromeFloor)
+                checkContrast(failures, "$tag dual-zone translucent tick vs composited header", dualTranslucent.tickColor, compositedHeader, chromeFloor)
+                checkContrast(failures, "$tag dual-zone translucent bottom vs tint", dualTranslucent.bottomBorderColor, translucentContainer.copy(alpha = 1f), chromeFloor)
+                checkContrast(failures, "$tag dual-zone translucent bottom vs composited container", dualTranslucent.bottomBorderColor, resolvedOpaqueContainer, chromeFloor)
+
+                // 4. Dual-zone transparent container + translucent header falls back to colorScheme.surface
+                val headerOverFallback = ColorContrast.compositeOver(
+                    foreground = translucentHeader,
+                    background = fallbackSurface,
+                )
+                val dualTransparentContainer = resolveCyberpunkTacticalFrameColors(
+                    accentColor = cs.primary,
+                    containerColor = Color.Transparent,
+                    colorScheme = cs,
+                    topSurfaceColor = translucentHeader,
+                    highContrast = highContrast,
+                )
+                checkContrast(failures, "$tag dual-zone transparent container top", dualTransparentContainer.topBorderColor, headerOverFallback, chromeFloor)
+                checkContrast(failures, "$tag dual-zone transparent container tick", dualTransparentContainer.tickColor, headerOverFallback, chromeFloor)
+                checkContrast(failures, "$tag dual-zone transparent container bottom", dualTransparentContainer.bottomBorderColor, fallbackSurface, chromeFloor)
+            }
+        }
+
+        assertTrue(
+            "Cyberpunk dual-zone frame resolver contrast failures (${failures.size}):\n${failures.take(30).joinToString("\n")}",
             failures.isEmpty(),
         )
     }

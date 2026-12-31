@@ -62,6 +62,7 @@ import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
 import app.linkpoint.viewer.theme.searchHighlightColors
 import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /** Session-scoped reactive resident name map flow provided by `Root` for inline SLURL name tokens. */
 val LocalAvatarNamesFlow = staticCompositionLocalOf<StateFlow<Map<UUID, AvatarName>>?> { null }
@@ -112,26 +113,26 @@ fun LinkifiedMessageText(
     var menuExpanded by remember { mutableStateOf(false) }
 
     val agentProfileFallback = viewerStringResource("uri_label_resident_profile", "Resident profile")
-    val agentImFallback = viewerStringResource("uri_label_message_resident", "Message resident")
+    val agentImFallback = stringResource(UiComponentsR.string.uri_label_message_resident)
     val groupInfoFallback = viewerStringResource("uri_label_group_info", "Group info")
-    val groupChatFallback = viewerStringResource("uri_label_group_chat", "Group chat")
-    val parcelInfoFallback = viewerStringResource("uri_label_parcel_info", "Parcel info")
-    val profileSuffix = viewerStringResource("uri_label_profile_suffix", "Profile")
+    val groupChatFallback = stringResource(UiComponentsR.string.uri_label_group_chat)
+    val parcelInfoFallback = stringResource(UiComponentsR.string.uri_label_parcel_info)
+    val profileSuffix = stringResource(UiComponentsR.string.uri_label_profile_suffix)
     val groupSuffix = viewerStringResource("uri_label_group_suffix", "Group")
-    val payResidentFallback = viewerStringResource("uri_label_pay_resident", "Pay resident")
-    val offerTeleportFallback = viewerStringResource("uri_label_offer_teleport", "Offer teleport")
-    val addFriendFallback = viewerStringResource("uri_label_add_friend", "Add friend")
-    val removeFriendFallback = viewerStringResource("uri_label_remove_friend", "Remove friend")
-    val blockResidentFallback = viewerStringResource("uri_label_block_resident", "Block resident")
-    val unblockResidentFallback = viewerStringResource("uri_label_unblock_resident", "Unblock resident")
+    val payResidentFallback = stringResource(UiComponentsR.string.uri_label_pay_resident)
+    val offerTeleportFallback = stringResource(UiComponentsR.string.uri_label_offer_teleport)
+    val addFriendFallback = stringResource(UiComponentsR.string.uri_label_add_friend)
+    val removeFriendFallback = stringResource(UiComponentsR.string.uri_label_remove_friend)
+    val blockResidentFallback = stringResource(UiComponentsR.string.uri_label_block_resident)
+    val unblockResidentFallback = stringResource(UiComponentsR.string.uri_label_unblock_resident)
     val objectInfoFallback = viewerStringResource("uri_label_object_info", "Object info")
     val inventoryItemFallback = viewerStringResource("uri_label_inventory_item", "Inventory item")
     val experienceProfileFallback = viewerStringResource("uri_label_experience_profile", "Experience profile")
-    val placeInfoFallback = viewerStringResource("uri_label_place_info", "Place info")
+    val placeInfoFallback = stringResource(UiComponentsR.string.uri_label_place_info)
     val classifiedInfoFallback = viewerStringResource("uri_label_classified_info", "Classified")
     val eventInfoFallback = viewerStringResource("uri_label_event_info", "Event")
     val copyMenuA11yLabel = viewerStringResource("chat_link_open_copy_menu_a11y", "Open copy options")
-    val linkMenuTriggerCd = viewerStringResource("chat_link_menu_trigger_cd", "Link actions")
+    val linkMenuTriggerCd = stringResource(UiComponentsR.string.chat_link_menu_trigger_cd)
     val keywordAlertStateA11y = viewerStringResource("chat_keyword_alert_state_a11y", "Keyword alert matched")
     val openLinkLabel = viewerStringResource("chat_link_open_link", "Open link")
     val copyLinkLabel = viewerStringResource("chat_link_copy_link", "Copy link")
@@ -693,42 +694,42 @@ private fun formatInlineLinkLabel(
 
                 ViewerAgentVerb.PAY ->
                     if (preferredName != null) {
-                        context.getString(ViewerResourceBridge.stringResByName("uri_label_pay_resident_named", "Pay %1\$s"), preferredName)
+                        context.getString(UiComponentsR.string.uri_label_pay_resident_named, preferredName)
                     } else {
                         labels.payResidentFallback
                     }
 
                 ViewerAgentVerb.OFFER_TELEPORT ->
                     if (preferredName != null) {
-                        context.getString(ViewerResourceBridge.stringResByName("uri_label_offer_teleport_named", "Offer teleport to %1\$s"), preferredName)
+                        context.getString(UiComponentsR.string.uri_label_offer_teleport_named, preferredName)
                     } else {
                         labels.offerTeleportFallback
                     }
 
                 ViewerAgentVerb.REQUEST_FRIEND ->
                     if (preferredName != null) {
-                        context.getString(ViewerResourceBridge.stringResByName("uri_label_add_friend_named", "Add %1\$s as friend"), preferredName)
+                        context.getString(UiComponentsR.string.uri_label_add_friend_named, preferredName)
                     } else {
                         labels.addFriendFallback
                     }
 
                 ViewerAgentVerb.REMOVE_FRIEND ->
                     if (preferredName != null) {
-                        context.getString(ViewerResourceBridge.stringResByName("uri_label_remove_friend_named", "Remove %1\$s from friends"), preferredName)
+                        context.getString(UiComponentsR.string.uri_label_remove_friend_named, preferredName)
                     } else {
                         labels.removeFriendFallback
                     }
 
                 ViewerAgentVerb.MUTE ->
                     if (preferredName != null) {
-                        context.getString(ViewerResourceBridge.stringResByName("uri_label_block_resident_named", "Block %1\$s"), preferredName)
+                        context.getString(UiComponentsR.string.uri_label_block_resident_named, preferredName)
                     } else {
                         labels.blockResidentFallback
                     }
 
                 ViewerAgentVerb.UNMUTE ->
                     if (preferredName != null) {
-                        context.getString(ViewerResourceBridge.stringResByName("uri_label_unblock_resident_named", "Unblock %1\$s"), preferredName)
+                        context.getString(UiComponentsR.string.uri_label_unblock_resident_named, preferredName)
                     } else {
                         labels.unblockResidentFallback
                     }

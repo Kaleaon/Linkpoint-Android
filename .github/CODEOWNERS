@@ -68,6 +68,9 @@
 /viewer-host-ui/build.gradle.kts @Kaleaon
 /feature-build-studio/build.gradle.kts @Kaleaon
 /feature-settings/build.gradle.kts @Kaleaon
+/feature-inventory/build.gradle.kts @Kaleaon
+/feature-social/build.gradle.kts @Kaleaon
+/feature-world-tools/build.gradle.kts @Kaleaon
 /wear-contract/build.gradle.kts @Kaleaon
 /core/build.gradle.kts @Kaleaon
 /mockgrid/build.gradle.kts @Kaleaon

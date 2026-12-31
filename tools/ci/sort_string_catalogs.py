@@ -22,6 +22,15 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_RES_DIRS: tuple[Path, ...] = (
     REPO_ROOT / "app/src/main/res",
     REPO_ROOT / "wear/src/main/res",
+    REPO_ROOT / "viewer-host/src/main/res",
+    REPO_ROOT / "viewer-theme/src/main/res",
+    REPO_ROOT / "viewer-ui-state/src/main/res",
+    REPO_ROOT / "viewer-ui-components/src/main/res",
+    REPO_ROOT / "feature-build-studio/src/main/res",
+    REPO_ROOT / "feature-settings/src/main/res",
+    REPO_ROOT / "feature-inventory/src/main/res",
+    REPO_ROOT / "feature-social/src/main/res",
+    REPO_ROOT / "feature-world-tools/src/main/res",
 )
 
 

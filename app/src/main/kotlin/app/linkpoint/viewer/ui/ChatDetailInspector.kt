@@ -45,6 +45,7 @@ import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 @Composable
 internal fun ChatDetailInspector(
@@ -56,7 +57,7 @@ internal fun ChatDetailInspector(
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val moderationFallbackError = stringResource(R.string.social_chat_group_roster_moderation_failed)
+    val moderationFallbackError = stringResource(FeatureSocialR.string.social_chat_group_roster_moderation_failed)
     val chat by host.session.chat.collectAsStateWithLifecycle()
     val conferenceChat by host.session.conferenceChat.collectAsStateWithLifecycle()
     val groupChat by host.session.groupChat.collectAsStateWithLifecycle()
@@ -471,7 +472,7 @@ internal fun ChatDetailInspector(
                                                                     actionCoordinator.showError(
                                                                         e.toUserFacingError(
                                                                             context,
-                                                                            fallbackResId = R.string.social_chat_group_roster_moderation_failed,
+                                                                            fallbackResId = FeatureSocialR.string.social_chat_group_roster_moderation_failed,
                                                                         ),
                                                                     )
                                                                 } finally {

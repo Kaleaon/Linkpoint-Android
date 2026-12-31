@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -27,6 +28,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /** Pure formatting helper for unread badge counters (`null` when `<= 0`, `"99+"` above 99). */
 fun formatBadgeCount(count: Int): String? = when {
@@ -142,7 +144,7 @@ fun LinkpointBadge(
         hostBackdropColor = hostBackdropColor,
     )
     val minSize = scaledAvatarSize(18.dp)
-    val cd = contentDescription ?: viewerPluralStringResource("shell_badge_unread_cd", "%1\$d unread", "%1\$d unread", count, count)
+    val cd = contentDescription ?: pluralStringResource(UiComponentsR.plurals.shell_badge_unread_cd, count, count)
     val baseModifier = modifier
         .defaultMinSize(minWidth = minSize, minHeight = minSize)
         .semantics(mergeDescendants = true) {

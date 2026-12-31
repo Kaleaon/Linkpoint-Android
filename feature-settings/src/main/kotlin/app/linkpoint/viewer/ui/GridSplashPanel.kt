@@ -90,11 +90,12 @@ import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CancellationException
 import java.io.ByteArrayInputStream
 import java.net.URI
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 enum class GridSplashTab(val label: String, @param:StringRes val labelRes: Int) {
-    SPLASH("Splash", labelRes = ViewerResourceBridge.stringResByName("enum_grid_splash_tab_splash", "Splash")),
+    SPLASH("Splash", labelRes = FeatureSettingsR.string.enum_grid_splash_tab_splash),
     DESTINATIONS("Destinations", labelRes = ViewerResourceBridge.stringResByName("enum_grid_splash_tab_destinations", "Destinations")),
-    INFO("Grid Info", labelRes = ViewerResourceBridge.stringResByName("enum_grid_splash_tab_info", "Grid Info")),
+    INFO("Grid Info", labelRes = FeatureSettingsR.string.enum_grid_splash_tab_info),
 }
 
 /** Returns true when a WebView navigation target must be blocked (anything other than a valid public `https://` URL). */
@@ -177,7 +178,7 @@ fun rememberGridLiveInfoState(
         } catch (e: Exception) {
             liveInfo = null
             infoError = e.message?.takeIf { it.isNotBlank() }
-                ?: context.getString(ViewerResourceBridge.stringResByName("shell_grid_splash_live_status_load_failed", "Could not load live grid status."))
+                ?: context.getString(FeatureSettingsR.string.shell_grid_splash_live_status_load_failed)
         } finally {
             loadingInfo = false
         }
@@ -197,19 +198,19 @@ fun rememberGridLiveInfoState(
 fun localizedGridStatusDescription(info: GridLiveInfo?): String? = when (info?.statusKind) {
     null -> null
     GridLiveStatusKind.SERVER -> info.statusDescription.ifBlank { null }
-    GridLiveStatusKind.CUSTOM_LOCAL -> viewerStringResource("shell_grid_splash_status_custom_local", "Custom / local development grid")
-    GridLiveStatusKind.OPENSIM_REACHABLE -> viewerStringResource("shell_grid_splash_status_opensim_reachable", "OpenSim Grid Info reachable")
-    GridLiveStatusKind.STATUS_RECEIVED -> viewerStringResource("shell_grid_splash_status_received", "Status received")
+    GridLiveStatusKind.CUSTOM_LOCAL -> stringResource(FeatureSettingsR.string.shell_grid_splash_status_custom_local)
+    GridLiveStatusKind.OPENSIM_REACHABLE -> stringResource(FeatureSettingsR.string.shell_grid_splash_status_opensim_reachable)
+    GridLiveStatusKind.STATUS_RECEIVED -> stringResource(FeatureSettingsR.string.shell_grid_splash_status_received)
 }
 
 /** Localized viewer-authored error text; raw exception/server detail passes through verbatim. */
 @Composable
 fun localizedGridError(info: GridLiveInfo?): String? = when (val kind = info?.errorKind) {
     null -> info?.error
-    is GridLiveErrorKind.InfoHttp -> viewerStringResource("shell_grid_splash_error_info_http", "Grid info returned HTTP %1\$d", kind.statusCode)
-    is GridLiveErrorKind.StatusHttp -> viewerStringResource("shell_grid_splash_error_status_http", "Grid status returned HTTP %1\$d", kind.statusCode)
-    GridLiveErrorKind.InfoUnreachable -> viewerStringResource("shell_grid_splash_error_info_unreachable", "Unable to reach grid info")
-    GridLiveErrorKind.StatusUnreachable -> viewerStringResource("shell_grid_splash_error_status_unreachable", "Unable to reach grid status")
+    is GridLiveErrorKind.InfoHttp -> stringResource(FeatureSettingsR.string.shell_grid_splash_error_info_http, kind.statusCode)
+    is GridLiveErrorKind.StatusHttp -> stringResource(FeatureSettingsR.string.shell_grid_splash_error_status_http, kind.statusCode)
+    GridLiveErrorKind.InfoUnreachable -> stringResource(FeatureSettingsR.string.shell_grid_splash_error_info_unreachable)
+    GridLiveErrorKind.StatusUnreachable -> stringResource(FeatureSettingsR.string.shell_grid_splash_error_status_unreachable)
 }
 
 /**
@@ -246,7 +247,7 @@ fun GridSplashPanel(
     ThemedToolPanel(
         title = grid.label,
         subtitle = localizedGridStatusDescription(liveInfo) ?: stringResource(
-            if (infoError != null) ViewerResourceBridge.stringResByName("shell_grid_splash_live_status_unavailable", "Live status unavailable") else ViewerResourceBridge.stringResByName("shell_grid_splash_subtitle", "Live Grid Splash & Destinations"),
+            if (infoError != null) FeatureSettingsR.string.shell_grid_splash_live_status_unavailable else FeatureSettingsR.string.shell_grid_splash_subtitle,
         ),
         modifier = modifier.testTag("grid_splash_panel"),
         headerActions = {
@@ -254,7 +255,7 @@ fun GridSplashPanel(
                 onClick = liveState.onRefresh,
                 modifier = Modifier.testTag("grid_splash_refresh").minimumInteractiveComponentSize(),
             ) {
-                Icon(LinkpointIcons.Action.Refresh, contentDescription = viewerStringResource("shell_grid_splash_refresh_info_cd", "Refresh grid info"), modifier = Modifier.size(18.dp))
+                Icon(LinkpointIcons.Action.Refresh, contentDescription = stringResource(FeatureSettingsR.string.shell_grid_splash_refresh_info_cd), modifier = Modifier.size(18.dp))
             }
         },
     ) {
@@ -286,7 +287,7 @@ fun GridSplashPanel(
 
         if (selectedDestination != null) {
             ThemedInlineStatusBanner(
-                title = viewerStringResource("shell_grid_splash_start_destination_selected", "Start destination selected"),
+                title = stringResource(FeatureSettingsR.string.shell_grid_splash_start_destination_selected),
                 titleStyle = MaterialTheme.typography.labelSmall,
                 message = selectedDestination.toDisplayLabel(),
                 messageMaxLines = 1,
@@ -298,7 +299,7 @@ fun GridSplashPanel(
                         onClick = onClearDestination,
                         variant = ThemedButtonVariant.TEXT,
                     ) {
-                        Text(viewerStringResource("shell_bug_report_clear", "Clear"))
+                        Text(stringResource(FeatureSettingsR.string.shell_bug_report_clear))
                     }
                 },
             )
@@ -308,7 +309,7 @@ fun GridSplashPanel(
             GridSplashTab.SPLASH -> {
                 if (splashTargetUrl.isBlank()) {
                     Text(
-                        viewerStringResource("shell_grid_splash_this_grid_does_not_publish", "This grid does not publish a web splash page. Check the Grid Info tab for live grid endpoints."),
+                        stringResource(FeatureSettingsR.string.shell_grid_splash_this_grid_does_not_publish),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -324,7 +325,7 @@ fun GridSplashPanel(
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Text(
-                                viewerStringResource("shell_grid_splash_tap_any_destination_or_slurl", "Tap any destination or SLurl link below to set your login region."),
+                                stringResource(FeatureSettingsR.string.shell_grid_splash_tap_any_destination_or_slurl),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = contentCs.onSurfaceVariant,
                             )
@@ -344,7 +345,7 @@ fun GridSplashPanel(
                             ) {
                                 Icon(LinkpointIcons.Action.OpenExternal, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                                Text(viewerStringResource("shell_grid_splash_open_splash_page", "Open Splash Page"))
+                                Text(stringResource(FeatureSettingsR.string.shell_grid_splash_open_splash_page))
                             }
                         }
                     }
@@ -354,7 +355,7 @@ fun GridSplashPanel(
             GridSplashTab.DESTINATIONS -> {
                 if (destinationsTargetUrl.isBlank()) {
                     Text(
-                        viewerStringResource("shell_grid_splash_no_destinations_guide_url_is", "No Destinations Guide URL is configured for %1\$s.", grid.label),
+                        stringResource(FeatureSettingsR.string.shell_grid_splash_no_destinations_guide_url_is, grid.label),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -370,7 +371,7 @@ fun GridSplashPanel(
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Text(
-                                viewerStringResource("shell_grid_splash_tap_visit_this_location_or", "Tap \"Visit this location\" or any secondlife:// / hop:// link to start there on login."),
+                                stringResource(FeatureSettingsR.string.shell_grid_splash_tap_visit_this_location_or),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = frostedCs.onSurfaceVariant,
                             )
@@ -390,7 +391,7 @@ fun GridSplashPanel(
                             ) {
                                 Icon(LinkpointIcons.Action.OpenExternal, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                                Text(viewerStringResource("shell_grid_splash_open_destinations_guide", "Open Destinations Guide"))
+                                Text(stringResource(FeatureSettingsR.string.shell_grid_splash_open_destinations_guide))
                             }
                         }
                     }
@@ -415,7 +416,7 @@ fun GridSplashPanel(
         val webTag = if (dialogTab == GridSplashTab.SPLASH) "grid_splash_webview" else "grid_destinations_webview"
         val reloadPrefix = if (dialogTab == GridSplashTab.SPLASH) "splash" else "dest"
         val webViewDescription = if (dialogTab == GridSplashTab.SPLASH) {
-            viewerStringResource("shell_grid_splash_webview_cd", "%1\$s splash page", grid.label)
+            stringResource(FeatureSettingsR.string.shell_grid_splash_webview_cd, grid.label)
         } else {
             viewerStringResource("shell_grid_destinations_webview_cd", "%1\$s destinations guide", grid.label)
         }
@@ -464,7 +465,7 @@ fun GridSplashPanel(
             ) {
                 ThemedToolPanel(
                     title = dialogTitle,
-                    subtitle = viewerStringResource("shell_grid_splash_web_dialog_subtitle", "Tap any SLurl link to select your start location"),
+                    subtitle = stringResource(FeatureSettingsR.string.shell_grid_splash_web_dialog_subtitle),
                     onClose = dismissOverlay,
                     headerFocusRequester = headerFocusRequester,
                     fillHeight = true,
@@ -537,13 +538,13 @@ fun GridInfoDetails(
         if (loading) {
             LinkpointLoadingState(
                 layout = LinkpointLoadingLayout.Inline,
-                label = viewerStringResource("shell_grid_splash_querying_live_grid_status", "Querying live grid status…"),
+                label = stringResource(FeatureSettingsR.string.shell_grid_splash_querying_live_grid_status),
                 contentPadding = PaddingValues(),
                 modifier = Modifier.testTag("grid_info_loading_state"),
             )
         }
         if (showSectionTitle) {
-            ThemedSectionTitle(viewerStringResource("shell_help_live_grid_status_title", "Live Grid Status"))
+            ThemedSectionTitle(stringResource(FeatureSettingsR.string.shell_help_live_grid_status_title))
         }
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
@@ -559,8 +560,8 @@ fun GridInfoDetails(
                 val localizedStatus = localizedGridStatusDescription(info)
                 val statusText = when {
                     localizedStatus != null -> localizedStatus
-                    loading -> viewerStringResource("shell_grid_splash_checking", "Checking…")
-                    error != null -> viewerStringResource("shell_grid_splash_unavailable", "Unavailable")
+                    loading -> stringResource(FeatureSettingsR.string.shell_grid_splash_checking)
+                    error != null -> stringResource(FeatureSettingsR.string.shell_grid_splash_unavailable)
                     else -> "—"
                 }
                 val statusColor = when {
@@ -606,7 +607,7 @@ fun GridInfoDetails(
         }
 
         if (!info?.activeIncidents.isNullOrEmpty()) {
-            ThemedSectionTitle(viewerStringResource("shell_help_active_incidents_title", "Active Grid Notices & Incidents"))
+            ThemedSectionTitle(stringResource(FeatureSettingsR.string.shell_help_active_incidents_title))
             for (incident in info.activeIncidents) {
                 ThemedInlineStatusBanner(
                     message = incident,
@@ -618,7 +619,7 @@ fun GridInfoDetails(
         }
 
         if (showEndpoints) {
-            ThemedSectionTitle(viewerStringResource("shell_grid_splash_endpoints", "Endpoints"))
+            ThemedSectionTitle(stringResource(FeatureSettingsR.string.shell_grid_splash_endpoints))
             val endpointLinks = resolveGridSplashEndpointLinks(grid = grid, info = info)
             val splashUrl = endpointLinks.splashUrl
             val destinationsUrl = endpointLinks.destinationsUrl
@@ -626,34 +627,34 @@ fun GridInfoDetails(
             val registerUrl = endpointLinks.registerUrl
             val passwordUrl = endpointLinks.passwordUrl
 
-            InfoKeyValue(viewerStringResource("shell_grid_splash_endpoint_login_uri", "Login URI"), grid.loginUrl)
+            InfoKeyValue(stringResource(FeatureSettingsR.string.shell_grid_splash_endpoint_login_uri), grid.loginUrl)
             if (splashUrl.isNotEmpty()) {
-                InfoLinkRow(viewerStringResource("shell_grid_splash_endpoint_splash_url", "Splash URL"), splashUrl, modifier = Modifier.testTag("grid_info_splash_link"))
+                InfoLinkRow(stringResource(FeatureSettingsR.string.shell_grid_splash_endpoint_splash_url), splashUrl, modifier = Modifier.testTag("grid_info_splash_link"))
             } else {
-                InfoKeyValue(viewerStringResource("shell_grid_splash_endpoint_splash_url", "Splash URL"), "—")
+                InfoKeyValue(stringResource(FeatureSettingsR.string.shell_grid_splash_endpoint_splash_url), "—")
             }
             if (destinationsUrl.isNotEmpty()) {
-                InfoLinkRow(viewerStringResource("shell_grid_splash_endpoint_destinations", "Destinations"), destinationsUrl, modifier = Modifier.testTag("grid_info_destinations_link"))
+                InfoLinkRow(stringResource(FeatureSettingsR.string.shell_grid_splash_endpoint_destinations), destinationsUrl, modifier = Modifier.testTag("grid_info_destinations_link"))
             } else {
-                InfoKeyValue(viewerStringResource("shell_grid_splash_endpoint_destinations", "Destinations"), "—")
+                InfoKeyValue(stringResource(FeatureSettingsR.string.shell_grid_splash_endpoint_destinations), "—")
             }
             if (helpUrl.isNotEmpty()) {
                 InfoLinkRow(
-                    label = viewerStringResource("shell_grid_splash_endpoint_help", "Help"),
+                    label = stringResource(FeatureSettingsR.string.shell_grid_splash_endpoint_help),
                     url = helpUrl,
                     modifier = Modifier.testTag("grid_info_help_link"),
                 )
             }
             if (registerUrl.isNotEmpty()) {
                 InfoLinkRow(
-                    label = viewerStringResource("shell_grid_splash_endpoint_sign_up", "Sign Up"),
+                    label = stringResource(FeatureSettingsR.string.shell_grid_splash_endpoint_sign_up),
                     url = registerUrl,
                     modifier = Modifier.testTag("grid_info_register_link"),
                 )
             }
             if (passwordUrl.isNotEmpty()) {
                 InfoLinkRow(
-                    label = viewerStringResource("shell_grid_splash_endpoint_reset_password", "Reset Password"),
+                    label = stringResource(FeatureSettingsR.string.shell_grid_splash_endpoint_reset_password),
                     url = passwordUrl,
                     modifier = Modifier.testTag("grid_info_password_link"),
                 )
@@ -670,7 +671,7 @@ fun GridInfoDetails(
         ) {
             Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-            Text(viewerStringResource("shell_grid_splash_refresh_live_grid_info", "Refresh Live Grid Info"))
+            Text(stringResource(FeatureSettingsR.string.shell_grid_splash_refresh_live_grid_info))
         }
     }
 }
@@ -763,62 +764,6 @@ fun InfoLinkRow(
     }
 }
 
-@Stable
-class SlurlWebViewController {
-    var canGoBack by mutableStateOf(false)
-    var isLoading by mutableStateOf(false)
-    var loadProgress by mutableIntStateOf(0)
-
-    var onGoBack: (() -> Unit)? = null
-    var onReload: (() -> Unit)? = null
-
-    fun goBack() {
-        if (canGoBack) {
-            onGoBack?.invoke()
-        }
-    }
-
-    fun reload() {
-        onReload?.invoke()
-    }
-
-    fun onPageStarted(canGoBack: Boolean) {
-        this.isLoading = true
-        this.loadProgress = 0
-        this.canGoBack = canGoBack
-    }
-
-    fun onProgressChanged(newProgress: Int, canGoBack: Boolean) {
-        val clamped = newProgress.coerceIn(0, 100)
-        this.loadProgress = clamped
-        this.canGoBack = canGoBack
-        if (clamped >= 100) {
-            this.isLoading = false
-        }
-    }
-
-    fun onPageFinished(canGoBack: Boolean) {
-        this.isLoading = false
-        this.loadProgress = 100
-        this.canGoBack = canGoBack
-    }
-
-    fun onError() {
-        this.isLoading = false
-        this.loadProgress = 0
-        this.canGoBack = false
-    }
-
-    fun reset() {
-        this.canGoBack = false
-        this.isLoading = false
-        this.loadProgress = 0
-    }
-}
-
-@Composable
-fun rememberSlurlWebViewController(): SlurlWebViewController = remember { SlurlWebViewController() }
-
 @Composable
 fun SlurlWebViewErrorFallback(
     errorMessage: String,
@@ -862,7 +807,7 @@ fun SlurlWebViewErrorFallback(
                         .testTag("slurl_webview_error_reload"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
-                    Text(viewerStringResource("shell_grid_splash_reload", "Reload"))
+                    Text(stringResource(FeatureSettingsR.string.shell_grid_splash_reload))
                 }
                 ThemedButton(
                     onClick = {
@@ -890,7 +835,7 @@ fun SlurlWebViewErrorFallback(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("slurl_webview_error_open_browser"),
                 ) {
-                    Text(viewerStringResource("shell_grid_splash_open_in_browser", "Open in Browser"))
+                    Text(stringResource(FeatureSettingsR.string.shell_grid_splash_open_in_browser))
                 }
             }
             browserLaunchError?.let { errMsg ->
@@ -905,7 +850,7 @@ fun SlurlWebViewErrorFallback(
                         ThemedButton(
                             onClick = {
                                 val cm = context.getSystemService(ClipboardManager::class.java)
-                                cm?.setPrimaryClip(ClipData.newPlainText(context.getString(ViewerResourceBridge.stringResByName("shell_grid_splash_link_clipboard_label", "Grid Link")), url))
+                                cm?.setPrimaryClip(ClipData.newPlainText(context.getString(FeatureSettingsR.string.shell_grid_splash_link_clipboard_label), url))
                                 linkCopied = true
                             },
                             modifier = Modifier
@@ -943,7 +888,7 @@ fun SlurlWebView(
     val isDark = !LocalLinkpoint.current.isLight
     val latestCallback by rememberUpdatedState(onSlurlSelected)
     val resolvedContentDescription = contentDescription?.takeIf { it.isNotBlank() }
-        ?: viewerStringResource("shell_slurl_webview_default_cd", "Embedded grid web page")
+        ?: stringResource(FeatureSettingsR.string.shell_slurl_webview_default_cd)
     var lastLoaded by remember(gridCacheKey) { mutableStateOf("") }
     var retryCount by remember(reloadKey, url, gridCacheKey, appLanguageTag) { mutableIntStateOf(0) }
     var crashOrErrorMessage by remember(reloadKey, url, retryCount, gridCacheKey, appLanguageTag) { mutableStateOf<String?>(null) }
@@ -1021,7 +966,7 @@ fun SlurlWebView(
     if (crashOrErrorMessage != null) {
         SlurlWebViewErrorFallback(
             errorMessage = crashOrErrorMessage
-                ?: viewerStringResource("shell_slurl_webview_preview_unavailable", "Web preview unavailable"),
+                ?: stringResource(FeatureSettingsR.string.shell_slurl_webview_preview_unavailable),
             url = url,
             onReload = {
                 lastLoaded = ""
@@ -1033,9 +978,9 @@ fun SlurlWebView(
     }
 
     val loadingLabel = if (controller.loadProgress in 1..99) {
-        viewerStringResource("shell_slurl_webview_loading_progress", "Loading page (%1\$d%%)…", controller.loadProgress)
+        stringResource(FeatureSettingsR.string.shell_slurl_webview_loading_progress, controller.loadProgress)
     } else {
-        viewerStringResource("shell_slurl_webview_loading", "Loading page…")
+        stringResource(FeatureSettingsR.string.shell_slurl_webview_loading)
     }
 
     Column(modifier = modifier) {
@@ -1127,7 +1072,7 @@ fun SlurlWebView(
                                     controller.onError()
                                     val desc = error?.description?.toString().orEmpty()
                                     crashOrErrorMessage = desc.ifBlank {
-                                        context.getString(ViewerResourceBridge.stringResByName("shell_slurl_webview_preview_load_failed", "Unable to load web preview"))
+                                        context.getString(FeatureSettingsR.string.shell_slurl_webview_preview_load_failed)
                                     }
                                 }
                             }
@@ -1140,7 +1085,7 @@ fun SlurlWebView(
                                 if (request?.isForMainFrame == true && (errorResponse?.statusCode ?: 200) >= 400) {
                                     controller.onError()
                                     crashOrErrorMessage = context.getString(
-                                        ViewerResourceBridge.stringResByName("shell_slurl_webview_http_error", "Page returned HTTP %1\$d"),
+                                        FeatureSettingsR.string.shell_slurl_webview_http_error,
                                         errorResponse?.statusCode ?: 0,
                                     )
                                 }
@@ -1158,7 +1103,7 @@ fun SlurlWebView(
                                 if (webViewRef === view) webViewRef = null
                                 controller.onError()
                                 crashOrErrorMessage =
-                                    context.getString(ViewerResourceBridge.stringResByName("shell_slurl_webview_renderer_closed", "Web preview renderer closed — tap Reload or Open in Browser."))
+                                    context.getString(FeatureSettingsR.string.shell_slurl_webview_renderer_closed)
                                 return true
                             }
                         }

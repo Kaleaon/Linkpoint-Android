@@ -11,11 +11,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
-import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 object LinkpointCrystalDefaults {
     const val DEFAULT_CONTENT_DESCRIPTION = "Linkpoint crystal logo"
@@ -40,7 +41,7 @@ fun LinkpointCrystal(
     // from string resources so TalkBack speaks it in the app locale. A
     // null (decorative) or caller-supplied custom description passes
     // through unchanged.
-    val localizedDefaultDescription = viewerStringResource("shell_crystal_logo_content_description", "Linkpoint crystal logo")
+    val localizedDefaultDescription = stringResource(UiComponentsR.string.shell_crystal_logo_content_description)
     val effectiveContentDescription =
         if (contentDescription == LinkpointCrystalDefaults.DEFAULT_CONTENT_DESCRIPTION) {
             localizedDefaultDescription
