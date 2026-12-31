@@ -1905,9 +1905,12 @@
     <string name="world_oxp_backup_badge_blocked">Export blockiert</string>
     <string name="world_oxp_backup_badge_full">Vollständiger Export erlaubt</string>
     <string name="world_oxp_backup_badge_partial">Teilexport (eingeschränkte ausgeschlossen)</string>
-    <string name="world_oxp_backup_cancelled_summary">Export abgebrochen (%1$d von %2$d Assets heruntergeladen).</string>
-    <string name="world_oxp_backup_completed_summary">%1$d Prims, %2$d Assets und %3$d Inhalte im .oxp-Archiv gespeichert.</string>
-    <string name="world_oxp_backup_completed_with_skips">%1$d eingeschränkte Assets und %2$d eingeschränkte Inhalte ausgeschlossen.</string>
+    <plurals name="world_oxp_backup_cancelled_summary">
+        <item quantity="one">Export abgebrochen (%1$d von %2$d Ressource heruntergeladen).</item>
+        <item quantity="other">Export abgebrochen (%1$d von %2$d Ressourcen heruntergeladen).</item>
+    </plurals>
+    <string name="world_oxp_backup_completed_summary">%1$s, %2$s und %3$s im .oxp-Archiv gespeichert.</string>
+    <string name="world_oxp_backup_completed_with_skips">%1$s und %2$s ausgeschlossen.</string>
     <string name="world_oxp_backup_deny_not_creator">Von anderem Bewohner erstellt</string>
     <plurals name="world_oxp_backup_failed_downloads_assets">
         <item quantity="one">%1$d Asset konnte nicht heruntergeladen werden</item>
@@ -1918,10 +1921,19 @@
         <item quantity="other">%1$d Inhaltselemente konnten nicht heruntergeladen werden</item>
     </plurals>
     <string name="world_oxp_backup_failed_downloads_detail">%1$s; %2$s.</string>
-    <string name="world_oxp_backup_failed_summary">Export fehlgeschlagen (%1$d von %2$d Assets heruntergeladen): %3$s</string>
-    <string name="world_oxp_backup_interrupted_summary">Verbindung während des Exports getrennt (%1$d von %2$d Assets heruntergeladen).</string>
-    <string name="world_oxp_backup_limit_exceeded_summary">Export gestoppt: Archiv überschreitet das Limit von %1$d MB für dieses Gerät (%2$d von %3$d Assets heruntergeladen).</string>
-    <string name="world_oxp_backup_summary_counts">%1$d/%2$d Prims · %3$d/%4$d Assets · %5$d/%6$d Inhalte erlaubt</string>
+    <plurals name="world_oxp_backup_failed_summary">
+        <item quantity="one">Export fehlgeschlagen (%1$d von %2$d Ressource heruntergeladen): %3$s</item>
+        <item quantity="other">Export fehlgeschlagen (%1$d von %2$d Ressourcen heruntergeladen): %3$s</item>
+    </plurals>
+    <plurals name="world_oxp_backup_interrupted_summary">
+        <item quantity="one">Verbindung während des Exports getrennt (%1$d von %2$d Ressource heruntergeladen).</item>
+        <item quantity="other">Verbindung während des Exports getrennt (%1$d von %2$d Ressourcen heruntergeladen).</item>
+    </plurals>
+    <plurals name="world_oxp_backup_limit_exceeded_summary">
+        <item quantity="one">Export gestoppt: Archiv überschreitet das Limit von %1$d MB für dieses Gerät (%2$d von %3$d Ressource heruntergeladen).</item>
+        <item quantity="other">Export gestoppt: Archiv überschreitet das Limit von %1$d MB für dieses Gerät (%2$d von %3$d Ressourcen heruntergeladen).</item>
+    </plurals>
+    <string name="world_oxp_backup_summary_counts">%1$s · %2$s · %3$s erlaubt</string>
     <plurals name="world_oxp_count_materials">
         <item quantity="one">%1$d PBR-Material</item>
         <item quantity="other">%1$d PBR-Materialien</item>
@@ -1946,11 +1958,59 @@
         <item quantity="one">%1$d Textur</item>
         <item quantity="other">%1$d Texturen</item>
     </plurals>
+    <plurals name="world_oxp_fragment_assets">
+        <item quantity="one">%1$d Ressource</item>
+        <item quantity="other">%1$d Ressourcen</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_assets_ratio">
+        <item quantity="one">%1$d/%2$d Ressource</item>
+        <item quantity="other">%1$d/%2$d Ressourcen</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_bundled_assets">
+        <item quantity="one">%1$d gebündelter Ressource</item>
+        <item quantity="other">%1$d gebündelten Ressourcen</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents">
+        <item quantity="one">%1$d Inhalt</item>
+        <item quantity="other">%1$d Inhalte</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents_ratio">
+        <item quantity="one">%1$d/%2$d Inhalt</item>
+        <item quantity="other">%1$d/%2$d Inhalte</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_items">
+        <item quantity="one">%1$d Inhalt</item>
+        <item quantity="other">%1$d Inhalte</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_linked_prims">
+        <item quantity="one">%1$d verlinktes Primitiv</item>
+        <item quantity="other">%1$d verlinkte Primitive</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims">
+        <item quantity="one">%1$d Primitiv</item>
+        <item quantity="other">%1$d Primitive</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims_ratio">
+        <item quantity="one">%1$d/%2$d Primitiv</item>
+        <item quantity="other">%1$d/%2$d Primitive</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_assets">
+        <item quantity="one">%1$d eingeschränkte Ressource</item>
+        <item quantity="other">%1$d eingeschränkte Ressourcen</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_contents">
+        <item quantity="one">%1$d eingeschränkter Inhalt</item>
+        <item quantity="other">%1$d eingeschränkte Inhalte</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_uploads">
+        <item quantity="one">%1$d Übertragung</item>
+        <item quantity="other">%1$d Übertragungen</item>
+    </plurals>
     <string name="world_oxp_import_badge_full_permitted">Vollständiger Export erlaubt</string>
-    <string name="world_oxp_import_cancelled_summary">Import nach %1$d Prims, %2$d Uploads und %3$d Inhalten abgebrochen.</string>
-    <string name="world_oxp_import_completed_linked">%1$d verlinkte Prims importiert (%2$d Assets hochgeladen, %3$d Inhalte wiederhergestellt).</string>
-    <string name="world_oxp_import_completed_unlinked">%1$d Prims importiert (%2$d Assets hochgeladen, %3$d Inhalte wiederhergestellt).</string>
-    <string name="world_oxp_import_confirm_fee_message">Das Hochladen von %1$d gebündelten Assets in dieses Grid kostet voraussichtlich L$ %2$d. Bestätige zum Hochladen und Rezzen von %3$d Prims.</string>
+    <string name="world_oxp_import_cancelled_summary">Import nach %1$s, %2$s und %3$s abgebrochen.</string>
+    <string name="world_oxp_import_completed_linked">%1$s importiert (%2$s hochgeladen, %3$s wiederhergestellt).</string>
+    <string name="world_oxp_import_completed_unlinked">%1$s importiert (%2$s hochgeladen, %3$s wiederhergestellt).</string>
+    <string name="world_oxp_import_confirm_fee_message">Das Hochladen von %1$s in dieses Grid kostet voraussichtlich L$ %2$d. Bestätige zum Hochladen und Rezzen von %3$s.</string>
     <string name="world_oxp_import_empty_hint">Wähle ein Firestorm .oxp v2-Archiv, um Prims, Assets und Upload-Gebühren anzuzeigen.</string>
     <string name="world_oxp_import_error_too_large">Archiv überschreitet das Limit von %1$d MB für dieses Gerät.</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
@@ -1958,7 +2018,7 @@
         <item quantity="one">Import nach %1$d Prim fehlgeschlagen: %2$s</item>
         <item quantity="other">Import nach %1$d Prims fehlgeschlagen: %2$s</item>
     </plurals>
-    <string name="world_oxp_import_interrupted_summary">Verbindung getrennt nach %1$d Prims, %2$d Uploads und %3$d Inhalten.</string>
+    <string name="world_oxp_import_interrupted_summary">Verbindung getrennt nach %1$s, %2$s und %3$s.</string>
     <string name="world_oxp_import_load_error">.oxp-Archiv konnte nicht geladen werden: %1$s</string>
     <string name="world_oxp_import_memory_trimmed_notice">Das geladene Archiv wurde freigegeben, um Speicher zu sparen. Wähle die .oxp-Datei erneut aus, um fortzufahren.</string>
     <string name="world_oxp_import_permission_allowed">Objekterstellung: Erlaubt</string>

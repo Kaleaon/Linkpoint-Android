@@ -456,8 +456,16 @@
     <string name="automation_trigger_desc_bt_disconnected_device">Gatilho: Quando o áudio Bluetooth desconectar (%1$s)</string>
     <string name="automation_trigger_desc_car_connected">Quando o Android Auto conectar</string>
     <string name="automation_trigger_desc_car_disconnected">Quando o Android Auto desconectar</string>
-    <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Gatilho: Multidão atinge %1$d+ avatares</string>
-    <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">Gatilho: Multidão cai para %1$d avatares ou menos</string>
+    <plurals name="automation_trigger_desc_crowd_high">
+        <item quantity="one">Gatilho: Multidão atinge %1$d+ avatar</item>
+        <item quantity="many">Gatilho: Multidão atinge %1$d+ avatares</item>
+        <item quantity="other">Gatilho: Multidão atinge %1$d+ avatares</item>
+    </plurals>
+    <plurals name="automation_trigger_desc_crowd_low">
+        <item quantity="one">Gatilho: Multidão cai para %1$d avatar ou menos</item>
+        <item quantity="many">Gatilho: Multidão cai para %1$d avatares ou menos</item>
+        <item quantity="other">Gatilho: Multidão cai para %1$d avatares ou menos</item>
+    </plurals>
     <string name="automation_trigger_desc_friend_nearby_any">Gatilho: Quando qualquer amigo chegar por perto</string>
     <string name="automation_trigger_desc_friend_nearby_target">Gatilho: Quando %1$s chegar por perto</string>
     <string name="automation_trigger_desc_friend_online_any">Gatilho: Quando qualquer amigo ficar online</string>

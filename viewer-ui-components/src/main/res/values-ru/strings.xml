@@ -460,8 +460,18 @@
     <string name="automation_trigger_desc_bt_disconnected_device">Триггер: При отключении Bluetooth-аудио (%1$s)</string>
     <string name="automation_trigger_desc_car_connected">При подключении Android Auto</string>
     <string name="automation_trigger_desc_car_disconnected">При отключении Android Auto</string>
-    <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Триггер: Рядом не менее %1$d аватаров</string>
-    <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">Триггер: Рядом не более %1$d аватаров</string>
+    <plurals name="automation_trigger_desc_crowd_high">
+        <item quantity="one">Триггер: Рядом не менее %1$d аватара</item>
+        <item quantity="few">Триггер: Рядом не менее %1$d аватаров</item>
+        <item quantity="many">Триггер: Рядом не менее %1$d аватаров</item>
+        <item quantity="other">Триггер: Рядом не менее %1$d аватаров</item>
+    </plurals>
+    <plurals name="automation_trigger_desc_crowd_low">
+        <item quantity="one">Триггер: Рядом не более %1$d аватара</item>
+        <item quantity="few">Триггер: Рядом не более %1$d аватаров</item>
+        <item quantity="many">Триггер: Рядом не более %1$d аватаров</item>
+        <item quantity="other">Триггер: Рядом не более %1$d аватаров</item>
+    </plurals>
     <string name="automation_trigger_desc_friend_nearby_any">Триггер: Когда любой друг появляется рядом</string>
     <string name="automation_trigger_desc_friend_nearby_target">Триггер: Когда %1$s появляется рядом</string>
     <string name="automation_trigger_desc_friend_online_any">Триггер: Когда любой друг входит в сеть</string>

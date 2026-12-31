@@ -1909,9 +1909,12 @@
     <string name="world_oxp_backup_badge_blocked">Export Blocked</string>
     <string name="world_oxp_backup_badge_full">Full Export Permitted</string>
     <string name="world_oxp_backup_badge_partial">Partial Export (Restricted Excluded)</string>
-    <string name="world_oxp_backup_cancelled_summary" tools:ignore="PluralsCandidate">Export cancelled (%1$d of %2$d assets downloaded).</string>
-    <string name="world_oxp_backup_completed_summary" tools:ignore="PluralsCandidate">Saved %1$d prims, %2$d assets, and %3$d contents to .oxp archive.</string>
-    <string name="world_oxp_backup_completed_with_skips" tools:ignore="PluralsCandidate">Excluded %1$d restricted assets and %2$d restricted content items.</string>
+    <plurals name="world_oxp_backup_cancelled_summary">
+        <item quantity="one">Export cancelled (%1$d of %2$d asset downloaded).</item>
+        <item quantity="other">Export cancelled (%1$d of %2$d assets downloaded).</item>
+    </plurals>
+    <string name="world_oxp_backup_completed_summary">Saved %1$s, %2$s, and %3$s to .oxp archive.</string>
+    <string name="world_oxp_backup_completed_with_skips">Excluded %1$s and %2$s.</string>
     <string name="world_oxp_backup_deny_not_creator">Created by another resident</string>
     <plurals name="world_oxp_backup_failed_downloads_assets">
         <item quantity="one">%1$d asset failed to download</item>
@@ -1922,10 +1925,19 @@
         <item quantity="other">%1$d content items failed to download</item>
     </plurals>
     <string name="world_oxp_backup_failed_downloads_detail">%1$s; %2$s.</string>
-    <string name="world_oxp_backup_failed_summary" tools:ignore="PluralsCandidate">Export failed (%1$d of %2$d assets downloaded): %3$s</string>
-    <string name="world_oxp_backup_interrupted_summary" tools:ignore="PluralsCandidate">Disconnected during export (%1$d of %2$d assets downloaded).</string>
-    <string name="world_oxp_backup_limit_exceeded_summary" tools:ignore="PluralsCandidate">Export stopped: archive exceeded this device\'s %1$d MB limit (%2$d of %3$d assets downloaded).</string>
-    <string name="world_oxp_backup_summary_counts" tools:ignore="PluralsCandidate">%1$d/%2$d prims · %3$d/%4$d assets · %5$d/%6$d contents permitted</string>
+    <plurals name="world_oxp_backup_failed_summary">
+        <item quantity="one">Export failed (%1$d of %2$d asset downloaded): %3$s</item>
+        <item quantity="other">Export failed (%1$d of %2$d assets downloaded): %3$s</item>
+    </plurals>
+    <plurals name="world_oxp_backup_interrupted_summary">
+        <item quantity="one">Disconnected during export (%1$d of %2$d asset downloaded).</item>
+        <item quantity="other">Disconnected during export (%1$d of %2$d assets downloaded).</item>
+    </plurals>
+    <plurals name="world_oxp_backup_limit_exceeded_summary">
+        <item quantity="one">Export stopped: archive exceeded this device\'s %1$d MB limit (%2$d of %3$d asset downloaded).</item>
+        <item quantity="other">Export stopped: archive exceeded this device\'s %1$d MB limit (%2$d of %3$d assets downloaded).</item>
+    </plurals>
+    <string name="world_oxp_backup_summary_counts">%1$s · %2$s · %3$s permitted</string>
     <plurals name="world_oxp_count_materials">
         <item quantity="one">%1$d PBR Material</item>
         <item quantity="other">%1$d PBR Materials</item>
@@ -1950,11 +1962,59 @@
         <item quantity="one">%1$d Texture</item>
         <item quantity="other">%1$d Textures</item>
     </plurals>
+    <plurals name="world_oxp_fragment_assets">
+        <item quantity="one">%1$d asset</item>
+        <item quantity="other">%1$d assets</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_assets_ratio">
+        <item quantity="one">%1$d/%2$d asset</item>
+        <item quantity="other">%1$d/%2$d assets</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_bundled_assets">
+        <item quantity="one">%1$d bundled asset</item>
+        <item quantity="other">%1$d bundled assets</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents">
+        <item quantity="one">%1$d content item</item>
+        <item quantity="other">%1$d contents</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents_ratio">
+        <item quantity="one">%1$d/%2$d content item</item>
+        <item quantity="other">%1$d/%2$d contents</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_items">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_linked_prims">
+        <item quantity="one">%1$d linked prim</item>
+        <item quantity="other">%1$d linked prims</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims">
+        <item quantity="one">%1$d prim</item>
+        <item quantity="other">%1$d prims</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims_ratio">
+        <item quantity="one">%1$d/%2$d prim</item>
+        <item quantity="other">%1$d/%2$d prims</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_assets">
+        <item quantity="one">%1$d restricted asset</item>
+        <item quantity="other">%1$d restricted assets</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_contents">
+        <item quantity="one">%1$d restricted content item</item>
+        <item quantity="other">%1$d restricted content items</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_uploads">
+        <item quantity="one">%1$d upload</item>
+        <item quantity="other">%1$d uploads</item>
+    </plurals>
     <string name="world_oxp_import_badge_full_permitted">Full Export Permitted</string>
-    <string name="world_oxp_import_cancelled_summary" tools:ignore="PluralsCandidate">Import cancelled after %1$d prims, %2$d uploads, and %3$d items.</string>
-    <string name="world_oxp_import_completed_linked" tools:ignore="PluralsCandidate">Imported %1$d linked prims (%2$d assets uploaded, %3$d items restored).</string>
-    <string name="world_oxp_import_completed_unlinked" tools:ignore="PluralsCandidate">Imported %1$d prims (%2$d assets uploaded, %3$d items restored).</string>
-    <string name="world_oxp_import_confirm_fee_message" tools:ignore="PluralsCandidate">Uploading %1$d bundled assets to this grid is quoted at L$ %2$d. Confirm to begin uploading assets and rezzing %3$d prims.</string>
+    <string name="world_oxp_import_cancelled_summary">Import cancelled after %1$s, %2$s, and %3$s.</string>
+    <string name="world_oxp_import_completed_linked">Imported %1$s (%2$s uploaded, %3$s restored).</string>
+    <string name="world_oxp_import_completed_unlinked">Imported %1$s (%2$s uploaded, %3$s restored).</string>
+    <string name="world_oxp_import_confirm_fee_message">Uploading %1$s to this grid is quoted at L$ %2$d. Confirm to begin uploading assets and rezzing %3$s.</string>
     <string name="world_oxp_import_empty_hint">Select a Firestorm .oxp v2 linkset archive to preview prims, assets, and upload fees.</string>
     <string name="world_oxp_import_error_too_large">Archive exceeds this device\'s %1$d MB limit.</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
@@ -1962,7 +2022,7 @@
         <item quantity="one">Import failed after %1$d prim: %2$s</item>
         <item quantity="other">Import failed after %1$d prims: %2$s</item>
     </plurals>
-    <string name="world_oxp_import_interrupted_summary" tools:ignore="PluralsCandidate">Disconnected after %1$d prims, %2$d uploads, and %3$d items.</string>
+    <string name="world_oxp_import_interrupted_summary">Disconnected after %1$s, %2$s, and %3$s.</string>
     <string name="world_oxp_import_load_error">Could not load .oxp archive: %1$s</string>
     <string name="world_oxp_import_memory_trimmed_notice">Loaded archive was cleared to free memory. Select the .oxp file again to continue.</string>
     <string name="world_oxp_import_permission_allowed">Object creation: Allowed</string>
