@@ -450,6 +450,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
                 baseline = fixture / "tools/ci/benchmark_baseline.json"
                 data = json.loads(baseline.read_text(encoding="utf-8"))
+                data["commit"]["ref"] = "main"
                 data["commit"]["workflow"] = "Benchmark Baseline Refresh"
                 data["commit"]["runId"] = "567890123"
                 data["commit"]["benchmarksSha256"] = report_benchmarks.compute_benchmarks_digest(data["benchmarks"])
@@ -464,11 +465,31 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertIn("Baseline validation failed", result.stderr)
                 self.assertIn(missing_field, result.stderr)
 
-        # With both commit.workflow and commit.runId present (plus valid sha & digest),
+        # Feature-branch commit.ref is rejected under strict provenance even when workflow and runId are present.
+        fixture_bad_ref = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        baseline_bad_ref = fixture_bad_ref / "tools/ci/benchmark_baseline.json"
+        data_bad_ref = json.loads(baseline_bad_ref.read_text(encoding="utf-8"))
+        data_bad_ref["commit"]["ref"] = "stitch/feature-branch"
+        data_bad_ref["commit"]["workflow"] = "Benchmark Baseline Refresh"
+        data_bad_ref["commit"]["runId"] = "567890123"
+        data_bad_ref["commit"]["benchmarksSha256"] = report_benchmarks.compute_benchmarks_digest(
+            data_bad_ref["benchmarks"]
+        )
+        baseline_bad_ref.write_text(json.dumps(data_bad_ref, indent=2) + "\n", encoding="utf-8")
+        result_bad_ref = self._run_guardrails(
+            fixture_bad_ref,
+            env_overrides={"JVM_BENCHMARK_STRICT": "1"},
+        )
+        self.assertNotEqual(result_bad_ref.returncode, 0)
+        self.assertIn("Baseline validation failed", result_bad_ref.stderr)
+        self.assertIn("commit.ref", result_bad_ref.stderr)
+
+        # With main-branch ref, commit.workflow, commit.runId, sha, and digest present,
         # strict mode passes.
         fixture_valid = self._create_repo_fixture(writable_dirs=("tools/ci",))
         baseline_valid = fixture_valid / "tools/ci/benchmark_baseline.json"
         data_valid = json.loads(baseline_valid.read_text(encoding="utf-8"))
+        data_valid["commit"]["ref"] = "main"
         data_valid["commit"]["workflow"] = "Benchmark Baseline Refresh"
         data_valid["commit"]["runId"] = "567890123"
         data_valid["commit"]["benchmarksSha256"] = report_benchmarks.compute_benchmarks_digest(data_valid["benchmarks"])
@@ -495,6 +516,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
                 baseline = fixture / "tools/ci/benchmark_baseline.json"
                 data = json.loads(baseline.read_text(encoding="utf-8"))
+                data["commit"]["ref"] = "main"
                 data["commit"].pop("workflow", None)
                 data["commit"].pop("runId", None)
                 data["commit"][present_field] = present_value
@@ -691,6 +713,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
         baseline = fixture / "tools/ci/benchmark_baseline.json"
         data = json.loads(baseline.read_text(encoding="utf-8"))
+        data["commit"]["ref"] = "main"
         data["commit"].pop("workflow", None)
         data["commit"].pop("runId", None)
         data["commit"]["benchmarksSha256"] = report_benchmarks.compute_benchmarks_digest(
@@ -705,6 +728,36 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Baseline validation failed", result.stderr)
         self.assertIn("workflow", result.stderr)
+
+        # Even if workflow, runId, AND benchmarksSha256 are all stripped and
+        # JVM_BENCHMARK_STRICT=0, the promoted ratchet enforces --require-run-provenance unconditionally.
+        data["commit"].pop("benchmarksSha256", None)
+        data["commit"]["ref"] = "main"
+        baseline.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        result_stripped = self._run_guardrails(
+            fixture,
+            env_overrides={"JVM_BENCHMARK_STRICT": "0"},
+        )
+        self.assertNotEqual(result_stripped.returncode, 0)
+        self.assertIn("Baseline validation failed", result_stripped.stderr)
+        self.assertIn("workflow", result_stripped.stderr)
+
+    def test_fails_when_benchmark_refresh_workflow_passes_warn_on_spread(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/benchmark-baseline-refresh.yml"
+        content = workflow.read_text(encoding="utf-8")
+        self.assertNotIn("--warn-on-spread", content)
+        workflow.write_text(
+            content.replace(
+                "--require-static-benchmark-metrics",
+                "--require-static-benchmark-metrics \\\n            --warn-on-spread",
+                1,
+            ),
+            encoding="utf-8",
+        )
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--warn-on-spread", result.stderr)
 
     def test_fails_when_benchmark_record_workflow_requests_write_or_writes_baseline(self) -> None:
         fixture_write = self._create_repo_fixture(writable_dirs=(".github",))
@@ -757,6 +810,93 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Latency baseline validation failed", result.stderr)
         self.assertIn("blinding minDeltaMs", result.stderr)
+
+    def test_fails_when_opensim_live_latency_baseline_has_blinding_min_abs_noise_floor(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        baseline = fixture / "tools/ci/opensim_live_latency_baseline.json"
+        data = json.loads(baseline.read_text(encoding="utf-8"))
+        first_key = next(iter(data["metrics"]))
+        data["metrics"][first_key]["minAbsNoiseFloorMs"] = 100.0
+        baseline.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Latency baseline validation failed", result.stderr)
+        self.assertIn("blinding effective noise floor", result.stderr)
+
+    def test_opensim_live_latency_strict_mode_rejects_pending_calibration_and_enforces_outliers(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        baseline = fixture / "tools/ci/opensim_live_latency_baseline.json"
+        data = json.loads(baseline.read_text(encoding="utf-8"))
+
+        # Under OPENSIM_LIVE_LATENCY_STRICT=1, --allow-pending-calibration must never be passed,
+        # so any baseline carrying pendingCalibration fails closed.
+        strict_pending = self._run_guardrails(
+            fixture,
+            env_overrides={"OPENSIM_LIVE_LATENCY_STRICT": "1"},
+        )
+        self.assertNotEqual(strict_pending.returncode, 0)
+        self.assertIn("Latency baseline validation failed", strict_pending.stderr)
+        self.assertIn("pendingCalibration", strict_pending.stderr)
+
+        # A calibrated baseline (matching instrumentationSha256, no pendingCalibration, no outliers)
+        # passes under OPENSIM_LIVE_LATENCY_STRICT=1.
+        import report_junit
+
+        expected_digest = report_junit.compute_live_instrumentation_digest(fixture)
+        calibrated = {
+            "schemaVersion": data["schemaVersion"],
+            "generatedAtUtc": data["generatedAtUtc"],
+            "commit": {
+                **data["commit"],
+                "instrumentationSha256": expected_digest,
+            },
+            "environment": data["environment"],
+            "defaults": data["defaults"],
+            "metrics": {
+                "OpenSimLiveTest.logsInAndStreamsTheRegion::login": {"elapsedMs": 75.0},
+                "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake": {"elapsedMs": 12.0},
+                "OpenSimLiveSessionTest.teleportHome::inter_region_teleport_home": {"elapsedMs": 3100.0},
+                "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::chat_echo": {"elapsedMs": 60.0},
+            },
+            "telemetry": data.get("telemetry", {}),
+        }
+        baseline.write_text(json.dumps(calibrated, indent=2) + "\n", encoding="utf-8")
+        strict_ok = self._run_guardrails(
+            fixture,
+            env_overrides={"OPENSIM_LIVE_LATENCY_STRICT": "1"},
+        )
+        self.assertEqual(
+            strict_ok.returncode,
+            0,
+            msg=f"Expected strict mode to pass on calibrated baseline.\nstdout:\n{strict_ok.stdout}\nstderr:\n{strict_ok.stderr}",
+        )
+
+        # Injecting a teleport stall outlier (> 20s) fails closed under OPENSIM_LIVE_LATENCY_STRICT=1.
+        teleport_outlier = json.loads(json.dumps(calibrated))
+        teleport_outlier["metrics"]["OpenSimLiveSessionTest.teleportHome::inter_region_teleport_home"][
+            "elapsedMs"
+        ] = 35445.3
+        baseline.write_text(json.dumps(teleport_outlier, indent=2) + "\n", encoding="utf-8")
+        strict_teleport_fail = self._run_guardrails(
+            fixture,
+            env_overrides={"OPENSIM_LIVE_LATENCY_STRICT": "1"},
+        )
+        self.assertNotEqual(strict_teleport_fail.returncode, 0)
+        self.assertIn("teleport stall outlier", strict_teleport_fail.stderr)
+
+        # Injecting a chat_echo stall outlier (> 5s) fails closed under OPENSIM_LIVE_LATENCY_STRICT=1.
+        chat_outlier = json.loads(json.dumps(calibrated))
+        chat_outlier["metrics"]["OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::chat_echo"][
+            "elapsedMs"
+        ] = 9221.3
+        baseline.write_text(json.dumps(chat_outlier, indent=2) + "\n", encoding="utf-8")
+        strict_chat_fail = self._run_guardrails(
+            fixture,
+            env_overrides={"OPENSIM_LIVE_LATENCY_STRICT": "1"},
+        )
+        self.assertNotEqual(strict_chat_fail.returncode, 0)
+        self.assertIn("chat_echo stall outlier", strict_chat_fail.stderr)
 
     def test_opensim_live_latency_ratchet_enforces_provenance_and_positive_elapsed_ms(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
@@ -2492,7 +2632,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("missing expected Android SDK 37 cache key(s)", result.stderr)
         self.assertIn("android-sdk-linux-37.0-37.0.0-v3", result.stderr)
 
-    def test_fails_when_main_protection_disables_pull_request_review_flags(self) -> None:
+    def test_fails_when_main_protection_enables_pull_request_review_flags(self) -> None:
         for flag in (
             "dismiss_stale_reviews_on_push",
             "required_review_thread_resolution",
@@ -2501,14 +2641,14 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 fixture = self._create_repo_fixture(writable_dirs=(".github",))
                 ruleset_path = fixture / ".github/rulesets/main-protection.json"
                 content = ruleset_path.read_text(encoding="utf-8")
-                target = f'"{flag}": true'
-                replacement = f'"{flag}": false'
+                target = f'"{flag}": false'
+                replacement = f'"{flag}": true'
                 self.assertIn(target, content)
                 ruleset_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
 
                 result = self._run_guardrails(fixture)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn(f"main-protection.json: pull_request.{flag} must be true", result.stderr)
+                self.assertIn(f"main-protection.json: pull_request.{flag} must be false", result.stderr)
 
 
     def test_fails_when_codeowners_is_missing(self) -> None:
@@ -2567,35 +2707,35 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         )
 
 
-    def test_fails_when_main_ruleset_disables_review_thread_resolution(self) -> None:
+    def test_fails_when_main_ruleset_enables_review_thread_resolution(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         ruleset_path = fixture / ".github/rulesets/main-protection.json"
         content = ruleset_path.read_text(encoding="utf-8")
-        target = '"required_review_thread_resolution": true'
+        target = '"required_review_thread_resolution": false'
         self.assertIn(target, content)
         ruleset_path.write_text(
-            content.replace(target, '"required_review_thread_resolution": false', 1),
+            content.replace(target, '"required_review_thread_resolution": true', 1),
             encoding="utf-8",
         )
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("pull_request.required_review_thread_resolution must be true", result.stderr)
+        self.assertIn("pull_request.required_review_thread_resolution must be false", result.stderr)
 
-    def test_fails_when_main_ruleset_disables_dismiss_stale_reviews(self) -> None:
+    def test_fails_when_main_ruleset_enables_dismiss_stale_reviews(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         ruleset_path = fixture / ".github/rulesets/main-protection.json"
         content = ruleset_path.read_text(encoding="utf-8")
-        target = '"dismiss_stale_reviews_on_push": true'
+        target = '"dismiss_stale_reviews_on_push": false'
         self.assertIn(target, content)
         ruleset_path.write_text(
-            content.replace(target, '"dismiss_stale_reviews_on_push": false', 1),
+            content.replace(target, '"dismiss_stale_reviews_on_push": true', 1),
             encoding="utf-8",
         )
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("pull_request.dismiss_stale_reviews_on_push must be true", result.stderr)
+        self.assertIn("pull_request.dismiss_stale_reviews_on_push must be false", result.stderr)
 
     def test_fails_when_shared_branches_ruleset_includes_deletion_or_pull_request(self) -> None:
         for forbidden_rule in ("deletion", "pull_request"):
@@ -7836,6 +7976,34 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             )
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("workflow", result.stderr)
+
+        with self.subTest(case="PHYSICAL_PSS_SOAK_STRICT=1 rejects duplicate emulator backends"):
+            fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+            phys_pss_path = fixture / "tools/ci/pss_soak_baseline_physical.json"
+            phys_pss = json.loads(phys_pss_path.read_text(encoding="utf-8"))
+            phys_pss["provenance"]["workflow"] = "Physical Device Lab (Vulkan & OpenGL ES)"
+            phys_pss["provenance"]["runId"] = "555123456"
+            phys_pss_path.write_text(json.dumps(phys_pss, indent=2) + "\n", encoding="utf-8")
+            result = self._run_guardrails(
+                fixture,
+                env_overrides={"PHYSICAL_PSS_SOAK_STRICT": "1"},
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("duplicates", result.stderr)
+
+        with self.subTest(case="PHYSICAL_PSS_SOAK_STRICT=1 accepts distinct hardware backends"):
+            fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+            phys_pss_path = fixture / "tools/ci/pss_soak_baseline_physical.json"
+            phys_pss = json.loads(phys_pss_path.read_text(encoding="utf-8"))
+            phys_pss["provenance"]["workflow"] = "Physical Device Lab (Vulkan & OpenGL ES)"
+            phys_pss["provenance"]["runId"] = "555123456"
+            phys_pss["backends"]["filament"]["peakTotalPssKb"] = 412345.0
+            phys_pss_path.write_text(json.dumps(phys_pss, indent=2) + "\n", encoding="utf-8")
+            result = self._run_guardrails(
+                fixture,
+                env_overrides={"PHYSICAL_PSS_SOAK_STRICT": "1"},
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
 
         with self.subTest(case="PHYSICAL_THERMAL_STABILITY_STRICT=1 requires run provenance"):
             fixture = self._create_repo_fixture()

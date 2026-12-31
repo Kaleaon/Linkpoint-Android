@@ -20,6 +20,7 @@ import app.linkpoint.viewer.world.shared.PreparedFilamentTexture
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedTextureCacheCoordinator
+import app.linkpoint.viewer.world.shared.SharedTextureCompressionPressurePolicy
 import app.linkpoint.viewer.world.shared.SharedTextureEntry
 import app.linkpoint.viewer.world.shared.TextureCacheBackend
 import app.linkpoint.viewer.world.shared.TextureColorSpace
@@ -506,6 +507,11 @@ class GlesTextureCache(
 
     fun beginFrame(budget: AdaptiveFrameGovernor.BudgetSnapshot? = null) {
         preferCompactOpaqueRgb565 = budget?.preferCompactOpaqueRgb565 ?: false
+        fetcher.compressionPressureElevated = SharedTextureCompressionPressurePolicy.isVramOrThermalPressureElevated(
+            textureBytesUsed = textureBytesUsed,
+            budgetBytes = budgetBytes,
+            budget = budget,
+        )
         sharedPool?.textureStreamer?.updateFilamentPreparationConfig(
             preferCompactOpaqueRgb565 = preferCompactOpaqueRgb565,
             supportsSrgb8A8 = isEs3,

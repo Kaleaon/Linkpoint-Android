@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,9 +21,11 @@ import app.linkpoint.core.model.LandmarkFolderTree
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -52,6 +55,12 @@ fun PlacesCreateFolderDialog(
         ?: landmarkTree.rootFolderId
     var parentMenuExpanded by remember { mutableStateOf(false) }
     var isCreating by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(isConnected) {
+        if (isConnected) {
+            errorMessage = null
+        }
+    }
     val selectedParentLabel = destinationFolders.firstOrNull { it.folderId == effectiveParentId }?.path
         ?: stringResource(ViewerResourceBridge.stringResByName("world_places_tab_landmarks", "Landmarks"))
     val cleanFolderName = PlacesUiLogic.sanitizeLandmarkName(newFolderNameInput)
@@ -68,10 +77,11 @@ fun PlacesCreateFolderDialog(
                 onClick = {
                     val parentId = effectiveParentId ?: return@ThemedButton
                     if (isCreating) return@ThemedButton
+                    errorMessage = null
                     val _ = runConnectedSessionAction(
                         session = host.session,
                         disconnectedMessage = disconnectedMsg,
-                        onDisconnected = { msg -> onStatus(true, msg) },
+                        onDisconnected = { msg -> errorMessage = msg },
                     ) {
                         isCreating = true
                         scope.launch {
@@ -85,10 +95,7 @@ fun PlacesCreateFolderDialog(
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                onStatus(
-                                    true,
-                                    e.toUserFacingError(ctx, fallbackMessage = folderCreateFailedFallback),
-                                )
+                                errorMessage = e.toUserFacingError(ctx, fallbackMessage = folderCreateFailedFallback)
                             } finally {
                                 isCreating = false
                             }
@@ -114,9 +121,20 @@ fun PlacesCreateFolderDialog(
             }
         },
     ) {
+        errorMessage?.let { message ->
+            ThemedInlineStatusBanner(
+                message = message,
+                tone = StatusBadgeTone.ERROR,
+                modifier = Modifier.testTag("places_create_folder_error_banner"),
+            )
+            Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
+        }
         ThemedTextField(
             value = newFolderNameInput,
-            onValueChange = { onNewFolderNameChange(it.take(PlacesUiLogic.MAX_LANDMARK_NAME_LENGTH)) },
+            onValueChange = {
+                errorMessage = null
+                onNewFolderNameChange(it.take(PlacesUiLogic.MAX_LANDMARK_NAME_LENGTH))
+            },
             label = { Text(stringResource(FeatureInventoryR.string.world_places_create_folder_name_label)) },
             singleLine = true,
             modifier = Modifier
@@ -133,6 +151,7 @@ fun PlacesCreateFolderDialog(
                 expanded = parentMenuExpanded,
                 onExpandedChange = { parentMenuExpanded = it },
                 onSelect = { folder ->
+                    errorMessage = null
                     onNewFolderParentChange(folder.folderId)
                     parentMenuExpanded = false
                 },

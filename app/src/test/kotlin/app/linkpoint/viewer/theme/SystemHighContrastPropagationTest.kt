@@ -871,6 +871,12 @@ class SystemHighContrastPropagationTest {
             hcScheme.background,
             HIGH_CONTRAST_TEXT_FLOOR,
         )
+        assertContrast(
+            "$id mutedTabOnBackground/surfaceContainerLow",
+            hcExtra.mutedTabOnBackground,
+            hcScheme.surfaceContainerLow,
+            HIGH_CONTRAST_TEXT_FLOOR,
+        )
 
         val mutedSurfaces = listOf(
             "background" to hcScheme.background,
