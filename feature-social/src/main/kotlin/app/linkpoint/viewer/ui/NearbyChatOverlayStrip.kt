@@ -436,7 +436,7 @@ fun NearbyChatOverlayStrip(
                             color = resolvePipBoyTacticalAccentColor(
                                 accentColor = cs.primary,
                                 surfaceBackground = pillContainerColor,
-                                highContrast = highContrast,
+                                highContrast = effectiveHighContrast,
                             ),
                             armLength = 6.dp,
                             strokeWidth = 1.5.dp,
