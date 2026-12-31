@@ -1,10 +1,14 @@
 package app.linkpoint.viewer.ui
 
+import android.os.Bundle
+import android.os.Parcel
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -47,6 +51,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 class InventoryLinkManagerUiTest {
@@ -1331,6 +1336,8 @@ class InventoryLinkManagerUiTest {
             )
         }
         composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(LINK_SCAN_DEBOUNCE_MS + 50L)
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("link_manager_replace_row_${summerLink.id}").assertIsOff()
         val _ = composeRule.onNodeWithTag("link_manager_replace_row_${clubLink.id}").assertIsOff()
         val _ = composeRule.onNodeWithTag("link_manager_replace_row_${eveningLink.id}").assertIsOff()
@@ -1623,5 +1630,167 @@ class InventoryLinkManagerUiTest {
                     texts.none { it.contains("Preserves wearable layer order") }
                 },
             )
+    }
+
+    @Test
+    fun savedStateBundleWith15000UuidsStaysWellUnder32KiBInAndroidParcel() {
+        val largeSelection = LinkedHashSet<UUID>(15_000)
+        for (i in 0 until 15_000) {
+            val _ = largeSelection.add(UUID(0x2000L, i.toLong()))
+        }
+        val scope = SaverScope { true }
+        val bundle = Bundle().apply {
+            putLongArray("find", with(LinkManagerUuidSetSaver) { scope.save(largeSelection) })
+            putLongArray("replace_excluded", with(LinkManagerUuidSetSaver) { scope.save(largeSelection) })
+            putLongArray("broken", with(LinkManagerUuidSetSaver) { scope.save(largeSelection) })
+            putString("pending_delete_source", LinkManagerTab.REPLACE.name)
+        }
+        val parcel = Parcel.obtain()
+        try {
+            parcel.writeBundle(bundle)
+            val parcelBytes = parcel.dataSize()
+            assertTrue(
+                "Android Bundle parcel size ($parcelBytes bytes) must be well under 32 KiB",
+                parcelBytes < 32 * 1024,
+            )
+            parcel.setDataPosition(0)
+            val unparceled = parcel.readBundle(javaClass.classLoader)!!
+            val restored = LinkManagerUuidSetSaver.restore(unparceled.getLongArray("find")!!)!!
+            assertEquals(LINK_MANAGER_SAVED_UUID_CAP, restored.size)
+            assertEquals(largeSelection.take(LINK_MANAGER_SAVED_UUID_CAP).toSet(), restored)
+        } finally {
+            parcel.recycle()
+        }
+    }
+
+    @Test
+    fun replaceTabWhileCrawlingSkipsBrokenScanAndDebouncesRapidInventoryEmissions() {
+        val base = sampleState()
+        var currentInv by mutableStateOf(base)
+        var currentCrawlProgress by mutableStateOf(
+            InventoryCrawlProgress(isCrawling = true, loadedFolders = 1, totalFolders = 5),
+        )
+        val findAllCalls = AtomicInteger(0)
+        val findBrokenCalls = AtomicInteger(0)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MaterialTheme {
+                InventoryLinkManagerSheetContent(
+                    inv = currentInv,
+                    crawlProgress = currentCrawlProgress,
+                    request = LinkManagerLaunchRequest(
+                        initialTab = LinkManagerTab.REPLACE,
+                        source = linkManagerSourceForItem(base, bodyV53),
+                    ),
+                    onScanRemainingFolders = {},
+                    onJumpToLink = {},
+                    onReplaceLinks = { _, _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDeleteLinks = { _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDismiss = {},
+                    scanDispatcher = Dispatchers.Unconfined,
+                    findAllLinks = { state, targetId, isActive ->
+                        val _ = findAllCalls.incrementAndGet()
+                        InventoryLinkScanner.findAllLinks(state, targetId, isActive)
+                    },
+                    findBrokenLinks = { state, scope, complete, isActive ->
+                        val _ = findBrokenCalls.incrementAndGet()
+                        InventoryLinkScanner.findBrokenLinks(state, scope, complete, isActive)
+                    },
+                )
+            }
+        }
+
+        // Initial open on Replace tab scans Replace immediately and never runs findBrokenLinks.
+        composeRule.mainClock.advanceTimeByFrame()
+        assertEquals(0, findBrokenCalls.get())
+        assertEquals(1, findAllCalls.get())
+
+        // Inactive Broken Links tab must omit its count badge until scanned.
+        val _ = composeRule.onNodeWithTag("link_manager_tab_broken").assert(
+            SemanticsMatcher("omits broken count badge before broken tab is scanned") { node ->
+                val texts = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+                texts.none { it.contains("(") }
+            },
+        )
+
+        // Emit rapid crawl waves within the 300ms debounce window; each wave resets the timer.
+        val waveFolder1 = UUID.fromString("00000000-0000-4000-8000-000000000901")
+        val waveFolder2 = UUID.fromString("00000000-0000-4000-8000-000000000902")
+        val waveFolder3 = UUID.fromString("00000000-0000-4000-8000-000000000903")
+        currentInv = base.copy(loaded = base.loaded + waveFolder1)
+        Snapshot.sendApplyNotifications()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeBy(100L)
+        assertEquals(1, findAllCalls.get())
+
+        currentInv = base.copy(loaded = base.loaded + waveFolder1 + waveFolder2)
+        Snapshot.sendApplyNotifications()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeBy(100L)
+        assertEquals(1, findAllCalls.get())
+
+        currentInv = base.copy(loaded = base.loaded + waveFolder1 + waveFolder2 + waveFolder3)
+        Snapshot.sendApplyNotifications()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeBy(250L)
+        assertEquals(1, findAllCalls.get())
+        assertEquals(0, findBrokenCalls.get())
+
+        // Crossing 300ms after the last wave executes a single debounced findAllLinks scan.
+        composeRule.mainClock.advanceTimeBy(100L)
+        assertEquals(2, findAllCalls.get())
+        assertEquals(0, findBrokenCalls.get())
+
+        // Switching to the Broken Links tab executes findBrokenLinks immediately even while crawling.
+        val _ = composeRule.onNodeWithTag("link_manager_tab_broken").performClick()
+        Snapshot.sendApplyNotifications()
+        composeRule.mainClock.advanceTimeByFrame()
+        assertEquals(1, findBrokenCalls.get())
+        assertEquals(2, findAllCalls.get())
+
+        // Crawl completion triggers an immediate scan on the active tab without waiting 300ms.
+        currentCrawlProgress = InventoryCrawlProgress(isCrawling = false, loadedFolders = 5, totalFolders = 5)
+        Snapshot.sendApplyNotifications()
+        composeRule.mainClock.advanceTimeByFrame()
+        assertEquals(2, findBrokenCalls.get())
+        assertEquals(2, findAllCalls.get())
+    }
+
+    @Test
+    fun deleteConfirmationDialogRestoresFromSourceTokenWithoutDuplicatingUuids() {
+        val state = sampleState()
+        val deletedIds = mutableListOf<UUID>()
+        val restorationTester = StateRestorationTester(composeRule)
+
+        restorationTester.setContent {
+            MaterialTheme {
+                InventoryLinkManagerSheetContent(
+                    inv = state,
+                    crawlProgress = InventoryCrawlProgress(),
+                    request = LinkManagerLaunchRequest(
+                        initialTab = LinkManagerTab.REPLACE,
+                        source = linkManagerSourceForItem(state, bodyV53),
+                    ),
+                    onScanRemainingFolders = {},
+                    onJumpToLink = {},
+                    onReplaceLinks = { _, _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDeleteLinks = { links, _ ->
+                        val _ = deletedIds.addAll(links.map { it.id })
+                        LinkBulkOperationResult(links.size, 0, 0, false, emptySet())
+                    },
+                    onDismiss = {},
+                    scanDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("link_manager_delete_only_row").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_primary_cta").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_confirm_delete_ok").assertIsDisplayed()
+
+        restorationTester.emulateSavedInstanceStateRestore()
+        val _ = composeRule.onNodeWithTag("link_manager_confirm_delete_ok").assertIsDisplayed().performClick()
+        assertEquals(setOf(summerLink.id, clubLink.id), deletedIds.toSet())
     }
 }
