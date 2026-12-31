@@ -1586,7 +1586,14 @@ private fun OfflineBuildStudioLayoutScaffold(
                     compactVerticalSpacing = density.listSpacing,
                     primaryContent = { paneModifier ->
                         Box(modifier = paneModifier.testTag("hinge_safe_offline_build_viewport_pane")) {
-                            movableViewportPane(Modifier.fillMaxSize(), fillViewportHeight)
+                            // Compact stacked layout: primary is wrap-height and the inspector
+                            // takes the weight(1f) remainder. fillMaxSize() here would expand
+                            // the viewport pane to the full container height and starve the
+                            // inspector to 0dp; wrap height instead, as in unified scroll.
+                            movableViewportPane(
+                                if (fillViewportHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
+                                fillViewportHeight,
+                            )
                         }
                     },
                     secondaryContent = { paneModifier ->
