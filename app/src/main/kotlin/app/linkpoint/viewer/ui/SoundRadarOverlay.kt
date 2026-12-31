@@ -415,6 +415,7 @@ internal fun SoundRadarOverlayContent(
                             aeroPolicy = aeroPolicy,
                             selectedBlipId = activeSelectedBlip?.id,
                             focusedBlipId = focusedBlipId,
+                            highContrast = highContrast,
                         )
                     }
                     if (interactiveBlipsEnabled) {

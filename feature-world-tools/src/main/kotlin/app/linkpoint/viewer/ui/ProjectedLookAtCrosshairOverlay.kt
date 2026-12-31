@@ -41,6 +41,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ViewportDualToneStrokeColors
+import app.linkpoint.viewer.theme.resolveTacticalStrokeTokens
 import app.linkpoint.viewer.theme.resolveViewportDualToneStrokeColors
 import app.linkpoint.viewer.world.shared.ProjectedLookAtCrosshair
 import kotlinx.coroutines.flow.StateFlow
@@ -224,6 +225,7 @@ fun ProjectedLookAtCrosshairOverlay(
             highContrast = look.highContrast,
         )
     }
+    val tacticalStrokes = remember(look.highContrast) { resolveTacticalStrokeTokens(look.highContrast) }
 
     Canvas(
         modifier = modifier
@@ -234,7 +236,7 @@ fun ProjectedLookAtCrosshairOverlay(
         if (crosshairs.isEmpty() || size.width <= 1f || size.height <= 1f) return@Canvas
 
         val ringRadius = 14.dp.toPx()
-        val ringStroke = 1.25.dp.toPx()
+        val ringStroke = tacticalStrokes.lookAtRing.toPx()
         val haloPadPx = 2.dp.toPx()
         val dotHaloPadPx = 1.25.dp.toPx()
         val ringStrokeStyle = Stroke(width = ringStroke)
@@ -242,7 +244,7 @@ fun ProjectedLookAtCrosshairOverlay(
         val tickInner = ringRadius - 4.dp.toPx()
         val tickOuter = ringRadius + 4.dp.toPx()
         val centerDotRadius = 2.dp.toPx()
-        val sightlineStroke = 1.5.dp.toPx()
+        val sightlineStroke = tacticalStrokes.lookAtSightline.toPx()
         val sightlineHaloStroke = sightlineStroke + haloPadPx
         val originDotRadius = 2.5.dp.toPx()
         val dashEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx()), 0f)

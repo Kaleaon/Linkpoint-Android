@@ -53,6 +53,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.resolveHighContrastHairlineWidth
+import app.linkpoint.viewer.theme.resolveTacticalStrokeTokens
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -332,6 +333,7 @@ fun Hud2dSnapGridOverlay(
     val colors = remember(cs, extra, look.highContrast) {
         resolveHud2dSnapGridContrastColors(cs, extra, highContrast = look.highContrast)
     }
+    val tacticalStrokes = remember(look.highContrast) { resolveTacticalStrokeTokens(look.highContrast) }
     val framePath = remember { Path() }
 
     Canvas(
@@ -355,7 +357,7 @@ fun Hud2dSnapGridOverlay(
         val rectW = (right - left).coerceAtLeast(32.dp.toPx())
         val rectH = (bottom - top).coerceAtLeast(32.dp.toPx())
         val cornerRad = gridStyle.outerCornerDp.toPx()
-        val strokePx = 1.25.dp.toPx()
+        val strokePx = tacticalStrokes.snapGridFrame.toPx()
         val haloPadPx = 2.dp.toPx()
         val outerDash = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f)
         val outerDashedHaloStroke = Stroke(
@@ -393,7 +395,7 @@ fun Hud2dSnapGridOverlay(
         val safeCols = gridColumns.coerceAtLeast(1)
         val safeRows = gridRows.coerceAtLeast(1)
         val gridDash = PathEffect.dashPathEffect(floatArrayOf(6f, 8f), 0f)
-        val gridStrokePx = 1.dp.toPx()
+        val gridStrokePx = tacticalStrokes.snapGridInterior.toPx()
         val gridHaloStrokePx = gridStrokePx + haloPadPx
         drawSnapGridInteriorLines(
             color = colors.gridLineHalo,
@@ -569,7 +571,7 @@ fun Hud2dSnapGridOverlay(
                     chamferMode = gridStyle.chamferMode,
                 )
             }
-            val snapStrokePx = 1.5.dp.toPx()
+            val snapStrokePx = tacticalStrokes.snapCrosshair.toPx()
             val snapHaloStrokePx = snapStrokePx + haloPadPx
             val dotRadiusPx = 5.dp.toPx()
             val dotHaloRadiusPx = dotRadiusPx + haloPadPx * 0.5f
@@ -612,7 +614,7 @@ fun Hud2dSnapGridOverlay(
                     color = targetStrokeColor,
                     radius = dotRadiusPx + 4.dp.toPx(),
                     center = Offset(snapX, snapY),
-                    style = Stroke(width = 1.5.dp.toPx()),
+                    style = Stroke(width = snapStrokePx),
                 )
             }
         }

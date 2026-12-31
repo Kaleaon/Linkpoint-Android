@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -31,6 +32,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.RadialHudStyle
+import app.linkpoint.viewer.theme.resolveTacticalStrokeTokens
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -296,13 +298,14 @@ private fun BoxScope.WorldCenterReticle(
         val lp = LocalLinkpoint.current
         val look = LocalLinkpointLook.current
         if (look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON) {
+            val tacticalStrokes = remember(look.highContrast) { resolveTacticalStrokeTokens(look.highContrast) }
             Canvas(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .size(20.dp)
                     .testTag("world_mouselook_reticle"),
             ) {
-                val strokeWidthPx = 1.5.dp.toPx()
+                val strokeWidthPx = tacticalStrokes.viewportReticle.toPx()
                 val haloPadPx = 2.dp.toPx()
                 val radius = (size.minDimension * 0.5f - (strokeWidthPx + haloPadPx) * 0.5f)
                     .coerceAtLeast(1f)

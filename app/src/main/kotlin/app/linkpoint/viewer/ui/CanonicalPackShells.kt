@@ -1018,7 +1018,10 @@ internal fun CyberpunkShell(
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
     val chromeBorder = state.look.panelBorder
-    val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
+    val chromeRuleWidth = resolveHighContrastShellRuleWidth(
+        layoutBorderWidth = state.layout.borderWidth,
+        controlBorderWidth = state.look.controlBorderWidth,
+    )
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
     val effectiveFontScale = currentEffectiveFontScale().coerceAtLeast(1f)

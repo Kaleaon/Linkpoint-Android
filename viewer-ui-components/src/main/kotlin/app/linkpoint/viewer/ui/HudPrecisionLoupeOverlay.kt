@@ -62,6 +62,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.RadialHudStyle
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.resolveTacticalStrokeTokens
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -422,12 +423,13 @@ fun HudPrecisionLoupeOverlay(
             baseColor = cs.surfaceContainerLowest,
             glassEnabled = glassEnabled,
         )
-        val crosshairStrokePx = with(density) { 1.dp.toPx() }
+        val tacticalStrokes = remember(look.highContrast) { resolveTacticalStrokeTokens(look.highContrast) }
+        val crosshairStrokePx = with(density) { tacticalStrokes.loupeCrosshair.toPx() }
         val crosshairColor = cs.primary.copy(alpha = 0.78f)
         val reticleFillColor = cs.primary.copy(alpha = 0.22f)
         val reticleStrokeColor = cs.primary
         val reticleRadiusPx = with(density) { 6.dp.toPx() }
-        val reticleStrokeWidthPx = with(density) { 1.5.dp.toPx() }
+        val reticleStrokeWidthPx = with(density) { tacticalStrokes.loupeInnerReticle.toPx() }
         val reticleStroke = remember(reticleStrokeWidthPx) { Stroke(width = reticleStrokeWidthPx) }
         val outerRingColor = cs.hudOverlayBorderColor(
             look = look,
