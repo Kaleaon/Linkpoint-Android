@@ -364,8 +364,20 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun wideWorldOrbitalHudClearsRailCanopyAndResetsReportedInsetOnMergeNonWorldAndDispose() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        runBlocking { app.host.errorRecoveryManager.setOnlineStatus(true) }
-        app.host.parcelAudio.setCustomMusicUrl("https://stream.example.test/orbital-wide.mp3")
+        app.host.onActivityStarted()
+        try {
+            runBlocking { app.host.errorRecoveryManager.setOnlineStatus(true) }
+            app.host.parcelAudio.setCustomMusicUrl("https://stream.example.test/orbital-wide.mp3")
+            verifyWideWorldOrbitalHudClearsRailCanopyAndResetsReportedInsetOnMergeNonWorldAndDispose(app)
+        } finally {
+            app.host.parcelAudio.setCustomMusicUrl("")
+            app.host.onActivityStopped()
+        }
+    }
+
+    private fun verifyWideWorldOrbitalHudClearsRailCanopyAndResetsReportedInsetOnMergeNonWorldAndDispose(
+        app: TestLinkpointApp,
+    ) {
         val snackbarHostState = SnackbarHostState()
         lateinit var hostView: View
         var reportedTopInsetDp by mutableStateOf(0.dp)

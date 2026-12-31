@@ -83,11 +83,31 @@ class OrbitalWideTopLeadingClearanceComposeRobolectricTest {
         expectCenteredOverlayIntersects: Boolean,
     ) {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        if (withParcelAudio) {
-            app.host.parcelAudio.setCustomMusicUrl("https://stream.example.test/orbital-wide-clearance.mp3")
-        } else {
+        app.host.onActivityStarted()
+        try {
+            if (withParcelAudio) {
+                app.host.parcelAudio.setCustomMusicUrl("https://stream.example.test/orbital-wide-clearance.mp3")
+            } else {
+                app.host.parcelAudio.setCustomMusicUrl("")
+            }
+            assertWideNonSplitOrbitalClearanceWithStartedHost(
+                app = app,
+                shellHeightDp = shellHeightDp,
+                withParcelAudio = withParcelAudio,
+                expectCenteredOverlayIntersects = expectCenteredOverlayIntersects,
+            )
+        } finally {
             app.host.parcelAudio.setCustomMusicUrl("")
+            app.host.onActivityStopped()
         }
+    }
+
+    private fun assertWideNonSplitOrbitalClearanceWithStartedHost(
+        app: TestLinkpointApp,
+        shellHeightDp: Dp,
+        withParcelAudio: Boolean,
+        expectCenteredOverlayIntersects: Boolean,
+    ) {
         lateinit var hostView: View
         var reportedTopInsetDp by mutableStateOf(0.dp)
         var reportedTopLeadingClearance by mutableStateOf(ShellTopLeadingClearance.Zero)
