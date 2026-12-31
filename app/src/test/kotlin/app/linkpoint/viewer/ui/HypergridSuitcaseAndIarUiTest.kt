@@ -968,10 +968,15 @@ class HypergridSuitcaseAndIarUiTest {
         )
         val previousInventory = setSessionFlowValue(host.session, "_inventory", inv)
         val previousRlvaEnabled = host.rlvaEnabled.value
+        val agentIdField = ViewerSession::class.java.getDeclaredField("agentIdBacking").apply {
+            isAccessible = true
+        }
+        val previousAgentId = agentIdField.get(host.session)
         val repoField = ViewerSession::class.java.getDeclaredField("inventoryRepoOverrideForTest").apply {
             isAccessible = true
         }
         val previousRepoOverride = repoField.get(host.session)
+        agentIdField.set(host.session, UUID.randomUUID())
         host.setRlvaEnabled(false)
         host.inventoryUndoCoordinator.clear()
         repoField.set(
@@ -990,7 +995,7 @@ class HypergridSuitcaseAndIarUiTest {
                 val uiScope = rememberCoroutineScope()
                 val snack = remember { SnackbarHostState() }
                 snackHostState = snack
-                val undoLabel = app.getString(R.string.inventory_undo_action)
+                val undoLabel = app.getString(R.string.shell_undo_action)
                 val runMutation: (String, suspend () -> Unit) -> Unit = { actionLabel, mutationBlock ->
                     launchInventoryMutation(
                         ctx = app,
@@ -1052,6 +1057,7 @@ class HypergridSuitcaseAndIarUiTest {
         } finally {
             host.inventoryUndoCoordinator.clear()
             repoField.set(host.session, previousRepoOverride)
+            agentIdField.set(host.session, previousAgentId)
             host.setRlvaEnabled(previousRlvaEnabled)
             val _ = setSessionFlowValue(host.session, "_inventory", previousInventory)
             val _ = setSessionFlowValue(host.session, "_gridCapabilityProfile", previousProfile)
@@ -1162,7 +1168,7 @@ class HypergridSuitcaseAndIarUiTest {
                 app.host.inventoryUndoCoordinator.state.value.peekUndo,
             )
             assertEquals(expectedNotice, snack.currentSnackbarData?.visuals?.message)
-            assertEquals(app.getString(R.string.inventory_undo_action), snack.currentSnackbarData?.visuals?.actionLabel)
+            assertEquals(app.getString(R.string.shell_undo_action), snack.currentSnackbarData?.visuals?.actionLabel)
             assertNull(uiState.outfitNotice)
             assertNull(uiState.error)
         }
