@@ -414,7 +414,7 @@ class CompactLandscapeImeFiveSheetsRobolectricTest {
     @Test
     fun worldCommandPaletteSheet_compactLandscapeWithIme_withKillSwitchBanner_rendersAndScrolls() {
         val host = createHost("compact_ime_command_palette")
-        host.triggerMcpKillSwitch("CompactLandscapeImeTest")
+        host.triggerMcpKillSwitch(app.linkpoint.core.mcp.McpKillSwitchSource.USER)
         var rootView: View? = null
 
         composeRule.setContent {
