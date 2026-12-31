@@ -2462,6 +2462,7 @@
     <string name="settings_nav_layout_status_swap_source">Selected to swap · choose another destination</string>
     <string name="settings_nav_layout_status_top_pivot_and_rail">Top pivot &amp; wide rail</string>
     <string name="settings_nav_layout_status_top_pivot_only">Top pivot only</string>
+    <string name="settings_nav_layout_status_visible">Visible</string>
     <string name="settings_nav_layout_status_wide_rail">Wide rail</string>
     <string name="settings_nav_layout_swap_cancel_cd">Cancel swap for %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Swap %1$s with %2$s</string>
