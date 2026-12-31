@@ -475,6 +475,9 @@ interface WorldRenderEngine :
         resolution: VideoResolution,
         metadata: SnapshotMetadata? = null,
         audioMode: VideoAudioMode = VideoAudioMode.WORLD_AUDIO,
+        captureMode: app.linkpoint.core.scene.VideoCaptureMode = app.linkpoint.core.scene.VideoCaptureMode.VIDEO,
+        timelapseConfig: app.linkpoint.core.scene.TimelapseConfig? = null,
+        onTimelapseFrameEncoded: ((Int) -> Unit)? = null,
     ): Boolean = false
 
     fun stopVideoRecording(reason: VideoStopReason = VideoStopReason.USER_STOPPED) = Unit

@@ -31,9 +31,9 @@ import java.util.UUID
 internal class InventoryActionSheetUiState(
     val sheetCtx: Context,
     val isConnected: Boolean,
+    val mutationGate: InventoryMutationGateState,
     val isOpenSimGrid: Boolean,
     val suitcaseFolderId: UUID?,
-    val sceneStructuralRevision: Long,
     val wornWearables: Map<WearableType, List<WornWearable>>,
     val wornAttachmentIds: Set<UUID>,
     val activeGestures: List<ActiveGesture>,
@@ -92,13 +92,18 @@ internal fun rememberInventoryActionSheetUiState(
 ): InventoryActionSheetUiState {
     val connectionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
+    val mutationGate = remember(isConnected, mutationBusy) {
+        InventoryMutationGateState(
+            isConnected = isConnected,
+            isBusy = mutationBusy,
+        )
+    }
     val gridCapabilityProfile by host.session.gridCapabilityProfile.collectAsStateWithLifecycle()
     val isOpenSimGrid = gridCapabilityProfile.platform == GridPlatform.OPENSIM ||
         gridCapabilityProfile.platform == GridPlatform.LOCAL
     val suitcaseFolderId = remember(inv, isOpenSimGrid) {
         if (isOpenSimGrid) inv.suitcaseFolderId() else null
     }
-    val sceneStructuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
     val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
     val activeGestures by host.session.activeGestures.collectAsStateWithLifecycle()
@@ -246,9 +251,9 @@ internal fun rememberInventoryActionSheetUiState(
     return InventoryActionSheetUiState(
         sheetCtx = sheetCtx,
         isConnected = isConnected,
+        mutationGate = mutationGate,
         isOpenSimGrid = isOpenSimGrid,
         suitcaseFolderId = suitcaseFolderId,
-        sceneStructuralRevision = sceneStructuralRevision,
         wornWearables = wornWearables,
         wornAttachmentIds = wornAttachmentIds,
         activeGestures = activeGestures,

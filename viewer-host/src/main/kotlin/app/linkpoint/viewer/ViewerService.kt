@@ -588,6 +588,8 @@ open class ViewerService : Service() {
 
     open fun hasActiveCompanionSessions(): Boolean = resolveHost()?.companionSessionManager?.let { it.hasActiveCompanionSessions() || it.hasActiveAutoReconnect() } ?: (lastCompanionCount > 0)
 
+    open fun hasActiveMediaStream(): Boolean = resolveHost()?.parcelAudio?.state?.value?.isAnyStreamActive == true
+
     open fun invokeHostLogout() {
         resolveHost()?.disconnectAllSessions()
     }

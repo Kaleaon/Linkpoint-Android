@@ -119,6 +119,7 @@ internal fun updateNotificationImpl(
         val wasMediaOnly = instance.mediaOnlyMode
         val sessionActive = instance.isSessionActive()
         if (!sessionActive && effectiveMedia) {
+            instance.cancelDisconnectFallback()
             instance.mediaOnlyMode = true
             instance.lastVoiceActive = false
             instance.lastVoiceConnecting = false

@@ -11,6 +11,7 @@ import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.scene.SimObject
@@ -114,6 +115,14 @@ class BulkContentPermissionsSessionTest {
         val _ = r.uuid()
         val _ = r.uuid()
         return r.u32()
+    }
+
+    private fun parseObjectSelectLocalIds(body: ByteArray): List<Long> {
+        val r = WireReader(body)
+        val _ = r.uuid()
+        val _ = r.uuid()
+        val count = r.u8()
+        return List(count) { r.u32() }
     }
 
     private fun sampleItem(
@@ -1466,6 +1475,251 @@ class BulkContentPermissionsSessionTest {
 
                 assertEquals(1, sim.packets.count { it.first == Msg.UpdateTaskInventory })
                 assertEquals(0, sim.packets.count { it.first == Msg.RequestTaskInventory })
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun bulkUpdateFetchesMissingChildPropertiesBeforeFilteringAndAppliesUpdates() = runBlocking {
+        FakeSim().use { sim ->
+            val scheduler = TestCoroutineScheduler()
+            val sc = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(scheduler))
+            val session = createTestViewerSession(http = stubHttp(), scope = sc)
+            try {
+                session.connect(login(sim))
+                val _ = session.region.awaitState(what = "region connected") { it != null }
+                sim.packets.clear()
+
+                val rootId = UUID.randomUUID()
+                val childModId = UUID.randomUUID()
+                val childReadOnlyId = UUID.randomUUID()
+                val rootPrim = SimObject(localId = 970L, fullId = rootId, parentId = 0L)
+                val childModPrim = SimObject(localId = 971L, fullId = childModId, parentId = 970L)
+                val childReadOnlyPrim = SimObject(localId = 972L, fullId = childReadOnlyId, parentId = 970L)
+                session.scene.putObject(rootPrim)
+                session.scene.putObject(childModPrim)
+                session.scene.putObject(childReadOnlyPrim)
+
+                // Only root has cached properties; both children are uninspected initially.
+                session.objectPropertiesBacking[rootId] = ObjectInspectInfo(
+                    objectId = rootId,
+                    name = "InspectedRoot",
+                    ownerId = sim.agent,
+                    ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                )
+
+                val rootScript = sampleItem(rootId, "Root.lsl", BulkContentAssetType.SCRIPT.assetTypeCode, sim.agent)
+                val childModScript = sampleItem(childModId, "ChildMod.lsl", BulkContentAssetType.SCRIPT.assetTypeCode, sim.agent)
+                val childReadOnlyScript = sampleItem(childReadOnlyId, "ChildLocked.lsl", BulkContentAssetType.SCRIPT.assetTypeCode, sim.agent)
+                session.putTaskInventoryState(rootId, TaskInventoryLoadState.Loaded(listOf(rootScript)))
+                session.putTaskInventoryState(childModId, TaskInventoryLoadState.Loaded(listOf(childModScript)))
+                session.putTaskInventoryState(childReadOnlyId, TaskInventoryLoadState.Loaded(listOf(childReadOnlyScript)))
+
+                val deferred = sc.async {
+                    session.bulkUpdateTaskInventoryPermissions(
+                        selectedLocalId = rootPrim.localId,
+                        includeLinkset = true,
+                        assetTypes = setOf(BulkContentAssetType.SCRIPT.assetTypeCode),
+                        desiredNextOwnerMask = ObjectPermissionsLogic.PERM_COPY,
+                        shareWithGroup = false,
+                        allowEveryoneCopy = false,
+                        packetDelayMs = 0L,
+                        inventoryFetchTimeoutMs = 5_000L,
+                    )
+                }
+
+                // Wait for ObjectSelect packets for both uninspected child prims.
+                val _ = sim.awaitState(what = "ObjectSelect for both uninspected children") { f ->
+                    val selected = f.packets
+                        .filter { it.first == Msg.ObjectSelect }
+                        .flatMap { parseObjectSelectLocalIds(it.second) }
+                        .toSet()
+                    if (childModPrim.localId in selected && childReadOnlyPrim.localId in selected) selected else null
+                }
+
+                session.handleObjectProperties(
+                    Incoming.ObjectProperties(
+                        listOf(
+                            ObjectInspectInfo(
+                                objectId = childModId,
+                                name = "ChildMod",
+                                ownerId = sim.agent,
+                                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                            ),
+                            ObjectInspectInfo(
+                                objectId = childReadOnlyId,
+                                name = "ChildLocked",
+                                ownerId = sim.agent,
+                                ownerMask = ObjectPermissionsLogic.PERM_COPY,
+                            ),
+                        ),
+                    ),
+                )
+
+                val result = deferred.await()
+                assertEquals(2, result.traversedPrims)
+                assertEquals(1, result.skippedPrims)
+                assertEquals(2, result.updatedItems)
+                assertEquals(0, result.skippedItems)
+                assertEquals(0, result.failedItems)
+                assertFalse(result.cancelled)
+
+                val updates = sim.awaitState(what = "2 UpdateTaskInventory packets received") { f ->
+                    val u = f.packets.filter { it.first == Msg.UpdateTaskInventory }
+                    if (u.size >= 2) u else null
+                }.map { parseUpdateTaskInventory(it.second) }
+                assertEquals(setOf(rootScript.itemId, childModScript.itemId), updates.map { it.itemId }.toSet())
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun bulkUpdatePropertyFetchTimeoutSkipsTimedOutPrimAndContinuesRemainingPrims() = runBlocking {
+        FakeSim().use { sim ->
+            val scheduler = TestCoroutineScheduler()
+            val sc = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(scheduler))
+            val session = createTestViewerSession(http = stubHttp(), scope = sc)
+            try {
+                session.connect(login(sim))
+                val _ = session.region.awaitState(what = "region connected") { it != null }
+                sim.packets.clear()
+
+                val rootId = UUID.randomUUID()
+                val fetchedChildId = UUID.randomUUID()
+                val timedOutChildId = UUID.randomUUID()
+                session.scene.putObject(SimObject(localId = 980L, fullId = rootId, parentId = 0L))
+                session.scene.putObject(SimObject(localId = 981L, fullId = fetchedChildId, parentId = 980L))
+                session.scene.putObject(SimObject(localId = 982L, fullId = timedOutChildId, parentId = 980L))
+
+                session.objectPropertiesBacking[rootId] = ObjectInspectInfo(
+                    objectId = rootId,
+                    name = "Root",
+                    ownerId = sim.agent,
+                    ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                )
+
+                val rootScript = sampleItem(rootId, "Root.lsl", BulkContentAssetType.SCRIPT.assetTypeCode, sim.agent)
+                val fetchedChildScript = sampleItem(fetchedChildId, "Fetched.lsl", BulkContentAssetType.SCRIPT.assetTypeCode, sim.agent)
+                val timedOutChildScript = sampleItem(timedOutChildId, "TimedOut.lsl", BulkContentAssetType.SCRIPT.assetTypeCode, sim.agent)
+                session.putTaskInventoryState(rootId, TaskInventoryLoadState.Loaded(listOf(rootScript)))
+                session.putTaskInventoryState(fetchedChildId, TaskInventoryLoadState.Loaded(listOf(fetchedChildScript)))
+                session.putTaskInventoryState(timedOutChildId, TaskInventoryLoadState.Loaded(listOf(timedOutChildScript)))
+
+                val deferred = sc.async {
+                    session.bulkUpdateTaskInventoryPermissions(
+                        selectedLocalId = 980L,
+                        includeLinkset = true,
+                        assetTypes = setOf(BulkContentAssetType.SCRIPT.assetTypeCode),
+                        desiredNextOwnerMask = ObjectPermissionsLogic.PERM_COPY,
+                        shareWithGroup = false,
+                        allowEveryoneCopy = false,
+                        packetDelayMs = 0L,
+                        inventoryFetchTimeoutMs = 200L,
+                    )
+                }
+
+                val _ = sim.awaitState(what = "ObjectSelect for both uninspected children") { f ->
+                    val selected = f.packets
+                        .filter { it.first == Msg.ObjectSelect }
+                        .flatMap { parseObjectSelectLocalIds(it.second) }
+                        .toSet()
+                    if (981L in selected && 982L in selected) selected else null
+                }
+
+                // Reply only for fetchedChildId; let timedOutChildId time out.
+                session.handleObjectProperties(
+                    Incoming.ObjectProperties(
+                        listOf(
+                            ObjectInspectInfo(
+                                objectId = fetchedChildId,
+                                name = "FetchedChild",
+                                ownerId = sim.agent,
+                                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                            ),
+                        ),
+                    ),
+                )
+
+                scheduler.advanceTimeBy(250L)
+                scheduler.runCurrent()
+
+                val result = deferred.await()
+                assertEquals(2, result.traversedPrims)
+                assertEquals(1, result.skippedPrims)
+                assertEquals(2, result.updatedItems)
+                assertEquals(0, result.skippedItems)
+                assertEquals(0, result.failedItems)
+                assertFalse(result.cancelled)
+
+                val updates = sim.awaitState(what = "2 UpdateTaskInventory packets received") { f ->
+                    val u = f.packets.filter { it.first == Msg.UpdateTaskInventory }
+                    if (u.size >= 2) u else null
+                }.map { parseUpdateTaskInventory(it.second) }
+                assertEquals(setOf(rootScript.itemId, fetchedChildScript.itemId), updates.map { it.itemId }.toSet())
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun bulkUpdateStopsRequestingPropertiesWhenSessionDisconnectsMidFetch() = runBlocking {
+        FakeSim().use { sim ->
+            val scheduler = TestCoroutineScheduler()
+            val sc = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(scheduler))
+            val session = createTestViewerSession(http = stubHttp(), scope = sc)
+            try {
+                session.connect(login(sim))
+                val _ = session.region.awaitState(what = "region connected") { it != null }
+                sim.packets.clear()
+
+                val rootId = UUID.randomUUID()
+                session.scene.putObject(SimObject(localId = 990L, fullId = rootId, parentId = 0L))
+                for (i in 1..4) {
+                    session.scene.putObject(SimObject(localId = 990L + i, fullId = UUID.randomUUID(), parentId = 990L))
+                }
+
+                val deferred = sc.async {
+                    session.bulkUpdateTaskInventoryPermissions(
+                        selectedLocalId = 990L,
+                        includeLinkset = true,
+                        assetTypes = setOf(BulkContentAssetType.SCRIPT.assetTypeCode),
+                        desiredNextOwnerMask = ObjectPermissionsLogic.PERM_COPY,
+                        shareWithGroup = false,
+                        allowEveryoneCopy = false,
+                        packetDelayMs = 0L,
+                        inventoryFetchTimeoutMs = 5_000L,
+                        inventoryFetchConcurrency = 1,
+                    )
+                }
+
+                val _ = sim.awaitState(what = "first ObjectSelect sent before disconnect") { f ->
+                    f.packets.firstOrNull { it.first == Msg.ObjectSelect }
+                }
+                session.logout()
+
+                val result = deferred.await()
+                assertEquals(0, result.traversedPrims)
+                assertEquals(5, result.skippedPrims)
+                assertEquals(0, result.updatedItems)
+                assertFalse(result.cancelled)
+
+                val selectedLocalIds = sim.packets
+                    .filter { it.first == Msg.ObjectSelect }
+                    .flatMap { parseObjectSelectLocalIds(it.second) }
+                    .distinct()
+                assertEquals(
+                    "Session disconnect mid-fetch must stop requesting remaining prim properties",
+                    1,
+                    selectedLocalIds.size,
+                )
             } finally {
                 session.logout()
                 sc.cancel()

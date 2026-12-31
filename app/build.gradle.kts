@@ -19,11 +19,13 @@ import app.linkpoint.buildlogic.StageAppFunctionsSchemaAssetsTask
 import app.linkpoint.buildlogic.StageFilamentMaterialsAssetsTask
 import app.linkpoint.buildlogic.StampManifestBugReportKeyTask
 import app.linkpoint.buildlogic.StampReleaseManifestTask
+import app.linkpoint.buildlogic.SyncDesignContractsTask
 import app.linkpoint.buildlogic.TestNativeJ2kTask
 import app.linkpoint.buildlogic.TestNativeOcclusionTask
 import app.linkpoint.buildlogic.TestNativeTexcompTask
 import app.linkpoint.buildlogic.TestNativeVorbisTask
 import app.linkpoint.buildlogic.TestSkinContractsVerifierTask
+import app.linkpoint.buildlogic.VerifyDesignTokensParityTask
 import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
 import app.linkpoint.buildlogic.configureRoborazziOnlyFiltering
 import app.linkpoint.buildlogic.configureTestSharding
@@ -914,7 +916,7 @@ dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
-    implementation(libs.compose.icons.extended)
+    implementation(libs.compose.icons.core)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core)
     implementation(libs.androidx.tracing)
@@ -1082,6 +1084,78 @@ val generateDesignTokens =
     } else {
         null
     }
+
+val verifyDesignTokensParity =
+    if (!isImportBuild) {
+        tasks.register<VerifyDesignTokensParityTask>("verifyDesignTokensParity") {
+            group = "verification"
+            description =
+                "Verifies checked-in generated design token Kotlin catalogs match canonical-tokens.json " +
+                "and icon-registry.v1.json (including RTL mirroring rules), and validates all five design " +
+                "contract snapshots offline or against linkpoint.designRepoDir."
+            snapshotFile.set(canonicalTokensSnapshot)
+            skinContractsFile.set(skinContractsSnapshot)
+            iconRegistryFile.set(iconRegistrySnapshot)
+            screenCatalogFile.set(screenCatalogSnapshot)
+            navigationTaxonomyFile.set(navigationTaxonomySnapshot)
+            layoutPacksFile.set(generatedLayoutPacksKt)
+            motionTokensFile.set(generatedMotionTokensKt)
+            palettesFile.set(generatedPalettesKt)
+            paletteShardsDir.set(generatedPaletteShardsDir)
+            iconsFile.set(generatedIconsKt)
+            wearTokensFile.set(generatedWearTokensKt)
+            upstreamDesignRepoDir.set(
+                providers
+                    .gradleProperty("linkpoint.designRepoDir")
+                    .orElse(providers.environmentVariable("LINKPOINT_DESIGN_REPO_DIR")),
+            )
+            verifyUpstreamRemote.set(
+                providers
+                    .gradleProperty("linkpoint.verifyUpstreamDesign")
+                    .orElse(providers.environmentVariable("LINKPOINT_VERIFY_UPSTREAM_DESIGN"))
+                    .map { it.equals("true", ignoreCase = true) },
+            )
+            reportFile.set(layout.buildDirectory.file("reports/design-tokens-parity.txt"))
+            outputs.upToDateWhen {
+                upstreamDesignRepoDir.orNull.isNullOrBlank() && !verifyUpstreamRemote.getOrElse(false)
+            }
+            generateDesignTokens?.let { mustRunAfter(it) }
+        }
+    } else {
+        null
+    }
+
+val syncDesignContracts =
+    if (!isImportBuild) {
+        tasks.register<SyncDesignContractsTask>("syncDesignContracts") {
+            group = "design tokens"
+            description =
+                "Validates that linkpoint.designRepoDir is clean and merged into origin/main, syncs all five " +
+                "Android design contract snapshots with matching provenance hashes, regenerates Kotlin catalogs, " +
+                "and verifies design token parity."
+            designRepoDir.set(
+                providers
+                    .gradleProperty("linkpoint.designRepoDir")
+                    .orElse(providers.environmentVariable("LINKPOINT_DESIGN_REPO_DIR")),
+            )
+            canonicalTokensFile.set(canonicalTokensSnapshot)
+            skinContractsFile.set(skinContractsSnapshot)
+            iconRegistryFile.set(iconRegistrySnapshot)
+            screenCatalogFile.set(screenCatalogSnapshot)
+            navigationTaxonomyFile.set(navigationTaxonomySnapshot)
+            generateDesignTokens?.let { finalizedBy(it) }
+            verifyDesignTokensParity?.let { finalizedBy(it) }
+        }
+    } else {
+        null
+    }
+
+generateDesignTokens?.configure {
+    syncDesignContracts?.let { mustRunAfter(it) }
+}
+verifyDesignTokensParity?.configure {
+    syncDesignContracts?.let { mustRunAfter(it) }
+}
 
 if (!isImportBuild) {
     tasks.register<TestSkinContractsVerifierTask>("testSkinContractsVerifier") {
