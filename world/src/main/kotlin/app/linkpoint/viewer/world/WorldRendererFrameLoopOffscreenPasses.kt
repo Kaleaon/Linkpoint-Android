@@ -64,6 +64,7 @@ internal fun WorldRendererFrameLoopDelegate.runPreViewFramePasses(
         ) {
             unbindAndReleaseProjectorGoboAtlas()
         }
+        val hadProjectorShadow = materials.hasBoundProjectorShadow
         val boundProjectors = prepared.projectorShadowBound
         if (prepared.projectorShadowActive) {
             val targetSlotSize = prepared.projectorShadowSlotSize
@@ -102,6 +103,9 @@ internal fun WorldRendererFrameLoopDelegate.runPreViewFramePasses(
             projectorShadowFramesSinceRedraw = 0
             projectorShadowSceneMotionDirty = false
             projectorShadowAvatarMoved = false
+        }
+        if (hadProjectorShadow != materials.hasBoundProjectorShadow) {
+            forceSync = true
         }
     }
 }

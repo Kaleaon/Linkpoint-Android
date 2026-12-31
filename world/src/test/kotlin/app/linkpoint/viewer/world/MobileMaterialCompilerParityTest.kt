@@ -227,6 +227,8 @@ class MobileMaterialCompilerParityTest {
             "prim_lit_ext_proj_mask_instanced.mat",
             "prim_lit_ext_fl2_mask.mat",
             "prim_lit_ext_fl2_mask_instanced.mat",
+            "prim_lit_ext_fl3_mask.mat",
+            "prim_lit_ext_fl3_mask_instanced.mat",
             "avatar_skin_sss_mask.mat",
         )
         val unlitMasked = listOf(
@@ -383,6 +385,8 @@ class MobileMaterialCompilerParityTest {
             "prim_lit_ext_blend_2pass.mat",
             "prim_lit_ext_fl2_blend.mat",
             "prim_lit_ext_fl2_blend_2pass.mat",
+            "prim_lit_ext_fl3_blend.mat",
+            "prim_lit_ext_fl3_blend_2pass.mat",
             "prim_lit_ext_probe_blend.mat",
             "prim_lit_ext_probe_blend_2pass.mat",
             "prim_lit_ext_proj_blend.mat",
@@ -392,7 +396,7 @@ class MobileMaterialCompilerParityTest {
             "prim_blend_instanced.mat",
             "prim_blend_2pass_instanced.mat",
         )
-        assertEquals(18, expectedTransparentShadowMaterials.size)
+        assertEquals(20, expectedTransparentShadowMaterials.size)
 
         for (fileName in expectedTransparentShadowMaterials) {
             val parsed = MatFileParser.parse(expandedMat(fileName))

@@ -173,8 +173,8 @@ class WaterInteractiveMaterialsTest {
         }
 
         assertEquals(
-            "Expected all 39 non-terrain lit/subsurface materials to include pbr_water_fog.glsl",
-            39,
+            "Expected all 45 non-terrain lit/subsurface materials to include pbr_water_fog.glsl",
+            45,
             litOrSubsurfaceMaterials.size,
         )
         assertEquals(
@@ -185,9 +185,14 @@ class WaterInteractiveMaterialsTest {
 
         val variantFilterRegex = Regex("""variantFilter\s*:\s*\[([^\]]*)\]""")
         val featureLevel2Regex = Regex("""featureLevel\s*:\s*2\b""")
+        val featureLevel3Regex = Regex("""featureLevel\s*:\s*3\b""")
         for (file in litOrSubsurfaceMaterials) {
             val expanded = expandedMat(file.name)
-            val maxUserSamplers = if (featureLevel2Regex.containsMatchIn(expanded)) 11 else 9
+            val maxUserSamplers = when {
+                featureLevel3Regex.containsMatchIn(expanded) -> 12
+                featureLevel2Regex.containsMatchIn(expanded) -> 11
+                else -> 9
+            }
             val samplerCount = Regex("\\{\\s*type\\s*:\\s*sampler").findAll(expanded).count()
             assertTrue(
                 "${file.name} must stay within <= $maxUserSamplers user samplers, found $samplerCount",

@@ -1225,6 +1225,10 @@ class LitMaterialTest {
             "prim_lit_ext_proj_instanced.mat" to "transparent",
             "prim_lit_ext_proj_mask.mat" to "transparent",
             "prim_lit_ext_proj_mask_instanced.mat" to "transparent",
+            "prim_lit_ext_fl3.mat" to "transparent",
+            "prim_lit_ext_fl3_instanced.mat" to "transparent",
+            "prim_lit_ext_fl3_mask.mat" to "transparent",
+            "prim_lit_ext_fl3_mask_instanced.mat" to "transparent",
             "terrain.mat" to "transparent",
             "prim_mirror.mat" to "transparent",
         )
@@ -1241,6 +1245,8 @@ class LitMaterialTest {
             "prim_lit_ext_proj_blend_2pass.mat" to ("add" to "default"),
             "prim_lit_ext_fl2_blend.mat" to ("add" to "default"),
             "prim_lit_ext_fl2_blend_2pass.mat" to ("add" to "default"),
+            "prim_lit_ext_fl3_blend.mat" to ("add" to "default"),
+            "prim_lit_ext_fl3_blend_2pass.mat" to ("add" to "default"),
             "water_lit.mat" to (null to "default"),
         )
 
@@ -1937,12 +1943,34 @@ class LitMaterialTest {
                 extFl2TwoPassMaterialReady = true,
             ),
         )
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND_2PASS,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                "prim_lit_blend_2pass",
+                hasExtendedTexture = true,
+                extMaterialReady = true,
+                hasAnisotropyTexture = false,
+                extProbeMaterialReady = true,
+                hasActiveProjector = true,
+                extProjMaterialReady = true,
+                supportsFeatureLevel2 = true,
+                hasLocalProbe = false,
+                extFl2MaterialReady = true,
+                extFl2TwoPassMaterialReady = true,
+                supportsFeatureLevel3 = true,
+                hasProjectorShadows = true,
+                extFl3MaterialReady = true,
+                extFl3TwoPassMaterialReady = true,
+            ),
+        )
         assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND))
         assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND_2PASS))
         assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND_2PASS))
         assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND_2PASS))
         assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND))
         assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND_2PASS))
+        assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND))
+        assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND_2PASS))
         assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT))
         assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK))
         assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE))
@@ -1951,9 +1979,12 @@ class LitMaterialTest {
         assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK))
         assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2))
         assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK))
+        assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3))
+        assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_MASK))
         assertFalse(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND))
         assertFalse(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND))
         assertFalse(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND))
+        assertFalse(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND))
         for (optionalExtMat in listOf(
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK,
@@ -1963,11 +1994,80 @@ class LitMaterialTest {
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_MASK,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_BLEND_2PASS,
         )) {
             assertTrue(
                 "Attaching $optionalExtMat must trigger forceSync",
                 WorldRenderOptimization.shouldForceSyncOnOptionalMaterialAttach(optionalExtMat),
             )
+        }
+    }
+
+    @Test
+    fun featureLevelThreeExtendedPbrShadersDeclareShadowMapAndSsrWhileFl2RemainsUnchanged() {
+        val fl3DepthWriting = setOf(
+            "prim_lit_ext_fl3.mat",
+            "prim_lit_ext_fl3_instanced.mat",
+            "prim_lit_ext_fl3_mask.mat",
+            "prim_lit_ext_fl3_mask_instanced.mat",
+        )
+        for (name in listOf(
+            "prim_lit_ext_fl3.mat",
+            "prim_lit_ext_fl3_instanced.mat",
+            "prim_lit_ext_fl3_mask.mat",
+            "prim_lit_ext_fl3_mask_instanced.mat",
+            "prim_lit_ext_fl3_blend.mat",
+            "prim_lit_ext_fl3_blend_2pass.mat",
+        )) {
+            val src = mat(name)
+            val parsed = MatFileParser.parse(src)
+            val byName = parsed.parameters.associateBy { it.name }
+            val samplers = parsed.parameters.filter { it.type.startsWith("sampler") }.map { it.name }
+            assertEquals("$name must declare featureLevel : 3", 3, parsed.featureLevel)
+            assertEquals(
+                "$name reflections must match FL3 policy",
+                if (name in fl3DepthWriting) "screenspace" else "default",
+                parsed.reflections,
+            )
+            assertEquals("$name must declare 12 user samplers", 12, samplers.size)
+            assertEquals("sampler2d", byName["uAnisotropyMap"]?.type)
+            assertEquals("samplerCubemap", byName["uLocalProbeMap"]?.type)
+            assertEquals("sampler2d", byName["uProjMap"]?.type)
+            assertEquals("sampler2d", byName["uProjShadowMap"]?.type)
+            assertEquals("float", byName["uUseProjShadowMap"]?.type)
+            assertEquals("float4", byName["uProjShadowTexelSize"]?.type)
+            assertEquals("mat4", byName["uProjLightSpaceMatrix"]?.type)
+            assertEquals("mat4", byName["uProjLightSpaceMatrix1"]?.type)
+            assertTrue(
+                "$name must wire slot 0 projector shadow sampling",
+                src.contains("materialParams.uUseProjShadowMap > 0.5") &&
+                    src.contains("materialParams.uProjLightSpaceMatrix,"),
+            )
+            assertTrue(
+                "$name must wire slot 1 projector shadow sampling",
+                src.contains("materialParams.uUseProjShadowMap > 1.5") &&
+                    src.contains("materialParams.uProjLightSpaceMatrix1,"),
+            )
+        }
+
+        // Verify FL2 variants remain strictly unchanged (11 samplers, default reflections, no shadow map).
+        for (name in listOf(
+            "prim_lit_ext_fl2.mat",
+            "prim_lit_ext_fl2_instanced.mat",
+            "prim_lit_ext_fl2_mask.mat",
+            "prim_lit_ext_fl2_mask_instanced.mat",
+            "prim_lit_ext_fl2_blend.mat",
+            "prim_lit_ext_fl2_blend_2pass.mat",
+        )) {
+            val parsed = MatFileParser.parse(mat(name))
+            val samplers = parsed.parameters.filter { it.type.startsWith("sampler") }.map { it.name }
+            assertEquals("$name must remain featureLevel : 2", 2, parsed.featureLevel)
+            assertEquals("$name must keep default reflections", "default", parsed.reflections)
+            assertEquals("$name must keep 11 user samplers", 11, samplers.size)
+            assertFalse("$name must not declare uProjShadowMap", "uProjShadowMap" in samplers)
         }
     }
 

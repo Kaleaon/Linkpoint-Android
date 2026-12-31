@@ -1094,4 +1094,473 @@ class OrmRepackerAndFl2RoutingTest {
             ),
         )
     }
+
+    @Test
+    fun resolveExtendedPbrRoutingSelectsFl3ForMultiFeatureOrProjectorShadowsAndFallsBackCleanly() {
+        val fl3Mat = "prim_lit_ext_fl3"
+        val fl3TwoPass = "prim_lit_ext_fl3_blend_2pass"
+        val fl2Mat = "prim_lit_ext_fl2"
+        val fl2TwoPass = "prim_lit_ext_fl2_blend_2pass"
+        val projMat = "prim_lit_ext_proj"
+        val probeMat = "prim_lit_ext_probe"
+        val baseExtMat = "prim_lit_ext"
+
+        // 1. FL3 supported + active projector + projector shadows (single feature) -> promotes to FL3
+        val fl3ProjShadow = resolveExtendedPbrRouting(
+            wantsExtendedPbr = true,
+            supportsFeatureLevel2 = true,
+            supportsFeatureLevel3 = true,
+            hasAnisotropyMap = false,
+            hasActiveProjector = true,
+            hasProjectorShadows = true,
+            localProbeId = 0L,
+            useTwoPass = false,
+            resolveFl3Material = { if (it) fl3TwoPass else fl3Mat },
+            resolveFl2Material = { if (it) fl2TwoPass else fl2Mat },
+            resolveProjMaterial = { projMat },
+            extendedProbeMaterial = probeMat,
+            extendedProbeIsTwoPass = false,
+            extendedMaterial = baseExtMat,
+            extendedIsTwoPass = false,
+        )
+        assertTrue(fl3ProjShadow.useExtendedPbr)
+        assertTrue(fl3ProjShadow.useExtendedPbrFl3)
+        assertFalse(fl3ProjShadow.useExtendedPbrFl2)
+        assertFalse(fl3ProjShadow.useExtendedPbrProj)
+        assertSame(fl3Mat, fl3ProjShadow.selectedMaterial)
+
+        // 2. FL3 supported + multi-feature combo (anisotropy + probe) without projector shadows -> promotes to FL3 for SSR
+        val fl3MultiFeature = resolveExtendedPbrRouting(
+            wantsExtendedPbr = true,
+            supportsFeatureLevel2 = true,
+            supportsFeatureLevel3 = true,
+            hasAnisotropyMap = true,
+            hasActiveProjector = false,
+            hasProjectorShadows = false,
+            localProbeId = 99L,
+            useTwoPass = true,
+            resolveFl3Material = { if (it) fl3TwoPass else fl3Mat },
+            resolveFl2Material = { if (it) fl2TwoPass else fl2Mat },
+            resolveProjMaterial = { projMat },
+            extendedProbeMaterial = probeMat,
+            extendedProbeIsTwoPass = false,
+            extendedMaterial = baseExtMat,
+            extendedIsTwoPass = false,
+        )
+        assertTrue(fl3MultiFeature.useExtendedPbrFl3)
+        assertFalse(fl3MultiFeature.useExtendedPbrFl2)
+        assertTrue(fl3MultiFeature.selectedTwoPass)
+        assertSame(fl3TwoPass, fl3MultiFeature.selectedMaterial)
+        assertEquals(99L, fl3MultiFeature.effectiveLocalProbeId)
+
+        // 3. FL3 supported + single feature without projector shadows -> stays on FL1 (which already has SSR)
+        val fl3SingleFeature = resolveExtendedPbrRouting(
+            wantsExtendedPbr = true,
+            supportsFeatureLevel2 = true,
+            supportsFeatureLevel3 = true,
+            hasAnisotropyMap = false,
+            hasActiveProjector = true,
+            hasProjectorShadows = false,
+            localProbeId = 0L,
+            useTwoPass = false,
+            resolveFl3Material = { fl3Mat },
+            resolveFl2Material = { fl2Mat },
+            resolveProjMaterial = { projMat },
+            extendedProbeMaterial = probeMat,
+            extendedProbeIsTwoPass = false,
+            extendedMaterial = baseExtMat,
+            extendedIsTwoPass = false,
+        )
+        assertFalse(fl3SingleFeature.useExtendedPbrFl3)
+        assertFalse(fl3SingleFeature.useExtendedPbrFl2)
+        assertTrue(fl3SingleFeature.useExtendedPbrProj)
+        assertSame(projMat, fl3SingleFeature.selectedMaterial)
+
+        // 4. FL3 supported but FL3 material unavailable -> falls back to FL2 for multi-feature, FL1 for single-feature projector+shadows
+        val fl3UnavailableMulti = resolveExtendedPbrRouting(
+            wantsExtendedPbr = true,
+            supportsFeatureLevel2 = true,
+            supportsFeatureLevel3 = true,
+            hasAnisotropyMap = true,
+            hasActiveProjector = true,
+            hasProjectorShadows = true,
+            localProbeId = 55L,
+            useTwoPass = false,
+            resolveFl3Material = { null },
+            resolveFl2Material = { fl2Mat },
+            resolveProjMaterial = { projMat },
+            extendedProbeMaterial = probeMat,
+            extendedProbeIsTwoPass = false,
+            extendedMaterial = baseExtMat,
+            extendedIsTwoPass = false,
+        )
+        assertFalse(fl3UnavailableMulti.useExtendedPbrFl3)
+        assertTrue(fl3UnavailableMulti.useExtendedPbrFl2)
+        assertSame(fl2Mat, fl3UnavailableMulti.selectedMaterial)
+        assertEquals(55L, fl3UnavailableMulti.effectiveLocalProbeId)
+
+        val fl3UnavailableProjOnly = resolveExtendedPbrRouting(
+            wantsExtendedPbr = true,
+            supportsFeatureLevel2 = true,
+            supportsFeatureLevel3 = true,
+            hasAnisotropyMap = false,
+            hasActiveProjector = true,
+            hasProjectorShadows = true,
+            localProbeId = 0L,
+            useTwoPass = false,
+            resolveFl3Material = { null },
+            resolveFl2Material = { fl2Mat },
+            resolveProjMaterial = { projMat },
+            extendedProbeMaterial = probeMat,
+            extendedProbeIsTwoPass = false,
+            extendedMaterial = baseExtMat,
+            extendedIsTwoPass = false,
+        )
+        assertFalse(fl3UnavailableProjOnly.useExtendedPbrFl3)
+        assertFalse(fl3UnavailableProjOnly.useExtendedPbrFl2)
+        assertTrue(fl3UnavailableProjOnly.useExtendedPbrProj)
+        assertSame(projMat, fl3UnavailableProjOnly.selectedMaterial)
+
+        // 5. FL2-only device with projector shadows -> unchanged FL2/FL1 routing, never FL3
+        val fl2OnlyWithShadow = resolveExtendedPbrRouting(
+            wantsExtendedPbr = true,
+            supportsFeatureLevel2 = true,
+            supportsFeatureLevel3 = false,
+            hasAnisotropyMap = false,
+            hasActiveProjector = true,
+            hasProjectorShadows = true,
+            localProbeId = 0L,
+            useTwoPass = false,
+            resolveFl3Material = { fl3Mat },
+            resolveFl2Material = { fl2Mat },
+            resolveProjMaterial = { projMat },
+            extendedProbeMaterial = probeMat,
+            extendedProbeIsTwoPass = false,
+            extendedMaterial = baseExtMat,
+            extendedIsTwoPass = false,
+        )
+        assertFalse(fl2OnlyWithShadow.useExtendedPbrFl3)
+        assertFalse(fl2OnlyWithShadow.useExtendedPbrFl2)
+        assertTrue(fl2OnlyWithShadow.useExtendedPbrProj)
+        assertSame(projMat, fl2OnlyWithShadow.selectedMaterial)
+
+        // 6. Instanced-tint base name & asset mapping for FL3
+        val fl3LitBase = resolveLitInstancedTintBaseName(
+            cacheKind = Materials.CacheKind.LIT,
+            useExtendedPbr = true,
+            useExtendedPbrProbe = false,
+            useExtendedPbrProj = false,
+            defaultBaseName = Materials.MATERIAL_PRIM_LIT,
+            useExtendedPbrFl2 = false,
+            useExtendedPbrFl3 = true,
+        )
+        assertEquals(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3, fl3LitBase)
+        assertEquals(
+            MATERIAL_PRIM_LIT_EXT_FL3_INSTANCED,
+            resolveInstancedTintMaterialNameImpl(fl3LitBase!!, DeviceTier.HIGH_END),
+        )
+        val fl3MaskBase = resolveLitInstancedTintBaseName(
+            cacheKind = Materials.CacheKind.LIT_MASKED,
+            useExtendedPbr = true,
+            useExtendedPbrProbe = false,
+            useExtendedPbrProj = false,
+            defaultBaseName = Materials.MATERIAL_PRIM_LIT_MASK,
+            useExtendedPbrFl2 = false,
+            useExtendedPbrFl3 = true,
+        )
+        assertEquals(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_MASK, fl3MaskBase)
+        assertEquals(
+            MATERIAL_PRIM_LIT_EXT_FL3_MASK_INSTANCED,
+            resolveInstancedTintMaterialNameImpl(fl3MaskBase!!, DeviceTier.HIGH_END),
+        )
+    }
+
+    @Test
+    fun featureLevelThreeExtendedPbrShadersParseWithFl3TwelveSamplersShadowMapAndSsr() {
+        val repoRoot = generateSequence(java.io.File(System.getProperty("user.dir") ?: ".").absoluteFile) {
+            it.parentFile
+        }
+            .first { java.io.File(it, "materials/prim_lit_ext_fl3.mat").isFile }
+        val fl3DepthWriting = setOf(
+            "prim_lit_ext_fl3.mat",
+            "prim_lit_ext_fl3_mask.mat",
+            "prim_lit_ext_fl3_instanced.mat",
+            "prim_lit_ext_fl3_mask_instanced.mat",
+        )
+        val fl3MatNames = listOf(
+            "prim_lit_ext_fl3.mat",
+            "prim_lit_ext_fl3_mask.mat",
+            "prim_lit_ext_fl3_blend.mat",
+            "prim_lit_ext_fl3_blend_2pass.mat",
+            "prim_lit_ext_fl3_instanced.mat",
+            "prim_lit_ext_fl3_mask_instanced.mat",
+        )
+        for (name in fl3MatNames) {
+            val file = java.io.File(repoRoot, "materials/$name")
+            assertTrue("Expected $name to exist", file.isFile)
+            val expanded = app.linkpoint.core.scene.MatFileParser.expandIncludes(file.readText()) { includeName ->
+                val direct = java.io.File(file.parentFile, includeName)
+                val inInclude = java.io.File(file.parentFile, "include/$includeName")
+                when {
+                    direct.isFile -> direct.readText()
+                    inInclude.isFile -> inInclude.readText()
+                    else -> null
+                }
+            }
+            val parsed = app.linkpoint.core.scene.MatFileParser.parse(expanded)
+            val samplers = parsed.parameters.filter { it.type.startsWith("sampler") }.map { it.name }
+            assertEquals("$name must declare featureLevel : 3", 3, parsed.featureLevel)
+            assertEquals("$name must declare 12 user samplers within FL3 budget", 12, samplers.size)
+            assertTrue("$name must declare uAnisotropyMap", "uAnisotropyMap" in samplers)
+            assertTrue("$name must declare uLocalProbeMap", "uLocalProbeMap" in samplers)
+            assertTrue("$name must declare uProjMap", "uProjMap" in samplers)
+            assertTrue("$name must declare uProjShadowMap", "uProjShadowMap" in samplers)
+            assertEquals(
+                "$name reflections policy must match",
+                if (name in fl3DepthWriting) "screenspace" else "default",
+                parsed.reflections,
+            )
+            val matName = name.removeSuffix(".mat")
+            if (!matName.endsWith("_instanced")) {
+                assertTrue(
+                    "$name must be enabled on HIGH_END",
+                    RenderTierPolicy.HIGH_END.isMaterialEnabled(matName),
+                )
+                assertFalse(
+                    "$name must be disabled on CONSTRAINED",
+                    RenderTierPolicy.CONSTRAINED.isMaterialEnabled(matName),
+                )
+            }
+        }
+        assertTrue(RenderTierPolicy.isTwoPassBlendMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_BLEND_2PASS))
+    }
+
+    @Test
+    fun selectLitExtShaderPathRoutesFl3VariantsAndTriggersRebindOnProjectorShadowTransition() {
+        // 1. FL3 device with active projector + projector shadows promotes single-feature projector faces to FL3.
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                baseShaderPath = "prim_lit",
+                hasExtendedTexture = true,
+                extMaterialReady = true,
+                hasAnisotropyTexture = false,
+                extProbeMaterialReady = true,
+                hasActiveProjector = true,
+                extProjMaterialReady = true,
+                supportsFeatureLevel2 = true,
+                hasLocalProbe = false,
+                extFl2MaterialReady = true,
+                supportsFeatureLevel3 = true,
+                hasProjectorShadows = true,
+                extFl3MaterialReady = true,
+            ),
+        )
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_MASK,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                baseShaderPath = "prim_lit_mask",
+                hasExtendedTexture = true,
+                extMaterialReady = true,
+                hasAnisotropyTexture = true,
+                extProbeMaterialReady = true,
+                hasActiveProjector = false,
+                extProjMaterialReady = true,
+                supportsFeatureLevel2 = true,
+                hasLocalProbe = true,
+                extFl2MaterialReady = true,
+                supportsFeatureLevel3 = true,
+                hasProjectorShadows = false,
+                extFl3MaterialReady = true,
+            ),
+        )
+        // 2. Two-pass FL3 unavailable falls back to single-pass FL3 before FL2/FL1.
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                baseShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS,
+                hasExtendedTexture = true,
+                extMaterialReady = true,
+                hasAnisotropyTexture = true,
+                extProbeMaterialReady = true,
+                hasActiveProjector = true,
+                extProjMaterialReady = true,
+                supportsFeatureLevel2 = true,
+                hasLocalProbe = true,
+                extFl2MaterialReady = true,
+                extFl2TwoPassMaterialReady = true,
+                supportsFeatureLevel3 = true,
+                hasProjectorShadows = true,
+                extFl3MaterialReady = true,
+                extFl3TwoPassMaterialReady = false,
+            ),
+        )
+        // 3. When FL3 material is not ready yet, multi-feature falls back to FL2; projector+shadow falls back to FL1 proj.
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                baseShaderPath = "prim_lit",
+                hasExtendedTexture = true,
+                extMaterialReady = true,
+                hasAnisotropyTexture = true,
+                extProbeMaterialReady = true,
+                hasActiveProjector = true,
+                extProjMaterialReady = true,
+                supportsFeatureLevel2 = true,
+                hasLocalProbe = true,
+                extFl2MaterialReady = true,
+                supportsFeatureLevel3 = true,
+                hasProjectorShadows = true,
+                extFl3MaterialReady = false,
+            ),
+        )
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                baseShaderPath = "prim_lit",
+                hasExtendedTexture = true,
+                extMaterialReady = true,
+                hasAnisotropyTexture = false,
+                extProbeMaterialReady = true,
+                hasActiveProjector = true,
+                extProjMaterialReady = true,
+                supportsFeatureLevel2 = true,
+                hasLocalProbe = false,
+                extFl2MaterialReady = true,
+                supportsFeatureLevel3 = true,
+                hasProjectorShadows = true,
+                extFl3MaterialReady = false,
+            ),
+        )
+
+        // 4. Rebind detection: enabling projector shadows on FL3 triggers rebind from FL1 proj -> FL3.
+        assertTrue(
+            shouldRebindForExtPbrRoutingChange(
+                appliedShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ,
+                hasExtendedTexture = true,
+                hasAnisotropyTexture = false,
+                hasActiveProjector = true,
+                hasLocalProbe = false,
+                supportsFeatureLevel2 = true,
+                supportsFeatureLevel3 = true,
+                hasProjectorShadows = true,
+                extMaterialReady = true,
+                extTwoPassMaterialReady = true,
+                extProbeMaterialReady = true,
+                extProbeTwoPassMaterialReady = true,
+                extProjMaterialReady = true,
+                extProjTwoPassMaterialReady = true,
+                extFl2MaterialReady = true,
+                extFl2TwoPassMaterialReady = true,
+                extFl3MaterialReady = true,
+                extFl3TwoPassMaterialReady = true,
+            ),
+        )
+        // On FL2-only device, enabling projector shadows does NOT trigger rebind away from FL1 proj.
+        assertFalse(
+            shouldRebindForExtPbrRoutingChange(
+                appliedShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ,
+                hasExtendedTexture = true,
+                hasAnisotropyTexture = false,
+                hasActiveProjector = true,
+                hasLocalProbe = false,
+                supportsFeatureLevel2 = true,
+                supportsFeatureLevel3 = false,
+                hasProjectorShadows = true,
+                extMaterialReady = true,
+                extTwoPassMaterialReady = true,
+                extProbeMaterialReady = true,
+                extProbeTwoPassMaterialReady = true,
+                extProjMaterialReady = true,
+                extProjTwoPassMaterialReady = true,
+                extFl2MaterialReady = true,
+                extFl2TwoPassMaterialReady = true,
+                extFl3MaterialReady = true,
+                extFl3TwoPassMaterialReady = true,
+            ),
+        )
+    }
+
+    @Test
+    fun fl3ShaderPathsRegisteredInBlendCameraAlphaRefractSssAndDepthPolicies() {
+        assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND))
+        assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND_2PASS))
+        assertFalse(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3))
+        assertFalse(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_MASK))
+
+        assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3))
+        assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_MASK))
+        assertFalse(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND))
+        assertFalse(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND_2PASS))
+
+        assertTrue(isDepthOnlySwappableShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3))
+        assertFalse(isDepthOnlySwappableShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_MASK))
+
+        val eye = Vec3(10f, 10f, 10f)
+        val center = Vec3(10f, 10f, 10f)
+        val half = Vec3(2f, 2f, 2f)
+        assertTrue(
+            CameraInsideAlphaPolicy.shouldHide(
+                arrayOf(
+                    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND,
+                    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND_2PASS,
+                ),
+                isAvatarOrAttachment = false,
+                eye = eye,
+                center = center,
+                halfExtents = half,
+                worldRot = Quat.IDENTITY,
+            ),
+        )
+        assertFalse(
+            CameraInsideAlphaPolicy.shouldHide(
+                arrayOf(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3),
+                isAvatarOrAttachment = false,
+                eye = eye,
+                center = center,
+                halfExtents = half,
+                worldRot = Quat.IDENTITY,
+            ),
+        )
+
+        assertFalse(
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = false,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0.8f,
+                appliedShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_MASK,
+                allowLitRefraction = true,
+            ),
+        )
+        assertTrue(
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = false,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0.8f,
+                appliedShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3,
+                allowLitRefraction = true,
+            ),
+        )
+
+        assertTrue(
+            shouldRebindForBomSkinSssTierChange(
+                bomSkinSssEligible = true,
+                appliedShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3,
+                allowOpaqueSubsurface = true,
+                allowMaskedSubsurface = false,
+            ),
+        )
+        assertTrue(
+            shouldRebindForBomSkinSssTierChange(
+                bomSkinSssEligible = true,
+                appliedShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_MASK,
+                allowOpaqueSubsurface = false,
+                allowMaskedSubsurface = true,
+            ),
+        )
+    }
 }

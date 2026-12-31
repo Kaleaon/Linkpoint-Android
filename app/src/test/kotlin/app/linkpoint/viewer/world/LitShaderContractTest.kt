@@ -658,6 +658,7 @@ class LitShaderContractTest {
             "prim_lit_ext_probe_blend_2pass",
             "prim_lit_ext_proj_blend_2pass",
             "prim_lit_ext_fl2_blend_2pass",
+            "prim_lit_ext_fl3_blend_2pass",
         )) {
             val src = mat("$name.mat")
             val parsed = MatFileParser.parse(src)
@@ -693,6 +694,52 @@ class LitShaderContractTest {
             assertTrue("$name.mat must declare uAnisotropyMap", header.contains("name : uAnisotropyMap"))
             assertTrue("$name.mat must declare uLocalProbeMap", header.contains("name : uLocalProbeMap"))
             assertTrue("$name.mat must declare uProjMap", header.contains("name : uProjMap"))
+            assertFalse("$name.mat must omit uProjShadowMap within FL2 budget", header.contains("name : uProjShadowMap"))
+        }
+    }
+
+    @Test
+    fun featureLevelThreeExtendedPbrShadersDeclareShadowMapAndSsrWithinFl3Budget() {
+        val fl3DepthWriting = setOf(
+            "prim_lit_ext_fl3",
+            "prim_lit_ext_fl3_instanced",
+            "prim_lit_ext_fl3_mask",
+            "prim_lit_ext_fl3_mask_instanced",
+        )
+        for (name in listOf(
+            "prim_lit_ext_fl3",
+            "prim_lit_ext_fl3_instanced",
+            "prim_lit_ext_fl3_mask",
+            "prim_lit_ext_fl3_mask_instanced",
+            "prim_lit_ext_fl3_blend",
+            "prim_lit_ext_fl3_blend_2pass",
+        )) {
+            val src = mat("$name.mat")
+            val parsed = MatFileParser.parse(src)
+            assertEquals("$name.mat must declare featureLevel : 3", 3, parsed.featureLevel)
+            val expectedReflections = if (name in fl3DepthWriting) "screenspace" else "default"
+            assertEquals("$name.mat reflections policy must match", expectedReflections, parsed.reflections)
+            val header = extractMaterialHeaderBlock(src)
+            val samplerCount = Regex("""type\s*:\s*sampler(?:2d|Cubemap)\b""").findAll(header).count()
+            assertEquals("$name.mat must declare exactly 12 user samplers within FL3 budget", 12, samplerCount)
+            assertTrue("$name.mat must declare uAnisotropyMap", header.contains("name : uAnisotropyMap"))
+            assertTrue("$name.mat must declare uLocalProbeMap", header.contains("name : uLocalProbeMap"))
+            assertTrue("$name.mat must declare uProjMap", header.contains("name : uProjMap"))
+            assertTrue("$name.mat must declare uProjShadowMap", header.contains("name : uProjShadowMap"))
+            assertTrue("$name.mat must declare uUseProjShadowMap", header.contains("name : uUseProjShadowMap"))
+            assertTrue("$name.mat must declare uProjShadowTexelSize", header.contains("name : uProjShadowTexelSize"))
+            assertTrue("$name.mat must declare uProjLightSpaceMatrix", header.contains("name : uProjLightSpaceMatrix"))
+            assertTrue("$name.mat must declare uProjLightSpaceMatrix1", header.contains("name : uProjLightSpaceMatrix1"))
+            assertTrue(
+                "$name.mat must wire projector slot 0 shadow matrix into evalProjectorSlot",
+                src.contains("materialParams.uUseProjShadowMap > 0.5") &&
+                    src.contains("materialParams.uProjLightSpaceMatrix,"),
+            )
+            assertTrue(
+                "$name.mat must wire projector slot 1 shadow matrix into evalProjectorSlot",
+                src.contains("materialParams.uUseProjShadowMap > 1.5") &&
+                    src.contains("materialParams.uProjLightSpaceMatrix1,"),
+            )
         }
     }
 
@@ -733,6 +780,12 @@ class LitShaderContractTest {
             "prim_lit_ext_fl2_mask_instanced",
             "prim_lit_ext_fl2_blend",
             "prim_lit_ext_fl2_blend_2pass",
+            "prim_lit_ext_fl3",
+            "prim_lit_ext_fl3_instanced",
+            "prim_lit_ext_fl3_mask",
+            "prim_lit_ext_fl3_mask_instanced",
+            "prim_lit_ext_fl3_blend",
+            "prim_lit_ext_fl3_blend_2pass",
             "prim_lit_refract",
             "prim_lit_refract_thin",
             "avatar_skin_sss",
