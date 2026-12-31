@@ -1229,6 +1229,8 @@ private fun AvatarHealthCharacterTestCard(
             .fillMaxWidth()
             .testTag("avatar_health_character_test_card"),
     ) {
+        // Re-read inside the frosted host lambda so foreground colors
+        // track the frosted surface's color scheme.
         val cs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
@@ -1384,6 +1386,8 @@ private fun AvatarHealthCharacterTestConfirmDialog(
             }
         },
     ) {
+        // Re-read inside the frosted host lambda so foreground colors
+        // track the frosted surface's color scheme.
         val cs = MaterialTheme.colorScheme
         Text(
             text = stringResource(bodyRes),

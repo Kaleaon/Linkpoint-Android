@@ -89,7 +89,7 @@ import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
-import app.linkpoint.viewer.update.UpdateGate
+import app.linkpoint.viewer.ui.update.UpdateGate
 
 @Composable
 fun LinkpointApp(

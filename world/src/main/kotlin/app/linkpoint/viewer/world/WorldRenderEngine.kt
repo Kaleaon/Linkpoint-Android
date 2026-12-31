@@ -277,6 +277,9 @@ interface WorldRenderEngine :
     var selectedLocalIds: Set<Long>
         get() = emptySet()
         set(_) {}
+    var parcelHighlightedLocalIds: Set<Long>
+        get() = emptySet()
+        set(_) {}
     var showHoverTextLabels: Boolean
     var showWorldHoverTextLabels: Boolean
         get() = showHoverTextLabels
