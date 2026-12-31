@@ -5418,7 +5418,9 @@
     <string name="world_script_debug_command_placeholder">Befehl auf Kan. %1$d…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">In die Zwischenablage kopiert</string>
-    <string name="world_script_debug_copy_line_cd">Fehlerzeile kopieren</string>
+    <string name="world_script_debug_copy_entry_cd">%1$s von %2$s um %3$s kopieren</string>
+    <string name="world_script_debug_copy_entry_unnamed_cd">%1$s um %2$s kopieren</string>
+    <string name="world_script_debug_copy_outbound_cd">Ausgehenden Befehl auf Kanal %1$d um %2$s kopieren</string>
     <string name="world_script_debug_empty_body">LSL-Laufzeitfehler und DEBUG_CHANNEL-Warnungen erscheinen hier statt im lokalen Chat.</string>
     <string name="world_script_debug_empty_filtered_body">Keine Nachrichten für den gewählten Filter.</string>
     <string name="world_script_debug_empty_title">Keine Skriptfehler</string>
@@ -5452,6 +5454,8 @@
     <string name="world_script_debug_tag_error">[Fehler]</string>
     <string name="world_script_debug_tag_object">[Objekt]</string>
     <string name="world_script_debug_tag_owner_say">[Besitzer]</string>
+    <string name="world_script_debug_tag_runtime_error">[Laufzeitfehler]</string>
+    <string name="world_script_debug_title">Skript-Debug</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="one">%1$d von %2$d Byte</item>
         <item quantity="other">%1$d von %2$d Bytes</item>
