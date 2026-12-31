@@ -643,6 +643,8 @@ fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.METRO_PIVOT -> {
+            val rawTitle = viewerStringResource("shell_login_tab_sign_in", "Sign In")
+            val formattedTitle = rawTitle.lowercase()
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -656,10 +658,19 @@ fun ColumnScope.LoginBrandHeader(
                         .background(cs.primary),
                 )
                 Text(
-                    text = viewerStringResource("shell_login_tab_sign_in", "Sign In"),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    text = formattedTitle,
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontWeight = FontWeight.Light,
+                        letterSpacing = layout.headerLetterSpacing.sp,
+                    ),
                     color = cs.primary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = if (formattedTitle != rawTitle) {
+                        Modifier.semantics { contentDescription = rawTitle }
+                    } else {
+                        Modifier
+                    },
                 )
             }
         }

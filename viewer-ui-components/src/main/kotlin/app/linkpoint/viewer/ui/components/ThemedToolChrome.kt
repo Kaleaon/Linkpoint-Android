@@ -355,7 +355,7 @@ fun panelChromeStyle(
             letterSpacing = pack.headerLetterSpacing.sp,
         )
 
-        HeadStyle.PIVOT -> typography.headlineSmall.copy(fontWeight = FontWeight.Light)
+        HeadStyle.PIVOT -> typography.headlineSmall.copy(fontWeight = FontWeight.Light, letterSpacing = pack.headerLetterSpacing.sp)
 
         HeadStyle.EDITORIAL -> LayoutPacks.editorialMastheadTitleStyle(pack, typography)
 
