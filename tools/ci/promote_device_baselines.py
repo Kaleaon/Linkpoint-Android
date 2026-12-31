@@ -356,7 +356,7 @@ def validate_pss_soak_candidate(
             validated.get("workloadContract"),
             manifest_path=manifest_path,
             allow_pending_calibration=False,
-            required_tiers=(report_pss_soak.EXPECTED_WORKLOAD_TIER_ID,),
+            required_tiers=report_pss_soak.REQUIRED_BASELINE_WORKLOAD_TIERS,
             source=str(candidate_path),
         )
         workflow_path = repo_root / REFRESH_WORKFLOW_REL_PATHS[artifact_key]
