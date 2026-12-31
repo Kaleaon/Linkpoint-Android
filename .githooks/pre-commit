@@ -194,6 +194,7 @@ PRECOMMIT_GRADLE_TASKS=(
     :viewer-theme:testDebugUnitTest
     :viewer-ui-state:testDebugUnitTest
     :viewer-ui-components:testDebugUnitTest
+    :viewer-host-ui:testDebugUnitTest
     :feature-build-studio:testDebugUnitTest
     :feature-settings:testDebugUnitTest
     :app:testDebugUnitTest
@@ -209,6 +210,7 @@ PRECOMMIT_GRADLE_TASKS=(
     :viewer-theme:lintDebug
     :viewer-ui-state:lintDebug
     :viewer-ui-components:lintDebug
+    :viewer-host-ui:lintDebug
     :feature-build-studio:lintDebug
     :feature-settings:lintDebug
     :app:lintDebug
@@ -220,6 +222,7 @@ PRECOMMIT_GRADLE_TASKS=(
     :viewer-theme:lintRelease
     :viewer-ui-state:lintRelease
     :viewer-ui-components:lintRelease
+    :viewer-host-ui:lintRelease
     :feature-build-studio:lintRelease
     :feature-settings:lintRelease
     :app:lintRelease

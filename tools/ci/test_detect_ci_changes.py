@@ -4216,6 +4216,8 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             "android-spotless",
             "app-compile-debug",
             "app-checks",
+            "lib-unit-tests",
+            "app-benchmark-dex-check",
             "app-unit-tests",
             "app-roborazzi",
             "app-lint-debug",
@@ -4271,6 +4273,8 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                 "android-spotless",
                 "app-compile-debug",
                 "app-checks",
+                "lib-unit-tests",
+                "app-benchmark-dex-check",
                 "app-unit-tests",
                 "app-roborazzi",
                 "app-lint-debug",
@@ -4279,7 +4283,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         )
         self.assertEqual(
             jobs["benchmarks"].get("if"),
-            "${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && (needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && (needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && (needs.lib-lint-debug.result == 'success' || needs.lib-lint-debug.result == 'skipped') && needs.detect-changes.outputs.benchmarks == 'true' }}",
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.lib-unit-tests.result == 'success' || needs.lib-unit-tests.result == 'skipped') && (needs.app-benchmark-dex-check.result == 'success' || needs.app-benchmark-dex-check.result == 'skipped') && (needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && (needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && (needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && (needs.lib-lint-debug.result == 'success' || needs.lib-lint-debug.result == 'skipped') && needs.detect-changes.outputs.benchmarks == 'true' }}",
         )
         self.assertIsNotNone(release_lint_step, "Expected 'Run Android Release Lint' step in app-lint-release")
         assert release_lint_step is not None
@@ -4291,6 +4295,8 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertNotIn("sensitive-path-gate", verify_gate_needs)
         self.assertIn("app-compile-debug", verify_gate_needs)
         self.assertIn("app-checks", verify_gate_needs)
+        self.assertIn("lib-unit-tests", verify_gate_needs)
+        self.assertIn("app-benchmark-dex-check", verify_gate_needs)
         self.assertIn("app-unit-tests", verify_gate_needs)
         self.assertIn("app-roborazzi", verify_gate_needs)
         self.assertIn("lib-lint-debug", verify_gate_needs)
@@ -4318,6 +4324,8 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         verify_gate_runs = "\n".join(str(step.get("run") or "") for step in verify_gate_steps)
         self.assertIn('check_job "app-compile-debug"', verify_gate_runs)
         self.assertIn('check_job "app-checks"', verify_gate_runs)
+        self.assertIn('check_job "lib-unit-tests"', verify_gate_runs)
+        self.assertIn('check_job "app-benchmark-dex-check"', verify_gate_runs)
         self.assertIn('check_job "app-unit-tests"', verify_gate_runs)
         self.assertIn('check_job "app-roborazzi"', verify_gate_runs)
         self.assertIn('check_job "lib-lint-debug"', verify_gate_runs)
@@ -4336,9 +4344,9 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                     "${{ !cancelled() && needs.detect-changes.outputs.jvm_tests == 'true' && steps.core-mockgrid-tests.outcome != 'skipped' }}",
                 ),
                 (
-                    "app-checks",
+                    "lib-unit-tests",
                     "Publish library JUnit test report",
-                    "${{ !cancelled() && needs.detect-changes.outputs.app == 'true' && steps.app-checks.outcome != 'skipped' }}",
+                    "${{ !cancelled() && steps.lib-unit-tests.outcome != 'skipped' }}",
                 ),
                 (
                     "app-unit-tests",
@@ -4379,15 +4387,15 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                 f"JUnit report step {job_id!r} / {step_name!r} must not use always()",
             )
 
-        app_checks_upload_steps = [
+        lib_unit_upload_steps = [
             step
-            for step in jobs["app-checks"].get("steps", [])
+            for step in jobs["lib-unit-tests"].get("steps", [])
             if step.get("name") == "Upload library JUnit XML reports"
         ]
-        self.assertEqual(len(app_checks_upload_steps), 1)
+        self.assertEqual(len(lib_unit_upload_steps), 1)
         self.assertEqual(
-            str(app_checks_upload_steps[0].get("if") or ""),
-            "(failure() || cancelled()) && needs.detect-changes.outputs.app == 'true'",
+            str(lib_unit_upload_steps[0].get("if") or ""),
+            "failure() || cancelled()",
         )
 
         app_unit_upload_steps = [
@@ -4449,7 +4457,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         preflight_outputs = jobs.get("detect-changes", {}).get("outputs", {})
         self.assertEqual(
             preflight_outputs.get("wear"),
-            "${{ steps.changes.outputs.wear }}",
+            "${{ steps.changes.outputs.wear || 'false' }}",
         )
         wear_job = jobs.get("wear-test-and-lint")
         self.assertIsInstance(wear_job, dict)
@@ -4485,7 +4493,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
         self.assertEqual(
             preflight_outputs.get("import_build"),
-            "${{ steps.changes.outputs.import_build }}",
+            "${{ steps.changes.outputs.import_build || 'false' }}",
         )
         import_build_job = jobs.get("import-build-compile")
         self.assertIsInstance(import_build_job, dict)
@@ -4539,7 +4547,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         preflight_outputs = workflow["jobs"]["detect-changes"]["outputs"]
         self.assertEqual(
             preflight_outputs.get("spotless_full"),
-            "${{ steps.changes.outputs.spotless_full }}",
+            "${{ steps.changes.outputs.spotless_full || 'false' }}",
         )
         core_steps = workflow["jobs"]["core-and-mockgrid"]["steps"]
         spotless_step = next(
@@ -4908,6 +4916,7 @@ class AndroidTestInstrumentationParityTest(unittest.TestCase):
             cls.REPO_ROOT / "viewer-theme/src/main/kotlin",
             cls.REPO_ROOT / "viewer-ui-state/src/main/kotlin",
             cls.REPO_ROOT / "viewer-ui-components/src/main/kotlin",
+            cls.REPO_ROOT / "viewer-host-ui/src/main/kotlin",
             cls.REPO_ROOT / "feature-build-studio/src/main/kotlin",
             cls.REPO_ROOT / "feature-settings/src/main/kotlin",
             cls.REPO_ROOT / "wear-contract/src/main/kotlin",

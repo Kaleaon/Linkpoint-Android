@@ -136,6 +136,7 @@ class AvatarComplexityTest {
         )
 
         assertEquals(1, report.attachments.size)
+        assertEquals(report.attachments.size, report.attachmentCount)
         val entry = report.attachments.single()
         assertEquals(100L, entry.localId)
         assertEquals(rootItemId, entry.attachItemId)

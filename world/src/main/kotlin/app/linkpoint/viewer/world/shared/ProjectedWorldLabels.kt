@@ -477,6 +477,9 @@ object WorldLabelProjector {
             ownAvatarId = selfAvatarId,
         )
         val effectiveFar = minOf(farPlane, maxDistanceMeters + 8f)
+        val avatarEffectiveFar = visibilityFilter.normalizedMaxAvatarDistanceMeters
+            ?.let { minOf(farPlane, maxOf(maxDistanceMeters, it) + 8f) }
+            ?: effectiveFar
 
         val candidates = ArrayList<ProjectedWorldLabel>(maxLabels.coerceAtMost(64))
         val voiceCandidates = if (includeVoiceCaptionBubbles) {
@@ -501,8 +504,10 @@ object WorldLabelProjector {
                 val dy = wt.first.y - pose.eye.y
                 val dz = wt.first.z - pose.eye.z
                 val distSq = dx * dx + dy * dy + dz * dz
-                if (distSq > maxDistSq) continue
-                if (!visibilityFilter.isAvatarVisible(avatar, distSq)) continue
+                val useAvatarLimit = !isSelf && visibilityFilter.hasMaxAvatarDistance
+                if (useAvatarLimit && !visibilityFilter.isAvatarVisible(avatar, distSq)) continue
+                if (!useAvatarLimit && distSq > maxDistSq) continue
+                val avatarLabelFar = if (useAvatarLimit) avatarEffectiveFar else effectiveFar
 
                 val distMeters = sqrt(distSq)
                 val avatarHeight = avatar.scale.z.coerceIn(0.6f, 4.0f)
@@ -520,7 +525,7 @@ object WorldLabelProjector {
                         tanHalfFov = tanHalfFov,
                         safeAspect = safeAspect,
                         nearPlane = nearPlane,
-                        farPlane = effectiveFar,
+                        farPlane = avatarLabelFar,
                         viewportOffsetX = viewportOffsetX,
                         vpWidth = vpWidth,
                         height = height,
@@ -607,7 +612,10 @@ object WorldLabelProjector {
                         durationMs = chatBubbleFadeDurationMs,
                     )
                     if (bubble != null) {
-                        val maxChatDist = maxChatBubbleDistanceMeters(bubble.chatType, maxDistanceMeters)
+                        val chatDistLimit = visibilityFilter.normalizedMaxAvatarDistanceMeters
+                            ?.takeIf { useAvatarLimit && !visibilityFilter.isAvatarOrAttachmentIsolated(avatar.localId, scene) }
+                            ?: maxDistanceMeters
+                        val maxChatDist = maxChatBubbleDistanceMeters(bubble.chatType, chatDistLimit)
                         if (distMeters <= maxChatDist) {
                             val bubbleAnchor = Vec3(
                                 wt.first.x,
@@ -623,7 +631,7 @@ object WorldLabelProjector {
                                 tanHalfFov = tanHalfFov,
                                 safeAspect = safeAspect,
                                 nearPlane = nearPlane,
-                                farPlane = effectiveFar,
+                                farPlane = avatarLabelFar,
                                 viewportOffsetX = viewportOffsetX,
                                 vpWidth = vpWidth,
                                 height = height,
@@ -670,7 +678,7 @@ object WorldLabelProjector {
                                 tanHalfFov = tanHalfFov,
                                 safeAspect = safeAspect,
                                 nearPlane = nearPlane,
-                                farPlane = effectiveFar,
+                                farPlane = avatarLabelFar,
                                 viewportOffsetX = viewportOffsetX,
                                 vpWidth = vpWidth,
                                 height = height,
