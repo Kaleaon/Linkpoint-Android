@@ -307,6 +307,7 @@ internal class ViewerHostAudioVoiceDomainImpl(
         audioFocusCoordinator = audioFocusCoordinator,
         onAudioModeChanged = { with(host) { systemAudioPolicyGate.warmUpAsync() } },
         defaultHandheldSpeaker = prefs.voiceHandheldSpeakerDefault,
+        deviceTierProvider = { with(host) { deviceTier } },
     )
 
     internal val backgroundHeadsetPttStandbyActive = MutableStateFlow(false)
