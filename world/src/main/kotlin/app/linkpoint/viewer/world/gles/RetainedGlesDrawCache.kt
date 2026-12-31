@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world.gles
 
+import app.linkpoint.viewer.world.shared.RegionObjectKey
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 
@@ -132,9 +133,20 @@ class RetainedGlesDrawCache<T>(
         }
     }
 
+    /** Convenience overload of [replaceObjectItems] keyed by [RegionObjectKey]. */
+    fun replaceObjectItems(
+        key: RegionObjectKey,
+        newItems: List<GlesDrawItem<T>>,
+    ): Boolean = replaceObjectItems(
+        localId = key.localId,
+        newItems = newItems,
+        regionHandle = key.regionHandle,
+    )
+
     /**
-     * Incrementally replaces only the draw items belonging to [localId] inside the cached opaque
-     * and transparent buckets without triggering a full-scene rebuild.
+     * Incrementally replaces only the draw items belonging to `([regionHandle], [localId])` inside
+     * the cached opaque, transmissive, and transparent buckets without triggering a full-scene
+     * rebuild.
      *
      * - Returns `false` if the cache is currently empty or dirty (caller relies on [getOrRebuild]).
      * - When the object's items remain in the same bucket(s) with matching counts and primary sort
@@ -148,6 +160,7 @@ class RetainedGlesDrawCache<T>(
     fun replaceObjectItems(
         localId: Long,
         newItems: List<GlesDrawItem<T>>,
+        regionHandle: Long = 0L,
     ): Boolean {
         if (isDirty || cachedBuckets == null) return false
         val opaque = cachedOpaque ?: return false
@@ -174,18 +187,21 @@ class RetainedGlesDrawCache<T>(
             }
         }
 
-        // Fast-check existing counts and indices for localId in opaque, transmissive, & transparent buckets.
+        // Fast-check existing counts for (regionHandle, localId) in opaque, transmissive, & transparent buckets.
         var oldOpaqueCount = 0
         for (i in opaque.indices) {
-            if (opaque[i].localId == localId) oldOpaqueCount++
+            val item = opaque[i]
+            if (item.regionHandle == regionHandle && item.localId == localId) oldOpaqueCount++
         }
         var oldTransmissiveCount = 0
         for (i in transmissive.indices) {
-            if (transmissive[i].localId == localId) oldTransmissiveCount++
+            val item = transmissive[i]
+            if (item.regionHandle == regionHandle && item.localId == localId) oldTransmissiveCount++
         }
         var oldTransparentCount = 0
         for (i in transparent.indices) {
-            if (transparent[i].localId == localId) oldTransparentCount++
+            val item = transparent[i]
+            if (item.regionHandle == regionHandle && item.localId == localId) oldTransparentCount++
         }
 
         // Update opaque bucket.
@@ -195,7 +211,7 @@ class RetainedGlesDrawCache<T>(
                 var newIdx = 0
                 for (i in opaque.indices) {
                     val old = opaque[i]
-                    if (old.localId != localId) continue
+                    if (old.regionHandle != regionHandle || old.localId != localId) continue
                     val replacement = newOpaque[newIdx++]
                     if (!GlesDrawListPlanner.opaquePrimarySortKeyMatches(old, replacement)) {
                         sortKeyChanged = true
@@ -213,7 +229,7 @@ class RetainedGlesDrawCache<T>(
                 var writeIdx = 0
                 for (readIdx in opaque.indices) {
                     val item = opaque[readIdx]
-                    if (item.localId == localId) {
+                    if (item.regionHandle == regionHandle && item.localId == localId) {
                         decrementItemTextureRefs(item)
                     } else {
                         if (writeIdx != readIdx) {
@@ -243,7 +259,7 @@ class RetainedGlesDrawCache<T>(
                 var newIdx = 0
                 for (i in transmissive.indices) {
                     val old = transmissive[i]
-                    if (old.localId != localId) continue
+                    if (old.regionHandle != regionHandle || old.localId != localId) continue
                     val replacement = newTransmissive[newIdx++]
                     if (old.distSq != replacement.distSq) {
                         distChanged = true
@@ -261,7 +277,7 @@ class RetainedGlesDrawCache<T>(
                 var writeIdx = 0
                 for (readIdx in transmissive.indices) {
                     val item = transmissive[readIdx]
-                    if (item.localId == localId) {
+                    if (item.regionHandle == regionHandle && item.localId == localId) {
                         decrementItemTextureRefs(item)
                     } else {
                         if (writeIdx != readIdx) {
@@ -291,7 +307,7 @@ class RetainedGlesDrawCache<T>(
                 var newIdx = 0
                 for (i in transparent.indices) {
                     val old = transparent[i]
-                    if (old.localId != localId) continue
+                    if (old.regionHandle != regionHandle || old.localId != localId) continue
                     val replacement = newTransparent[newIdx++]
                     if (old.distSq != replacement.distSq) {
                         distChanged = true
@@ -309,7 +325,7 @@ class RetainedGlesDrawCache<T>(
                 var writeIdx = 0
                 for (readIdx in transparent.indices) {
                     val item = transparent[readIdx]
-                    if (item.localId == localId) {
+                    if (item.regionHandle == regionHandle && item.localId == localId) {
                         decrementItemTextureRefs(item)
                     } else {
                         if (writeIdx != readIdx) {
@@ -349,6 +365,7 @@ class RetainedGlesDrawCache<T>(
         whiteTextureId: Int,
         resolveBinding: (UUID, GlesTextureSlot) -> GlesResolvedTextureBinding?,
         onItemBecameTransparent: ((Long) -> Unit)? = null,
+        onRegionItemBecameTransparent: ((Long, Long) -> Unit)? = null,
     ): Boolean {
         if (isDirty || cachedBuckets == null || referencedTextureUuids.isEmpty()) {
             return false
@@ -358,6 +375,7 @@ class RetainedGlesDrawCache<T>(
             whiteTextureId = whiteTextureId,
             resolveBinding = resolveBinding,
             onItemBecameTransparent = onItemBecameTransparent,
+            onRegionItemBecameTransparent = onRegionItemBecameTransparent,
         )
     }
 
@@ -366,6 +384,7 @@ class RetainedGlesDrawCache<T>(
         whiteTextureId: Int,
         resolveBinding: (UUID, GlesTextureSlot) -> GlesResolvedTextureBinding?,
         onItemBecameTransparent: ((Long) -> Unit)?,
+        onRegionItemBecameTransparent: ((Long, Long) -> Unit)? = null,
     ): Boolean {
         val opaque = cachedOpaque
         val transmissive = cachedTransmissive
@@ -389,6 +408,7 @@ class RetainedGlesDrawCache<T>(
                     resolveBinding = resolveBinding,
                     onGlIdBound = recordGlId,
                     onItemBecameTransparent = onItemBecameTransparent,
+                    onRegionItemBecameTransparent = onRegionItemBecameTransparent,
                 )
             if (res.requiresFullRebuild) requiresFullRebuild = true
         }
@@ -402,6 +422,7 @@ class RetainedGlesDrawCache<T>(
                     resolveBinding = resolveBinding,
                     onGlIdBound = recordGlId,
                     onItemBecameTransparent = onItemBecameTransparent,
+                    onRegionItemBecameTransparent = onRegionItemBecameTransparent,
                 )
             if (res.requiresFullRebuild) requiresFullRebuild = true
             if (res.bucketChanged) {
@@ -437,6 +458,7 @@ class RetainedGlesDrawCache<T>(
                     resolveBinding = resolveBinding,
                     onGlIdBound = recordGlId,
                     onItemBecameTransparent = onItemBecameTransparent,
+                    onRegionItemBecameTransparent = onRegionItemBecameTransparent,
                 )
             if (res.requiresFullRebuild) requiresFullRebuild = true
             if (res.opaqueSortKeyChanged) opaqueSortKeyChanged = true

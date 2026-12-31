@@ -321,6 +321,19 @@ fun resolveThemedCardHorizontalPadding(
     defaultHorizontal
 }
 
+fun resolveThemedCardRuleAwareHorizontalPadding(
+    look: ResolvedLook,
+    defaultHorizontal: Dp,
+    containerColor: Color = look.cardSurface,
+): Dp {
+    val isTransparent = containerColor == Color.Transparent || containerColor.alpha == 0f
+    return when (look.look.card) {
+        CardStyle.RULE -> if (isTransparent) 2.dp else defaultHorizontal
+        CardStyle.QUIET -> if (isTransparent) 0.dp else defaultHorizontal
+        else -> defaultHorizontal
+    }
+}
+
 fun resolveThemedCardContentPadding(
     look: ResolvedLook,
     contentPadding: PaddingValues?,

@@ -42,6 +42,7 @@ import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LoginHeaderStyle
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ShadowPolicy
@@ -145,43 +146,64 @@ class CardStyleRuleHairlineComposeRobolectricTest {
     }
 
     @Test
-    fun loginCardShellInSwissGridRendersHorizontalTopHairlineRuleAboveForm() {
+    fun loginCardShellInSwissGridOmitsRedundantTopHairlineRuleAboveForm() {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("ink"), layout = LayoutPacks.SWISS) {
                 val look = LocalLinkpointLook.current
-                LoginCardShell(
-                    layout = LayoutPacks.SWISS,
-                    look = look,
-                    glassEnabled = false,
-                    modifier = Modifier
-                        .width(300.dp)
-                        .testTag("swiss_login_shell"),
-                ) {
-                    Text(
-                        text = "Login Form Field",
+                Column {
+                    LoginCardShell(
+                        layout = LayoutPacks.SWISS,
+                        look = look,
+                        glassEnabled = false,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("swiss_login_form_field"),
-                    )
+                            .width(300.dp)
+                            .testTag("swiss_login_shell"),
+                    ) {
+                        Text(
+                            text = "Login Form Field",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("swiss_login_form_field"),
+                        )
+                    }
+                    LoginCardShell(
+                        layout = LayoutPacks.SWISS,
+                        look = look.copy(loginHeaderStyle = LoginHeaderStyle.NONE),
+                        glassEnabled = false,
+                        modifier = Modifier
+                            .width(300.dp)
+                            .testTag("generic_rule_login_shell"),
+                    ) {
+                        Text(
+                            text = "Generic Rule Form Field",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("generic_rule_login_form_field"),
+                        )
+                    }
                 }
             }
         }
         composeRule.waitForIdle()
 
-        val ruleNode = composeRule.onNodeWithTag("login_card_shell_top_rule")
+        val swissShellBounds = composeRule.onNodeWithTag("swiss_login_shell").getUnclippedBoundsInRoot()
+        val swissFormBounds = composeRule.onNodeWithTag("swiss_login_form_field").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Swiss form content must align near left edge (2dp) rather than offset by a 3dp+12dp left bar",
+            (swissFormBounds.left - swissShellBounds.left).value <= 4f,
+        )
+
+        // Only the non-Swiss/non-Art-Deco CardStyle.RULE shell renders login_card_shell_top_rule.
+        val ruleNode = composeRule.onNodeWithTag("login_card_shell_top_rule", useUnmergedTree = true)
         val _ = ruleNode.assertIsDisplayed()
         val _ = ruleNode.assertWidthIsEqualTo(300.dp)
         val _ = ruleNode.assertHeightIsEqualTo(1.dp)
 
         val ruleBounds = ruleNode.getUnclippedBoundsInRoot()
-        val formBounds = composeRule.onNodeWithTag("swiss_login_form_field").getUnclippedBoundsInRoot()
+        val genericFormBounds = composeRule.onNodeWithTag("generic_rule_login_form_field").getUnclippedBoundsInRoot()
         assertTrue(
-            "Top hairline rule must sit above the login form content",
-            ruleBounds.bottom <= formBounds.top,
-        )
-        assertTrue(
-            "Form content must align near left edge (2dp) rather than offset by a 3dp+12dp left bar",
-            (formBounds.left - ruleBounds.left).value <= 4f,
+            "Generic CardStyle.RULE top hairline must sit below the Swiss shell and above the generic form",
+            ruleBounds.top >= swissShellBounds.bottom - 1.dp && ruleBounds.bottom <= genericFormBounds.top,
         )
     }
 

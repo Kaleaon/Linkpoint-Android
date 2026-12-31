@@ -32,7 +32,7 @@ jobs:
   refresh-pss-soak-baseline:
     name: Generate Candidate PSS Soak Baseline
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 110
     permissions:
       contents: read
     steps:
@@ -98,7 +98,7 @@ jobs:
 
       - name: Run canonical multi-teleport PSS soak instrumentation suite
         id: pss-soak-tests
-        timeout-minutes: 55
+        timeout-minutes: 90
         run: |
           set -euo pipefail
           mkdir -p build/reports
@@ -197,12 +197,14 @@ jobs:
             run_soak_slice "unit" "$UNIT_METHODS" || OVERALL_RC=$?
             run_soak_slice "filament" "${TEST_CLASS}#filamentMultiTeleportPssSoakAndTrimReclamation" || OVERALL_RC=$?
             run_soak_slice "gles" "${TEST_CLASS}#glesMultiTeleportPssSoakAndTrimReclamation" || OVERALL_RC=$?
+            run_soak_slice "filament-region-crossing" "${TEST_CLASS}#filamentRegionCrossingPssSoakAndTrimReclamation" || OVERALL_RC=$?
+            run_soak_slice "gles-region-crossing" "${TEST_CLASS}#glesRegionCrossingPssSoakAndTrimReclamation" || OVERALL_RC=$?
 
             # Rehydrate combined per-slice outputs into canonical AGP directories so downstream
             # JUnit, baseline-candidate, and artifact-upload steps see every backend's outputs.
             rm -rf "$JUNIT_DIR" "$HTML_DIR" "$ADDL_DIR"
             mkdir -p "$JUNIT_DIR" "$HTML_DIR" "$ADDL_DIR"
-            for slice in unit filament gles; do
+            for slice in unit filament gles filament-region-crossing gles-region-crossing; do
               slice_root="build/reports/pss-soak-slices/${slice}"
               if [ -d "${slice_root}/junit" ]; then
                 mkdir -p "${JUNIT_DIR}/${slice}"
@@ -293,6 +295,7 @@ jobs:
           path: |
             build/reports/pss_soak_baseline_candidate.json
             app/build/outputs/managed_device_android_test_additional_output/**/multi-teleport-pss-soak-report-*.json
+            app/build/outputs/managed_device_android_test_additional_output/**/region-crossing-pss-soak-report-*.json
           if-no-files-found: ignore
 
       - name: Check local ccache (app-instrumentation)

@@ -1719,13 +1719,20 @@ class WorkflowCacheContractsTest(unittest.TestCase):
 
         # Verify all three OpenSim workflows reuse ./.github/actions/setup-opensim-dist.
         workload_refresh = workflows["opensim-workload-baseline-refresh.yml"]
-        workload_steps = workload_refresh["jobs"]["refresh-opensim-baseline"]["steps"]
-        self.assertTrue(
-            any(
-                isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-opensim-dist"
-                for s in workload_steps
-            ),
-            "opensim-workload-baseline-refresh.yml must use ./.github/actions/setup-opensim-dist",
+        workload_steps = workload_refresh["jobs"]["capture-opensim-profile"]["steps"]
+        workload_setup = [
+            s
+            for s in workload_steps
+            if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-opensim-dist"
+        ]
+        self.assertEqual(
+            len(workload_setup),
+            1,
+            "opensim-workload-baseline-refresh.yml:capture-opensim-profile must use ./.github/actions/setup-opensim-dist",
+        )
+        self.assertIn(
+            "matrix.profile == 'sparse-baseline'",
+            str((workload_setup[0].get("with") or {}).get("save_cache") or ""),
         )
 
         latency_refresh = workflows["opensim-live-latency-baseline-refresh.yml"]

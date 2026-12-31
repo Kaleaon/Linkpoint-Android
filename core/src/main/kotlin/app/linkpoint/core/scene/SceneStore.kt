@@ -940,6 +940,17 @@ class SceneStore(
 
     /**
      * Atomically verify [generation], run [publish] to transmit `AgentSetAppearance` and obtain
+     * the already-built baked [TextureEntry] and its serialized bytes, and update local avatar
+     * textures without re-parsing the `TextureEntry` or overwriting visual-parameter metadata.
+     */
+    internal fun publishLegacyBakedTextureEntry(
+        avatarId: java.util.UUID,
+        generation: Long,
+        publish: () -> LegacyBakedTexturePublication?,
+    ): Boolean = publishLegacyBakedTextureEntryHelper(avatarId, generation, publish)
+
+    /**
+     * Atomically verify [generation], run [publish] to transmit `AgentSetAppearance` and obtain
      * the baked `TextureEntry` bytes, and update local avatar textures without overwriting
      * visual-parameter or authoritative metadata.
      */
