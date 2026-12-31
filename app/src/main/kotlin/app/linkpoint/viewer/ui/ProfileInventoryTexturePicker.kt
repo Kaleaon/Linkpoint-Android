@@ -35,6 +35,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -324,7 +325,7 @@ internal fun InventoryTexturePickerDialog(
         maxWidth = 520.dp,
         maxHeight = 600.dp,
         scrollableBody = false,
-        compactBodyHeaderReserve = 160.dp,
+        compactBodyHeaderReserve = 220.dp * currentEffectiveFontScale().coerceAtLeast(1f),
         modifier = Modifier.testTag("profile_texture_picker_dialog"),
         dismissButton = {
             ThemedButton(
@@ -384,13 +385,17 @@ internal fun InventoryTexturePickerDialog(
                     selected = !effectiveUseLibrary,
                     onClick = { useLibrary = false },
                     label = { Text(stringResource(R.string.inventory_picker_root_my_inventory)) },
-                    modifier = Modifier.testTag("profile_texture_picker_scope_personal"),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("profile_texture_picker_scope_personal"),
                 )
                 ThemedChip(
                     selected = effectiveUseLibrary,
                     onClick = { useLibrary = true },
                     label = { Text(stringResource(R.string.inventory_tab_library)) },
-                    modifier = Modifier.testTag("profile_texture_picker_scope_library"),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("profile_texture_picker_scope_library"),
                 )
             }
         }

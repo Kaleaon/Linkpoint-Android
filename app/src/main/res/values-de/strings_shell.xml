@@ -1496,6 +1496,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_build_rotate">Drehen</string>
     <string name="shell_desktop_shortcut_build_stretch">Strecken</string>
     <string name="shell_desktop_shortcut_command_palette">Befehlspalette</string>
+    <string name="shell_desktop_shortcut_cycle_persistent_side_pane">Seitenleiste wechseln</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Fenster &amp; Bereiche wechseln</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Fenster &amp; Bereiche rückwärts wechseln</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnose &amp; Statistiken</string>
@@ -2294,6 +2295,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_friends">Freunde</string>
     <string name="tab_groups">Gruppen</string>
     <string name="tab_inventory">Inventar</string>
+    <string name="tab_inventory_compact">Inv.</string>
     <string name="tab_map">Karte</string>
     <string name="tab_more">Mehr</string>
     <string name="tab_mute_list">Stummliste</string>

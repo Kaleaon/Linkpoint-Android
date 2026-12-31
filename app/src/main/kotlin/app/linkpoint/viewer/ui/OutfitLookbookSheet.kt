@@ -556,49 +556,6 @@ fun OutfitLookbookSheet(
         showBody = expanded,
         scrollableBody = visibleOutfits.isEmpty() && (isSearchOrFilterActive || visibleCategories.isEmpty()),
         headerActions = {
-            ThemedChip(
-                label = stringResource(R.string.outfits_save_as),
-                icon = LinkpointIcons.Media.Camera,
-                enabled = isConnected && !isOutfitMutationBusy,
-                accessibilityLabel = stringResource(R.string.outfits_save_as_cd),
-                onClick = {
-                    scope.launch {
-                        val captured = runCatching {
-                            val live = onCaptureViewportBitmap?.invoke()
-                            if (live != null) {
-                                withContext(Dispatchers.Default) {
-                                    val scaled = OutfitLookbookStore.downscaleThumbnail(live)
-                                    if (scaled !== live && !live.isRecycled) {
-                                        live.recycle()
-                                    }
-                                    scaled
-                                }
-                            } else {
-                                host.captureOutfitCandidateBitmap()
-                            }
-                        }.getOrNull()
-                        candidateThumbnail = captured
-                        showSaveOutfit = true
-                    }
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("outfit_lookbook_save_as"),
-            )
-            val hygieneChipLabel = if (hygieneReport.totalIssueCount > 0) {
-                "${stringResource(R.string.outfits_hygiene_button)} (${hygieneReport.totalIssueCount})"
-            } else {
-                stringResource(R.string.outfits_hygiene_button)
-            }
-            ThemedChip(
-                label = hygieneChipLabel,
-                checked = hygieneOpen,
-                accessibilityLabel = stringResource(R.string.outfits_hygiene_button_cd),
-                onClick = { hygieneOpen = !hygieneOpen },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("outfit_lookbook_hygiene_toggle"),
-            )
             ThemedIconButton(
                 onClick = {
                     if (!isConnected || refreshing) return@ThemedIconButton
@@ -711,6 +668,49 @@ fun OutfitLookbookSheet(
             verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
+            ThemedChip(
+                label = stringResource(R.string.outfits_save_as),
+                icon = LinkpointIcons.Media.Camera,
+                enabled = isConnected && !isOutfitMutationBusy,
+                accessibilityLabel = stringResource(R.string.outfits_save_as_cd),
+                onClick = {
+                    scope.launch {
+                        val captured = runCatching {
+                            val live = onCaptureViewportBitmap?.invoke()
+                            if (live != null) {
+                                withContext(Dispatchers.Default) {
+                                    val scaled = OutfitLookbookStore.downscaleThumbnail(live)
+                                    if (scaled !== live && !live.isRecycled) {
+                                        live.recycle()
+                                    }
+                                    scaled
+                                }
+                            } else {
+                                host.captureOutfitCandidateBitmap()
+                            }
+                        }.getOrNull()
+                        candidateThumbnail = captured
+                        showSaveOutfit = true
+                    }
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("outfit_lookbook_save_as"),
+            )
+            val hygieneChipLabel = if (hygieneReport.totalIssueCount > 0) {
+                "${stringResource(R.string.outfits_hygiene_button)} (${hygieneReport.totalIssueCount})"
+            } else {
+                stringResource(R.string.outfits_hygiene_button)
+            }
+            ThemedChip(
+                label = hygieneChipLabel,
+                checked = hygieneOpen,
+                accessibilityLabel = stringResource(R.string.outfits_hygiene_button_cd),
+                onClick = { hygieneOpen = !hygieneOpen },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("outfit_lookbook_hygiene_toggle"),
+            )
             ThemedChip(
                 label = stringResource(R.string.world_outfit_lookbook_filter_all, outfitFolders.size),
                 checked = !pinnedOnly,

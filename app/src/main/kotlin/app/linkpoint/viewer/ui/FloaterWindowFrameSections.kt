@@ -179,7 +179,7 @@ internal fun FloaterTitleBarCaptionActions(
     closeCd: String,
     overflowMenuOpen: Boolean,
     onOverflowMenuOpenChange: (Boolean) -> Unit,
-    onRestoreOverflowFocus: () -> Unit,
+    onRestoreOverflowFocusChange: (Boolean) -> Unit,
     overflowTriggerFocusRequester: FocusRequester,
     geometryPopoverOpen: Boolean,
     onGeometryPopoverOpenChange: (Boolean) -> Unit,
@@ -213,7 +213,7 @@ internal fun FloaterTitleBarCaptionActions(
                         onFocus()
                         if (overflowMenuOpen) {
                             onOverflowMenuOpenChange(false)
-                            onRestoreOverflowFocus()
+                            onRestoreOverflowFocusChange(true)
                         } else {
                             onOverflowMenuOpenChange(true)
                         }
@@ -226,7 +226,7 @@ internal fun FloaterTitleBarCaptionActions(
                     expanded = overflowMenuOpen,
                     onDismissRequest = {
                         onOverflowMenuOpenChange(false)
-                        onRestoreOverflowFocus()
+                        onRestoreOverflowFocusChange(true)
                     },
                     modifier = Modifier.testTag("floater_overflow_menu_$panelId"),
                 ) {
@@ -262,7 +262,7 @@ internal fun FloaterTitleBarCaptionActions(
                         onClick = {
                             onFocus()
                             onOverflowMenuOpenChange(false)
-                            onRestoreOverflowFocus()
+                            onRestoreOverflowFocusChange(true)
                             onToggleShade()
                         },
                         modifier = Modifier
@@ -281,7 +281,7 @@ internal fun FloaterTitleBarCaptionActions(
                             sound = UiInteractionSound.DRAWER_CLOSE,
                             onClick = {
                                 onOverflowMenuOpenChange(false)
-                                onRestoreOverflowFocus()
+                                onRestoreOverflowFocusChange(false)
                                 onMinimise()
                             },
                             modifier = Modifier
