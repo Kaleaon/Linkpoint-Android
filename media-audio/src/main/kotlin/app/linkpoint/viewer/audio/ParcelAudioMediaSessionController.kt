@@ -140,13 +140,14 @@ internal object ParcelAudioPlaybackControlLogic {
         musicConfigured: Boolean,
         mediaConfigured: Boolean,
         masterMuted: Boolean,
-    ): Boolean = !masterMuted && (musicConfigured || mediaConfigured)
+        mutedForBackground: Boolean = false,
+    ): Boolean = !masterMuted && !mutedForBackground && (musicConfigured || mediaConfigured)
 
     /**
      * Retains [ParcelAudioState.mediaContinuityActive] across full auto-reconnect (`DISCONNECTED`,
      * `CONNECTING`, and pre-parcel `CONNECTED`) when audio continuity was already active and master
-     * audio is unmuted, while dropping continuity on mute, logout, terminal disconnect, or once
-     * the reconnected session receives parcel data without an active stream.
+     * audio is unmuted, while dropping continuity on mute, background mute, logout, terminal
+     * disconnect, or once the reconnected session receives parcel data without an active stream.
      */
     fun shouldRetainMediaContinuity(
         musicConfigured: Boolean,
@@ -157,8 +158,9 @@ internal object ParcelAudioPlaybackControlLogic {
         awaitingPostReconnectParcel: Boolean,
         connectionState: ConnectionState,
         hasParcelData: Boolean,
+        mutedForBackground: Boolean = false,
     ): Boolean {
-        if (masterMuted) return false
+        if (masterMuted || mutedForBackground) return false
         if (musicConfigured || mediaConfigured) return true
         if (!wasContinuityActive) return false
         if (reconnectContinuityActive && connectionState != ConnectionState.LOGGING_OUT) {
@@ -187,8 +189,8 @@ internal object ParcelAudioPlaybackControlLogic {
         appInForeground: Boolean,
         focusState: MediaFocusState,
         sleepFadeMultiplier: Float = 1f,
+        mutedForBackground: Boolean = cfg.isMutedForForegroundState(appInForeground),
     ): LocalPlaybackOutput {
-        val mutedForBackground = cfg.isMutedForForegroundState(appInForeground)
         val localMusicWanted = musicWanted && !mutedForBackground
         val localMediaWanted = mediaWanted && !mutedForBackground
         val allowAudioOutput = !mutedForBackground && focusState != MediaFocusState.PAUSED

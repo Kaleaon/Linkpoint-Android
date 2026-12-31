@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -19,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -43,12 +47,14 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsPresetApplyScope
@@ -1066,6 +1072,47 @@ private fun WorldInlineGfxReadoutStrip(
     }
 }
 
+internal data class WorldInlineGfxReadoutTileColors(
+    val accentColor: Color,
+    val containerColorOverride: Color?,
+    val borderColorOverride: Color?,
+    val labelColor: Color,
+    val valueColor: Color,
+)
+
+internal fun resolveWorldInlineGfxPolicyIndicatorTint(
+    colorScheme: ColorScheme,
+    stateTokens: ThemedControlStateTokens,
+    locked: Boolean,
+): Color = if (locked) {
+    stateTokens.hudDisabledContentColor
+} else {
+    colorScheme.tertiary
+}
+
+internal fun resolveWorldInlineGfxReadoutTileColors(
+    colorScheme: ColorScheme,
+    stateTokens: ThemedControlStateTokens,
+    enabled: Boolean,
+    highlighted: Boolean,
+): WorldInlineGfxReadoutTileColors = if (enabled) {
+    WorldInlineGfxReadoutTileColors(
+        accentColor = if (highlighted) colorScheme.primary else colorScheme.outlineVariant,
+        containerColorOverride = null,
+        borderColorOverride = null,
+        labelColor = colorScheme.onSurfaceVariant,
+        valueColor = if (highlighted) colorScheme.primary else colorScheme.onSurface,
+    )
+} else {
+    WorldInlineGfxReadoutTileColors(
+        accentColor = stateTokens.hudDisabledBorderColor,
+        containerColorOverride = stateTokens.hudDisabledContainerColor,
+        borderColorOverride = stateTokens.hudDisabledBorderColor,
+        labelColor = stateTokens.hudDisabledContentColor,
+        valueColor = stateTokens.hudDisabledContentColor,
+    )
+}
+
 @Composable
 private fun WorldInlineGfxPolicyIndicator(
     locked: Boolean,
@@ -1074,11 +1121,11 @@ private fun WorldInlineGfxPolicyIndicator(
 ) {
     val cs = MaterialTheme.colorScheme
     val stateTokens = rememberThemedControlStateTokens()
-    val tint = if (locked) {
-        cs.onSurfaceVariant.copy(alpha = stateTokens.disabledAlpha)
-    } else {
-        cs.tertiary
-    }
+    val tint = resolveWorldInlineGfxPolicyIndicatorTint(
+        colorScheme = cs,
+        stateTokens = stateTokens,
+        locked = locked,
+    )
     Icon(
         imageVector = if (locked) LinkpointIcons.System.Locked else LinkpointIcons.Status.WarningAmber,
         contentDescription = null,
@@ -1103,32 +1150,38 @@ private fun WorldInlineGfxReadoutTile(
     val look = LocalLinkpointLook.current
     val stateTokens = rememberThemedControlStateTokens()
     val performHaptic = rememberHapticPerformer()
+    val interactionSource = remember { MutableInteractionSource() }
     val touchTargetMinSize = scaleTokens.touchTargetMinSize
     val labelStyle = scaleTokens.scaleTextStyle(MaterialTheme.typography.labelSmall)
     val valueStyle = scaleTokens.scaleTextStyle(MaterialTheme.typography.titleSmall)
     val microGap = look.densityTokens.microSpacing * scaleTokens.clampedScale
-    val accentColor = when {
-        !enabled -> cs.outlineVariant.copy(alpha = stateTokens.disabledAlpha)
-        highlighted -> cs.primary
-        else -> cs.outlineVariant
-    }
-    val labelColor = if (enabled) {
-        cs.onSurfaceVariant
-    } else {
-        cs.onSurfaceVariant.copy(alpha = stateTokens.disabledAlpha)
-    }
-    val valueColor = when {
-        !enabled && highlighted -> cs.primary.copy(alpha = stateTokens.disabledAlpha)
-        !enabled -> cs.onSurface.copy(alpha = stateTokens.disabledAlpha)
-        highlighted -> cs.primary
-        else -> cs.onSurface
-    }
+    val tileColors = resolveWorldInlineGfxReadoutTileColors(
+        colorScheme = cs,
+        stateTokens = stateTokens,
+        enabled = enabled,
+        highlighted = highlighted,
+    )
+    val labelColor = tileColors.labelColor
+    val valueColor = tileColors.valueColor
 
     ThemedHudSurface(
-        accentColor = accentColor,
+        accentColor = tileColors.accentColor,
+        containerColorOverride = tileColors.containerColorOverride,
+        borderOverride = tileColors.borderColorOverride?.let { borderColor ->
+            look.borderStroke(
+                color = borderColor,
+                enforceContrast = false,
+            )
+        },
         modifier = modifier
             .defaultMinSize(minWidth = touchTargetMinSize, minHeight = touchTargetMinSize)
             .clip(look.panelShape)
+            .themedInteractiveState(
+                interactionSource = interactionSource,
+                enabled = enabled,
+                shape = look.panelShape,
+                stateTokens = stateTokens,
+            )
             .semantics(mergeDescendants = true) {
                 contentDescription = accessibleDescription
                 role = Role.Button
@@ -1137,6 +1190,8 @@ private fun WorldInlineGfxReadoutTile(
                 }
             }
             .audioClickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
                 enabled = enabled,
                 role = Role.Button,
                 onClick = {

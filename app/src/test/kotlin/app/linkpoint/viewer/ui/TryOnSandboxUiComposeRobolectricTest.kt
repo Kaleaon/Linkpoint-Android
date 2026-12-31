@@ -10,6 +10,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -28,7 +30,9 @@ import app.linkpoint.core.TryOnOutfitSnapshot
 import app.linkpoint.core.TryOnWearableDiffEntry
 import app.linkpoint.core.TryOnWearableDiffKind
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.tools.RlvaRestriction
@@ -460,6 +464,169 @@ class TryOnSandboxUiComposeRobolectricTest {
             applyRlvaCommand(host, "@showinv=y")
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("try_on_keep_file_folder_picker").assertIsDisplayed()
+        } finally {
+            host.close()
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setConnectionState(host: ViewerHost, state: ConnectionState) {
+        val field = ViewerSession::class.java.getDeclaredField("_state").apply {
+            isAccessible = true
+        }
+        val flow = field.get(host.session) as MutableStateFlow<ConnectionState>
+        flow.value = state
+    }
+
+    @Test
+    fun inventoryActionSheetDisablesFolderTryOnWithNoticeWhenCrowdDietIsActive() {
+        val host = createHost("try_on_sheet_folder_crowd_diet")
+        try {
+            setConnectionState(host, ConnectionState.CONNECTED)
+            val rootId = UUID.fromString("60000000-0000-4000-8000-000000000001")
+            val demoFolderId = UUID.fromString("60000000-0000-4000-8000-000000000002")
+            val jacketItemId = UUID.fromString("60000000-0000-4000-8000-000000000003")
+            val demoFolder = InventoryFolder(demoFolderId, rootId, "Cyber Jacket Demo", -1, 1)
+            val inv = InventoryState(
+                rootId = rootId,
+                folders = mapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    demoFolderId to demoFolder,
+                ),
+                items = mapOf(
+                    demoFolderId to listOf(
+                        InventoryItem(
+                            id = jacketItemId,
+                            parentId = demoFolderId,
+                            name = "Cyber Jacket",
+                            description = "",
+                            assetId = UUID.fromString("60000000-0000-4000-8000-000000000004"),
+                            assetType = InventoryActionLogic.ASSET_CLOTHING,
+                            invType = 18,
+                        ),
+                    ),
+                ),
+                loaded = setOf(rootId, demoFolderId),
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("cyber_noir")) {
+                    InventoryActionBottomSheet(
+                        target = InventoryTarget.Folder(demoFolder),
+                        inv = inv,
+                        host = host,
+                        isCrowdDietActive = true,
+                        onDismiss = {},
+                        onPrimaryLandmarkTeleport = {},
+                        onPrimaryReadNotecard = {},
+                        onPreviewTexture = {},
+                        onEditNotecard = {},
+                        onNewNotecard = {},
+                        onWearFolderOutfit = { _, _ -> },
+                        onOpenAttachmentPicker = {},
+                        onOutfitNotice = {},
+                        onOutfitError = {},
+                        onUnpackBox = {},
+                        onRezItem = {},
+                        onAddAnimationToAo = {},
+                        onCreateSubfolder = {},
+                        onRename = {},
+                        onMove = {},
+                        onCopy = {},
+                        onShare = {},
+                        onProperties = {},
+                        onCreateLink = {},
+                        onRestoreFromTrash = {},
+                        onMoveToTrash = {},
+                        onDeletePermanentlyRequest = {},
+                        onEmptyTrashRequest = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("inventory_sheet_wear_folder").assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("inventory_sheet_add_folder").assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("inventory_sheet_try_on_folder")
+                .assertIsDisplayed()
+                .assertIsNotEnabled()
+            val _ = composeRule.onNodeWithText("Restore your Crowd Diet outfit before starting Try-On.")
+                .assertIsDisplayed()
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun inventoryActionSheetDisablesUnpackAndTryOnWithNoticeWhenCrowdDietIsActive() {
+        val host = createHost("try_on_sheet_box_crowd_diet")
+        try {
+            setConnectionState(host, ConnectionState.CONNECTED)
+            val rootId = UUID.fromString("70000000-0000-4000-8000-000000000001")
+            val boxItemId = UUID.fromString("70000000-0000-4000-8000-000000000002")
+            val boxItem = InventoryItem(
+                id = boxItemId,
+                parentId = rootId,
+                name = "Cyber Jacket Box",
+                description = "",
+                assetId = UUID.fromString("70000000-0000-4000-8000-000000000003"),
+                assetType = InventoryActionLogic.ASSET_OBJECT,
+                invType = 6,
+            )
+            val inv = InventoryState(
+                rootId = rootId,
+                folders = mapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                ),
+                items = mapOf(rootId to listOf(boxItem)),
+                loaded = setOf(rootId),
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("cyber_noir")) {
+                    InventoryActionBottomSheet(
+                        target = InventoryTarget.Item(boxItem),
+                        inv = inv,
+                        host = host,
+                        isCrowdDietActive = true,
+                        onDismiss = {},
+                        onPrimaryLandmarkTeleport = {},
+                        onPrimaryReadNotecard = {},
+                        onPreviewTexture = {},
+                        onEditNotecard = {},
+                        onNewNotecard = {},
+                        onWearFolderOutfit = { _, _ -> },
+                        onOpenAttachmentPicker = {},
+                        onOutfitNotice = {},
+                        onOutfitError = {},
+                        onUnpackBox = {},
+                        onRezItem = {},
+                        onAddAnimationToAo = {},
+                        onCreateSubfolder = {},
+                        onRename = {},
+                        onMove = {},
+                        onCopy = {},
+                        onShare = {},
+                        onProperties = {},
+                        onCreateLink = {},
+                        onRestoreFromTrash = {},
+                        onMoveToTrash = {},
+                        onDeletePermanentlyRequest = {},
+                        onEmptyTrashRequest = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("inventory_sheet_unpack_box")
+                .performScrollTo()
+                .assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("inventory_sheet_unpack_and_try_on_box")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsNotEnabled()
+            val _ = composeRule.onNodeWithText("Restore your Crowd Diet outfit before starting Try-On.")
+                .assertIsDisplayed()
         } finally {
             host.close()
         }
