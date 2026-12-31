@@ -253,6 +253,85 @@ class ParcelObjectHighlightComposeRobolectricTest {
     }
 
     @Test
+    fun showOwnerCategoryAndInlineHighlightBannerClearInvokeExpectedCallbacks() {
+        var activeHighlight by mutableStateOf<ParcelObjectHighlightState?>(null)
+        var showOwnerCalls = 0
+        var clearCalls = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    ParcelObjectsSection(
+                        parcel = testParcel(),
+                        host = host,
+                        canManage = true,
+                        saving = false,
+                        savingAutoReturn = false,
+                        autoReturnText = "0",
+                        autoReturnError = null,
+                        onAutoReturnTextChange = {},
+                        onApplyAutoReturn = {},
+                        objectOwners = emptyList(),
+                        knownNames = emptyMap(),
+                        selectedOwnerIds = emptySet(),
+                        onToggleOwner = { _, _ -> },
+                        onRefreshOwners = {},
+                        onRequestReturnSelected = {},
+                        onRequestReturnOthers = {},
+                        onRequestReturnGroup = {},
+                        showScriptInfo = false,
+                        onToggleScriptInfo = {},
+                        landResourcesState = ResourceLoadState.Idle,
+                        onRefreshScriptInfo = {},
+                        activeHighlight = activeHighlight,
+                        onShowOwner = {
+                            showOwnerCalls += 1
+                            activeHighlight = ParcelObjectHighlightState(
+                                parcelLocalId = 1,
+                                returnType = ParcelReturnType.OWNER,
+                                label = "Owner",
+                                primCount = 24,
+                                objectCount = 6,
+                            )
+                        },
+                        onClearHighlight = {
+                            clearCalls += 1
+                            activeHighlight = null
+                        },
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("parcel_objects_highlight_banner").assertDoesNotExist()
+
+        composeRule
+            .onNodeWithTag("parcel_show_owner")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, showOwnerCalls)
+
+        composeRule
+            .onNodeWithTag("parcel_objects_highlight_banner")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule
+            .onNodeWithText("Highlighting Owner", substring = true)
+            .assertIsDisplayed()
+
+        composeRule
+            .onNodeWithTag("parcel_objects_highlight_clear")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, clearCalls)
+        composeRule.onNodeWithTag("parcel_objects_highlight_banner").assertDoesNotExist()
+    }
+
+    @Test
     fun parcelObjectHighlightHudBannerDisplaysSummaryAndClearsOnClick() {
         var cleared = false
         val highlight = ParcelObjectHighlightState(

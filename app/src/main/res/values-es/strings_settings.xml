@@ -1123,6 +1123,7 @@
     <string name="settings_parcel_admin_hide_owner_cd">Quitar resaltado 3D de %1$s</string>
     <string name="settings_parcel_admin_highlight_group_label">Grupo</string>
     <string name="settings_parcel_admin_highlight_others_label">Otros</string>
+    <string name="settings_parcel_admin_highlight_owner_label">Propietario</string>
     <string name="settings_parcel_admin_highlight_selected">Resaltar seleccionados (%1$d)</string>
     <plurals name="settings_parcel_admin_highlight_selected_label">
         <item quantity="one">%1$d propietarios</item>

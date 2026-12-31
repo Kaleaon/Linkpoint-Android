@@ -707,4 +707,49 @@ class ViewerHostAvatarPoserControllerTest {
         assertTrue(state.value.rotations.isEmpty())
         assertTrue(state.value.positions.isEmpty())
     }
+
+    @Test
+    fun flipAndSymmetrizeAndImportPoseRecordSingleUndoableTransitions() {
+        val (controller, state) = newController()
+        controller.setAvatarPoseBone("mHead", BoneRotationDeg(pitchDeg = -4f, yawDeg = 12f, rollDeg = 6f))
+        controller.setAvatarPoseBone("mShoulderLeft", BoneRotationDeg(pitchDeg = 10f, yawDeg = 16f, rollDeg = 28f))
+        controller.setAvatarPoseBonePosition("mPelvis", BonePositionOffset(x = 0.02f, y = 0.08f, z = -0.25f))
+        controller.commitAvatarPoseEdit()
+        val baseline = state.value
+
+        // Flip full pose
+        controller.flipAvatarPose()
+        assertEquals(BoneRotationDeg(pitchDeg = -4f, yawDeg = -12f, rollDeg = -6f), state.value.rotations["mHead"])
+        assertEquals(BoneRotationDeg(pitchDeg = 10f, yawDeg = -16f, rollDeg = -28f), state.value.rotations["mShoulderRight"])
+        assertFalse("mShoulderLeft" in state.value.rotations)
+        assertEquals(BonePositionOffset(x = 0.02f, y = -0.08f, z = -0.25f), state.value.positions["mPelvis"])
+        assertTrue(controller.undoAvatarPose())
+        assertEquals(baseline, state.value)
+
+        // Flip single joint
+        controller.flipAvatarPoseBone("mShoulderLeft")
+        assertEquals(BoneRotationDeg(pitchDeg = 10f, yawDeg = -16f, rollDeg = -28f), state.value.rotations["mShoulderRight"])
+        assertEquals(baseline.rotations["mHead"], state.value.rotations["mHead"])
+        assertTrue(controller.undoAvatarPose())
+        assertEquals(baseline, state.value)
+
+        // Symmetrize L -> R
+        controller.symmetrizeAvatarPose(leftToRight = true)
+        assertEquals(baseline.rotations["mShoulderLeft"], state.value.rotations["mShoulderLeft"])
+        assertEquals(BoneRotationDeg(pitchDeg = 10f, yawDeg = -16f, rollDeg = -28f), state.value.rotations["mShoulderRight"])
+        assertTrue(controller.undoAvatarPose())
+        assertEquals(baseline, state.value)
+
+        // Import pose
+        val importedRot = mapOf("mChest" to BoneRotationDeg(pitchDeg = -12f, yawDeg = 5f, rollDeg = 0f))
+        val importedPos = mapOf("mPelvis" to BonePositionOffset(x = 0f, y = 0f, z = -0.35f))
+        controller.importAvatarPose(importedRot, importedPos, presetName = "Imported Chair")
+        assertEquals("Imported Chair", state.value.activePresetName)
+        assertEquals(importedRot, state.value.rotations)
+        assertEquals(importedPos, state.value.positions)
+        assertTrue(controller.undoAvatarPose())
+        assertEquals(baseline, state.value)
+        assertTrue(controller.redoAvatarPose())
+        assertEquals(importedPos, state.value.positions)
+    }
 }

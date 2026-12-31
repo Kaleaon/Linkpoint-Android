@@ -1746,4 +1746,56 @@ class WorldLagMeterComposeRobolectricTest {
         composeRule.onNodeWithTag("world_perf_overlay_art_deco_header_rule").assertDoesNotExist()
         composeRule.onNodeWithTag("world_perf_overlay_art_deco_divider").assertDoesNotExist()
     }
+
+    @Test
+    fun worldStatsOverlayRetainsLagMeterExpandedStateAcrossCompactScrollHostTransitions() {
+        val nowMs = 50_000L
+        val latestWorldStatsFlow = MutableStateFlow(sampleWorldStats())
+        val preloadTelemetryFlow = MutableStateFlow(PredictivePreloadTelemetry())
+        val simTelemetryFlow = MutableStateFlow(sampleServerLagTelemetry(nowMs))
+        var maxHeightDp by mutableStateOf(420.dp)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 360.dp, height = 500.dp)) {
+                    WorldStatsAndPerformanceOverlay(
+                        perfMonitorEnabled = true,
+                        showRenderStats = false,
+                        latestWorldStatsFlow = latestWorldStatsFlow,
+                        preloadTelemetryFlow = preloadTelemetryFlow,
+                        vramBudgetMb = 512,
+                        developerMode = true,
+                        onDisablePerfMonitor = {},
+                        maxOverlayWidth = 288.dp,
+                        showLagMeter = true,
+                        simTelemetryFlow = simTelemetryFlow,
+                        regionName = "Bay City - Rollers",
+                        onDisableLagMeter = {},
+                        perfOverlayScale = 1.40f,
+                        maxOverlayHeight = maxHeightDp,
+                        telemetryVerbosity = TelemetryVerbosity.ADVANCED,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Expand the lag meter while in non-compact mode.
+        val _ = composeRule.onNodeWithTag("world_lag_meter_expand_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_lag_meter_expanded_body").assertIsDisplayed()
+
+        // Shrink maxOverlayHeight into compact scroll host mode and verify expanded state survives.
+        composeRule.runOnUiThread { maxHeightDp = 102.dp }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_telemetry_compact_scroll_host")
+            .assertIsDisplayed()
+            .assert(hasScrollAction())
+        val _ = composeRule.onNodeWithTag("world_lag_meter_expanded_body").assertIsDisplayed()
+
+        // Expand back out of compact scroll host mode and verify expanded state still survives.
+        composeRule.runOnUiThread { maxHeightDp = 420.dp }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_lag_meter_expanded_body").assertIsDisplayed()
+    }
 }

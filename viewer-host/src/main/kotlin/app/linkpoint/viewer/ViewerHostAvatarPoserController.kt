@@ -456,6 +456,90 @@ class ViewerHostAvatarPoserController(
         }
     }
 
+    override fun flipAvatarPose(avatarId: UUID?) {
+        val before = pendingDragBaseline ?: currentSnapshot()
+        pendingDragBaseline = null
+        val targetId = resolvedTargetId(avatarId)
+        val next = AvatarPoser.flipPose(poseForTarget(targetId))
+        writePoseForTarget(targetId, next)
+        if (isSelfTarget(targetId)) {
+            syncSelectedKeyframeWithPose(next)
+        }
+        val after = currentSnapshot()
+        if (after != before) {
+            history.recordTransition(before, after)
+            syncHistoryFlags()
+        }
+    }
+
+    override fun flipAvatarPoseBone(boneName: String, avatarId: UUID?) {
+        val before = pendingDragBaseline ?: currentSnapshot()
+        pendingDragBaseline = null
+        val targetId = resolvedTargetId(avatarId)
+        val next = AvatarPoser.flipBone(poseForTarget(targetId), boneName)
+        writePoseForTarget(targetId, next)
+        if (isSelfTarget(targetId)) {
+            syncSelectedKeyframeWithPose(next)
+        }
+        val after = currentSnapshot()
+        if (after != before) {
+            history.recordTransition(before, after)
+            syncHistoryFlags()
+        }
+    }
+
+    override fun symmetrizeAvatarPose(leftToRight: Boolean, avatarId: UUID?) {
+        val before = pendingDragBaseline ?: currentSnapshot()
+        pendingDragBaseline = null
+        val targetId = resolvedTargetId(avatarId)
+        val next = AvatarPoser.symmetrizeLimbs(poseForTarget(targetId), leftToRight = leftToRight)
+        writePoseForTarget(targetId, next)
+        if (isSelfTarget(targetId)) {
+            syncSelectedKeyframeWithPose(next)
+        }
+        val after = currentSnapshot()
+        if (after != before) {
+            history.recordTransition(before, after)
+            syncHistoryFlags()
+        }
+    }
+
+    override fun importAvatarPose(
+        rotations: Map<String, BoneRotationDeg>,
+        positions: Map<String, BonePositionOffset>,
+        presetName: String?,
+        avatarId: UUID?,
+    ) {
+        val before = pendingDragBaseline ?: currentSnapshot()
+        pendingDragBaseline = null
+        val targetId = resolvedTargetId(avatarId)
+        val sanitizedRotations = rotations
+            .mapValues { it.value.clamped() }
+            .filterValues { !it.isZero }
+        val sanitizedPositions = positions
+            .mapValues { (bone, pos) -> pos.clamped(BonePositionOffset.maxOffsetMetersForBone(bone)) }
+            .filterValues { !it.isZero }
+        val next = AvatarPoseState(
+            enabled = true,
+            mirrorSymmetry = poseForTarget(targetId).mirrorSymmetry,
+            rotations = sanitizedRotations,
+            positions = sanitizedPositions,
+            activePresetName = presetName?.trim()?.take(32)?.takeIf { it.isNotEmpty() },
+        )
+        writePoseForTarget(targetId, next)
+        if (isSelfTarget(targetId)) {
+            val currentTimeline = timelineStateFlow.value
+            if (currentTimeline.selectedKeyframeId != null) {
+                timelineStateFlow.value = currentTimeline.copy(selectedKeyframeId = null, isPlaying = false)
+            }
+        }
+        val after = currentSnapshot()
+        if (after != before) {
+            history.recordTransition(before, after)
+            syncHistoryFlags()
+        }
+    }
+
     override fun resetAvatarPoseBone(boneName: String, avatarId: UUID?) {
         val before = pendingDragBaseline ?: currentSnapshot()
         pendingDragBaseline = null
@@ -680,7 +764,9 @@ class ViewerHostAvatarPoserController(
                 enabled = slot.rotations.isNotEmpty() || slot.positions.isNotEmpty(),
                 mirrorSymmetry = poseForTarget(targetId).mirrorSymmetry,
                 rotations = slot.rotations.mapValues { it.value.clamped() },
-                positions = slot.positions.mapValues { it.value.clamped() },
+                positions = slot.positions.mapValues { (bone, pos) ->
+                    pos.clamped(BonePositionOffset.maxOffsetMetersForBone(bone))
+                },
                 activePresetName = preset.name,
             )
             if (isSelfTarget(targetId)) {

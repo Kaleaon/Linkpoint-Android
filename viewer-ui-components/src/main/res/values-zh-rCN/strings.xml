@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_dpad_capture_active">已捕获控件。使用方向键调整，按返回键退出。</string>
+    <string name="account_scope_grid_subtitle">%1$s · 更改仅适用于此账号</string>
+    <string name="account_scope_reset_action">重置此账号设置</string>
+    <string name="account_scope_saved_for">已为 %1$s 保存</string>
     <string name="alpha_body_map_action_next_zone">下一个身体区域</string>
     <string name="alpha_body_map_action_previous_zone">上一个身体区域</string>
     <string name="alpha_body_map_action_toggle_zone">切换%1$s</string>
@@ -1961,6 +1964,16 @@
     <string name="parcel_audio_bar_play_cd">播放地块音乐</string>
     <string name="parcel_audio_bar_retry_cd">重试地块音乐流</string>
     <string name="parcel_audio_bar_unmuted_state">未静音</string>
+    <string name="parcel_video_bar_mute_cd">静音或取消静音地块视频</string>
+    <string name="parcel_video_bar_pause_cd">在世界中暂停地块视频</string>
+    <string name="parcel_video_bar_play_cd">在世界中播放地块视频</string>
+    <string name="parcel_video_bar_pop_out_cd">在 2D 播放器中打开地块视频</string>
+    <string name="parcel_video_bar_status_blocked">地块媒体 · 已阻止</string>
+    <string name="parcel_video_bar_status_buffering">地块媒体 · 正在缓冲</string>
+    <string name="parcel_video_bar_status_paused">地块媒体 · 已暂停</string>
+    <string name="parcel_video_bar_status_playing">地块媒体 · 正在播放</string>
+    <string name="parcel_video_bar_status_stopped">地块媒体 · 已就绪</string>
+    <string name="parcel_video_bar_title_fallback">地块视频</string>
     <string name="quick_reply_channel_group_im">群组</string>
     <string name="quick_reply_channel_private_im">私聊</string>
     <string name="quick_reply_dismiss">关闭</string>

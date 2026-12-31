@@ -28,8 +28,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +74,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableFocusController
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -86,6 +89,7 @@ import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.movableFocusPreserving
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedBorder
@@ -494,40 +498,63 @@ fun VisualGameControllerPanel(
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         // Top Deck: D-Pad (Left) · Select/Start (Center) · Face A/B/X/Y Diamond (Right)
-                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                            if (ControllerMappingAccessibility.shouldStackControllerClusters(
-                                    maxWidthDp = maxWidth.value,
-                                    isCompactHeight = windowLayoutClass.isCompactHeight,
+                        val currentConfig by rememberUpdatedState(config)
+                        val currentLiveState by rememberUpdatedState(liveState)
+                        val currentSelectedButtonCode by rememberUpdatedState(selectedButtonCode)
+                        val currentOnSelectButton by rememberUpdatedState(onSelectButton)
+                        val dpadFocusController = remember { MovableFocusController(null) }
+                        val centerMenuFocusController = remember { MovableFocusController(null) }
+                        val faceDiamondFocusController = remember { MovableFocusController(null) }
+                        val movableDpadCluster = remember(dpadFocusController) {
+                            movableContentOf<Modifier> { clusterModifier ->
+                                DpadCluster(
+                                    config = currentConfig,
+                                    liveState = currentLiveState,
+                                    selectedButtonCode = currentSelectedButtonCode,
+                                    onSelectButton = currentOnSelectButton,
+                                    modifier = clusterModifier.movableFocusPreserving(dpadFocusController),
                                 )
-                            ) {
+                            }
+                        }
+                        val movableCenterMenuCluster = remember(centerMenuFocusController) {
+                            movableContentOf<Modifier> { clusterModifier ->
+                                CenterMenuCluster(
+                                    config = currentConfig,
+                                    liveState = currentLiveState,
+                                    selectedButtonCode = currentSelectedButtonCode,
+                                    onSelectButton = currentOnSelectButton,
+                                    modifier = clusterModifier.movableFocusPreserving(centerMenuFocusController),
+                                )
+                            }
+                        }
+                        val movableFaceDiamondCluster = remember(faceDiamondFocusController) {
+                            movableContentOf<Modifier> { clusterModifier ->
+                                FaceDiamondCluster(
+                                    config = currentConfig,
+                                    liveState = currentLiveState,
+                                    selectedButtonCode = currentSelectedButtonCode,
+                                    onSelectButton = currentOnSelectButton,
+                                    modifier = clusterModifier.movableFocusPreserving(faceDiamondFocusController),
+                                )
+                            }
+                        }
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            val shouldStack = ControllerMappingAccessibility.shouldStackControllerClusters(
+                                maxWidthDp = maxWidth.value,
+                                isCompactHeight = windowLayoutClass.isCompactHeight,
+                            )
+                            dpadFocusController.onTransitionKey(shouldStack)
+                            centerMenuFocusController.onTransitionKey(shouldStack)
+                            faceDiamondFocusController.onTransitionKey(shouldStack)
+                            if (shouldStack) {
                                 Column(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 ) {
-                                    DpadCluster(
-                                        config = config,
-                                        liveState = liveState,
-                                        selectedButtonCode = selectedButtonCode,
-                                        onSelectButton = onSelectButton,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-
-                                    CenterMenuCluster(
-                                        config = config,
-                                        liveState = liveState,
-                                        selectedButtonCode = selectedButtonCode,
-                                        onSelectButton = onSelectButton,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-
-                                    FaceDiamondCluster(
-                                        config = config,
-                                        liveState = liveState,
-                                        selectedButtonCode = selectedButtonCode,
-                                        onSelectButton = onSelectButton,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
+                                    movableDpadCluster(Modifier.fillMaxWidth())
+                                    movableCenterMenuCluster(Modifier.fillMaxWidth())
+                                    movableFaceDiamondCluster(Modifier.fillMaxWidth())
                                 }
                             } else {
                                 Row(
@@ -535,29 +562,9 @@ fun VisualGameControllerPanel(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    DpadCluster(
-                                        config = config,
-                                        liveState = liveState,
-                                        selectedButtonCode = selectedButtonCode,
-                                        onSelectButton = onSelectButton,
-                                        modifier = Modifier.weight(1f),
-                                    )
-
-                                    CenterMenuCluster(
-                                        config = config,
-                                        liveState = liveState,
-                                        selectedButtonCode = selectedButtonCode,
-                                        onSelectButton = onSelectButton,
-                                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.microSpacing),
-                                    )
-
-                                    FaceDiamondCluster(
-                                        config = config,
-                                        liveState = liveState,
-                                        selectedButtonCode = selectedButtonCode,
-                                        onSelectButton = onSelectButton,
-                                        modifier = Modifier.weight(1f),
-                                    )
+                                    movableDpadCluster(Modifier.weight(1f))
+                                    movableCenterMenuCluster(Modifier.padding(horizontal = LocalLinkpointDensity.current.microSpacing))
+                                    movableFaceDiamondCluster(Modifier.weight(1f))
                                 }
                             }
                         }

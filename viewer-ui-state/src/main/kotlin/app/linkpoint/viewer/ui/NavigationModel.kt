@@ -185,7 +185,8 @@ enum class NavDestination(
 
         /**
          * Canonical 5-item primary destination list rendered by wide navigation rails across all
-         * 21 layout-pack shells, aligned with `wideRailIds` in `navigation-taxonomy.v1.json`.
+         * 21 layout-pack shells, aligned with `wideRailIds` and `compactTabIds` in
+         * `navigation-taxonomy.v1.json`.
          */
         val PRIMARY_ITEMS: List<NavDestination> = listOf(
             CHAT,
@@ -202,7 +203,6 @@ enum class NavDestination(
         val COMPACT_SWAPPABLE_SLOTS: List<NavDestination> = listOf(
             FRIENDS,
             MAP,
-            INVENTORY,
             CHAT,
         )
 

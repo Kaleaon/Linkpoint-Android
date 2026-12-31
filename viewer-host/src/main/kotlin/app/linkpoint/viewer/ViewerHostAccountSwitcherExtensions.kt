@@ -104,6 +104,7 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
     parcelAudio.clearInMemoryTrackJournalIfAccountMatches(removedScope)
     val _ = offlineOutboxStore.clearAccount(removedScope)
     lindenLedger.evictAccountInMemory(removedScope)
+    merchantReplyTemplates.clearAccount(removedScope)
     performanceDeckController.clearAccount(removedScope)
     val evictedWatchdogLeases = landWatchdog.evictAccountInMemory(removedScope)
     notecardDraftStore.clearAccount(removedScope)
@@ -740,6 +741,7 @@ internal fun ViewerHost.switchToSavedAccountImpl(
         prefs.startLocation = profile.startLocation
         prefs.remember = true
         prefs.gridKey = profile.gridKey
+        reloadAccountScopedPreferencesFromStore()
         val allowSavedPasswordRelease = !biometricSavedAccountUnlockEnabled.value || biometricVerified
         val pwd = if (allowSavedPasswordRelease) {
             prefs.savedPassword(profile.gridKey, profile.residentName)
@@ -781,6 +783,7 @@ internal fun ViewerHost.switchToSavedAccountImpl(
         prefs.rememberedName = profile.residentName
         prefs.startLocation = profile.startLocation
         prefs.remember = true
+        reloadAccountScopedPreferencesFromStore()
         val allowSavedPasswordRelease = !biometricSavedAccountUnlockEnabled.value || biometricVerified
         val pwd = if (allowSavedPasswordRelease) {
             prefs.savedPassword(profile.gridKey, profile.residentName)

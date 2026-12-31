@@ -86,6 +86,7 @@
         <item quantity="other">Saved %1$d frames to Pictures/Linkpoint</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">Saved contact sheet: %1$s</string>
+    <string name="contact_sheet_status_trimmed_memory">Closed Contact Sheet Studio to free memory.</string>
     <string name="contact_sheet_status_upload_unavailable">Connect to a grid with upload capability to upload to SL Photo Album.</string>
     <string name="contact_sheet_status_uploaded_sl">Uploaded contact sheet to SL Photo Album.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
@@ -439,6 +440,37 @@
     <string name="hud_toolbar_button_style_label">Button Style</string>
     <string name="hud_toolbar_style_icons_and_labels">Icons &amp; Labels</string>
     <string name="hud_toolbar_style_icons_only">Icons Only</string>
+    <string name="im_merchant_context_collapse_cd">Collapse buyer purchase history</string>
+    <string name="im_merchant_context_expand_cd">Expand buyer purchase history</string>
+    <string name="im_merchant_purchase_fallback_description">Payment received</string>
+    <string name="im_merchant_purchases_show_all">Show all (%1$d)</string>
+    <string name="im_merchant_purchases_show_less">Show fewer</string>
+    <plurals name="im_merchant_purchases_summary">
+        <item quantity="one">%1$d purchase · Latest %2$s</item>
+        <item quantity="other">%1$d purchases · Latest %2$s</item>
+    </plurals>
+    <string name="im_merchant_redeliver_action">Redeliver</string>
+    <string name="im_merchant_redeliver_cd">Redeliver %1$s</string>
+    <string name="im_merchant_template_amount_fallback" translatable="false">L$ 0</string>
+    <string name="im_merchant_template_body_hint">Reply message</string>
+    <string name="im_merchant_template_delete_cd">Delete template %1$s</string>
+    <string name="im_merchant_template_edit_cd">Edit template %1$s</string>
+    <string name="im_merchant_template_insert_cd">Insert template %1$s</string>
+    <string name="im_merchant_template_item_fallback">your item</string>
+    <string name="im_merchant_template_label_hint">Template name</string>
+    <string name="im_merchant_template_move_down_cd">Move template %1$s down</string>
+    <string name="im_merchant_template_move_up_cd">Move template %1$s up</string>
+    <string name="im_merchant_template_placeholders_hint">Tap a placeholder to insert: {buyer}, {item}, {amount}</string>
+    <string name="im_merchant_templates_add_action">Add template</string>
+    <string name="im_merchant_templates_close_cd">Close reply templates</string>
+    <string name="im_merchant_templates_edit_heading">Edit reply template</string>
+    <string name="im_merchant_templates_empty_hint">No saved reply templates yet.</string>
+    <string name="im_merchant_templates_heading">Reply templates</string>
+    <string name="im_merchant_templates_manage_action">Manage</string>
+    <string name="im_merchant_templates_manager_title">Merchant reply templates</string>
+    <string name="im_merchant_templates_new_heading">New reply template</string>
+    <string name="im_merchant_templates_toggle_cd">Toggle merchant reply templates</string>
+    <string name="im_merchant_templates_update_action">Save changes</string>
     <plurals name="inbound_share_batch_skipped_oversized">
         <item quantity="one">Skipped %1$d image larger than %2$d MB.</item>
         <item quantity="other">Skipped %1$d images larger than %2$d MB.</item>
@@ -751,6 +783,7 @@
     <string name="inventory_share_picker_item_confirm_body">Send \"%1$s\" to %2$s?</string>
     <string name="inventory_share_picker_open_cd">Share inventory with %1$s</string>
     <string name="inventory_share_picker_title">Share with %1$s</string>
+    <string name="inventory_share_quick_access_heading">Quick access</string>
     <string name="inventory_share_search_placeholder">Filter friends or nearby…</string>
     <string name="inventory_share_subtree_load_failed">Could not load all subfolder contents. Try again before sharing.</string>
     <string name="inventory_share_success">Offered \"%1$s\" to %2$s.</string>
@@ -1078,6 +1111,7 @@
     <string name="phototools_turnaround_action_cancel">Cancel Sheet</string>
     <string name="phototools_turnaround_action_capture">Capture Sheet</string>
     <string name="phototools_turnaround_backdrop_title">Studio Backdrop</string>
+    <string name="phototools_turnaround_constrained_cap">Constrained device — limited to 4-Angle Lookbook at reduced tile resolution.</string>
     <string name="phototools_turnaround_preset_4">4-Angle Lookbook (2x2)</string>
     <string name="phototools_turnaround_preset_6">6-Angle Vendor (3x2)</string>
     <string name="phototools_turnaround_preset_8">8-Angle 360° (4x2)</string>

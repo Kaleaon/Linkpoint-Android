@@ -24,9 +24,15 @@ data class BoneRotationDeg(
             kotlin.math.abs(rollDeg) < 0.1f
 
     fun clamped(): BoneRotationDeg = BoneRotationDeg(
-        pitchDeg = pitchDeg.coerceIn(-120f, 120f),
-        yawDeg = yawDeg.coerceIn(-120f, 120f),
-        rollDeg = rollDeg.coerceIn(-120f, 120f),
+        pitchDeg = (if (pitchDeg.isFinite()) pitchDeg else 0f).coerceIn(-120f, 120f),
+        yawDeg = (if (yawDeg.isFinite()) yawDeg else 0f).coerceIn(-120f, 120f),
+        rollDeg = (if (rollDeg.isFinite()) rollDeg else 0f).coerceIn(-120f, 120f),
+    )
+
+    fun mirrored(): BoneRotationDeg = BoneRotationDeg(
+        pitchDeg = pitchDeg,
+        yawDeg = if (yawDeg == 0f) 0f else -yawDeg,
+        rollDeg = if (rollDeg == 0f) 0f else -rollDeg,
     )
 
     fun toQuat(): Quat {
@@ -68,12 +74,22 @@ data class BonePositionOffset(
         )
     }
 
+    fun mirrored(): BonePositionOffset = BonePositionOffset(
+        x = x,
+        y = if (y == 0f) 0f else -y,
+        z = z,
+    )
+
     fun toVec3(): Vec3 = Vec3(x, y, z)
 
     companion object {
         const val ZERO_THRESHOLD_METERS = 1e-4f
         const val MAX_OFFSET_METERS = 0.05f
+        const val PELVIS_MAX_OFFSET_METERS = 0.50f
+        const val PELVIS_BONE_NAME = "mPelvis"
         val ZERO = BonePositionOffset()
+
+        fun maxOffsetMetersForBone(boneName: String): Float = if (boneName == PELVIS_BONE_NAME) PELVIS_MAX_OFFSET_METERS else MAX_OFFSET_METERS
     }
 }
 
@@ -522,17 +538,21 @@ object AvatarPoser {
         boneName: String,
         offset: BonePositionOffset,
     ): AvatarPoseState {
-        val clamped = offset.clamped()
+        val clamped = offset.clamped(BonePositionOffset.maxOffsetMetersForBone(boneName))
         val next = HashMap(state.positions)
-        if (clamped.isZero) next.remove(boneName) else next[boneName] = clamped
+        if (clamped.isZero) {
+            val _ = next.remove(boneName)
+        } else {
+            next[boneName] = clamped
+        }
         if (state.mirrorSymmetry) {
-            mirrorPairs[boneName]?.let { twin ->
-                val mirrored = BonePositionOffset(
-                    x = clamped.x,
-                    y = -clamped.y,
-                    z = clamped.z,
-                )
-                if (mirrored.isZero) next.remove(twin) else next[twin] = mirrored
+            mirrorBoneFor(boneName)?.let { twin ->
+                val mirrored = clamped.mirrored().clamped(BonePositionOffset.maxOffsetMetersForBone(twin))
+                if (mirrored.isZero) {
+                    val _ = next.remove(twin)
+                } else {
+                    next[twin] = mirrored
+                }
             }
         }
         return state.copy(enabled = true, positions = next, activePresetName = null)
@@ -543,11 +563,177 @@ object AvatarPoser {
         return withBonePosition(rotCleared, boneName, BonePositionOffset.ZERO)
     }
 
+    /**
+     * Resolve the symmetric Left/Right counterpart for [boneName], checking curated
+     * [mirrorPairs] first and falling back to any canonical Bento Left/Right bone pair in
+     * [AvatarRig.JOINT_INDEX].
+     */
+    fun mirrorBoneFor(boneName: String): String? {
+        mirrorPairs[boneName]?.let { return it }
+        val candidate = when {
+            boneName.endsWith("Left") -> boneName.removeSuffix("Left") + "Right"
+            boneName.endsWith("Right") -> boneName.removeSuffix("Right") + "Left"
+            else -> return null
+        }
+        val idx = AvatarRig.JOINT_INDEX[candidate] ?: return null
+        return if (!AvatarRig.isCollisionVolume(idx)) candidate else null
+    }
+
+    /**
+     * Mirror the entire pose left-to-right: paired bones swap mirrored transforms, and center
+     * bones negate yaw/roll rotations and Y position offsets.
+     */
+    fun flipPose(state: AvatarPoseState): AvatarPoseState {
+        val nextRotations = HashMap<String, BoneRotationDeg>(state.rotations.size)
+        for ((bone, rot) in state.rotations) {
+            val mirrored = rot.mirrored().clamped()
+            if (!mirrored.isZero) {
+                val destBone = mirrorBoneFor(bone) ?: bone
+                nextRotations[destBone] = mirrored
+            }
+        }
+        val nextPositions = HashMap<String, BonePositionOffset>(state.positions.size)
+        for ((bone, pos) in state.positions) {
+            val destBone = mirrorBoneFor(bone) ?: bone
+            val mirrored = pos.mirrored().clamped(BonePositionOffset.maxOffsetMetersForBone(destBone))
+            if (!mirrored.isZero) {
+                nextPositions[destBone] = mirrored
+            }
+        }
+        return state.copy(
+            enabled = state.enabled || nextRotations.isNotEmpty() || nextPositions.isNotEmpty(),
+            rotations = nextRotations,
+            positions = nextPositions,
+            activePresetName = null,
+        )
+    }
+
+    /**
+     * Flip a single [boneName]: swaps mirrored transforms with its Left/Right twin if paired,
+     * or negates yaw/roll and Y offset in place for a center bone.
+     */
+    fun flipBone(state: AvatarPoseState, boneName: String): AvatarPoseState {
+        val twin = mirrorBoneFor(boneName)
+        val nextRotations = HashMap(state.rotations)
+        val nextPositions = HashMap(state.positions)
+        if (twin != null) {
+            val rotA = state.rotations[boneName]?.mirrored()?.clamped()?.takeUnless { it.isZero }
+            val rotB = state.rotations[twin]?.mirrored()?.clamped()?.takeUnless { it.isZero }
+            if (rotA != null) {
+                nextRotations[twin] = rotA
+            } else {
+                val _ = nextRotations.remove(twin)
+            }
+            if (rotB != null) {
+                nextRotations[boneName] = rotB
+            } else {
+                val _ = nextRotations.remove(boneName)
+            }
+
+            val posA = state.positions[boneName]
+                ?.mirrored()
+                ?.clamped(BonePositionOffset.maxOffsetMetersForBone(twin))
+                ?.takeUnless { it.isZero }
+            val posB = state.positions[twin]
+                ?.mirrored()
+                ?.clamped(BonePositionOffset.maxOffsetMetersForBone(boneName))
+                ?.takeUnless { it.isZero }
+            if (posA != null) {
+                nextPositions[twin] = posA
+            } else {
+                val _ = nextPositions.remove(twin)
+            }
+            if (posB != null) {
+                nextPositions[boneName] = posB
+            } else {
+                val _ = nextPositions.remove(boneName)
+            }
+        } else {
+            val rot = state.rotations[boneName]?.mirrored()?.clamped()?.takeUnless { it.isZero }
+            if (rot != null) {
+                nextRotations[boneName] = rot
+            } else {
+                val _ = nextRotations.remove(boneName)
+            }
+            val pos = state.positions[boneName]
+                ?.mirrored()
+                ?.clamped(BonePositionOffset.maxOffsetMetersForBone(boneName))
+                ?.takeUnless { it.isZero }
+            if (pos != null) {
+                nextPositions[boneName] = pos
+            } else {
+                val _ = nextPositions.remove(boneName)
+            }
+        }
+        return state.copy(
+            enabled = state.enabled || nextRotations.isNotEmpty() || nextPositions.isNotEmpty(),
+            rotations = nextRotations,
+            positions = nextPositions,
+            activePresetName = null,
+        )
+    }
+
+    /**
+     * Copy all paired Left/Right bone rotations and positions from one side to the other
+     * (mirrored across the sagittal plane). Center bones remain unchanged.
+     */
+    fun symmetrizeLimbs(state: AvatarPoseState, leftToRight: Boolean): AvatarPoseState {
+        val pairs = LinkedHashMap<String, String>()
+        for ((bone, twin) in mirrorPairs) {
+            if (bone.endsWith("Left") && twin.endsWith("Right")) {
+                pairs[bone] = twin
+            }
+        }
+        val activeBones = HashSet<String>(state.rotations.size + state.positions.size)
+        val _ = activeBones.addAll(state.rotations.keys)
+        val _ = activeBones.addAll(state.positions.keys)
+        for (bone in activeBones) {
+            val twin = mirrorBoneFor(bone) ?: continue
+            if (bone.endsWith("Left") && twin.endsWith("Right")) {
+                pairs[bone] = twin
+            } else if (bone.endsWith("Right") && twin.endsWith("Left")) {
+                pairs[twin] = bone
+            }
+        }
+
+        val nextRotations = HashMap(state.rotations)
+        val nextPositions = HashMap(state.positions)
+        for ((leftBone, rightBone) in pairs) {
+            val src = if (leftToRight) leftBone else rightBone
+            val dst = if (leftToRight) rightBone else leftBone
+
+            val srcRot = state.rotations[src]?.mirrored()?.clamped()?.takeUnless { it.isZero }
+            if (srcRot != null) {
+                nextRotations[dst] = srcRot
+            } else {
+                val _ = nextRotations.remove(dst)
+            }
+
+            val srcPos = state.positions[src]
+                ?.mirrored()
+                ?.clamped(BonePositionOffset.maxOffsetMetersForBone(dst))
+                ?.takeUnless { it.isZero }
+            if (srcPos != null) {
+                nextPositions[dst] = srcPos
+            } else {
+                val _ = nextPositions.remove(dst)
+            }
+        }
+        return state.copy(
+            enabled = state.enabled || nextRotations.isNotEmpty() || nextPositions.isNotEmpty(),
+            rotations = nextRotations,
+            positions = nextPositions,
+            activePresetName = null,
+        )
+    }
+
     fun applyPreset(preset: PosePreset, mirrorSymmetry: Boolean = false): AvatarPoseState = AvatarPoseState(
         enabled = true,
         mirrorSymmetry = mirrorSymmetry,
-        rotations = preset.rotations.mapValues { it.value.clamped() },
-        positions = preset.positions.mapValues { it.value.clamped() },
+        rotations = preset.rotations.mapValues { it.value.clamped() }.filterValues { !it.isZero },
+        positions = preset.positions
+            .mapValues { (bone, pos) -> pos.clamped(BonePositionOffset.maxOffsetMetersForBone(bone)) }
+            .filterValues { !it.isZero },
         activePresetName = preset.name,
     )
 
@@ -566,8 +752,9 @@ object AvatarPoser {
         if (!state.enabled || state.positions.isEmpty()) return emptyMap()
         val out = HashMap<String, Vec3>(state.positions.size)
         for ((bone, pos) in state.positions) {
-            if (!pos.isZero) {
-                out[bone] = pos.clamped().toVec3()
+            val clamped = pos.clamped(BonePositionOffset.maxOffsetMetersForBone(bone))
+            if (!clamped.isZero) {
+                out[bone] = clamped.toVec3()
             }
         }
         return out
