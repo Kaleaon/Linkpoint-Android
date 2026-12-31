@@ -2414,6 +2414,7 @@
         <item quantity="other">%1$d / %2$d 件のタグ</item>
     </plurals>
     <string name="outfits_tag_editor_empty">まだタグがありません。上のカテゴリを選んでタグを追加してください。</string>
+    <string name="outfits_tag_editor_facet_label">タグカテゴリ</string>
     <string name="outfits_tag_editor_placeholder">例: Maitreya, EvoX, Addams, カジュアル</string>
     <string name="outfits_tag_editor_remove_cd">タグ「%1$s」を削除</string>
     <string name="outfits_tag_editor_title">%1$s のタグ</string>
@@ -2422,6 +2423,10 @@
     <string name="outfits_tag_facet_head">ヘッド</string>
     <string name="outfits_tag_facet_style">スタイル</string>
     <string name="outfits_tag_filter_all">すべてのタグ</string>
+    <string name="outfits_tag_filter_group_cd">タグでアウトフィットを絞り込む</string>
+    <plurals name="outfits_tags_overflow_cd">
+        <item quantity="other">他 %1$d 件のタグ</item>
+    </plurals>
     <string name="outfits_update_in_place_fallback_success">現在のアウトフィットを更新しました</string>
     <string name="outfits_updating_folder_status">%1$s を更新中…</string>
     <string name="pay_price_load_failed">この領域は、このオブジェクトの支払いオプションを報告しなかった。</string>
