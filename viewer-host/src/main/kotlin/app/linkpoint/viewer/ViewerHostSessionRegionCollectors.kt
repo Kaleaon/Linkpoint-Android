@@ -921,6 +921,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     dismissedImThreads.bindAccount(accountKey)
                     chatNavigationState.bindAccount(accountKey)
                     lindenLedger.bindAccount(accountKey)
+                    merchantReplyTemplates.bindAccount(accountKey)
                     performanceDeckController.bindAccount(accountKey)
                     hopItineraryController.bindAccount(accountKey)
                     regionTrackerController.bindAccount(accountKey)

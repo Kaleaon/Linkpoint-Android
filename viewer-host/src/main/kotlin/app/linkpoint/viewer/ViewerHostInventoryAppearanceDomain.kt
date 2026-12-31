@@ -114,7 +114,12 @@ interface ViewerHostInventoryAppearanceDomain {
         accountScope: String,
         block: suspend (OutfitLookbookStore.WriteEpoch) -> Unit,
     ): Job
-    fun openInventorySharePicker(recipientId: UUID, recipientName: String)
+    fun openInventorySharePicker(
+        recipientId: UUID,
+        recipientName: String,
+        initialFolderId: UUID? = null,
+        matchedListingFolderIds: List<UUID> = emptyList(),
+    )
     fun dismissInventorySharePicker()
     fun reportInventoryShareFeedback(
         recipientId: UUID,
@@ -758,7 +763,12 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
      * Open the shared inventory share picker sheet targeting [recipientId] when connected to a
      * simulator and targeting another resident (never self or `NULL_UUID`).
      */
-    override fun openInventorySharePicker(recipientId: UUID, recipientName: String) {
+    override fun openInventorySharePicker(
+        recipientId: UUID,
+        recipientName: String,
+        initialFolderId: UUID?,
+        matchedListingFolderIds: List<UUID>,
+    ) {
         with(host) {
             if (session.state.value != ConnectionState.CONNECTED) return
             if (recipientId == Messages.NULL_UUID || recipientId == session.selfId) return
@@ -782,6 +792,8 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
             inventoryShareTarget.value = InventoryShareTarget(
                 recipientId = recipientId,
                 recipientName = resolvedName,
+                initialFolderId = initialFolderId,
+                matchedListingFolderIds = matchedListingFolderIds,
             )
         }
     }

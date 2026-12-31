@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.inventory.MarketplaceListing
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -55,8 +56,10 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
@@ -90,6 +93,13 @@ data class InventoryShareCandidateEvaluation(
 data class GroupNoticeAttachmentEvaluation(
     val canAttach: Boolean,
     val blockedReason: GroupNoticeAttachmentBlockedReason?,
+)
+
+/** Quick-access folder shortcut displayed in [InventoryPickerBrowserContent]. */
+data class InventoryPickerQuickAccessFolder(
+    val folderId: UUID,
+    val label: String,
+    val isMatchedPurchase: Boolean = false,
 )
 
 /** Row-level item eligibility projection for the shared [InventoryPickerBrowserContent]. */
@@ -153,6 +163,74 @@ object InventorySharePickerLogic {
     ): UUID? = currentFolderId
         ?.takeUnless { state.isLibraryFolder(it) || it !in state.folders }
         ?: state.rootId
+
+    /**
+     * Builds quick-access folder shortcuts for matched buyer listing folders, the Marketplace
+     * Listings root folder, and top Marketplace listing folders present in [state].
+     */
+    fun buildQuickAccessFolders(
+        state: InventoryState,
+        matchedListingFolderIds: List<UUID>,
+        slmListings: List<MarketplaceListing>,
+        marketplaceRootLabel: String,
+        locale: Locale = Locale.getDefault(),
+        maxAdditionalListings: Int = 4,
+    ): List<InventoryPickerQuickAccessFolder> {
+        val trashId = state.trashFolderId()
+        fun isAccessiblePersonalFolder(folderId: UUID): Boolean = folderId in state.folders &&
+            !state.isLibraryFolder(folderId) &&
+            folderId != trashId &&
+            !state.isFolderInTrash(folderId)
+
+        val seen = LinkedHashSet<UUID>()
+        val result = ArrayList<InventoryPickerQuickAccessFolder>()
+        for (folderId in matchedListingFolderIds) {
+            if (!isAccessiblePersonalFolder(folderId) || !seen.add(folderId)) continue
+            val folder = state.folders[folderId] ?: continue
+            val _ = result.add(
+                InventoryPickerQuickAccessFolder(
+                    folderId = folderId,
+                    label = folder.name.ifBlank { marketplaceRootLabel },
+                    isMatchedPurchase = true,
+                ),
+            )
+        }
+        val mktRootId = state.marketplaceListingsFolderId()
+        if (mktRootId != null && isAccessiblePersonalFolder(mktRootId) && seen.add(mktRootId)) {
+            val mktFolder = state.folders[mktRootId]
+            val _ = result.add(
+                InventoryPickerQuickAccessFolder(
+                    folderId = mktRootId,
+                    label = mktFolder?.name?.takeIf { it.isNotBlank() } ?: marketplaceRootLabel,
+                    isMatchedPurchase = false,
+                ),
+            )
+        }
+        if (maxAdditionalListings > 0) {
+            val rows = MarketplaceListingsLogic.buildMarketplaceListingRows(
+                state = state,
+                slmListings = slmListings,
+                locale = locale,
+            )
+            var added = 0
+            for (row in rows) {
+                if (added >= maxAdditionalListings) break
+                val targetFolderId = row.versionFolderId?.takeIf(::isAccessiblePersonalFolder)
+                    ?: row.folderId?.takeIf(::isAccessiblePersonalFolder)
+                    ?: continue
+                if (!seen.add(targetFolderId)) continue
+                val _ = result.add(
+                    InventoryPickerQuickAccessFolder(
+                        folderId = targetFolderId,
+                        label = row.folderName.ifBlank { state.folders[targetFolderId]?.name.orEmpty() },
+                        isMatchedPurchase = false,
+                    ),
+                )
+                added += 1
+            }
+        }
+        return result
+    }
 
     /**
      * Resolves visible folders and items for inventory pickers:
@@ -367,6 +445,7 @@ fun InventorySharePickerSheet(
         )
     }
     val crawlProgress by session.inventoryCrawlProgress.collectAsStateWithLifecycle()
+    val marketplaceState by session.marketplaceListings.collectAsStateWithLifecycle()
     val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
@@ -423,6 +502,9 @@ fun InventorySharePickerSheet(
             searchFieldModifier = Modifier.worldTextInputFocus(host.worldInput),
             isCrawling = crawlProgress.isCrawling,
             showHeader = false,
+            initialFolderId = target.initialFolderId,
+            matchedListingFolderIds = target.matchedListingFolderIds,
+            marketplaceListings = marketplaceState.listings,
         )
     }
 }
@@ -589,6 +671,9 @@ fun InventorySharePickerSheetContent(
     onRlvaEmergencyClear: () -> Unit = {},
     onRlvaDisable: () -> Unit = {},
     showHeader: Boolean = true,
+    initialFolderId: UUID? = null,
+    matchedListingFolderIds: List<UUID> = emptyList(),
+    marketplaceListings: List<MarketplaceListing> = emptyList(),
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -599,6 +684,25 @@ fun InventorySharePickerSheetContent(
     val rlvaBlockedMsg = stringResource(ViewerResourceBridge.stringResByName("core_notice_rlva_share_restricted", "Sharing inventory is blocked by RLVa restrictions."))
     val shareFailedMsg = stringResource(ViewerResourceBridge.stringResByName("inventory_share_failed", "Could not share item."))
     val subtreeLoadFailedMsg = stringResource(ViewerResourceBridge.stringResByName("inventory_share_subtree_load_failed", "Could not load all subfolder contents. Try again before sharing."))
+    val marketplaceRootLabel = stringResource(ViewerResourceBridge.stringResByName("inventory_tab_marketplace", "Marketplace"))
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = Locale.getDefault()
+    val quickAccessFolders = remember(
+        inv,
+        matchedListingFolderIds,
+        marketplaceListings,
+        marketplaceRootLabel,
+        activeLocaleTags,
+        defaultLocale,
+    ) {
+        InventorySharePickerLogic.buildQuickAccessFolders(
+            state = inv,
+            matchedListingFolderIds = matchedListingFolderIds,
+            slmListings = marketplaceListings,
+            marketplaceRootLabel = marketplaceRootLabel,
+            locale = defaultLocale,
+        )
+    }
 
     var sending by remember { mutableStateOf(false) }
     var inlineFeedback by remember { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
@@ -1037,6 +1141,8 @@ fun InventorySharePickerSheetContent(
         rlvaInventoryLocked = rlvaInventoryLocked,
         onRlvaEmergencyClear = onRlvaEmergencyClear,
         onRlvaDisable = onRlvaDisable,
+        initialFolderId = initialFolderId,
+        quickAccessFolders = quickAccessFolders,
     )
 }
 
@@ -1076,6 +1182,8 @@ fun InventoryPickerBrowserContent(
     onRlvaDisable: () -> Unit = {},
     itemFilter: ((InventoryItem) -> Boolean)? = null,
     showHeader: Boolean = true,
+    initialFolderId: UUID? = null,
+    quickAccessFolders: List<InventoryPickerQuickAccessFolder> = emptyList(),
 ) {
     val cs = MaterialTheme.colorScheme
     val folderLoadFailedMsg = stringResource(ViewerResourceBridge.stringResByName("inventory_share_picker_folder_load_failed", "Could not load folder contents. Try again."))
@@ -1085,7 +1193,9 @@ fun InventoryPickerBrowserContent(
     val resolvedSearchLabel = searchLabel ?: stringResource(UiComponentsR.string.inventory_share_picker_search_hint)
     val resolvedUpCd = upContentDescription ?: stringResource(UiComponentsR.string.world_build_studio_picker_up)
 
-    var currentFolderId by remember(inv.rootId) { mutableStateOf(inv.rootId) }
+    var currentFolderId by remember(inv.rootId, initialFolderId) {
+        mutableStateOf(initialFolderId ?: inv.rootId)
+    }
     var searchQuery by remember { mutableStateOf("") }
     var loadingFolder by remember { mutableStateOf(false) }
     var folderLoadError by remember { mutableStateOf<String?>(null) }
@@ -1351,6 +1461,51 @@ fun InventoryPickerBrowserContent(
                 .testTag("${testTagPrefix}_search"),
         )
 
+        if (!visible.isGlobalSearch && quickAccessFolders.isNotEmpty()) {
+            val quickAccessHeading = stringResource(
+                ViewerResourceBridge.stringResByName("inventory_share_quick_access_heading", "Quick access"),
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("${testTagPrefix}_quick_access"),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+            ) {
+                Text(
+                    text = quickAccessHeading,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                ThemedFlowActionRow(
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                ) {
+                    quickAccessFolders.forEach { shortcut ->
+                        val isSelected = activeFolderId == shortcut.folderId
+                        ThemedChip(
+                            label = shortcut.label,
+                            active = isSelected,
+                            selected = isSelected,
+                            onClick = {
+                                currentFolderId = shortcut.folderId
+                                searchQuery = ""
+                            },
+                            icon = if (shortcut.isMatchedPurchase) {
+                                LinkpointIcons.Inventory.ShoppingBag
+                            } else {
+                                LinkpointIcons.Inventory.Folder
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("${testTagPrefix}_quick_access_${shortcut.folderId}"),
+                        )
+                    }
+                }
+            }
+        }
+
         if (!visible.isGlobalSearch && activeFolderId != null) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1384,6 +1539,25 @@ fun InventoryPickerBrowserContent(
                         .weight(1f)
                         .testTag("${testTagPrefix}_breadcrumbs"),
                 )
+                val activeFolder = activeFolderId.takeIf { it != inv.rootId }?.let { inv.folders[it] }
+                val activeFolderAction = remember(inv, activeFolder, folderActionFor) {
+                    activeFolder?.let { folderActionFor?.invoke(it) }
+                }
+                if (activeFolderAction != null) {
+                    ThemedIconButton(
+                        enabled = activeFolderAction.enabled,
+                        onClick = activeFolderAction.onClick,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("${testTagPrefix}_share_current_folder"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Share,
+                            contentDescription = activeFolderAction.contentDescription,
+                            tint = if (activeFolderAction.canTrigger) cs.primary else cs.onSurfaceVariant,
+                        )
+                    }
+                }
                 ThemedIconButton(
                     enabled = isConnected,
                     onClick = { refreshNonce++ },

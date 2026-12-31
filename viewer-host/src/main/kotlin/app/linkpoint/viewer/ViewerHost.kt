@@ -788,6 +788,8 @@ class ViewerHost private constructor(
     data class InventoryShareTarget(
         val recipientId: UUID,
         val recipientName: String,
+        val initialFolderId: UUID? = null,
+        val matchedListingFolderIds: List<UUID> = emptyList(),
     )
 
     /** Status feedback emitted after an inventory share attempt completes. */
