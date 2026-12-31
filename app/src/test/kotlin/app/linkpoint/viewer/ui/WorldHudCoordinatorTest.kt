@@ -8081,6 +8081,31 @@ class WorldHudCoordinatorTest {
                 standardTopStart.overlaps(standardSolved.topEndBounds),
             )
 
+            // Landscape viewport with default MCP kill switch (112dp) + scaled Zen toggle.
+            val landscapeSolved = WorldHudSlotLayout.solveTopSlots(
+                viewportWidthDp = 840f,
+                viewportHeightDp = 480f,
+                zenMode = false,
+                mcpKillSwitchVisible = true,
+                layoutSettings = layoutSettings,
+            )
+            assertEquals(
+                "Landscape topEndBounds.height must equal ${expectedSizeDp}dp at ${scale}x",
+                expectedSizeDp,
+                landscapeSolved.topEndBounds.height,
+                0.01f,
+            )
+            assertEquals(
+                "Landscape topEndBounds.width must reflect scaled zen toggle at ${scale}x",
+                112f + 8f + expectedSizeDp,
+                landscapeSolved.topEndBounds.width,
+                0.01f,
+            )
+            assertFalse(
+                "Landscape topStart must not overlap scaled topEnd at ${scale}x",
+                requireNotNull(landscapeSolved.topStartBounds).overlaps(landscapeSolved.topEndBounds),
+            )
+
             // Standard mode with narrow MCP kill switch width: floored at expectedSizeDp.
             val narrowMcpSolved = WorldHudSlotLayout.solveTopSlots(
                 viewportWidthDp = 360f,
