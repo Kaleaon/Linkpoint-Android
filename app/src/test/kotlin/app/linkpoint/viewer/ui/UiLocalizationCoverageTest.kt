@@ -113,6 +113,7 @@ import org.junit.Test
 import org.w3c.dom.Element
 import java.io.File
 import java.nio.file.Files
+import java.text.Bidi
 import java.time.ZoneOffset
 import java.util.Locale
 import java.util.UUID
@@ -1007,7 +1008,7 @@ class UiLocalizationCoverageTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryRowsAndControls.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryCommandBar.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSwitchControl.kt",
-            "src/main/kotlin/app/linkpoint/viewer/update/UpdateGate.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/update/UpdateGate.kt",
         )) {
             val file = resolveAppFile(surfacePath)
             val src = file.readText()
@@ -5761,8 +5762,25 @@ class UiLocalizationCoverageTest {
     }
 
     private val arabicCurrencyTokenRegex = Regex("""[+-]?L\$(?:\s*(?:%\d+\$[sdfoxegac]|\d+))?""")
-    private val arabicSignedPlaceholderRegex = Regex("""(?<![A-Za-z0-9_$])[+-]%\d+\$[sdfoxegac]""")
+    private val arabicSignedPlaceholderRegex = Regex("""(?<![A-Za-z0-9_$])[+-]%\d+\$(?:[.,0-9]+)?[sdfoxegac]""")
     private val arabicSignedDigitTokenRegex = Regex("""(?<![A-Za-z0-9_$\d])[+-]\d+(?:\.\d+)?""")
+    private val arabicNumAtomPattern = """(?:%\d+\$(?:[.,0-9]+)?[sdfoxegac]|\d+(?:\.\d+)?)"""
+    private val arabicStrictNumAtomPattern = """(?:%\d+\$(?:[.,0-9]+)?[dfoxeg]|\d+(?:\.\d+)?)"""
+    private val arabicSpacedSlashRatioRegex = Regex(
+        """(?:L\$\s*)?$arabicNumAtomPattern(?:[a-zA-Z%]{1,3})?(?:\s+/\s+(?:L\$\s*)?$arabicNumAtomPattern(?:[a-zA-Z%]{1,3})?)+|\u2069\s+/\s+\u2066""",
+    )
+    private val arabicMultiplicationDimensionRegex = Regex(
+        """$arabicNumAtomPattern(?:\s*×\s*$arabicNumAtomPattern)+""",
+    )
+    private val arabicNumericRangeRegex = Regex(
+        """$arabicNumAtomPattern(?:%%|[%xم])?(?:\s*–\s*$arabicNumAtomPattern(?:%%|[%xم])?)+|(?<![A-Za-z0-9_])(?:$arabicNumAtomPattern(?:-$arabicNumAtomPattern)+|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(?![A-Za-z0-9_])""",
+    )
+    private val arabicSlashCommandRegex = Regex(
+        """(?<![A-Za-z0-9_/:$)\u0600-\u06FF])/(?:[A-Za-z][A-Za-z0-9_-]*|%\d+\$[sdfoxegac])""",
+    )
+    private val arabicCoordinateTupleRegex = Regex(
+        """\(\s*$arabicNumAtomPattern(?:\s*,\s*$arabicNumAtomPattern){1,3}\s*\)|\(\s*$arabicNumAtomPattern(?:\s*،\s*$arabicNumAtomPattern){2,3}\s*\)|\(\s*$arabicStrictNumAtomPattern\s*،\s*$arabicStrictNumAtomPattern\s*\)""",
+    )
 
     private fun isRangeEnclosedInLriPdi(text: String, range: IntRange): Boolean {
         var depth = 0
@@ -5782,6 +5800,44 @@ class UiLocalizationCoverageTest {
         return openAtStart && depth == 0
     }
 
+    private fun hasBalancedLriPdi(text: String): Boolean {
+        var depth = 0
+        for (ch in text) {
+            when (ch) {
+                '\u2066' -> depth++
+
+                '\u2069' -> {
+                    depth--
+                    if (depth < 0) return false
+                }
+            }
+        }
+        return depth == 0
+    }
+
+    private fun reorderRtlVisually(text: String): String {
+        val bidi = Bidi(text, Bidi.DIRECTION_RIGHT_TO_LEFT)
+        val runCount = bidi.runCount
+        val levels = ByteArray(runCount)
+        val runs = Array(runCount) { "" }
+        val indices = Array(runCount) { it }
+        for (i in 0 until runCount) {
+            levels[i] = bidi.getRunLevel(i).toByte()
+            runs[i] = text.substring(bidi.getRunStart(i), bidi.getRunLimit(i))
+        }
+        Bidi.reorderVisually(levels, 0, indices, 0, runCount)
+        return buildString {
+            for (idx in indices) {
+                val run = runs[idx]
+                if ((levels[idx].toInt() and 1) == 1) {
+                    append(run.reversed())
+                } else {
+                    append(run)
+                }
+            }
+        }
+    }
+
     internal fun findArabicRtlBidiViolations(
         fileName: String,
         localizedStrings: Map<String, String>,
@@ -5792,6 +5848,9 @@ class UiLocalizationCoverageTest {
         fun inspect(resourceLabel: String, text: String) {
             if ("->" in text || "→" in text) {
                 violations += "values-ar/$fileName:$resourceLabel [unflipped_rtl_arrow] (\"$text\")"
+            }
+            if (!hasBalancedLriPdi(text)) {
+                violations += "values-ar/$fileName:$resourceLabel [unbalanced_rtl_bidi_isolate] (\"$text\")"
             }
             for (match in generateSequence(arabicCurrencyTokenRegex.find(text)) { it.next() }) {
                 if (!isRangeEnclosedInLriPdi(text, match.range)) {
@@ -5806,6 +5865,31 @@ class UiLocalizationCoverageTest {
             for (match in generateSequence(arabicSignedDigitTokenRegex.find(text)) { it.next() }) {
                 if (!isRangeEnclosedInLriPdi(text, match.range)) {
                     violations += "values-ar/$fileName:$resourceLabel [unisolated_rtl_signed_number:${match.value}] (\"$text\")"
+                }
+            }
+            for (match in generateSequence(arabicSpacedSlashRatioRegex.find(text)) { it.next() }) {
+                if (!isRangeEnclosedInLriPdi(text, match.range)) {
+                    violations += "values-ar/$fileName:$resourceLabel [unisolated_rtl_ratio:${match.value}] (\"$text\")"
+                }
+            }
+            for (match in generateSequence(arabicMultiplicationDimensionRegex.find(text)) { it.next() }) {
+                if (!isRangeEnclosedInLriPdi(text, match.range)) {
+                    violations += "values-ar/$fileName:$resourceLabel [unisolated_rtl_dimension:${match.value}] (\"$text\")"
+                }
+            }
+            for (match in generateSequence(arabicNumericRangeRegex.find(text)) { it.next() }) {
+                if (!isRangeEnclosedInLriPdi(text, match.range)) {
+                    violations += "values-ar/$fileName:$resourceLabel [unisolated_rtl_range:${match.value}] (\"$text\")"
+                }
+            }
+            for (match in generateSequence(arabicSlashCommandRegex.find(text)) { it.next() }) {
+                if (!isRangeEnclosedInLriPdi(text, match.range)) {
+                    violations += "values-ar/$fileName:$resourceLabel [unisolated_rtl_slash_command:${match.value}] (\"$text\")"
+                }
+            }
+            for (match in generateSequence(arabicCoordinateTupleRegex.find(text)) { it.next() }) {
+                if (!isRangeEnclosedInLriPdi(text, match.range)) {
+                    violations += "values-ar/$fileName:$resourceLabel [unisolated_rtl_coordinate_tuple:${match.value}] (\"$text\")"
                 }
             }
         }
@@ -5830,6 +5914,8 @@ class UiLocalizationCoverageTest {
         val xmlFiles = discoverBaseStringCatalogs(File(resDir, "values"))
         val factory = DocumentBuilderFactory.newInstance()
         val violations = mutableListOf<String>()
+        val allArabicStrings = linkedMapOf<String, String>()
+        val allArabicPlurals = linkedMapOf<String, Map<String, String>>()
 
         for (fileName in xmlFiles) {
             val arFile = File(arDir, fileName)
@@ -5855,6 +5941,8 @@ class UiLocalizationCoverageTest {
                     }
                 }
             }
+            allArabicStrings.putAll(strings)
+            allArabicPlurals.putAll(plurals)
             violations += findArabicRtlBidiViolations(fileName, strings, plurals)
         }
 
@@ -5864,32 +5952,121 @@ class UiLocalizationCoverageTest {
             violations.isEmpty(),
         )
 
+        // Verify java.text.Bidi in DIRECTION_RIGHT_TO_LEFT mode preserves LTR visual token order
+        // on representative values-ar entries across ratios, dimensions, ranges, dates, commands, and tuples.
+        val bidiChecks = listOf(
+            "conflict_resolver_cap_ready_subtitle" to Pair(
+                String.format(Locale.ROOT, allArabicStrings.getValue("conflict_resolver_cap_ready_subtitle"), 12, 38, "Hat"),
+                "12 / 38",
+            ),
+            "contact_sheet_grid_3x2" to Pair(
+                allArabicStrings.getValue("contact_sheet_grid_3x2"),
+                "3×2",
+            ),
+            "outfits_attachment_budget_count[other]" to Pair(
+                String.format(
+                    Locale.ROOT,
+                    allArabicPlurals.getValue("outfits_attachment_budget_count").getValue("other"),
+                    12,
+                    38,
+                ),
+                "12 / 38",
+            ),
+            "outfits_slot_occupied_count" to Pair(
+                String.format(
+                    Locale.ROOT,
+                    allArabicStrings.getValue("outfits_slot_occupied_count"),
+                    2,
+                    5,
+                ),
+                "2 / 5",
+            ),
+            "settings_graphics_progressive_draw_distance_interval_summary" to Pair(
+                allArabicStrings.getValue("settings_graphics_progressive_draw_distance_interval_summary"),
+                "5–30",
+            ),
+            "settings_parcel_admin_landing_coords" to Pair(
+                String.format(Locale.ROOT, allArabicStrings.getValue("settings_parcel_admin_landing_coords"), "128", "64", "25"),
+                "(128, 64, 25)",
+            ),
+            "commerce_texture_dimensions_format" to Pair(
+                String.format(Locale.ROOT, allArabicStrings.getValue("commerce_texture_dimensions_format"), 1024, 512, "1.5 MB"),
+                "1024 × 512",
+            ),
+            "world_script_debug_coords" to Pair(
+                String.format(Locale.ROOT, allArabicStrings.getValue("world_script_debug_coords"), 128, 64, 25),
+                "(128, 64, 25)",
+            ),
+            "social_calendar_error_start_format" to Pair(
+                allArabicStrings.getValue("social_calendar_error_start_format"),
+                "2026-11-05 19:30",
+            ),
+            "world_chat_error_usage_rezplat" to Pair(
+                String.format(Locale.ROOT, allArabicStrings.getValue("world_chat_error_usage_rezplat"), "/"),
+                "/rezplat [0.01-64]",
+            ),
+        )
+        for ((key, formattedAndExpected) in bidiChecks) {
+            val (formatted, expectedVisualToken) = formattedAndExpected
+            val visual = reorderRtlVisually(formatted)
+            assertTrue(
+                "Expected $key to preserve LTR token \"$expectedVisualToken\" in RTL BiDi visual order, got \"$visual\"",
+                expectedVisualToken in visual,
+            )
+        }
+
         // Verify the detector catches every violation class and accepts isolated RTL strings.
         val syntheticBad = findArabicRtlBidiViolations(
             fileName = "strings_synthetic.xml",
             localizedStrings = mapOf(
                 "ascii_arrow" to "ترجمة تلقائية: %1\$s -> %2\$s",
                 "unicode_arrow" to "ترجمة تلقائية → %1\$s",
+                "unbalanced_lri" to "\u2066+2.00 m",
                 "unisolated_linden" to "الرسوم: L\$%1\$d",
                 "unisolated_bare_linden" to "دفع L\$",
                 "unisolated_signed_linden" to "تم بلوغ الحد اليومي (+L\$ %1\$d إضافي)",
                 "unisolated_signed_placeholder" to "أعلى (+%1\$dم)",
                 "unisolated_signed_digit" to "تمديد +45 ثانية",
                 "unisolated_latin_signed_digit" to "+2.00 m",
+                "unisolated_ratio" to "لديك الآن %1\$d / %2\$d ملحقًا",
+                "unisolated_split_currency_ratio" to "إنفاق اليوم: \u2066L\$ %1\$d\u2069 / \u2066L\$ %2\$d\u2069",
+                "unisolated_dimension_literal" to "عرض 3×2",
+                "unisolated_dimension_placeholder" to "%1\$d × %2\$d بكسل",
+                "unisolated_endash_range" to "الوقت (5–30 ثانية)",
+                "unisolated_hyphen_date" to "استخدم التنسيق 2026-11-05 19:30.",
+                "unisolated_hyphen_uuid" to "مثال: 00000000-0000-0000-0000-000000000000.",
+                "unisolated_slash_command" to "الاستخدام: /follow <اسم المقيم>",
+                "unisolated_slash_placeholder" to "أنت ← /%1\$d",
+                "unisolated_coord_tuple" to "نقطة الهبوط: (%1\$s, %2\$s, %3\$s)",
+                "unisolated_arabic_comma_tuple" to "الكاميرا (%1\$d، %2\$d، %3\$d)",
             ),
             localizedPlurals = mapOf(
                 "unisolated_plural" to mapOf("other" to "المطلوب L\$%1\$d"),
+                "unisolated_ratio_plural" to mapOf("other" to "%1\$d / %2\$d ملحق"),
             ),
         )
         assertTrue(syntheticBad.any { "[unflipped_rtl_arrow]" in it && "ascii_arrow" in it })
         assertTrue(syntheticBad.any { "[unflipped_rtl_arrow]" in it && "unicode_arrow" in it })
+        assertTrue(syntheticBad.any { "[unbalanced_rtl_bidi_isolate]" in it && "unbalanced_lri" in it })
         assertTrue(syntheticBad.any { "[unisolated_rtl_currency:L\$%1\$d]" in it && "unisolated_linden" in it })
         assertTrue(syntheticBad.any { "[unisolated_rtl_currency:L\$]" in it && "unisolated_bare_linden" in it })
         assertTrue(syntheticBad.any { "[unisolated_rtl_currency:+L\$ %1\$d]" in it && "unisolated_signed_linden" in it })
         assertTrue(syntheticBad.any { "[unisolated_rtl_signed_number:+%1\$d]" in it && "unisolated_signed_placeholder" in it })
         assertTrue(syntheticBad.any { "[unisolated_rtl_signed_number:+45]" in it && "unisolated_signed_digit" in it })
         assertTrue(syntheticBad.any { "[unisolated_rtl_signed_number:+2.00]" in it && "unisolated_latin_signed_digit" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_ratio:%1\$d / %2\$d]" in it && "unisolated_ratio" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_ratio:" in it && "unisolated_split_currency_ratio" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_dimension:3×2]" in it && "unisolated_dimension_literal" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_dimension:%1\$d × %2\$d]" in it && "unisolated_dimension_placeholder" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_range:5–30]" in it && "unisolated_endash_range" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_range:2026-11-05]" in it && "unisolated_hyphen_date" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_range:00000000-0000-0000-0000-000000000000]" in it && "unisolated_hyphen_uuid" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_slash_command:/follow]" in it && "unisolated_slash_command" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_slash_command:/%1\$d]" in it && "unisolated_slash_placeholder" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_coordinate_tuple:(%1\$s, %2\$s, %3\$s)]" in it && "unisolated_coord_tuple" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_coordinate_tuple:(%1\$d، %2\$d، %3\$d)]" in it && "unisolated_arabic_comma_tuple" in it })
         assertTrue(syntheticBad.any { "[unisolated_rtl_currency:L\$%1\$d]" in it && "unisolated_plural[other]" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_ratio:%1\$d / %2\$d]" in it && "unisolated_ratio_plural[other]" in it })
 
         val syntheticGood = findArabicRtlBidiViolations(
             fileName = "strings_synthetic.xml",
@@ -5901,9 +6078,23 @@ class UiLocalizationCoverageTest {
                 "isolated_signed_placeholder" to "أعلى (\u2066+%1\$d\u2069م)",
                 "isolated_signed_digit" to "تمديد \u2066+45\u2069 ثانية",
                 "isolated_latin_signed_digit" to "\u2066+2.00 m\u2069",
+                "isolated_ratio" to "لديك الآن \u2066%1\$d / %2\$d\u2069 ملحقًا",
+                "isolated_currency_ratio" to "إنفاق اليوم: \u2066L\$ %1\$d / L\$ %2\$d\u2069",
+                "isolated_dimension" to "عرض \u20663×2\u2069 و\u2066%1\$d × %2\$d\u2069 بكسل",
+                "isolated_range" to "الوقت (\u20665–30\u2069 ثانية)",
+                "isolated_date" to "استخدم التنسيق \u20662026-11-05 19:30\u2069.",
+                "isolated_uuid" to "مثال: \u206600000000-0000-0000-0000-000000000000\u2069.",
+                "isolated_slash_command" to "الاستخدام: \u2066/follow\u2069 <اسم المقيم>",
+                "isolated_slash_placeholder" to "أنت ← \u2066/%1\$d\u2069",
+                "isolated_coord_tuple" to "نقطة الهبوط: \u2066(%1\$s, %2\$s, %3\$s)\u2069",
+                "isolated_arabic_comma_tuple" to "الكاميرا \u2066(%1\$d، %2\$d، %3\$d)\u2069",
+                "prose_hyphenation" to "منخفض-متوسط · Wi-Fi · Z-Up · الاسم (أ–ي)",
+                "prose_parenthetical" to "بعض الأصول مفقودة (%1\$s، %2\$s)",
+                "unspaced_ratio" to "إعدادات محفوظة (%1\$d/%2\$d)",
             ),
             localizedPlurals = mapOf(
                 "isolated_plural" to mapOf("other" to "المطلوب \u2066L\$%1\$d\u2069"),
+                "isolated_ratio_plural" to mapOf("other" to "\u2066%1\$d / %2\$d\u2069 ملحق"),
             ),
         )
         assertEquals(emptyList<String>(), syntheticGood)

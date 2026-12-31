@@ -121,7 +121,9 @@ val SUPPORTED_RESTRICTION_BEHAVIOURS: Set<String> = setOf(
     "edit_sec",
     "editobj",
     "editworld",
+    "editworld_sec",
     "editattach",
+    "editattach_sec",
     "fartouch",
     "pay",
     "buy",
@@ -332,7 +334,9 @@ internal fun classifyRlvaCommandBehaviour(behaviour: String): RlvaCommandCategor
     "touchme",
     "edit_sec",
     "editworld",
+    "editworld_sec",
     "editattach",
+    "editattach_sec",
     "pay",
     "buy",
     "interact",
@@ -372,6 +376,30 @@ internal fun formatRlvaGetAttachReply(
     }
     return sb.toString()
 }
+
+/**
+ * Canonical RLVa `@getoutfit` wearable order (RLV 2.9.28 / RLVa 2.4.2):
+ * 9 alphabetical clothing layers, 4 mandatory body parts, and 4 BoM / physics layers.
+ */
+internal val RLVA_DEFAULT_OUTFIT_ORDER: List<WearableType> = listOf(
+    WearableType.GLOVES,
+    WearableType.JACKET,
+    WearableType.PANTS,
+    WearableType.SHIRT,
+    WearableType.SHOES,
+    WearableType.SKIRT,
+    WearableType.SOCKS,
+    WearableType.UNDERPANTS,
+    WearableType.UNDERSHIRT,
+    WearableType.SKIN,
+    WearableType.EYES,
+    WearableType.HAIR,
+    WearableType.SHAPE,
+    WearableType.ALPHA,
+    WearableType.TATTOO,
+    WearableType.PHYSICS,
+    WearableType.UNIVERSAL,
+)
 
 internal fun formatRlvaGetOutfitReply(
     wornTypes: Set<WearableType>,

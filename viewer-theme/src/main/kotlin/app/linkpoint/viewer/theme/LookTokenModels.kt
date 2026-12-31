@@ -677,6 +677,7 @@ data class RetroControlBevelTokens(
     val sunkenPolarity: Boolean = false,
     val closeButtonSize: Dp = 28.dp,
     val closeButtonCornerRadius: Dp = 0.dp,
+    val compactThickness: Dp = if (doubleBevel) thickness / 2f else thickness,
 )
 
 /**
@@ -733,6 +734,8 @@ data class LcarsChromeTokens(
     val hudSurfaceBorderWidth: Dp = 1.5.dp,
     val sliderSegmentGap: Dp = 4.dp,
     val sliderSegmentHeight: Dp = 12.dp,
+    val progressCircularStrokeWidth: Dp = 4.dp,
+    val progressCircularMinStrokeWidth: Dp = 2.dp,
     val activeTabIndicatorHeight: Dp = 3.dp,
     val hudChipInactiveAlpha: Float = 0.85f,
     val slimRailLabelLetterSpacing: TextUnit = 0.2.sp,

@@ -44,6 +44,7 @@ object CameraBookmarkCodec {
                                 CinematicLook.MIN_DOF_FOCUS_DISTANCE_METERS,
                                 CinematicLook.MAX_DOF_FOCUS_DISTANCE_METERS,
                             )?.let { put("dofFocusDistanceMeters", it.toDouble()) }
+                        b.flycamEyePosition?.let { put("flycamEyePosition", vecToJson(it)) }
                     },
                 )
             }
@@ -87,6 +88,7 @@ object CameraBookmarkCodec {
                         CinematicLook.MIN_DOF_FOCUS_DISTANCE_METERS,
                         CinematicLook.MAX_DOF_FOCUS_DISTANCE_METERS,
                     ),
+                flycamEyePosition = (obj["flycamEyePosition"] as? JsonObject)?.let { vecFromJson(it) },
             )
         }
         return out

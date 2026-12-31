@@ -44,6 +44,7 @@ from check_kotlin_source_invariants import (
     find_local_config_screen_dimension_violations,
     find_material_icon_family_and_direction_violations,
     find_nested_perform_ui_audio_violations,
+    find_non_ui_root_composable_violations,
     find_obsolete_compose_opt_in_violations,
     find_raw_compose_dialog_violations,
     find_raw_enum_label_or_routine_copy_violations,
@@ -62,6 +63,9 @@ from check_kotlin_source_invariants import (
     mask_kotlin_strings_and_comments,
     raw_material_icons_allowlist_shard_name,
     should_enable_strict_manifest_checks,
+)
+from kotlin_lexing_helpers import (  # noqa: E402
+    strip_kotlin_comments_preserving_strings,
 )
 
 
@@ -2326,9 +2330,8 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
             kotlin_src_rel = Path(module_dir_name) / "src/main/kotlin"
             if not build_file.is_file() or not (repo_root / kotlin_src_rel).is_dir():
                 continue
-            build_masked = mask_kotlin_strings_and_comments(
-                build_file.read_text(encoding="utf-8")
-            )
+            build_text = build_file.read_text(encoding="utf-8")
+            build_masked = mask_kotlin_strings_and_comments(build_text)
             is_android_library = bool(
                 re.search(
                     r"\b(?:libs\.plugins\.android\.library|com\.android\.library)\b",
@@ -2346,6 +2349,13 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
                     r"\b(?:libs\.plugins\.kotlin\.compose|org\.jetbrains\.kotlin\.plugin\.compose)\b"
                     r"|\bcompose\s*=\s*true\b",
                     build_masked,
+                )
+                # linkpoint.android-compose-library applies the Compose
+                # compiler plugin itself; its id is a string literal, so
+                # match it on comment-stripped, string-preserving text.
+                or re.search(
+                    r'(?<![A-Za-z0-9_])id\s*\(\s*"linkpoint\.android-compose-library"\s*\)',
+                    strip_kotlin_comments_preserving_strings(build_text),
                 )
             )
             if is_android_library and not uses_compose:
@@ -6216,6 +6226,240 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             ),
             [],
         )
+
+    def test_lcars_segmented_pills_progress_and_slider_branches_are_scanned_and_enforced(self) -> None:
+        from ui_semantic_token_invariants import (
+            UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH,
+            _HARDCODED_LCARS_GEOMETRY_DP_RE,
+            _LCARS_CONTEXT_HEADER_RE,
+            check_ui_semantic_token_invariants,
+            collect_lcars_branch_lines,
+            default_ui_token_exemption_manifest,
+            load_ui_token_exemption_manifest,
+        )
+
+        # 1. Regex directly matches SEGMENTED_PILLS and both LCARS progress renderers.
+        for snippet in (
+            "SliderTrackStyle.SEGMENTED_PILLS -> {",
+            "SkinProgressStyle.SEGMENTED_PILLS -> SkinSegmentedPillsLinearProgressIndicator(",
+            "internal fun SkinSegmentedPillsLinearProgressIndicator(",
+            "internal fun SkinSegmentedPillsCircularProgressIndicator(",
+        ):
+            with self.subTest(header_snippet=snippet):
+                self.assertIsNotNone(
+                    _LCARS_CONTEXT_HEADER_RE.search(snippet),
+                    msg=f"_LCARS_CONTEXT_HEADER_RE failed to match: {snippet}",
+                )
+
+        self.assertIsNotNone(
+            _HARDCODED_LCARS_GEOMETRY_DP_RE.search("SkinProgressStyle.SEGMENTED_PILLS -> 4.dp"),
+            msg="_HARDCODED_LCARS_GEOMETRY_DP_RE must flag hardcoded .dp on SEGMENTED_PILLS branch arrow",
+        )
+
+        # 2. Repo files SkinProgressFamilyRenderers.kt and SkinSliderControl.kt are actively scanned.
+        repo_root = Path(__file__).resolve().parents[2]
+        manifest, manifest_errors = load_ui_token_exemption_manifest(
+            repo_root / UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH
+        )
+        self.assertEqual(manifest_errors, [])
+
+        def _read_manifest_ui_file(rel_ui: str) -> str:
+            for ui_root in manifest.ui_kotlin_source_roots:
+                candidate = repo_root / ui_root / rel_ui
+                if candidate.is_file():
+                    return candidate.read_text(encoding="utf-8")
+            self.fail(f"Missing UI file in manifest ui_kotlin_source_roots: {rel_ui}")
+
+        progress_src = _read_manifest_ui_file("components/SkinProgressFamilyRenderers.kt")
+        progress_lines = {
+            line_no for line_no, _, _ in collect_lcars_branch_lines(progress_src, _LCARS_CONTEXT_HEADER_RE)
+        }
+        for anchor in (
+            "internal fun SkinSegmentedPillsLinearProgressIndicator(",
+            "resolveSegmentedPillTrackGeometry(",
+            "internal fun SkinSegmentedPillsCircularProgressIndicator(",
+            "progressCircularMinStrokeWidth",
+        ):
+            matched = {
+                idx for idx, line in enumerate(progress_src.splitlines(), start=1) if anchor in line
+            }
+            self.assertTrue(matched, msg=f"Expected anchor {anchor!r} in SkinProgressFamilyRenderers.kt")
+            self.assertTrue(
+                progress_lines.issuperset(matched),
+                msg=f"Expected LCARS branch scan to cover {anchor!r} lines {sorted(matched)}, got {sorted(progress_lines)}",
+            )
+
+        slider_src = _read_manifest_ui_file("components/SkinSliderControl.kt")
+        slider_lines = {
+            line_no for line_no, _, _ in collect_lcars_branch_lines(slider_src, _LCARS_CONTEXT_HEADER_RE)
+        }
+        slider_matched = {
+            idx
+            for idx, line in enumerate(slider_src.splitlines(), start=1)
+            if "SliderTrackStyle.SEGMENTED_PILLS -> {" in line
+        }
+        self.assertTrue(slider_matched)
+        self.assertTrue(slider_lines.issuperset(slider_matched))
+
+        # 3. Hardcoded .dp literals inside segmented-pill progress renderers and branches fail invariants.
+        bad_src = "\n".join(
+            [
+                "package app.linkpoint.viewer.ui.components",
+                "@Composable",
+                "internal fun SkinSegmentedPillsLinearProgressIndicator() {",
+                "    val borderWidth = look.controlBorderWidth.coerceAtLeast(1.5.dp)",
+                "}",
+                "@Composable",
+                "internal fun SkinSegmentedPillsCircularProgressIndicator() {",
+                "    val stroke = BorderStroke(2.dp, cs.primary)",
+                "}",
+                "fun gapFor(style: SkinProgressStyle) = when (style) {",
+                "    SkinProgressStyle.SEGMENTED_PILLS -> 4.dp",
+                "    else -> 0.dp",
+                "}",
+            ]
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_root = Path(tmpdir)
+            synthetic = {
+                "components/SampleProgress.kt": bad_src + "\n",
+            }
+            violations = check_ui_semantic_token_invariants(
+                tmp_root,
+                synthetic,
+                default_ui_token_exemption_manifest(),
+                strict_manifest_checks=False,
+            )
+            geom_violations = [
+                v for v in violations if "hardcoded LCARS geometry dp literal outside LcarsPrimitives.kt" in v
+            ]
+            self.assertEqual(
+                len(geom_violations),
+                3,
+                msg=f"Expected 3 hardcoded LCARS geometry dp violations, got: {geom_violations}",
+            )
+
+    def test_non_ui_root_composable_guardrail_rejects_unlisted_allows_allowlisted_and_flags_stale_entries(
+        self,
+    ) -> None:
+        ui_roots = ("app/src/main/kotlin/app/linkpoint/viewer/ui",)
+        allowlist = frozenset(
+            {
+                "app/src/main/kotlin/app/linkpoint/viewer/widgets/PresenceGlanceWidget.kt",
+                "app/src/main/kotlin/app/linkpoint/viewer/update/DeletedOldScreen.kt",
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/update/UpdateGate.kt",
+                "app/src/main/kotlin/app/linkpoint/viewer/host/NonComposableHelper.kt",
+            }
+        )
+        main_sources = {
+            # Inside ui_kotlin_source_roots -> always allowed (and stale if listed in allowlist)
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/update/UpdateGate.kt": (
+                "package app.linkpoint.viewer.ui.update\n@Composable\nfun UpdateGate() {}\n"
+            ),
+            # Under wear/ -> always excluded from Material 3 phone UI rules
+            "wear/src/main/kotlin/app/linkpoint/wear/ui/WearHome.kt": (
+                "package app.linkpoint.wear.ui\n@Composable\nfun WearHome() {}\n"
+            ),
+            # Allowlisted non-UI-root composable -> allowed
+            "app/src/main/kotlin/app/linkpoint/viewer/widgets/PresenceGlanceWidget.kt": (
+                "package app.linkpoint.viewer.widgets\n@Composable\nfun PresenceWidget() {}\n"
+            ),
+            # Unlisted non-UI-root composable -> must fail
+            "app/src/main/kotlin/app/linkpoint/viewer/update/RogueDialog.kt": (
+                "package app.linkpoint.viewer.update\n\n@Composable\nfun RogueDialog() {}\n"
+            ),
+            # Comments and strings mentioning @Composable outside UI roots -> ignored
+            "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateController.kt": (
+                'package app.linkpoint.viewer.update\n// @Composable note\nval s = "@Composable"\n'
+            ),
+            # Listed in allowlist but no longer declares @Composable -> stale
+            "app/src/main/kotlin/app/linkpoint/viewer/host/NonComposableHelper.kt": (
+                "package app.linkpoint.viewer.host\nfun helper() = Unit\n"
+            ),
+        }
+
+        violations = find_non_ui_root_composable_violations(
+            main_sources,
+            ui_roots,
+            allowlist,
+            check_stale_allowlist=True,
+        )
+        self.assertEqual(len(violations), 4)
+        self.assertTrue(
+            any(
+                "app/src/main/kotlin/app/linkpoint/viewer/update/RogueDialog.kt:3:" in v
+                and "outside ui_kotlin_source_roots" in v
+                for v in violations
+            ),
+            violations,
+        )
+        self.assertTrue(
+            any(
+                "stale non_ui_root_composable_allowlist entry" in v
+                and "DeletedOldScreen.kt" in v
+                for v in violations
+            ),
+            violations,
+        )
+        self.assertTrue(
+            any(
+                "stale non_ui_root_composable_allowlist entry" in v
+                and "ui/update/UpdateGate.kt" in v
+                for v in violations
+            ),
+            violations,
+        )
+        self.assertTrue(
+            any(
+                "stale non_ui_root_composable_allowlist entry" in v
+                and "NonComposableHelper.kt" in v
+                for v in violations
+            ),
+            violations,
+        )
+
+        # When only active allowlisted files remain and rogue file is removed, zero violations.
+        clean_sources = {
+            k: v
+            for k, v in main_sources.items()
+            if k != "app/src/main/kotlin/app/linkpoint/viewer/update/RogueDialog.kt"
+        }
+        clean_allowlist = frozenset(
+            {"app/src/main/kotlin/app/linkpoint/viewer/widgets/PresenceGlanceWidget.kt"}
+        )
+        self.assertEqual(
+            find_non_ui_root_composable_violations(
+                clean_sources,
+                ui_roots,
+                clean_allowlist,
+                check_stale_allowlist=True,
+            ),
+            [],
+        )
+
+    def test_check_repo_rejects_new_unlisted_composable_outside_ui_source_roots(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo_root = Path(tmp)
+            ui_file = repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/HomeScreen.kt"
+            ui_file.parent.mkdir(parents=True, exist_ok=True)
+            ui_file.write_text("package app.linkpoint.viewer.ui\n@Composable\nfun HomeScreen() {}\n", encoding="utf-8")
+
+            rogue_file = repo_root / "app/src/main/kotlin/app/linkpoint/viewer/update/UnlistedPopup.kt"
+            rogue_file.parent.mkdir(parents=True, exist_ok=True)
+            rogue_file.write_text(
+                "package app.linkpoint.viewer.update\n@Composable\nfun UnlistedPopup() {}\n",
+                encoding="utf-8",
+            )
+
+            violations, _, _ = check_repo(repo_root)
+            self.assertTrue(
+                any(
+                    "app/src/main/kotlin/app/linkpoint/viewer/update/UnlistedPopup.kt:2:" in v
+                    and "@Composable declaration outside ui_kotlin_source_roots" in v
+                    for v in violations
+                ),
+                violations,
+            )
 
 
 if __name__ == "__main__":

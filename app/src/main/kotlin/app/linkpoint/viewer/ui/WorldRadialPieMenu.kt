@@ -558,6 +558,7 @@ internal fun WorldRadialPieMenuContent(
         right = SoftKeyAction(
             label = closeSoftKeyLabel,
             sound = null,
+            allowDuringTextInput = true,
             onInvoke = handleDismiss,
         ),
     )

@@ -120,6 +120,7 @@ class UiTokenExemptionManifest:
     win95_chrome_bevel_guarded_files: frozenset[str] = frozenset()
     non_ui_module_lcars_contract_files: frozenset[str] = frozenset()
     brutalist_ui_wash_exempt_canvas_overlays: Mapping[str, str] = None  # type: ignore[assignment]
+    non_ui_root_composable_allowlist: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         if self.tracked_live_regression_budgets is None:
@@ -155,6 +156,7 @@ _REQUIRED_MANIFEST_STRING_LIST_KEYS = (
     "circle_shape_exempt_files",
     "motion_guardrail_exempt_files",
     "non_ui_module_lcars_contract_files",
+    "non_ui_root_composable_allowlist",
 )
 
 
@@ -377,6 +379,9 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "DesktopTaskbar.kt",
                 "components/DesktopChromeControls.kt",
                 "components/ParcelAudioBar.kt",
+                "components/SkinCheckboxControl.kt",
+                "components/SkinSliderControl.kt",
+                "components/ThemedSelectionControls.kt",
                 "components/ThemedToolChrome.kt",
             }
         ),
@@ -392,6 +397,17 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
             "ProjectedWorldLabelOverlaySupport.kt": "L196/L210/L224: 3D world avatar nameplate overlay border rendered over the live 3D viewport; partial alpha preserves underlying world visibility.",
             "ParcelBoundsSelector.kt": "L386-L393: Interactive 256m x 256m 2D parcel grid canvas fills and borders; partial alpha keeps parcel grid lines and map terrain legible.",
         },
+        non_ui_root_composable_allowlist=frozenset(
+            {
+                "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureBuildStudioHostBridge.kt",
+                "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureSettingsHostBridge.kt",
+                "app/src/main/kotlin/app/linkpoint/viewer/widgets/PresenceGlanceWidget.kt",
+                "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/PresenceLocalizationCompose.kt",
+                "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/theme/SubtleContainerTint.kt",
+                "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/theme/Theme.kt",
+                "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/theme/ThemeCatalogLocalization.kt",
+            }
+        ),
     )
 
 
@@ -536,6 +552,9 @@ def load_ui_token_exemption_manifest(
             parsed_lists["non_ui_module_lcars_contract_files"]
         ),
         brutalist_ui_wash_exempt_canvas_overlays=brutalist_wash_exempt,
+        non_ui_root_composable_allowlist=frozenset(
+            parsed_lists["non_ui_root_composable_allowlist"]
+        ),
     )
     return manifest, errors
 
@@ -960,7 +979,7 @@ _NON_ZERO_LITERAL_ELEVATION_RE = re.compile(
 
 _RAW_COLOR_BLACK_RE = re.compile(r"\bColor\.Black\b")
 _LCARS_CONTEXT_HEADER_RE = re.compile(
-    r"\b(?:LcarsSplitFrameShell|LcarsElbowHeader|LcarsPillCap|LcarsPanelSpine|LcarsCodeBadge|LcarsSweepBar|LcarsDualCapsuleHandle|LcarsDecorativeText|LcarsFloaterElbowRail|LcarsCheckboxColors|resolveLcarsCheckboxColors|LcarsSwitchColors|LcarsRadioColors|LcarsSliderColors|showLcarsSweep|lcarsSweepColors|resolveLcarsDesktopSweepColors|lcarsLeadingCapWidth|FloaterElbowBadgeLayout|LCARS_SPLIT_FRAME|LCARS_PILL_CAP|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|LCARS_CAP|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\b"
+    r"\b(?:LcarsSplitFrameShell|LcarsElbowHeader|LcarsPillCap|LcarsPanelSpine|LcarsCodeBadge|LcarsSweepBar|LcarsDualCapsuleHandle|LcarsDecorativeText|LcarsFloaterElbowRail|LcarsCheckboxColors|resolveLcarsCheckboxColors|LcarsSwitchColors|LcarsRadioColors|LcarsSliderColors|showLcarsSweep|lcarsSweepColors|resolveLcarsDesktopSweepColors|lcarsLeadingCapWidth|FloaterElbowBadgeLayout|LCARS_SPLIT_FRAME|LCARS_PILL_CAP|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|LCARS_CAP|SEGMENTED_PILLS|SkinSegmentedPillsLinearProgressIndicator|SkinSegmentedPillsCircularProgressIndicator|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\b"
     r"|\b(?:chrome\.(?:elbowBadge|showElbowBar)|(?:hudChrome|menuBarChrome|taskbarChrome)\.showElbowBar)\b"
     r"|\b(?:look|resolved|resolvedLook|LocalLinkpointLook\.current)\.lcars\b"
 )
@@ -978,7 +997,7 @@ _INLINE_LCARS_ELBOW_CANVAS_RE = re.compile(r"\b(?:elbowPath|Path\s*\(\s*\))\b|\b
 _HARDCODED_LCARS_GEOMETRY_DP_RE = re.compile(
     r"\b(?:spineWidth|barHeight|outerRadius|innerRadius|elbowOverhang|accentBlockWidth|endCapWidth)\s*=\s*[^,\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|\bcoerceAtLeast\s*\(\s*(?:if\s*\([^)]*\)\s*)?(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
-    r"|\b(?:LCARS_ELBOW|LCARS_PILL_CAP|LCARS_PILL|LCARS_CAP|LCARS_DUAL_CAPSULE|LCARS_SPLIT_FRAME|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\s*->\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+    r"|\b(?:LCARS_ELBOW|LCARS_PILL_CAP|LCARS_PILL|LCARS_CAP|LCARS_DUAL_CAPSULE|LCARS_SPLIT_FRAME|SEGMENTED_PILLS|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\s*->\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|\bPaddingValues\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|\bBorderStroke\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|\bborderStroke\s*\([^)\n]*?\bwidth\s*=\s*[^,\n)]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"

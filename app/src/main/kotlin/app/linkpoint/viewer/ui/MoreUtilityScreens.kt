@@ -32,8 +32,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,6 +66,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrame
+import app.linkpoint.viewer.ui.components.drawBottomHairlineRule
 import app.linkpoint.viewer.ui.components.drawTopHairlineRule
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
@@ -235,6 +239,11 @@ internal fun MoreProfileCard(
                         width = hubChrome.topRuleWidth,
                         color = hubChrome.topRuleColor,
                     )
+                } else if (hubChrome.profileAndTileBorder == null && hubChrome.bottomRuleWidth > 0.dp) {
+                    Modifier.drawBottomHairlineRule(
+                        width = hubChrome.bottomRuleWidth,
+                        color = hubChrome.bottomRuleColor,
+                    )
                 } else {
                     Modifier
                 }
@@ -260,8 +269,18 @@ internal fun MoreProfileCard(
             PreviewCardChrome.LCARS_CAP,
             PreviewCardChrome.CRT_TERMINAL,
             PreviewCardChrome.METRO_FLAT,
-            PreviewCardChrome.STANDARD,
             -> Modifier
+
+            PreviewCardChrome.STANDARD -> {
+                if (hubChrome.profileAndTileBorder == null && hubChrome.bottomRuleWidth > 0.dp) {
+                    Modifier.drawBottomHairlineRule(
+                        width = hubChrome.bottomRuleWidth,
+                        color = hubChrome.bottomRuleColor,
+                    )
+                } else {
+                    Modifier
+                }
+            }
         }
     val profileElevation =
         when (look.previewCardChrome) {
@@ -384,7 +403,17 @@ internal fun MoreProfileCard(
                                 },
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .then(
+                                        if (navChrome == NavChrome.PIP_BOY) {
+                                            Modifier.clearAndSetSemantics {
+                                                text = AnnotatedString(accountLabel)
+                                            }
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
                             )
                             Box(
                                 modifier =
