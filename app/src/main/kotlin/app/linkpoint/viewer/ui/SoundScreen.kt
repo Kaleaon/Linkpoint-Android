@@ -48,7 +48,6 @@ import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundEffectiveSource
@@ -1025,18 +1024,4 @@ fun SoundScreen(host: ViewerHost) {
         },
         onDismissClearTracks = { pendingClearTracks = false },
     )
-}
-
-@Composable
-internal fun statusText(
-    s: StreamStatus,
-    message: String?,
-    enabled: Boolean,
-) = when {
-    !enabled -> stringResource(R.string.world_sound_stream_status_off_muted)
-    s == StreamStatus.ERROR -> message ?: stringResource(R.string.world_sound_stream_status_could_not_play)
-    s == StreamStatus.PREPARING -> message ?: stringResource(R.string.world_sound_stream_status_connecting)
-    s == StreamStatus.PLAYING -> stringResource(R.string.world_sound_stream_status_playing)
-    s == StreamStatus.PAUSED -> stringResource(R.string.world_sound_stream_status_paused)
-    else -> message?.takeIf { it.isNotBlank() } ?: stringResource(R.string.world_sound_stream_status_idle)
 }

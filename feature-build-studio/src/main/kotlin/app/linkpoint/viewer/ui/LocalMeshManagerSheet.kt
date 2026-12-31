@@ -43,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -78,7 +79,6 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.UNDO_SNACKBAR_TIMEOUT_MS
 import app.linkpoint.viewer.ui.components.resolveUndoSnackbarTimeoutMs
-import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -87,6 +87,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 /** Target category for applying a client-only Local Mesh override. */
 enum class LocalMeshTargetMode {
@@ -162,7 +163,7 @@ fun LocalMeshManagerSheet(
         } else if (initialTargetMode == LocalMeshTargetMode.SELECTED_PRIM && initialTargetLocalId != null) {
             val obj = host.session.scene.get(initialTargetLocalId)
             val name = obj?.fullId?.let { objectProps[it]?.name }?.takeIf { it.isNotBlank() }
-                ?: ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_unnamed_prim", "Prim #%1\$s"), initialTargetLocalId.toString())
+                ?: ctx.getString(BuildStudioR.string.world_local_mesh_unnamed_prim, initialTargetLocalId.toString())
             LocalMeshTargetOption(
                 localId = initialTargetLocalId,
                 displayName = name,
@@ -189,7 +190,7 @@ fun LocalMeshManagerSheet(
                 if (AttachmentPoints.isHud(root.attachmentPoint)) continue
                 if (root.localId in roots) continue
                 val name = root.fullId?.let { objectProps[it]?.name }?.takeIf { it.isNotBlank() }
-                    ?: ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_unnamed_attachment", "Attachment #%1\$s"), root.localId.toString())
+                    ?: ctx.getString(BuildStudioR.string.world_local_mesh_unnamed_attachment, root.localId.toString())
                 val pointLabel = if (root.attachmentPoint > 0) {
                     attachmentPointLabel(context = ctx, pointId = root.attachmentPoint)
                 } else {
@@ -392,7 +393,7 @@ fun LocalMeshManagerSheet(
                                         safSnapshots[entry.id] = snapshot
                                         statusError = null
                                         statusNotice = ctx.getString(
-                                            ViewerResourceBridge.stringResByName("world_local_mesh_auto_reloaded_status", "Auto-reloaded local mesh: %1\$s"),
+                                            BuildStudioR.string.world_local_mesh_auto_reloaded_status,
                                             updated.displayName,
                                         )
                                     }
@@ -403,7 +404,7 @@ fun LocalMeshManagerSheet(
                                     statusError = formatLocalMeshTooLargeError(ctx, e.maxBytes)
                                 } catch (_: Exception) {
                                     safSnapshots[entry.id] = snapshot
-                                    statusError = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_parse_failed", "Could not parse the selected .dae, .gltf, or .glb mesh."))
+                                    statusError = ctx.getString(BuildStudioR.string.world_local_mesh_parse_failed)
                                 }
                             }
 
@@ -458,13 +459,13 @@ fun LocalMeshManagerSheet(
                     tryTakePersistableReadPermission(ctx.contentResolver, uri)
                     querySafSnapshot(ctx.contentResolver, uri)
                 }?.let { safSnapshots[registered.id] = it }
-                statusNotice = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_added_status", "Added local mesh: %1\$s"), registered.displayName)
+                statusNotice = ctx.getString(BuildStudioR.string.world_local_mesh_added_status, registered.displayName)
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: LocalMeshBudgetExceededException) {
                 statusError = formatLocalMeshTooLargeError(ctx, e.maxBytes)
             } catch (_: Exception) {
-                statusError = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_parse_failed", "Could not parse the selected .dae, .gltf, or .glb mesh."))
+                statusError = ctx.getString(BuildStudioR.string.world_local_mesh_parse_failed)
             } finally {
                 isBusy = false
             }
@@ -510,19 +511,19 @@ fun LocalMeshManagerSheet(
                         }?.let { safSnapshots[updated.id] = it }
                     }
                     statusNotice = ctx.getString(
-                        ViewerResourceBridge.stringResByName("world_local_mesh_lod_assigned_status", "Assigned %1\$s LOD: %2\$s"),
+                        BuildStudioR.string.world_local_mesh_lod_assigned_status,
                         lodTierShortLabel(ctx, req.tier),
                         pickedName,
                     )
                 } else {
-                    statusError = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_parse_failed", "Could not parse the selected .dae, .gltf, or .glb mesh."))
+                    statusError = ctx.getString(BuildStudioR.string.world_local_mesh_parse_failed)
                 }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: LocalMeshBudgetExceededException) {
                 statusError = formatLocalMeshTooLargeError(ctx, e.maxBytes)
             } catch (_: Exception) {
-                statusError = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_parse_failed", "Could not parse the selected .dae, .gltf, or .glb mesh."))
+                statusError = ctx.getString(BuildStudioR.string.world_local_mesh_parse_failed)
             } finally {
                 isBusy = false
             }
@@ -566,16 +567,16 @@ fun LocalMeshManagerSheet(
                         tryTakePersistableReadPermission(ctx.contentResolver, uri)
                         querySafSnapshot(ctx.contentResolver, uri)
                     }?.let { safSnapshots[updated.id] = it }
-                    statusNotice = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_reloaded_status", "Reloaded local mesh: %1\$s"), updated.displayName)
+                    statusNotice = ctx.getString(BuildStudioR.string.world_local_mesh_reloaded_status, updated.displayName)
                 } else {
-                    statusError = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_parse_failed", "Could not parse the selected .dae, .gltf, or .glb mesh."))
+                    statusError = ctx.getString(BuildStudioR.string.world_local_mesh_parse_failed)
                 }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: LocalMeshBudgetExceededException) {
                 statusError = formatLocalMeshTooLargeError(ctx, e.maxBytes)
             } catch (_: Exception) {
-                statusError = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_parse_failed", "Could not parse the selected .dae, .gltf, or .glb mesh."))
+                statusError = ctx.getString(BuildStudioR.string.world_local_mesh_parse_failed)
             } finally {
                 isBusy = false
             }
@@ -624,16 +625,16 @@ fun LocalMeshManagerSheet(
                             withContext(Dispatchers.IO) {
                                 querySafSnapshot(ctx.contentResolver, uri)
                             }?.let { safSnapshots[updated.id] = it }
-                            statusNotice = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_reloaded_status", "Reloaded local mesh: %1\$s"), updated.displayName)
+                            statusNotice = ctx.getString(BuildStudioR.string.world_local_mesh_reloaded_status, updated.displayName)
                         } else {
-                            statusError = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_parse_failed", "Could not parse the selected .dae, .gltf, or .glb mesh."))
+                            statusError = ctx.getString(BuildStudioR.string.world_local_mesh_parse_failed)
                         }
                     } catch (ce: CancellationException) {
                         throw ce
                     } catch (e: LocalMeshBudgetExceededException) {
                         statusError = formatLocalMeshTooLargeError(ctx, e.maxBytes)
                     } catch (_: Exception) {
-                        statusError = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_parse_failed", "Could not parse the selected .dae, .gltf, or .glb mesh."))
+                        statusError = ctx.getString(BuildStudioR.string.world_local_mesh_parse_failed)
                     } finally {
                         isBusy = false
                     }
@@ -686,19 +687,19 @@ fun LocalMeshManagerSheet(
                     onUndoRemoveMesh(pending.entry, pending.restores)
                 }
                 statusError = null
-                statusNotice = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_restored_status", "Restored %1\$s"), pending.entry.displayName)
+                statusNotice = ctx.getString(BuildStudioR.string.world_local_mesh_restored_status, pending.entry.displayName)
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: LocalMeshBudgetExceededException) {
                 statusError = formatLocalMeshTooLargeError(ctx, e.maxBytes)
             } catch (_: Exception) {
-                statusError = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_parse_failed", "Could not parse the selected .dae, .gltf, or .glb mesh."))
+                statusError = ctx.getString(BuildStudioR.string.world_local_mesh_parse_failed)
             }
         }
     }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val sheetTitle = viewerStringResource("world_local_mesh_title", "Local Mesh Manager (L\$0)")
+    val sheetTitle = stringResource(BuildStudioR.string.world_local_mesh_title)
     val density = LocalLinkpointLook.current.densityTokens
 
     ThemedBottomSheet(
@@ -728,11 +729,11 @@ fun LocalMeshManagerSheet(
                         if (rezzedId != null) {
                             statusError = null
                             statusNotice = ctx.getString(
-                                ViewerResourceBridge.stringResByName("world_local_mesh_rezzed_status", "Rezzed local placeholder: %1\$s"),
+                                BuildStudioR.string.world_local_mesh_rezzed_status,
                                 mesh.displayName,
                             )
                         } else {
-                            statusError = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_rez_failed", "Could not rez local placeholder right now."))
+                            statusError = ctx.getString(BuildStudioR.string.world_local_mesh_rez_failed)
                         }
                     },
                     enabled = primaryEntryForRez != null && !isBusy,
@@ -742,7 +743,7 @@ fun LocalMeshManagerSheet(
                         .testTag("local_mesh_rez_placeholder_button"),
                 ) {
                     Text(
-                        text = viewerStringResource("world_local_mesh_rez_placeholder_action", "Rez Placeholder"),
+                        text = stringResource(BuildStudioR.string.world_local_mesh_rez_placeholder_action),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -753,7 +754,7 @@ fun LocalMeshManagerSheet(
                         val target = activeTarget ?: return@ThemedButton
                         if (onClearTargetOverride(target.localId)) {
                             statusError = null
-                            statusNotice = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_cleared_status", "Cleared local mesh override."))
+                            statusNotice = ctx.getString(BuildStudioR.string.world_local_mesh_cleared_status)
                         }
                     },
                     enabled = activeTarget != null && activeBinding != null && !isBusy,
@@ -763,7 +764,7 @@ fun LocalMeshManagerSheet(
                         .testTag("local_mesh_clear_button"),
                 ) {
                     Text(
-                        text = viewerStringResource("world_local_mesh_clear_action", "Clear"),
+                        text = stringResource(BuildStudioR.string.world_local_mesh_clear_action),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -777,7 +778,7 @@ fun LocalMeshManagerSheet(
                         .testTag("local_mesh_close_button"),
                 ) {
                     Text(
-                        text = viewerStringResource("world_local_mesh_close_action", "Close"),
+                        text = stringResource(BuildStudioR.string.world_local_mesh_close_action),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -795,24 +796,14 @@ fun LocalMeshManagerSheet(
         ) {
             // Live target caption
             val targetCaption = when {
-                activeTarget != null && !activeTarget.subtitle.isNullOrBlank() -> viewerStringResource(
-                    "world_local_mesh_target_caption_with_point",
-                    "Target: %1\$s (%2\$s)",
-                    activeTarget.displayName,
-                    activeTarget.subtitle,
-                )
+                activeTarget != null && !activeTarget.subtitle.isNullOrBlank() -> stringResource(BuildStudioR.string.world_local_mesh_target_caption_with_point, activeTarget.displayName, activeTarget.subtitle)
 
-                activeTarget != null -> viewerStringResource(
-                    "world_local_mesh_target_caption",
-                    "Target: %1\$s (Local #%2\$s)",
-                    activeTarget.displayName,
-                    activeTarget.localId.toString(),
-                )
+                activeTarget != null -> stringResource(BuildStudioR.string.world_local_mesh_target_caption, activeTarget.displayName, activeTarget.localId.toString())
 
                 targetMode == LocalMeshTargetMode.WORN_ATTACHMENT ->
-                    viewerStringResource("world_local_mesh_target_no_attachments", "Target: No worn attachments found")
+                    stringResource(BuildStudioR.string.world_local_mesh_target_no_attachments)
 
-                else -> viewerStringResource("world_local_mesh_target_no_prim", "Target: No prim selected — tap Rez Placeholder to spawn one")
+                else -> stringResource(BuildStudioR.string.world_local_mesh_target_no_prim)
             }
 
             val headerChrome: @Composable () -> Unit = {
@@ -829,7 +820,7 @@ fun LocalMeshManagerSheet(
                             modifier = Modifier.testTag("local_mesh_title"),
                         )
                         Text(
-                            text = viewerStringResource("world_local_mesh_subtitle", "Preview .dae, .gltf, or .glb meshes on live prims and rigged attachments at zero L\$ cost. Only you see Local Meshes until upload."),
+                            text = stringResource(BuildStudioR.string.world_local_mesh_subtitle),
                             style = MaterialTheme.typography.bodySmall,
                             color = contentCs.onSurfaceVariant,
                         )
@@ -846,7 +837,7 @@ fun LocalMeshManagerSheet(
                             onClick = { targetMode = LocalMeshTargetMode.SELECTED_PRIM },
                             label = {
                                 Text(
-                                    text = viewerStringResource("world_local_mesh_target_selected_prim", "Selected Prim"),
+                                    text = stringResource(BuildStudioR.string.world_local_mesh_target_selected_prim),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -860,7 +851,7 @@ fun LocalMeshManagerSheet(
                             onClick = { targetMode = LocalMeshTargetMode.WORN_ATTACHMENT },
                             label = {
                                 Text(
-                                    text = viewerStringResource("world_local_mesh_target_worn_attachment", "Worn Attachment"),
+                                    text = stringResource(BuildStudioR.string.world_local_mesh_target_worn_attachment),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -929,7 +920,7 @@ fun LocalMeshManagerSheet(
                                 )
                                 Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
                                 Text(
-                                    text = viewerStringResource("world_local_mesh_add_action", "Add Mesh"),
+                                    text = stringResource(BuildStudioR.string.world_local_mesh_add_action),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -937,7 +928,7 @@ fun LocalMeshManagerSheet(
                         },
                         secondaryAction = { switchModifier ->
                             ThemedSwitchRow(
-                                title = viewerStringResource("world_local_mesh_auto_reload_label", "Auto-Reload"),
+                                title = stringResource(BuildStudioR.string.world_local_mesh_auto_reload_label),
                                 checked = autoReloadEnabled,
                                 onCheckedChange = { autoReloadEnabled = it },
                                 modifier = switchModifier.testTag("local_mesh_auto_reload_switch"),
@@ -967,11 +958,7 @@ fun LocalMeshManagerSheet(
 
                     pendingRemoval?.let { pending ->
                         ThemedInlineStatusBanner(
-                            message = viewerStringResource(
-                                "world_local_mesh_removed_status",
-                                "Removed %1\$s",
-                                pending.entry.displayName,
-                            ),
+                            message = stringResource(BuildStudioR.string.world_local_mesh_removed_status, pending.entry.displayName),
                             tone = StatusBadgeTone.NEUTRAL,
                             icon = null,
                             liveRegionMode = null,
@@ -984,7 +971,7 @@ fun LocalMeshManagerSheet(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("local_mesh_undo_button"),
                                 ) {
-                                    Text(text = viewerStringResource("world_local_mesh_undo_action", "Undo"))
+                                    Text(text = stringResource(BuildStudioR.string.world_local_mesh_undo_action))
                                 }
                             },
                         )
@@ -1047,12 +1034,12 @@ fun LocalMeshManagerSheet(
                                     modifier = Modifier.size(32.dp),
                                 )
                                 Text(
-                                    text = viewerStringResource("world_local_mesh_empty_title", "No Local Meshes loaded"),
+                                    text = stringResource(BuildStudioR.string.world_local_mesh_empty_title),
                                     style = MaterialTheme.typography.titleSmall,
                                     color = contentCs.onSurface,
                                 )
                                 Text(
-                                    text = viewerStringResource("world_local_mesh_empty_body", "Tap Add Mesh to load a .dae, .gltf, or .glb file for zero-cost local preview."),
+                                    text = stringResource(BuildStudioR.string.world_local_mesh_empty_body),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = contentCs.onSurfaceVariant,
                                 )
@@ -1083,11 +1070,11 @@ fun LocalMeshManagerSheet(
                                 if (onApplyMesh(target.localId, entry.id)) {
                                     statusError = null
                                     statusNotice = ctx.getString(
-                                        ViewerResourceBridge.stringResByName("world_local_mesh_applied_status", "Applied local mesh: %1\$s"),
+                                        BuildStudioR.string.world_local_mesh_applied_status,
                                         entry.displayName,
                                     )
                                 } else {
-                                    statusError = ctx.getString(ViewerResourceBridge.stringResByName("world_local_mesh_apply_failed", "Could not apply local mesh to the selected target."))
+                                    statusError = ctx.getString(BuildStudioR.string.world_local_mesh_apply_failed)
                                 }
                             },
                             onReload = { triggerReload(entry) },
@@ -1120,14 +1107,9 @@ private fun LocalMeshEntryCard(
     val highTris = entry.lodTriangleCounts[MeshLodTier.HIGH] ?: 0
     val formattedTris = LocaleFormatters.formatInteger(highTris)
     val statsLine = if (entry.isRigged) {
-        viewerStringResource(
-            "world_local_mesh_stats_rigged",
-            "%1\$s tris · Rigged (%2\$s joints) · L\$0 local",
-            formattedTris,
-            LocaleFormatters.formatInteger(entry.jointCount),
-        )
+        stringResource(BuildStudioR.string.world_local_mesh_stats_rigged, formattedTris, LocaleFormatters.formatInteger(entry.jointCount))
     } else {
-        viewerStringResource("world_local_mesh_stats_static", "%1\$s tris · Static · L\$0 local", formattedTris)
+        stringResource(BuildStudioR.string.world_local_mesh_stats_static, formattedTris)
     }
 
     ThemedCard(
@@ -1179,7 +1161,7 @@ private fun LocalMeshEntryCard(
                         )
                         if (isActiveOnTarget) {
                             Text(
-                                text = viewerStringResource("world_local_mesh_active_badge", "Active"),
+                                text = stringResource(BuildStudioR.string.world_local_mesh_active_badge),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = contentCs.primary,
                                 fontWeight = FontWeight.SemiBold,
@@ -1241,7 +1223,7 @@ private fun LocalMeshEntryCard(
                         .testTag("local_mesh_apply_${entry.id}"),
                 ) {
                     Text(
-                        text = viewerStringResource("world_local_mesh_apply_action", "Apply"),
+                        text = stringResource(BuildStudioR.string.world_local_mesh_apply_action),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1261,7 +1243,7 @@ private fun LocalMeshEntryCard(
                     )
                     Spacer(Modifier.width(density.microSpacing))
                     Text(
-                        text = viewerStringResource("world_local_mesh_reload_action", "Reload"),
+                        text = stringResource(BuildStudioR.string.world_local_mesh_reload_action),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1281,7 +1263,7 @@ private fun LocalMeshEntryCard(
                     )
                     Spacer(Modifier.width(density.microSpacing))
                     Text(
-                        text = viewerStringResource("world_local_mesh_upload_action", "Upload"),
+                        text = stringResource(BuildStudioR.string.world_local_mesh_upload_action),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1301,7 +1283,7 @@ private fun LocalMeshEntryCard(
                     )
                     Spacer(Modifier.width(density.microSpacing))
                     Text(
-                        text = viewerStringResource("world_local_mesh_remove_action", "Remove"),
+                        text = stringResource(BuildStudioR.string.world_local_mesh_remove_action),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1312,10 +1294,10 @@ private fun LocalMeshEntryCard(
 }
 
 private fun lodTierShortLabel(context: Context, tier: MeshLodTier): String = when (tier) {
-    MeshLodTier.HIGH -> context.getString(ViewerResourceBridge.stringResByName("world_local_mesh_lod_high", "High"))
-    MeshLodTier.MEDIUM -> context.getString(ViewerResourceBridge.stringResByName("world_local_mesh_lod_med", "Med"))
-    MeshLodTier.LOW -> context.getString(ViewerResourceBridge.stringResByName("world_local_mesh_lod_low", "Low"))
-    MeshLodTier.LOWEST -> context.getString(ViewerResourceBridge.stringResByName("world_local_mesh_lod_lowest", "Lowest"))
+    MeshLodTier.HIGH -> context.getString(BuildStudioR.string.world_local_mesh_lod_high)
+    MeshLodTier.MEDIUM -> context.getString(BuildStudioR.string.world_local_mesh_lod_med)
+    MeshLodTier.LOW -> context.getString(BuildStudioR.string.world_local_mesh_lod_low)
+    MeshLodTier.LOWEST -> context.getString(BuildStudioR.string.world_local_mesh_lod_lowest)
 }
 
 private fun tryTakePersistableReadPermission(resolver: ContentResolver, uri: Uri) {

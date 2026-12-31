@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.cache.AssetCacheManager
@@ -20,6 +21,7 @@ import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 const val CACHE_BUDGET_SLIDER_CURVE = 2.2
 
@@ -64,7 +66,7 @@ fun SharedCacheBudgetSlider(
     onValueChangeFinished: () -> Unit,
     modifier: Modifier = Modifier,
     sliderTestTag: String = "settings_cache_budget_slider",
-    label: String = viewerStringResource("settings_cache_max_total_limit_label", "Maximum total cache limit"),
+    label: String = stringResource(FeatureSettingsR.string.settings_cache_max_total_limit_label),
     showHeader: Boolean = false,
 ) {
     ThemedLabeledSlider(
@@ -134,14 +136,8 @@ fun CacheCapacityGaugeBar(
             progress = fraction,
             fillColor = fillColor,
             height = 10.dp,
-            contentDescription = viewerStringResource("offline_grid_cache_gauge_cd", "Offline cache capacity usage"),
-            stateDescription = viewerStringResource(
-                "offline_grid_cache_gauge_state",
-                "%1\$s used of %2\$s (%3\$d%%)",
-                formattedUsed,
-                formattedLimit,
-                percent,
-            ),
+            contentDescription = stringResource(FeatureSettingsR.string.offline_grid_cache_gauge_cd),
+            stateDescription = stringResource(FeatureSettingsR.string.offline_grid_cache_gauge_state, formattedUsed, formattedLimit, percent),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag(gaugeTestTag),

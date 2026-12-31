@@ -368,8 +368,9 @@ private fun LiveWinampEqVisualizer(
     val parcelAudio by state.host.parcelAudio.state.collectAsStateWithLifecycle()
     val audioSettings by state.host.audioSettings.collectAsStateWithLifecycle()
     val connectionState by state.host.session.state.collectAsStateWithLifecycle()
-    val liveFps = if (state.telemetry != null) {
-        state.telemetry.fps
+    val telemetry = state.telemetry
+    val liveFps = if (telemetry != null) {
+        telemetry.fps
     } else {
         val fpsFlow = remember(state.host) {
             state.host.latestWorldStats

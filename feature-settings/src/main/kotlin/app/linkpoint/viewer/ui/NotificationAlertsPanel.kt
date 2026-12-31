@@ -107,6 +107,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 private data class NotificationCategoryRowSpec(
     val channel: BackgroundNotificationChannel,
@@ -384,11 +385,8 @@ fun NotificationUnreadableToneNotice(
 ) {
     if (!coordinator.unreadableToneErrorVisible) return
     ThemedInlineStatusBanner(
-        title = viewerStringResource("sound_notif_tone_unreadable_title", "Unable to use selected tone"),
-        message = viewerStringResource(
-            "sound_notif_tone_unreadable_body",
-            "Linkpoint could not read the selected audio file. Your previous notification tone was kept.",
-        ),
+        title = stringResource(FeatureSettingsR.string.sound_notif_tone_unreadable_title),
+        message = stringResource(FeatureSettingsR.string.sound_notif_tone_unreadable_body),
         tone = StatusBadgeTone.ERROR,
         liveRegionMode = LiveRegionMode.Assertive,
         markTitleAsHeading = true,
@@ -413,7 +411,7 @@ fun NotificationDndRotationGuardDialog(
 ) {
     val req = coordinator.pendingDndRotationRequest ?: return
     ThemedDialog(
-        title = viewerStringResource("sound_notif_dnd_rotation_guard_title", "Do Not Disturb override will reset"),
+        title = stringResource(FeatureSettingsR.string.sound_notif_dnd_rotation_guard_title),
         onDismissRequest = coordinator::dismissPendingDndRotation,
         modifier = Modifier.testTag("sound_notif_dnd_rotation_guard_dialog"),
         dismissButton = {
@@ -440,7 +438,7 @@ fun NotificationDndRotationGuardDialog(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
-                text = viewerStringResource("sound_notif_dnd_rotation_guard_body", "Changing the tone for %1\$s in Linkpoint creates a new Android notification channel and resets its Override Do Not Disturb setting. To keep your Do Not Disturb override, change the sound in Android channel settings instead.", req.channelTitle),
+                text = stringResource(FeatureSettingsR.string.sound_notif_dnd_rotation_guard_body, req.channelTitle),
                 style = MaterialTheme.typography.bodyMedium,
             )
             ThemedButton(
@@ -546,7 +544,7 @@ fun VipDndOverrideStatusBanner(
                 modifier = Modifier.size(16.dp),
             )
             Text(
-                text = viewerStringResource("notif_vip_dnd_override_active", "Do Not Disturb override is enabled in Android channel settings."),
+                text = stringResource(FeatureSettingsR.string.notif_vip_dnd_override_active),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
             )
@@ -583,7 +581,7 @@ fun VipDndOverrideStatusBanner(
                     )
                 }
                 Text(
-                    text = viewerStringResource("notif_vip_dnd_override_required_body", "VIP friend IMs bypass in-world Busy mode, but Android requires enabling Override Do Not Disturb in system channel settings to break through device Do Not Disturb."),
+                    text = stringResource(FeatureSettingsR.string.notif_vip_dnd_override_required_body),
                     style = MaterialTheme.typography.bodySmall,
                     color = contentCs.onSurfaceVariant,
                 )
@@ -595,7 +593,7 @@ fun VipDndOverrideStatusBanner(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("${testTagPrefix}_open_settings"),
                 ) {
-                    Text(text = viewerStringResource("notif_vip_dnd_override_open_settings", "Open channel settings"))
+                    Text(text = stringResource(FeatureSettingsR.string.notif_vip_dnd_override_open_settings))
                 }
             }
         }
@@ -931,13 +929,13 @@ fun NotificationAlertsAndTonesPanel(
         )
     }
 
-    val defaultToneLabel = viewerStringResource("sound_notif_tone_default", "System Default")
+    val defaultToneLabel = stringResource(FeatureSettingsR.string.sound_notif_tone_default)
     val silentToneLabel = viewerStringResource("sound_notif_tone_silent", "Silent")
     val categories = listOf(
         NotificationCategoryRowSpec(
             channel = BackgroundNotificationChannel.PRIVATE_IM,
             titleRes = ViewerResourceBridge.stringResByName("sound_notif_channel_private_im_title", "Private IMs"),
-            descRes = ViewerResourceBridge.stringResByName("sound_notif_channel_private_im_desc", "Direct and object IMs"),
+            descRes = FeatureSettingsR.string.sound_notif_channel_private_im_desc,
             enabled = notifyPrivateIm,
             onEnabledChange = host::setNotifyPrivateIm,
         ),
@@ -951,14 +949,14 @@ fun NotificationAlertsAndTonesPanel(
         NotificationCategoryRowSpec(
             channel = BackgroundNotificationChannel.GROUP_CHAT,
             titleRes = ViewerResourceBridge.stringResByName("sound_notif_channel_group_chat_title", "Group Chat & Notices"),
-            descRes = ViewerResourceBridge.stringResByName("sound_notif_channel_group_chat_desc", "Group chat and notices"),
+            descRes = FeatureSettingsR.string.sound_notif_channel_group_chat_desc,
             enabled = notifyGroupChat,
             onEnabledChange = host::setNotifyGroupChat,
         ),
         NotificationCategoryRowSpec(
             channel = BackgroundNotificationChannel.INVENTORY_OFFERS,
-            titleRes = ViewerResourceBridge.stringResByName("sound_notif_channel_inventory_offers_title", "Inventory Offers"),
-            descRes = ViewerResourceBridge.stringResByName("sound_notif_channel_inventory_offers_desc", "Item and landmark offers"),
+            titleRes = FeatureSettingsR.string.sound_notif_channel_inventory_offers_title,
+            descRes = FeatureSettingsR.string.sound_notif_channel_inventory_offers_desc,
             enabled = notifyInventoryOffers,
             onEnabledChange = host::setNotifyInventoryOffers,
         ),
@@ -971,36 +969,36 @@ fun NotificationAlertsAndTonesPanel(
         ),
         NotificationCategoryRowSpec(
             channel = BackgroundNotificationChannel.WORLD_ALERTS,
-            titleRes = ViewerResourceBridge.stringResByName("sound_notif_channel_world_alerts_title", "World Alerts"),
-            descRes = ViewerResourceBridge.stringResByName("sound_notif_channel_world_alerts_desc", "Lures, friend requests, dialogs"),
+            titleRes = FeatureSettingsR.string.sound_notif_channel_world_alerts_title,
+            descRes = FeatureSettingsR.string.sound_notif_channel_world_alerts_desc,
             enabled = notifyWorldAlerts,
             onEnabledChange = host::setNotifyWorldAlerts,
         ),
         NotificationCategoryRowSpec(
             channel = BackgroundNotificationChannel.LOCAL_CHAT,
-            titleRes = ViewerResourceBridge.stringResByName("sound_notif_channel_local_chat_title", "Local Chat"),
-            descRes = ViewerResourceBridge.stringResByName("sound_notif_channel_local_chat_desc", "Nearby chat"),
+            titleRes = FeatureSettingsR.string.sound_notif_channel_local_chat_title,
+            descRes = FeatureSettingsR.string.sound_notif_channel_local_chat_desc,
             enabled = notifyLocalChat,
             onEnabledChange = host::setNotifyLocalChat,
         ),
         NotificationCategoryRowSpec(
             channel = BackgroundNotificationChannel.RADAR_ALERTS,
-            titleRes = ViewerResourceBridge.stringResByName("sound_notif_channel_radar_alerts_title", "Radar Presence"),
-            descRes = ViewerResourceBridge.stringResByName("sound_notif_channel_radar_alerts_desc", "Avatar arrivals and departures detected by Radar"),
+            titleRes = FeatureSettingsR.string.sound_notif_channel_radar_alerts_title,
+            descRes = FeatureSettingsR.string.sound_notif_channel_radar_alerts_desc,
             enabled = notifyRadarAlerts,
             onEnabledChange = host::setNotifyRadarAlerts,
         ),
         NotificationCategoryRowSpec(
             channel = BackgroundNotificationChannel.KEYWORD_ALERTS,
-            titleRes = ViewerResourceBridge.stringResByName("sound_notif_channel_keyword_alerts_title", "Keyword Alerts"),
-            descRes = ViewerResourceBridge.stringResByName("sound_notif_channel_keyword_alerts_desc", "Custom chat keyword matches (bypasses muted channels)"),
+            titleRes = FeatureSettingsR.string.sound_notif_channel_keyword_alerts_title,
+            descRes = FeatureSettingsR.string.sound_notif_channel_keyword_alerts_desc,
             enabled = keywordAlertConfig.enabled,
             onEnabledChange = host::setKeywordAlertsEnabled,
         ),
         NotificationCategoryRowSpec(
             channel = BackgroundNotificationChannel.MCP_APPROVALS,
-            titleRes = ViewerResourceBridge.stringResByName("sound_notif_channel_mcp_approvals_title", "MCP Approvals"),
-            descRes = ViewerResourceBridge.stringResByName("sound_notif_channel_mcp_approvals_desc", "Pending MCP agent approval prompts"),
+            titleRes = FeatureSettingsR.string.sound_notif_channel_mcp_approvals_title,
+            descRes = FeatureSettingsR.string.sound_notif_channel_mcp_approvals_desc,
             enabled = notifyMcpApprovals,
             onEnabledChange = host::setNotifyMcpApprovals,
         ),
@@ -1022,13 +1020,13 @@ fun NotificationAlertsAndTonesPanel(
 
     val incomingVoiceTitle = viewerStringResource("sound_notif_channel_voice_incoming_call_title", "Incoming Voice Calls")
     val vipIncomingVoiceTitle = viewerStringResource("voice_vip_incoming_channel", "VIP Incoming Voice Calls")
-    val missedVoiceTitle = viewerStringResource("sound_notif_channel_voice_missed_call_title", "Missed Voice Calls")
+    val missedVoiceTitle = stringResource(FeatureSettingsR.string.sound_notif_channel_voice_missed_call_title)
     val vipMissedVoiceTitle = viewerStringResource("voice_vip_missed_channel", "VIP Missed Voice Calls")
     val appUpdatesTitle = viewerStringResource("sound_notif_channel_app_updates_title", "App Updates")
 
     ThemedToolPanel(
-        title = viewerStringResource("sound_notif_panel_title", "Notification Alerts & Tones"),
-        subtitle = viewerStringResource("sound_notif_panel_subtitle", "15 unified Android channels"),
+        title = stringResource(FeatureSettingsR.string.sound_notif_panel_title),
+        subtitle = stringResource(FeatureSettingsR.string.sound_notif_panel_subtitle),
         modifier = Modifier.testTag(SOUND_NOTIFICATIONS_PANEL_KEY),
         collapsible = collapsible,
         expanded = expanded,
@@ -1049,10 +1047,7 @@ fun NotificationAlertsAndTonesPanel(
             }
             ThemedInlineStatusBanner(
                 title = viewerStringResource("sound_notif_dnd_reenable_title", "Re-enable Do Not Disturb override"),
-                message = viewerStringResource(
-                    "sound_notif_dnd_reenable_body",
-                    "Restoring notification tones rotated the channels below and reset their Android Do Not Disturb override. Open each channel in Android settings to turn Override Do Not Disturb back on.",
-                ),
+                message = stringResource(FeatureSettingsR.string.sound_notif_dnd_reenable_body),
                 tone = StatusBadgeTone.WARNING,
                 liveRegionMode = LiveRegionMode.Assertive,
                 markTitleAsHeading = true,
@@ -1088,7 +1083,7 @@ fun NotificationAlertsAndTonesPanel(
                                 contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                                 modifier = Modifier.testTag("sound_notif_dnd_reenable_$channelKey"),
                             ) {
-                                Text(text = viewerStringResource("sound_notif_dnd_reenable_open_channel", "Open %1\$s", label))
+                                Text(text = stringResource(FeatureSettingsR.string.sound_notif_dnd_reenable_open_channel, label))
                             }
                         }
                         ThemedButton(
@@ -1160,7 +1155,7 @@ fun NotificationAlertsAndTonesPanel(
         NotificationToneChannelRow(
             channelId = Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID,
             title = incomingVoiceTitle,
-            description = viewerStringResource("sound_notif_channel_voice_incoming_call_desc", "Incoming voice call ringtone (in-app and background)"),
+            description = stringResource(FeatureSettingsR.string.sound_notif_channel_voice_incoming_call_desc),
             enabled = notifyIncomingVoiceCalls,
             toneUri = incomingVoiceCallRingtoneUri,
             defaultToneLabel = defaultToneLabel,
@@ -1199,7 +1194,7 @@ fun NotificationAlertsAndTonesPanel(
         NotificationToneChannelRow(
             channelId = Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID,
             title = missedVoiceTitle,
-            description = viewerStringResource("sound_notif_channel_voice_missed_call_desc", "Missed voice call alerts when backgrounded"),
+            description = stringResource(FeatureSettingsR.string.sound_notif_channel_voice_missed_call_desc),
             enabled = notifyMissedVoiceCalls,
             toneUri = missedVoiceCallToneUri,
             defaultToneLabel = defaultToneLabel,
@@ -1238,7 +1233,7 @@ fun NotificationAlertsAndTonesPanel(
         NotificationToneChannelRow(
             channelId = Prefs.APP_UPDATES_TONE_CHANNEL_ID,
             title = appUpdatesTitle,
-            description = viewerStringResource("sound_notif_channel_app_updates_desc", "Downloaded app updates ready to install"),
+            description = stringResource(FeatureSettingsR.string.sound_notif_channel_app_updates_desc),
             enabled = notifyAppUpdates,
             toneUri = appUpdatesToneUri,
             defaultToneLabel = defaultToneLabel,
@@ -1303,8 +1298,8 @@ private fun VipDndOverrideStatusSection(
         Text(
             text = stringResource(
                 when (canBypassDnd) {
-                    true -> ViewerResourceBridge.stringResByName("sound_notif_vip_dnd_status_on", "Do Not Disturb override: Enabled")
-                    false -> ViewerResourceBridge.stringResByName("sound_notif_vip_dnd_status_off", "Do Not Disturb override: Off — enable in Android channel settings")
+                    true -> FeatureSettingsR.string.sound_notif_vip_dnd_status_on
+                    false -> FeatureSettingsR.string.sound_notif_vip_dnd_status_off
                     null -> ViewerResourceBridge.stringResByName("sound_notif_vip_dnd_status_unknown", "Do Not Disturb override: —")
                 },
             ),
@@ -1341,7 +1336,7 @@ private fun VipDndOverrideStatusSection(
                 contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 modifier = Modifier.testTag(buttonTestTag),
             ) {
-                Text(text = viewerStringResource("sound_notif_dnd_reenable_open_channel", "Open %1\$s", channelLabel))
+                Text(text = stringResource(FeatureSettingsR.string.sound_notif_dnd_reenable_open_channel, channelLabel))
             }
         }
     }
@@ -1372,7 +1367,7 @@ private fun NotificationToneChannelRow(
         silentLabel = silentToneLabel,
         ioDispatcher = ioDispatcher,
     )
-    val pickerTitle = viewerStringResource("sound_notif_picker_title", "Choose tone for %1\$s", title)
+    val pickerTitle = stringResource(FeatureSettingsR.string.sound_notif_picker_title, title)
     val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -1380,9 +1375,8 @@ private fun NotificationToneChannelRow(
     ) {
         ThemedSwitchRow(
             title = title,
-            summary = viewerStringResource(
-                "sound_notif_channel_summary_with_tone",
-                "%1\$s · Tone: %2\$s",
+            summary = stringResource(
+                FeatureSettingsR.string.sound_notif_channel_summary_with_tone,
                 description,
                 resolvedToneTitle,
             ),
@@ -1525,7 +1519,7 @@ private fun LindenSalesMinThresholdRow(
         verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
     ) {
         Text(
-            text = viewerStringResource("sound_notif_linden_sales_min_threshold_label", "Minimum L\$ alert threshold"),
+            text = stringResource(FeatureSettingsR.string.sound_notif_linden_sales_min_threshold_label),
             style = MaterialTheme.typography.labelMedium,
             color = cs.onSurfaceVariant,
         )
@@ -1535,7 +1529,7 @@ private fun LindenSalesMinThresholdRow(
         ) {
             LINDEN_SALES_THRESHOLD_PRESETS.forEach { preset ->
                 val label = if (preset == 0) {
-                    viewerStringResource("sound_notif_linden_sales_min_threshold_any", "Any")
+                    stringResource(FeatureSettingsR.string.sound_notif_linden_sales_min_threshold_any)
                 } else {
                     LocaleFormatters.formatLinden(preset)
                 }

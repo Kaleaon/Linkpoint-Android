@@ -15,6 +15,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import app.linkpoint.viewer.theme.R as ViewerThemeR
 
 class CustomThemeCodecTest {
 
@@ -909,7 +910,7 @@ class CustomThemeCodecTest {
         assertTrue(
             "Expected adjusted user-edit warning for edited dark pri on OLED Void bg",
             voidEditAudit.adjustedUserEditWarnings.any {
-                it.labelRes == R.string.theme_studio_contrast_pri_bg && it.ratio < standardFloor
+                it.labelRes == ViewerThemeR.string.theme_studio_contrast_pri_bg && it.ratio < standardFloor
             },
         )
 
