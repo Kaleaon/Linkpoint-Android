@@ -550,6 +550,10 @@
         <item quantity="other">%1$d من %2$d صورة رمزية · %3$d في نطاق الدردشة</item>
     </plurals>
     <string name="radar_avatars_filtered_empty">لا توجد صور رمزية تطابق البحث أو التصفية الحالية.</string>
+    <string name="radar_badge_age_days">%1$d يوم</string>
+    <string name="radar_badge_seen_duration">شوهد منذ %1$s</string>
+    <string name="radar_badge_sitting">جالس</string>
+    <string name="radar_badge_typing">يكتب</string>
     <string name="radar_band_chat">محادثة</string>
     <string name="radar_band_far">خارج النطاق</string>
     <string name="radar_band_shout">صياح</string>

@@ -7,6 +7,7 @@ import app.linkpoint.core.ViewerSession.Companion.FT_LANDMARK
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
+import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.ResolvedLandmark
 import kotlinx.coroutines.*
@@ -324,9 +325,37 @@ internal fun ViewerSession.rebuildAggregatedNearby(detectTransitions: Boolean = 
     val meY: Double? = meFromCoarse?.get(1)?.toDouble() ?: mePos?.y?.toDouble()
     val meZ: Double? = meFromCoarse?.let { (it[2] * 4).toDouble() } ?: mePos?.z?.toDouble()
 
+    val nowMs = clock()
     val missing = ArrayList<UUID>()
     val out = ArrayList<NearbyAvatar>()
     val seenIds = HashSet<UUID>()
+
+    fun buildNearbyAvatar(
+        id: UUID,
+        x: Int,
+        y: Int,
+        z: Int,
+        dist: Double?,
+        regionHandle: Long,
+    ): NearbyAvatar {
+        val activeAnims = scene.serverAvatarAnimations[id]?.animations.orEmpty()
+        val isTyping = AvatarAnimations.TYPE_ANIM_ID in activeAnims
+        val seatedOnPrim = (scene.findByFullId(id)?.parentId ?: 0L) != 0L
+        val isSitting = seatedOnPrim || AvatarAnimations.isSitting(activeAnims)
+        val firstSeenAtMs = radarPresenceTracker.firstSeenAtMs(id) ?: nowMs
+        return NearbyAvatar(
+            id = id,
+            name = names[id],
+            x = x,
+            y = y,
+            z = z,
+            distance = dist,
+            regionHandle = regionHandle,
+            firstSeenAtMs = firstSeenAtMs,
+            isTyping = isTyping,
+            isSitting = isSitting,
+        )
+    }
 
     // 1. Active root region coarse locations.
     if (rootCoarse != null) {
@@ -343,7 +372,7 @@ internal fun ViewerSession.rebuildAggregatedNearby(detectTransitions: Boolean = 
             } else {
                 null
             }
-            val _ = out.add(NearbyAvatar(id, names[id], loc[0], loc[1], z, dist, regionHandle = rootHandle))
+            val _ = out.add(buildNearbyAvatar(id, loc[0], loc[1], z, dist, regionHandle = rootHandle))
             if (!names.containsKey(id)) {
                 val _ = missing.add(id)
             }
@@ -369,7 +398,7 @@ internal fun ViewerSession.rebuildAggregatedNearby(detectTransitions: Boolean = 
                 } else {
                     null
                 }
-                val _ = out.add(NearbyAvatar(id, names[id], rx, ry, rz, dist, regionHandle = entry.handle))
+                val _ = out.add(buildNearbyAvatar(id, rx, ry, rz, dist, regionHandle = entry.handle))
                 if (!names.containsKey(id)) {
                     val _ = missing.add(id)
                 }
@@ -379,7 +408,6 @@ internal fun ViewerSession.rebuildAggregatedNearby(detectTransitions: Boolean = 
 
     val sorted = out.sortedBy { it.distance ?: Double.MAX_VALUE }
     _nearby.value = sorted
-    val nowMs = clock()
     var recentSnapshot = recentPeopleTracker.recordNearby(
         nearby = sorted,
         timestampMs = nowMs,

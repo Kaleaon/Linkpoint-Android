@@ -469,6 +469,10 @@
         <item quantity="other">%1$d di %2$d avatar · %3$d a portata di chat</item>
     </plurals>
     <string name="radar_avatars_filtered_empty">Nessun avatar corrisponde alla ricerca o al filtro corrente.</string>
+    <string name="radar_badge_age_days">%1$d g</string>
+    <string name="radar_badge_seen_duration">Visto %1$s</string>
+    <string name="radar_badge_sitting">Seduto</string>
+    <string name="radar_badge_typing">Sta scrivendo</string>
     <string name="radar_band_chat">conversazione</string>
     <string name="radar_band_far">fuori portata</string>
     <string name="radar_band_shout">grido</string>

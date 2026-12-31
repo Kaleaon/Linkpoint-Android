@@ -415,6 +415,10 @@
         <item quantity="other">%1$d / %2$d 化身 · %3$d 在聊天范围内</item>
     </plurals>
     <string name="radar_avatars_filtered_empty">没有符合当前搜索或筛选条件的化身。</string>
+    <string name="radar_badge_age_days">%1$d天</string>
+    <string name="radar_badge_seen_duration">停留 %1$s</string>
+    <string name="radar_badge_sitting">就座中</string>
+    <string name="radar_badge_typing">正在输入</string>
     <string name="radar_band_chat">聊天</string>
     <string name="radar_band_far">超出范围</string>
     <string name="radar_band_shout">喊话</string>

@@ -496,6 +496,10 @@
         <item quantity="other">%1$d из %2$d аватаров · %3$d в радиусе чата</item>
     </plurals>
     <string name="radar_avatars_filtered_empty">Нет аватаров, соответствующих текущему поиску или фильтру.</string>
+    <string name="radar_badge_age_days">%1$d дн.</string>
+    <string name="radar_badge_seen_duration">В зоне %1$s</string>
+    <string name="radar_badge_sitting">Сидит</string>
+    <string name="radar_badge_typing">Печатает</string>
     <string name="radar_band_chat">чат</string>
     <string name="radar_band_far">вне зоны</string>
     <string name="radar_band_shout">крик</string>

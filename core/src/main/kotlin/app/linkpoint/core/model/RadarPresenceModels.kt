@@ -31,3 +31,12 @@ data class RadarPresenceEvent(
     val distanceMeters: Double?,
     val timestampMs: Long,
 )
+
+/** Alert emitted when a nearby avatar's account age is strictly below the configured threshold. */
+data class RadarYoungAvatarAlert(
+    val avatarId: UUID,
+    val displayName: String?,
+    val ageDays: Int,
+    val thresholdDays: Int,
+    val timestampMs: Long,
+)

@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.RadarPresenceTracker
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.NearbyAvatar
@@ -929,7 +930,14 @@ private fun RadarAvatarCard(
             val contentCs = MaterialTheme.colorScheme
             val fontScale = currentEffectiveFontScale()
             val showComplexityControls = complexityReport != null && a.id != host.session.selfId
-            val hasStatusBadges = isFriend || blocked || resolvedSet.sets.isNotEmpty() || showComplexityControls || (!hideNames && (resolvedSet.hasLinkedAlts || resolvedSet.hasPrivateNote))
+            val seenDurationText = RadarPresenceTracker.formatSeenDuration(
+                firstSeenAtMs = a.firstSeenAtMs,
+                nowMs = System.currentTimeMillis(),
+            )
+            val isYoungAvatar = RadarPresenceTracker.isYoungAvatar(a.ageDays)
+            val hasStatusBadges = isFriend || blocked || resolvedSet.sets.isNotEmpty() || showComplexityControls ||
+                a.isTyping || a.isSitting || a.ageDays != null || seenDurationText != null ||
+                (!hideNames && (resolvedSet.hasLinkedAlts || resolvedSet.hasPrivateNote))
             val statusBadgesRow: @Composable () -> Unit = {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -946,6 +954,27 @@ private fun RadarAvatarCard(
                         for (set in resolvedSet.sets.take(2)) {
                             ContactSetBadge(set = set, modifier = Modifier.testTagForPersonId("radar_set_badge", a.id, set.id))
                         }
+                    }
+                    if (a.isTyping) {
+                        val typingLabel = stringResource(R.string.radar_badge_typing)
+                        ThemedStatusBadge(label = typingLabel, tone = StatusBadgeTone.INFO, stateDescriptionText = typingLabel)
+                    }
+                    if (a.isSitting) {
+                        val sittingLabel = stringResource(R.string.radar_badge_sitting)
+                        ThemedStatusBadge(label = sittingLabel, tone = StatusBadgeTone.NEUTRAL, stateDescriptionText = sittingLabel)
+                    }
+                    val avatarAgeDays = a.ageDays
+                    if (avatarAgeDays != null && avatarAgeDays >= 0) {
+                        val ageLabel = stringResource(R.string.radar_badge_age_days, avatarAgeDays)
+                        ThemedStatusBadge(
+                            label = ageLabel,
+                            tone = if (isYoungAvatar) StatusBadgeTone.WARNING else StatusBadgeTone.NEUTRAL,
+                            stateDescriptionText = ageLabel,
+                        )
+                    }
+                    if (seenDurationText != null) {
+                        val seenLabel = stringResource(R.string.radar_badge_seen_duration, seenDurationText)
+                        ThemedStatusBadge(label = seenLabel, tone = StatusBadgeTone.NEUTRAL, stateDescriptionText = seenLabel)
                     }
                     if (!hideNames) {
                         val radarKnownNames by host.session.knownNames.collectAsStateWithLifecycle()

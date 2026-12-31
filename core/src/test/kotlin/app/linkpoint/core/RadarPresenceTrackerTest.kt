@@ -159,4 +159,88 @@ class RadarPresenceTrackerTest {
         assertTrue(depart.all { it.displayName == "Eve Resident" })
         assertTrue(depart.all { it.transition == RadarPresenceTransition.LEAVE })
     }
+
+    @Test
+    fun firstSeenAtMsPreservesAcrossSweepsAndResetsOnTeleportOrDeparture() {
+        val tracker = RadarPresenceTracker()
+        val alice = UUID.randomUUID()
+
+        assertTrue(tracker.update(listOf(avatar(alice, "Alice", 12.0)), 64.0, 10_000L).isEmpty())
+        assertEquals(10_000L, tracker.firstSeenAtMs(alice))
+
+        // Subsequent sweeps preserve original firstSeenAtMs
+        assertTrue(tracker.update(listOf(avatar(alice, "Alice", 14.0)), 64.0, 25_000L).isEmpty())
+        assertEquals(10_000L, tracker.firstSeenAtMs(alice))
+
+        // Teleport / region crossing clears firstSeenAtMs
+        tracker.reset()
+        assertEquals(null, tracker.firstSeenAtMs(alice))
+
+        assertTrue(tracker.update(listOf(avatar(alice, "Alice", 14.0)), 64.0, 90_000L).isEmpty())
+        assertEquals(90_000L, tracker.firstSeenAtMs(alice))
+
+        // Departure removes tracked entry
+        assertTrue(tracker.update(emptyList(), 64.0, 91_000L).isEmpty())
+        assertEquals(3, tracker.update(emptyList(), 64.0, 92_000L).size)
+        assertEquals(null, tracker.firstSeenAtMs(alice))
+    }
+
+    @Test
+    fun seenDurationFormattingAndBornOnAgeParsing() {
+        assertEquals(null, RadarPresenceTracker.formatSeenDuration(null, 50_000L))
+        assertEquals("45s", RadarPresenceTracker.formatSeenDuration(10_000L, 55_000L))
+        assertEquals("3m", RadarPresenceTracker.formatSeenDuration(10_000L, 190_000L))
+        assertEquals("2h", RadarPresenceTracker.formatSeenDuration(0L, 7_200_000L))
+        assertEquals("1h 20m", RadarPresenceTracker.formatSeenDuration(0L, 4_800_000L))
+
+        val refMs = java.time.LocalDate.of(2026, 12, 31)
+            .atStartOfDay(java.time.ZoneOffset.UTC)
+            .toInstant()
+            .toEpochMilli()
+        assertEquals(10, RadarPresenceTracker.parseBornOnAgeDays("2026-12-21", refMs))
+        assertEquals(10, RadarPresenceTracker.parseBornOnAgeDays("2026-12-21T15:00:00Z", refMs))
+        assertEquals(10, RadarPresenceTracker.parseBornOnAgeDays("12/21/2026", refMs))
+        assertEquals(null, RadarPresenceTracker.parseBornOnAgeDays("", refMs))
+        assertTrue(RadarPresenceTracker.isYoungAvatar(10, thresholdDays = 30))
+        assertTrue(!RadarPresenceTracker.isYoungAvatar(30, thresholdDays = 30))
+    }
+
+    @Test
+    fun youngAvatarAlertFiresOncePerVisitAndRearmsAfterReset() {
+        val tracker = RadarPresenceTracker()
+        val newbie = UUID.randomUUID()
+        val veteran = UUID.randomUUID()
+
+        assertTrue(
+            tracker.update(
+                listOf(avatar(newbie, "Newbie", 15.0), avatar(veteran, "Veteran", 15.0)),
+                64.0,
+                1_000L,
+            ).isEmpty(),
+        )
+
+        // Veteran (100d) does not trigger alert
+        assertEquals(
+            null,
+            tracker.evaluateYoungAvatarAlert(veteran, "Veteran", ageDays = 100, thresholdDays = 30, timestampMs = 2_000L),
+        )
+
+        // Young avatar (5d < 30d) triggers once
+        val firstAlert = tracker.evaluateYoungAvatarAlert(newbie, "Newbie", ageDays = 5, thresholdDays = 30, timestampMs = 2_000L)
+        assertEquals(newbie, firstAlert?.avatarId)
+        assertEquals(5, firstAlert?.ageDays)
+        assertEquals(30, firstAlert?.thresholdDays)
+
+        // Repeated evaluation in same visit is suppressed
+        assertEquals(
+            null,
+            tracker.evaluateYoungAvatarAlert(newbie, "Newbie", ageDays = 5, thresholdDays = 30, timestampMs = 3_000L),
+        )
+
+        // After reset + re-seed, alert re-arms
+        tracker.reset()
+        assertTrue(tracker.update(listOf(avatar(newbie, "Newbie", 15.0)), 64.0, 4_000L).isEmpty())
+        val secondAlert = tracker.evaluateYoungAvatarAlert(newbie, "Newbie", ageDays = 5, thresholdDays = 30, timestampMs = 5_000L)
+        assertEquals(newbie, secondAlert?.avatarId)
+    }
 }

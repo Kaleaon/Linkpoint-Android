@@ -415,6 +415,10 @@
         <item quantity="other">%1$d / %2$d アバター・%3$d チャット範囲</item>
     </plurals>
     <string name="radar_avatars_filtered_empty">現在の検索またはフィルターに一致するアバターはありません。</string>
+    <string name="radar_badge_age_days">%1$d日</string>
+    <string name="radar_badge_seen_duration">滞在 %1$s</string>
+    <string name="radar_badge_sitting">着席中</string>
+    <string name="radar_badge_typing">入力中</string>
     <string name="radar_band_chat">チャット</string>
     <string name="radar_band_far">範囲外</string>
     <string name="radar_band_shout">シャウト</string>

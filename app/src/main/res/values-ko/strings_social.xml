@@ -415,6 +415,10 @@
         <item quantity="other">%1$d / %2$d 아바타 · %3$d 채팅 범위</item>
     </plurals>
     <string name="radar_avatars_filtered_empty">현재 검색 또는 필터와 일치하는 아바타가 없습니다.</string>
+    <string name="radar_badge_age_days">%1$d일</string>
+    <string name="radar_badge_seen_duration">체류 %1$s</string>
+    <string name="radar_badge_sitting">앉아 있음</string>
+    <string name="radar_badge_typing">입력 중</string>
     <string name="radar_band_chat">채팅</string>
     <string name="radar_band_far">범위 밖</string>
     <string name="radar_band_shout">외치기</string>
