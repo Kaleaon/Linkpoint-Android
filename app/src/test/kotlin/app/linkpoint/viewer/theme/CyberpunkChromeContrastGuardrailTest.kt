@@ -421,6 +421,7 @@ class CyberpunkChromeContrastGuardrailTest {
                 colorScheme = cs,
                 accentColor = cs.primary,
                 surfaceBackground = panel.containerColor,
+                highContrast = false,
             )
             checkContrast(failures, "${palette.key} stargate tactical frame border", tactical.border, panel.containerColor)
             checkContrast(failures, "${palette.key} stargate tactical frame chevron", tactical.chevronActive, panel.containerColor)

@@ -10,9 +10,14 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -24,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
@@ -56,7 +62,12 @@ import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SubObjectEditMode
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.world.BuildStudioAsyncAssetResolver
 import app.linkpoint.viewer.world.BuildStudioCameraState
 import app.linkpoint.viewer.world.BuildStudioPreFlightDecision
@@ -421,43 +432,17 @@ fun OfflineBuildStudioViewport(
                     .semantics { contentDescription = viewportContentDescription }
                     .linkpointDpadCapture(
                         onCapturedKeyEvent = { event ->
-                            if (event.type != KeyEventType.KeyDown) {
-                                false
-                            } else {
-                                when (event.key) {
-                                    Key.DirectionLeft -> {
-                                        currentOnCameraChange(currentCamera.orbit(-24f, 0f))
-                                        true
-                                    }
-
-                                    Key.DirectionRight -> {
-                                        currentOnCameraChange(currentCamera.orbit(24f, 0f))
-                                        true
-                                    }
-
-                                    Key.DirectionUp -> {
-                                        currentOnCameraChange(currentCamera.orbit(0f, -24f))
-                                        true
-                                    }
-
-                                    Key.DirectionDown -> {
-                                        currentOnCameraChange(currentCamera.orbit(0f, 24f))
-                                        true
-                                    }
-
-                                    Key.Plus, Key.Equals -> {
-                                        currentOnCameraChange(currentCamera.zoom(1.1f))
-                                        true
-                                    }
-
-                                    Key.Minus -> {
-                                        currentOnCameraChange(currentCamera.zoom(0.9f))
-                                        true
-                                    }
-
-                                    else -> false
-                                }
-                            }
+                            handleOfflineBuildStudioViewportKeyEvent(
+                                key = event.key,
+                                type = event.type,
+                                onOrbit = { dx, dy -> currentOnCameraChange(currentCamera.orbit(dx, dy)) },
+                                onZoomIn = {
+                                    currentOnCameraChange(currentCamera.zoom(OFFLINE_BUILD_STUDIO_ZOOM_IN_FACTOR))
+                                },
+                                onZoomOut = {
+                                    currentOnCameraChange(currentCamera.zoom(OFFLINE_BUILD_STUDIO_ZOOM_OUT_FACTOR))
+                                },
+                            )
                         },
                     )
                     .pointerInput(activeRenderer) {
@@ -625,10 +610,106 @@ fun OfflineBuildStudioViewport(
                 topHudClearance = 8.dp,
                 modifier = Modifier.fillMaxSize(),
             )
+
+            val look = LocalLinkpointLook.current
+            val densityTokens = look.densityTokens
+            ThemedViewportOverlay(
+                shape = look.panelShape,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(densityTokens.compactSpacing)
+                    .testTag("offline_build_studio_zoom_controls"),
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                ) {
+                    ThemedIconButton(
+                        onClick = {
+                            currentOnCameraChange(currentCamera.zoom(OFFLINE_BUILD_STUDIO_ZOOM_IN_FACTOR))
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("offline_build_studio_zoom_in"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Add,
+                            contentDescription = viewerStringResource(
+                                "offline_dressing_room_zoom_in_cd",
+                                "Zoom in camera",
+                            ),
+                        )
+                    }
+                    ThemedIconButton(
+                        onClick = {
+                            currentOnCameraChange(currentCamera.zoom(OFFLINE_BUILD_STUDIO_ZOOM_OUT_FACTOR))
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("offline_build_studio_zoom_out"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Decrease,
+                            contentDescription = viewerStringResource(
+                                "offline_dressing_room_zoom_out_cd",
+                                "Zoom out camera",
+                            ),
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
+internal fun handleOfflineBuildStudioViewportKeyEvent(
+    key: Key,
+    type: KeyEventType,
+    onOrbit: (dx: Float, dy: Float) -> Unit,
+    onZoomIn: () -> Unit,
+    onZoomOut: () -> Unit,
+): Boolean {
+    if (type != KeyEventType.KeyDown) return false
+    when (classifyKeypadZoomKey(key, type)) {
+        KeypadZoomAction.ZOOM_IN -> {
+            onZoomIn()
+            return true
+        }
+
+        KeypadZoomAction.ZOOM_OUT -> {
+            onZoomOut()
+            return true
+        }
+
+        null -> Unit
+    }
+    return when (key) {
+        Key.DirectionLeft -> {
+            onOrbit(-OFFLINE_BUILD_STUDIO_ORBIT_STEP_PX, 0f)
+            true
+        }
+
+        Key.DirectionRight -> {
+            onOrbit(OFFLINE_BUILD_STUDIO_ORBIT_STEP_PX, 0f)
+            true
+        }
+
+        Key.DirectionUp -> {
+            onOrbit(0f, -OFFLINE_BUILD_STUDIO_ORBIT_STEP_PX)
+            true
+        }
+
+        Key.DirectionDown -> {
+            onOrbit(0f, OFFLINE_BUILD_STUDIO_ORBIT_STEP_PX)
+            true
+        }
+
+        else -> false
+    }
+}
+
+private const val OFFLINE_BUILD_STUDIO_ORBIT_STEP_PX = 24f
+private const val OFFLINE_BUILD_STUDIO_ZOOM_IN_FACTOR = 1.1f
+private const val OFFLINE_BUILD_STUDIO_ZOOM_OUT_FACTOR = 0.9f
 private const val TAP_SLOP_PX = 14f
 
 @Composable
