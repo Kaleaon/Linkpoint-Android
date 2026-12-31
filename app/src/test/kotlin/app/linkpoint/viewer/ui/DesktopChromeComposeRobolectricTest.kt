@@ -3260,8 +3260,8 @@ class DesktopChromeComposeRobolectricTest {
             palette.desktopAdaptation,
         )
         assertEquals(
-            "Cyberpunk focused pill indicator must use CutCornerShape(2.dp)",
-            CutCornerShape(2.dp),
+            "Cyberpunk focused pill indicator must use cyberpunkChamferShape(2.dp)",
+            cyberpunkChamferShape(2.dp),
             resolveDesktopTaskbarFocusIndicatorShape(cyberpunkLook),
         )
 
@@ -4225,7 +4225,7 @@ class DesktopChromeComposeRobolectricTest {
             "Cyberpunk taskbar focus indicator must be CutCornerShape",
             resolveDesktopTaskbarFocusIndicatorShape(cyberpunkLook) is CutCornerShape,
         )
-        assertEquals(CutCornerShape(2.dp), resolveDesktopTaskbarFocusIndicatorShape(cyberpunkLook))
+        assertEquals(cyberpunkChamferShape(2.dp), resolveDesktopTaskbarFocusIndicatorShape(cyberpunkLook))
         assertEquals(cyberpunkLook.badgeShape, cyberpunkLook.hudStatusIndicatorShape)
 
         val brutalistCs = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST)
@@ -5774,7 +5774,7 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(CircleShape, resolveDesktopTaskbarFocusIndicatorShape(skeuoLook))
         assertEquals(CircleShape, resolveDesktopTaskbarFocusIndicatorShape(aeroLook))
         assertEquals(CutCornerShape(2.dp), resolveDesktopTaskbarFocusIndicatorShape(stargateLook))
-        assertEquals(CutCornerShape(2.dp), resolveDesktopTaskbarFocusIndicatorShape(cyberpunkLook))
+        assertEquals(cyberpunkChamferShape(2.dp), resolveDesktopTaskbarFocusIndicatorShape(cyberpunkLook))
 
         // Dropdown menu item shape: RectangleShape for sharp bevel packs, CutCornerShape for chamfer packs, RoundedCornerShape for rounded packs
         assertEquals(RectangleShape, resolveDesktopDropdownMenuItemShape(win95Look))
