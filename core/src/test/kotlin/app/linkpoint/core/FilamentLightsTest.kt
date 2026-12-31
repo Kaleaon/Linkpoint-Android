@@ -1,6 +1,5 @@
 package app.linkpoint.core
 
-import app.linkpoint.core.scene.FilamentLightSpec
 import app.linkpoint.core.scene.LightCandidate
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams

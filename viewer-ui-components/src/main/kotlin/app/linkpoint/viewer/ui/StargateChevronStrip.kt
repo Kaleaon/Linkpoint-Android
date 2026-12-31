@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.ui.components.StargateChevronSegmentCache
@@ -86,10 +87,15 @@ data class StargateChevronStripColors(
 fun resolveStargateChevronStripColors(
     colorScheme: ColorScheme,
     surfaceBackground: Color = colorScheme.surfaceContainerLow,
-    chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
+    highContrast: Boolean,
 ): StargateChevronStripColors {
     val bg = surfaceBackground.copy(alpha = 1f)
-    val tactical = stargateTacticalColors(colorScheme, surfaceBackground = bg)
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val tactical = stargateTacticalColors(
+        colorScheme = colorScheme,
+        surfaceBackground = bg,
+        highContrast = highContrast,
+    )
     val activeHighlight = ColorContrast.bestOnColor(
         container = tactical.chevronActive,
         preferred = colorScheme.onPrimary,
@@ -148,13 +154,13 @@ fun StargateChevronStrip(
     modifier: Modifier = Modifier,
     onEngagementSnapshot: ((List<Float>) -> Unit)? = null,
     surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    highContrast: Boolean = LocalHighContrastEnabled.current || LocalLinkpointLook.current.highContrast,
 ) {
     val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
     val stripColors = resolveStargateChevronStripColors(
         colorScheme = cs,
         surfaceBackground = surfaceBackground,
-        chromeFloor = look.chromeFloor,
+        highContrast = highContrast,
     )
     val motion = LocalLinkpointMotion.current
     val sectorLabel = stringResource(activeSector.labelRes)

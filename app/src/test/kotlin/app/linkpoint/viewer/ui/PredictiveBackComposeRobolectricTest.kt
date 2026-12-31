@@ -26,7 +26,6 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.data.WardrobeHygieneReport

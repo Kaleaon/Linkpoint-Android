@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,10 +20,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -54,8 +53,10 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSectionHeaderRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 /**
  * Multi-Account Alt Switcher + quick Presence status picker, accessible from the Top Bar
@@ -113,13 +114,13 @@ fun AltAccountSwitcherDialog(
 
                         BiometricAuthResult.Cancelled -> {
                             biometricSwitchError = context.getString(
-                                ViewerResourceBridge.stringResByName("social_alt_switch_biometric_cancelled", "Biometric unlock cancelled. Account switch aborted."),
+                                FeatureSettingsR.string.social_alt_switch_biometric_cancelled,
                             )
                         }
 
                         is BiometricAuthResult.Failed -> {
                             biometricSwitchError = context.getString(
-                                ViewerResourceBridge.stringResByName("social_alt_switch_biometric_failed", "Biometric unlock failed: %1\$s"),
+                                FeatureSettingsR.string.social_alt_switch_biometric_failed,
                                 authResult.message,
                             )
                         }
@@ -130,7 +131,7 @@ fun AltAccountSwitcherDialog(
     }
 
     ThemedDialog(
-        title = viewerStringResource("social_presence_and_logs_presence_switch_alt", "Presence & Switch Alt"),
+        title = stringResource(FeatureSettingsR.string.social_presence_and_logs_presence_switch_alt),
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("alt_account_switcher_dialog"),
         scrollableBody = false,
@@ -158,27 +159,24 @@ fun AltAccountSwitcherDialog(
             verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
         ) {
             item(key = "alt_dialog_presence_header") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = controlExtraSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    ThemedSectionTitle(viewerStringResource("social_presence_status_section", "Presence Status"))
-                    ThemedButton(
-                        onClick = {
-                            onDismiss()
-                            onOpenPresenceSettings()
-                        },
-                        modifier = Modifier.testTag("alt_dialog_edit_autoreply"),
-                        variant = ThemedButtonVariant.TEXT,
-                    ) {
-                        Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(look.densityTokens.microSpacing))
-                        Text(viewerStringResource("social_presence_and_logs_auto_reply", "Auto-Reply"))
-                    }
-                }
+                ThemedSectionHeaderRow(
+                    title = stringResource(FeatureSettingsR.string.social_presence_status_section),
+                    modifier = Modifier.padding(bottom = controlExtraSpacing),
+                    trailingAction = {
+                        ThemedButton(
+                            onClick = {
+                                onDismiss()
+                                onOpenPresenceSettings()
+                            },
+                            modifier = Modifier.testTag("alt_dialog_edit_autoreply"),
+                            variant = ThemedButtonVariant.TEXT,
+                        ) {
+                            Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(look.densityTokens.microSpacing))
+                            Text(stringResource(FeatureSettingsR.string.social_presence_and_logs_auto_reply))
+                        }
+                    },
+                )
             }
 
             item(key = "alt_dialog_presence_chips") {
@@ -213,7 +211,7 @@ fun AltAccountSwitcherDialog(
 
             item(key = "alt_dialog_accounts_title") {
                 ThemedSectionTitle(
-                    title = viewerStringResource("shell_login_saved_accounts", "Saved Accounts"),
+                    title = stringResource(FeatureSettingsR.string.shell_login_saved_accounts),
                     modifier = Modifier.padding(bottom = controlExtraSpacing),
                 )
             }
@@ -235,7 +233,7 @@ fun AltAccountSwitcherDialog(
             if (accounts.isEmpty()) {
                 item(key = "alt_dialog_accounts_empty") {
                     Text(
-                        text = viewerStringResource("social_presence_and_logs_sign_in_with_remember_checked", "Sign in with Remember checked to add accounts here for quick switching."),
+                        text = stringResource(FeatureSettingsR.string.social_presence_and_logs_sign_in_with_remember_checked),
                         style = MaterialTheme.typography.bodySmall,
                         color = contentCs.onSurfaceVariant,
                     )
@@ -295,7 +293,7 @@ fun AltAccountSwitcherDialog(
 
                                             CompanionStartResult.MissingSavedPassword -> {
                                                 biometricSwitchError = context.getString(
-                                                    ViewerResourceBridge.stringResByName("social_alt_monitor_password_required", "Save this account’s password to monitor in the background."),
+                                                    FeatureSettingsR.string.social_alt_monitor_password_required,
                                                 )
                                             }
 
@@ -313,7 +311,7 @@ fun AltAccountSwitcherDialog(
                             onSwitch = {
                                 runWithBiometricGate(profile = profile, hasSavedPwd = hasSavedPwd) {
                                     onDismiss()
-                                    host.switchToSavedAccount(profile)
+                                    host.switchToSavedAccount(profile, biometricVerified = true)
                                 }
                             },
                             onRemove = { pendingRemoveProfile = profile to gridLabel },
@@ -326,15 +324,14 @@ fun AltAccountSwitcherDialog(
 
     pendingRemoveProfile?.let { (profile, gridLabel) ->
         ConfirmDestructiveDialog(
-            title = viewerStringResource("social_confirm_remove_account_title", "Remove Saved Account?"),
+            title = stringResource(FeatureSettingsR.string.social_confirm_remove_account_title),
             message =
-            viewerStringResource(
-                "social_confirm_remove_account_message",
-                "Removes \"%1\$s\" (%2\$s) and any Keystore-encrypted password stored on this device.",
+            stringResource(
+                FeatureSettingsR.string.social_confirm_remove_account_message,
                 profile.residentName,
                 gridLabel,
             ),
-            confirmLabel = viewerStringResource("social_confirm_remove_account_action", "Remove Account"),
+            confirmLabel = stringResource(FeatureSettingsR.string.social_confirm_remove_account_action),
             onConfirm = {
                 pendingRemoveProfile = null
                 host.removeSavedAccount(profile)

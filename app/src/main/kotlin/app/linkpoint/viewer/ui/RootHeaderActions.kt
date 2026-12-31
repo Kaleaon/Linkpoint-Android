@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -47,12 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.layout.findRootCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -61,7 +55,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.login.Grid
@@ -922,7 +915,7 @@ internal fun HeaderActionIcons(
                 when (decision) {
                     GateDecision.AllowDirectly,
                     is GateDecision.FallbackUnavailable,
-                    -> host.promoteCompanionToPrimary(profile)
+                    -> host.promoteCompanionToPrimary(profile, biometricVerified = true)
 
                     GateDecision.RequirePrompt -> {
                         BiometricGate.authenticate(
@@ -936,7 +929,7 @@ internal fun HeaderActionIcons(
                             when (authResult) {
                                 BiometricAuthResult.Succeeded,
                                 is BiometricAuthResult.NotAvailable,
-                                -> host.promoteCompanionToPrimary(profile)
+                                -> host.promoteCompanionToPrimary(profile, biometricVerified = true)
 
                                 BiometricAuthResult.Cancelled,
                                 is BiometricAuthResult.Failed,
@@ -1179,29 +1172,6 @@ internal fun rememberResolvedSubViewState(
         badgeCounts = badgeCounts,
         onSelect = onSelect,
     )
-}
-
-/**
- * Tracks the distance in [Dp] from the logical leading edge of the root window (physical left in
- * LTR, physical right in RTL) to this container's logical leading edge, reporting updates via
- * [onOffsetChanged].
- */
-@Composable
-internal fun Modifier.trackLeadingWindowOffset(
-    onOffsetChanged: (Dp) -> Unit,
-): Modifier {
-    val density = LocalDensity.current
-    val layoutDirection = LocalLayoutDirection.current
-    return this.onGloballyPositioned { coords ->
-        val originX = coords.positionInRoot().x
-        val leadingOffsetPx = if (layoutDirection == LayoutDirection.Rtl) {
-            val rootWidthPx = coords.findRootCoordinates().size.width.toFloat()
-            (rootWidthPx - (originX + coords.size.width)).coerceAtLeast(0f)
-        } else {
-            originX.coerceAtLeast(0f)
-        }
-        onOffsetChanged(with(density) { leadingOffsetPx.toDp() })
-    }
 }
 
 /**

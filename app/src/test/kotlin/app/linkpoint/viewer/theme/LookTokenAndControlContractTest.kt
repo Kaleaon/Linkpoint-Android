@@ -1457,7 +1457,10 @@ class LookTokenAndControlContractTest {
 
     @Test
     fun refactoredChromeAndScreensUseLocalLinkpointLookAndLookResolver() {
-        val chrome = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt")
+        val chrome = KotlinPackageSourceLookup.readPackageSource(
+            moduleDir = "viewer-ui-components",
+            packageName = "app.linkpoint.viewer.ui.components",
+        )
         assertTrue("ThemedToolChrome must use LocalLinkpointLook", chrome.contains("LocalLinkpointLook"))
         assertTrue("ThemedToolChrome must delegate to LookResolver", chrome.contains("LookResolver."))
 
@@ -1479,7 +1482,11 @@ class LookTokenAndControlContractTest {
         assertTrue("AdaptiveSplitCockpit must use LocalLinkpointLook", cockpit.contains("LocalLinkpointLook"))
         assertFalse("AdaptiveSplitCockpit must not switch on navChrome", cockpit.contains("when (pack.navChrome)"))
 
-        val segBar = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSegmentedSubViewBar.kt")
+        val segBar = KotlinPackageSourceLookup.readPackageSource(
+            moduleDir = "viewer-ui-components",
+            packageName = "app.linkpoint.viewer.ui.components",
+            symbolName = "ThemedSegmentedSubViewBar",
+        )
         assertTrue("ThemedSegmentedSubViewBar must import LocalLinkpointLook", segBar.contains("import app.linkpoint.viewer.theme.LocalLinkpointLook"))
         assertTrue("ThemedSegmentedSubViewBar must import SegStyle", segBar.contains("import app.linkpoint.viewer.theme.SegStyle"))
         assertFalse("ThemedSegmentedSubViewBar must not switch on navChrome", segBar.contains("when (navChrome)"))
@@ -2986,18 +2993,13 @@ class LookTokenAndControlContractTest {
         val sep = File.separator
         val allowedLegacyEmphasisBorderCounts = mapOf(
             "AppearanceLivePreviewCard.kt" to 1,
-            "AppearancePackSections.kt" to 2,
-            "AssetUploadPreviewCards.kt" to 1,
             "CanonicalPackShells.kt" to 2,
             "DesktopCameraHudLogic.kt" to 1,
-            "HopItineraryPanel.kt" to 1,
             "InventoryGridAndRecents.kt" to 2,
-            "LocalTextureSketchpadDialog.kt" to 1,
             "LoginHeaderAndBanners.kt" to 1,
             "RootOrbitalShell.kt" to 1,
             "SpatialPinSheets.kt" to 1,
             "StargateCommandShell.kt" to 1,
-            "VoiceParticipantMixerRow.kt" to 1,
             "WorldViewportLabelsAndReticle.kt" to 2,
             "components${sep}ChromeSurfaceDecorationPolicy.kt" to 1,
         )
@@ -4394,6 +4396,7 @@ class LookTokenAndControlContractTest {
             SheetDragHandleStyle.SHARP_BAR,
             SheetDragHandleStyle.TERMINAL_RULE,
             SheetDragHandleStyle.CHAMFERED_BAR,
+            SheetDragHandleStyle.STARGATE_CHEVRON_HANDLE,
             SheetDragHandleStyle.ART_DECO_STEPPED_RULE,
         )
 
@@ -5867,6 +5870,7 @@ class LookTokenAndControlContractTest {
                             colorScheme = scheme,
                             accentColor = accent,
                             surfaceBackground = chrome.windowSurface,
+                            highContrast = false,
                         )
                         assertMinContrast(
                             "$tag stargate tactical frame border on windowSurface",
@@ -10420,9 +10424,10 @@ class LookTokenAndControlContractTest {
                 File(repoRoot, "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSurfaceStyleModels.kt").readText(),
                 "fun resolveThemedSurfaceStyle(",
             ),
-            "resolveThemedTabColors" to extractFunctionBody(
-                File(repoRoot, "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControlStateModels.kt").readText(),
-                "fun resolveThemedTabColors(",
+            "resolveThemedTabColors" to KotlinPackageSourceLookup.readDeclarationBlock(
+                moduleDir = "viewer-theme",
+                packageName = "app.linkpoint.viewer.ui.components",
+                symbolName = "resolveThemedTabColors",
             ),
             "calibrateFrostedControlLook" to extractFunctionBody(
                 File(repoRoot, "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSurfacesAndCards.kt").readText(),

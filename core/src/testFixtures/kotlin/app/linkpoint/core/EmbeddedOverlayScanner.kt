@@ -24,6 +24,13 @@ object EmbeddedOverlayScanner {
         "Drawers.kt",
         "Overlays.kt",
     )
+    val SINGULAR_OVERLAY_FILE_SUFFIXES: Set<String> = setOf(
+        "Sheet.kt",
+        "Dialog.kt",
+        "Modal.kt",
+        "Drawer.kt",
+        "Overlay.kt",
+    )
 
     data class DiscoveredEmbeddedOverlay(
         val relativeFilePath: String,
@@ -36,10 +43,10 @@ object EmbeddedOverlayScanner {
 
     private val OVERLAY_SYMBOL_SUFFIX_REGEX = Regex("""^.*(Sheet|Dialog|Modal|Drawer)$""")
     private val TOP_LEVEL_FUN_REGEX = Regex(
-        """^(?:(?:private|internal|public)\s+)?fun\s+(?:<[^>]+>\s+)?([A-Za-z0-9_]+)\s*\(""",
+        """^(?:(?:private|internal|public|inline)\s+)*fun\s+(?:<[^>]+>\s+)?(?:[A-Za-z0-9_<>, ?.*]+\.)?([A-Za-z0-9_]+)\s*\(""",
     )
     private val MODAL_SHELL_INVOCATION_REGEX = Regex(
-        """(?<![A-Za-z0-9_])(ThemedBottomSheet|ThemedDialog|ModalBottomSheet|ThemedCommerceConfirmationDialog|ConfirmDestructiveDialog)\s*\(""",
+        """(?<![A-Za-z0-9_])(ThemedBottomSheet|ThemedDialog|ModalBottomSheet|ThemedCommerceConfirmationDialog|ConfirmDestructiveDialog|ThemedAlertDialog|AlertDialog)\s*\(""",
     )
     private val COMPOSABLE_ANNOTATION_REGEX = Regex("""(?<![A-Za-z0-9_])@Composable(?![A-Za-z0-9_])""")
 

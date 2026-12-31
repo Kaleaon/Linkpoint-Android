@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -64,6 +65,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.roundToInt
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 fun recompileLogMaxHeight(windowHeight: Dp): Dp = if (windowHeight < 480.dp) 160.dp else 320.dp
 
@@ -132,7 +134,7 @@ fun BuildStudioBulkScriptRecompileSheet(
                     )
                 } else {
                     context.getString(
-                        ViewerResourceBridge.stringResByName("world_build_studio_scripts_recompile_summary", "Compiled %1\$d · Skipped %2\$d · Failed %3\$d"),
+                        BuildStudioR.string.world_build_studio_scripts_recompile_summary,
                         result.compiledCount,
                         result.skippedCount,
                         result.failedCount,
@@ -165,7 +167,7 @@ fun BuildStudioBulkScriptRecompileSheet(
 
                     else ->
                         err.message?.takeIf(String::isNotBlank)
-                            ?: context.getString(ViewerResourceBridge.stringResByName("world_build_studio_scripts_recompile_status_failed_fallback", "Compilation failed"))
+                            ?: context.getString(BuildStudioR.string.world_build_studio_scripts_recompile_status_failed_fallback)
                 }
                 onStatus(msg, true)
             } finally {
@@ -179,7 +181,7 @@ fun BuildStudioBulkScriptRecompileSheet(
             activeJob?.cancel()
             onDismiss()
         },
-        title = viewerStringResource("world_build_studio_scripts_recompile_title", "Recompile Scripts"),
+        title = stringResource(BuildStudioR.string.world_build_studio_scripts_recompile_title),
         subtitle = viewerPluralStringResource(
             "world_build_studio_scripts_recompile_subtitle",
             "%1\$s · %2\$d script",
@@ -189,7 +191,7 @@ fun BuildStudioBulkScriptRecompileSheet(
             scriptItems.size,
         ),
         closeTestTag = "contents_scripts_recompile_close",
-        closeContentDescription = viewerStringResource("world_build_studio_scripts_recompile_close_cd", "Close recompile sheet"),
+        closeContentDescription = stringResource(BuildStudioR.string.world_build_studio_scripts_recompile_close_cd),
         scrollableBody = true,
         modifier = Modifier.testTag("contents_scripts_recompile_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -204,7 +206,7 @@ fun BuildStudioBulkScriptRecompileSheet(
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 Text(
-                    text = viewerStringResource("world_build_studio_scripts_recompile_target_label", "Target Runtime"),
+                    text = stringResource(BuildStudioR.string.world_build_studio_scripts_recompile_target_label),
                     style = MaterialTheme.typography.labelMedium,
                     color = contentCs.onSurfaceVariant,
                 )
@@ -224,7 +226,7 @@ fun BuildStudioBulkScriptRecompileSheet(
                         selected = selectedTarget == ScriptTarget.LSL2,
                         enabled = !isCompiling,
                         onClick = { selectedTarget = ScriptTarget.LSL2 },
-                        label = { Text(viewerStringResource("world_build_studio_scripts_recompile_target_lsl2", "Legacy LSL (LSO)")) },
+                        label = { Text(stringResource(BuildStudioR.string.world_build_studio_scripts_recompile_target_lsl2)) },
                         modifier = Modifier.testTag("contents_scripts_recompile_target_lsl2"),
                     )
                     if (supportsSlua) {
@@ -254,13 +256,7 @@ fun BuildStudioBulkScriptRecompileSheet(
                         currentProgress.totalCount,
                     )
 
-                    currentProgress.isFinished -> viewerStringResource(
-                        "world_build_studio_scripts_recompile_summary",
-                        "Compiled %1\$d · Skipped %2\$d · Failed %3\$d",
-                        currentProgress.compiledCount,
-                        currentProgress.skippedCount,
-                        currentProgress.failedCount,
-                    )
+                    currentProgress.isFinished -> stringResource(BuildStudioR.string.world_build_studio_scripts_recompile_summary, currentProgress.compiledCount, currentProgress.skippedCount, currentProgress.failedCount)
 
                     else -> {
                         val activeStep = (currentProgress.currentIndex ?: currentProgress.completedCount)
@@ -300,7 +296,7 @@ fun BuildStudioBulkScriptRecompileSheet(
                     ThemedLinearTrack(
                         progress = fraction,
                         height = 8.dp,
-                        contentDescription = viewerStringResource("world_build_studio_scripts_recompile_progress_cd", "Script recompilation progress"),
+                        contentDescription = stringResource(BuildStudioR.string.world_build_studio_scripts_recompile_progress_cd),
                         modifier = Modifier.fillMaxWidth().testTag("contents_scripts_recompile_progress_bar"),
                     )
                 }
@@ -347,19 +343,19 @@ fun BuildStudioBulkScriptRecompileSheet(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("contents_scripts_recompile_cancel"),
                 ) {
-                    Text(viewerStringResource("world_build_studio_scripts_recompile_cancel", "Cancel"))
+                    Text(stringResource(BuildStudioR.string.world_build_studio_scripts_recompile_cancel))
                 }
             } else {
                 val actions = if (currentProgress == null) {
                     listOf(
                         AdaptiveCardButtonAction(
-                            label = viewerStringResource("world_build_studio_scripts_recompile_cancel", "Cancel"),
+                            label = stringResource(BuildStudioR.string.world_build_studio_scripts_recompile_cancel),
                             onClick = onDismiss,
                             variant = ThemedButtonVariant.OUTLINED,
                             testTag = "contents_scripts_recompile_cancel",
                         ),
                         AdaptiveCardButtonAction(
-                            label = viewerStringResource("world_build_studio_scripts_recompile_start", "Start Recompile"),
+                            label = stringResource(BuildStudioR.string.world_build_studio_scripts_recompile_start),
                             onClick = { startRecompile() },
                             enabled = isConnected,
                             variant = ThemedButtonVariant.PRIMARY,
@@ -369,14 +365,14 @@ fun BuildStudioBulkScriptRecompileSheet(
                 } else {
                     listOf(
                         AdaptiveCardButtonAction(
-                            label = viewerStringResource("world_build_studio_scripts_recompile_all", "Recompile"),
+                            label = stringResource(BuildStudioR.string.world_build_studio_scripts_recompile_all),
                             onClick = { startRecompile() },
                             enabled = isConnected,
                             variant = ThemedButtonVariant.OUTLINED,
                             testTag = "contents_scripts_recompile_start",
                         ),
                         AdaptiveCardButtonAction(
-                            label = viewerStringResource("world_build_studio_scripts_recompile_done", "Done"),
+                            label = stringResource(BuildStudioR.string.world_build_studio_scripts_recompile_done),
                             onClick = onDismiss,
                             variant = ThemedButtonVariant.PRIMARY,
                             testTag = "contents_scripts_recompile_done",
@@ -400,36 +396,36 @@ fun BuildStudioRecompileLogRow(row: BulkScriptRecompileItemResult) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val targetLabel = when (row.target) {
         ScriptTarget.MONO -> viewerStringResource("world_lsl_script_editor_mono", "Mono")
-        ScriptTarget.LSL2 -> viewerStringResource("world_build_studio_scripts_recompile_target_lsl2", "Legacy LSL (LSO)")
+        ScriptTarget.LSL2 -> stringResource(BuildStudioR.string.world_build_studio_scripts_recompile_target_lsl2)
         ScriptTarget.SLUA -> viewerStringResource("world_lsl_script_editor_slua", "SLua")
     }
     val statusText = when (row.state) {
         BulkScriptRecompileItemState.PENDING ->
-            viewerStringResource("world_build_studio_scripts_recompile_status_queued", "Queued")
+            stringResource(BuildStudioR.string.world_build_studio_scripts_recompile_status_queued)
 
         BulkScriptRecompileItemState.COMPILING ->
-            viewerStringResource("world_build_studio_scripts_recompile_status_compiling", "Compiling…")
+            stringResource(BuildStudioR.string.world_build_studio_scripts_recompile_status_compiling)
 
         BulkScriptRecompileItemState.COMPILED ->
-            viewerStringResource("world_build_studio_scripts_recompile_status_compiled", "Compiled (%1\$s)", targetLabel)
+            stringResource(BuildStudioR.string.world_build_studio_scripts_recompile_status_compiled, targetLabel)
 
         BulkScriptRecompileItemState.SKIPPED -> when (row.skipReason) {
             BulkScriptRecompileSkipReason.INSUFFICIENT_PERMISSIONS ->
-                viewerStringResource("world_build_studio_scripts_recompile_status_skipped_permissions", "Skipped · Insufficient permissions")
+                stringResource(BuildStudioR.string.world_build_studio_scripts_recompile_status_skipped_permissions)
 
             BulkScriptRecompileSkipReason.LANGUAGE_MISMATCH ->
-                viewerStringResource("world_build_studio_scripts_recompile_status_skipped_language", "Skipped · Target language mismatch")
+                stringResource(BuildStudioR.string.world_build_studio_scripts_recompile_status_skipped_language)
 
             BulkScriptRecompileSkipReason.EXPERIENCE_UNAUTHORIZED ->
-                viewerStringResource("world_build_studio_scripts_recompile_status_skipped_experience_unauthorized", "Skipped · Unauthorized Experience")
+                stringResource(BuildStudioR.string.world_build_studio_scripts_recompile_status_skipped_experience_unauthorized)
 
             BulkScriptRecompileSkipReason.NO_MODIFY_PERMISSION,
             null,
-            -> viewerStringResource("world_build_studio_scripts_recompile_status_skipped_no_modify", "Skipped · No modify permission")
+            -> stringResource(BuildStudioR.string.world_build_studio_scripts_recompile_status_skipped_no_modify)
         }
 
         BulkScriptRecompileItemState.FAILED ->
-            viewerStringResource("world_build_studio_scripts_recompile_status_failed", "Failed")
+            stringResource(BuildStudioR.string.world_build_studio_scripts_recompile_status_failed)
     }
     val statusColor = when (row.state) {
         BulkScriptRecompileItemState.COMPILED -> cs.secondary
@@ -511,7 +507,7 @@ fun BuildStudioRecompileLogRow(row: BulkScriptRecompileItemResult) {
             val errorBody = when {
                 row.errors.isNotEmpty() -> row.errors.joinToString("\n")
                 !detail.isNullOrBlank() -> detail
-                else -> viewerStringResource("world_build_studio_scripts_recompile_status_failed_fallback", "Compilation failed")
+                else -> stringResource(BuildStudioR.string.world_build_studio_scripts_recompile_status_failed_fallback)
             }
             val look = LocalLinkpointLook.current
             ThemedSurface(

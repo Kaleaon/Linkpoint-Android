@@ -11,6 +11,7 @@ import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.updateHudToolbarLayoutSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 /**
  * Snapshots custom 2D HUD cluster positions, resets them to defaults, and presents an
@@ -75,7 +76,7 @@ fun resetHudToolbarLayoutSettingsWithUndo(
     if (previousToolbar.isDefault) return
     host.resetHudToolbarLayoutSettings()
     if (snackbarHost == null) return
-    val msg = ctx.getString(ViewerResourceBridge.stringResByName("hud_toolbar_reset_undo", "Toolbar buttons reset to defaults"))
+    val msg = ctx.getString(FeatureSettingsR.string.hud_toolbar_reset_undo)
     val undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo"))
     scope.launch {
         val _ = showUndoSnackbar(snackbarHost, msg, undoLabel) {

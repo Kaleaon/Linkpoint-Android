@@ -107,7 +107,7 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      currentLinkpointWindowClass() instead of classifying BoxWithConstraints
      pane bounds).
  26. Unconfigured search, filter, and find ThemedTextField inputs across UI
-     roots (app, feature-settings, feature-build-studio, viewer-ui-components):
+     roots (app, feature-settings, feature-inventory, feature-social, feature-world-tools, feature-build-studio, viewer-ui-components):
      editable single-line search/filter/find inputs must use
      ThemedSearchTextField or explicitly configure ImeAction.Search and
      KeyboardActions.
@@ -116,6 +116,12 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      audited UI source roots (excluding Wear OS) must be listed in
      non_ui_root_composable_allowlist in
      tools/ci/ui_token_exemption_manifest.json, with stale-entry rejection.
+ 28. Robolectric Compose layout-invariant test suites across TEST_KOTLIN_REL_PATHS:
+     every @RunWith(RobolectricTestRunner::class) class referencing
+     LayoutInvariantChecker, assertLayoutInvariants, or
+     Compact320dpLayoutInvariants must declare
+     @GraphicsMode(GraphicsMode.Mode.NATIVE) and must not override
+     @GraphicsMode to LEGACY.
 """
 
 from __future__ import annotations
@@ -229,6 +235,9 @@ TEST_KOTLIN_REL_PATHS = (
     Path("viewer-host-ui/src/test/kotlin"),
     Path("feature-build-studio/src/test/kotlin"),
     Path("feature-settings/src/test/kotlin"),
+    Path("feature-inventory/src/test/kotlin"),
+    Path("feature-social/src/test/kotlin"),
+    Path("feature-world-tools/src/test/kotlin"),
 )
 APP_TEST_KOTLIN_REL_PATHS = TEST_KOTLIN_REL_PATHS
 WORLD_MAIN_KOTLIN_REL_PATH = Path("world/src/main/kotlin")
@@ -242,6 +251,9 @@ VIEWER_UI_COMPONENTS_MAIN_KOTLIN_REL_PATH = Path("viewer-ui-components/src/main/
 VIEWER_HOST_UI_MAIN_KOTLIN_REL_PATH = Path("viewer-host-ui/src/main/kotlin")
 FEATURE_BUILD_STUDIO_MAIN_KOTLIN_REL_PATH = Path("feature-build-studio/src/main/kotlin")
 FEATURE_SETTINGS_MAIN_KOTLIN_REL_PATH = Path("feature-settings/src/main/kotlin")
+FEATURE_SETTINGS_MAIN_KOTLIN_REL_PATH = Path("feature-inventory/src/main/kotlin")
+FEATURE_SETTINGS_MAIN_KOTLIN_REL_PATH = Path("feature-social/src/main/kotlin")
+FEATURE_SETTINGS_MAIN_KOTLIN_REL_PATH = Path("feature-world-tools/src/main/kotlin")
 COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS = (
     VIEWER_UI_COMPONENTS_MAIN_KOTLIN_REL_PATH,
     VIEWER_HOST_UI_MAIN_KOTLIN_REL_PATH,
@@ -508,13 +520,17 @@ WORLD_HUD_DRAWER_ALLOWED_FILES: frozenset[str] = frozenset(
         "app/src/main/kotlin/app/linkpoint/viewer/ui/LocalMeshManagerSheet.kt",
         "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/LocalMeshManagerSheet.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/SpatialPinSheets.kt",
+        "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/SpatialPinSheets.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudBottomControlsOverlay.kt",
-        "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapCanvasAndTiles.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapLegendSheet.kt",
+        "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapLegendSheet.kt",
+        "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapSearchAndControls.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldOverlaySheetHost.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldToolsMenuSheet.kt",
+        "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldToolsMenuSheet.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldWornHudSheets.kt",
+        "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldWornHudSheets.kt",
     }
 )
 
@@ -1956,6 +1972,9 @@ def find_branded_loading_state_violations(main_sources: Mapping[str, str]) -> li
         "viewer-ui-components/src/main/kotlin/",
         "feature-build-studio/src/main/kotlin/",
         "feature-settings/src/main/kotlin/",
+        "feature-inventory/src/main/kotlin/",
+        "feature-social/src/main/kotlin/",
+        "feature-world-tools/src/main/kotlin/",
     )
     raw_call = re.compile(r"\bCircularProgressIndicator\s*\(")
     material_import = re.compile(r"(?m)^\s*import\s+[^\s]+\.CircularProgressIndicator\b[^\n]*")
@@ -1972,20 +1991,38 @@ def find_branded_loading_state_violations(main_sources: Mapping[str, str]) -> li
         if alias_call.search(source):
             errors.append(f"{path}: Material loading fallback calls are forbidden (skin-native dispatch is exhaustive)")
 
+    def _resolve_ui_source(name: str, fallback_prefixes: tuple[str, ...] = ()) -> str:
+        primary = ui_prefix + name
+        if primary in main_sources:
+            return primary
+        for prefix in fallback_prefixes:
+            candidate = prefix + name
+            if candidate in main_sources:
+                return candidate
+        return primary
+
+    ui_module_prefixes = (
+        "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/",
+        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/",
+        "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/",
+        "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/",
+    )
     info_paths = [
-        ui_prefix + name for name in (
+        _resolve_ui_source(name, ui_module_prefixes)
+        for name in (
             "InfoScreens.kt", "InventoryScreen.kt", "GroupsScreen.kt", "InventoryHeaderAndBreadcrumbs.kt"
         )
     ]
-    profile = ui_prefix + "ProfileScreen.kt"
+    profile = _resolve_ui_source("ProfileScreen.kt", ui_module_prefixes)
     profile_extras_paths = [
-        ui_prefix + name for name in (
+        _resolve_ui_source(name, ui_module_prefixes)
+        for name in (
             "ProfileExtrasDialog.kt",
             "ProfileExtrasCoreTabs.kt",
             "ProfileExtrasPicksAndClassifiedsTabs.kt",
         )
     ]
-    recovery = ui_prefix + "ErrorRecoveryComponents.kt"
+    recovery = _resolve_ui_source("ErrorRecoveryComponents.kt", ui_module_prefixes)
     secondary_paths = [*info_paths, profile, *profile_extras_paths, recovery]
     # A synthetic or sparse module fixture may contain none of these screens.
     # Once any is present, require the entire original secondary-view contract.
@@ -1995,25 +2032,35 @@ def find_branded_loading_state_violations(main_sources: Mapping[str, str]) -> li
                 errors.append(f"{path}: missing required loading contract source")
         info = "\n".join(main_sources.get(path, "") for path in info_paths)
         profile_extras = "\n".join(main_sources.get(path, "") for path in profile_extras_paths)
-        required_groups = [
+        required_groups: list[tuple[str, str, tuple[str | tuple[str, ...], ...]]] = [
             ("inventory/people screens", info, (
-                "LinkpointLoadingState(", "R.string.loading_folder_contents",
-                "R.plurals.inventory_folder_item_count", "LiveRegionMode.Polite",
+                "LinkpointLoadingState(",
+                ("R.string.loading_folder_contents", 'stringResByName("loading_folder_contents"'),
+                ("R.plurals.inventory_folder_item_count", 'pluralsResByName("inventory_folder_item_count"'),
+                "LiveRegionMode.Polite",
             )),
             (profile, main_sources.get(profile, ""), (
-                "R.string.loading_profile", "AsyncLoadState.Loading(loadingProfileLabel)",
+                ("R.string.loading_profile", 'stringResByName("loading_profile"'),
+                "AsyncLoadState.Loading(loadingProfileLabel)",
             )),
             ("profile extras dialog", profile_extras, (
-                "R.string.loading_profile", "SkeletonCardList(", "SkeletonDetail(",
+                ("R.string.loading_profile", 'stringResByName("loading_profile"'),
+                "SkeletonCardList(",
+                "SkeletonDetail(",
             )),
             (recovery, main_sources.get(recovery, ""), (
-                "LinkpointLoadingState(", "LinkpointLoadingLayout.Inline",
-                "R.string.error_recovery_reconnecting", "R.string.error_recovery_retrying",
+                "LinkpointLoadingState(",
+                "LinkpointLoadingLayout.Inline",
+                ("R.string.error_recovery_reconnecting", 'stringResByName("error_recovery_reconnecting"'),
+                ("R.string.error_recovery_retrying", 'stringResByName("error_recovery_retrying"'),
             )),
         ]
         for path, source, tokens in required_groups:
             for token in tokens:
-                if token not in source:
+                if isinstance(token, tuple):
+                    if not any(alt in source for alt in token):
+                        errors.append(f"{path}: required loading contract missing {token[0]!r}")
+                elif token not in source:
                     errors.append(f"{path}: required loading contract missing {token!r}")
     return errors
 
@@ -2261,6 +2308,12 @@ KNOWN_EXPERIMENTAL_MATERIAL3_SYMBOLS = frozenset(
     }
 )
 
+KNOWN_EXPERIMENTAL_LAYOUT_SYMBOLS = frozenset(
+    {
+        "isImeVisible",
+    }
+)
+
 KNOWN_EXPERIMENTAL_TEXT_SYMBOLS = frozenset(
     {
         "UrlAnnotation",
@@ -2281,6 +2334,9 @@ _EXPERIMENTAL_MATERIAL3_OPT_IN_RE = re.compile(
     r"(?<![A-Za-z0-9_.])(?:androidx\.compose\.material3\.)?ExperimentalMaterial3Api\s*::\s*class"
 )
 _KOTLIN_IMPORT_LINE_RE = re.compile(r"^[ \t]*import\s+[^\n]*$", re.MULTILINE)
+_KNOWN_EXPERIMENTAL_LAYOUT_SYMBOL_RE = re.compile(
+    r"\b(?:" + "|".join(sorted(KNOWN_EXPERIMENTAL_LAYOUT_SYMBOLS)) + r")\b"
+)
 _KNOWN_EXPERIMENTAL_TEXT_SYMBOL_RE = re.compile(
     r"\b(?:" + "|".join(sorted(KNOWN_EXPERIMENTAL_TEXT_SYMBOLS)) + r")\b"
 )
@@ -2296,6 +2352,7 @@ def find_obsolete_compose_opt_in_violations(source: str, rel_path: str) -> list[
 
     masked = mask_kotlin_strings_and_comments(source)
     violations: list[str] = []
+    layout_opt_in_lines: list[int] = []
     text_opt_in_lines: list[int] = []
     material3_opt_in_lines: list[int] = []
 
@@ -2308,10 +2365,7 @@ def find_obsolete_compose_opt_in_violations(source: str, rel_path: str) -> list[
 
         for layout_match in _STABILIZED_LAYOUT_OPT_IN_RE.finditer(args_text):
             line = masked.count("\n", 0, args_start + layout_match.start()) + 1
-            violations.append(
-                f"{rel_path}:{line}: obsolete Compose @OptIn(ExperimentalLayoutApi::class) "
-                f"(API stabilized in Compose BOM 2025.06.01; remove the opt-in and unused import)"
-            )
+            layout_opt_in_lines.append(line)
 
         for text_match in _EXPERIMENTAL_TEXT_OPT_IN_RE.finditer(args_text):
             line = masked.count("\n", 0, args_start + text_match.start()) + 1
@@ -2321,8 +2375,14 @@ def find_obsolete_compose_opt_in_violations(source: str, rel_path: str) -> list[
             line = masked.count("\n", 0, args_start + m3_match.start()) + 1
             material3_opt_in_lines.append(line)
 
-    if text_opt_in_lines or material3_opt_in_lines:
+    if layout_opt_in_lines or text_opt_in_lines or material3_opt_in_lines:
         body_without_imports = _KOTLIN_IMPORT_LINE_RE.sub("", masked)
+        if layout_opt_in_lines and not _KNOWN_EXPERIMENTAL_LAYOUT_SYMBOL_RE.search(body_without_imports):
+            for line in layout_opt_in_lines:
+                violations.append(
+                    f"{rel_path}:{line}: obsolete Compose @OptIn(ExperimentalLayoutApi::class) "
+                    f"(file references no known experimental Layout API symbols; remove the opt-in and unused import)"
+                )
         if text_opt_in_lines and not _KNOWN_EXPERIMENTAL_TEXT_SYMBOL_RE.search(body_without_imports):
             for line in text_opt_in_lines:
                 violations.append(
@@ -2669,6 +2729,9 @@ def check_repo(
         source = kt_file.read_text(encoding="utf-8")
         violations.extend(find_obsolete_compose_opt_in_violations(source, rel_repo))
         violations.extend(find_collect_as_state_violations(source, rel_repo))
+        violations.extend(
+            find_robolectric_layout_invariant_native_graphics_violations(source, rel_repo)
+        )
 
     violations.extend(
         find_compose_stability_config_violations(repo_root, main_sources=main_sources)
@@ -2716,7 +2779,7 @@ def main(argv: list[str] | None = None) -> int:
         if p.is_file()
     )
     print(
-        f"[check_kotlin_source_invariants] OK: all 27 static Kotlin source invariant groups passed "
+        f"[check_kotlin_source_invariants] OK: all 28 static Kotlin source invariant groups passed "
         f"({ui_count} UI file(s), {main_count} production file(s), {test_count} test file(s) scanned)."
     )
     return 0
@@ -2784,6 +2847,111 @@ def find_unconfigured_search_text_field_violations(
             "must use ThemedSearchTextField or configure KeyboardOptions(imeAction = ImeAction.Search) "
             "and KeyboardActions(onSearch = ...)"
         )
+    return violations
+
+
+_LAYOUT_INVARIANT_SYMBOL_RE = re.compile(
+    r"\b(?:LayoutInvariantChecker|assertLayoutInvariants|Compact320dpLayoutInvariants)\b"
+)
+_ROBOLECTRIC_RUN_WITH_RE = re.compile(
+    r"@(?:[\w.]+\.)?RunWith\s*\(\s*(?:[\w.]+\.)?(?:Parameterized)?RobolectricTestRunner::class\s*\)"
+)
+_NATIVE_GRAPHICS_MODE_RE = re.compile(
+    r"@(?:[\w.]+\.)?GraphicsMode\s*\(\s*(?:(?:[\w.]+\.)?Mode\.)?NATIVE\s*\)"
+)
+_LEGACY_GRAPHICS_MODE_RE = re.compile(
+    r"@(?:[\w.]+\.)?GraphicsMode\s*\([^)]*\bLEGACY\b[^)]*\)"
+)
+_CLASS_KEYWORD_RE = re.compile(r"\bclass\b")
+
+
+def _annotation_block_start_before(masked: str, pos: int) -> int:
+    """Return the start offset of contiguous class annotations immediately preceding pos."""
+    block_start = pos
+    cursor = pos
+    while cursor > 0:
+        line_start = masked.rfind("\n", 0, cursor)
+        prev_line_end = cursor
+        if line_start < 0:
+            line_start = 0
+        else:
+            line_start += 1
+        line_text = masked[line_start:prev_line_end].strip()
+        if not line_text:
+            if line_start == 0:
+                break
+            cursor = line_start - 1
+            continue
+        if line_text.startswith("@"):
+            block_start = line_start
+            if line_start == 0:
+                break
+            cursor = line_start - 1
+            continue
+        # Handle closing lines of multi-line annotations above @RunWith (e.g. @Config(\n...\n)).
+        if line_text.endswith(")"):
+            # Walk back to matching '('
+            depth = 0
+            idx = prev_line_end - 1
+            while idx >= 0:
+                ch = masked[idx]
+                if ch == ")":
+                    depth += 1
+                elif ch == "(":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                idx -= 1
+            if depth == 0 and idx >= 0:
+                open_line_start = masked.rfind("\n", 0, idx)
+                open_line_start = 0 if open_line_start < 0 else open_line_start + 1
+                if masked[open_line_start:idx].strip().startswith("@"):
+                    block_start = open_line_start
+                    if open_line_start == 0:
+                        break
+                    cursor = open_line_start - 1
+                    continue
+        break
+    return block_start
+
+
+def find_robolectric_layout_invariant_native_graphics_violations(
+    source: str,
+    rel_repo: str,
+) -> list[str]:
+    """Require @GraphicsMode(GraphicsMode.Mode.NATIVE) on Robolectric layout-invariant suites."""
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if not _LAYOUT_INVARIANT_SYMBOL_RE.search(masked):
+        return []
+    run_with_matches = list(_ROBOLECTRIC_RUN_WITH_RE.finditer(masked))
+    if not run_with_matches:
+        return []
+
+    violations: list[str] = []
+    for legacy_match in _LEGACY_GRAPHICS_MODE_RE.finditer(masked):
+        line_no = source.count("\n", 0, legacy_match.start()) + 1
+        violations.append(
+            f"{rel_repo}:{line_no}: Robolectric layout-invariant test must not use "
+            "@GraphicsMode(GraphicsMode.Mode.LEGACY) (use @GraphicsMode(GraphicsMode.Mode.NATIVE) "
+            "so real native font metrics are measured)"
+        )
+
+    for rw_match in run_with_matches:
+        block_start = _annotation_block_start_before(masked, rw_match.start())
+        class_match = _CLASS_KEYWORD_RE.search(masked, rw_match.end())
+        header_end = class_match.start() if class_match else len(masked)
+        header_masked = masked[block_start:header_end]
+        if _NATIVE_GRAPHICS_MODE_RE.search(header_masked):
+            continue
+        if _LEGACY_GRAPHICS_MODE_RE.search(header_masked):
+            continue
+        line_no = source.count("\n", 0, rw_match.start()) + 1
+        violations.append(
+            f"{rel_repo}:{line_no}: Robolectric layout-invariant test class must declare "
+            "@GraphicsMode(GraphicsMode.Mode.NATIVE) (add 'import org.robolectric.annotation.GraphicsMode' "
+            "and '@GraphicsMode(GraphicsMode.Mode.NATIVE)' so real native font metrics are measured)"
+        )
+
     return violations
 
 

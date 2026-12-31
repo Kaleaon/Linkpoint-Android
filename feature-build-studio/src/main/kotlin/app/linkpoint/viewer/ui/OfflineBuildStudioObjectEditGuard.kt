@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.res.stringResource
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.LegacyMaterial
@@ -33,6 +34,7 @@ import kotlinx.coroutines.flow.drop
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.min
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 private const val DIRTY_FLOAT_EPSILON = 1e-4f
 private const val DIRTY_DEGREE_EPSILON = 1e-2f
@@ -436,7 +438,7 @@ fun OfflineBuildStudioDiscardEditsDialog(
 ) {
     ConfirmDestructiveDialog(
         title = viewerStringResource("world_studio_discard_edits_title", "Discard unsaved edits?"),
-        message = viewerStringResource("world_build_studio_discard_body", "You have unsaved object changes. Discard them and close the studio?"),
+        message = stringResource(BuildStudioR.string.world_build_studio_discard_body),
         confirmLabel = viewerStringResource("world_lsl_script_editor_discard_confirm", "Discard"),
         dismissLabel = viewerStringResource("world_lsl_script_editor_discard_keep", "Keep editing"),
         onConfirm = onConfirm,

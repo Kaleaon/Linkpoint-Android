@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -16,9 +18,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryCrawlProgress
+import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventorySortOrder
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.UnpackProgressState
@@ -34,6 +42,7 @@ import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -757,127 +766,43 @@ fun InventoryScreen(
             filter = filterState,
             selectedAssetTypes = selectedAssetTypes,
         )
-        val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
-        val defaultLocale = Locale.getDefault()
-        val currentFolderItems = if (libraryMissing) null else inv.items[current]
-        val folderSortItemsKey =
-            if (emptyFolderVisibility != EmptyFolderVisibility.ALWAYS_SHOW || (!alwaysSortFoldersByName && sortOrder == InventorySortOrder.NEWEST_FIRST)) inv.items else null
-        val folderLoadedKey = if (emptyFolderVisibility != EmptyFolderVisibility.ALWAYS_SHOW) inv.loaded else null
-        val folderPinnedKey = if (emptyFolderVisibility != EmptyFolderVisibility.ALWAYS_SHOW) inv.sessionPinnedFolderIds else null
-        val browseFolders = remember(
-            inv.folders,
-            folderSortItemsKey,
-            folderLoadedKey,
-            folderPinnedKey,
-            current,
-            sortOrder,
-            sortSystemFoldersToTop,
-            alwaysSortFoldersByName,
-            emptyFolderVisibility,
-            isBrowseMode,
-            libraryMissing,
-            activeLocaleTags,
-            defaultLocale,
-        ) {
-            if (isBrowseMode && !libraryMissing) {
-                InventoryActionLogic.directChildren(
-                    state = inv,
-                    folderId = current,
-                    locale = defaultLocale,
-                    sortOrder = sortOrder,
-                    systemFoldersToTop = sortSystemFoldersToTop,
-                    alwaysSortFoldersByName = alwaysSortFoldersByName,
-                    emptyFolderVisibility = emptyFolderVisibility,
-                )
-            } else {
-                emptyList()
-            }
-        }
-        val browseItems = remember(currentFolderItems, sortOrder, isBrowseMode, libraryMissing, activeLocaleTags, defaultLocale) {
-            if (isBrowseMode && !libraryMissing) {
-                InventoryActionLogic.sortItemsByOrder(currentFolderItems.orEmpty(), sortOrder, locale = defaultLocale)
-            } else {
-                emptyList()
-            }
-        }
-        val libraryUnloadedFolderCount = remember(inv, isLibraryTab) {
-            if (isLibraryTab) InventoryActionLogic.unloadedLibraryFolderCount(inv) else 0
-        }
-        val visible = if (isBrowseMode) {
-            InventoryVisibleEntries(
-                isGlobalSearch = false,
-                folders = browseFolders,
-                items = browseItems,
-                isRecentView = false,
-                unloadedFolderCount = if (isLibraryTab) {
-                    libraryUnloadedFolderCount
-                } else if (crawlProgress.totalFolders > 0) {
-                    (crawlProgress.totalFolders - crawlProgress.loadedFolders).coerceAtLeast(0)
-                } else {
-                    inv.unloadedFolderCount
-                },
-            )
-        } else {
-            asyncVisible ?: InventoryVisibleEntries(
-                isGlobalSearch = filterState.tab != InventoryTab.INBOX,
-                folders = emptyList(),
-                items = emptyList(),
-                isRecentView = filterState.tab == InventoryTab.RECENT,
-                unloadedFolderCount = if (isLibraryTab) {
-                    libraryUnloadedFolderCount
-                } else if (crawlProgress.totalFolders > 0) {
-                    (crawlProgress.totalFolders - crawlProgress.loadedFolders).coerceAtLeast(0)
-                } else {
-                    inv.unloadedFolderCount
-                },
-            )
-        }
-        val tabContext = remember(inv, filterState.tab, current, visible) {
-            InventoryActionLogic.resolveTabFolderContext(
-                state = inv,
-                tab = filterState.tab,
-                allTabFolderId = current,
-                visible = visible,
-            )
-        }
-        val folders = visible.folders
-        val items = visible.items
-        val totalCount = folders.size + items.size
-        val indexedCount = remember(inv, crawlProgress) {
-            if (crawlProgress.isCrawling && crawlProgress.indexedItems > 0) {
-                crawlProgress.indexedItems
-            } else {
-                maxOf(crawlProgress.indexedItems, inv.totalLoadedItemCount())
-            }
-        }
-        val isLoaded = (
-            (filterState.tab != InventoryTab.ALL && filterState.tab != InventoryTab.LIBRARY) ||
-                visible.isGlobalSearch ||
-                visible.isRecentView ||
-                (!libraryMissing && current in inv.loaded)
-            ) && !loading && error == null
+        val resolvedView = rememberInventoryResolvedViewState(
+            inv = inv,
+            crawlProgress = crawlProgress,
+            current = current,
+            sortOrder = sortOrder,
+            sortSystemFoldersToTop = sortSystemFoldersToTop,
+            alwaysSortFoldersByName = alwaysSortFoldersByName,
+            emptyFolderVisibility = emptyFolderVisibility,
+            isBrowseMode = isBrowseMode,
+            isLibraryTab = isLibraryTab,
+            libraryMissing = libraryMissing,
+            filterState = filterState,
+            asyncVisible = asyncVisible,
+            loading = loading,
+            error = error,
+        )
+        val visible = resolvedView.visible
+        val tabContext = resolvedView.tabContext
+        val folders = resolvedView.folders
+        val items = resolvedView.items
+        val totalCount = resolvedView.totalCount
+        val indexedCount = resolvedView.indexedCount
+        val isLoaded = resolvedView.isLoaded
 
         fun triggerManualRefresh(folderId: UUID) {
             if (folderId == current) {
                 forceRefreshNonce++
                 return
             }
-            uiScope.launch {
-                loading = true
-                error = null
-                canRetryInventoryLoad = false
-                lastFailedRefreshFolderId = null
-                try {
-                    host.session.fetchInventoryFolder(folderId, force = true)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    error = e.toUserFacingError(ctx, fallbackMessage = defaultLoadError)
-                    canRetryInventoryLoad = true
-                    lastFailedRefreshFolderId = folderId
-                } finally {
-                    loading = false
-                }
+            launchInventoryFolderFetch(
+                scope = uiScope,
+                ctx = ctx,
+                uiState = uiState,
+                defaultLoadError = defaultLoadError,
+                failedFolderId = folderId,
+            ) {
+                host.session.fetchInventoryFolder(folderId, force = true)
             }
         }
 
@@ -900,67 +825,54 @@ fun InventoryScreen(
                 host.session.startInventoryCrawl(essentialOnly = false)
                 return
             }
-            uiScope.launch {
-                loading = true
-                error = null
-                canRetryInventoryLoad = false
-                lastFailedRefreshFolderId = null
-                try {
-                    host.session.fetchInventoryFolders(folderIds)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    error = e.toUserFacingError(ctx, fallbackMessage = defaultLoadError)
-                    canRetryInventoryLoad = true
-                    lastFailedRefreshFolderId = folderIds.firstOrNull()
-                } finally {
-                    loading = false
-                }
+            launchInventoryFolderFetch(
+                scope = uiScope,
+                ctx = ctx,
+                uiState = uiState,
+                defaultLoadError = defaultLoadError,
+                failedFolderId = folderIds.firstOrNull(),
+            ) {
+                host.session.fetchInventoryFolders(folderIds)
             }
         }
 
         val splitSelection = LocalNonWorldSplitSelection.current
-        val pendingSplitOpenRequest = splitSelection?.pendingInventoryOpenRequest
-        LaunchedEffect(splitSelection, pendingSplitOpenRequest, inv) {
-            val activeSplit = splitSelection ?: return@LaunchedEffect
-            val request = pendingSplitOpenRequest ?: return@LaunchedEffect
-            if (!activeSplit.isSplitDetailPaneActive) return@LaunchedEffect
-            val targetItem = inv.findItem(request.itemId)
-            activeSplit.consumeInventoryOpenRequest(request)
-            if (targetItem != null) {
-                handleInventoryPrimaryItemTap(host, ctx, inv, uiState, targetItem, ::clearSearchAndFilters, ::navigateToLocation)
-            }
-        }
+        InventorySplitSelectionOpenEffect(
+            splitSelection = splitSelection,
+            host = host,
+            ctx = ctx,
+            inv = inv,
+            uiState = uiState,
+            clearSearchAndFilters = ::clearSearchAndFilters,
+            navigateToLocation = { target -> navigateToLocation(target) },
+        )
         fun handlePrimaryItemTap(item: InventoryItem) {
-            if (splitSelection?.isSplitDetailPaneActive == true) {
-                val decision = InventoryActionLogic.primaryTapDecision(inv, item)
-                if (decision == InventoryPrimaryTapDecision.OPEN_LINKED_FOLDER) {
-                    val targetFolderId = inv.resolveLinkedFolderId(item)
-                    if (targetFolderId != null) {
-                        clearSearchAndFilters()
-                        val targetLocation = InventoryNavigationLocation(
-                            tab = if (inv.isLibraryFolder(targetFolderId)) InventoryTab.LIBRARY else InventoryTab.ALL,
-                            path = inv.navigationPathTo(targetFolderId),
-                        )
-                        navigateToLocation(target = targetLocation, recordHistory = true)
-                        return
-                    }
-                }
-                if (splitSelection.selectedInventoryItemId == item.id) {
-                    handleInventoryPrimaryItemTap(host, ctx, inv, uiState, item, ::clearSearchAndFilters, ::navigateToLocation)
-                    return
-                }
-                splitSelection.selectInventoryItem(item)
-                return
-            }
-            handleInventoryPrimaryItemTap(host, ctx, inv, uiState, item, ::clearSearchAndFilters, ::navigateToLocation)
+            dispatchInventoryPrimaryItemTap(
+                splitSelection = splitSelection,
+                host = host,
+                ctx = ctx,
+                inv = inv,
+                uiState = uiState,
+                item = item,
+                clearSearchAndFilters = ::clearSearchAndFilters,
+                navigateToLocation = { target, recordHistory ->
+                    navigateToLocation(target = target, recordHistory = recordHistory)
+                },
+            )
         }
 
         val isPipBoyTerminal = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
         var scrollStickyToolbarInsideList by remember { mutableStateOf(false) }
+        var pipBoyFoldedCommandBar by remember { mutableStateOf(false) }
+        var pipBoyFoldedTopThumbTabs by remember { mutableStateOf(false) }
         if (isPipBoyTerminal) {
             SideEffect {
                 scrollStickyToolbarInsideList = false
+            }
+        } else {
+            SideEffect {
+                pipBoyFoldedCommandBar = false
+                pipBoyFoldedTopThumbTabs = false
             }
         }
         val unpackProgressState by host.unpackProgress.collectAsStateWithLifecycle()
@@ -973,60 +885,29 @@ fun InventoryScreen(
             shouldShow = shouldShowQuickRecents,
             isCrawling = crawlProgress.isCrawling,
         )
-        val hasStatusBanners = remember(
-            visible.unloadedFolderCount,
-            visible.isRecentView,
-            visible.isGlobalSearch,
-            uiState.selectedAssetTypes,
-            unpackProgressState,
-            tabContext,
-            inv,
-            folders,
-            items,
-            filterState.tab,
-            filterQuery,
-            inventoryClipboard,
-            activeGridCacheKey,
-            host.session.selfId,
-            uiState.outfitNotice,
-            uiState.error,
-            uiState.loading,
-            uiState.bulkFailureDetails,
-        ) {
-            val hasUnloadedBanner = visible.unloadedFolderCount > 0 &&
-                (visible.isRecentView || visible.isGlobalSearch || uiState.selectedAssetTypes.isNotEmpty())
-            val hasUnpackBanner = unpackProgressState !is UnpackProgressState.Idle
-            val hasTrashBanner = tabContext.canEmptyTrash
-            val hasOutfitBar = tabContext.canWearFolderOutfit &&
-                tabContext.actionFolderId != null &&
-                items.any { InventoryActionLogic.isWearableOrAttachable(inv, it) }
-            val isWornBrowseView = filterState.tab == InventoryTab.WORN && filterQuery.isBlank()
-            val clipboardTargetFolderId = tabContext.actionFolderId?.takeIf {
-                isWornBrowseView || (!visible.isGlobalSearch && !visible.isRecentView)
-            }
-            val hasClipboardBar = InventoryClipboardPolicy.project(
-                state = inv,
-                clipboard = inventoryClipboard,
-                targetFolderId = clipboardTargetFolderId,
-                activeGridCacheKey = activeGridCacheKey,
-                activeAgentId = host.session.selfId,
-            ).isVisible
-            val hasInlineErrorBanner = uiState.error != null &&
-                (folders.isNotEmpty() || items.isNotEmpty() || uiState.loading)
-            hasUnloadedBanner ||
-                hasUnpackBanner ||
-                hasTrashBanner ||
-                hasOutfitBar ||
-                hasClipboardBar ||
-                uiState.outfitNotice != null ||
-                hasInlineErrorBanner ||
-                uiState.bulkFailureDetails.isNotEmpty()
-        }
+        val hasStatusBanners = rememberInventoryHasStatusBanners(
+            visible = visible,
+            uiState = uiState,
+            unpackProgressState = unpackProgressState,
+            tabContext = tabContext,
+            inv = inv,
+            folders = folders,
+            items = items,
+            tab = filterState.tab,
+            filterQuery = filterQuery,
+            inventoryClipboard = inventoryClipboard,
+            activeGridCacheKey = activeGridCacheKey,
+            selfId = host.session.selfId,
+        )
         val leadingHeaderItemCount = when {
             filterState.tab == InventoryTab.MARKETPLACE -> 0
 
             isPipBoyTerminal -> pipBoyInventoryLeadingHeaderItemCount(
                 hasQuickRecents = quickRecentItems.isNotEmpty(),
+                hasTopThumbTabs = pipBoyFoldedTopThumbTabs,
+                hasFoldedCommandBar = pipBoyFoldedCommandBar,
+                hasSmartCollections = uiState.smartCollections.isNotEmpty() && !isLibraryTab,
+                hasStatusBanners = hasStatusBanners,
             )
 
             else -> classicInventoryLeadingHeaderItemCount(
@@ -1085,204 +966,103 @@ fun InventoryScreen(
             leadingHeaderItemCount = leadingHeaderItemCount,
             defaultLoadError = defaultLoadError,
         )
-        val shellHeaderController = LocalShellSubscreenHeaderController.current
-        val isInventoryNestedHeaderActive = isPrimaryInstance && (activePath.size > 1 || hasActiveSearch)
-        val inventoryNestedTitle = when {
-            hasActiveSearch -> filterQuery.trim().ifBlank { stringResource(R.string.more_inventory_label) }
-            else -> currentFolder?.name?.ifBlank { null } ?: stringResource(R.string.more_inventory_label)
-        }
-        val currentHandleInventoryBack by rememberUpdatedState(handleInventoryBack)
-        DisposableEffect(shellHeaderController, isInventoryNestedHeaderActive, inventoryNestedTitle) {
-            if (shellHeaderController != null && isInventoryNestedHeaderActive) {
-                shellHeaderController.set(
-                    "inventory_nested",
-                    ShellSubscreenHeader(
-                        title = inventoryNestedTitle,
-                        onBack = { currentHandleInventoryBack() },
-                        backButtonTestTag = "more_back_button",
-                    ),
-                )
-            } else {
-                shellHeaderController?.set("inventory_nested", null)
-            }
-            onDispose {
-                shellHeaderController?.set("inventory_nested", null)
-            }
-        }
+        InventoryNestedHeaderEffect(
+            isPrimaryInstance = isPrimaryInstance,
+            activePathSize = activePath.size,
+            hasActiveSearch = hasActiveSearch,
+            filterQuery = filterQuery,
+            currentFolderName = currentFolder?.name,
+            handleInventoryBack = handleInventoryBack,
+        )
         PredictiveBackContentHost(
             enabled = inventoryBackEnabled,
             previewEnabled = !mutationBusy,
             onBack = handleInventoryBack,
             modifier = Modifier.fillMaxSize(),
         ) {
-            Box(Modifier.fillMaxSize()) {
-                if (isPipBoyTerminal) {
-                    PipBoyInventoryTerminalBody(
-                        host = host,
-                        ctx = ctx,
-                        uiState = uiState,
-                        enableCrossPaneDrag = enableCrossPaneDrag,
-                        inv = inv,
-                        crawlProgress = crawlProgress,
-                        activeOutfitOperationFolderId = activeOutfitOperationFolderId,
-                        isOutfitSwapBusy = isOutfitSwapBusy,
-                        isOutfitMutationBusy = isOutfitMutationBusy,
-                        isConnected = isConnected,
-                        uiScope = uiScope,
-                        snack = snack,
-                        listState = listState,
-                        gridState = gridState,
-                        wornWearables = wornWearables,
-                        wornAttachmentIds = wornAttachmentIds,
-                        path = path,
-                        libraryPath = libraryPath,
-                        onPathChange = { navigateToPath(it) },
-                        onLibraryPathChange = { navigateToLibraryPath(it) },
-                        onSelectSubView = { key, recordHistory -> selectSubView(key, recordHistory) },
-                        onNavigateToLocation = { navigateToLocation(it) },
-                        canGoBack = navHistory.canGoBack,
-                        canGoForward = navHistory.canGoForward,
-                        onNavigateBack = { stepNavigationBack() },
-                        onNavigateForward = { stepNavigationForward() },
-                        canUndo = undoState.canUndo,
-                        canRedo = undoState.canRedo,
-                        onUndo = actionRunners::performUndo,
-                        onRedo = actionRunners::performRedo,
-                        filterQuery = filterQuery,
-                        onFilterQueryChange = { filterQuery = it },
-                        nowEpochSec = nowEpochSec,
-                        isLibraryTab = isLibraryTab,
-                        filterState = filterState,
-                        hasActiveSearch = hasActiveSearch,
-                        libraryRoot = libraryRoot,
-                        activePath = activePath,
-                        libraryMissing = libraryMissing,
-                        current = current,
-                        currentFolder = currentFolder,
-                        visible = visible,
-                        tabContext = tabContext,
-                        folders = folders,
-                        items = items,
-                        totalCount = totalCount,
-                        indexedCount = indexedCount,
-                        isLoaded = isLoaded,
-                        inventoryClipboard = inventoryClipboard,
-                        selectedTargets = selectedTargets,
-                        bulkCaps = bulkCaps,
-                        quickRecentItems = quickRecentItems,
-                        activeSubView = activeSubView,
-                        clearActiveSelection = ::clearActiveSelection,
-                        clearSearchAndFilters = ::clearSearchAndFilters,
-                        onPasteClipboard = actionRunners::pasteClipboardIntoFolder,
-                        onPasteClipboardAsLink = actionRunners::pasteClipboardLinkIntoFolder,
-                        onClearClipboard = { host.inventoryClipboard.value = emptyList() },
-                        triggerManualRefresh = ::triggerManualRefresh,
-                        onRetryInventoryLoad = ::retryInventoryLoad,
-                        triggerUnloadedFoldersRefresh = ::triggerUnloadedFoldersRefresh,
-                        runBulkOperation = { verb, pastTense, block ->
-                            actionRunners.runBulkOperation(verb = verb, pastTense = pastTense, block = block)
-                        },
-                        handlePrimaryItemTap = ::handlePrimaryItemTap,
-                        showOutfitNotice = ::showOutfitNotice,
-                        showOutfitError = ::showOutfitError,
-                        effectiveActiveSmartCollectionId = effectiveActiveSmartCollectionId,
-                        onToggleSmartCollection = { currentToggleSmartCollection(it) },
-                        onManageSmartCollection = { preset -> managingSmartCollection = preset },
-                        otherPaneTarget = otherPaneTarget,
-                        isTargetForOtherPane = isTargetForOtherPane,
-                        currentFolderDisplayName = currentFolderDisplayName,
-                        onMoveSelectionToOtherPane = actionRunners::moveSelectionToOtherPane,
-                        onCopySelectionToOtherPane = actionRunners::copySelectionToOtherPane,
-                        onLinkSelectionToOtherPane = actionRunners::linkSelectionToOtherPane,
-                    )
-                } else {
-                    ClassicInventoryBody(
-                        host = host,
-                        ctx = ctx,
-                        uiState = uiState,
-                        enableCrossPaneDrag = enableCrossPaneDrag,
-                        inv = inv,
-                        crawlProgress = crawlProgress,
-                        activeOutfitOperationFolderId = activeOutfitOperationFolderId,
-                        isOutfitSwapBusy = isOutfitSwapBusy,
-                        isOutfitMutationBusy = isOutfitMutationBusy,
-                        isConnected = isConnected,
-                        uiScope = uiScope,
-                        snack = snack,
-                        listState = listState,
-                        gridState = gridState,
-                        wornWearables = wornWearables,
-                        wornAttachmentIds = wornAttachmentIds,
-                        path = path,
-                        libraryPath = libraryPath,
-                        onPathChange = { navigateToPath(it) },
-                        onLibraryPathChange = { navigateToLibraryPath(it) },
-                        onNavigateToLocation = { navigateToLocation(it) },
-                        canGoBack = navHistory.canGoBack,
-                        canGoForward = navHistory.canGoForward,
-                        onNavigateBack = { stepNavigationBack() },
-                        onNavigateForward = { stepNavigationForward() },
-                        canUndo = undoState.canUndo,
-                        canRedo = undoState.canRedo,
-                        onUndo = actionRunners::performUndo,
-                        onRedo = actionRunners::performRedo,
-                        filterQuery = filterQuery,
-                        onFilterQueryChange = { filterQuery = it },
-                        nowEpochSec = nowEpochSec,
-                        isLibraryTab = isLibraryTab,
-                        filterState = filterState,
-                        hasActiveSearch = hasActiveSearch,
-                        libraryRoot = libraryRoot,
-                        activePath = activePath,
-                        libraryMissing = libraryMissing,
-                        current = current,
-                        currentFolder = currentFolder,
-                        visible = visible,
-                        tabContext = tabContext,
-                        folders = folders,
-                        items = items,
-                        totalCount = totalCount,
-                        indexedCount = indexedCount,
-                        isLoaded = isLoaded,
-                        inventoryClipboard = inventoryClipboard,
-                        selectedTargets = selectedTargets,
-                        bulkCaps = bulkCaps,
-                        hasStatusBanners = hasStatusBanners,
-                        quickRecentItems = quickRecentItems,
-                        clearActiveSelection = ::clearActiveSelection,
-                        clearSearchAndFilters = ::clearSearchAndFilters,
-                        onPasteClipboard = actionRunners::pasteClipboardIntoFolder,
-                        onPasteClipboardAsLink = actionRunners::pasteClipboardLinkIntoFolder,
-                        onClearClipboard = { host.inventoryClipboard.value = emptyList() },
-                        triggerManualRefresh = ::triggerManualRefresh,
-                        onRetryInventoryLoad = ::retryInventoryLoad,
-                        triggerUnloadedFoldersRefresh = ::triggerUnloadedFoldersRefresh,
-                        runBulkOperation = { verb, pastTense, block ->
-                            actionRunners.runBulkOperation(verb = verb, pastTense = pastTense, block = block)
-                        },
-                        handlePrimaryItemTap = ::handlePrimaryItemTap,
-                        onScrollableHeaderChange = { scrollStickyToolbarInsideList = it },
-                        showInlineTabs = showInlineTabs,
-                        activeSubView = activeSubView,
-                        onSelectSubView = { selectSubView(it) },
-                        otherPaneTarget = otherPaneTarget,
-                        isTargetForOtherPane = isTargetForOtherPane,
-                        currentFolderDisplayName = currentFolderDisplayName,
-                        onMoveSelectionToOtherPane = actionRunners::moveSelectionToOtherPane,
-                        onCopySelectionToOtherPane = actionRunners::copySelectionToOtherPane,
-                        onLinkSelectionToOtherPane = actionRunners::linkSelectionToOtherPane,
-                        effectiveActiveSmartCollectionId = effectiveActiveSmartCollectionId,
-                        onToggleSmartCollection = { currentToggleSmartCollection(it) },
-                        onManageSmartCollection = { preset -> managingSmartCollection = preset },
-                    )
-                }
-                if (hostSnack == null) {
-                    LinkpointSnackbarHost(
-                        hostState = fallbackSnack,
-                        modifier = Modifier.align(Alignment.BottomCenter),
-                    )
-                }
-            }
+            InventoryScreenBodyHost(
+                isPipBoyTerminal = isPipBoyTerminal,
+                host = host,
+                ctx = ctx,
+                uiState = uiState,
+                enableCrossPaneDrag = enableCrossPaneDrag,
+                inv = inv,
+                crawlProgress = crawlProgress,
+                activeOutfitOperationFolderId = activeOutfitOperationFolderId,
+                isOutfitSwapBusy = isOutfitSwapBusy,
+                isOutfitMutationBusy = isOutfitMutationBusy,
+                isConnected = isConnected,
+                uiScope = uiScope,
+                snack = snack,
+                hostSnack = hostSnack,
+                fallbackSnack = fallbackSnack,
+                listState = listState,
+                gridState = gridState,
+                wornWearables = wornWearables,
+                wornAttachmentIds = wornAttachmentIds,
+                path = path,
+                libraryPath = libraryPath,
+                onPathChange = { navigateToPath(it) },
+                onLibraryPathChange = { navigateToLibraryPath(it) },
+                onSelectSubViewWithHistory = { key, recordHistory -> selectSubView(key, recordHistory) },
+                onSelectSubView = { selectSubView(it) },
+                onNavigateToLocation = { navigateToLocation(it) },
+                canGoBack = navHistory.canGoBack,
+                canGoForward = navHistory.canGoForward,
+                onNavigateBack = { stepNavigationBack() },
+                onNavigateForward = { stepNavigationForward() },
+                canUndo = undoState.canUndo,
+                canRedo = undoState.canRedo,
+                onUndo = actionRunners::performUndo,
+                onRedo = actionRunners::performRedo,
+                filterQuery = filterQuery,
+                onFilterQueryChange = { filterQuery = it },
+                nowEpochSec = nowEpochSec,
+                isLibraryTab = isLibraryTab,
+                filterState = filterState,
+                hasActiveSearch = hasActiveSearch,
+                libraryRoot = libraryRoot,
+                activePath = activePath,
+                libraryMissing = libraryMissing,
+                current = current,
+                currentFolder = currentFolder,
+                resolvedView = resolvedView,
+                inventoryClipboard = inventoryClipboard,
+                selectedTargets = selectedTargets,
+                bulkCaps = bulkCaps,
+                hasStatusBanners = hasStatusBanners,
+                quickRecentItems = quickRecentItems,
+                activeSubView = activeSubView,
+                showInlineTabs = showInlineTabs,
+                clearActiveSelection = ::clearActiveSelection,
+                clearSearchAndFilters = ::clearSearchAndFilters,
+                onPasteClipboard = actionRunners::pasteClipboardIntoFolder,
+                onPasteClipboardAsLink = actionRunners::pasteClipboardLinkIntoFolder,
+                onClearClipboard = { host.inventoryClipboard.value = emptyList() },
+                triggerManualRefresh = ::triggerManualRefresh,
+                onRetryInventoryLoad = ::retryInventoryLoad,
+                triggerUnloadedFoldersRefresh = ::triggerUnloadedFoldersRefresh,
+                runBulkOperation = { verb, pastTense, block ->
+                    actionRunners.runBulkOperation(verb = verb, pastTense = pastTense, block = block)
+                },
+                handlePrimaryItemTap = ::handlePrimaryItemTap,
+                showOutfitNotice = ::showOutfitNotice,
+                showOutfitError = ::showOutfitError,
+                onScrollableHeaderChange = { scrollStickyToolbarInsideList = it },
+                onPipBoyLeadingHeaderStateChange = { foldedCommandBar, foldedTopThumbTabs ->
+                    pipBoyFoldedCommandBar = foldedCommandBar
+                    pipBoyFoldedTopThumbTabs = foldedTopThumbTabs
+                },
+                effectiveActiveSmartCollectionId = effectiveActiveSmartCollectionId,
+                onToggleSmartCollection = { currentToggleSmartCollection(it) },
+                onManageSmartCollection = { preset -> managingSmartCollection = preset },
+                otherPaneTarget = otherPaneTarget,
+                isTargetForOtherPane = isTargetForOtherPane,
+                currentFolderDisplayName = currentFolderDisplayName,
+                onMoveSelectionToOtherPane = actionRunners::moveSelectionToOtherPane,
+                onCopySelectionToOtherPane = actionRunners::copySelectionToOtherPane,
+                onLinkSelectionToOtherPane = actionRunners::linkSelectionToOtherPane,
+            )
         }
 
         InventoryScreenModalsHost(
@@ -1319,5 +1099,576 @@ fun InventoryScreen(
             onToggleSmartCollection = { currentToggleSmartCollection(it) },
             onManageSmartCollection = { preset -> managingSmartCollection = preset },
         )
+    }
+}
+
+private fun launchInventoryFolderFetch(
+    scope: CoroutineScope,
+    ctx: android.content.Context,
+    uiState: InventoryUiState,
+    defaultLoadError: String,
+    failedFolderId: UUID?,
+    fetchBlock: suspend () -> Unit,
+) {
+    scope.launch {
+        uiState.loading = true
+        uiState.error = null
+        uiState.canRetryInventoryLoad = false
+        uiState.lastFailedRefreshFolderId = null
+        try {
+            fetchBlock()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            uiState.error = e.toUserFacingError(ctx, fallbackMessage = defaultLoadError)
+            uiState.canRetryInventoryLoad = true
+            uiState.lastFailedRefreshFolderId = failedFolderId
+        } finally {
+            uiState.loading = false
+        }
+    }
+}
+
+@Composable
+private fun InventorySplitSelectionOpenEffect(
+    splitSelection: NonWorldSplitSelectionState?,
+    host: ViewerHost,
+    ctx: android.content.Context,
+    inv: InventoryState,
+    uiState: InventoryUiState,
+    clearSearchAndFilters: () -> Unit,
+    navigateToLocation: (InventoryNavigationLocation) -> Unit,
+) {
+    val pendingSplitOpenRequest = splitSelection?.pendingInventoryOpenRequest
+    LaunchedEffect(splitSelection, pendingSplitOpenRequest, inv) {
+        val activeSplit = splitSelection ?: return@LaunchedEffect
+        val request = pendingSplitOpenRequest ?: return@LaunchedEffect
+        if (!activeSplit.isSplitDetailPaneActive) return@LaunchedEffect
+        val targetItem = inv.findItem(request.itemId)
+        activeSplit.consumeInventoryOpenRequest(request)
+        if (targetItem != null) {
+            handleInventoryPrimaryItemTap(host, ctx, inv, uiState, targetItem, clearSearchAndFilters, navigateToLocation)
+        }
+    }
+}
+
+private fun dispatchInventoryPrimaryItemTap(
+    splitSelection: NonWorldSplitSelectionState?,
+    host: ViewerHost,
+    ctx: android.content.Context,
+    inv: InventoryState,
+    uiState: InventoryUiState,
+    item: InventoryItem,
+    clearSearchAndFilters: () -> Unit,
+    navigateToLocation: (InventoryNavigationLocation, Boolean) -> Unit,
+) {
+    if (splitSelection?.isSplitDetailPaneActive == true) {
+        val decision = InventoryActionLogic.primaryTapDecision(inv, item)
+        if (decision == InventoryPrimaryTapDecision.OPEN_LINKED_FOLDER) {
+            val targetFolderId = inv.resolveLinkedFolderId(item)
+            if (targetFolderId != null) {
+                clearSearchAndFilters()
+                val targetLocation = InventoryNavigationLocation(
+                    tab = if (inv.isLibraryFolder(targetFolderId)) InventoryTab.LIBRARY else InventoryTab.ALL,
+                    path = inv.navigationPathTo(targetFolderId),
+                )
+                navigateToLocation(targetLocation, true)
+                return
+            }
+        }
+        if (splitSelection.selectedInventoryItemId == item.id) {
+            handleInventoryPrimaryItemTap(host, ctx, inv, uiState, item, clearSearchAndFilters) { target ->
+                navigateToLocation(target, true)
+            }
+            return
+        }
+        splitSelection.selectInventoryItem(item)
+        return
+    }
+    handleInventoryPrimaryItemTap(host, ctx, inv, uiState, item, clearSearchAndFilters) { target ->
+        navigateToLocation(target, true)
+    }
+}
+
+private data class InventoryResolvedViewState(
+    val visible: InventoryVisibleEntries,
+    val tabContext: InventoryTabFolderContext,
+    val folders: List<InventoryFolder>,
+    val items: List<InventoryItem>,
+    val totalCount: Int,
+    val indexedCount: Int,
+    val isLoaded: Boolean,
+)
+
+@Composable
+private fun rememberInventoryResolvedViewState(
+    inv: InventoryState,
+    crawlProgress: InventoryCrawlProgress,
+    current: UUID,
+    sortOrder: InventorySortOrder,
+    sortSystemFoldersToTop: Boolean,
+    alwaysSortFoldersByName: Boolean,
+    emptyFolderVisibility: EmptyFolderVisibility,
+    isBrowseMode: Boolean,
+    isLibraryTab: Boolean,
+    libraryMissing: Boolean,
+    filterState: InventoryFilterState,
+    asyncVisible: InventoryVisibleEntries?,
+    loading: Boolean,
+    error: String?,
+): InventoryResolvedViewState {
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = Locale.getDefault()
+    val currentFolderItems = if (libraryMissing) null else inv.items[current]
+    val folderSortItemsKey =
+        if (emptyFolderVisibility != EmptyFolderVisibility.ALWAYS_SHOW || (!alwaysSortFoldersByName && sortOrder == InventorySortOrder.NEWEST_FIRST)) inv.items else null
+    val folderLoadedKey = if (emptyFolderVisibility != EmptyFolderVisibility.ALWAYS_SHOW) inv.loaded else null
+    val folderPinnedKey = if (emptyFolderVisibility != EmptyFolderVisibility.ALWAYS_SHOW) inv.sessionPinnedFolderIds else null
+    val browseFolders = remember(
+        inv.folders,
+        folderSortItemsKey,
+        folderLoadedKey,
+        folderPinnedKey,
+        current,
+        sortOrder,
+        sortSystemFoldersToTop,
+        alwaysSortFoldersByName,
+        emptyFolderVisibility,
+        isBrowseMode,
+        libraryMissing,
+        activeLocaleTags,
+        defaultLocale,
+    ) {
+        if (isBrowseMode && !libraryMissing) {
+            InventoryActionLogic.directChildren(
+                state = inv,
+                folderId = current,
+                locale = defaultLocale,
+                sortOrder = sortOrder,
+                systemFoldersToTop = sortSystemFoldersToTop,
+                alwaysSortFoldersByName = alwaysSortFoldersByName,
+                emptyFolderVisibility = emptyFolderVisibility,
+            )
+        } else {
+            emptyList()
+        }
+    }
+    val browseItems = remember(currentFolderItems, sortOrder, isBrowseMode, libraryMissing, activeLocaleTags, defaultLocale) {
+        if (isBrowseMode && !libraryMissing) {
+            InventoryActionLogic.sortItemsByOrder(currentFolderItems.orEmpty(), sortOrder, locale = defaultLocale)
+        } else {
+            emptyList()
+        }
+    }
+    val libraryUnloadedFolderCount = remember(inv, isLibraryTab) {
+        if (isLibraryTab) InventoryActionLogic.unloadedLibraryFolderCount(inv) else 0
+    }
+    val visible = if (isBrowseMode) {
+        InventoryVisibleEntries(
+            isGlobalSearch = false,
+            folders = browseFolders,
+            items = browseItems,
+            isRecentView = false,
+            unloadedFolderCount = if (isLibraryTab) {
+                libraryUnloadedFolderCount
+            } else if (crawlProgress.totalFolders > 0) {
+                (crawlProgress.totalFolders - crawlProgress.loadedFolders).coerceAtLeast(0)
+            } else {
+                inv.unloadedFolderCount
+            },
+        )
+    } else {
+        asyncVisible ?: InventoryVisibleEntries(
+            isGlobalSearch = filterState.tab != InventoryTab.INBOX,
+            folders = emptyList(),
+            items = emptyList(),
+            isRecentView = filterState.tab == InventoryTab.RECENT,
+            unloadedFolderCount = if (isLibraryTab) {
+                libraryUnloadedFolderCount
+            } else if (crawlProgress.totalFolders > 0) {
+                (crawlProgress.totalFolders - crawlProgress.loadedFolders).coerceAtLeast(0)
+            } else {
+                inv.unloadedFolderCount
+            },
+        )
+    }
+    val tabContext = remember(inv, filterState.tab, current, visible) {
+        InventoryActionLogic.resolveTabFolderContext(
+            state = inv,
+            tab = filterState.tab,
+            allTabFolderId = current,
+            visible = visible,
+        )
+    }
+    val folders = visible.folders
+    val items = visible.items
+    val totalCount = folders.size + items.size
+    val indexedCount = remember(inv, crawlProgress) {
+        if (crawlProgress.isCrawling && crawlProgress.indexedItems > 0) {
+            crawlProgress.indexedItems
+        } else {
+            maxOf(crawlProgress.indexedItems, inv.totalLoadedItemCount())
+        }
+    }
+    val isLoaded = (
+        (filterState.tab != InventoryTab.ALL && filterState.tab != InventoryTab.LIBRARY) ||
+            visible.isGlobalSearch ||
+            visible.isRecentView ||
+            (!libraryMissing && current in inv.loaded)
+        ) && !loading && error == null
+    return InventoryResolvedViewState(
+        visible = visible,
+        tabContext = tabContext,
+        folders = folders,
+        items = items,
+        totalCount = totalCount,
+        indexedCount = indexedCount,
+        isLoaded = isLoaded,
+    )
+}
+
+@Composable
+private fun rememberInventoryHasStatusBanners(
+    visible: InventoryVisibleEntries,
+    uiState: InventoryUiState,
+    unpackProgressState: UnpackProgressState,
+    tabContext: InventoryTabFolderContext,
+    inv: InventoryState,
+    folders: List<InventoryFolder>,
+    items: List<InventoryItem>,
+    tab: InventoryTab,
+    filterQuery: String,
+    inventoryClipboard: List<InventoryClipboardItem>,
+    activeGridCacheKey: String,
+    selfId: UUID?,
+): Boolean = remember(
+    visible.unloadedFolderCount,
+    visible.isRecentView,
+    visible.isGlobalSearch,
+    uiState.selectedAssetTypes,
+    unpackProgressState,
+    tabContext,
+    inv,
+    folders,
+    items,
+    tab,
+    filterQuery,
+    inventoryClipboard,
+    activeGridCacheKey,
+    selfId,
+    uiState.outfitNotice,
+    uiState.error,
+    uiState.loading,
+    uiState.bulkFailureDetails,
+) {
+    val hasUnloadedBanner = visible.unloadedFolderCount > 0 &&
+        (visible.isRecentView || visible.isGlobalSearch || uiState.selectedAssetTypes.isNotEmpty())
+    val hasUnpackBanner = unpackProgressState !is UnpackProgressState.Idle
+    val hasTrashBanner = tabContext.canEmptyTrash
+    val hasOutfitBar = tabContext.canWearFolderOutfit &&
+        tabContext.actionFolderId != null &&
+        items.any { InventoryActionLogic.isWearableOrAttachable(inv, it) }
+    val isWornBrowseView = tab == InventoryTab.WORN && filterQuery.isBlank()
+    val clipboardTargetFolderId = tabContext.actionFolderId?.takeIf {
+        isWornBrowseView || (!visible.isGlobalSearch && !visible.isRecentView)
+    }
+    val hasClipboardBar = InventoryClipboardPolicy.project(
+        state = inv,
+        clipboard = inventoryClipboard,
+        targetFolderId = clipboardTargetFolderId,
+        activeGridCacheKey = activeGridCacheKey,
+        activeAgentId = selfId,
+    ).isVisible
+    val hasInlineErrorBanner = uiState.error != null &&
+        (folders.isNotEmpty() || items.isNotEmpty() || uiState.loading)
+    hasUnloadedBanner ||
+        hasUnpackBanner ||
+        hasTrashBanner ||
+        hasOutfitBar ||
+        hasClipboardBar ||
+        uiState.outfitNotice != null ||
+        hasInlineErrorBanner ||
+        uiState.bulkFailureDetails.isNotEmpty()
+}
+
+@Composable
+private fun InventoryNestedHeaderEffect(
+    isPrimaryInstance: Boolean,
+    activePathSize: Int,
+    hasActiveSearch: Boolean,
+    filterQuery: String,
+    currentFolderName: String?,
+    handleInventoryBack: () -> Unit,
+) {
+    val shellHeaderController = LocalShellSubscreenHeaderController.current
+    val isInventoryNestedHeaderActive = isPrimaryInstance && (activePathSize > 1 || hasActiveSearch)
+    val inventoryNestedTitle = when {
+        hasActiveSearch -> filterQuery.trim().ifBlank { stringResource(R.string.more_inventory_label) }
+        else -> currentFolderName?.ifBlank { null } ?: stringResource(R.string.more_inventory_label)
+    }
+    val currentHandleInventoryBack by rememberUpdatedState(handleInventoryBack)
+    DisposableEffect(shellHeaderController, isInventoryNestedHeaderActive, inventoryNestedTitle) {
+        if (shellHeaderController != null && isInventoryNestedHeaderActive) {
+            shellHeaderController.set(
+                "inventory_nested",
+                ShellSubscreenHeader(
+                    title = inventoryNestedTitle,
+                    onBack = { currentHandleInventoryBack() },
+                    backButtonTestTag = "more_back_button",
+                ),
+            )
+        } else {
+            shellHeaderController?.set("inventory_nested", null)
+        }
+        onDispose {
+            shellHeaderController?.set("inventory_nested", null)
+        }
+    }
+}
+
+@Composable
+private fun InventoryScreenBodyHost(
+    isPipBoyTerminal: Boolean,
+    host: ViewerHost,
+    ctx: android.content.Context,
+    uiState: InventoryUiState,
+    enableCrossPaneDrag: Boolean,
+    inv: InventoryState,
+    crawlProgress: InventoryCrawlProgress,
+    activeOutfitOperationFolderId: UUID?,
+    isOutfitSwapBusy: Boolean,
+    isOutfitMutationBusy: Boolean,
+    isConnected: Boolean,
+    uiScope: CoroutineScope,
+    snack: SnackbarHostState,
+    hostSnack: SnackbarHostState?,
+    fallbackSnack: SnackbarHostState,
+    listState: LazyListState,
+    gridState: LazyGridState,
+    wornWearables: Map<WearableType, List<WornWearable>>,
+    wornAttachmentIds: Set<UUID>,
+    path: List<UUID>,
+    libraryPath: List<UUID>,
+    onPathChange: (List<UUID>) -> Unit,
+    onLibraryPathChange: (List<UUID>) -> Unit,
+    onSelectSubViewWithHistory: (String, Boolean) -> Unit,
+    onSelectSubView: (String) -> Unit,
+    onNavigateToLocation: (InventoryNavigationLocation) -> Unit,
+    canGoBack: Boolean,
+    canGoForward: Boolean,
+    onNavigateBack: () -> Unit,
+    onNavigateForward: () -> Unit,
+    canUndo: Boolean,
+    canRedo: Boolean,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    filterQuery: String,
+    onFilterQueryChange: (String) -> Unit,
+    nowEpochSec: Long,
+    isLibraryTab: Boolean,
+    filterState: InventoryFilterState,
+    hasActiveSearch: Boolean,
+    libraryRoot: UUID?,
+    activePath: List<UUID>,
+    libraryMissing: Boolean,
+    current: UUID,
+    currentFolder: InventoryFolder?,
+    resolvedView: InventoryResolvedViewState,
+    inventoryClipboard: List<InventoryClipboardItem>,
+    selectedTargets: List<InventoryTarget>,
+    bulkCaps: InventoryBulkCapabilities,
+    hasStatusBanners: Boolean,
+    quickRecentItems: List<InventoryItem>,
+    activeSubView: String,
+    showInlineTabs: Boolean,
+    clearActiveSelection: () -> Unit,
+    clearSearchAndFilters: () -> Unit,
+    onPasteClipboard: (InventoryFolder) -> Unit,
+    onPasteClipboardAsLink: (InventoryFolder) -> Unit,
+    onClearClipboard: () -> Unit,
+    triggerManualRefresh: (UUID) -> Unit,
+    onRetryInventoryLoad: () -> Unit,
+    triggerUnloadedFoldersRefresh: (List<UUID>) -> Unit,
+    runBulkOperation: (String, String, suspend ((Int, Int) -> Unit) -> BulkInventoryResult) -> Unit,
+    handlePrimaryItemTap: (InventoryItem) -> Unit,
+    showOutfitNotice: (String) -> Unit,
+    showOutfitError: (String) -> Unit,
+    onScrollableHeaderChange: (Boolean) -> Unit,
+    onPipBoyLeadingHeaderStateChange: (Boolean, Boolean) -> Unit,
+    effectiveActiveSmartCollectionId: String?,
+    onToggleSmartCollection: (InventorySmartCollection) -> Unit,
+    onManageSmartCollection: (InventorySmartCollection) -> Unit,
+    otherPaneTarget: InventoryOtherPaneTarget?,
+    isTargetForOtherPane: Boolean,
+    currentFolderDisplayName: String?,
+    onMoveSelectionToOtherPane: (InventoryOtherPaneTarget) -> Unit,
+    onCopySelectionToOtherPane: (InventoryOtherPaneTarget) -> Unit,
+    onLinkSelectionToOtherPane: (InventoryOtherPaneTarget) -> Unit,
+) {
+    Box(Modifier.fillMaxSize()) {
+        if (isPipBoyTerminal) {
+            PipBoyInventoryTerminalBody(
+                host = host,
+                ctx = ctx,
+                uiState = uiState,
+                enableCrossPaneDrag = enableCrossPaneDrag,
+                inv = inv,
+                crawlProgress = crawlProgress,
+                activeOutfitOperationFolderId = activeOutfitOperationFolderId,
+                isOutfitSwapBusy = isOutfitSwapBusy,
+                isOutfitMutationBusy = isOutfitMutationBusy,
+                isConnected = isConnected,
+                uiScope = uiScope,
+                snack = snack,
+                listState = listState,
+                gridState = gridState,
+                wornWearables = wornWearables,
+                wornAttachmentIds = wornAttachmentIds,
+                path = path,
+                libraryPath = libraryPath,
+                onPathChange = onPathChange,
+                onLibraryPathChange = onLibraryPathChange,
+                onSelectSubView = onSelectSubViewWithHistory,
+                onNavigateToLocation = onNavigateToLocation,
+                canGoBack = canGoBack,
+                canGoForward = canGoForward,
+                onNavigateBack = onNavigateBack,
+                onNavigateForward = onNavigateForward,
+                canUndo = canUndo,
+                canRedo = canRedo,
+                onUndo = onUndo,
+                onRedo = onRedo,
+                filterQuery = filterQuery,
+                onFilterQueryChange = onFilterQueryChange,
+                nowEpochSec = nowEpochSec,
+                isLibraryTab = isLibraryTab,
+                filterState = filterState,
+                hasActiveSearch = hasActiveSearch,
+                libraryRoot = libraryRoot,
+                activePath = activePath,
+                libraryMissing = libraryMissing,
+                current = current,
+                currentFolder = currentFolder,
+                visible = resolvedView.visible,
+                tabContext = resolvedView.tabContext,
+                folders = resolvedView.folders,
+                items = resolvedView.items,
+                totalCount = resolvedView.totalCount,
+                indexedCount = resolvedView.indexedCount,
+                isLoaded = resolvedView.isLoaded,
+                inventoryClipboard = inventoryClipboard,
+                selectedTargets = selectedTargets,
+                bulkCaps = bulkCaps,
+                quickRecentItems = quickRecentItems,
+                activeSubView = activeSubView,
+                clearActiveSelection = clearActiveSelection,
+                clearSearchAndFilters = clearSearchAndFilters,
+                onPasteClipboard = onPasteClipboard,
+                onPasteClipboardAsLink = onPasteClipboardAsLink,
+                onClearClipboard = onClearClipboard,
+                triggerManualRefresh = triggerManualRefresh,
+                onRetryInventoryLoad = onRetryInventoryLoad,
+                triggerUnloadedFoldersRefresh = triggerUnloadedFoldersRefresh,
+                runBulkOperation = runBulkOperation,
+                handlePrimaryItemTap = handlePrimaryItemTap,
+                showOutfitNotice = showOutfitNotice,
+                showOutfitError = showOutfitError,
+                hasStatusBanners = hasStatusBanners,
+                onLeadingHeaderStateChange = onPipBoyLeadingHeaderStateChange,
+                effectiveActiveSmartCollectionId = effectiveActiveSmartCollectionId,
+                onToggleSmartCollection = onToggleSmartCollection,
+                onManageSmartCollection = onManageSmartCollection,
+                otherPaneTarget = otherPaneTarget,
+                isTargetForOtherPane = isTargetForOtherPane,
+                currentFolderDisplayName = currentFolderDisplayName,
+                onMoveSelectionToOtherPane = onMoveSelectionToOtherPane,
+                onCopySelectionToOtherPane = onCopySelectionToOtherPane,
+                onLinkSelectionToOtherPane = onLinkSelectionToOtherPane,
+            )
+        } else {
+            ClassicInventoryBody(
+                host = host,
+                ctx = ctx,
+                uiState = uiState,
+                enableCrossPaneDrag = enableCrossPaneDrag,
+                inv = inv,
+                crawlProgress = crawlProgress,
+                activeOutfitOperationFolderId = activeOutfitOperationFolderId,
+                isOutfitSwapBusy = isOutfitSwapBusy,
+                isOutfitMutationBusy = isOutfitMutationBusy,
+                isConnected = isConnected,
+                uiScope = uiScope,
+                snack = snack,
+                listState = listState,
+                gridState = gridState,
+                wornWearables = wornWearables,
+                wornAttachmentIds = wornAttachmentIds,
+                path = path,
+                libraryPath = libraryPath,
+                onPathChange = onPathChange,
+                onLibraryPathChange = onLibraryPathChange,
+                onNavigateToLocation = onNavigateToLocation,
+                canGoBack = canGoBack,
+                canGoForward = canGoForward,
+                onNavigateBack = onNavigateBack,
+                onNavigateForward = onNavigateForward,
+                canUndo = canUndo,
+                canRedo = canRedo,
+                onUndo = onUndo,
+                onRedo = onRedo,
+                filterQuery = filterQuery,
+                onFilterQueryChange = onFilterQueryChange,
+                nowEpochSec = nowEpochSec,
+                isLibraryTab = isLibraryTab,
+                filterState = filterState,
+                hasActiveSearch = hasActiveSearch,
+                libraryRoot = libraryRoot,
+                activePath = activePath,
+                libraryMissing = libraryMissing,
+                current = current,
+                currentFolder = currentFolder,
+                visible = resolvedView.visible,
+                tabContext = resolvedView.tabContext,
+                folders = resolvedView.folders,
+                items = resolvedView.items,
+                totalCount = resolvedView.totalCount,
+                indexedCount = resolvedView.indexedCount,
+                isLoaded = resolvedView.isLoaded,
+                inventoryClipboard = inventoryClipboard,
+                selectedTargets = selectedTargets,
+                bulkCaps = bulkCaps,
+                hasStatusBanners = hasStatusBanners,
+                quickRecentItems = quickRecentItems,
+                clearActiveSelection = clearActiveSelection,
+                clearSearchAndFilters = clearSearchAndFilters,
+                onPasteClipboard = onPasteClipboard,
+                onPasteClipboardAsLink = onPasteClipboardAsLink,
+                onClearClipboard = onClearClipboard,
+                triggerManualRefresh = triggerManualRefresh,
+                onRetryInventoryLoad = onRetryInventoryLoad,
+                triggerUnloadedFoldersRefresh = triggerUnloadedFoldersRefresh,
+                runBulkOperation = runBulkOperation,
+                handlePrimaryItemTap = handlePrimaryItemTap,
+                onScrollableHeaderChange = onScrollableHeaderChange,
+                showInlineTabs = showInlineTabs,
+                activeSubView = activeSubView,
+                onSelectSubView = onSelectSubView,
+                otherPaneTarget = otherPaneTarget,
+                isTargetForOtherPane = isTargetForOtherPane,
+                currentFolderDisplayName = currentFolderDisplayName,
+                onMoveSelectionToOtherPane = onMoveSelectionToOtherPane,
+                onCopySelectionToOtherPane = onCopySelectionToOtherPane,
+                onLinkSelectionToOtherPane = onLinkSelectionToOtherPane,
+                effectiveActiveSmartCollectionId = effectiveActiveSmartCollectionId,
+                onToggleSmartCollection = onToggleSmartCollection,
+                onManageSmartCollection = onManageSmartCollection,
+            )
+        }
+        if (hostSnack == null) {
+            LinkpointSnackbarHost(
+                hostState = fallbackSnack,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
     }
 }

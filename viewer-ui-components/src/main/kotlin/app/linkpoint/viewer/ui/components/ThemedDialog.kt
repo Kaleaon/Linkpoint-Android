@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -91,6 +92,7 @@ import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
 import app.linkpoint.viewer.ui.ModalSoftKeyBar
 import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
+import app.linkpoint.viewer.ui.SoftKeyPriority
 import app.linkpoint.viewer.ui.dispatchComposeKeyEvent
 import app.linkpoint.viewer.ui.rememberImeVisible
 import app.linkpoint.viewer.ui.safeAreaChromePadding
@@ -130,6 +132,7 @@ const val THEMED_DIALOG_TERMINAL_FOOTER_DIVIDER_TAG = "themed_dialog_terminal_fo
 const val THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG = "themed_dialog_swiss_footer_divider"
 const val THEMED_DIALOG_ART_DECO_FOOTER_DIVIDER_TAG = "themed_dialog_art_deco_footer_divider"
 const val THEMED_DIALOG_CYBERPUNK_FOOTER_DIVIDER_TAG = "themed_dialog_cyberpunk_footer_divider"
+const val THEMED_DIALOG_STARGATE_FOOTER_DIVIDER_TAG = "themed_dialog_stargate_footer_divider"
 const val THEMED_DIALOG_FOOTER_ACTION_ROW_TAG = "themed_dialog_footer_action_row"
 
 @Immutable
@@ -156,6 +159,7 @@ fun resolveThemedDialogFooterChrome(
         DialogFooterDividerKind.SWISS_HAIRLINE -> THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG
         DialogFooterDividerKind.ART_DECO_RULE -> THEMED_DIALOG_ART_DECO_FOOTER_DIVIDER_TAG
         DialogFooterDividerKind.CYBERPUNK_RULE -> THEMED_DIALOG_CYBERPUNK_FOOTER_DIVIDER_TAG
+        DialogFooterDividerKind.STARGATE_RULE -> THEMED_DIALOG_STARGATE_FOOTER_DIVIDER_TAG
     }
     return ThemedDialogFooterChrome(
         showDivider = tokens.showDivider || isTerminal,
@@ -771,6 +775,7 @@ fun ThemedModalDialog(
                 left = softKeyLeft,
                 center = softKeyCenter,
                 right = resolvedSoftKeyRight,
+                priority = SoftKeyPriority.MODAL,
             )
         }
         SyncDialogWindowSystemBars()
@@ -943,6 +948,7 @@ data class AdaptiveDialogSpec(
     val maxWidth: Dp,
     val maxHeight: Dp,
     val applyReadingMeasure: Boolean,
+    val twoColumn: Boolean = false,
 )
 
 val ADAPTIVE_DIALOG_STANDARD_MAX_WIDTH_DP: Dp = DEFAULT_DIALOG_MAX_WIDTH
@@ -950,13 +956,24 @@ val ADAPTIVE_DIALOG_STANDARD_MAX_HEIGHT_DP: Dp = 680.dp
 val ADAPTIVE_DIALOG_STUDIO_TABLET_MAX_WIDTH_DP: Dp = 720.dp
 val ADAPTIVE_DIALOG_STUDIO_DESKTOP_MAX_WIDTH_DP: Dp = 860.dp
 
+/** Current [AdaptiveDialogSpec] exposed to [ThemedDialog] content. */
+val LocalAdaptiveDialogSpec = compositionLocalOf {
+    AdaptiveDialogSpec(
+        maxWidth = ADAPTIVE_DIALOG_STANDARD_MAX_WIDTH_DP,
+        maxHeight = ADAPTIVE_DIALOG_STANDARD_MAX_HEIGHT_DP,
+        applyReadingMeasure = true,
+        twoColumn = false,
+    )
+}
+
 /**
  * Pure, JVM-testable breakpoint resolver mapping [windowWidthDp], [archetype], [windowHeightDp],
  * and optional foldable [safePaneWidthDp] to an [AdaptiveDialogSpec].
  *
  * Compact-height viewports (`< 480.dp`) and phone widths (`< 600.dp`) keep the narrow `460.dp`
- * width ceiling. When [safePaneWidthDp] is specified (separating foldable posture), [maxWidth] is
- * clamped to [safePaneWidthDp].
+ * width ceiling and `twoColumn = false`. When [safePaneWidthDp] is specified (separating foldable
+ * posture), [maxWidth] is clamped to [safePaneWidthDp] and [twoColumn] is clamped to `false` when
+ * `safePaneWidthDp < ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP`.
  */
 fun resolveAdaptiveDialogSpec(
     windowWidthDp: Dp,
@@ -969,12 +986,15 @@ fun resolveAdaptiveDialogSpec(
             maxWidth = ADAPTIVE_DIALOG_STANDARD_MAX_WIDTH_DP,
             maxHeight = ADAPTIVE_DIALOG_STANDARD_MAX_HEIGHT_DP,
             applyReadingMeasure = true,
+            twoColumn = false,
         )
 
         AdaptiveDialogArchetype.CREATIVE_STUDIO -> {
+            val isCompactHeight = windowHeightDp < COMPACT_HEIGHT_MIN_DP.dp
+            val isTabletOrWider = windowWidthDp >= ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP
             val width = when {
-                windowHeightDp < COMPACT_HEIGHT_MIN_DP.dp -> ADAPTIVE_DIALOG_STANDARD_MAX_WIDTH_DP
-                windowWidthDp < ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP -> ADAPTIVE_DIALOG_STANDARD_MAX_WIDTH_DP
+                isCompactHeight -> ADAPTIVE_DIALOG_STANDARD_MAX_WIDTH_DP
+                !isTabletOrWider -> ADAPTIVE_DIALOG_STANDARD_MAX_WIDTH_DP
                 windowWidthDp < ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> ADAPTIVE_DIALOG_STUDIO_TABLET_MAX_WIDTH_DP
                 else -> ADAPTIVE_DIALOG_STUDIO_DESKTOP_MAX_WIDTH_DP
             }
@@ -982,14 +1002,17 @@ fun resolveAdaptiveDialogSpec(
                 maxWidth = width,
                 maxHeight = ADAPTIVE_DIALOG_STANDARD_MAX_HEIGHT_DP,
                 applyReadingMeasure = false,
+                twoColumn = !isCompactHeight && isTabletOrWider,
             )
         }
     }
     if (safePaneWidthDp == Dp.Unspecified || safePaneWidthDp <= 0.dp) {
         return baseSpec
     }
+    val clampedTwoColumn = baseSpec.twoColumn && safePaneWidthDp >= ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP
     return baseSpec.copy(
         maxWidth = baseSpec.maxWidth.coerceAtMost(safePaneWidthDp),
+        twoColumn = clampedTwoColumn,
     )
 }
 
@@ -1277,6 +1300,7 @@ fun ThemedDialog(
             left = softKeyLeft,
             center = softKeyCenter,
             right = resolvedSoftKeyRight,
+            priority = SoftKeyPriority.MODAL,
         )
         SyncDialogWindowSystemBars()
         CompositionLocalProvider(
@@ -1500,6 +1524,15 @@ fun ThemedDialog(
                                                 )
                                             }
 
+                                            DialogFooterDividerKind.STARGATE_RULE -> {
+                                                StargateTacticalFooterRule(
+                                                    modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
+                                                    accentColor = accentColor,
+                                                    surfaceBackground = tokens.opaqueSurfaceRef,
+                                                    highContrast = resolvedLook.highContrast,
+                                                )
+                                            }
+
                                             else -> {
                                                 val footerRule = resolveThemedDividerStyle(
                                                     look = resolvedLook,
@@ -1592,14 +1625,25 @@ fun ThemedDialog(
                                 val minBodyHeightPx = with(LocalDensity.current) { effectiveMinBodyHeight.roundToPx() }
                                 val effectiveFooterHeightPx = if (hasFooter) measuredFooterHeightPx else 0
                                 val hasBoundedHeight = constraints.hasBoundedHeight
-                                val shouldUnpinChrome = compactHeightScrollAdaptive &&
+                                val rawShouldUnpinChrome = compactHeightScrollAdaptive &&
                                     content != null &&
                                     hasBoundedHeight &&
                                     (measuredHeaderHeightPx > 0 || effectiveFooterHeightPx > 0) &&
                                     (constraints.maxHeight - measuredHeaderHeightPx - effectiveFooterHeightPx) < minBodyHeightPx
+                                val shouldUnpinChrome = rememberLatchedCompactScroll(
+                                    rawEnabled = rawShouldUnpinChrome,
+                                    canLatch = compactHeightScrollAdaptive && content != null && hasBoundedHeight,
+                                )
                                 val inheritedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+                                val isUnifiedScroll = inheritedUnifiedScroll || shouldUnpinChrome
+                                val effectiveAdaptiveDialogSpec = if (isUnifiedScroll && adaptiveDialogSpec.twoColumn) {
+                                    adaptiveDialogSpec.copy(twoColumn = false)
+                                } else {
+                                    adaptiveDialogSpec
+                                }
                                 CompositionLocalProvider(
-                                    LocalCompactChromeUnifiedScroll provides (inheritedUnifiedScroll || shouldUnpinChrome),
+                                    LocalCompactChromeUnifiedScroll provides isUnifiedScroll,
+                                    LocalAdaptiveDialogSpec provides effectiveAdaptiveDialogSpec,
                                 ) {
                                     // Keep a single stable Column slot so IME-induced height changes
                                     // crossing shouldUnpinChrome never detach dialog text fields.

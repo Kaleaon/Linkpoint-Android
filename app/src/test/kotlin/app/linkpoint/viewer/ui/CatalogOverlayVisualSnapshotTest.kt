@@ -89,6 +89,7 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "alt_account_switcher_dialog",
         "contact_sets_manager_sheet",
         "estate_covenant_notecard_picker_sheet",
+        "local_mesh_manager_sheet",
         "offline_outbox_review_sheet",
         "profile_extras_dialog",
         "report_abuse_dialog",

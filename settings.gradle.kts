@@ -43,6 +43,9 @@ val hasLocalTestSuites =
         file("viewer-host-ui/src/test").isDirectory ||
         file("feature-build-studio/src/test").isDirectory ||
         file("feature-settings/src/test").isDirectory ||
+        file("feature-inventory/src/test").isDirectory ||
+        file("feature-social/src/test").isDirectory ||
+        file("feature-world-tools/src/test").isDirectory ||
         file("wear-contract/src/test").isDirectory ||
         file("core/src/test").isDirectory ||
         file("mockgrid").isDirectory
@@ -66,6 +69,9 @@ if (providers.gradleProperty("linkpoint.jvmOnly").orNull?.toBoolean() != true) {
     include(":viewer-host-ui")
     include(":feature-build-studio")
     include(":feature-settings")
+    include(":feature-inventory")
+    include(":feature-social")
+    include(":feature-world-tools")
     include(":app")
     if (!isImportBuild && file("wear/build.gradle.kts").isFile) {
         include(":wear")

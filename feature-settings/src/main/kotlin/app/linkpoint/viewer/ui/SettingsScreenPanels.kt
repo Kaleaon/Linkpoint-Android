@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,6 +32,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -50,6 +53,7 @@ import app.linkpoint.viewer.theme.ColorVisionMode
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.SliderValueUnit
@@ -62,6 +66,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedRadioChipGroup
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
+import app.linkpoint.viewer.ui.components.ThemedSectionHeaderRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -467,6 +472,7 @@ internal fun SettingsLovensePanel(
                     onValueChange = { state.lovenseHttpPortText = it.filter { ch -> ch.isDigit() }.take(5) },
                     label = { Text(viewerStringResource("settings_lovense_http_port_label", "HTTP Port")) },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier =
                     Modifier
                         .weight(1f)
@@ -477,6 +483,7 @@ internal fun SettingsLovensePanel(
                     onValueChange = { state.lovenseHttpsPortText = it.filter { ch -> ch.isDigit() }.take(5) },
                     label = { Text(viewerStringResource("settings_lovense_https_port_label", "HTTPS Port")) },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier =
                     Modifier
                         .weight(1f)
@@ -666,24 +673,23 @@ internal fun SettingsLovensePanel(
                 )
                 for (ownerId in lovenseConfig.trustedOwners) {
                     val label = host.session.knownName(ownerId) ?: ownerId.toString().take(13)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.weight(1f),
-                        )
-                        ThemedButton(
-                            onClick = { host.revokeLovenseOwner(ownerId) },
-                            variant = ThemedButtonVariant.TEXT,
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                        ) {
-                            Text(viewerStringResource("settings_lovense_revoke", "Revoke"))
-                        }
-                    }
+                    ThemedSectionHeaderRow(
+                        titleContent = {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        },
+                        trailingAction = {
+                            ThemedButton(
+                                onClick = { host.revokeLovenseOwner(ownerId) },
+                                variant = ThemedButtonVariant.TEXT,
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            ) {
+                                Text(viewerStringResource("settings_lovense_revoke", "Revoke"))
+                            }
+                        },
+                    )
                 }
             }
             ThemedButton(
@@ -814,31 +820,9 @@ internal fun SettingsAdvancedRlvaPanel(
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurface,
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ThemedTextField(
-                        value = state.rlvaTrustedOwnerInput,
-                        onValueChange = {
-                            state.rlvaTrustedOwnerInput = it
-                            state.rlvaTrustedOwnerInvalid = false
-                        },
-                        label = { Text(viewerStringResource("settings_rlva_trusted_owner_uuid_label", "Trusted Owner UUID")) },
-                        singleLine = true,
-                        isError = state.rlvaTrustedOwnerInvalid,
-                        errorMessage =
-                        if (state.rlvaTrustedOwnerInvalid) {
-                            viewerStringResource("settings_rlva_trusted_owner_invalid", "Enter a valid non-zero UUID (e.g. a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).")
-                        } else {
-                            null
-                        },
-                        modifier =
-                        Modifier
-                            .weight(1f)
-                            .testTag("settings_rlva_trusted_owner_input"),
-                    )
+                val rlvaFontScale = currentEffectiveFontScale()
+                val rlvaSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+                val rlvaAddButton: @Composable () -> Unit = {
                     ThemedButton(
                         onClick = {
                             val parsed =
@@ -857,10 +841,69 @@ internal fun SettingsAdvancedRlvaPanel(
                         shape = buttonShape,
                         modifier =
                         Modifier
-                            .defaultMinSize(minHeight = 48.dp)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("settings_rlva_trusted_owner_add"),
                     ) {
                         Text(viewerStringResource("settings_rlva_trusted_owner_add", "Add"))
+                    }
+                }
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val stackInputAndButton = rlvaFontScale >= 1.5f || maxWidth < COMPACT_ACTION_ROW_STACK_MIN_WIDTH
+                    if (stackInputAndButton) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(rlvaSpacing),
+                        ) {
+                            ThemedTextField(
+                                value = state.rlvaTrustedOwnerInput,
+                                onValueChange = {
+                                    state.rlvaTrustedOwnerInput = it
+                                    state.rlvaTrustedOwnerInvalid = false
+                                },
+                                label = { Text(viewerStringResource("settings_rlva_trusted_owner_uuid_label", "Trusted Owner UUID")) },
+                                singleLine = true,
+                                isError = state.rlvaTrustedOwnerInvalid,
+                                errorMessage =
+                                if (state.rlvaTrustedOwnerInvalid) {
+                                    viewerStringResource("settings_rlva_trusted_owner_invalid", "Enter a valid non-zero UUID (e.g. a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).")
+                                } else {
+                                    null
+                                },
+                                modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_rlva_trusted_owner_input"),
+                            )
+                            rlvaAddButton()
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(rlvaSpacing),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ThemedTextField(
+                                value = state.rlvaTrustedOwnerInput,
+                                onValueChange = {
+                                    state.rlvaTrustedOwnerInput = it
+                                    state.rlvaTrustedOwnerInvalid = false
+                                },
+                                label = { Text(viewerStringResource("settings_rlva_trusted_owner_uuid_label", "Trusted Owner UUID")) },
+                                singleLine = true,
+                                isError = state.rlvaTrustedOwnerInvalid,
+                                errorMessage =
+                                if (state.rlvaTrustedOwnerInvalid) {
+                                    viewerStringResource("settings_rlva_trusted_owner_invalid", "Enter a valid non-zero UUID (e.g. a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).")
+                                } else {
+                                    null
+                                },
+                                modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .testTag("settings_rlva_trusted_owner_input"),
+                            )
+                            rlvaAddButton()
+                        }
                     }
                 }
                 if (rlvaTrustedOwners.isEmpty()) {

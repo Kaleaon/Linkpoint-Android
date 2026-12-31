@@ -50,6 +50,7 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
             "tools/ci/import_build_manifest.py",
             "tools/ci/sensitive_paths.py",
             "tools/ci/run_helper_tests.py",
+            "tools/ci/strict_json.py",
         ):
             dest = repo / helper_rel
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -99,6 +100,7 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
                 "tools/ci/import_build_manifest.py",
                 "tools/ci/sensitive_paths.py",
                 "tools/ci/run_helper_tests.py",
+                "tools/ci/strict_json.py",
                 "tools/ci/test_stub.py",
                 "tools/opensim/test_stub.py",
                 "gradlew",

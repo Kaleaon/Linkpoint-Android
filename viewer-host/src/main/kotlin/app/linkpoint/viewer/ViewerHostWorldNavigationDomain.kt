@@ -532,7 +532,7 @@ internal class ViewerHostWorldNavigationDomainImpl(
 
     override val hypergridPassportStore = HypergridPassportStore(app).also { runtime.hypergridPassportStoreRef = it }
 
-    override val regionTrackerStore = RegionTrackerStore(app)
+    override val regionTrackerStore = RegionTrackerStore(app).also { runtime.regionTrackerStoreRef = it }
 
     override val regionTrackerController = RegionTrackerController(
         store = regionTrackerStore,

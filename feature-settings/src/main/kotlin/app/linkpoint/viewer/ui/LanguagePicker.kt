@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,6 +42,7 @@ import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
@@ -52,6 +54,7 @@ import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import java.util.Locale
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 /**
  * Reusable searchable language picker rendered inside a [ThemedBottomSheet], shared between
@@ -78,7 +81,7 @@ fun LanguagePickerSheet(
     val systemLocale = remember(context, configuration) {
         AppLocaleController.resolveSystemLocale(context)
     }
-    val systemDefaultLabel = viewerStringResource("settings_language_system_default", "System default")
+    val systemDefaultLabel = stringResource(FeatureSettingsR.string.settings_language_system_default)
     val systemNativeName = remember(systemLocale) { AppLanguages.systemDefaultNativeName(systemLocale) }
     val (showSystemDefault, filteredLanguages) = remember(query, systemDefaultLabel, systemLocale, activeLocale) {
         AppLanguages.filter(
@@ -89,7 +92,7 @@ fun LanguagePickerSheet(
         )
     }
 
-    val rawTitle = viewerStringResource("settings_language_title", "Language")
+    val rawTitle = stringResource(FeatureSettingsR.string.settings_language_title)
     val sheetTitle = SettingsThemeStyle.formatTitle(
         rawTitle,
         activeLayout,
@@ -100,13 +103,13 @@ fun LanguagePickerSheet(
         title = rawTitle,
         onClose = onDismiss,
         closeTestTag = "language_sheet_close",
-        closeContentDescription = viewerStringResource("settings_language_close_cd", "Close language picker"),
+        closeContentDescription = stringResource(FeatureSettingsR.string.settings_language_close_cd),
         playHeaderCloseSound = false,
         sheetState = sheetState,
         paneTitleText = sheetTitle,
         scrollableBody = false,
         compactHeightScrollAdaptive = true,
-        compactBodyHeaderReserve = 96.dp,
+        compactBodyHeaderReserve = 96.dp * currentEffectiveFontScale().coerceAtLeast(1f),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val contentCs = MaterialTheme.colorScheme
@@ -138,8 +141,8 @@ fun LanguagePickerSheet(
             ThemedSearchTextField(
                 value = query,
                 onValueChange = { query = it },
-                accessibilityLabel = viewerStringResource("settings_language_search_placeholder", "Search languages"),
-                placeholder = { Text(viewerStringResource("settings_language_search_placeholder", "Search languages")) },
+                accessibilityLabel = stringResource(FeatureSettingsR.string.settings_language_search_placeholder),
+                placeholder = { Text(stringResource(FeatureSettingsR.string.settings_language_search_placeholder)) },
                 leadingIcon = {
                     Icon(
                         imageVector = LinkpointIcons.Action.Search,
@@ -157,7 +160,7 @@ fun LanguagePickerSheet(
                         ) {
                             Icon(
                                 imageVector = LinkpointIcons.Action.Close,
-                                contentDescription = viewerStringResource("settings_language_clear_search_cd", "Clear language search"),
+                                contentDescription = stringResource(FeatureSettingsR.string.settings_language_clear_search_cd),
                                 modifier = Modifier.size(18.dp),
                             )
                         }
@@ -190,7 +193,7 @@ fun LanguagePickerSheet(
                 },
                 emptyContent = {
                     Text(
-                        text = viewerStringResource("settings_language_no_results", "No languages match \"%1\$s\".", query.trim()),
+                        text = stringResource(FeatureSettingsR.string.settings_language_no_results, query.trim()),
                         style = MaterialTheme.typography.bodyMedium,
                         color = contentCs.onSurfaceVariant,
                         modifier = Modifier

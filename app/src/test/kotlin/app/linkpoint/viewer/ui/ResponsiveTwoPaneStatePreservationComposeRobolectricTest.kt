@@ -20,6 +20,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -1442,7 +1443,7 @@ class ResponsiveTwoPaneStatePreservationComposeRobolectricTest {
                 bitmap = bmp,
             )
         }
-        var widthDp by mutableStateOf(411f)
+        var widthDp by mutableFloatStateOf(411f)
 
         composeRule.setContent {
             CompositionLocalProvider(

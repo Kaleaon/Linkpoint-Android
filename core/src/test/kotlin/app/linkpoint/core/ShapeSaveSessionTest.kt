@@ -7,7 +7,6 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ShapeSaveResult
 import app.linkpoint.core.model.WearableType
-import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -1006,6 +1005,85 @@ class ShapeSaveSessionTest {
                 assertTrue("Expected ShapeSaveResult.Error when existing shape asset is corrupt, got $result", result is ShapeSaveResult.Error)
                 assertFalse("Must not send CreateInventoryItem when existing shape fetch/parse fails", sim.received.any { it == Msg.CreateInventoryItem })
                 assertFalse("Must not send AssetUploadRequest when existing shape fetch/parse fails", sim.received.any { it == Msg.AssetUploadRequest })
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun saveAndSyncShapeInPlaceAllowsUnsharedWearWhileSaveAsNewBlocks(): Unit = runBlocking {
+        val controllerId = UUID.randomUUID()
+        FakeSim().use { sim ->
+            val calls = CopyOnWriteArrayList<HttpCall>()
+            val scope = liveIoTestScope()
+            val session = ViewerSession(
+                buildHttp(
+                    includeUpdateCap = false,
+                    shapeOwnerMask = WearablePermissions.PERM_ALL,
+                    calls = calls,
+                    includeViewerAssetCap = true,
+                ),
+                scope,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(buildLogin(sim))
+                val _ = session.capabilities.awaitState(what = "ViewerAsset capability") {
+                    it["ViewerAsset"] != null && it["FetchInventoryDescendents2"] != null
+                }
+                session.fetchInventoryFolder(bodyPartsId)
+                injectWornShapeFromSim(sim)
+                val _ = session.wornWearables.awaitState(what = "worn shape") {
+                    it[WearableType.SHAPE]?.isNotEmpty() == true
+                }
+
+                session.setRlvaEnabled(true)
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@unsharedwear=n")
+
+                // 1. saveAsNew = true is blocked under @unsharedwear=n before UDP creation.
+                assertFalse(
+                    "Expected saveAndSyncShape(saveAsNew = true) to fail under @unsharedwear=n",
+                    session.saveAndSyncShape(VisualParams.defaultParams(), saveAsNew = true, newShapeName = "Blocked New Shape"),
+                )
+                val failed = session.appearanceSyncState.value as? app.linkpoint.core.model.AppearanceSyncState.Failed
+                assertEquals(app.linkpoint.core.model.AppearanceSyncFailureReason.RlvaShapeRestricted, failed?.failureReason)
+                assertFalse("Must not send CreateInventoryItem when saveAsNew is blocked", sim.received.any { it == Msg.CreateInventoryItem })
+                assertFalse("Must not send AssetUploadRequest when saveAsNew is blocked", sim.received.any { it == Msg.AssetUploadRequest })
+
+                // 2. saveWornShapeAs is blocked under @unsharedwear=n before UDP creation.
+                val saveAsResult = session.saveWornShapeAs("Blocked Shape Copy", VisualParams.defaultParams())
+                assertTrue("Expected BlockedByRlva from saveWornShapeAs, got $saveAsResult", saveAsResult is ShapeSaveResult.BlockedByRlva)
+                assertFalse("Must not send CreateInventoryItem from saveWornShapeAs", sim.received.any { it == Msg.CreateInventoryItem })
+
+                // 3. In-place shape edit (saveAsNew = false) remains governed by canModifyWearable and succeeds.
+                val udpResponder = launch {
+                    val uploadBody = sim.awaitPacket(Msg.AssetUploadRequest)
+                    val r = WireReader(uploadBody)
+                    val txId = r.uuid()
+                    val assetType = r.u8()
+                    val expectedAssetId = UdpAssetUploader.deriveAssetId(txId, session.secureSessionId)
+                    sim.inject(
+                        Outgoing(
+                            Msg.AssetUploadComplete,
+                            WireWriter().uuid(expectedAssetId).u8(assetType).bool(true).toByteArray(),
+                            true,
+                        ),
+                    )
+                    val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem)
+                    sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updateBody, expectedAssetId))
+                }
+                try {
+                    val inPlaceOk = session.saveAndSyncShape(VisualParams.defaultParams(), saveAsNew = false)
+                    udpResponder.join()
+                    assertTrue(
+                        "Expected in-place saveAndSyncShape(saveAsNew = false) to succeed under @unsharedwear=n, state=${session.appearanceSyncState.value}",
+                        inPlaceOk,
+                    )
+                } finally {
+                    udpResponder.cancel()
+                }
             } finally {
                 session.logout()
                 scope.cancel()

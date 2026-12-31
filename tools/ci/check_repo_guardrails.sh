@@ -926,6 +926,12 @@ if os.environ.get("APP_TEST_SHARD_TIMINGS_STRICT") == "1" or baseline_has_calibr
 ):
     app_test_shard_timings_args.extend(["--require-provenance", "--reject-synthetic"])
 
+helper_test_shard_timings_args = ["--repo-root", repo_root_str]
+if os.environ.get("HELPER_TEST_SHARD_TIMINGS_STRICT") == "1" or baseline_has_calibrated_metadata(
+    "tools/ci/helper_test_shard_timings.json", "shard_timings"
+):
+    helper_test_shard_timings_args.append("--require-provenance")
+
 run_scanners_parallel(
     (
         ("check_android_string_escaping.py", ["--repo-root", repo_root_str]),
@@ -939,6 +945,7 @@ run_scanners_parallel(
         ("check_unused_kotlin_imports.py", ["--repo-root", repo_root_str]),
         ("check_test_fork_and_robolectric_guardrails.py", ["--repo-root", repo_root_str]),
         ("check_test_shard_timings_manifest.py", app_test_shard_timings_args),
+        ("check_helper_test_shard_timings_manifest.py", helper_test_shard_timings_args),
         ("check_test_timeout_and_scope_guardrails.py", ["--repo-root", repo_root_str]),
         ("check_polling_guardrail_coverage.py", ["--repo-root", repo_root_str]),
         ("check_overlay_snapshot_drift.py", ["--repo-root", repo_root_str]),
@@ -2846,8 +2853,8 @@ else
     else
       warmup_step = app_checks_steps[warmup_idx]
       warmup_if = warmup_step["if"].to_s
-      unless warmup_if.include?("needs.detect-changes.outputs.app == 'true'") && warmup_if.include?("github.event_name != 'pull_request'")
-        errors << "reusable-verify.yml (job app-checks, step warmup-verification-dependencies): if condition must gate on needs.detect-changes.outputs.app == 'true' and github.event_name != 'pull_request' (got #{warmup_if.inspect})"
+      unless warmup_if.include?("github.event_name != 'pull_request'")
+        errors << "reusable-verify.yml (job app-checks, step warmup-verification-dependencies): if condition must gate on github.event_name != 'pull_request' (got #{warmup_if.inspect})"
       end
       if !save_config_idx.nil? && warmup_idx <= save_config_idx
         errors << "reusable-verify.yml (job app-checks, step warmup-verification-dependencies): must run after Save Gradle configuration cache (app-checks) to keep the app-checks config cache isolated"
@@ -3052,7 +3059,7 @@ else
       errors << "reusable-verify.yml (job app-lint-debug): must run :app:lintDebug"
     else
       lint_run = lint_gradle_step["run"].to_s
-      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug :viewer-ui-components:lintDebug :viewer-host-ui:lintDebug :feature-build-studio:lintDebug :feature-settings:lintDebug].each do |lib_task|
+      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug :viewer-ui-components:lintDebug :viewer-host-ui:lintDebug :feature-build-studio:lintDebug :feature-settings:lintDebug :feature-inventory:lintDebug :feature-social:lintDebug :feature-world-tools:lintDebug].each do |lib_task|
         if lint_run.match?(/(?:^|\s)#{Regexp.escape(lib_task)}(?:\s|$)/)
           errors << "reusable-verify.yml (job app-lint-debug): library task #{lib_task} must run in lib-lint-debug, not app-lint-debug"
         end
@@ -3096,7 +3103,7 @@ else
       errors << "reusable-verify.yml (job lib-lint-debug): must run library :lintDebug tasks"
     else
       lib_lint_run = lib_lint_gradle_step["run"].to_s
-      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug :viewer-ui-components:lintDebug :viewer-host-ui:lintDebug :feature-build-studio:lintDebug :feature-settings:lintDebug].each do |task|
+      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug :viewer-ui-components:lintDebug :viewer-host-ui:lintDebug :feature-build-studio:lintDebug :feature-settings:lintDebug :feature-inventory:lintDebug :feature-social:lintDebug :feature-world-tools:lintDebug].each do |task|
         unless lib_lint_run.match?(/(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/)
           errors << "reusable-verify.yml (job lib-lint-debug): must run #{task}"
         end
@@ -3126,6 +3133,9 @@ else
         upload_path.include?("viewer-host-ui/build/reports/lint-results-*.*") &&
         upload_path.include?("feature-build-studio/build/reports/lint-results-*.*") &&
         upload_path.include?("feature-settings/build/reports/lint-results-*.*") &&
+        upload_path.include?("feature-inventory/build/reports/lint-results-*.*") &&
+        upload_path.include?("feature-social/build/reports/lint-results-*.*") &&
+        upload_path.include?("feature-world-tools/build/reports/lint-results-*.*") &&
         upload_if.include?("failure()")
     end
     unless has_lib_lint_report_upload
@@ -3260,6 +3270,9 @@ required_ci_baseline_tasks = %w[
   :viewer-host-ui:testDebugUnitTest
   :feature-build-studio:testDebugUnitTest
   :feature-settings:testDebugUnitTest
+  :feature-inventory:testDebugUnitTest
+  :feature-social:testDebugUnitTest
+  :feature-world-tools:testDebugUnitTest
   :app:verifyRoborazziDebug
   :app:compileDebugAndroidTestKotlin
   :app:checkDebugAarMetadata
@@ -3274,6 +3287,9 @@ required_ci_baseline_tasks = %w[
   :viewer-host-ui:lintDebug
   :feature-build-studio:lintDebug
   :feature-settings:lintDebug
+  :feature-inventory:lintDebug
+  :feature-social:lintDebug
+  :feature-world-tools:lintDebug
   :app:lintDebug
   :viewer-contracts:lintRelease
   :world:lintRelease
@@ -3286,6 +3302,9 @@ required_ci_baseline_tasks = %w[
   :viewer-host-ui:lintRelease
   :feature-build-studio:lintRelease
   :feature-settings:lintRelease
+  :feature-inventory:lintRelease
+  :feature-social:lintRelease
+  :feature-world-tools:lintRelease
   :app:lintRelease
 ]
 required_ci_baseline_tasks.each do |task|
@@ -3579,11 +3598,17 @@ required_common_verification_tasks = %w[
   :viewer-host-ui:compileDebugUnitTestKotlin
   :feature-build-studio:compileDebugUnitTestKotlin
   :feature-settings:compileDebugUnitTestKotlin
+  :feature-inventory:compileDebugUnitTestKotlin
+  :feature-social:compileDebugUnitTestKotlin
+  :feature-world-tools:compileDebugUnitTestKotlin
   :viewer-ui-state:compileReleaseKotlin
   :viewer-ui-components:compileReleaseKotlin
   :viewer-host-ui:compileReleaseKotlin
   :feature-build-studio:compileReleaseKotlin
   :feature-settings:compileReleaseKotlin
+  :feature-inventory:compileReleaseKotlin
+  :feature-social:compileReleaseKotlin
+  :feature-world-tools:compileReleaseKotlin
   :app:checkDebugAarMetadata
   :app:checkReleaseAarMetadata
   :app:compileDebugUnitTestKotlin

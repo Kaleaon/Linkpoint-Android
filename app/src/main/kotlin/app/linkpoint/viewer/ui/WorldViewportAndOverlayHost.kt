@@ -80,14 +80,42 @@ internal fun shouldShowDofTapFocusReticleOverlay(
     ),
 )
 
-@Composable
-internal fun WorldScreenState.WorldViewportAndOverlayHost(
-    onHudSharedMediaHostChanged: (ViewGroup) -> Unit,
-    onHudSharedMediaHostReleased: (ViewGroup) -> Unit,
+internal fun invokeWorldBaseRightSoftKey(
+    isCameraDecoupled: Boolean,
+    onRecenterCamera: () -> Unit,
+    onExitToChat: () -> Unit,
 ) {
-    val shellOverlayInsets = LocalShellOverlayInsets.current
-    val keypadActive = LocalKeypadMode.current.isKeypadActive
-    val hudInsetModifier = Modifier.worldHudOverlayInsetPadding(shellOverlayInsets)
+    if (isCameraDecoupled) {
+        onRecenterCamera()
+    } else {
+        onExitToChat()
+    }
+}
+
+@Composable
+internal fun RegisterWorldViewportSoftKeys(
+    isActive: Boolean,
+    isInPip: Boolean,
+    zenMode: Boolean,
+    theaterCockpitActive: Boolean,
+    anyOverlayOpen: Boolean,
+    textInputFocused: Boolean,
+    imeVisible: Boolean,
+    composeHudFocused: Boolean,
+    isCameraDecoupled: Boolean,
+    chatMiniFeedExpanded: Boolean,
+    hudEditLayoutMode: Boolean,
+    hud2dEditLayoutMode: Boolean,
+    diagnosticPickMode: Boolean,
+    onRequestViewportFocus: () -> Unit,
+    onReleaseViewportFocusToHud: () -> Unit,
+    onRecenterCamera: () -> Unit,
+    onExitToChat: () -> Unit,
+    onDismissChatMiniFeed: () -> Unit,
+    onDismissHudEditLayoutMode: () -> Unit,
+    onExitHud2dEditLayoutMode: () -> Unit,
+    onDismissDiagnosticPickMode: () -> Unit,
+) {
     val worldSoftKeyHudLabel = stringResource(R.string.world_soft_key_hud)
     val worldSoftKeyMoveLabel = stringResource(R.string.world_soft_key_move)
     val worldSoftKeySelectLabel = stringResource(R.string.shell_soft_key_select)
@@ -97,12 +125,12 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
         left = if (composeHudFocused) {
             SoftKeyAction(
                 label = worldSoftKeyMoveLabel,
-                onInvoke = { requestViewportFocus(clearComposeFocus = true) },
+                onInvoke = onRequestViewportFocus,
             )
         } else {
             SoftKeyAction(
                 label = worldSoftKeyHudLabel,
-                onInvoke = { releaseViewportFocusToHud() },
+                onInvoke = onReleaseViewportFocusToHud,
             )
         },
         center = SoftKeyAction(
@@ -113,8 +141,11 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
             label = worldSoftKeyBackLabel,
             allowDuringTextInput = true,
             onInvoke = {
-                haltWorldInputs()
-                onFocusChat()
+                invokeWorldBaseRightSoftKey(
+                    isCameraDecoupled = isCameraDecoupled,
+                    onRecenterCamera = onRecenterCamera,
+                    onExitToChat = onExitToChat,
+                )
             },
         ),
         enabled = shouldEnableWorldSoftKeys(
@@ -137,7 +168,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
         right = SoftKeyAction(
             label = worldSoftKeyBackLabel,
             allowDuringTextInput = true,
-            onInvoke = { chatMiniFeedExpanded = false },
+            onInvoke = onDismissChatMiniFeed,
         ),
         enabled = isActive && !isInPip && !zenMode && chatMiniFeedExpanded,
     )
@@ -151,7 +182,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
         right = SoftKeyAction(
             label = worldSoftKeyBackLabel,
             allowDuringTextInput = true,
-            onInvoke = { hudEditLayoutMode = false },
+            onInvoke = onDismissHudEditLayoutMode,
         ),
         enabled = isActive && !isInPip && !zenMode && hudEditLayoutMode,
     )
@@ -165,9 +196,60 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
         right = SoftKeyAction(
             label = worldSoftKeyBackLabel,
             allowDuringTextInput = true,
-            onInvoke = { exitHud2dEditLayoutMode() },
+            onInvoke = onExitHud2dEditLayoutMode,
         ),
         enabled = isActive && !isInPip && !zenMode && hud2dEditLayoutMode,
+    )
+
+    RegisterSoftKeys(
+        left = null,
+        center = SoftKeyAction(
+            label = worldSoftKeySelectLabel,
+            legendOnly = true,
+        ),
+        right = SoftKeyAction(
+            label = worldSoftKeyBackLabel,
+            allowDuringTextInput = true,
+            onInvoke = onDismissDiagnosticPickMode,
+        ),
+        enabled = isActive && !isInPip && !zenMode && diagnosticPickMode,
+    )
+}
+
+@Composable
+internal fun WorldScreenState.WorldViewportAndOverlayHost(
+    onHudSharedMediaHostChanged: (ViewGroup) -> Unit,
+    onHudSharedMediaHostReleased: (ViewGroup) -> Unit,
+) {
+    val shellOverlayInsets = LocalShellOverlayInsets.current
+    val keypadActive = LocalKeypadMode.current.isKeypadActive
+    val hudInsetModifier = Modifier.worldHudOverlayInsetPadding(shellOverlayInsets)
+
+    RegisterWorldViewportSoftKeys(
+        isActive = isActive,
+        isInPip = isInPip,
+        zenMode = zenMode,
+        theaterCockpitActive = theaterCockpitActive,
+        anyOverlayOpen = anyOverlayOpen,
+        textInputFocused = textInputFocused,
+        imeVisible = imeVisible,
+        composeHudFocused = composeHudFocused,
+        isCameraDecoupled = isCameraDecoupled,
+        chatMiniFeedExpanded = chatMiniFeedExpanded,
+        hudEditLayoutMode = hudEditLayoutMode,
+        hud2dEditLayoutMode = hud2dEditLayoutMode,
+        diagnosticPickMode = diagnosticPickMode,
+        onRequestViewportFocus = { requestViewportFocus(clearComposeFocus = true) },
+        onReleaseViewportFocusToHud = { releaseViewportFocusToHud() },
+        onRecenterCamera = { renderer.cameraRig.resetToDefault(host.session.bodyYawRadians) },
+        onExitToChat = {
+            haltWorldInputs()
+            onFocusChat()
+        },
+        onDismissChatMiniFeed = { chatMiniFeedExpanded = false },
+        onDismissHudEditLayoutMode = { hudEditLayoutMode = false },
+        onExitHud2dEditLayoutMode = { exitHud2dEditLayoutMode() },
+        onDismissDiagnosticPickMode = { diagnosticPickMode = false },
     )
 
     LaunchedEffect(isActive, isInPip, anyOverlayOpen) {
@@ -382,6 +464,7 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
     sideToolbarStartClearanceDp: Dp = 0.dp,
     sideToolbarEndClearanceDp: Dp = 0.dp,
     defaultSlotOccupancy: WorldHudDefaultSlotOccupancy = WorldHudDefaultSlotOccupancy.ALL_DEFAULT,
+    isRtl: Boolean = false,
 ): Pair<DesktopCameraHudPlacement?, List<HudRect>> {
     if (!isDesktopViewport || zenMode || imeVisible || showArPassthroughHud) {
         return null to emptyList()
@@ -571,6 +654,7 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
         taskbarWidthDp = effectiveTaskbarWidthDp,
         taskbarHeightDp = effectiveTaskbarHeightDp,
         hasDesktopTaskbar = hasDesktopTaskbar,
+        isRtl = isRtl,
     )
     return placement to obstacles
 }
