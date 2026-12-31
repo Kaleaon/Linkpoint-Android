@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
@@ -58,6 +59,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import app.linkpoint.viewer.ui.components.SliderNumericInputConfig
@@ -233,11 +235,14 @@ fun BodyShapeStudioContent(
 
     fun handleRevert() {
         val current = host.appearanceDraft.state.value
+        val settled = current.onSliderDragFinished()
         val shapeItemId = wornShapeItem?.id ?: wornWearables[WearableType.SHAPE]?.lastOrNull()?.itemId
         val previousWearable = current.activeWearableFor(WearableType.SHAPE, shapeItemId)
             ?: current.activeWearableFor(WearableType.SHAPE)
         val previousParams = current.params.copyOf()
         val wasSlotDirty = current.hasDirtyLayerInSlot(WearableType.SHAPE)
+        val previousUndoStack = settled.undoStack
+        val previousRedoStack = settled.redoStack
         val nextState = host.appearanceDraft.onRevert()
         val revertedAnyChange = !nextState.params.contentEquals(previousParams) ||
             nextState.draftWearables != current.draftWearables ||
@@ -248,6 +253,7 @@ fun BodyShapeStudioContent(
             }
             return
         }
+        val expectedSlotRevision = nextState.slotRevisionFor(WearableType.SHAPE, shapeItemId)
         applyParamsToScene(nextState.previewParams)
         syncError = null
         localStatus = revertedMessage
@@ -255,13 +261,18 @@ fun BodyShapeStudioContent(
         val undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo"))
         scope.launch {
             val _ = showUndoSnackbar(snack, msg, undoLabel) {
+                val beforeRestore = host.appearanceDraft.state.value
                 val restored = host.appearanceDraft.restoreSlotSnapshot(
                     slot = WearableType.SHAPE,
                     previousWearable = previousWearable,
                     previousParams = previousParams,
                     wasSlotDirty = wasSlotDirty,
                     itemId = shapeItemId,
+                    expectedSlotRevision = expectedSlotRevision,
+                    previousUndoStack = previousUndoStack,
+                    previousRedoStack = previousRedoStack,
                 )
+                if (restored === beforeRestore) return@showUndoSnackbar
                 applyParamsToScene(restored.params)
                 localStatus = restoredMessage
             }
@@ -270,12 +281,16 @@ fun BodyShapeStudioContent(
 
     fun handleResetNeutral() {
         val current = host.appearanceDraft.state.value
+        val settled = current.onSliderDragFinished()
         val shapeItemId = wornShapeItem?.id ?: wornWearables[WearableType.SHAPE]?.lastOrNull()?.itemId
         val previousWearable = current.activeWearableFor(WearableType.SHAPE, shapeItemId)
             ?: current.activeWearableFor(WearableType.SHAPE)
         val previousParams = current.params.copyOf()
         val wasSlotDirty = current.hasDirtyLayerInSlot(WearableType.SHAPE)
+        val previousUndoStack = settled.undoStack
+        val previousRedoStack = settled.redoStack
         val nextState = host.appearanceDraft.onResetNeutral(itemId = shapeItemId)
+        val expectedSlotRevision = nextState.slotRevisionFor(WearableType.SHAPE, shapeItemId)
         applyParamsToScene(nextState.previewParams)
         syncError = null
         localStatus = resetMessage
@@ -283,15 +298,20 @@ fun BodyShapeStudioContent(
         val undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo"))
         scope.launch {
             val _ = showUndoSnackbar(snack, msg, undoLabel) {
+                val beforeRestore = host.appearanceDraft.state.value
                 val restored = host.appearanceDraft.restoreSlotSnapshot(
                     slot = WearableType.SHAPE,
                     previousWearable = previousWearable,
                     previousParams = previousParams,
                     wasSlotDirty = wasSlotDirty,
                     itemId = shapeItemId,
+                    expectedSlotRevision = expectedSlotRevision,
+                    previousUndoStack = previousUndoStack,
+                    previousRedoStack = previousRedoStack,
                 )
+                if (restored === beforeRestore) return@showUndoSnackbar
                 applyParamsToScene(restored.params)
-                localStatus = revertedMessage
+                localStatus = restoredMessage
             }
         }
     }
@@ -396,297 +416,340 @@ fun BodyShapeStudioContent(
     }
 
     val shapeListState = rememberLazyListState()
-    LaunchedEffect(trimmedQuery) {
-        // Header + search + category chips fill the first screen; bring the
-        // first matching slider into view when a search is entered.
+    val adaptiveSheetSpec = LocalAdaptiveSheetSpec.current
+    val unifiedScroll = app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll.current
+    val useTwoColumnLayout = adaptiveSheetSpec.twoColumn && !unifiedScroll
+    LaunchedEffect(trimmedQuery, useTwoColumnLayout) {
+        // Header + search + category chips fill the first screen in single-column mode;
+        // bring the first matching slider into view when a search is entered.
         if (trimmedQuery.isNotEmpty() && grouped.isNotEmpty()) {
-            shapeListState.scrollToItem(4)
+            shapeListState.scrollToItem(if (useTwoColumnLayout) 0 else 4)
         }
     }
-    val unifiedScroll = app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll.current
-    Box(modifier = if (unifiedScroll) modifier.fillMaxWidth() else modifier.fillMaxSize()) {
-        LazyColumn(
-            state = shapeListState,
-            modifier = (if (unifiedScroll) Modifier.fillMaxWidth().heightIn(max = 360.dp) else Modifier.fillMaxSize())
-                .testTag("shape_studio_list"),
-            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = if (compactHeader) LocalLinkpointDensity.current.menuItemVerticalPadding else LocalLinkpointDensity.current.menuItemHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            item(key = "shape_header") {
-                if (compactHeader) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        Text(
-                            text = stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_live_shape_morphs", "Live Shape Morphs")),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = cs.onSurface,
-                        )
-                        PoseStandControlCard(
-                            host = host,
-                            tagPrefix = "shape_studio",
-                            showAutoStandToggle = true,
-                        )
-                        BodyShapeHistoryBar(
-                            editorState = editorState,
-                            isSyncInProgress = isSyncInProgress,
-                            onUndo = ::handleUndo,
-                            onRedo = ::handleRedo,
-                            onToggleCompare = ::handleToggleCompare,
-                        )
-                        BodyShapeActionRow(
-                            editorState = editorState,
-                            isConnected = isConnected,
-                            isSyncInProgress = isSyncInProgress,
-                            onRevert = ::handleRevert,
-                            onResetNeutral = ::handleResetNeutral,
-                            onSyncToGrid = ::handleSyncToGrid,
-                            onSaveAsNew = { showSaveAsDialog = true },
-                            onExportXml = xmlTransfer.onExportXml,
-                            onImportXml = xmlTransfer.onImportXml,
-                        )
-                        BodyShapeStatusBanner(
-                            hydrated = editorState.hydrated,
-                            isConnected = isConnected,
-                            syncState = syncState,
-                            localStatus = localStatus,
-                            syncError = syncError,
-                            xmlError = xmlTransfer.xmlError,
-                            onDismissXmlError = xmlTransfer.onDismissError,
-                            onRetrySync = ::handleRetrySync,
-                            onSaveAsNew = { showSaveAsDialog = true },
-                        )
-                    }
-                } else {
-                    ThemedToolPanel(
-                        title = stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_live_shape_morphs", "Live Shape Morphs")),
-                        subtitle = stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_live_shape_subtitle", "Updates fitted-mesh collision volumes locally & syncs VisualParams to the grid")),
-                        headerActions = if (onOpenLivePreview != null) {
-                            {
-                                ThemedChip(
-                                    label = stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_live_3d_preview", "Live 3D Preview")),
-                                    icon = LinkpointIcons.World.Object3d,
-                                    active = true,
-                                    onClick = onOpenLivePreview,
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("shape_open_live_preview"),
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                    ) {
-                        PoseStandControlCard(
-                            host = host,
-                            tagPrefix = "shape_studio",
-                            showAutoStandToggle = true,
-                        )
-                        BodyShapeHistoryBar(
-                            editorState = editorState,
-                            isSyncInProgress = isSyncInProgress,
-                            onUndo = ::handleUndo,
-                            onRedo = ::handleRedo,
-                            onToggleCompare = ::handleToggleCompare,
-                        )
-                        BodyShapeActionRow(
-                            editorState = editorState,
-                            isConnected = isConnected,
-                            isSyncInProgress = isSyncInProgress,
-                            onRevert = ::handleRevert,
-                            onResetNeutral = ::handleResetNeutral,
-                            onSyncToGrid = ::handleSyncToGrid,
-                            onSaveAsNew = { showSaveAsDialog = true },
-                            onExportXml = xmlTransfer.onExportXml,
-                            onImportXml = xmlTransfer.onImportXml,
-                        )
-                        BodyShapeStatusBanner(
-                            hydrated = editorState.hydrated,
-                            isConnected = isConnected,
-                            syncState = syncState,
-                            localStatus = localStatus,
-                            syncError = syncError,
-                            xmlError = xmlTransfer.xmlError,
-                            onDismissXmlError = xmlTransfer.onDismissError,
-                            onRetrySync = ::handleRetrySync,
-                            onSaveAsNew = { showSaveAsDialog = true },
-                        )
-                    }
+    val listContentPadding = PaddingValues(
+        horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+        vertical = if (compactHeader) LocalLinkpointDensity.current.menuItemVerticalPadding else LocalLinkpointDensity.current.menuItemHorizontalPadding,
+    )
+    val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+    val controlsItems: LazyListScope.() -> Unit = {
+        item(key = "shape_header") {
+            if (compactHeader) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    Text(
+                        text = stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_live_shape_morphs", "Live Shape Morphs")),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = cs.onSurface,
+                    )
+                    PoseStandControlCard(
+                        host = host,
+                        tagPrefix = "shape_studio",
+                        showAutoStandToggle = true,
+                    )
+                    BodyShapeHistoryBar(
+                        editorState = editorState,
+                        isSyncInProgress = isSyncInProgress,
+                        onUndo = ::handleUndo,
+                        onRedo = ::handleRedo,
+                        onToggleCompare = ::handleToggleCompare,
+                    )
+                    BodyShapeActionRow(
+                        editorState = editorState,
+                        isConnected = isConnected,
+                        isSyncInProgress = isSyncInProgress,
+                        onRevert = ::handleRevert,
+                        onResetNeutral = ::handleResetNeutral,
+                        onSyncToGrid = ::handleSyncToGrid,
+                        onSaveAsNew = { showSaveAsDialog = true },
+                        onExportXml = xmlTransfer.onExportXml,
+                        onImportXml = xmlTransfer.onImportXml,
+                    )
+                    BodyShapeStatusBanner(
+                        hydrated = editorState.hydrated,
+                        isConnected = isConnected,
+                        syncState = syncState,
+                        localStatus = localStatus,
+                        syncError = syncError,
+                        xmlError = xmlTransfer.xmlError,
+                        onDismissXmlError = xmlTransfer.onDismissError,
+                        onRetrySync = ::handleRetrySync,
+                        onSaveAsNew = { showSaveAsDialog = true },
+                    )
                 }
-            }
-
-            item(key = "shape_search") {
-                ThemedSearchTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    accessibilityLabel = stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_shape_search_label", "Search shape sliders")),
-                    placeholder = {
-                        Text(
-                            pluralStringResource(
-                                ViewerResourceBridge.pluralResByName("settings_outfits_appearance_shape_search_placeholder", "Search %1\$d shape slider…", "Search %1\$d shape sliders…"),
-                                sexFilteredCount,
-                                sexFilteredCount,
-                            ),
-                        )
-                    },
-                    leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
-                    trailingIcon = if (searchQuery.isNotEmpty()) {
+            } else {
+                ThemedToolPanel(
+                    title = stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_live_shape_morphs", "Live Shape Morphs")),
+                    subtitle = stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_live_shape_subtitle", "Updates fitted-mesh collision volumes locally & syncs VisualParams to the grid")),
+                    headerActions = if (onOpenLivePreview != null) {
                         {
-                            ThemedIconButton(
-                                onClick = { searchQuery = "" },
-                                modifier = Modifier.testTag("shape_slider_search_clear"),
-                            ) {
-                                Icon(
-                                    LinkpointIcons.Action.Close,
-                                    contentDescription = stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_shape_search_clear_cd", "Clear search")),
-                                )
-                            }
+                            ThemedChip(
+                                label = stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_live_3d_preview", "Live 3D Preview")),
+                                icon = LinkpointIcons.World.Object3d,
+                                active = true,
+                                onClick = onOpenLivePreview,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("shape_open_live_preview"),
+                            )
                         }
                     } else {
                         null
                     },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("shape_slider_search"),
+                ) {
+                    PoseStandControlCard(
+                        host = host,
+                        tagPrefix = "shape_studio",
+                        showAutoStandToggle = true,
+                    )
+                    BodyShapeHistoryBar(
+                        editorState = editorState,
+                        isSyncInProgress = isSyncInProgress,
+                        onUndo = ::handleUndo,
+                        onRedo = ::handleRedo,
+                        onToggleCompare = ::handleToggleCompare,
+                    )
+                    BodyShapeActionRow(
+                        editorState = editorState,
+                        isConnected = isConnected,
+                        isSyncInProgress = isSyncInProgress,
+                        onRevert = ::handleRevert,
+                        onResetNeutral = ::handleResetNeutral,
+                        onSyncToGrid = ::handleSyncToGrid,
+                        onSaveAsNew = { showSaveAsDialog = true },
+                        onExportXml = xmlTransfer.onExportXml,
+                        onImportXml = xmlTransfer.onImportXml,
+                    )
+                    BodyShapeStatusBanner(
+                        hydrated = editorState.hydrated,
+                        isConnected = isConnected,
+                        syncState = syncState,
+                        localStatus = localStatus,
+                        syncError = syncError,
+                        xmlError = xmlTransfer.xmlError,
+                        onDismissXmlError = xmlTransfer.onDismissError,
+                        onRetrySync = ::handleRetrySync,
+                        onSaveAsNew = { showSaveAsDialog = true },
+                    )
+                }
+            }
+        }
+
+        item(key = "shape_search") {
+            ThemedSearchTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                accessibilityLabel = stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_shape_search_label", "Search shape sliders")),
+                placeholder = {
+                    Text(
+                        pluralStringResource(
+                            ViewerResourceBridge.pluralResByName("settings_outfits_appearance_shape_search_placeholder", "Search %1\$d shape slider…", "Search %1\$d shape sliders…"),
+                            sexFilteredCount,
+                            sexFilteredCount,
+                        ),
+                    )
+                },
+                leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
+                trailingIcon = if (searchQuery.isNotEmpty()) {
+                    {
+                        ThemedIconButton(
+                            onClick = { searchQuery = "" },
+                            modifier = Modifier.testTag("shape_slider_search_clear"),
+                        ) {
+                            Icon(
+                                LinkpointIcons.Action.Close,
+                                contentDescription = stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_shape_search_clear_cd", "Clear search")),
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("shape_slider_search"),
+            )
+        }
+
+        item(key = "shape_category_chips") {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+            ) {
+                val categoryEntries = categories.map { category ->
+                    val count = allGrouped[category]?.size ?: 0
+                    SubViewEntry(
+                        id = category,
+                        label = "${shapeCategoryLabel(category)} ($count)",
+                    )
+                }
+                ThemedSegmentedSubViewBar(
+                    entries = categoryEntries,
+                    selectedId = if (trimmedQuery.isEmpty()) selectedCategory else "",
+                    onSelect = { category ->
+                        selectedCategory = category
+                        if (searchQuery.isNotEmpty()) searchQuery = ""
+                    },
+                    hideOnLcars = false,
+                    rowTestTag = "shape_category_row",
+                    testTagProvider = { entry ->
+                        val category = entry.id
+                        "shape_cat_chip_$category"
+                    },
+                )
+                Text(
+                    text = stringResource(BodyShapeEditorLogic.sexFilterCaptionRes(isMale)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("shape_sex_filter_caption"),
                 )
             }
-
-            item(key = "shape_category_chips") {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                ) {
-                    val categoryEntries = categories.map { category ->
-                        val count = allGrouped[category]?.size ?: 0
-                        SubViewEntry(
-                            id = category,
-                            label = "${shapeCategoryLabel(category)} ($count)",
-                        )
-                    }
-                    ThemedSegmentedSubViewBar(
-                        entries = categoryEntries,
-                        selectedId = if (trimmedQuery.isEmpty()) selectedCategory else "",
-                        onSelect = { category ->
-                            selectedCategory = category
-                            if (searchQuery.isNotEmpty()) searchQuery = ""
+        }
+    }
+    val sliderItems: LazyListScope.() -> Unit = {
+        if (grouped.isEmpty()) {
+            item(key = "shape_no_matches") {
+                LinkpointStateBlock(
+                    kind = StateBlockKind.EMPTY,
+                    surface = StateBlockSurface.CARD,
+                    icon = LinkpointIcons.Status.NoResults,
+                    title = stringResource(UiComponentsR.string.settings_outfits_appearance_shape_search_empty_title),
+                    message = stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_shape_search_empty", "No shape sliders match \\\"%1\$s\\\"."), trimmedQuery),
+                    actionLabel = if (searchQuery.isNotEmpty()) {
+                        stringResource(ViewerResourceBridge.stringResByName("world_places_clear_search", "Clear search"))
+                    } else {
+                        null
+                    },
+                    onAction = if (searchQuery.isNotEmpty()) {
+                        { searchQuery = "" }
+                    } else {
+                        null
+                    },
+                    scrollable = false,
+                    primaryActionTestTag = "shape_search_clear_cta",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("shape_no_matches_empty"),
+                )
+            }
+        } else {
+            for ((category, sliders) in grouped) {
+                item(key = "shape_cat_$category") {
+                    ThemedSectionTitle("${shapeCategoryLabel(category)} (${sliders.size})")
+                }
+                items(sliders, key = { it.id }) { spec ->
+                    val value = VisualParams.readSlider(editorState.params, spec)
+                    val isWearableHover = spec.id == VisualParams.PARAM_ID_HOVER
+                    val isModified = editorState.isSliderModifiedFromBaseline(spec)
+                    val localizedLabel = visualParamLabel(spec)
+                    ThemedLabeledSlider(
+                        label = if (trimmedQuery.isNotEmpty()) "$localizedLabel (${shapeCategoryLabel(spec.category)})" else localizedLabel,
+                        value = value,
+                        onValueChange = { nextVal ->
+                            val nextState = host.appearanceDraft.onSliderChanged(spec, nextVal, itemId = wornShapeItemId)
+                            applyShapePreviewToScene(host, selfId, nextState.previewParams, editedSpec = spec)
                         },
-                        hideOnLcars = false,
-                        rowTestTag = "shape_category_row",
-                        testTagProvider = { entry ->
-                            val category = entry.id
-                            "shape_cat_chip_$category"
+                        onValueChangeFinished = {
+                            host.appearanceDraft.onSliderDragFinished()
                         },
-                    )
-                    Text(
-                        text = stringResource(BodyShapeEditorLogic.sexFilterCaptionRes(isMale)),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.testTag("shape_sex_filter_caption"),
+                        valueRange = 0f..1f,
+                        unit = if (isWearableHover) SliderValueUnit.METERS else SliderValueUnit.PERCENT,
+                        valueFormatter = if (isWearableHover) {
+                            { normalized ->
+                                val meters = (-2.0f + normalized * 4.0f).let {
+                                    if (kotlin.math.abs(it) < 0.016f) 0f else it
+                                }
+                                AccessibleControlsDefaults.formatSignedMeters(meters)
+                            }
+                        } else {
+                            null
+                        },
+                        summary = BodyShapeEditorLogic.sliderSummaryRes(spec)?.let { stringResource(it) },
+                        enabled = BodyShapeEditorLogic.canEditBodyShapeSliders(
+                            hydrated = editorState.hydrated,
+                            isSyncInProgress = isSyncInProgress,
+                        ),
+                        precisionStep = 0.01f,
+                        defaultValue = spec.defaultNormalized,
+                        allowDirectInput = true,
+                        worldInput = host.worldInput,
+                        testTagPrefix = "shape_slider_${spec.id}",
+                        sliderModifier = Modifier.testTag("shape_slider_${spec.id}"),
+                        numericInputConfig = SliderNumericInputConfig(
+                            mode = if (isWearableHover) {
+                                SliderNumericInputMode.SIGNED_METERS_2M
+                            } else {
+                                SliderNumericInputMode.INTEGER_0_TO_100
+                            },
+                            worldInput = host.worldInput,
+                            onNumericCommit = { committedVal ->
+                                val nextState = host.appearanceDraft.onSliderCommitted(spec, committedVal, itemId = wornShapeItemId)
+                                applyShapePreviewToScene(host, selfId, nextState.previewParams, editedSpec = spec)
+                            },
+                        ),
+                        onResetToBaseline = if (isModified) {
+                            {
+                                val nextState = host.appearanceDraft.onResetSliderToBaseline(spec, itemId = wornShapeItemId)
+                                applyShapePreviewToScene(host, selfId, nextState.previewParams, editedSpec = spec)
+                                localStatus = ctx.getString(
+                                    ViewerResourceBridge.stringResByName("settings_outfits_appearance_reset_slider_status", "Reset %1\$s to baseline"),
+                                    localizedLabel,
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        valueChipTestTag = "shape_value_chip_${spec.id}",
+                        numericFieldTestTag = "shape_numeric_input_${spec.id}",
+                        resetButtonTestTag = "shape_slider_reset_${spec.id}",
                     )
                 }
             }
-
-            if (grouped.isEmpty()) {
-                item(key = "shape_no_matches") {
-                    LinkpointStateBlock(
-                        kind = StateBlockKind.EMPTY,
-                        surface = StateBlockSurface.CARD,
-                        icon = LinkpointIcons.Status.NoResults,
-                        title = stringResource(UiComponentsR.string.settings_outfits_appearance_shape_search_empty_title),
-                        message = stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_shape_search_empty", "No shape sliders match \\\"%1\$s\\\"."), trimmedQuery),
-                        actionLabel = if (searchQuery.isNotEmpty()) {
-                            stringResource(ViewerResourceBridge.stringResByName("world_places_clear_search", "Clear search"))
-                        } else {
-                            null
-                        },
-                        onAction = if (searchQuery.isNotEmpty()) {
-                            { searchQuery = "" }
-                        } else {
-                            null
-                        },
-                        scrollable = false,
-                        primaryActionTestTag = "shape_search_clear_cta",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("shape_no_matches_empty"),
-                    )
+        }
+    }
+    Box(modifier = if (unifiedScroll) modifier.fillMaxWidth() else modifier.fillMaxSize()) {
+        if (useTwoColumnLayout) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("body_shape_two_column"),
+                horizontalArrangement = Arrangement.spacedBy(listSpacing),
+            ) {
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(0.42f)
+                        .fillMaxHeight()
+                        .testTag("shape_studio_controls_column"),
+                    contentPadding = listContentPadding,
+                    verticalArrangement = Arrangement.spacedBy(listSpacing),
+                ) {
+                    controlsItems()
                 }
-            } else {
-                for ((category, sliders) in grouped) {
-                    item(key = "shape_cat_$category") {
-                        ThemedSectionTitle("${shapeCategoryLabel(category)} (${sliders.size})")
-                    }
-                    items(sliders, key = { it.id }) { spec ->
-                        val value = VisualParams.readSlider(editorState.params, spec)
-                        val isWearableHover = spec.id == VisualParams.PARAM_ID_HOVER
-                        val isModified = editorState.isSliderModifiedFromBaseline(spec)
-                        val localizedLabel = visualParamLabel(spec)
-                        ThemedLabeledSlider(
-                            label = if (trimmedQuery.isNotEmpty()) "$localizedLabel (${shapeCategoryLabel(spec.category)})" else localizedLabel,
-                            value = value,
-                            onValueChange = { nextVal ->
-                                val nextState = host.appearanceDraft.onSliderChanged(spec, nextVal, itemId = wornShapeItemId)
-                                applyShapePreviewToScene(host, selfId, nextState.previewParams, editedSpec = spec)
-                            },
-                            onValueChangeFinished = {
-                                host.appearanceDraft.onSliderDragFinished()
-                            },
-                            valueRange = 0f..1f,
-                            unit = if (isWearableHover) SliderValueUnit.METERS else SliderValueUnit.PERCENT,
-                            valueFormatter = if (isWearableHover) {
-                                { normalized ->
-                                    val meters = (-2.0f + normalized * 4.0f).let {
-                                        if (kotlin.math.abs(it) < 0.016f) 0f else it
-                                    }
-                                    AccessibleControlsDefaults.formatSignedMeters(meters)
-                                }
-                            } else {
-                                null
-                            },
-                            summary = BodyShapeEditorLogic.sliderSummaryRes(spec)?.let { stringResource(it) },
-                            enabled = BodyShapeEditorLogic.canEditBodyShapeSliders(
-                                hydrated = editorState.hydrated,
-                                isSyncInProgress = isSyncInProgress,
-                            ),
-                            precisionStep = 0.01f,
-                            defaultValue = spec.defaultNormalized,
-                            allowDirectInput = true,
-                            worldInput = host.worldInput,
-                            testTagPrefix = "shape_slider_${spec.id}",
-                            sliderModifier = Modifier.testTag("shape_slider_${spec.id}"),
-                            numericInputConfig = SliderNumericInputConfig(
-                                mode = if (isWearableHover) {
-                                    SliderNumericInputMode.SIGNED_METERS_2M
-                                } else {
-                                    SliderNumericInputMode.INTEGER_0_TO_100
-                                },
-                                worldInput = host.worldInput,
-                                onNumericCommit = { committedVal ->
-                                    val nextState = host.appearanceDraft.onSliderCommitted(spec, committedVal, itemId = wornShapeItemId)
-                                    applyShapePreviewToScene(host, selfId, nextState.previewParams, editedSpec = spec)
-                                },
-                            ),
-                            onResetToBaseline = if (isModified) {
-                                {
-                                    val nextState = host.appearanceDraft.onResetSliderToBaseline(spec, itemId = wornShapeItemId)
-                                    applyShapePreviewToScene(host, selfId, nextState.previewParams, editedSpec = spec)
-                                    localStatus = ctx.getString(
-                                        ViewerResourceBridge.stringResByName("settings_outfits_appearance_reset_slider_status", "Reset %1\$s to baseline"),
-                                        localizedLabel,
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                            valueChipTestTag = "shape_value_chip_${spec.id}",
-                            numericFieldTestTag = "shape_numeric_input_${spec.id}",
-                            resetButtonTestTag = "shape_slider_reset_${spec.id}",
-                        )
-                    }
+                LazyColumn(
+                    state = shapeListState,
+                    modifier = Modifier
+                        .weight(0.58f)
+                        .fillMaxHeight()
+                        .testTag("shape_studio_list"),
+                    contentPadding = listContentPadding,
+                    verticalArrangement = Arrangement.spacedBy(listSpacing),
+                ) {
+                    sliderItems()
                 }
+            }
+        } else {
+            LazyColumn(
+                state = shapeListState,
+                modifier = (if (unifiedScroll) Modifier.fillMaxWidth().heightIn(max = 360.dp) else Modifier.fillMaxSize())
+                    .testTag("shape_studio_list"),
+                contentPadding = listContentPadding,
+                verticalArrangement = Arrangement.spacedBy(listSpacing),
+            ) {
+                controlsItems()
+                sliderItems()
             }
         }
         if (hostSnack == null) {

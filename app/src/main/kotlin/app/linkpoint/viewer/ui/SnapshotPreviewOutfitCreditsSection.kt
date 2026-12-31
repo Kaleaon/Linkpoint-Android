@@ -58,7 +58,6 @@ internal fun SnapshotPreviewOutfitCreditsSection(
     performHaptic: (HapticEffect) -> Unit,
 ) {
     val ctx = LocalContext.current
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
     val look = LocalLinkpointLook.current
     val spacing = look.densityTokens.listSpacing
@@ -92,6 +91,7 @@ internal fun SnapshotPreviewOutfitCreditsSection(
             .fillMaxWidth()
             .testTag("snapshot_preview_outfit_credits_editor"),
     ) {
+        val cs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()

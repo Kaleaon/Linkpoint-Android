@@ -116,53 +116,10 @@ internal fun resolveOrbitalCanopySubtitleColor(
 internal fun resolveOrbitalCapsuleBorderColor(
     colorScheme: ColorScheme,
     highContrast: Boolean = false,
-): Color {
-    val minRatio = ColorContrast.chromeFloor(highContrast)
-    val isLight = ColorContrast.relativeLuminance(colorScheme.surfaceContainerHigh) >= 0.35
-    val highlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLight)
-    val capsuleFrostedTint = ColorContrast.resolveLiquidGlassTintForContrast(
-        baseTint = colorScheme.surfaceContainerHigh,
-        alpha = 0.82f,
-        highlight = highlight,
-        isLight = isLight,
-        highContrast = highContrast,
-        refractionStrength = 0.95f,
-    )
-    val railFrostedTint = ColorContrast.resolveLiquidGlassTintForContrast(
-        baseTint = colorScheme.surfaceContainer,
-        alpha = 0.82f,
-        highlight = highlight,
-        isLight = isLight,
-        highContrast = highContrast,
-        refractionStrength = 0.95f,
-    )
-    val backgrounds = buildList {
-        add(colorScheme.surfaceContainerHigh.copy(alpha = 1f))
-        add(colorScheme.surfaceContainer.copy(alpha = 1f))
-        add(colorScheme.background.copy(alpha = 1f))
-        addAll(
-            ColorContrast.liquidGlassCompositeEnvelope(
-                tint = capsuleFrostedTint,
-                highlight = highlight,
-                isLight = isLight,
-                refractionStrength = 0.95f,
-            ),
-        )
-        addAll(
-            ColorContrast.liquidGlassCompositeEnvelope(
-                tint = railFrostedTint,
-                highlight = highlight,
-                isLight = isLight,
-                refractionStrength = 0.95f,
-            ),
-        )
-    }
-    return ColorContrast.ensureMinContrastAgainstAll(
-        fg = colorScheme.primary,
-        backgrounds = backgrounds,
-        minRatio = minRatio,
-    )
-}
+): Color = app.linkpoint.viewer.theme.resolveOrbitalCapsuleBorderColor(
+    colorScheme = colorScheme,
+    highContrast = highContrast,
+)
 
 /**
  * Resolves the Orbital HUD active navigation pill border color by clamping

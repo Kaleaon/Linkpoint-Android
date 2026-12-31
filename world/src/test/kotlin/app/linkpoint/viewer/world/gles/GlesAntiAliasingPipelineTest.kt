@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world.gles
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.viewer.world.AntiAliasingMode
@@ -371,25 +372,79 @@ class GlesAntiAliasingPipelineTest {
     }
 
     @Test
-    fun `EGL config policy keeps ES 3_0 single-sample and probes MSAA with fallback on ES 2_0`() {
-        val es3Candidates = GlesEglConfigPolicy.buildConfigCandidates(preferEs3 = true)
-        assertEquals(2, es3Candidates.size)
-        assertTrue(es3Candidates.all { it.msaaSamples == 0 })
+    fun `ES 2_0 window MSAA gate allows MSAA only for MSAA_4X on non-constrained devices without battery saver`() {
+        for (tier in DeviceTier.entries) {
+            for (mode in AntiAliasingMode.entries) {
+                for (batterySaver in listOf(false, true)) {
+                    val expected = mode == AntiAliasingMode.MSAA_4X &&
+                        tier != DeviceTier.CONSTRAINED &&
+                        !batterySaver
+                    assertEquals(
+                        "mode=$mode tier=$tier batterySaver=$batterySaver",
+                        expected,
+                        GlesAntiAliasingPolicy.shouldAllowEs2WindowMsaa(
+                            requestedMode = mode,
+                            deviceTier = tier,
+                            batterySaverEnabled = batterySaver,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `EGL config policy keeps ES 3_0 single-sample and gates ES 2_0 MSAA probing on allowEs2WindowMsaa`() {
+        for (allowMsaa in listOf(false, true)) {
+            val es3Candidates = GlesEglConfigPolicy.buildConfigCandidates(
+                preferEs3 = true,
+                allowEs2WindowMsaa = allowMsaa,
+            )
+            assertEquals(2, es3Candidates.size)
+            assertEquals(listOf(0, 0), es3Candidates.map { it.msaaSamples })
+            assertEquals(listOf(24, 16), es3Candidates.map { it.depthBits })
+            assertTrue(
+                es3Candidates.none { candidate ->
+                    candidate.attribs.any {
+                        it == GlesEglConfigPolicy.EGL_SAMPLE_BUFFERS || it == GlesEglConfigPolicy.EGL_SAMPLES
+                    }
+                },
+            )
+        }
+
+        val es2DefaultCandidates = GlesEglConfigPolicy.buildConfigCandidates(preferEs3 = false)
+        assertEquals(2, es2DefaultCandidates.size)
+        assertEquals(listOf(0, 0), es2DefaultCandidates.map { it.msaaSamples })
+        assertEquals(listOf(24, 16), es2DefaultCandidates.map { it.depthBits })
         assertTrue(
-            es3Candidates.none { candidate ->
+            es2DefaultCandidates.none { candidate ->
                 candidate.attribs.any {
                     it == GlesEglConfigPolicy.EGL_SAMPLE_BUFFERS || it == GlesEglConfigPolicy.EGL_SAMPLES
                 }
             },
         )
 
-        val es2Candidates = GlesEglConfigPolicy.buildConfigCandidates(preferEs3 = false)
-        assertEquals(6, es2Candidates.size)
-        assertEquals(listOf(4, 4, 2, 2, 0, 0), es2Candidates.map { it.msaaSamples })
-        assertTrue(es2Candidates.first().attribs.contains(GlesEglConfigPolicy.EGL_SAMPLE_BUFFERS))
-        assertTrue(es2Candidates.first().attribs.contains(GlesEglConfigPolicy.EGL_SAMPLES))
-        assertFalse(es2Candidates.last().attribs.contains(GlesEglConfigPolicy.EGL_SAMPLE_BUFFERS))
-        assertFalse(es2Candidates.last().attribs.contains(GlesEglConfigPolicy.EGL_SAMPLES))
+        val es2SingleSampleCandidates = GlesEglConfigPolicy.buildConfigCandidates(
+            preferEs3 = false,
+            allowEs2WindowMsaa = false,
+        )
+        assertEquals(es2DefaultCandidates, es2SingleSampleCandidates)
+
+        val es2MsaaCandidates = GlesEglConfigPolicy.buildConfigCandidates(
+            preferEs3 = false,
+            allowEs2WindowMsaa = true,
+        )
+        assertEquals(6, es2MsaaCandidates.size)
+        assertEquals(listOf(4, 4, 2, 2, 0, 0), es2MsaaCandidates.map { it.msaaSamples })
+        assertEquals(listOf(24, 16, 24, 16, 24, 16), es2MsaaCandidates.map { it.depthBits })
+        for (candidate in es2MsaaCandidates.take(4)) {
+            assertTrue(candidate.attribs.contains(GlesEglConfigPolicy.EGL_SAMPLE_BUFFERS))
+            assertTrue(candidate.attribs.contains(GlesEglConfigPolicy.EGL_SAMPLES))
+        }
+        for (candidate in es2MsaaCandidates.drop(4)) {
+            assertFalse(candidate.attribs.contains(GlesEglConfigPolicy.EGL_SAMPLE_BUFFERS))
+            assertFalse(candidate.attribs.contains(GlesEglConfigPolicy.EGL_SAMPLES))
+        }
     }
 
     @Test

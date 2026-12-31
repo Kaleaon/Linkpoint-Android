@@ -208,6 +208,63 @@ object SkinContractsVerifier {
         return "sha256:$digest"
     }
 
+    private fun resolveUpstreamMainRef(upstreamDesignRepoDir: File): String = try {
+        val proc =
+            ProcessBuilder(
+                "git",
+                "-C",
+                upstreamDesignRepoDir.absolutePath,
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                "refs/remotes/origin/main",
+            ).redirectErrorStream(true)
+                .start()
+        proc.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        if (proc.waitFor() == 0) "origin/main" else "HEAD"
+    } catch (_: Exception) {
+        "HEAD"
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun gitShowUpstreamJson(
+        upstreamDesignRepoDir: File,
+        gitRef: String,
+        repoRelativePath: String,
+        errors: MutableList<String>,
+    ): Map<String, Any?>? {
+        val process =
+            try {
+                ProcessBuilder(
+                    "git",
+                    "-C",
+                    upstreamDesignRepoDir.absolutePath,
+                    "show",
+                    "$gitRef:$repoRelativePath",
+                ).redirectErrorStream(false)
+                    .start()
+            } catch (e: Exception) {
+                errors += "failed to run git show in upstream linkpoint-design checkout '${upstreamDesignRepoDir.path}': ${e.message}"
+                return null
+            }
+        val stdout = process.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val stderr = process.errorStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val exitCode = process.waitFor()
+        if (exitCode != 0) {
+            errors +=
+                "upstream linkpoint-design ref '$gitRef' does not contain $repoRelativePath " +
+                "in '${upstreamDesignRepoDir.path}' (git exit $exitCode: ${stderr.trim()}). " +
+                "Update linkpoint-design/$repoRelativePath first and sync sourceCommit."
+            return null
+        }
+        return try {
+            JsonSlurper().parseText(stdout) as? Map<String, Any?>
+        } catch (e: Exception) {
+            errors += "failed to parse upstream $repoRelativePath at ref '$gitRef': ${e.message}"
+            null
+        }
+    }
+
     @Suppress("UNCHECKED_CAST")
     internal fun loadUpstreamDesignJson(
         repoRelativePath: String,
@@ -221,6 +278,7 @@ object SkinContractsVerifier {
                 errors += "upstream linkpoint-design checkout directory does not exist: ${upstreamDesignRepoDir.path}"
                 return null
             }
+            val targetRef = resolveUpstreamMainRef(upstreamDesignRepoDir)
             val ancestorProcess =
                 try {
                     ProcessBuilder(
@@ -230,7 +288,7 @@ object SkinContractsVerifier {
                         "merge-base",
                         "--is-ancestor",
                         sourceCommit,
-                        "HEAD",
+                        targetRef,
                     ).redirectErrorStream(true)
                         .start()
                 } catch (e: Exception) {
@@ -241,42 +299,18 @@ object SkinContractsVerifier {
             val ancestorExit = ancestorProcess.waitFor()
             if (ancestorExit != 0) {
                 errors +=
-                    "upstream linkpoint-design commit '$sourceCommit' is not reachable from HEAD in " +
+                    "upstream linkpoint-design commit '$sourceCommit' is not reachable from $targetRef in " +
                     "'${upstreamDesignRepoDir.path}' (git merge-base --is-ancestor exit $ancestorExit" +
                     "${if (ancestorOutput.isNotBlank()) ": ${ancestorOutput.trim()}" else ""}). " +
-                    "Ensure sourceCommit is merged into linkpoint-design main before syncing Android."
+                    "Merge the design PR into linkpoint-design main before syncing Android."
                 return null
             }
-            val process =
-                try {
-                    ProcessBuilder(
-                        "git",
-                        "-C",
-                        upstreamDesignRepoDir.absolutePath,
-                        "show",
-                        "$sourceCommit:$repoRelativePath",
-                    ).redirectErrorStream(false)
-                        .start()
-                } catch (e: Exception) {
-                    errors += "failed to run git show in upstream linkpoint-design checkout '${upstreamDesignRepoDir.path}': ${e.message}"
-                    return null
-                }
-            val stdout = process.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val stderr = process.errorStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val exitCode = process.waitFor()
-            if (exitCode != 0) {
-                errors +=
-                    "upstream linkpoint-design commit '$sourceCommit' does not contain $repoRelativePath " +
-                    "in '${upstreamDesignRepoDir.path}' (git exit $exitCode: ${stderr.trim()}). " +
-                    "Update linkpoint-design/$repoRelativePath first and sync sourceCommit."
-                return null
-            }
-            return try {
-                JsonSlurper().parseText(stdout) as? Map<String, Any?>
-            } catch (e: Exception) {
-                errors += "failed to parse upstream $repoRelativePath at commit '$sourceCommit': ${e.message}"
-                null
-            }
+            return gitShowUpstreamJson(
+                upstreamDesignRepoDir = upstreamDesignRepoDir,
+                gitRef = sourceCommit,
+                repoRelativePath = repoRelativePath,
+                errors = errors,
+            )
         }
         if (verifyUpstreamRemote) {
             val url = "$UPSTREAM_DESIGN_RAW_BASE_URL/$sourceCommit/$repoRelativePath"
@@ -322,19 +356,52 @@ object SkinContractsVerifier {
         return null
     }
 
-    @Suppress("UNCHECKED_CAST")
-    private fun loadUpstreamSkinContractsJson(
+    internal fun verifyUpstreamDesignProvenance(
+        repoRelativePath: String,
         sourceCommit: String,
+        declaredSourceHash: String,
         upstreamDesignRepoDir: File?,
         verifyUpstreamRemote: Boolean,
+        requireDesignHead: Boolean,
         errors: MutableList<String>,
-    ): Map<String, Any?>? = loadUpstreamDesignJson(
-        repoRelativePath = "docs/skin-contracts.v1.json",
-        sourceCommit = sourceCommit,
-        upstreamDesignRepoDir = upstreamDesignRepoDir,
-        verifyUpstreamRemote = verifyUpstreamRemote,
-        errors = errors,
-    )
+    ) {
+        val upstreamParsed =
+            loadUpstreamDesignJson(
+                repoRelativePath = repoRelativePath,
+                sourceCommit = sourceCommit,
+                upstreamDesignRepoDir = upstreamDesignRepoDir,
+                verifyUpstreamRemote = verifyUpstreamRemote,
+                errors = errors,
+            )
+        if (upstreamParsed != null) {
+            val upstreamHash = computeContentHash(upstreamParsed)
+            if (declaredSourceHash != upstreamHash) {
+                errors +=
+                    "upstream provenance mismatch: sourceContentHash '$declaredSourceHash' does not match " +
+                    "canonical SHA-256 '$upstreamHash' of linkpoint-design@$sourceCommit $repoRelativePath. " +
+                    "Update linkpoint-design/$repoRelativePath first and re-sync Android."
+            }
+            if (requireDesignHead && upstreamDesignRepoDir != null) {
+                val targetRef = resolveUpstreamMainRef(upstreamDesignRepoDir)
+                val headParsed =
+                    gitShowUpstreamJson(
+                        upstreamDesignRepoDir = upstreamDesignRepoDir,
+                        gitRef = targetRef,
+                        repoRelativePath = repoRelativePath,
+                        errors = errors,
+                    )
+                if (headParsed != null) {
+                    val headHash = computeContentHash(headParsed)
+                    if (declaredSourceHash != headHash) {
+                        errors +=
+                            "stale upstream contract: sourceContentHash '$declaredSourceHash' (from $sourceCommit) " +
+                            "does not match canonical SHA-256 '$headHash' of linkpoint-design@$targetRef $repoRelativePath. " +
+                            "Re-sync $repoRelativePath from linkpoint-design $targetRef."
+                    }
+                }
+            }
+        }
+    }
 
     @Suppress("UNCHECKED_CAST")
     fun verify(
@@ -342,6 +409,7 @@ object SkinContractsVerifier {
         canonicalTokensFile: File,
         upstreamDesignRepoDir: File? = null,
         verifyUpstreamRemote: Boolean = false,
+        requireDesignHead: Boolean = false,
     ) {
         val errors = mutableListOf<String>()
 
@@ -408,22 +476,15 @@ object SkinContractsVerifier {
             declaredSourceHash != null &&
             contentHashRegex.matches(declaredSourceHash)
         ) {
-            val upstreamParsed =
-                loadUpstreamSkinContractsJson(
-                    sourceCommit = sourceCommit,
-                    upstreamDesignRepoDir = upstreamDesignRepoDir,
-                    verifyUpstreamRemote = verifyUpstreamRemote,
-                    errors = errors,
-                )
-            if (upstreamParsed != null) {
-                val upstreamHash = computeContentHash(upstreamParsed)
-                if (declaredSourceHash != upstreamHash) {
-                    errors +=
-                        "upstream provenance mismatch: sourceContentHash '$declaredSourceHash' does not match " +
-                        "canonical SHA-256 '$upstreamHash' of linkpoint-design@$sourceCommit docs/skin-contracts.v1.json. " +
-                        "Update linkpoint-design/docs/skin-contracts.v1.json first and re-sync Android."
-                }
-            }
+            verifyUpstreamDesignProvenance(
+                repoRelativePath = "docs/skin-contracts.v1.json",
+                sourceCommit = sourceCommit,
+                declaredSourceHash = declaredSourceHash,
+                upstreamDesignRepoDir = upstreamDesignRepoDir,
+                verifyUpstreamRemote = verifyUpstreamRemote,
+                requireDesignHead = requireDesignHead,
+                errors = errors,
+            )
         }
 
         val canonicalParsed =
@@ -988,6 +1049,232 @@ abstract class TestSkinContractsVerifierTask : DefaultTask() {
                 NavigationTaxonomyVerifier.verify(
                     navigationTaxonomyFile = driftedTaxonomyAndroidFile,
                     upstreamDesignRepoDir = mockUpstreamRepo,
+                )
+            }
+
+            // 17. ScreenCatalogVerifier supports optional extendedScreens and rejects overlaps or non-.kt androidSource.
+            val catalogWithExtended =
+                JsonSlurper().parseText(liveScreenCatalog.readText(Charsets.UTF_8)) as MutableMap<String, Any?>
+            catalogWithExtended["extendedScreens"] =
+                listOf(
+                    mapOf(
+                        "id" to "SAMPLE_EXTENDED_SCREEN",
+                        "label" to "Sample Extended Screen",
+                        "androidSource" to "SampleExtendedScreen.kt",
+                    ),
+                )
+            val validExtendedHash = SkinContractsVerifier.computeContentHash(catalogWithExtended)
+            catalogWithExtended["contentHash"] = validExtendedHash
+            catalogWithExtended["sourceContentHash"] = validExtendedHash
+            val validExtendedFile = File(tempRoot, "valid-extended-screen-catalog.json")
+            writeJson(validExtendedFile, catalogWithExtended)
+            ScreenCatalogVerifier.verify(validExtendedFile)
+
+            val overlappingExtended =
+                JsonSlurper().parseText(liveScreenCatalog.readText(Charsets.UTF_8)) as MutableMap<String, Any?>
+            val firstScreenId = ((overlappingExtended["screens"] as List<Map<String, Any?>>).first()["id"] as String)
+            overlappingExtended["extendedScreens"] =
+                listOf(
+                    mapOf(
+                        "id" to firstScreenId,
+                        "label" to "Overlapping Screen",
+                        "androidSource" to "Overlap.kt",
+                    ),
+                )
+            val overlapHash = SkinContractsVerifier.computeContentHash(overlappingExtended)
+            overlappingExtended["contentHash"] = overlapHash
+            overlappingExtended["sourceContentHash"] = overlapHash
+            val overlapFile = File(tempRoot, "overlap-extended-screen-catalog.json")
+            writeJson(overlapFile, overlappingExtended)
+            expectFailure("extendedScreens overlapping with screens", "overlaps with screens") {
+                ScreenCatalogVerifier.verify(overlapFile)
+            }
+
+            // 18. DesignContractsSync rejects dirty working trees and commits not reachable from origin/main.
+            val syncMockRepo = File(tempRoot, "mock-sync-linkpoint-design").apply { mkdirs() }
+            runGit(syncMockRepo, "init")
+            runGit(syncMockRepo, "config", "user.email", "test@linkpoint.app")
+            runGit(syncMockRepo, "config", "user.name", "Linkpoint Test")
+            val trackedFile = File(syncMockRepo, "README.md")
+            trackedFile.writeText("# mock linkpoint-design\n", Charsets.UTF_8)
+            runGit(syncMockRepo, "add", "README.md")
+            runGit(syncMockRepo, "commit", "-m", "initial main commit")
+            val mergedCommit = runGit(syncMockRepo, "rev-parse", "HEAD")
+            runGit(syncMockRepo, "update-ref", "refs/remotes/origin/main", mergedCommit)
+
+            // Clean commit reachable from origin/main passes checkout validation.
+            val validatedCommit = DesignContractsSync.validateUpstreamCheckout(syncMockRepo)
+            if (validatedCommit != mergedCommit) {
+                throw GradleException("Expected validated commit '$mergedCommit', got '$validatedCommit'")
+            }
+
+            // Dirty working tree fails validation.
+            trackedFile.writeText("# dirty edit\n", Charsets.UTF_8)
+            expectFailure("dirty linkpoint-design checkout", "dirty linkpoint-design checkout") {
+                DesignContractsSync.validateUpstreamCheckout(syncMockRepo)
+            }
+
+            // Unmerged local commit not reachable from origin/main fails validation.
+            runGit(syncMockRepo, "add", "README.md")
+            runGit(syncMockRepo, "commit", "-m", "unmerged local commit")
+            expectFailure("unmerged linkpoint-design commit", "not reachable from origin/main") {
+                DesignContractsSync.validateUpstreamCheckout(syncMockRepo)
+            }
+
+            // 19. Freshness mode tolerates unrelated upstream commits and rejects stale contracts at HEAD.
+            val freshRepo = File(tempRoot, "fresh-linkpoint-design").apply { mkdirs() }
+            runGit(freshRepo, "init")
+            runGit(freshRepo, "config", "user.email", "test@linkpoint.app")
+            runGit(freshRepo, "config", "user.name", "Linkpoint Test")
+            val freshSkinLive = cloneLive()
+            val freshIconLive =
+                JsonSlurper().parseText(liveIconRegistry.readText(Charsets.UTF_8)) as MutableMap<String, Any?>
+            val freshCatalogLive =
+                JsonSlurper().parseText(liveScreenCatalog.readText(Charsets.UTF_8)) as MutableMap<String, Any?>
+            val freshTaxonomyLive =
+                JsonSlurper().parseText(liveNavigationTaxonomy.readText(Charsets.UTF_8)) as MutableMap<String, Any?>
+            fun stripProvenance(src: Map<String, Any?>): Map<String, Any?> = src.toMutableMap().apply {
+                remove("sourceCommit")
+                remove("contentHash")
+                remove("sourceContentHash")
+            }
+            writeJson(File(freshRepo, "docs/skin-contracts.v1.json"), stripProvenance(freshSkinLive))
+            writeJson(File(freshRepo, "docs/icon-registry.v1.json"), stripProvenance(freshIconLive))
+            writeJson(File(freshRepo, "docs/screen-catalog.json"), stripProvenance(freshCatalogLive))
+            writeJson(File(freshRepo, "docs/navigation-taxonomy.v1.json"), stripProvenance(freshTaxonomyLive))
+            runGit(freshRepo, "add", "docs/")
+            runGit(freshRepo, "commit", "-m", "base contracts on main")
+            val baseMainCommit = runGit(freshRepo, "rev-parse", "HEAD")
+
+            // Add an unrelated commit (e.g. README edit) so HEAD moves ahead without changing contracts.
+            File(freshRepo, "README.md").writeText("# Linkpoint Design\n", Charsets.UTF_8)
+            runGit(freshRepo, "add", "README.md")
+            runGit(freshRepo, "commit", "-m", "unrelated README update")
+            val mainHeadCommit = runGit(freshRepo, "rev-parse", "HEAD")
+            runGit(freshRepo, "update-ref", "refs/remotes/origin/main", mainHeadCommit)
+
+            val baseSkinFile =
+                File(tempRoot, "base-skin-contracts.json").also { file ->
+                    writeJson(file, freshSkinLive.toMutableMap().apply { put("sourceCommit", baseMainCommit) })
+                }
+            val baseIconFile =
+                File(tempRoot, "base-icon-registry.json").also { file ->
+                    writeJson(file, freshIconLive.toMutableMap().apply { put("sourceCommit", baseMainCommit) })
+                }
+            val baseCatalogFile =
+                File(tempRoot, "base-screen-catalog.json").also { file ->
+                    writeJson(file, freshCatalogLive.toMutableMap().apply { put("sourceCommit", baseMainCommit) })
+                }
+            val baseTaxonomyFile =
+                File(tempRoot, "base-navigation-taxonomy.json").also { file ->
+                    writeJson(file, freshTaxonomyLive.toMutableMap().apply { put("sourceCommit", baseMainCommit) })
+                }
+
+            // Unrelated commit at origin/main must still pass with requireDesignHead = true.
+            SkinContractsVerifier.verify(
+                skinContractsFile = baseSkinFile,
+                canonicalTokensFile = canonicalSnapshot,
+                upstreamDesignRepoDir = freshRepo,
+                requireDesignHead = true,
+            )
+            IconRegistryCodegen.verifyProvenance(
+                iconRegistryFile = baseIconFile,
+                upstreamDesignRepoDir = freshRepo,
+                requireDesignHead = true,
+            )
+            ScreenCatalogVerifier.verify(
+                screenCatalogFile = baseCatalogFile,
+                upstreamDesignRepoDir = freshRepo,
+                requireDesignHead = true,
+            )
+            NavigationTaxonomyVerifier.verify(
+                navigationTaxonomyFile = baseTaxonomyFile,
+                upstreamDesignRepoDir = freshRepo,
+                requireDesignHead = true,
+            )
+
+            // 20. An unmerged side-branch commit fails ancestry verification against origin/main even when checked out as HEAD.
+            runGit(freshRepo, "checkout", "-b", "feature/unmerged-skin")
+            val unmergedSkinPayload =
+                cloneLive().apply {
+                    remove("sourceCommit")
+                    remove("contentHash")
+                    remove("sourceContentHash")
+                    (get("metadata") as MutableMap<String, Any?>)["version"] = "1.0.77"
+                }
+            writeJson(File(freshRepo, "docs/skin-contracts.v1.json"), unmergedSkinPayload)
+            runGit(freshRepo, "add", "docs/skin-contracts.v1.json")
+            runGit(freshRepo, "commit", "-m", "unmerged branch skin change")
+            val unmergedBranchCommit = runGit(freshRepo, "rev-parse", "HEAD")
+
+            val unmergedSkinHash = SkinContractsVerifier.computeContentHash(unmergedSkinPayload)
+            val unmergedAndroidSkinFile =
+                File(tempRoot, "unmerged-skin-contracts.json").also { file ->
+                    writeJson(
+                        file,
+                        unmergedSkinPayload.toMutableMap().apply {
+                            put("sourceCommit", unmergedBranchCommit)
+                            put("contentHash", unmergedSkinHash)
+                            put("sourceContentHash", unmergedSkinHash)
+                        },
+                    )
+                }
+            expectFailure("unmerged branch commit rejected against origin/main", "not reachable from origin/main") {
+                SkinContractsVerifier.verify(
+                    skinContractsFile = unmergedAndroidSkinFile,
+                    canonicalTokensFile = canonicalSnapshot,
+                    upstreamDesignRepoDir = freshRepo,
+                    requireDesignHead = true,
+                )
+            }
+
+            // 21. Merging upstream contract changes into origin/main causes stale ancestor snapshots to fail under requireDesignHead = true.
+            runGit(freshRepo, "checkout", mainHeadCommit)
+            writeJson(File(freshRepo, "docs/skin-contracts.v1.json"), driftedUpstream)
+            writeJson(File(freshRepo, "docs/icon-registry.v1.json"), driftedUpstreamIcons)
+            writeJson(File(freshRepo, "docs/screen-catalog.json"), driftedUpstreamCatalog)
+            writeJson(File(freshRepo, "docs/navigation-taxonomy.v1.json"), driftedUpstreamTaxonomy)
+            runGit(freshRepo, "add", "docs/")
+            runGit(freshRepo, "commit", "-m", "advance all contracts on main")
+            val advancedMainCommit = runGit(freshRepo, "rev-parse", "HEAD")
+            runGit(freshRepo, "update-ref", "refs/remotes/origin/main", advancedMainCommit)
+
+            // Without requireDesignHead, historical ancestor still passes.
+            SkinContractsVerifier.verify(
+                skinContractsFile = baseSkinFile,
+                canonicalTokensFile = canonicalSnapshot,
+                upstreamDesignRepoDir = freshRepo,
+                requireDesignHead = false,
+            )
+
+            // With requireDesignHead = true, all 4 stale contracts fail with an actionable staleness message.
+            expectFailure("stale skin-contracts rejected at origin/main", "stale upstream contract") {
+                SkinContractsVerifier.verify(
+                    skinContractsFile = baseSkinFile,
+                    canonicalTokensFile = canonicalSnapshot,
+                    upstreamDesignRepoDir = freshRepo,
+                    requireDesignHead = true,
+                )
+            }
+            expectFailure("stale icon-registry rejected at origin/main", "stale upstream contract") {
+                IconRegistryCodegen.verifyProvenance(
+                    iconRegistryFile = baseIconFile,
+                    upstreamDesignRepoDir = freshRepo,
+                    requireDesignHead = true,
+                )
+            }
+            expectFailure("stale screen-catalog rejected at origin/main", "stale upstream contract") {
+                ScreenCatalogVerifier.verify(
+                    screenCatalogFile = baseCatalogFile,
+                    upstreamDesignRepoDir = freshRepo,
+                    requireDesignHead = true,
+                )
+            }
+            expectFailure("stale navigation-taxonomy rejected at origin/main", "stale upstream contract") {
+                NavigationTaxonomyVerifier.verify(
+                    navigationTaxonomyFile = baseTaxonomyFile,
+                    upstreamDesignRepoDir = freshRepo,
+                    requireDesignHead = true,
                 )
             }
 
