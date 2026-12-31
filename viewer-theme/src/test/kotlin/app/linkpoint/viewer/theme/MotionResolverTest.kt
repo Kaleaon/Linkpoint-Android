@@ -1,0 +1,72 @@
+package app.linkpoint.viewer.theme
+
+import app.linkpoint.core.TestTimeoutRule
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+class MotionResolverTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
+    @Test
+    fun motionResolverConstantsMatchGeneratedCanonicalMotionTokens() {
+        assertEquals(CanonicalMotionTokens.STANDARD_SETTLE_DURATION_MS, MotionResolver.STANDARD_SETTLE_DURATION_MS)
+        assertEquals(CanonicalMotionTokens.STANDARD_PRESS_DURATION_MS, MotionResolver.STANDARD_PRESS_DURATION_MS)
+        assertEquals(CanonicalMotionTokens.STANDARD_REFLOW_DURATION_MS, MotionResolver.STANDARD_REFLOW_DURATION_MS)
+        assertEquals(
+            CanonicalMotionTokens.STANDARD_TOGGLE_SLIDE_DURATION_MS,
+            MotionResolver.STANDARD_TOGGLE_SLIDE_DURATION_MS,
+        )
+        assertEquals(CanonicalMotionTokens.EXPRESSIVE_SETTLE_DURATION_MS, MotionResolver.EXPRESSIVE_SETTLE_DURATION_MS)
+        assertEquals(CanonicalMotionTokens.EXPRESSIVE_PRESS_DURATION_MS, MotionResolver.EXPRESSIVE_PRESS_DURATION_MS)
+        assertEquals(CanonicalMotionTokens.EXPRESSIVE_REFLOW_DURATION_MS, MotionResolver.EXPRESSIVE_REFLOW_DURATION_MS)
+        assertEquals(
+            CanonicalMotionTokens.EXPRESSIVE_TOGGLE_SLIDE_DURATION_MS,
+            MotionResolver.EXPRESSIVE_TOGGLE_SLIDE_DURATION_MS,
+        )
+        assertEquals(
+            CanonicalMotionTokens.EXPRESSIVE_SPRING_DAMPING_RATIO,
+            MotionResolver.EXPRESSIVE_SPRING_DAMPING_RATIO,
+            0.0001f,
+        )
+        assertEquals(
+            CanonicalMotionTokens.EXPRESSIVE_SPRING_STIFFNESS,
+            MotionResolver.EXPRESSIVE_SPRING_STIFFNESS,
+            0.0001f,
+        )
+    }
+
+    @Test
+    fun motionResolverResolvesStandardExpressiveAndReducedProfilesFromGeneratedTokens() {
+        val standard = MotionResolver.resolve(MotionProfile.STANDARD)
+        assertEquals(MotionProfile.STANDARD, standard.effectiveProfile)
+        assertFalse(standard.isExpressiveActive)
+        assertFalse(standard.isMotionCollapsed)
+        assertEquals(CanonicalMotionTokens.STANDARD_SETTLE_DURATION_MS, standard.settleDurationMs)
+        assertEquals(CanonicalMotionTokens.STANDARD_PRESS_DURATION_MS, standard.pressDurationMs)
+        assertEquals(CanonicalMotionTokens.STANDARD_REFLOW_DURATION_MS, standard.reflowDurationMs)
+        assertEquals(CanonicalMotionTokens.STANDARD_TOGGLE_SLIDE_DURATION_MS, standard.toggleSlideDurationMs)
+
+        val expressive = MotionResolver.resolve(MotionProfile.EXPRESSIVE)
+        assertEquals(MotionProfile.EXPRESSIVE, expressive.effectiveProfile)
+        assertTrue(expressive.isExpressiveActive)
+        assertTrue(expressive.isSpringSettle)
+        assertEquals(CanonicalMotionTokens.EXPRESSIVE_SETTLE_DURATION_MS, expressive.settleDurationMs)
+        assertEquals(CanonicalMotionTokens.EXPRESSIVE_PRESS_DURATION_MS, expressive.pressDurationMs)
+        assertEquals(CanonicalMotionTokens.EXPRESSIVE_REFLOW_DURATION_MS, expressive.reflowDurationMs)
+        assertEquals(CanonicalMotionTokens.EXPRESSIVE_TOGGLE_SLIDE_DURATION_MS, expressive.toggleSlideDurationMs)
+        assertEquals(CanonicalMotionTokens.EXPRESSIVE_SPRING_DAMPING_RATIO, expressive.springDampingRatio, 0.0001f)
+        assertEquals(CanonicalMotionTokens.EXPRESSIVE_SPRING_STIFFNESS, expressive.springStiffness, 0.0001f)
+
+        val reduced = MotionResolver.resolve(MotionProfile.EXPRESSIVE, reducedMotion = true)
+        assertEquals(MotionProfile.REDUCED, reduced.effectiveProfile)
+        assertTrue(reduced.isMotionCollapsed)
+        assertEquals(CanonicalMotionTokens.REDUCED_SETTLE_DURATION_MS, reduced.settleDurationMs)
+        assertEquals(CanonicalMotionTokens.REDUCED_PRESS_DURATION_MS, reduced.pressDurationMs)
+        assertEquals(CanonicalMotionTokens.REDUCED_REFLOW_DURATION_MS, reduced.reflowDurationMs)
+        assertEquals(CanonicalMotionTokens.REDUCED_TOGGLE_SLIDE_DURATION_MS, reduced.toggleSlideDurationMs)
+    }
+}

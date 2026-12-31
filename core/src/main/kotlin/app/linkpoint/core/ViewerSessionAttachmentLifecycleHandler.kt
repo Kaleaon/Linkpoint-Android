@@ -679,18 +679,29 @@ internal fun ViewerSession.detachAttachmentsBatchResult(
 }
 
 /**
- * Attach a rezzed world object by [localId] to [attachmentPt] via `ObjectAttach` (Low 112).
+ * Attach a rezzed world object by [localId] to [attachmentPt] via `ObjectAttach` (Low 112),
+ * returning a typed [OutfitActionResult].
+ * Enforces connection state, the outfit mutation busy lock, target validation (rejecting avatars
+ * and already-worn attachments), RLVa `@addoutfit` / `@detach` restrictions, and the
+ * [AttachmentOccupancySnapshot.MAX_ATTACHMENTS] (38) attachment cap before sending `ObjectAttach`.
  * When [add] is true, sets bit `0x80` ([Messages.ATTACHMENT_ADD_FLAG]) so existing items on the
- * target point remain worn. Respects RLVa `@addoutfit` / `@detach` restrictions.
+ * target point remain worn.
  */
-internal fun ViewerSession.attachWorldObjectImpl(
+internal fun ViewerSession.attachWorldObjectResultImpl(
     localId: Long,
     attachmentPt: Int = 0,
     add: Boolean = true,
     rotation: Quat = Quat.IDENTITY,
-): Boolean {
-    requireConnected()
-    val target = resolveWorldObjectTarget(localId, "attach") ?: return false
+): OutfitActionResult {
+    if (!isConnectedForOutfitAction()) {
+        val _ = _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
+        return OutfitActionResult.NotConnected
+    }
+    outfitMutationBusyResult()?.let { return it }
+    val target = when (val resolution = resolveWorldObjectTargetResult(localId, "attach")) {
+        is WorldObjectTargetResolution.Resolved -> resolution.target
+        is WorldObjectTargetResolution.Rejected -> return OutfitActionResult.Failed(resolution.reason).withNoticeAlreadyEmitted()
+    }
     val basePt = attachmentPt and 0x7F
     val worldObj = target.obj
     val targetLocalId = target.localId
@@ -700,8 +711,57 @@ internal fun ViewerSession.attachWorldObjectImpl(
         intent = AttachmentRlvaGate.AttachIntent.from(attachmentPt = basePt, add = add),
     )
     if (attachDecision is AttachmentRlvaGate.Decision.Blocked) {
-        _notices.tryEmit(ViewerNotice.Error(attachDecision.reason, typedReason = attachDecision.typedReason))
-        return false
+        val _ = _notices.tryEmit(ViewerNotice.Error(attachDecision.reason, typedReason = attachDecision.typedReason))
+        return OutfitActionResult.BlockedByRlva(attachDecision.reason).withNoticeAlreadyEmitted()
+    }
+    val effectiveReplacePt = if (!add) {
+        if (basePt > 0) {
+            basePt
+        } else {
+            worldObj?.attachmentPoint?.takeIf { it > 0 }
+                ?: worldObj?.attachItemId?.let { attachmentStateReconciler.resolvePointId(it, scene, selfId) }
+                ?: 0
+        }
+    } else {
+        0
+    }
+    val occupancy = attachmentOccupancySnapshot()
+    val worldAttachItemId = worldObj?.attachItemId
+    val alreadyWorn = worldAttachItemId != null && (
+        occupancy.slots.any { slot -> slot.items.any { it.itemId == worldAttachItemId } } ||
+            occupancy.unknownPointItems.any { it.itemId == worldAttachItemId }
+        )
+    val displacedCount = if (!add && effectiveReplacePt > 0) {
+        occupancy.slotsByPointId[effectiveReplacePt]?.items.orEmpty().count {
+            it.itemId != worldAttachItemId
+        }
+    } else {
+        0
+    }
+    val projectedCount = if (alreadyWorn) {
+        occupancy.totalWorn - displacedCount
+    } else {
+        occupancy.totalWorn - displacedCount + 1
+    }
+    if (!alreadyWorn && projectedCount > AttachmentOccupancySnapshot.MAX_ATTACHMENTS) {
+        val displayLabel = worldObj?.let { obj ->
+            objectPropertiesFor(obj.localId, obj.fullId)?.name?.takeIf { it.isNotBlank() }
+        } ?: "world object #$targetLocalId"
+        val msg = "Attachment limit reached (${occupancy.totalWorn} / ${AttachmentOccupancySnapshot.MAX_ATTACHMENTS}). Detach an item before adding \"$displayLabel\"."
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                msg,
+                typedReason = SessionNoticeReason.AttachmentLimitReached(
+                    currentCount = occupancy.totalWorn,
+                    maxCount = AttachmentOccupancySnapshot.MAX_ATTACHMENTS,
+                ),
+            ),
+        )
+        return OutfitActionResult.AttachmentLimitReached(
+            currentCount = occupancy.totalWorn,
+            maxCount = AttachmentOccupancySnapshot.MAX_ATTACHMENTS,
+            detail = msg,
+        ).withNoticeAlreadyEmitted()
     }
     val wirePt = if (add) (basePt or Messages.ATTACHMENT_ADD_FLAG) else basePt
     circuit!!.send(
@@ -720,18 +780,36 @@ internal fun ViewerSession.attachWorldObjectImpl(
         fullId = worldObj?.fullId,
         replace = !add,
     )
-    system("Attaching world object #$targetLocalId…")
-    return true
+    val statusText = "Attaching world object #$targetLocalId…"
+    system(statusText)
+    return OutfitActionResult.Success(itemCount = 1, detail = statusText)
+}
+
+/**
+ * Attach a rezzed world object by [localId] to [attachmentPt] via `ObjectAttach` (Low 112).
+ * When [add] is true, sets bit `0x80` ([Messages.ATTACHMENT_ADD_FLAG]) so existing items on the
+ * target point remain worn. Respects RLVa `@addoutfit` / `@detach` restrictions, the outfit
+ * mutation busy lock, and the 38-attachment cap via [attachWorldObjectResult].
+ */
+internal fun ViewerSession.attachWorldObjectImpl(
+    localId: Long,
+    attachmentPt: Int = 0,
+    add: Boolean = true,
+    rotation: Quat = Quat.IDENTITY,
+): Boolean {
+    requireConnected()
+    return attachWorldObjectResult(localId, attachmentPt, add, rotation).isSuccess
 }
 
 /**
  * Detach a worn scene attachment by [localId] via `ObjectDetach` (Low 113).
- * Resolves linkset child prims to their attachment root, enforces RLVa `@detach`, and removes
- * any matching Current Outfit Folder link when [SimObject.attachItemId] is present.
+ * Resolves linkset child prims to their attachment root, enforces the outfit mutation busy lock
+ * and RLVa `@detach` via [detachWornObjectResult], and removes any matching Current Outfit Folder
+ * link when [SimObject.attachItemId] is present.
  */
 internal fun ViewerSession.detachSceneObjectImpl(localId: Long): Boolean {
     requireConnected()
-    return detachSceneObjectInternal(localId, attachmentPointName = "").isSuccess
+    return detachWornObjectResult(localId, attachmentPointName = "").isSuccess
 }
 
 /**
@@ -898,8 +976,8 @@ internal fun ViewerSession.detachSceneObjectInternal(localId: Long, attachmentPo
     val isTemporary = root?.isTemporaryOnRez == true || obj?.isTemporaryOnRez == true
     val detachDecision = attachmentRlvaGate.canDetachSceneObject(localId, attachmentPointName)
     if (detachDecision is AttachmentRlvaGate.Decision.Blocked) {
-        _notices.tryEmit(ViewerNotice.Error(detachDecision.reason, typedReason = detachDecision.typedReason))
-        return OutfitActionResult.BlockedByRlva(detachDecision.reason)
+        val _ = _notices.tryEmit(ViewerNotice.Error(detachDecision.reason, typedReason = detachDecision.typedReason))
+        return OutfitActionResult.BlockedByRlva(detachDecision.reason).withNoticeAlreadyEmitted()
     }
     circuit!!.send(Messages.objectDetach(agentId, sessionId, listOf(targetLocalId)))
     val attachItemId = root?.attachItemId ?: obj?.attachItemId

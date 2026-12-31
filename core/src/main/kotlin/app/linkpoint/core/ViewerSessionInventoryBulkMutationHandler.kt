@@ -606,6 +606,7 @@ private suspend fun ViewerSession.runBulkInventoryTargetsAsync(
     if (shouldThrottleBulkUdp()) {
         var succeeded = 0
         var failed = 0
+        val succeededIds = LinkedHashSet<UUID>()
         val failedIds = LinkedHashSet<UUID>()
         val errors = ArrayList<String>()
         var done = 0
@@ -613,6 +614,7 @@ private suspend fun ViewerSession.runBulkInventoryTargetsAsync(
             try {
                 if (isFolder) folderAction(id) else itemAction(id)
                 succeeded++
+                succeededIds.add(id)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -631,6 +633,7 @@ private suspend fun ViewerSession.runBulkInventoryTargetsAsync(
             failed = failed,
             failedIds = failedIds,
             errors = errors,
+            succeededIds = succeededIds,
         )
     }
 
@@ -681,12 +684,14 @@ private suspend fun ViewerSession.runBulkInventoryTargetsAsync(
 
     var succeeded = 0
     var failed = 0
+    val succeededIds = LinkedHashSet<UUID>()
     val failedIds = LinkedHashSet<UUID>()
     val errors = ArrayList<String>()
     for (idx in targets.indices) {
         val error = outcomeErrors[idx]
         if (error == null) {
             succeeded++
+            succeededIds.add(targets[idx].first)
         } else {
             failed++
             failedIds.add(targets[idx].first)
@@ -698,6 +703,7 @@ private suspend fun ViewerSession.runBulkInventoryTargetsAsync(
         failed = failed,
         failedIds = failedIds,
         errors = errors,
+        succeededIds = succeededIds,
     )
 }
 

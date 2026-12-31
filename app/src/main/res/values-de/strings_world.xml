@@ -2040,6 +2040,12 @@
     <string name="world_phototools_camera_preset_name">Name der Kameravoreinstellung</string>
     <string name="world_phototools_camera_roll">Kamerarolle</string>
     <string name="world_phototools_cinematic_look_studio">Kino-Look &amp; Studio</string>
+    <string name="world_phototools_confirm_delete_bookmark_message">Entfernt dauerhaft das gespeicherte Kamera-Preset \"%1$s\".</string>
+    <string name="world_phototools_confirm_delete_bookmark_title">Kamera-Preset löschen?</string>
+    <string name="world_phototools_confirm_delete_look_message">Entfernt dauerhaft den gespeicherten Look \"%1$s\".</string>
+    <string name="world_phototools_confirm_delete_look_title">Gespeicherten Look löschen?</string>
+    <string name="world_phototools_confirm_delete_rail_message">Entfernt dauerhaft die gespeicherte Kamerafahrt \"%1$s\".</string>
+    <string name="world_phototools_confirm_delete_rail_title">Kamerafahrt löschen?</string>
     <string name="world_phototools_contrast_label">Kontrast</string>
     <string name="world_phototools_delete_look">Look löschen</string>
     <string name="world_phototools_delete_preset">Voreinstellung löschen</string>
@@ -2068,6 +2074,7 @@
     <string name="world_phototools_lightning_activity">Blitzaktivität</string>
     <string name="world_phototools_look_name">Look-Name</string>
     <string name="world_phototools_midtones">Mitteltöne</string>
+    <string name="world_phototools_overwrite_bookmark_undo">Kamera-Preset \"%1$s\" aktualisiert</string>
     <string name="world_phototools_overwrite_preset">Voreinstellung überschreiben</string>
     <string name="world_phototools_panel_subtitle">EEP-Beleuchtung · Kamera-Rig · 2D- &amp; 360°-Aufnahmen</string>
     <string name="world_phototools_panel_title">Phototools-Studio</string>
@@ -2094,7 +2101,9 @@
     <string name="world_phototools_quality_thermal_note">SSAO, TAA und SSR sind pausiert, solange der Überhitzungsschutz aktiv ist.</string>
     <string name="world_phototools_reset_cam">Cam zurücksetzen</string>
     <string name="world_phototools_reset_cam_feedback">Kamera auf Standardbildausschnitt zurückgesetzt (FOV 60°, Rollen 0°).</string>
+    <string name="world_phototools_reset_cam_undo">Kamera auf Standardausschnitt zurückgesetzt</string>
     <string name="world_phototools_reset_look">Look zurücksetzen</string>
+    <string name="world_phototools_reset_look_undo">Look auf Standard zurückgesetzt</string>
     <string name="world_phototools_saturation_label">Sättigung</string>
     <string name="world_phototools_save_look">Look speichern</string>
     <string name="world_phototools_save_preset">Voreinstellung speichern</string>
