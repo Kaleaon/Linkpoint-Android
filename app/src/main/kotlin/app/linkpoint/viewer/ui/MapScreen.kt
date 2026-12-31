@@ -604,7 +604,10 @@ internal fun MapScreen(
             }
         }
 
-        LaunchedEffect(trackedFriend?.friendId, trackedFriend?.status, trackedFriend?.updatedAtMs) {
+        val trackedFriendId = trackedFriend?.friendId
+        val trackedFriendStatus = trackedFriend?.status
+        val trackedFriendUpdatedAtMs = trackedFriend?.updatedAtMs
+        LaunchedEffect(trackedFriendId, trackedFriendStatus, trackedFriendUpdatedAtMs) {
             val loc = trackedFriend
             if (loc != null && loc.status == TrackedFriendLocation.Status.LOCATED) {
                 viewport = MapScreenAccessibility.centerViewportOnTrackedFriend(viewport, loc)

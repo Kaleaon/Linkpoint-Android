@@ -75,11 +75,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
     }
     lastMaterialCompletionVersion = matVersion
     lastLegacyMaterialCompletionVersion = legacyMatVersion
-    val currentSplitSpecularReadyGeneration = splitSpecularPackCache.readyGeneration
-    if (currentSplitSpecularReadyGeneration != lastSplitSpecularReadyGeneration) {
-        lastSplitSpecularReadyGeneration = currentSplitSpecularReadyGeneration
-        retainedDrawCache.invalidate()
-    }
+    syncSplitMaterialPackGenerations()
     syncRetainedDrawCacheRenderFlags()
     val drawListStartNs = System.nanoTime()
 
