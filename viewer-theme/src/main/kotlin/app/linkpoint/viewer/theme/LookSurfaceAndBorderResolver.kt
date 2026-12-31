@@ -253,8 +253,7 @@ fun resolveSurfaceAndBorderTokens(
         CardStyle.BEVEL -> colorScheme.surfaceContainer
         CardStyle.GLOSS -> colorScheme.surfaceContainerLow
         CardStyle.FROSTED -> colorScheme.surfaceContainerLow
-        CardStyle.RULE -> Color.Transparent
-        CardStyle.QUIET -> colorScheme.surfaceContainerLow
+        CardStyle.RULE, CardStyle.QUIET -> Color.Transparent
         CardStyle.CAP -> colorScheme.surfaceContainer
         CardStyle.TONAL -> colorScheme.surfaceContainer
         CardStyle.CHAMFER -> colorScheme.surfaceContainerLow
