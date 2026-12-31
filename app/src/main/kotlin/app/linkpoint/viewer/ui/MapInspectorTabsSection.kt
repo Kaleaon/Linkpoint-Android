@@ -264,7 +264,7 @@ internal fun MapInspectorTabsSection(
                 canMutateLandmark = { lm: ResolvedLandmark ->
                     val currentInventory = host.session.inventory.value
                     val item = currentInventory.findLandmarkItem(lm.itemId)
-                    isConnected && !isMutatingLandmark && item != null &&
+                    isConnected && !landmarkDialogs.isMutatingLandmark && item != null &&
                         PlacesUiLogic.canMutateLandmark(item, currentInventory)
                 },
                 onShareSlurl = { lm: ResolvedLandmark ->
@@ -281,7 +281,7 @@ internal fun MapInspectorTabsSection(
                     }
                     val immediate = PlacesUiLogic.formatLandmarkSlurl(enriched, fallbackItem = null)
                     if (immediate != null) {
-                        landmarkQrToShare = immediate
+                        landmarkDialogs.qrLocationToShare = immediate
                     } else {
                         scope.launch {
                             val assetData = lm.assetId?.let { id ->
@@ -314,7 +314,7 @@ internal fun MapInspectorTabsSection(
                                 PlacesUiLogic.formatLandmarkSlurl(enriched, fallbackItem = invItem)
                             }
                             if (resolvedPair != null) {
-                                landmarkQrToShare = resolvedPair
+                                landmarkDialogs.qrLocationToShare = resolvedPair
                             } else {
                                 snack.showSnackbar(landmarkUnresolvedMsg)
                             }
@@ -327,7 +327,7 @@ internal fun MapInspectorTabsSection(
                     if (item == null || !PlacesUiLogic.canMutateLandmark(item, currentInventory)) {
                         scope.launch { snack.showSnackbar(landmarkReadOnlyMsg) }
                     } else {
-                        landmarkToEdit = item to PlacesUiLogic.resolveEditableLandmarkTarget(item, currentInventory)
+                        landmarkDialogs.landmarkToEdit = item to PlacesUiLogic.resolveEditableLandmarkTarget(item, currentInventory)
                     }
                 },
                 onDeleteLandmark = { lm: ResolvedLandmark ->
@@ -336,7 +336,7 @@ internal fun MapInspectorTabsSection(
                     if (item == null || !PlacesUiLogic.canMutateLandmark(item, currentInventory)) {
                         scope.launch { snack.showSnackbar(landmarkReadOnlyMsg) }
                     } else {
-                        landmarkToDelete = item to PlacesUiLogic.resolveEditableLandmarkTarget(item, currentInventory)
+                        landmarkDialogs.landmarkToDelete = item to PlacesUiLogic.resolveEditableLandmarkTarget(item, currentInventory)
                     }
                 },
             )

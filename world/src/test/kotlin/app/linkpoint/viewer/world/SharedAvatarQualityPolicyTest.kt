@@ -704,4 +704,23 @@ class SharedAvatarQualityPolicyTest {
         assertEquals(RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD, high.avatarDrawDistanceMeters, 0f)
         assertEquals(RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO, high.maxAttachmentsPerAvatar)
     }
+
+    @Test
+    fun `DeviceTier CONSTRAINED disables avatar PBR across all modes`() {
+        val constrainedPolicy = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
+        val constrainedBudget = AdaptiveFrameGovernor(deviceTier = DeviceTier.CONSTRAINED).currentSnapshot
+
+        for (mode in AvatarPbrMaterialsMode.entries) {
+            val resolved = SharedAvatarQualityPolicy.resolve(
+                tierPolicy = constrainedPolicy,
+                budget = constrainedBudget,
+                worldLodFactor = GraphicsPreset.ULTRA.lodFactor,
+                worldPbrMaterialsEnabled = true,
+                userAvatarPbrMaterialsMode = mode,
+                pbrAutoDisabledForVulkan = false,
+            )
+            assertFalse("Expected avatarPbrEnabled=false on CONSTRAINED for $mode", resolved.avatarPbrEnabled)
+            assertFalse("Expected avatarPbrExtendedPassesAllowed=false on CONSTRAINED for $mode", resolved.avatarPbrExtendedPassesAllowed)
+        }
+    }
 }

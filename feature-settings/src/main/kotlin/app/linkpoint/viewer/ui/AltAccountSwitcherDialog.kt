@@ -98,6 +98,12 @@ fun AltAccountSwitcherDialog(
             is GateDecision.FallbackUnavailable,
             -> onGranted()
 
+            GateDecision.BlockedByGuestHandoff -> {
+                biometricSwitchError = context.getString(
+                    FeatureSettingsR.string.settings_guest_handoff_status_active,
+                )
+            }
+
             GateDecision.RequirePrompt -> {
                 BiometricGate.authenticate(
                     context = context,

@@ -854,6 +854,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">底栏与侧边栏</string>
     <string name="settings_nav_layout_status_bottom_bar_only">仅底栏</string>
     <string name="settings_nav_layout_status_compact_bar">紧凑栏与侧边栏</string>
+    <string name="settings_nav_layout_status_compact_bar_only">仅紧凑栏</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">顶部枢轴栏、底栏与侧边栏</string>
     <string name="settings_nav_layout_status_dual_bars_only">顶部枢轴栏与底栏</string>
     <string name="settings_nav_layout_status_more_hub">更多中心</string>
@@ -863,6 +864,7 @@
     <string name="settings_nav_layout_status_protected">必需 · 始终可访问</string>
     <string name="settings_nav_layout_status_rail_only">宽侧边栏与溢出菜单</string>
     <string name="settings_nav_layout_status_saved_compact_bar">已保存 · 紧凑栏与侧边栏</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">已保存 · 仅紧凑栏</string>
     <string name="settings_nav_layout_status_saved_more_hub">已保存 · 更多中心</string>
     <string name="settings_nav_layout_status_saved_wide_rail">已保存 · 宽侧边栏</string>
     <string name="settings_nav_layout_status_swap_source">已选为互换项 · 请选择另一个导航项</string>
@@ -1010,7 +1012,7 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">请输入有效的居民 UUID（例如 00000000-0000-0000-0000-000000000000）。</string>
     <string name="settings_parcel_admin_error_select_resident">请先搜索并选择一位居民。</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">隐藏高级 UUID 条目</string>
-    <string name="settings_parcel_admin_hide_owner_cd">清除 %1$s 的 3D 高亮</string>
+    <string name="settings_parcel_admin_hide_owner_cd">显示 %1$s 的 3D 物体：清除高亮</string>
     <string name="settings_parcel_admin_highlight_group_label">群组</string>
     <string name="settings_parcel_admin_highlight_others_label">其他</string>
     <string name="settings_parcel_admin_highlight_owner_label">所有者</string>
@@ -1094,7 +1096,7 @@
     <string name="settings_parcel_admin_show_group">显示群组</string>
     <string name="settings_parcel_admin_show_others">显示其他</string>
     <string name="settings_parcel_admin_show_owner">显示</string>
-    <string name="settings_parcel_admin_show_owner_cd">在 3D 中高亮 %1$s 的物体</string>
+    <string name="settings_parcel_admin_show_owner_cd">显示 %1$s 的 3D 物体</string>
     <string name="settings_parcel_admin_sound_local_summary">将手势和物体声音限制在地块边界内</string>
     <string name="settings_parcel_admin_sound_local_title">将声音限制在此地块</string>
     <string name="settings_parcel_admin_subtitle">区域：%1$s · %2$d m² · 图元 %3$s/%4$s</string>

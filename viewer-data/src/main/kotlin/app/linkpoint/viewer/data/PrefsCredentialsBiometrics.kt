@@ -72,6 +72,11 @@ var Prefs.biometricSavedAccountUnlockEnabled: Boolean
     get() = sp.getBoolean(Prefs.KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK, false)
     set(v) = editPrefs { putBoolean(Prefs.KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK, v) }
 
+/** Opt-in Android lock-task screen pinning when entering Guest Handoff Mode. */
+var Prefs.guestHandoffScreenPinningEnabled: Boolean
+    get() = sp.getBoolean(Prefs.KEY_GUEST_HANDOFF_SCREEN_PINNING, false)
+    set(v) = editPrefs { putBoolean(Prefs.KEY_GUEST_HANDOFF_SCREEN_PINNING, v) }
+
 /** Loads per-account L$ spend guardrail configuration for [accountKey]. */
 fun Prefs.loadLindenSpendGuardrails(accountKey: String): LindenSpendGuardrailConfig {
     val clean = accountKey.trim()

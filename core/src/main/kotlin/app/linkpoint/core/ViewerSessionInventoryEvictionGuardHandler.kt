@@ -164,6 +164,8 @@ internal fun ViewerSession.updateInventoryState(
         }
     }
     if (changed) {
+        publishDerivedReceivedItemsCount()
+        publishDerivedInventoryCreatorNamesRevision()
         publishDerivedLandmarks()
         publishDerivedOutfitsSnapshot()
         publishDerivedFavoriteWearables()
