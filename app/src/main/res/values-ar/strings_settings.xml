@@ -2196,6 +2196,7 @@
     <string name="settings_land_experiences_add_dialog_subtitle">ابحث باسم التجربة أو أدخل UUID للتجربة.</string>
     <string name="settings_land_experiences_add_dialog_subtitle_uuid_only">أدخل UUID للتجربة لإضافتها إلى هذه القائمة.</string>
     <string name="settings_land_experiences_add_dialog_title">إضافة تجربة</string>
+    <string name="settings_land_experiences_add_failed">تعذرت إضافة هذه التجربة. يُرجى المحاولة مرة أخرى.</string>
     <string name="settings_land_experiences_add_item_action">إضافة</string>
     <string name="settings_land_experiences_already_in_list">هذه التجربة موجودة بالفعل في القائمة المحددة.</string>
     <string name="settings_land_experiences_chip_allowed">مسموح بها (%1$d)</string>
@@ -2216,7 +2217,11 @@
     <string name="settings_land_experiences_read_only_notice">عرض للقراءة فقط. يمكن لمالك الأرض أو المدير المخوّل فقط تعديل التجارب.</string>
     <string name="settings_land_experiences_remove">إزالة</string>
     <string name="settings_land_experiences_remove_cd">إزالة التجربة %1$s</string>
+    <string name="settings_land_experiences_remove_confirm_body">هل تريد إزالة \"%1$s\" من هذه القائمة؟ لن تستخدم البرامج النصية التابعة لهذه التجربة هذا الإدخال بعد الآن.</string>
+    <string name="settings_land_experiences_remove_confirm_title">هل تريد إزالة التجربة؟</string>
+    <string name="settings_land_experiences_remove_failed">تعذرت إزالة هذه التجربة. يُرجى المحاولة مرة أخرى.</string>
     <string name="settings_land_experiences_search_empty">لم يتم العثور على تجارب مطابقة لـ \"%1$s\".</string>
+    <string name="settings_land_experiences_search_failed">تعذر البحث في التجارب. يُرجى المحاولة مرة أخرى.</string>
     <string name="settings_land_experiences_search_label">اسم التجربة أو UUID</string>
     <string name="settings_land_experiences_search_label_uuid_only">UUID للتجربة</string>
     <string name="settings_land_experiences_searching">جارٍ البحث عن التجارب…</string>

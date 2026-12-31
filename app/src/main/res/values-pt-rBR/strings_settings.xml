@@ -2064,6 +2064,7 @@
     <string name="settings_land_experiences_add_dialog_subtitle">Pesquise pelo nome da experiência ou digite um UUID de experiência.</string>
     <string name="settings_land_experiences_add_dialog_subtitle_uuid_only">Digite um UUID de experiência para adicionar a esta lista.</string>
     <string name="settings_land_experiences_add_dialog_title">Adicionar experiência</string>
+    <string name="settings_land_experiences_add_failed">Não foi possível adicionar esta experiência. Tente novamente.</string>
     <string name="settings_land_experiences_add_item_action">Adicionar</string>
     <string name="settings_land_experiences_already_in_list">Esta experiência já está na lista selecionada.</string>
     <string name="settings_land_experiences_chip_allowed">Permitidas (%1$d)</string>
@@ -2084,7 +2085,11 @@
     <string name="settings_land_experiences_read_only_notice">Visualização somente leitura. Apenas o proprietário do terreno ou um gerente autorizado pode modificar experiências.</string>
     <string name="settings_land_experiences_remove">Remover</string>
     <string name="settings_land_experiences_remove_cd">Remover experiência %1$s</string>
+    <string name="settings_land_experiences_remove_confirm_body">Remover \"%1$s\" desta lista? Os scripts desta experiência não usarão mais esta entrada.</string>
+    <string name="settings_land_experiences_remove_confirm_title">Remover experiência?</string>
+    <string name="settings_land_experiences_remove_failed">Não foi possível remover esta experiência. Tente novamente.</string>
     <string name="settings_land_experiences_search_empty">Nenhuma experiência encontrada para \"%1$s\".</string>
+    <string name="settings_land_experiences_search_failed">Não foi possível pesquisar experiências. Tente novamente.</string>
     <string name="settings_land_experiences_search_label">Nome da experiência ou UUID</string>
     <string name="settings_land_experiences_search_label_uuid_only">UUID da experiência</string>
     <string name="settings_land_experiences_searching">Pesquisando experiências…</string>
