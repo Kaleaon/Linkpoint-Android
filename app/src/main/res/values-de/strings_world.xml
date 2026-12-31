@@ -422,6 +422,7 @@
     <string name="enum_build_studio_tab_permissions">Dauerbremsen</string>
     <string name="enum_build_studio_tab_shape">Form</string>
     <string name="enum_build_studio_tab_texture">Textur</string>
+    <string name="enum_camera_mode_flycam">Freie Kamera</string>
     <string name="enum_camera_mode_focus">Freie Bahn</string>
     <string name="enum_camera_mode_free_pan">Kamera schwenken</string>
     <string name="enum_camera_mode_mouselook">Mausblick</string>
@@ -1180,6 +1181,7 @@
         <item quantity="other">Zeige die obersten %1$d von %2$d Texturen</item>
     </plurals>
     <string name="texture_console_vram_summary">Grafikspeicher %1$s / %2$s MB (%3$s)</string>
+    <string name="try_on_notice_crowd_diet_active">Stelle dein Outfit aus der Crowd-Diät wieder her, bevor du eine Anprobe startest.</string>
     <string name="unpack_banner_done_title">%1$s entpackt</string>
     <string name="unpack_banner_error_title">%1$s konnte nicht entpackt werden</string>
     <string name="unpack_banner_unconfirmed_title">Kopie unbestätigt — Box blieb in der Welt</string>
@@ -2273,6 +2275,10 @@
         <item quantity="other">Medienaktualisierungen sind bei %1$d Prims fehlgeschlagen.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">Führe den Abgleich erneut aus, um unvollständige Aktualisierungen zu wiederholen.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_flag_finalizations">
+        <item quantity="one">Physik-/Temporär-Flags wurden bei %1$d Prim übersprungen.</item>
+        <item quantity="other">Physik-/Temporär-Flags wurden bei %1$d Prims übersprungen.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="one">%1$d Linkset wurde übersprungen, da ein Prim noch mit einem anderen Stamm verknüpft ist.</item>
         <item quantity="other">%1$d Linksets wurden übersprungen, da ein Prim noch mit einem anderen Stamm verknüpft ist.</item>
@@ -3179,6 +3185,7 @@
     <string name="world_cam_pitch_down_cd">Tonhöhenkamera nach unten</string>
     <string name="world_cam_pitch_up_cd">Pitch-Kamera nach oben</string>
     <string name="world_cam_reset_pill_cd">%1$s, Kamera hinter Avatar zurücksetzen</string>
+    <string name="world_cam_reset_pill_flycam">Freie Kamera · Zurücksetzen</string>
     <string name="world_cam_reset_pill_following">Folgt %1$s · Zurücksetzen</string>
     <string name="world_cam_reset_pill_orbit">Freier Orbit · Zurücksetzen</string>
     <string name="world_cam_reset_pill_pan">Kameraschwenk · Zurücksetzen</string>
@@ -3188,6 +3195,7 @@
     <string name="world_cam_section_presets">Winkelvorgaben</string>
     <string name="world_cam_sheet_close_cd">Schließen der Kamerasteuerung</string>
     <string name="world_cam_sheet_title">Kamera &amp; Hover</string>
+    <string name="world_cam_state_flycam">Freie Kamera aktiv</string>
     <string name="world_cam_state_following">Folgt %1$s</string>
     <string name="world_cam_state_orbit">Freier Orbit aktiv</string>
     <string name="world_cam_state_pan">Kameraschwenk aktiv</string>
@@ -4894,6 +4902,10 @@
     <string name="world_phototools_dof_track_subject_cd">Fokusmotiv verfolgen</string>
     <string name="world_phototools_dof_unlock_focus">Entsperren</string>
     <string name="world_phototools_exposure_label">Belichtung</string>
+    <string name="world_phototools_flycam_auto_level_summary">Richtet die Kameraneigung beim Fliegen sanft aus</string>
+    <string name="world_phototools_flycam_auto_level_title">Horizont automatisch ausrichten</string>
+    <string name="world_phototools_flycam_feathering">Freie-Kamera-Dämpfung</string>
+    <string name="world_phototools_flycam_speed">Freie-Kamera-Geschwindigkeit</string>
     <string name="world_phototools_focus_distance_label">Fokusdistanz</string>
     <string name="world_phototools_fog_density">Nebeldichte</string>
     <string name="world_phototools_force_sky_aurora_preview">Force Sky Aurora Vorschau</string>
@@ -5312,6 +5324,9 @@
     <string name="world_quick_prefs_disable_camera_constraints_title">Kamerabeschränkungen deaktivieren</string>
     <string name="world_quick_prefs_double_tap_land_section">Doppeltippen auf Gelände</string>
     <string name="world_quick_prefs_double_tap_land_summary">Tippe doppelt auf offenes Gelände oder Oberflächen in der 3D-Ansicht, um zu gehen oder lokal zu teleportieren</string>
+    <string name="world_quick_prefs_flycam_enabled_title">Freie-Kamera-Modus</string>
+    <string name="world_quick_prefs_flycam_feathering_title">Freie-Kamera-Dämpfung</string>
+    <string name="world_quick_prefs_flycam_speed_title">Freie-Kamera-Geschwindigkeit</string>
     <string name="world_quick_prefs_graphics_advanced_section">Qualität, Komplexität &amp; Energie</string>
     <string name="world_quick_prefs_graphics_perf">Grafik &amp; Leistung</string>
     <string name="world_quick_prefs_gyro_look_summary">Telefon im Handheld-Modus neigen, um sich umzusehen</string>
