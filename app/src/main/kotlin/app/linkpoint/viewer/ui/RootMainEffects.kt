@@ -143,7 +143,9 @@ internal fun RootMainSnackbarEffects(
     val automationUndoLabel = stringResource(R.string.automation_undo_button)
     val venueKeepLabel = stringResource(R.string.venue_profile_banner_keep)
 
-    LaunchedEffect(automationBanner?.executionId, automationBanner?.isRunning) {
+    val automationExecutionId = automationBanner?.executionId
+    val automationIsRunning = automationBanner?.isRunning
+    LaunchedEffect(automationExecutionId, automationIsRunning) {
         val current = automationBanner ?: return@LaunchedEffect
         if (current.isRunning) {
             val _ = showUndoSnackbar(
