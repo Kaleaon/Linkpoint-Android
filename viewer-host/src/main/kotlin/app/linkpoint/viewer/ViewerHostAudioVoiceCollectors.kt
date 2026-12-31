@@ -342,7 +342,7 @@ internal fun ViewerHost.wireAudioAndVoiceCollectors() {
             )
             when (mode) {
                 IncomingCallAlertMode.FOREGROUND_RINGTONE -> {
-                    withContext(Dispatchers.IO) {
+                    withContext(notificationIoDispatcher) {
                         VoiceCallNotifications.dismissIncomingCall(app)
                         if (incoming != null) {
                             inventorySoundPreview.stop()
@@ -447,7 +447,7 @@ internal fun ViewerHost.wireAudioAndVoiceCollectors() {
                     withContext(Dispatchers.Main) {
                         incomingCallRingtone.stop()
                     }
-                    withContext(Dispatchers.IO) {
+                    withContext(notificationIoDispatcher) {
                         VoiceCallNotifications.dismissIncomingCall(app)
                     }
                 }

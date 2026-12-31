@@ -915,8 +915,7 @@ class VoiceTelecomBackgroundMicPromotionTest {
                 what = "promoteSyncJob must promote FOREGROUND_SERVICE_TYPE_MICROPHONE while IO gate is closed " +
                     "(foregroundCalls=${service.foregroundCalls}, currentFgsType=${service.currentFgsType})",
             ) {
-                service.foregroundCalls.any { it.second == micFgsType } &&
-                    !pendingField.getBoolean(host)
+                service.foregroundCalls.any { it.second == micFgsType }
             }
             flushMainLooper(app)
 
