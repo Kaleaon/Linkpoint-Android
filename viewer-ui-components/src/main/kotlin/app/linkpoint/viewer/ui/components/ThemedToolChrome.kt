@@ -631,10 +631,16 @@ fun frostedPanelCompositeEnvelope(
     minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
 ): List<Color> {
     val opaqueBase = baseSurface.copy(alpha = 1f)
-    val isLight = isLightOverride
-        ?: extra?.isLight
-        ?: (ColorContrast.relativeLuminance(opaqueBase) >= 0.35)
-    val highlight = extra?.specularHighlight ?: ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLight)
+    val themeIsLight = extra?.isLight ?: ColorContrast.isLightSurface(opaqueBase)
+    val polarity = resolveLiquidGlassPolarity(
+        resolvedBaseColor = baseSurface,
+        isLightOverride = isLightOverride,
+        themeIsLight = themeIsLight,
+        themeSpecularHighlight = extra?.specularHighlight,
+        onSurface = colorScheme.onSurface,
+    )
+    val isLight = polarity.isLight
+    val highlight = polarity.highlight
     val frostedTint = ColorContrast.resolveLiquidGlassTint(
         baseTint = opaqueBase,
         alpha = 0.82f,
