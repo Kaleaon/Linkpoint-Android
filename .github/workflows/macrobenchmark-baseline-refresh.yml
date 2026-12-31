@@ -195,6 +195,7 @@ jobs:
             --require-run-provenance \
             --require-max-spread \
             --require-renderer-trace-baselines \
+            --require-scene-rez-baselines \
             --check-refresh-workflow .github/workflows/macrobenchmark-baseline-refresh.yml
 
       - name: Upload candidate macrobenchmark baseline and raw reports
@@ -291,6 +292,7 @@ jobs:
             --require-run-provenance \
             --require-max-spread \
             --require-renderer-trace-baselines \
+            --require-scene-rez-baselines \
             --check-refresh-workflow .github/workflows/macrobenchmark-baseline-refresh.yml
           mkdir -p build/reports
           python3 tools/ci/promote_device_baselines.py \

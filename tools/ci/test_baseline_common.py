@@ -306,6 +306,83 @@ class BaselineCommonTest(unittest.TestCase):
             },
         )
 
+    def test_validate_baseline_workload_contract_pending_subset_and_fail_closed(self) -> None:
+        canonical = baseline_common.load_canonical_workload_contract()
+        required = ("teleport-churn", "region-crossing")
+
+        # 1. Active pendingCalibration allows non-empty subset in tierFingerprints
+        #    while still requiring all required tiers in targetTierFingerprints.
+        pending_subset = {
+            "workloadContract": {
+                "manifest": canonical["manifest"],
+                "schemaVersion": canonical["schemaVersion"],
+                "manifestSha256": "0" * 64,
+                "tierFingerprints": {
+                    "teleport-churn": "1" * 64,
+                },
+                "pendingCalibration": {
+                    "reason": "Pending region-crossing calibration",
+                    "targetManifestSha256": canonical["manifestSha256"],
+                    "targetTierFingerprints": {
+                        tier_id: canonical["tierFingerprints"][tier_id] for tier_id in required
+                    },
+                },
+            }
+        }
+        validated = baseline_common.validate_baseline_workload_contract(
+            pending_subset,
+            "pending_subset.json",
+            required_tiers=required,
+        )
+        self.assertIs(validated, pending_subset["workloadContract"])
+
+        # 2. Active pendingCalibration rejects empty or unknown tierFingerprints.
+        empty_pending = json.loads(json.dumps(pending_subset))
+        empty_pending["workloadContract"]["tierFingerprints"] = {}
+        with self.assertRaisesRegex(ValueError, "non-empty subset"):
+            baseline_common.validate_baseline_workload_contract(
+                empty_pending,
+                "empty_pending.json",
+                required_tiers=required,
+            )
+
+        unknown_pending = json.loads(json.dumps(pending_subset))
+        unknown_pending["workloadContract"]["tierFingerprints"]["dense-pbr"] = "2" * 64
+        with self.assertRaisesRegex(ValueError, "non-empty subset"):
+            baseline_common.validate_baseline_workload_contract(
+                unknown_pending,
+                "unknown_pending.json",
+                required_tiers=required,
+            )
+
+        # 3. Active pendingCalibration still requires all required_tiers in targetTierFingerprints.
+        incomplete_target = json.loads(json.dumps(pending_subset))
+        del incomplete_target["workloadContract"]["pendingCalibration"]["targetTierFingerprints"]["region-crossing"]
+        with self.assertRaisesRegex(ValueError, "region-crossing"):
+            baseline_common.validate_baseline_workload_contract(
+                incomplete_target,
+                "incomplete_target.json",
+                required_tiers=required,
+            )
+
+        # 4. Without pendingCalibration, omitting a required tier fails closed.
+        missing_tier = {
+            "workloadContract": {
+                "manifest": canonical["manifest"],
+                "schemaVersion": canonical["schemaVersion"],
+                "manifestSha256": canonical["manifestSha256"],
+                "tierFingerprints": {
+                    "teleport-churn": canonical["tierFingerprints"]["teleport-churn"],
+                },
+            }
+        }
+        with self.assertRaisesRegex(ValueError, "missing required tier 'region-crossing'"):
+            baseline_common.validate_baseline_workload_contract(
+                missing_tier,
+                "missing_tier.json",
+                required_tiers=required,
+            )
+
     def test_validate_baseline_workload_contract_pending_calibration_and_required_tiers(self) -> None:
         canonical = baseline_common.load_canonical_workload_contract()
         required = ("teleport-churn", "region-crossing")
@@ -368,7 +445,7 @@ class BaselineCommonTest(unittest.TestCase):
         # 5. Empty tierFingerprints is rejected even with pendingCalibration.
         empty_tier_fps = json.loads(json.dumps(pending_doc))
         empty_tier_fps["workloadContract"]["tierFingerprints"] = {}
-        with self.assertRaisesRegex(ValueError, "must be non-empty"):
+        with self.assertRaisesRegex(ValueError, "must be a non-empty subset"):
             baseline_common.validate_baseline_workload_contract(
                 empty_tier_fps,
                 "empty_tier_fps.json",

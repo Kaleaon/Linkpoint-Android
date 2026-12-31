@@ -292,6 +292,7 @@ def validate_macrobenchmark_candidate(
             require_run_provenance=True,
             require_max_spread=True,
             require_renderer_trace_baselines=True,
+            require_scene_rez_baselines=True,
         )
         manifest_path = repo_root / "tools" / "ci" / "canonical_workloads.json"
         report_benchmarks.validate_workload_contract(

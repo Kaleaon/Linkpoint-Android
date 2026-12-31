@@ -83,6 +83,8 @@ def _build_valid_macrobenchmark_candidate(
     workflow: str = "Macrobenchmark Baseline Refresh",
     run_id: str = "123456789",
     include_all_renderer_metrics: bool = True,
+    include_scene_rez_metrics: bool = True,
+    omitted_scene_rez_metric: str | None = None,
 ) -> dict:
     if physical:
         defaults = {
@@ -149,6 +151,27 @@ def _build_valid_macrobenchmark_candidate(
                 "sampleCount": 5,
                 "median": base_val,
                 "p95": round(base_val * 1.3, 2),
+                "tier": "pr",
+            }
+
+    if include_scene_rez_metrics:
+        for rez_metric, med, p95 in (
+            ("timeToFirst3DFrameMs", 240.0, 310.0),
+            ("sceneRez90Ms", 950.0, 1180.0),
+            ("sceneRez100Ms", 1320.0, 1620.0),
+        ):
+            if omitted_scene_rez_metric == rez_metric:
+                continue
+            metric_name = f"sceneRezFilamentDensePbrLogin.{rez_metric}"
+            key = f"SceneRezBenchmark::{metric_name}"
+            benchmarks[key] = {
+                "suite": "SceneRezBenchmark",
+                "metric": metric_name,
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 5,
+                "median": med,
+                "p95": p95,
                 "tier": "pr",
             }
 
@@ -602,6 +625,53 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             "opensim_workload_baseline_candidate.json",
             _build_valid_opensim_workload_candidate(),
         )
+
+    def test_validate_macrobenchmark_candidate_requires_scene_rez_baselines(self) -> None:
+        valid_path = self._write_candidate(
+            "macrobenchmark-baseline-candidate",
+            "macrobenchmark_baseline_candidate.json",
+            _build_valid_macrobenchmark_candidate(include_scene_rez_metrics=True),
+        )
+        validated = promote_device_baselines.validate_macrobenchmark_candidate(
+            valid_path,
+            repo_root=self.root,
+            artifact_key="macrobenchmark",
+        )
+        self.assertEqual(validated.artifact_key, "macrobenchmark")
+
+        missing_all_path = self._write_candidate(
+            "macrobenchmark-missing-scene-rez",
+            "macrobenchmark_baseline_candidate.json",
+            _build_valid_macrobenchmark_candidate(include_scene_rez_metrics=False),
+        )
+        with self.assertRaisesRegex(
+            promote_device_baselines.PromotionValidationError,
+            "SceneRezBenchmark",
+        ):
+            promote_device_baselines.validate_macrobenchmark_candidate(
+                missing_all_path,
+                repo_root=self.root,
+                artifact_key="macrobenchmark",
+            )
+
+        for omitted_metric in report_benchmarks.SCENE_REZ_REQUIRED_METRICS:
+            partial_path = self._write_candidate(
+                f"macrobenchmark-missing-{omitted_metric}",
+                "macrobenchmark_baseline_candidate.json",
+                _build_valid_macrobenchmark_candidate(
+                    include_scene_rez_metrics=True,
+                    omitted_scene_rez_metric=omitted_metric,
+                ),
+            )
+            with self.assertRaisesRegex(
+                promote_device_baselines.PromotionValidationError,
+                omitted_metric,
+            ):
+                promote_device_baselines.validate_macrobenchmark_candidate(
+                    partial_path,
+                    repo_root=self.root,
+                    artifact_key="macrobenchmark",
+                )
 
     def test_emulator_scope_promotes_three_baselines_and_activates_emulator_ratchets(self) -> None:
         self._populate_all_valid_candidates()
@@ -1339,7 +1409,9 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
 
             pending_pss = _build_valid_pss_soak_candidate(physical=physical)
             pending_pss["workloadContract"]["manifestSha256"] = "0" * 64
-            pending_pss["workloadContract"]["tierFingerprints"] = {"teleport-churn": "1" * 64}
+            pending_pss["workloadContract"]["tierFingerprints"] = {
+                "teleport-churn": "1" * 64,
+            }
             pending_pss["workloadContract"]["pendingCalibration"] = {
                 "targetManifestSha256": canonical_manifest_sha,
                 "targetTierFingerprints": {
@@ -1359,7 +1431,20 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
                 )
             self.assertIn("pendingCalibration", str(ctx.exception))
 
-        # Thermal stability (emulator and physical): stale manifestSha256 and pendingCalibration fail closed.
+            missing_crossing_pss = _build_valid_pss_soak_candidate(physical=physical)
+            del missing_crossing_pss["workloadContract"]["tierFingerprints"]["region-crossing"]
+            missing_crossing_pss_path = self._write_candidate(
+                f"bad-{artifact_key}-missing-region-crossing",
+                f"{artifact_key}_candidate.json",
+                missing_crossing_pss,
+            )
+            with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+                promote_device_baselines.validate_pss_soak_candidate(
+                    missing_crossing_pss_path, repo_root=self.root, artifact_key=artifact_key
+                )
+            self.assertIn("region-crossing", str(ctx.exception))
+
+        # Thermal stability (emulator and physical): stale manifestSha256, pendingCalibration, and omitted region-crossing fail closed.
         for artifact_key, physical in (
             ("thermal_stability", False),
             ("physical_thermal_stability", True),
@@ -1402,6 +1487,19 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
                     pending_thermal_path, repo_root=self.root, artifact_key=artifact_key
                 )
             self.assertIn("pendingCalibration", str(ctx.exception))
+
+            missing_crossing_thermal = _build_valid_thermal_candidate(physical=physical)
+            del missing_crossing_thermal["workloadContract"]["tierFingerprints"]["region-crossing"]
+            missing_crossing_thermal_path = self._write_candidate(
+                f"bad-{artifact_key}-missing-region-crossing",
+                f"{artifact_key}_candidate.json",
+                missing_crossing_thermal,
+            )
+            with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+                promote_device_baselines.validate_thermal_stability_candidate(
+                    missing_crossing_thermal_path, repo_root=self.root, artifact_key=artifact_key
+                )
+            self.assertIn("region-crossing", str(ctx.exception))
 
     def test_enforces_region_crossing_tier_for_pss_soak_and_thermal_candidates(self) -> None:
         for artifact_key, physical in (("pss_soak", False), ("physical_pss_soak", True)):

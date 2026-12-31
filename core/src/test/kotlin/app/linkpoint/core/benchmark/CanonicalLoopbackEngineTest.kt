@@ -257,4 +257,44 @@ class CanonicalLoopbackEngineTest {
             )
         }
     }
+
+    @Test
+    fun allCanonicalTiersAssignEveryRegionPrimTextureAcrossObjectUpdates() {
+        for (tier in CanonicalWorkloads.tiers) {
+            val engine = CanonicalLoopbackEngine(tierSpec = tier)
+            for (region in engine.regions) {
+                val plan = engine.buildRegionScene(region)
+                val assignedTextures = LinkedHashSet<UUID>()
+                for (pkt in plan.packets) {
+                    if (pkt.id != Msg.ObjectUpdate) continue
+                    val changes = ObjectDecoder.decode(pkt.id, pkt.body)
+                    assertEquals(1, changes.size)
+                    val obj = (changes.first() as ObjectChange.Full).obj
+                    val textures = obj.textures ?: continue
+                    assignedTextures += textures.default.textureId
+                    for (faceIdx in textures.explicitFaces) {
+                        assignedTextures += textures.face(faceIdx).textureId
+                    }
+                }
+                val missingTextures = region.primTextureIds.filterNot { it in assignedTextures }
+                assertTrue(
+                    "Tier '${tier.id}' region ${region.index} missed ${missingTextures.size}/${region.primTextureIds.size} prim textures: $missingTextures",
+                    missingTextures.isEmpty(),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun buildRegionSceneFailsFastWhenPrimTextureBudgetIsEmpty() {
+        val tier = CanonicalWorkloads.tierById(CanonicalWorkloads.TELEPORT_CHURN_ID)
+        val engine = CanonicalLoopbackEngine(tierSpec = tier)
+        val emptyTextureRegion = engine.regions.first().copy(primTextureIds = emptyList())
+        try {
+            val _ = engine.buildRegionScene(emptyTextureRegion)
+            throw AssertionError("Expected IllegalArgumentException for empty primTextureIds")
+        } catch (_: IllegalArgumentException) {
+            // Expected fast-fail guard.
+        }
+    }
 }

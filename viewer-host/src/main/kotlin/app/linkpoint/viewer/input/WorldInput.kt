@@ -1420,6 +1420,8 @@ class WorldInputController(
                                 forwardTapSprintLatched = false
                                 lastForwardTapDownMs = null
                             }
+                        } else if (matchedAction == WorldAction.MOVE_BACKWARD) {
+                            lastForwardTapDownMs = null
                         }
                         _movementPulses.tryEmit(matchedAction)
                     }

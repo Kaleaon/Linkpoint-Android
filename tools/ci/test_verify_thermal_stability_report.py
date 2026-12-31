@@ -2484,6 +2484,41 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "stale 'pendingCalibration'"):
             verifier.validate_baseline_document(redundant_pending, "redundant_pending.json")
 
+        # Omitting region-crossing without pendingCalibration fails closed.
+        missing_region_crossing = json.loads(json.dumps(baseline_doc))
+        missing_region_crossing["workloadContract"] = baseline_common.build_baseline_workload_contract(
+            ("teleport-churn", "dense-pbr")
+        )
+        with self.assertRaisesRegex(ValueError, "missing required tier 'region-crossing'"):
+            verifier.validate_baseline_document(missing_region_crossing, "missing_region_crossing.json")
+
+        # build_baseline_document emits all three required tiers.
+        filament_summary, filament_errors = verifier.validate_report_payload(
+            _valid_report("filament"), "report-filament.json"
+        )
+        self.assertEqual(filament_errors, [])
+        assert filament_summary is not None
+        built_baseline = verifier.build_baseline_document(
+            [filament_summary],
+            existing_baseline=baseline_doc,
+            provenance_commit_sha="5d3ebb93ee28b4521556ad9e51380f4435b723e6",
+            provenance_timestamp_utc="2026-12-21T19:38:16Z",
+        )
+        self.assertEqual(
+            set(built_baseline["workloadContract"]["tierFingerprints"].keys()),
+            {"teleport-churn", "dense-pbr", "region-crossing"},
+        )
+        verifier.validate_baseline_document(built_baseline, "built_baseline.json")
+
+        # Both committed thermal stability baselines pass validation while pendingCalibration is active.
+        for committed_name in (
+            "thermal_stability_baseline.json",
+            "thermal_stability_baseline_physical.json",
+        ):
+            committed_path = os.path.join(os.path.dirname(__file__), committed_name)
+            loaded = verifier.load_baseline(committed_path)
+            self.assertIsNotNone(loaded)
+
     def test_region_crossing_thermal_report_discovered_and_validated(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             crossing_report = _valid_report("filament")
