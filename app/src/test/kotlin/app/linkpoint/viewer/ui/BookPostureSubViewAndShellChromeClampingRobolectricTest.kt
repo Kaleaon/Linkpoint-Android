@@ -988,7 +988,8 @@ class BookPostureSubViewAndShellChromeClampingRobolectricTest {
 
         val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
         assertDisjointFromHinge("Orbital non-world canopy", canopyBounds, 480f, 480f, LayoutDirection.Ltr)
-        val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
     }
 
     @Test
@@ -1032,7 +1033,8 @@ class BookPostureSubViewAndShellChromeClampingRobolectricTest {
 
         val lcarsBarBounds = composeRule.onNodeWithTag("shell_lcars_top_bar_frame").getUnclippedBoundsInRoot()
         assertDisjointFromHinge("LCARS top bar frame", lcarsBarBounds, 480f, 480f, LayoutDirection.Ltr)
-        val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
     }
 
     @Test
