@@ -377,6 +377,9 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "DesktopTaskbar.kt",
                 "components/DesktopChromeControls.kt",
                 "components/ParcelAudioBar.kt",
+                "components/SkinCheckboxControl.kt",
+                "components/SkinSliderControl.kt",
+                "components/ThemedSelectionControls.kt",
                 "components/ThemedToolChrome.kt",
             }
         ),
