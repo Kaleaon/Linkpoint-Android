@@ -92,6 +92,18 @@
       "requiredInBaseline": false
     },
     {
+      "sliceName": "Linkpoint.RegionFirst3DFrame",
+      "metricName": "rendererRegionFirst3DFrameDurationMs",
+      "tier": "subsystem",
+      "requiredInBaseline": false
+    },
+    {
+      "sliceName": "Linkpoint.SceneRezWindowStart",
+      "metricName": "rendererSceneRezWindowStartDurationMs",
+      "tier": "subsystem",
+      "requiredInBaseline": false
+    },
+    {
       "sliceName": "Linkpoint.SceneRezConverged",
       "metricName": "rendererSceneRezConvergedDurationMs",
       "tier": "subsystem",

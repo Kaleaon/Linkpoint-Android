@@ -18,7 +18,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,7 +43,6 @@ import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.ObjectCostData
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SceneStore
-import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.PrivacyShieldPolicy
 import app.linkpoint.viewer.R
@@ -71,9 +69,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -320,51 +315,6 @@ internal fun AreaSearchBulkConfirmDialog(
     }
 }
 
-/** Filters [source] down to entries whose keys are in [ids] so unrelated map updates compare equal. */
-internal fun <V> filterMapForIds(
-    source: Map<UUID, V>,
-    ids: Set<UUID>,
-): Map<UUID, V> {
-    if (ids.isEmpty() || source.isEmpty()) return emptyMap()
-    val result = LinkedHashMap<UUID, V>(ids.size)
-    for (id in ids) {
-        val value = source[id]
-        if (value != null) {
-            result[id] = value
-        }
-    }
-    return result
-}
-
-/** Collects non-null, non-zero UUIDs for [targetId] and every member of [linksetMembers]. */
-internal fun collectInspectedObjectIds(
-    targetId: UUID?,
-    linksetMembers: List<SimObject>,
-): Set<UUID> = buildSet {
-    targetId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
-    for (member in linksetMembers) {
-        member.fullId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
-    }
-}
-
-/**
- * Collects only entries for [ids] from [sourceFlow] using upstream [map] and [distinctUntilChanged],
- * avoiding recomposition when unrelated keys update.
- */
-@Composable
-internal fun <V> rememberScopedMapState(
-    sourceFlow: StateFlow<Map<UUID, V>>,
-    ids: Set<UUID>,
-): State<Map<UUID, V>> {
-    val initial = remember(sourceFlow, ids) {
-        filterMapForIds(sourceFlow.value, ids)
-    }
-    val scopedFlow = remember(sourceFlow, ids) {
-        sourceFlow.map { filterMapForIds(it, ids) }.distinctUntilChanged()
-    }
-    return scopedFlow.collectAsStateWithLifecycle(initialValue = initial)
-}
-
 @Composable
 internal fun AreaSearchInlineInspectContent(
     host: ViewerHost,
@@ -419,27 +369,22 @@ internal fun AreaSearchInlineInspectContent(
     val creatorId = props?.creatorId?.takeUnless { it == Messages.NULL_UUID }
     val groupId = props?.groupId?.takeUnless { it == Messages.NULL_UUID }
     val inspectedNameIds = remember(inspectedObjectIds, ownerId, creatorId, linksetMembers, propsMap) {
-        buildSet {
-            addAll(inspectedObjectIds)
-            ownerId?.let(::add)
-            creatorId?.let(::add)
-            for (member in linksetMembers) {
-                val memberProps = member.fullId?.let { propsMap[it] }
-                    ?: session.objectPropertiesFor(member.localId, member.fullId)
-                (memberProps?.ownerId ?: member.ownerId)?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
-                memberProps?.creatorId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
-            }
-        }
+        collectInspectedNameIds(
+            inspectedObjectIds = inspectedObjectIds,
+            ownerId = ownerId,
+            creatorId = creatorId,
+            linksetMembers = linksetMembers,
+            propsMap = propsMap,
+            propsLookup = { localId, fullId -> session.objectPropertiesFor(localId, fullId) },
+        )
     }
     val inspectedGroupIds = remember(groupId, linksetMembers, propsMap) {
-        buildSet {
-            groupId?.let(::add)
-            for (member in linksetMembers) {
-                val memberProps = member.fullId?.let { propsMap[it] }
-                    ?: session.objectPropertiesFor(member.localId, member.fullId)
-                memberProps?.groupId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
-            }
-        }
+        collectInspectedGroupIds(
+            groupId = groupId,
+            linksetMembers = linksetMembers,
+            propsMap = propsMap,
+            propsLookup = { localId, fullId -> session.objectPropertiesFor(localId, fullId) },
+        )
     }
     val knownNames by rememberScopedMapState(session.knownNames, inspectedNameIds)
     val knownGroupNames by rememberScopedMapState(session.knownGroupNames, inspectedGroupIds)

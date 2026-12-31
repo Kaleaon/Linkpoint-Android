@@ -83,6 +83,10 @@
     <string name="enum_action_category_interaction">Interazione</string>
     <string name="enum_action_category_interface">Interfaccia</string>
     <string name="enum_action_category_movement">Movimento</string>
+    <string name="enum_action_wheel_mode_hold">Tieni premuto per aprire</string>
+    <string name="enum_action_wheel_mode_hold_summary">Tieni premuto il pulsante per aprire, punta con la levetta destra e rilascia per confermare.</string>
+    <string name="enum_action_wheel_mode_toggle">Tocca per attivare</string>
+    <string name="enum_action_wheel_mode_toggle_summary">Premi una volta per aprire, scegli con levetta destra o croce direzionale, premi A per confermare o B per annullare.</string>
     <string name="enum_anti_aliasing_mode_fxaa">FXAA</string>
     <string name="enum_anti_aliasing_mode_fxaa_short_label">FXAA</string>
     <string name="enum_anti_aliasing_mode_msaa_4x">MSAA 4x</string>
@@ -208,6 +212,7 @@
     <string name="enum_world_action_jump_fly_up">Salta / Vola su</string>
     <string name="enum_world_action_move_backward">Indietro</string>
     <string name="enum_world_action_move_forward">Avanti</string>
+    <string name="enum_world_action_open_action_wheel">Ruota azioni</string>
     <string name="enum_world_action_open_quick_menu">Apri menu rapido</string>
     <string name="enum_world_action_orbit_down">Orbita camera giù</string>
     <string name="enum_world_action_orbit_left">Orbita camera sinistra</string>

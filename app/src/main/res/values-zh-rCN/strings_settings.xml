@@ -69,6 +69,10 @@
     <string name="enum_action_category_interaction">交互</string>
     <string name="enum_action_category_interface">界面</string>
     <string name="enum_action_category_movement">移动</string>
+    <string name="enum_action_wheel_mode_hold">按住打开</string>
+    <string name="enum_action_wheel_mode_hold_summary">按住触发键打开，用右摇杆瞄准，松开以确认。</string>
+    <string name="enum_action_wheel_mode_toggle">点按切换</string>
+    <string name="enum_action_wheel_mode_toggle_summary">按一次打开，用右摇杆或方向键选择，按 A 确认或按 B 取消。</string>
     <string name="enum_anti_aliasing_mode_fxaa">FXAA</string>
     <string name="enum_anti_aliasing_mode_fxaa_short_label">FXAA</string>
     <string name="enum_anti_aliasing_mode_msaa_4x">MSAA 4x</string>
@@ -194,6 +198,7 @@
     <string name="enum_world_action_jump_fly_up">跳跃 / 向上飞行</string>
     <string name="enum_world_action_move_backward">向后移动</string>
     <string name="enum_world_action_move_forward">向前移动</string>
+    <string name="enum_world_action_open_action_wheel">动作轮盘</string>
     <string name="enum_world_action_open_quick_menu">打开快捷菜单</string>
     <string name="enum_world_action_orbit_down">相机向下环绕</string>
     <string name="enum_world_action_orbit_left">相机向左环绕</string>

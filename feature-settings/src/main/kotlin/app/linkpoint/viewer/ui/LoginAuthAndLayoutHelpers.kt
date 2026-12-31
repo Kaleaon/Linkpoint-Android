@@ -530,8 +530,19 @@ fun LoginResponsiveLayout(
                                 horizontalArrangement = Arrangement.spacedBy(look.densityTokens.sectionSpacing),
                                 verticalAlignment = Alignment.Top,
                             ) {
-                                movableLoginFormCard(Modifier.weight(0.95f))
-                                movableGridSplashPanel(Modifier.weight(1.05f))
+                                // Weight must sit on a direct Row child: passing RowScope.weight
+                                // through movableContentOf<Modifier> buries the parent-data
+                                // modifier inside the movable placeholder, so the splash panel
+                                // is measured unweighted, consumes the full row width, and
+                                // collapses the form pane to 0dp at tablet widths (CI36839:
+                                // 47 collapsed nodes x5 1024dp configs, login_name_input
+                                // zero-width, form below the 1024x768 viewport).
+                                Box(modifier = Modifier.weight(0.95f)) {
+                                    movableLoginFormCard(Modifier.fillMaxWidth())
+                                }
+                                Box(modifier = Modifier.weight(1.05f)) {
+                                    movableGridSplashPanel(Modifier.fillMaxWidth())
+                                }
                             }
                         } else {
                             movableLoginFormCard(Modifier.widthIn(max = compactContentMaxWidth).fillMaxWidth())

@@ -35,12 +35,12 @@ internal fun ViewerSession.onInventoryDescendents(m: Incoming.InventoryDescenden
     if (pending != null) {
         val completed = synchronized(pending) {
             for (folder in m.folders) {
-                if (folder.id != Messages.NULL_UUID) {
+                if (folder.id != Messages.NULL_UUID && folder.id != m.folderId && folder.parentId == m.folderId) {
                     pending.folders[folder.id] = folder
                 }
             }
             for (item in m.items) {
-                if (item.id != Messages.NULL_UUID) {
+                if (item.id != Messages.NULL_UUID && item.parentId == m.folderId) {
                     pending.items[item.id] = item
                 }
             }
