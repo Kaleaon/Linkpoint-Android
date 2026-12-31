@@ -1082,17 +1082,37 @@ class ThemeAndLayoutTest {
                 "${pack.key}.startDockedDrawerShape must be CutCornerShape, got ${drawer::class.simpleName}",
                 drawer is CutCornerShape,
             )
-            assertTrue("${pack.key}.startDockedDrawerShape topStart must be > 0px", drawer.topStart.toPx(sampleSize, density) > 0f)
-            assertEquals(0f, drawer.topEnd.toPx(sampleSize, density), 0.001f)
-            assertTrue("${pack.key}.startDockedDrawerShape bottomStart must be > 0px", drawer.bottomStart.toPx(sampleSize, density) > 0f)
-            assertEquals(0f, drawer.bottomEnd.toPx(sampleSize, density), 0.001f)
+            if (pack.chamferMode == ChamferMode.ASYMMETRIC_TWO_CORNER) {
+                assertEquals(
+                    CutCornerShape(topStart = 0.dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 8.dp),
+                    drawer,
+                )
+                assertEquals(0f, drawer.topStart.toPx(sampleSize, density), 0.001f)
+                assertEquals(0f, drawer.topEnd.toPx(sampleSize, density), 0.001f)
+                assertEquals(8f, drawer.bottomStart.toPx(sampleSize, density), 0.001f)
+                assertEquals(0f, drawer.bottomEnd.toPx(sampleSize, density), 0.001f)
+            } else {
+                assertTrue("${pack.key}.startDockedDrawerShape topStart must be > 0px", drawer.topStart.toPx(sampleSize, density) > 0f)
+                assertEquals(0f, drawer.topEnd.toPx(sampleSize, density), 0.001f)
+                assertTrue("${pack.key}.startDockedDrawerShape bottomStart must be > 0px", drawer.bottomStart.toPx(sampleSize, density) > 0f)
+                assertEquals(0f, drawer.bottomEnd.toPx(sampleSize, density), 0.001f)
+            }
 
             val dragHandle = pack.dragHandleShape()
             assertTrue(
                 "${pack.key}.dragHandleShape must be CutCornerShape, got ${dragHandle::class.simpleName}",
                 dragHandle is CutCornerShape,
             )
-            assertEquals(2f, dragHandle.topStart.toPx(sampleSize, density), 0.001f)
+            if (pack.chamferMode == ChamferMode.ASYMMETRIC_TWO_CORNER) {
+                assertEquals(cyberpunkChamferShape(2.dp), dragHandle)
+                assertEquals(0f, dragHandle.topStart.toPx(sampleSize, density), 0.001f)
+                assertEquals(2f, dragHandle.topEnd.toPx(sampleSize, density), 0.001f)
+                assertEquals(0f, dragHandle.bottomEnd.toPx(sampleSize, density), 0.001f)
+                assertEquals(2f, dragHandle.bottomStart.toPx(sampleSize, density), 0.001f)
+            } else {
+                assertEquals(CutCornerShape(2.dp), dragHandle)
+                assertEquals(2f, dragHandle.topStart.toPx(sampleSize, density), 0.001f)
+            }
         }
     }
 
@@ -1119,6 +1139,14 @@ class ThemeAndLayoutTest {
             if (pack.look.card == CardStyle.CAP) continue
             val shape = pack.startDockedDrawerShape()
             when {
+                pack.chamferMode == ChamferMode.ASYMMETRIC_TWO_CORNER -> {
+                    assertTrue("${pack.key} must remain CutCornerShape", shape is CutCornerShape)
+                    assertEquals(0f, shape.topStart.toPx(sampleSize, density), 0.001f)
+                    assertEquals(0f, shape.topEnd.toPx(sampleSize, density), 0.001f)
+                    assertEquals(0f, shape.bottomEnd.toPx(sampleSize, density), 0.001f)
+                    assertEquals(CYBERPUNK_CHAMFER_CUT_SIZE.value, shape.bottomStart.toPx(sampleSize, density), 0.001f)
+                }
+
                 pack.look.card == CardStyle.CHAMFER -> {
                     assertTrue("${pack.key} must remain CutCornerShape", shape is CutCornerShape)
                     val expectedPx = pack.cornerMedium.coerceAtLeast(6.dp).value
@@ -2308,23 +2336,29 @@ class ThemeAndLayoutTest {
         assertEquals(18.sp, defaultTypo.bodySmall.lineHeight)
 
         // Shared editorial masthead title & subtitle resolvers apply Source Serif 4, SemiBold,
-        // negative tracking (-0.25.sp), 1.12x title line height, and >= 1.5x subtitle leading.
-        for (typo in listOf(defaultTypo, largeTypo)) {
+        // negative tracking (-0.25.sp), 28sp/32sp title scale with 1.12x line height, and
+        // 12sp/15sp neutral-tracked (0.sp) subtitles with >= 1.5x leading.
+        val expectedScales = listOf(
+            Triple(defaultTypo, 28.sp, 12.sp),
+            Triple(largeTypo, 32.sp, 15.sp),
+        )
+        for ((typo, expectedTitleSize, expectedSubtitleSize) in expectedScales) {
             val masthead = LayoutPacks.editorialMastheadTitleStyle(press, typo)
             assertEquals(PackFontRegistry.SOURCE_SERIF_4, masthead.fontFamily)
             assertEquals(FontWeight.SemiBold, masthead.fontWeight)
             assertEquals((-0.25f).sp, masthead.letterSpacing)
             assertTrue("Editorial masthead tracking must be negative", masthead.letterSpacing.value < 0f)
-            assertEquals(typo.titleLarge.fontSize, masthead.fontSize)
+            assertEquals(expectedTitleSize, masthead.fontSize)
             assertEquals(
-                typo.titleLarge.fontSize.value * 1.12f,
+                expectedTitleSize.value * 1.12f,
                 masthead.lineHeight.value,
                 0.01f,
             )
 
             val subtitle = LayoutPacks.editorialMastheadSubtitleStyle(press, typo)
             assertEquals(PackFontRegistry.SOURCE_SERIF_4, subtitle.fontFamily)
-            assertEquals(typo.labelSmall.fontSize, subtitle.fontSize)
+            assertEquals(expectedSubtitleSize, subtitle.fontSize)
+            assertEquals(0.sp, subtitle.letterSpacing)
             assertTrue(
                 "Editorial subtitle lineHeight must be >= 1.5x fontSize",
                 subtitle.lineHeight.value / subtitle.fontSize.value >= 1.5f,
@@ -2334,8 +2368,8 @@ class ThemeAndLayoutTest {
         // Large-type Press scales masthead above default, preserves body hierarchy, and keeps >= 1.5x serif leading.
         val defaultMasthead = LayoutPacks.editorialMastheadTitleStyle(press, defaultTypo)
         val largeMasthead = LayoutPacks.editorialMastheadTitleStyle(press, largeTypo)
-        assertEquals(22.sp, defaultMasthead.fontSize)
-        assertEquals(26.sp, largeMasthead.fontSize)
+        assertEquals(28.sp, defaultMasthead.fontSize)
+        assertEquals(32.sp, largeMasthead.fontSize)
         assertTrue(
             "Large-type Press masthead must exceed default masthead",
             largeMasthead.fontSize.value > defaultMasthead.fontSize.value,

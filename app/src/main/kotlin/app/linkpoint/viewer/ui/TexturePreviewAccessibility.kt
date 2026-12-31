@@ -133,17 +133,20 @@ internal object TexturePreviewAccessibility {
         isCaptured: Boolean = true,
     ): Boolean {
         if (type != KeyEventType.KeyDown) return false
-        return when (key) {
-            Key.Equals, Key.Plus, Key.NumPadAdd -> {
+        when (classifyKeypadZoomKey(key, type)) {
+            KeypadZoomAction.ZOOM_IN -> {
                 onZoomIn()
-                true
+                return true
             }
 
-            Key.Minus, Key.NumPadSubtract -> {
+            KeypadZoomAction.ZOOM_OUT -> {
                 onZoomOut()
-                true
+                return true
             }
 
+            null -> Unit
+        }
+        return when (key) {
             Key.Zero, Key.R -> {
                 onReset()
                 true

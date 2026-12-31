@@ -23,6 +23,7 @@ fun sectionTitleDividerStyle(navChrome: NavChrome): ThemedDividerStyle? = when (
     SectionTitleDividerKind.SINGLE -> ThemedDividerStyle.SINGLE
 
     SectionTitleDividerKind.ART_DECO_RULE,
+    SectionTitleDividerKind.STARGATE_TACTICAL_RULE,
     SectionTitleDividerKind.NONE,
     -> null
 }

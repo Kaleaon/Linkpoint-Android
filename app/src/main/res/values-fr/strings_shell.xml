@@ -1552,6 +1552,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_desktop_shortcut_build_rotate">Pivoter</string>
     <string name="shell_desktop_shortcut_build_stretch">Étirer</string>
     <string name="shell_desktop_shortcut_command_palette">Palette de commandes</string>
+    <string name="shell_desktop_shortcut_cycle_persistent_side_pane">Basculer le panneau latéral</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Basculer entre fenêtres et panneaux</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Basculer entre fenêtres et panneaux (inversé)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnostics et statistiques</string>
@@ -2168,6 +2169,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_slurl_webview_renderer_closed">Le moteur de l\'aperçu web s\'est fermé — touchez Recharger ou Ouvrir dans le navigateur.</string>
     <string name="shell_soft_key_back">Retour</string>
     <string name="shell_soft_key_close">Fermer</string>
+    <string name="shell_soft_key_dismiss">Ignorer</string>
     <string name="shell_soft_key_options">Options</string>
     <string name="shell_soft_key_select">Sélectionner</string>
     <string name="shell_split_cockpit_pane_search">Recherche</string>
@@ -2315,7 +2317,6 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="split_detail_inventory_trash_confirm_body">Déplacer « %1$s » vers la corbeille ?</string>
     <string name="split_detail_inventory_trash_failed">Impossible de déplacer « %1$s » vers la corbeille</string>
     <string name="split_detail_inventory_trashed_notice">« %1$s » déplacé vers la corbeille</string>
-    <string name="split_detail_inventory_wear_failed">Impossible de porter « %1$s »</string>
     <string name="split_detail_label_area">Surface</string>
     <string name="split_detail_label_balance">Solde</string>
     <string name="split_detail_label_blocked_objects">Objets</string>
@@ -2371,6 +2372,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="tab_friends">Amis</string>
     <string name="tab_groups">Groupes</string>
     <string name="tab_inventory">Inventaire</string>
+    <string name="tab_inventory_compact">Inv.</string>
     <string name="tab_map">Carte</string>
     <string name="tab_more">Plus</string>
     <string name="tab_mute_list">Liste ignorée</string>

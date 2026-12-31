@@ -1448,6 +1448,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                             containerWidthPx = 420f,
                             containerHeightPx = 640f,
                             paneMode = PersistentSidePaneMode.BOTH,
+                            hasExplicitPaneMode = true,
                             onCyclePaneMode = {},
                             onSelectPaneMode = {},
                             sidePaneVisible = true,
@@ -1825,6 +1826,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                     containerWidthPx = 1280f,
                     containerHeightPx = 800f,
                     paneMode = PersistentSidePaneMode.BOTH,
+                    hasExplicitPaneMode = true,
                     onCyclePaneMode = {},
                     onSelectPaneMode = {},
                     sidePaneVisible = true,
@@ -1984,6 +1986,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                         containerWidthPx = 600f,
                         containerHeightPx = 800f,
                         paneMode = PersistentSidePaneMode.BOTH,
+                        hasExplicitPaneMode = true,
                         onCyclePaneMode = {},
                         onSelectPaneMode = {},
                         sidePaneVisible = true,
@@ -2045,6 +2048,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                         containerWidthPx = 720f,
                         containerHeightPx = 900f,
                         paneMode = PersistentSidePaneMode.BOTH,
+                        hasExplicitPaneMode = true,
                         onCyclePaneMode = {},
                         onSelectPaneMode = {},
                         sidePaneVisible = true,
@@ -2095,6 +2099,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                     containerWidthPx = 1024f,
                     containerHeightPx = 768f,
                     paneMode = paneMode,
+                    hasExplicitPaneMode = true,
                     onCyclePaneMode = { paneMode = paneMode.next() },
                     onSelectPaneMode = { paneMode = it },
                     sidePaneVisible = true,
@@ -5681,6 +5686,97 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     @Test
+    fun resolveEffectiveSplitDestinationMapsPeopleNearbyToRadarAndPreservesOtherPeopleTabs() {
+        assertEquals(NavDestination.RADAR, resolveEffectiveSplitDestination(NavDestination.FRIENDS, null, "NEARBY"))
+        assertEquals(NavDestination.RADAR, resolveEffectiveSplitDestination(NavDestination.FRIENDS, null, "nearby"))
+
+        assertEquals(NavDestination.FRIENDS, resolveEffectiveSplitDestination(NavDestination.FRIENDS, null, "FRIENDS"))
+        assertEquals(NavDestination.FRIENDS, resolveEffectiveSplitDestination(NavDestination.FRIENDS, null, "GROUPS"))
+        assertEquals(NavDestination.FRIENDS, resolveEffectiveSplitDestination(NavDestination.FRIENDS, null, "RECENT"))
+        assertEquals(NavDestination.FRIENDS, resolveEffectiveSplitDestination(NavDestination.FRIENDS, null, "CONTACTS"))
+        assertEquals(NavDestination.FRIENDS, resolveEffectiveSplitDestination(NavDestination.FRIENDS, null, null))
+
+        // Non-FRIENDS destinations ignore activePeopleHubTab
+        for (dest in NavDestination.entries) {
+            if (dest != NavDestination.FRIENDS) {
+                assertEquals(dest, resolveEffectiveSplitDestination(dest, null, "NEARBY"))
+            }
+        }
+    }
+
+    @Test
+    fun persistentSidePaneShortcutHelpersBlockCyclingOnPeopleNearbyAndPreserveFriendsExplicitMode() {
+        val wideWindowClass = classifyLinkpointWindowClass(
+            widthDp = 1280f,
+            heightDp = 800f,
+            posture = WindowPostureState.FLAT,
+        )
+        val postRailSplitState = resolveRootPostRailSplitState(
+            windowClass = wideWindowClass,
+            containerWidthDp = 1200f,
+            desktopFloatersEnabled = false,
+        )
+
+        assertFalse(
+            isPersistentRadarMapPaneVisible(
+                destination = NavDestination.FRIENDS,
+                postRailSplitState = postRailSplitState,
+                sidePaneVisible = true,
+                activePeopleHubTab = "NEARBY",
+            ),
+        )
+        assertFalse(
+            isPersistentRadarMapPaneVisible(
+                destination = NavDestination.FRIENDS,
+                postRailSplitState = postRailSplitState,
+                sidePaneVisible = true,
+                activePeopleHubTab = "nearby",
+            ),
+        )
+        for (tab in listOf("FRIENDS", "GROUPS", "RECENT", "CONTACTS", null)) {
+            assertTrue(
+                "Expected persistent Radar/Map pane cycleable on People tab=$tab",
+                isPersistentRadarMapPaneVisible(
+                    destination = NavDestination.FRIENDS,
+                    postRailSplitState = postRailSplitState,
+                    sidePaneVisible = true,
+                    activePeopleHubTab = tab,
+                ),
+            )
+        }
+
+        val forwardOnNearby = cyclePersistentSidePane(
+            destination = NavDestination.FRIENDS,
+            paneMode = PersistentSidePaneMode.BOTH,
+            explicitSidePaneModeDestination = NavDestination.FRIENDS,
+            reverse = false,
+            activePeopleHubTab = "NEARBY",
+        )
+        assertEquals(PersistentSidePaneMode.BOTH, forwardOnNearby.paneMode)
+        assertEquals(NavDestination.FRIENDS, forwardOnNearby.explicitSidePaneModeDestination)
+
+        val reverseOnNearby = cyclePersistentSidePane(
+            destination = NavDestination.FRIENDS,
+            paneMode = PersistentSidePaneMode.RADAR,
+            explicitSidePaneModeDestination = NavDestination.FRIENDS,
+            reverse = true,
+            activePeopleHubTab = "nearby",
+        )
+        assertEquals(PersistentSidePaneMode.RADAR, reverseOnNearby.paneMode)
+        assertEquals(NavDestination.FRIENDS, reverseOnNearby.explicitSidePaneModeDestination)
+
+        val forwardOnFriends = cyclePersistentSidePane(
+            destination = NavDestination.FRIENDS,
+            paneMode = PersistentSidePaneMode.BOTH,
+            explicitSidePaneModeDestination = NavDestination.FRIENDS,
+            reverse = false,
+            activePeopleHubTab = "FRIENDS",
+        )
+        assertEquals(PersistentSidePaneMode.RADAR, forwardOnFriends.paneMode)
+        assertEquals(NavDestination.FRIENDS, forwardOnFriends.explicitSidePaneModeDestination)
+    }
+
+    @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun nonWorldSplitHostRoutesMoreSubscreensToMatchingDetailInspectorsAndGatesActiveFlag() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -6000,7 +6096,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
     fun loginTopBarWrapsAt360dpAndLargeFontScaleWithoutClippingTouchTargets() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var barWidth by mutableStateOf(360.dp)
-        var fontScale by mutableStateOf(1.0f)
+        var fontScale by mutableFloatStateOf(1.0f)
 
         composeRule.setContent {
             val baseDensity = LocalDensity.current

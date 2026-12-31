@@ -1440,6 +1440,7 @@
     <string name="shell_desktop_shortcut_build_rotate">旋转</string>
     <string name="shell_desktop_shortcut_build_stretch">拉伸</string>
     <string name="shell_desktop_shortcut_command_palette">命令面板</string>
+    <string name="shell_desktop_shortcut_cycle_persistent_side_pane">切换侧边窗格</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">切换窗口与窗格</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">反向切换窗口与窗格</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">诊断与统计</string>
@@ -2024,6 +2025,7 @@
     <string name="shell_slurl_webview_renderer_closed">网页预览渲染器已关闭 — 点按重新加载或在浏览器中打开。</string>
     <string name="shell_soft_key_back">返回</string>
     <string name="shell_soft_key_close">关闭</string>
+    <string name="shell_soft_key_dismiss">关闭</string>
     <string name="shell_soft_key_options">选项</string>
     <string name="shell_soft_key_select">选择</string>
     <string name="shell_split_cockpit_pane_search">搜索</string>
@@ -2161,7 +2163,6 @@
     <string name="split_detail_inventory_trash_confirm_body">要将“%1$s”移到回收站吗？</string>
     <string name="split_detail_inventory_trash_failed">无法将“%1$s”移到回收站</string>
     <string name="split_detail_inventory_trashed_notice">已将“%1$s”移到回收站</string>
-    <string name="split_detail_inventory_wear_failed">无法穿戴“%1$s”</string>
     <string name="split_detail_label_area">面积</string>
     <string name="split_detail_label_balance">余额</string>
     <string name="split_detail_label_blocked_objects">物体</string>
@@ -2217,6 +2218,7 @@
     <string name="tab_friends">好友</string>
     <string name="tab_groups">群组</string>
     <string name="tab_inventory">物品栏</string>
+    <string name="tab_inventory_compact">物品</string>
     <string name="tab_map">地图</string>
     <string name="tab_more">更多</string>
     <string name="tab_mute_list">屏蔽列表</string>

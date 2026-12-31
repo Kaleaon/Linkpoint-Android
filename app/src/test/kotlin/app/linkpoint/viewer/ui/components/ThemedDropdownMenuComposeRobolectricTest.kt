@@ -50,7 +50,6 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
-import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
@@ -148,9 +147,10 @@ class ThemedDropdownMenuComposeRobolectricTest {
         assertEquals(metroLook.viewportOverlayBorder, metroStyle.border)
         assertEquals(0.dp, metroStyle.shadowElevation)
 
-        // Sharp framed pack: 0dp shadow, contrast-verified border, sharp RectangleShape.
+        // Sharp framed pack: 0dp shadow, opaque container, contrast-verified border, sharp RectangleShape.
         val brutalistStyle = requireNotNull(capturedStyles["brutalist"])
         assertEquals(RectangleShape, brutalistStyle.shape)
+        assertEquals("Brutalist dropdown containerColor must be opaque", 1f, brutalistStyle.containerColor.alpha, 0.0001f)
         assertNotNull(brutalistStyle.border)
         assertEquals(0.dp, brutalistStyle.shadowElevation)
 
@@ -1049,5 +1049,62 @@ class ThemedDropdownMenuComposeRobolectricTest {
             scope.launch { unselectedInteraction.emit(PressInteraction.Release(press)) }
             composeRule.waitForIdle()
         }
+    }
+
+    @Test
+    fun resolveThemedDropdownSurfacePolicyFlattensTranslucentContainerColorInBrutalistMode() {
+        var brutalistLook: ResolvedLook? = null
+        var brutalistCs: androidx.compose.material3.ColorScheme? = null
+        var standardLook: ResolvedLook? = null
+        var standardCs: androidx.compose.material3.ColorScheme? = null
+        var activePack by mutableStateOf("brutalist")
+
+        composeRule.setContent {
+            WithPackTheme(activePack) {
+                if (activePack == "brutalist") {
+                    brutalistLook = LocalLinkpointLook.current
+                    brutalistCs = MaterialTheme.colorScheme
+                } else {
+                    standardLook = LocalLinkpointLook.current
+                    standardCs = MaterialTheme.colorScheme
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        activePack = "default"
+        composeRule.waitForIdle()
+
+        val bLook = requireNotNull(brutalistLook)
+        val bCs = requireNotNull(brutalistCs)
+        val translucentInput = bCs.surfaceContainer.copy(alpha = 0.72f)
+        val (_, brutalistPolicy) = resolveThemedDropdownSurfacePolicy(
+            look = bLook,
+            colorScheme = bCs,
+            glassEnabled = false,
+            containerColor = translucentInput,
+        )
+        assertEquals(
+            "Brutalist resolveThemedDropdownSurfacePolicy must flatten translucent containerColor to alpha 1.0f",
+            1f,
+            brutalistPolicy.surfaceColor.alpha,
+            0.0001f,
+        )
+
+        val sLook = requireNotNull(standardLook)
+        val sCs = requireNotNull(standardCs)
+        val standardTranslucentInput = sCs.surfaceContainer.copy(alpha = 0.72f)
+        val (_, standardPolicy) = resolveThemedDropdownSurfacePolicy(
+            look = sLook,
+            colorScheme = sCs,
+            glassEnabled = false,
+            containerColor = standardTranslucentInput,
+        )
+        assertEquals(
+            "Non-Brutalist resolveThemedDropdownSurfacePolicy must preserve translucent containerColor",
+            standardTranslucentInput.alpha,
+            standardPolicy.surfaceColor.alpha,
+            0.0001f,
+        )
     }
 }

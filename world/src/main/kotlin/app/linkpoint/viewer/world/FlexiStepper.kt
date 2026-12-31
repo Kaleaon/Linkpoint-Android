@@ -241,6 +241,8 @@ internal fun drawnFacesNeedTextureRefresh(
     appliedClearcoatNormal: Array<UUID?> = emptyArray(),
     appliedSheen: Array<UUID?> = emptyArray(),
     appliedAnisotropy: Array<UUID?> = emptyArray(),
+    appliedIridescence: Array<UUID?> = emptyArray(),
+    appliedIridescenceThickness: Array<UUID?> = emptyArray(),
     appliedTransmission: Array<UUID?> = emptyArray(),
     appliedThickness: Array<UUID?> = emptyArray(),
     pendingExtendedTextures: Set<UUID>? = null,
@@ -264,6 +266,8 @@ internal fun drawnFacesNeedTextureRefresh(
             appliedClearcoatNormal.getOrNull(i) in uploaded ||
             appliedSheen.getOrNull(i) in uploaded ||
             appliedAnisotropy.getOrNull(i) in uploaded ||
+            appliedIridescence.getOrNull(i) in uploaded ||
+            appliedIridescenceThickness.getOrNull(i) in uploaded ||
             appliedTransmission.getOrNull(i) in uploaded ||
             appliedThickness.getOrNull(i) in uploaded ||
             desiredBase[i] in uploaded ||

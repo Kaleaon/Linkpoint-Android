@@ -46,6 +46,7 @@ class SafeListItemMeasurePolicy(
     private val verticalPadding: Dp = 10.dp,
     private val itemSpacing: Dp = 12.dp,
     private val minHeight: Dp = 56.dp,
+    private val minContentWidth: Dp = 120.dp,
 ) : MeasurePolicy {
 
     override fun MeasureScope.measure(
@@ -56,6 +57,7 @@ class SafeListItemMeasurePolicy(
         val vPadPx = verticalPadding.roundToPx().coerceAtLeast(0)
         val spacingPx = itemSpacing.roundToPx().coerceAtLeast(0)
         val minHeightPx = minHeight.roundToPx().coerceAtLeast(0)
+        val minContentWidthPx = minContentWidth.roundToPx().coerceAtLeast(0)
 
         val leadingMeasurable = measurables.firstOrNull { it.layoutId == SAFE_LIST_SLOT_LEADING }
         val contentMeasurable = measurables.firstOrNull { it.layoutId == SAFE_LIST_SLOT_CONTENT }
@@ -106,10 +108,26 @@ class SafeListItemMeasurePolicy(
             0
         }
 
-        val contentMaxWidth = if (availableWidth == Constraints.Infinity) {
+        val singleRowContentMaxWidth = if (availableWidth == Constraints.Infinity) {
             Constraints.Infinity
         } else {
             (availableWidth - leadingOccupied - trailingOccupied).coerceAtLeast(0)
+        }
+        val stackedContentMaxWidth = if (availableWidth == Constraints.Infinity) {
+            Constraints.Infinity
+        } else {
+            (availableWidth - leadingOccupied).coerceAtLeast(0)
+        }
+        val stackTrailingBelow = constraints.hasBoundedWidth &&
+            contentMeasurable != null &&
+            trailingPlaceable != null &&
+            singleRowContentMaxWidth < minContentWidthPx &&
+            stackedContentMaxWidth > singleRowContentMaxWidth
+
+        val contentMaxWidth = if (stackTrailingBelow) {
+            stackedContentMaxWidth
+        } else {
+            singleRowContentMaxWidth
         }
         val contentPlaceable = contentMeasurable?.measure(
             Constraints(
@@ -128,12 +146,16 @@ class SafeListItemMeasurePolicy(
             intrinsicTotalWidth.coerceAtLeast(constraints.minWidth)
         }
 
-        val tallestChild = maxOf(
+        val topRowHeight = maxOf(
             leadingPlaceable?.height ?: 0,
             contentPlaceable?.height ?: 0,
-            trailingPlaceable?.height ?: 0,
         )
-        val desiredHeight = maxOf(minHeightPx, tallestChild + vPadPx * 2)
+        val desiredHeight = if (stackTrailingBelow) {
+            maxOf(minHeightPx, vPadPx * 2 + topRowHeight + spacingPx + trailingPlaceable.height)
+        } else {
+            val tallestChild = maxOf(topRowHeight, trailingPlaceable?.height ?: 0)
+            maxOf(minHeightPx, tallestChild + vPadPx * 2)
+        }
         val layoutHeight = desiredHeight.coerceIn(
             constraints.minHeight,
             constraints.maxHeight.coerceAtLeast(constraints.minHeight),
@@ -141,19 +163,34 @@ class SafeListItemMeasurePolicy(
 
         return layout(layoutWidth, layoutHeight) {
             var currentX = hPadPx
-            if (leadingPlaceable != null) {
-                val y = ((layoutHeight - leadingPlaceable.height) / 2).coerceAtLeast(0)
-                leadingPlaceable.placeRelative(currentX, y)
-                currentX += leadingPlaceable.width + spacingPx
-            }
-            if (contentPlaceable != null) {
-                val y = ((layoutHeight - contentPlaceable.height) / 2).coerceAtLeast(0)
-                contentPlaceable.placeRelative(currentX, y)
-            }
-            if (trailingPlaceable != null) {
+            if (stackTrailingBelow) {
+                if (leadingPlaceable != null) {
+                    val y = (vPadPx + (topRowHeight - leadingPlaceable.height) / 2).coerceAtLeast(0)
+                    leadingPlaceable.placeRelative(currentX, y)
+                    currentX += leadingPlaceable.width + spacingPx
+                }
+                if (contentPlaceable != null) {
+                    val y = (vPadPx + (topRowHeight - contentPlaceable.height) / 2).coerceAtLeast(0)
+                    contentPlaceable.placeRelative(currentX, y)
+                }
                 val trailingX = (layoutWidth - hPadPx - trailingPlaceable.width).coerceAtLeast(0)
-                val y = ((layoutHeight - trailingPlaceable.height) / 2).coerceAtLeast(0)
-                trailingPlaceable.placeRelative(trailingX, y)
+                val trailingY = (vPadPx + topRowHeight + spacingPx).coerceAtLeast(0)
+                trailingPlaceable.placeRelative(trailingX, trailingY)
+            } else {
+                if (leadingPlaceable != null) {
+                    val y = ((layoutHeight - leadingPlaceable.height) / 2).coerceAtLeast(0)
+                    leadingPlaceable.placeRelative(currentX, y)
+                    currentX += leadingPlaceable.width + spacingPx
+                }
+                if (contentPlaceable != null) {
+                    val y = ((layoutHeight - contentPlaceable.height) / 2).coerceAtLeast(0)
+                    contentPlaceable.placeRelative(currentX, y)
+                }
+                if (trailingPlaceable != null) {
+                    val trailingX = (layoutWidth - hPadPx - trailingPlaceable.width).coerceAtLeast(0)
+                    val y = ((layoutHeight - trailingPlaceable.height) / 2).coerceAtLeast(0)
+                    trailingPlaceable.placeRelative(trailingX, y)
+                }
             }
         }
     }
