@@ -177,6 +177,9 @@ internal fun WorldRendererSceneSyncDelegate.snapshotHeightmapForFoliage(): Heigh
 }
 
 internal fun WorldRendererSceneSyncDelegate.drainReadyGeometry(budget: AdaptiveFrameGovernor.BudgetSnapshot): BackgroundGeometryWorker.DrainResult = with(host) {
+    if (geometryWorker.drainFailedRiggedMeshes().isNotEmpty()) {
+        forceSync = true
+    }
     geometryWorker.drainReadyWithinBudget(
         uploadTimeBudgetNs = budget.uploadTimeBudgetNs,
         maxEntries = budget.maxCreatePerSync.coerceAtLeast(1),
