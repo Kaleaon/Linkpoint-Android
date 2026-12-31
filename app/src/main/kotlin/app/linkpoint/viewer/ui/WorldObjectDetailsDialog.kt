@@ -26,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ObjectPropertiesInfo
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.ObjectCostData
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.PickHit
@@ -230,9 +231,6 @@ fun ObjectDetailsDialog(
     val capabilities by session.capabilities.collectAsStateWithLifecycle()
     val hasObjectCostCap = !capabilities["GetObjectCost"].isNullOrBlank()
     val isSeated by session.isSeated.collectAsStateWithLifecycle()
-    val propsMap by session.objectProperties.collectAsStateWithLifecycle()
-    val knownNames by session.knownNames.collectAsStateWithLifecycle()
-    val knownGroupNames by session.knownGroupNames.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
     val quantizedAgentPos by rememberRlvaReachAgentPosition(session.agentPosition)
@@ -270,8 +268,24 @@ fun ObjectDetailsDialog(
         } else {
             null
         }
-    val props = (targetId?.let { propsMap[it] }) ?: session.objectPropertiesFor(obj.localId, targetId)
     val buyHit = resolveLinksetRootHit(session.scene, hit, liveObj)
+    val buyTargetId = buyHit.fullId ?: buyHit.obj.fullId
+    val linksetMembers = remember(obj.localId, liveObj, hit.isAvatar) {
+        if (hit.isAvatar || liveObj.isAvatar) {
+            emptyList()
+        } else {
+            session.scene.linksetMembers(liveObj)
+        }
+    }
+    val inspectedObjectIds = remember(targetId, obj.fullId, buyTargetId, linksetMembers) {
+        buildSet {
+            addAll(collectInspectedObjectIds(targetId = targetId, linksetMembers = linksetMembers))
+            obj.fullId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+            buyTargetId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+        }
+    }
+    val propsMap by rememberScopedMapState(session.objectProperties, inspectedObjectIds)
+    val props = (targetId?.let { propsMap[it] }) ?: session.objectPropertiesFor(obj.localId, targetId)
     val buyProps = resolveEffectiveBuyProps(
         buyHit = buyHit,
         tappedLocalId = obj.localId,
@@ -281,6 +295,32 @@ fun ObjectDetailsDialog(
     )
     val ownerId = props?.ownerId ?: obj.ownerId
     val creatorId = props?.creatorId
+    val inspectedNameIds = remember(inspectedObjectIds, ownerId, creatorId, buyProps, linksetMembers, propsMap) {
+        buildSet {
+            addAll(
+                collectInspectedNameIds(
+                    inspectedObjectIds = inspectedObjectIds,
+                    ownerId = ownerId,
+                    creatorId = creatorId,
+                    linksetMembers = linksetMembers,
+                    propsMap = propsMap,
+                    propsLookup = { localId, fullId -> session.objectPropertiesFor(localId, fullId) },
+                ),
+            )
+            buyProps?.ownerId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+            buyProps?.creatorId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+        }
+    }
+    val inspectedGroupIds = remember(props?.groupId, linksetMembers, propsMap) {
+        collectInspectedGroupIds(
+            groupId = props?.groupId,
+            linksetMembers = linksetMembers,
+            propsMap = propsMap,
+            propsLookup = { localId, fullId -> session.objectPropertiesFor(localId, fullId) },
+        )
+    }
+    val knownNames by rememberScopedMapState(session.knownNames, inspectedNameIds)
+    val knownGroupNames by rememberScopedMapState(session.knownGroupNames, inspectedGroupIds)
 
     LaunchedEffect(obj.localId, targetId, buyHit.obj.localId, buyHit.fullId, isConnected) {
         if (!isConnected) return@LaunchedEffect
