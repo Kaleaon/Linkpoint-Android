@@ -212,6 +212,55 @@ internal fun ViewerSession.updateTypingAgentStateLocked(typing: Boolean) {
     }
 }
 
+/**
+ * Tears down outgoing local chat typing state under [outgoingTypingLock], then performs
+ * animation tracking and network I/O outside the lock.
+ *
+ * `ChatType.STOP_TYPING` is transmitted only when [rlva.canSendChat] allows channel `0`;
+ * any cleared typing animation is always stopped via [localAnimationTracker] and
+ * [Messages.agentAnimations] so the avatar cannot remain stuck in a typing pose under RLVa.
+ */
+internal fun ViewerSession.stopOutgoingLocalTyping(
+    stopIndicator: Boolean = true,
+    stopAnimation: Boolean = true,
+) {
+    var sendStopLocalChat = false
+    var typingStateChanged = false
+    var animToStop: Pair<UUID, Boolean>? = null
+    synchronized(outgoingTypingLock) {
+        if (stopIndicator) {
+            if (localTypingIndicatorSent) {
+                localTypingIndicatorSent = false
+                sendStopLocalChat = true
+                typingStateChanged = true
+            }
+            if (typingStateChanged || (agentStateFlags and AgentState.TYPING) != 0) {
+                updateTypingAgentStateLocked(false)
+                typingStateChanged = true
+            }
+        }
+        if (stopAnimation) {
+            activeTypingAnimationId?.let { prevAnim ->
+                activeTypingAnimationId = null
+                animToStop = prevAnim to false
+            }
+        }
+    }
+    animToStop?.let { anim ->
+        localAnimationTracker.recordUpdate(anim.first, anim.second)
+    }
+    val c = circuit ?: return
+    if (sendStopLocalChat && rlva.canSendChat(0)) {
+        c.send(Messages.chatFromViewer(agentId, sessionId, "", ChatType.STOP_TYPING, 0))
+    }
+    animToStop?.let { anim ->
+        c.send(Messages.agentAnimations(agentId, sessionId, listOf(anim)))
+    }
+    if (typingStateChanged) {
+        sendAgentUpdate()
+    }
+}
+
 internal fun ViewerSession.recordRlvaRejectedOwnerCommandInternal(
     objectId: UUID,
     objectName: String,

@@ -28,6 +28,7 @@ internal fun BaseWorldRenderEngine.createViewportTouchController(
     val viewConfig = ViewConfiguration.get(context)
     val touchSlop = viewConfig.scaledTouchSlop.toFloat().coerceAtLeast(16f)
     val doubleTapSlop = viewConfig.scaledDoubleTapSlop.toFloat().coerceAtLeast(touchSlop * 2f)
+    hudControls.setTouchSlopPx(touchSlop)
     return ViewportTouchController(
         cameraRig = cameraRig,
         touchSlopPx = touchSlop,

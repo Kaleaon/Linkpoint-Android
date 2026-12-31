@@ -1363,6 +1363,35 @@
     <string name="hud_visibility_inline_cam_gfx_summary">カメラプリセットとグラフィック表示のクイックバー</string>
     <string name="hud_visibility_inline_cam_gfx_title">インラインカメラ・グラフィックバー</string>
     <string name="hud_visibility_show_all_button">主要な HUD を表示</string>
+    <string name="im_merchant_context_collapse_cd">購入履歴を折りたたむ</string>
+    <string name="im_merchant_context_expand_cd">購入履歴を展開</string>
+    <string name="im_merchant_purchase_fallback_description">支払いを受領</string>
+    <string name="im_merchant_purchases_show_all">すべて表示 (%1$d)</string>
+    <string name="im_merchant_purchases_show_less">表示を減らす</string>
+    <plurals name="im_merchant_purchases_summary">
+        <item quantity="other">%1$d件の購入 · 最新 %2$s</item>
+    </plurals>
+    <string name="im_merchant_redeliver_action">再配達</string>
+    <string name="im_merchant_redeliver_cd">%1$sを再配達</string>
+    <string name="im_merchant_template_body_hint">返信メッセージ</string>
+    <string name="im_merchant_template_delete_cd">テンプレート%1$sを削除</string>
+    <string name="im_merchant_template_edit_cd">テンプレート%1$sを編集</string>
+    <string name="im_merchant_template_insert_cd">テンプレート%1$sを挿入</string>
+    <string name="im_merchant_template_item_fallback">商品</string>
+    <string name="im_merchant_template_label_hint">テンプレート名</string>
+    <string name="im_merchant_template_move_down_cd">テンプレート%1$sを下に移動</string>
+    <string name="im_merchant_template_move_up_cd">テンプレート%1$sを上に移動</string>
+    <string name="im_merchant_template_placeholders_hint">タップして挿入: {buyer}, {item}, {amount}</string>
+    <string name="im_merchant_templates_add_action">テンプレートを追加</string>
+    <string name="im_merchant_templates_close_cd">返信テンプレートを閉じる</string>
+    <string name="im_merchant_templates_edit_heading">返信テンプレートを編集</string>
+    <string name="im_merchant_templates_empty_hint">保存された返信テンプレートはまだありません。</string>
+    <string name="im_merchant_templates_heading">返信テンプレート</string>
+    <string name="im_merchant_templates_manage_action">管理</string>
+    <string name="im_merchant_templates_manager_title">マーチャント返信テンプレート</string>
+    <string name="im_merchant_templates_new_heading">新しい返信テンプレート</string>
+    <string name="im_merchant_templates_toggle_cd">マーチャント返信テンプレートを切り替え</string>
+    <string name="im_merchant_templates_update_action">変更を保存</string>
     <plurals name="inbound_share_batch_skipped_oversized">
         <item quantity="other">%2$d MBを超える%1$d枚の画像をスキップしました。</item>
     </plurals>
@@ -1759,6 +1788,7 @@
     <string name="inventory_share_picker_item_confirm_body">「%1$s」を%2$sに送信しますか？</string>
     <string name="inventory_share_picker_open_cd">%1$s とインベントリを共有</string>
     <string name="inventory_share_picker_title">%1$s と共有</string>
+    <string name="inventory_share_quick_access_heading">クイックアクセス</string>
     <string name="inventory_share_search_placeholder">友達や近くの人にフィルターをかけます。</string>
     <string name="inventory_share_subtree_load_failed">すべてのサブフォルダの内容を読み込めませんでした。共有する前に再試行してください。</string>
     <string name="inventory_share_success">%2$s に「%1$s」を提供。</string>
@@ -2251,7 +2281,10 @@
     <string name="offline_grid_iar_limit_total_size">展開後の合計サイズが上限を超えています (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">アーカイブに安全でない、または不正なパスが含まれています。</string>
     <string name="offline_grid_iar_open_failed">選択した .iar アーカイブを開けませんでした。</string>
+    <string name="offline_grid_iar_select_all_btn">すべて選択</string>
     <string name="offline_grid_iar_select_folders">インポートするフォルダを選択</string>
+    <string name="offline_grid_iar_select_none_btn">選択解除</string>
+    <string name="offline_grid_iar_selected_count">選択中: %1$s / %2$s</string>
     <string name="offline_grid_iar_server_required">.iar アーカイブをインポートする前にローカルグリッドサーバーを起動してください。</string>
     <string name="offline_grid_iar_summary">バージョン %1$s · フォルダ: %2$s · アイテム: %3$s · アセット: %4$s</string>
     <string name="offline_grid_iar_working">.iar アーカイブを読み込み中…</string>
@@ -2271,6 +2304,7 @@
     <string name="offline_grid_pfs_recover_btn">自動保存を復元</string>
     <string name="offline_grid_pfs_recovery_available">未確定の自動保存または履歴ジャーナルが検出されました。</string>
     <string name="offline_grid_pfs_save_btn">.pfsを保存</string>
+    <string name="offline_grid_pfs_working">PFSプロジェクトを処理中…</string>
     <string name="offline_grid_recovery_attempt_badge">試行 %1$d/%2$d</string>
     <string name="offline_grid_recovery_attempting">再接続を試行中（%1$d / %2$d）…</string>
     <string name="offline_grid_recovery_cancel_btn">キャンセル</string>
@@ -3402,7 +3436,13 @@
     <string name="settings_graphics_god_rays_summary_constrained">制約端末で任意ポストエフェクトが制限されているため無効です</string>
     <string name="settings_graphics_god_rays_summary_thermal">GPU の発熱を抑えるため熱保護が有効な間は一時停止しています</string>
     <string name="settings_graphics_governor_priority_title">負荷優先度</string>
+    <string name="settings_graphics_local_attached_lights_synced">クイック設定およびフォトツールと同期</string>
+    <string name="settings_graphics_local_attached_lights_title">ローカルライトと装着ライト</string>
     <string name="settings_graphics_max_attachments_per_avatar_label">アバターごとの最大装着品数</string>
+    <string name="settings_graphics_max_local_lights_auto">自動</string>
+    <string name="settings_graphics_max_local_lights_label">最大ローカルライト数</string>
+    <string name="settings_graphics_max_local_lights_off">オフ (0)</string>
+    <string name="settings_graphics_max_local_lights_summary">近くのワールドライト数を制限します。オフ (0) にするとフォトツールのスタジオライトを維持したままワールドライトを無効にします。</string>
     <string name="settings_graphics_max_non_impostor_avatars_label">最大フル詳細アバター数</string>
     <string name="settings_graphics_max_non_impostor_avatars_unlimited">無制限</string>
     <plurals name="settings_graphics_panel_subtitle">
@@ -3419,6 +3459,8 @@
     <string name="settings_graphics_preset_high">高</string>
     <string name="settings_graphics_preset_low">低</string>
     <string name="settings_graphics_preset_mid">中</string>
+    <string name="settings_graphics_render_attached_lights_summary">フェイスライトや手持ちランプなど、アバターに装着されたライトを描画します。HUDライトは常に除外されます。</string>
+    <string name="settings_graphics_render_attached_lights_title">装着ライト（フェイスライト）</string>
     <string name="settings_graphics_sky_aurora_summary_battery_saver">バッテリー保護のためバッテリーセーバー有効中は一時停止しています</string>
     <string name="settings_graphics_sky_aurora_summary_constrained">制約端末で任意ポストエフェクトが制限されているため無効です</string>
     <string name="settings_graphics_sky_aurora_summary_thermal">GPU の発熱を抑えるため熱保護が有効な間は一時停止しています</string>
@@ -3587,6 +3629,7 @@
     <string name="settings_mcp_control_center_approval_timeout_summary">エージェント操作プロンプトが安全にタイムアウトするまで開いたままになる既定の時間です。アクティブなプロンプトは最大10回まで45秒ずつ延長できます。</string>
     <string name="settings_mcp_control_center_approval_timeout_title">承認プロンプトのタイムアウト</string>
     <string name="settings_mcp_control_center_bearer_token_android_keystore">ベアラートークン(Androidキーストア)</string>
+    <string name="settings_mcp_control_center_bearer_token_hidden_cd">Bearerトークンは非表示です</string>
     <string name="settings_mcp_control_center_bearer_token_rotated_notice">Bearerトークンをローテーションしました</string>
     <string name="settings_mcp_control_center_clipboard_label_bearer_token">Bearerトークン</string>
     <string name="settings_mcp_control_center_clipboard_label_client_json">MCPクライアントJSON</string>
@@ -3612,6 +3655,7 @@
     <string name="settings_mcp_control_center_quick_permission_profiles">迅速な許可プロファイル</string>
     <string name="settings_mcp_control_center_re_arm_mcp_server">MCPサーバー</string>
     <string name="settings_mcp_control_center_relay_registration_token">リレー登録トークン(WSSハンドシェイク)</string>
+    <string name="settings_mcp_control_center_relay_token_hidden_cd">リレー登録トークンは非表示です</string>
     <string name="settings_mcp_control_center_relay_token_rotated_notice">リレー登録トークンをローテーションしました</string>
     <string name="settings_mcp_control_center_relay_token_separation_note">wss:// リレーハンドシェイク中にのみ送信します。クライアントのエンベロップ内でフレームごとに検証されるローカル MCP ベアラートークンから分離します。</string>
     <string name="settings_mcp_control_center_rotate_relay_token">リレートークンを回転させる</string>
@@ -4553,6 +4597,8 @@
     <string name="shell_state_off">オフ</string>
     <string name="shell_state_on">オン</string>
     <string name="shell_subview_cache">キャッシュ</string>
+    <string name="shell_subview_destinations_categories">カテゴリ</string>
+    <string name="shell_subview_destinations_featured">注目</string>
     <string name="shell_subview_world_camera_short">カメラ</string>
     <string name="shell_subview_world_graphics_short">描画</string>
     <plurals name="shell_tab_unread_count">
@@ -4652,6 +4698,7 @@
     <string name="snapshot_preview_close_cd">スナップショットのプレビューを閉じる</string>
     <string name="snapshot_preview_confirm_upload_fee">アップロード確認 (L$%1$d)</string>
     <string name="snapshot_preview_confirm_upload_free">アップロード確認(無料)</string>
+    <string name="snapshot_preview_copy_style_card_action">スタイルカードをコピー</string>
     <string name="snapshot_preview_cutout_label">透過切り抜き</string>
     <string name="snapshot_preview_cutout_summary">クロマグリーン背景を透過し輪郭の緑かぶりを抑えます</string>
     <string name="snapshot_preview_cutout_tolerance_label">キー感度</string>
@@ -4673,6 +4720,7 @@
     <string name="snapshot_preview_fee_paid">有料: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">参加費: アップロードの見積もり</string>
     <string name="snapshot_preview_fee_quoted">料金:L$%1$d</string>
+    <string name="snapshot_preview_flickr_add_creator_tags_action">制作者タグを追加</string>
     <string name="snapshot_preview_flickr_api_key_label">Flickr API キー</string>
     <string name="snapshot_preview_flickr_api_keys_action">API キー</string>
     <string name="snapshot_preview_flickr_api_secret_label">Flickr API シークレット</string>
@@ -4685,12 +4733,17 @@
     <string name="snapshot_preview_flickr_connected_banner">Flickr アカウント %1$s を接続しました。</string>
     <string name="snapshot_preview_flickr_connecting">Flickr に接続中…</string>
     <string name="snapshot_preview_flickr_copy_link_action">写真リンクをコピー</string>
+    <string name="snapshot_preview_flickr_creator_tags_added">制作者タグをFlickrタグに追加しました。</string>
     <string name="snapshot_preview_flickr_credentials_missing">接続するには Flickr API キーとシークレットを入力してください。</string>
     <string name="snapshot_preview_flickr_description_placeholder">キャプションやストーリーを追加…</string>
     <string name="snapshot_preview_flickr_disconnect_action">切断</string>
     <string name="snapshot_preview_flickr_disconnected_banner">Flickr アカウントの接続を解除しました。</string>
     <string name="snapshot_preview_flickr_failed">Flickr への投稿に失敗しました: %1$s</string>
+    <string name="snapshot_preview_flickr_include_creator_tags_label">制作者タグを含める</string>
+    <string name="snapshot_preview_flickr_include_creator_tags_summary">アップロード時にクレジットされた制作者名をFlickrの写真タグに追加</string>
     <string name="snapshot_preview_flickr_include_location_summary">maps.secondlife.com の SLURL とリージョンタグを追加します</string>
+    <string name="snapshot_preview_flickr_include_outfit_credits_summary">選択したアウトフィットクレジットをFlickrの説明とXMPメタデータに追加</string>
+    <string name="snapshot_preview_flickr_insert_style_card_action">スタイルカードを挿入</string>
     <string name="snapshot_preview_flickr_link_clip_label">Flickr 写真リンク</string>
     <string name="snapshot_preview_flickr_link_copied">Flickr 写真リンクをコピーしました。</string>
     <string name="snapshot_preview_flickr_post_action">Flickr に投稿</string>
@@ -4700,6 +4753,7 @@
     <string name="snapshot_preview_flickr_safety_moderate">モデレート</string>
     <string name="snapshot_preview_flickr_safety_restricted">制限付き</string>
     <string name="snapshot_preview_flickr_safety_safe">セーフ</string>
+    <string name="snapshot_preview_flickr_style_card_inserted">スタイルカードをFlickrの説明に追加しました。</string>
     <string name="snapshot_preview_flickr_tags_label">タグ</string>
     <string name="snapshot_preview_flickr_tags_placeholder">secondlife, バーチャル写真, 夕焼け</string>
     <string name="snapshot_preview_flickr_title_label">タイトル</string>
@@ -4715,6 +4769,8 @@
     <string name="snapshot_preview_image_cd">冷凍3Dビューポートスナップショットプレビュー</string>
     <string name="snapshot_preview_include_location_label">場所と SLURL を含める</string>
     <string name="snapshot_preview_include_location_summary">写真のメタデータと共有テキストにリージョン・区画・SLURL を埋め込みます</string>
+    <string name="snapshot_preview_include_outfit_credits_label">アウトフィットクレジットを含める</string>
+    <string name="snapshot_preview_include_outfit_credits_summary">着用中のウェアラブルと非HUDアタッチメントを共有・XMP・ジャーナルに追加</string>
     <string name="snapshot_preview_include_photographer_label">撮影者名を含める</string>
     <string name="snapshot_preview_include_photographer_summary">写真のメタデータとポストカードバッジにアバター名を追加します</string>
     <string name="snapshot_preview_loop_badge">ループ</string>
@@ -4722,6 +4778,12 @@
     <string name="snapshot_preview_motion_photo_label">モーションフォト</string>
     <string name="snapshot_preview_motion_photo_summary">Google フォトやギャラリー用に直前のリプレイクリップを添付</string>
     <string name="snapshot_preview_name_label">スナップショット名</string>
+    <string name="snapshot_preview_outfit_credits_empty">このスナップショットで着用中のアイテムは検出されませんでした。</string>
+    <string name="snapshot_preview_outfit_credits_hide_huds">HUDを隠す (%1$d)</string>
+    <string name="snapshot_preview_outfit_credits_selected_count">%2$d件中%1$d件を選択</string>
+    <string name="snapshot_preview_outfit_credits_show_huds">HUDを表示 (%1$d)</string>
+    <string name="snapshot_preview_outfit_credits_slot_creator">%1$s · %2$s</string>
+    <string name="snapshot_preview_outfit_credits_unknown_creator">不明な制作者</string>
     <string name="snapshot_preview_postcard_failed">ポストカードを送信できませんでした: %1$s</string>
     <string name="snapshot_preview_postcard_label">ポストカードバッジ</string>
     <string name="snapshot_preview_postcard_message_label">メッセージ</string>
@@ -4765,6 +4827,8 @@
     <string name="snapshot_preview_sticker_webp_format">ステッカー WebP</string>
     <string name="snapshot_preview_sticker_webp_label">ステッカー WebP (512×512)</string>
     <string name="snapshot_preview_sticker_webp_summary">チャットアプリ用に透過 512×512 WebP ステッカーを書き出します</string>
+    <string name="snapshot_preview_style_card_clip_label">アウトフィットスタイルカード</string>
+    <string name="snapshot_preview_style_card_copied">スタイルカードをクリップボードにコピーしました。</string>
     <string name="snapshot_preview_title">スナップショットプレビュー</string>
     <string name="snapshot_preview_unavailable_disconnected">スナップショットをアップロードする領域にサインインします。</string>
     <string name="snapshot_preview_unavailable_region">この地域では、グリッドアセットのアップロードは利用できません。</string>
@@ -7269,12 +7333,14 @@
     <string name="world_map_pan_west_cd">西へ移動</string>
     <string name="world_map_photo_memory_captured_at">撮影日時: %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">SLURLをコピー</string>
+    <string name="world_map_photo_memory_copy_style_card">スタイルカードをコピー</string>
     <plurals name="world_map_photo_memory_count">
         <item quantity="other">%1$d枚の写真</item>
     </plurals>
     <string name="world_map_photo_memory_file_missing">元の写真はギャラリーから削除されました。キャッシュされたプレビューを表示しています。</string>
     <string name="world_map_photo_memory_item_label">写真 %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">フォトメモリーを開く</string>
+    <string name="world_map_photo_memory_outfit_credits_title">アウトフィットクレジット</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="other">%1$s、%2$d件のフォトメモリー</item>
     </plurals>
@@ -7551,6 +7617,12 @@
     <string name="world_phototools_camera_preset_name">カメラプリセット名</string>
     <string name="world_phototools_camera_roll">カメラロール</string>
     <string name="world_phototools_cinematic_look_studio">シネマティックルック&amp;スタジオ</string>
+    <string name="world_phototools_confirm_delete_bookmark_message">保存済みカメラプリセット「%1$s」を完全に削除します。</string>
+    <string name="world_phototools_confirm_delete_bookmark_title">カメラプリセットを削除しますか？</string>
+    <string name="world_phototools_confirm_delete_look_message">保存済みルック「%1$s」を完全に削除します。</string>
+    <string name="world_phototools_confirm_delete_look_title">保存済みルックを削除しますか？</string>
+    <string name="world_phototools_confirm_delete_rail_message">保存済みカメラレール「%1$s」を完全に削除します。</string>
+    <string name="world_phototools_confirm_delete_rail_title">カメラレールを削除しますか？</string>
     <string name="world_phototools_contrast_label">コントラスト</string>
     <string name="world_phototools_delete_look">ルックを削除</string>
     <string name="world_phototools_delete_preset">プリセットを削除</string>
@@ -7579,6 +7651,7 @@
     <string name="world_phototools_lightning_activity">避雷活動</string>
     <string name="world_phototools_look_name">ルック名</string>
     <string name="world_phototools_midtones">ミッドトーン</string>
+    <string name="world_phototools_overwrite_bookmark_undo">カメラプリセット「%1$s」を更新しました</string>
     <string name="world_phototools_overwrite_preset">プリセットを上書き</string>
     <string name="world_phototools_panel_subtitle">EEP照明 · カメラリグ · 2Dおよび360°撮影</string>
     <string name="world_phototools_panel_title">フォトツールスタジオ</string>
@@ -7605,12 +7678,15 @@
     <string name="world_phototools_quality_thermal_note">熱保護が有効な間、SSAO、TAA、SSR は一時停止します。</string>
     <string name="world_phototools_reset_cam">リセットカム</string>
     <string name="world_phototools_reset_cam_feedback">カメラを標準フレーミングにリセットしました（FOV 60°、ロール 0°）。</string>
+    <string name="world_phototools_reset_cam_undo">カメラを標準フレーミングにリセットしました</string>
     <string name="world_phototools_reset_look">リセットルック</string>
+    <string name="world_phototools_reset_look_undo">ルックをデフォルトにリセットしました</string>
     <string name="world_phototools_saturation_label">彩度</string>
     <string name="world_phototools_save_look">ルックを保存</string>
     <string name="world_phototools_save_preset">プリセットを保存</string>
     <string name="world_phototools_saved_camera_presets">保存されたカメラプリセット</string>
     <string name="world_phototools_saved_looks">保存済みルック</string>
+    <string name="world_phototools_scene_lights_title">シーンライト</string>
     <string name="world_phototools_section_camera_lens">カメラレンズとリグ</string>
     <string name="world_phototools_section_capture_export">撮影とエクスポート</string>
     <string name="world_phototools_section_eep_sky">EEP スカイとライティング</string>

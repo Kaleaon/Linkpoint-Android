@@ -146,7 +146,7 @@
     <string name="bedtime_wind_down_action_pause">暂停串流</string>
     <string name="bedtime_wind_down_cancel_timer">取消定时</string>
     <string name="bedtime_wind_down_extend_15m">+15 分钟</string>
-    <string name="blacklist_filter_all">全部( A)</string>
+    <string name="blacklist_filter_all">全部</string>
     <string name="blacklist_filter_permanent">常设</string>
     <string name="blacklist_play_sound">播放声音</string>
     <string name="blacklist_restore">恢复</string>
@@ -464,7 +464,7 @@
     <string name="commerce_linden_payment_modal_quick_amounts">快捷金额</string>
     <string name="commerce_linden_payment_modal_recipient">收件人</string>
     <string name="commerce_linden_payment_modal_recipient_uuid">收款人 UUID</string>
-    <string name="commerce_linden_payment_modal_refresh">刷新( R)</string>
+    <string name="commerce_linden_payment_modal_refresh">刷新</string>
     <string name="commerce_linden_payment_modal_resident_transfer_subtitle">居民转账</string>
     <string name="commerce_linden_payment_modal_review_amount">核对 %1$s</string>
     <string name="commerce_linden_payment_modal_review_payment">核对付款</string>
@@ -933,7 +933,7 @@
     <string name="enum_inventory_asset_filter_animations">动画</string>
     <string name="enum_joystick_horizontal_mode_strafe">左右平移</string>
     <string name="enum_joystick_horizontal_mode_turn">向左 / 向右转</string>
-    <string name="enum_layer_manager_category_all">全部( A)</string>
+    <string name="enum_layer_manager_category_all">全部</string>
     <string name="enum_layer_manager_category_attachments">附着物</string>
     <string name="enum_layer_manager_category_body_parts">身体部位</string>
     <string name="enum_layer_manager_category_bom">BoM 图层</string>
@@ -1162,7 +1162,7 @@
     <string name="group_eject_failed">无法从组中弹出成员 。</string>
     <string name="group_enrollment_invite_only">只邀请</string>
     <string name="group_enrollment_open">开放入学</string>
-    <string name="group_fetching_profile">正在获取组宪章和名册数据( T)…</string>
+    <string name="group_fetching_profile">正在获取群组章程与成员名册统计…</string>
     <string name="group_filter_role_all">所有角色</string>
     <string name="group_filter_roles_cd">按角色过滤成员</string>
     <string name="group_filter_roles_state_active">已按 %1$s 筛选</string>
@@ -1363,6 +1363,35 @@
     <string name="hud_visibility_inline_cam_gfx_summary">快捷镜头预设与图形读数控制条</string>
     <string name="hud_visibility_inline_cam_gfx_title">内嵌镜头与图形控制条</string>
     <string name="hud_visibility_show_all_button">显示主要 HUD</string>
+    <string name="im_merchant_context_collapse_cd">收起买家购买记录</string>
+    <string name="im_merchant_context_expand_cd">展开买家购买记录</string>
+    <string name="im_merchant_purchase_fallback_description">已收到付款</string>
+    <string name="im_merchant_purchases_show_all">显示全部 (%1$d)</string>
+    <string name="im_merchant_purchases_show_less">收起部分</string>
+    <plurals name="im_merchant_purchases_summary">
+        <item quantity="other">%1$d 笔购买 · 最近 %2$s</item>
+    </plurals>
+    <string name="im_merchant_redeliver_action">重新发货</string>
+    <string name="im_merchant_redeliver_cd">重新发货 %1$s</string>
+    <string name="im_merchant_template_body_hint">回复内容</string>
+    <string name="im_merchant_template_delete_cd">删除模板 %1$s</string>
+    <string name="im_merchant_template_edit_cd">编辑模板 %1$s</string>
+    <string name="im_merchant_template_insert_cd">插入模板 %1$s</string>
+    <string name="im_merchant_template_item_fallback">您的商品</string>
+    <string name="im_merchant_template_label_hint">模板名称</string>
+    <string name="im_merchant_template_move_down_cd">下移模板 %1$s</string>
+    <string name="im_merchant_template_move_up_cd">上移模板 %1$s</string>
+    <string name="im_merchant_template_placeholders_hint">点击插入占位符：{buyer}、{item}、{amount}</string>
+    <string name="im_merchant_templates_add_action">添加模板</string>
+    <string name="im_merchant_templates_close_cd">关闭回复模板</string>
+    <string name="im_merchant_templates_edit_heading">编辑回复模板</string>
+    <string name="im_merchant_templates_empty_hint">暂无保存的回复模板。</string>
+    <string name="im_merchant_templates_heading">回复模板</string>
+    <string name="im_merchant_templates_manage_action">管理</string>
+    <string name="im_merchant_templates_manager_title">商家回复模板</string>
+    <string name="im_merchant_templates_new_heading">新建回复模板</string>
+    <string name="im_merchant_templates_toggle_cd">切换商家回复模板</string>
+    <string name="im_merchant_templates_update_action">保存更改</string>
     <plurals name="inbound_share_batch_skipped_oversized">
         <item quantity="other">已跳过 %1$d 张超过 %2$d MB 的图片。</item>
     </plurals>
@@ -1699,7 +1728,7 @@
     <string name="inventory_properties_everyone_copy">允许每个人复制</string>
     <string name="inventory_properties_for_sale">销售</string>
     <string name="inventory_properties_group_copy">与组共享( Copy)</string>
-    <string name="inventory_properties_group_everyone">组( E)</string>
+    <string name="inventory_properties_group_everyone">群组与所有人</string>
     <string name="inventory_properties_identifiers">标识符</string>
     <string name="inventory_properties_item_uuid">物品 UUID</string>
     <string name="inventory_properties_linked_target_uuid">链接目标 UUID</string>
@@ -1759,6 +1788,7 @@
     <string name="inventory_share_picker_item_confirm_body">要将“%1$s”发送给 %2$s 吗？</string>
     <string name="inventory_share_picker_open_cd">向 %1$s 分享库存</string>
     <string name="inventory_share_picker_title">分享给 %1$s</string>
+    <string name="inventory_share_quick_access_heading">快速访问</string>
     <string name="inventory_share_search_placeholder">过滤朋友或附近…</string>
     <string name="inventory_share_subtree_load_failed">无法加载所有子文件夹内容。请在分享前重试。</string>
     <string name="inventory_share_success">为%2$s提供\"%1$s\".</string>
@@ -1793,7 +1823,7 @@
     <string name="inventory_smart_collections_section_title">智能收藏</string>
     <string name="inventory_suitcase_badge">行李箱</string>
     <string name="inventory_suitcase_badge_cd">Hypergrid 行李箱文件夹</string>
-    <string name="inventory_tab_all">全部( A)</string>
+    <string name="inventory_tab_all">全部</string>
     <string name="inventory_tab_inbox">收件箱</string>
     <string name="inventory_tab_library">库</string>
     <string name="inventory_tab_marketplace">市场</string>
@@ -1942,28 +1972,28 @@
     <string name="more_area_search_label">区域搜索</string>
     <string name="more_area_search_subtitle">在整个区域查找对象</string>
     <string name="more_asset_blacklist_label">资产黑名单</string>
-    <string name="more_asset_blacklist_subtitle">检查并恢复已开发对象( A)</string>
+    <string name="more_asset_blacklist_subtitle">检查并恢复已隐藏渲染的对象和虚拟化身</string>
     <string name="more_asset_upload_label">上传本地资产</string>
     <string name="more_asset_upload_subtitle">导入纹理、 声音和动画</string>
     <string name="more_avatar_render_settings_label">化身渲染设置</string>
     <string name="more_avatar_render_settings_subtitle">按居民设置始终渲染与 JellyDoll 例外</string>
-    <string name="more_blocked_label">被屏蔽并变音( M)</string>
-    <string name="more_blocked_subtitle">管理已变音的居民对象( O)</string>
+    <string name="more_blocked_label">已屏蔽与已静音</string>
+    <string name="more_blocked_subtitle">管理已静音的居民与对象</string>
     <string name="more_cache_label">缓存与存储</string>
     <string name="more_cache_subtitle">管理纹理、网格、声音和下载缓存</string>
     <string name="more_calendar_label">日历事件(.ics)</string>
-    <string name="more_calendar_subtitle">创建导出世界邀请( E)</string>
-    <string name="more_controls_label">控制键绑定( K)</string>
-    <string name="more_controls_subtitle">移动垫、相机快捷键( T)</string>
+    <string name="more_calendar_subtitle">创建并导出世界内邀请</string>
+    <string name="more_controls_label">控制与按键绑定</string>
+    <string name="more_controls_subtitle">移动面板、相机与快捷键</string>
     <string name="more_destinations_label">目的地</string>
     <string name="more_destinations_subtitle">精选网格目的地指南</string>
     <string name="more_developer_settings_label">开发者设置</string>
-    <string name="more_diagnostics_label">诊断错误报告( B)</string>
+    <string name="more_diagnostics_label">诊断与错误报告</string>
     <string name="more_diagnostics_subtitle">连接健康、日志和报告</string>
     <string name="more_experiences_label">体验</string>
     <string name="more_experiences_subtitle">管理已允许和已屏蔽的体验</string>
     <string name="more_gestures_label">手势</string>
-    <string name="more_gestures_subtitle">触发动画、 声音和文本( T)</string>
+    <string name="more_gestures_subtitle">触发动画、声音与文本</string>
     <string name="more_grid_console_label">网格控制台</string>
     <string name="more_grid_console_subtitle">活的遥测和模拟事件日志</string>
     <string name="more_grid_search_label">网格搜索</string>
@@ -1974,7 +2004,7 @@
     <string name="more_help_grid_status_label">帮助与网格状态</string>
     <string name="more_help_grid_status_subtitle">实时网格状态、支持链接与系统信息</string>
     <string name="more_inventory_label">物品栏</string>
-    <string name="more_inventory_subtitle">文件夹、可穿戴物品( R)</string>
+    <string name="more_inventory_subtitle">文件夹、穿戴物品与道具</string>
     <string name="more_mcp_agent_label">MCP 代理服务器</string>
     <string name="more_mcp_agent_subtitle">本地 AI 桥接, 权限和杀关</string>
     <string name="more_my_land_label">我的土地</string>
@@ -1985,8 +2015,8 @@
     <string name="more_offline_grid_subtitle">本地单区域沙盒主机</string>
     <string name="more_outfits_label">外观, 穿戴和外形</string>
     <string name="more_outfits_short">装扮</string>
-    <string name="more_outfits_subtitle">外观、附件形状( F)</string>
-    <string name="more_parcel_label">地块管理员( P)</string>
+    <string name="more_outfits_subtitle">装扮、附件与体型</string>
+    <string name="more_parcel_label">土地与地块管理</string>
     <string name="more_parcel_subtitle">Parcel 信息、媒体和访问工具</string>
     <string name="more_performance_deck_label">演出控制台</string>
     <string name="more_performance_deck_subtitle">DJ 播报、打赏罐、主持快捷语与场地音频流</string>
@@ -1997,7 +2027,7 @@
     <string name="more_section_social_and_grid">社交与网格</string>
     <string name="more_section_system_and_account">系统与账号</string>
     <string name="more_section_world_and_assets">世界与资产</string>
-    <string name="more_settings_label">设置外观( E)</string>
+    <string name="more_settings_label">设置与外观</string>
     <string name="more_settings_subtitle">主题、布局包和图形</string>
     <string name="more_sound_label">声音、声音和媒体</string>
     <string name="more_sound_subtitle">混音、地块音频流与 WebRTC</string>
@@ -2251,7 +2281,10 @@
     <string name="offline_grid_iar_limit_total_size">归档超出解压后总大小上限 (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">归档包含不安全或格式错误的路径。</string>
     <string name="offline_grid_iar_open_failed">无法打开所选 .iar 归档。</string>
+    <string name="offline_grid_iar_select_all_btn">全选</string>
     <string name="offline_grid_iar_select_folders">选择要导入的文件夹</string>
+    <string name="offline_grid_iar_select_none_btn">全不选</string>
+    <string name="offline_grid_iar_selected_count">已选：%1$s / %2$s</string>
     <string name="offline_grid_iar_server_required">导入 .iar 归档前请先启动本地网格服务器。</string>
     <string name="offline_grid_iar_summary">版本 %1$s · 文件夹：%2$s · 物品：%3$s · 资源：%4$s</string>
     <string name="offline_grid_iar_working">正在读取 .iar 归档…</string>
@@ -2271,6 +2304,7 @@
     <string name="offline_grid_pfs_recover_btn">恢复自动保存</string>
     <string name="offline_grid_pfs_recovery_available">检测到未提交的自动保存或撤销日志。</string>
     <string name="offline_grid_pfs_save_btn">保存 .pfs</string>
+    <string name="offline_grid_pfs_working">正在处理 PFS 项目…</string>
     <string name="offline_grid_recovery_attempt_badge">第 %1$d/%2$d 次</string>
     <string name="offline_grid_recovery_attempting">正在尝试重新连接（第 %1$d/%2$d 次）…</string>
     <string name="offline_grid_recovery_cancel_btn">取消</string>
@@ -2478,7 +2512,7 @@
     <string name="parcel_audio_bar_badge_error">错误</string>
     <string name="parcel_audio_bar_badge_live">直播中</string>
     <string name="parcel_audio_no_stream">未配置地块音乐流</string>
-    <string name="parcel_audio_play">播放( L)</string>
+    <string name="parcel_audio_play">播放</string>
     <string name="parcel_audio_status_stopped">已停止</string>
     <string name="parcel_audio_status_streaming_live">正在直播</string>
     <string name="parcel_audio_stop">停下来</string>
@@ -2995,7 +3029,7 @@
     <string name="report_abuse_details_label">细节</string>
     <string name="report_abuse_details_placeholder">描述所发生的情况,包括任何相关背景</string>
     <string name="report_abuse_error_submit_failed">提交滥用举报失败。</string>
-    <string name="report_abuse_location_label">区域坐标( C)</string>
+    <string name="report_abuse_location_label">区域与坐标</string>
     <string name="report_abuse_object_label">对象</string>
     <string name="report_abuse_offender_label">施虐者/ 拥有者</string>
     <string name="report_abuse_screenshot_fallback_hint">这个区域不发布SendUser ReportWithScreenshot的广告;报告将不经截图通过UDP用户Report发送.</string>
@@ -3006,7 +3040,7 @@
     <string name="report_abuse_subtitle">以网格节制方式提交世界范围内的虐待报告</string>
     <string name="report_abuse_summary_label">摘要(需要)</string>
     <string name="report_abuse_summary_placeholder">侵权行为的简要概述</string>
-    <string name="report_abuse_target_section">已报告目标位置( L)</string>
+    <string name="report_abuse_target_section">被举报目标与位置</string>
     <string name="report_abuse_title">举报虐待</string>
     <string name="roleplay_ooc_placeholder">OOC 消息…</string>
     <string name="roleplay_persona_ao_section">AO 套装</string>
@@ -3240,7 +3274,7 @@
     <string name="settings_color_vision_preview_online">在线 (Alex)</string>
     <string name="settings_connection_bandwidth_kbps">%1$s kbps</string>
     <string name="settings_connection_panel_subtitle">%1$s · %2$s</string>
-    <string name="settings_connection_panel_title">连接背景( B)</string>
+    <string name="settings_connection_panel_title">连接与后台</string>
     <string name="settings_connection_subtitle_battery_optimized">电池优化</string>
     <string name="settings_connection_subtitle_battery_restricted">电池受限</string>
     <string name="settings_connection_subtitle_battery_unrestricted">电池不受限制</string>
@@ -3252,7 +3286,7 @@
     <string name="settings_controller_button_y">Y / 三角</string>
     <string name="settings_controller_map_button_action">映射 %1$s</string>
     <string name="settings_controller_mapping_dia_actions">行动</string>
-    <string name="settings_controller_mapping_dia_all">全部( A)</string>
+    <string name="settings_controller_mapping_dia_all">全部</string>
     <string name="settings_controller_mapping_dia_d_pad">D-PAD</string>
     <string name="settings_controller_mapping_state_pressed">已按下</string>
     <string name="settings_controller_mapping_unbound">未绑定</string>
@@ -3402,7 +3436,13 @@
     <string name="settings_graphics_god_rays_summary_constrained">受限设备已限制可选后处理特效，因此不可开启</string>
     <string name="settings_graphics_god_rays_summary_thermal">温控保护生效期间已暂停以降低 GPU 发热</string>
     <string name="settings_graphics_governor_priority_title">负载优先级</string>
+    <string name="settings_graphics_local_attached_lights_synced">与快捷偏好和摄影工具同步</string>
+    <string name="settings_graphics_local_attached_lights_title">本地与附着灯光</string>
     <string name="settings_graphics_max_attachments_per_avatar_label">每个化身最大附着物数</string>
+    <string name="settings_graphics_max_local_lights_auto">自动</string>
+    <string name="settings_graphics_max_local_lights_label">最大本地灯光数</string>
+    <string name="settings_graphics_max_local_lights_off">关闭 (0)</string>
+    <string name="settings_graphics_max_local_lights_summary">限制附近的世界灯光数量。设为关闭 (0) 可禁用世界点光源/聚光灯，同时保持摄影工具影棚灯可用。</string>
     <string name="settings_graphics_max_non_impostor_avatars_label">最大完整细节化身上限</string>
     <string name="settings_graphics_max_non_impostor_avatars_unlimited">无限制</string>
     <plurals name="settings_graphics_panel_subtitle">
@@ -3419,6 +3459,8 @@
     <string name="settings_graphics_preset_high">高</string>
     <string name="settings_graphics_preset_low">低</string>
     <string name="settings_graphics_preset_mid">中</string>
+    <string name="settings_graphics_render_attached_lights_summary">渲染佩戴在虚拟形象上的灯光，如面部补光和手持灯。HUD 灯光始终排除。</string>
+    <string name="settings_graphics_render_attached_lights_title">附着灯光（面部补光）</string>
     <string name="settings_graphics_sky_aurora_summary_battery_saver">省电模式开启时已暂停以延长续航</string>
     <string name="settings_graphics_sky_aurora_summary_constrained">受限设备已限制可选后处理特效，因此不可开启</string>
     <string name="settings_graphics_sky_aurora_summary_thermal">温控保护生效期间已暂停以降低 GPU 发热</string>
@@ -3587,6 +3629,7 @@
     <string name="settings_mcp_control_center_approval_timeout_summary">代理操作提示在安全超时前保持打开的默认时长。活动提示最多还可延长 10 次，每次 45 秒。</string>
     <string name="settings_mcp_control_center_approval_timeout_title">审批提示超时时间</string>
     <string name="settings_mcp_control_center_bearer_token_android_keystore">Bearer 令牌（Android 密钥库）</string>
+    <string name="settings_mcp_control_center_bearer_token_hidden_cd">Bearer 令牌已隐藏</string>
     <string name="settings_mcp_control_center_bearer_token_rotated_notice">Bearer 令牌已轮换</string>
     <string name="settings_mcp_control_center_clipboard_label_bearer_token">Bearer 令牌</string>
     <string name="settings_mcp_control_center_clipboard_label_client_json">MCP 客户端 JSON</string>
@@ -3612,6 +3655,7 @@
     <string name="settings_mcp_control_center_quick_permission_profiles">快速权限配置</string>
     <string name="settings_mcp_control_center_re_arm_mcp_server">重新Arm MCP 服务器</string>
     <string name="settings_mcp_control_center_relay_registration_token">中继注册托肯( WSS 握手)</string>
+    <string name="settings_mcp_control_center_relay_token_hidden_cd">中继注册令牌已隐藏</string>
     <string name="settings_mcp_control_center_relay_token_rotated_notice">中继注册令牌已轮换</string>
     <string name="settings_mcp_control_center_relay_token_separation_note">仅在 wss:// 中继握手期间发送。与您的本地 MCP Bearer 令牌分开，后者在客户端信封中逐帧验证。</string>
     <string name="settings_mcp_control_center_rotate_relay_token">旋转中继键</string>
@@ -4525,7 +4569,7 @@
     <string name="shell_root_teleport_save_recent">保存到最近</string>
     <string name="shell_root_teleport_saved_recent">已保存</string>
     <string name="shell_root_theme_and_layout">主题和布局</string>
-    <string name="shell_root_tp_back">TP 退后( T)</string>
+    <string name="shell_root_tp_back">传送返回</string>
     <string name="shell_root_tp_forward">TP 前进</string>
     <string name="shell_root_uid">用户编号: %1$s</string>
     <string name="shell_saf_open_destination_failed">无法打开目标文件</string>
@@ -4553,6 +4597,8 @@
     <string name="shell_state_off">关</string>
     <string name="shell_state_on">开</string>
     <string name="shell_subview_cache">缓存</string>
+    <string name="shell_subview_destinations_categories">分类</string>
+    <string name="shell_subview_destinations_featured">精选</string>
     <string name="shell_subview_world_camera_short">镜头</string>
     <string name="shell_subview_world_graphics_short">画质</string>
     <plurals name="shell_tab_unread_count">
@@ -4652,6 +4698,7 @@
     <string name="snapshot_preview_close_cd">关闭快照预览</string>
     <string name="snapshot_preview_confirm_upload_fee">确认上传( %1$d 美元)</string>
     <string name="snapshot_preview_confirm_upload_free">确认上传( 自由)</string>
+    <string name="snapshot_preview_copy_style_card_action">复制穿搭卡片</string>
     <string name="snapshot_preview_cutout_label">透明抠图</string>
     <string name="snapshot_preview_cutout_summary">抠除绿幕背景并抑制边缘绿边溢色</string>
     <string name="snapshot_preview_cutout_tolerance_label">抠像灵敏度</string>
@@ -4668,11 +4715,12 @@
     <string name="snapshot_preview_dest_profile_feed_name">Second Life 个人资料动态</string>
     <string name="snapshot_preview_destination">目标:%1$s</string>
     <string name="snapshot_preview_dimensions_summary">%1$d × %2$d · JPEG2000（SL 上传） ·  %3$d × %4$d · %5$s</string>
-    <string name="snapshot_preview_encoding_quote">编码 JPEG2000 请求费用报价( A)…</string>
+    <string name="snapshot_preview_encoding_quote">正在编码 JPEG2000 并请求费用报价…</string>
     <string name="snapshot_preview_fee_free">收费:免费</string>
     <string name="snapshot_preview_fee_paid">支付:%1$d美元</string>
     <string name="snapshot_preview_fee_pending">费用：上传时报价</string>
     <string name="snapshot_preview_fee_quoted">收费:%1$d</string>
+    <string name="snapshot_preview_flickr_add_creator_tags_action">添加创作者标签</string>
     <string name="snapshot_preview_flickr_api_key_label">Flickr API 密钥</string>
     <string name="snapshot_preview_flickr_api_keys_action">API 密钥</string>
     <string name="snapshot_preview_flickr_api_secret_label">Flickr API 密钥密文</string>
@@ -4685,12 +4733,17 @@
     <string name="snapshot_preview_flickr_connected_banner">已连接 Flickr 账号 %1$s。</string>
     <string name="snapshot_preview_flickr_connecting">正在连接 Flickr…</string>
     <string name="snapshot_preview_flickr_copy_link_action">复制照片链接</string>
+    <string name="snapshot_preview_flickr_creator_tags_added">已将创作者标签添加到 Flickr 标签。</string>
     <string name="snapshot_preview_flickr_credentials_missing">请输入 Flickr API 密钥和密文以进行连接。</string>
     <string name="snapshot_preview_flickr_description_placeholder">添加说明或故事…</string>
     <string name="snapshot_preview_flickr_disconnect_action">断开连接</string>
     <string name="snapshot_preview_flickr_disconnected_banner">已断开 Flickr 账号连接。</string>
     <string name="snapshot_preview_flickr_failed">无法发布到 Flickr：%1$s</string>
+    <string name="snapshot_preview_flickr_include_creator_tags_label">包含创作者标签</string>
+    <string name="snapshot_preview_flickr_include_creator_tags_summary">上传时将署名创作者名称添加到 Flickr 照片标签</string>
     <string name="snapshot_preview_flickr_include_location_summary">添加 maps.secondlife.com SLURL 和区域标签</string>
+    <string name="snapshot_preview_flickr_include_outfit_credits_summary">将选中的穿搭署名附加到 Flickr 描述和 XMP 元数据</string>
+    <string name="snapshot_preview_flickr_insert_style_card_action">插入穿搭卡片</string>
     <string name="snapshot_preview_flickr_link_clip_label">Flickr 照片链接</string>
     <string name="snapshot_preview_flickr_link_copied">已复制 Flickr 照片链接。</string>
     <string name="snapshot_preview_flickr_post_action">发布到 Flickr</string>
@@ -4700,6 +4753,7 @@
     <string name="snapshot_preview_flickr_safety_moderate">中等</string>
     <string name="snapshot_preview_flickr_safety_restricted">受限</string>
     <string name="snapshot_preview_flickr_safety_safe">安全</string>
+    <string name="snapshot_preview_flickr_style_card_inserted">已将穿搭卡片添加到 Flickr 描述。</string>
     <string name="snapshot_preview_flickr_tags_label">标签</string>
     <string name="snapshot_preview_flickr_tags_placeholder">secondlife, 虚拟摄影, 日落</string>
     <string name="snapshot_preview_flickr_title_label">标题</string>
@@ -4715,6 +4769,8 @@
     <string name="snapshot_preview_image_cd">冻结3D 视图端口快照预览</string>
     <string name="snapshot_preview_include_location_label">包含位置与 SLURL</string>
     <string name="snapshot_preview_include_location_summary">在照片元数据和分享文案中嵌入区域、地块和 SLURL</string>
+    <string name="snapshot_preview_include_outfit_credits_label">包含穿搭署名</string>
+    <string name="snapshot_preview_include_outfit_credits_summary">将穿戴的服装与非 HUD 附件添加到分享、XMP 元数据和日志</string>
     <string name="snapshot_preview_include_photographer_label">包含摄影师名称</string>
     <string name="snapshot_preview_include_photographer_summary">将您的化身名称添加到照片元数据和明信片徽章中</string>
     <string name="snapshot_preview_loop_badge">循环</string>
@@ -4722,6 +4778,12 @@
     <string name="snapshot_preview_motion_photo_label">动态照片</string>
     <string name="snapshot_preview_motion_photo_summary">附加最近的回放片段以在 Google 相册和图库中播放</string>
     <string name="snapshot_preview_name_label">快照名称</string>
+    <string name="snapshot_preview_outfit_credits_empty">此快照未检测到穿戴的服装或附件。</string>
+    <string name="snapshot_preview_outfit_credits_hide_huds">隐藏 HUD (%1$d)</string>
+    <string name="snapshot_preview_outfit_credits_selected_count">已选 %1$d / %2$d 项</string>
+    <string name="snapshot_preview_outfit_credits_show_huds">显示 HUD (%1$d)</string>
+    <string name="snapshot_preview_outfit_credits_slot_creator">%1$s · %2$s</string>
+    <string name="snapshot_preview_outfit_credits_unknown_creator">未知创作者</string>
     <string name="snapshot_preview_postcard_failed">无法发送明信片：%1$s</string>
     <string name="snapshot_preview_postcard_label">明信片徽章</string>
     <string name="snapshot_preview_postcard_message_label">正文</string>
@@ -4748,7 +4810,7 @@
     <string name="snapshot_preview_profile_unavailable_disconnected">请先登录 Second Life 区域以发布到个人资料动态。</string>
     <string name="snapshot_preview_profile_unavailable_grid">当前网格不支持发布到个人资料动态。</string>
     <string name="snapshot_preview_quoting">正在报价…</string>
-    <string name="snapshot_preview_retake">重取( E)</string>
+    <string name="snapshot_preview_retake">重拍</string>
     <string name="snapshot_preview_save_device">保存到设备</string>
     <string name="snapshot_preview_share">分享</string>
     <string name="snapshot_preview_share_chooser_title">分享快照</string>
@@ -4765,6 +4827,8 @@
     <string name="snapshot_preview_sticker_webp_format">贴纸 WebP</string>
     <string name="snapshot_preview_sticker_webp_label">贴纸 WebP (512×512)</string>
     <string name="snapshot_preview_sticker_webp_summary">导出 512×512 透明 WebP 聊天贴纸</string>
+    <string name="snapshot_preview_style_card_clip_label">穿搭署名卡片</string>
+    <string name="snapshot_preview_style_card_copied">穿搭卡片已复制到剪贴板。</string>
     <string name="snapshot_preview_title">快照预览</string>
     <string name="snapshot_preview_unavailable_disconnected">签名到一个区域上传快照 。</string>
     <string name="snapshot_preview_unavailable_region">区域无法上传网格资产 。</string>
@@ -4902,8 +4966,8 @@
     <string name="social_info_empty_lost_and_found">清空失物招领文件夹吗？</string>
     <string name="social_info_empty_lost_and_found_2">清空失物招领</string>
     <string name="social_info_empty_trash">空回收站吗 ?</string>
-    <string name="social_info_empty_trash_2">空回收站( E)</string>
-    <string name="social_info_filter_all">全部( A)</string>
+    <string name="social_info_empty_trash_2">清空回收站</string>
+    <string name="social_info_filter_all">全部</string>
     <string name="social_info_folder_actions">文件夹操作</string>
     <string name="social_info_folder_fallback">文件夹</string>
     <string name="social_info_folder_name">文件夹名称</string>
@@ -4967,7 +5031,7 @@
     <string name="social_info_required_body_part_cannot_be">没有替换就无法去除必需的机体部件</string>
     <string name="social_info_save">保存</string>
     <string name="social_info_save_attachment">保存附件</string>
-    <string name="social_info_search_loaded_folders_items">搜索已装入的文件夹项目( R)…</string>
+    <string name="social_info_search_loaded_folders_items">搜索已加载的文件夹与物品…</string>
     <string name="social_info_search_results">搜索结果</string>
     <string name="social_info_take_box">收回盒子</string>
     <string name="social_info_teleport">远程传送</string>
@@ -6342,7 +6406,7 @@
     <string name="world_area_search_refresh">刷新</string>
     <string name="world_area_search_scripted">脚本</string>
     <string name="world_area_search_search_name_hover_text_owner">搜索名称 悬空文本 拥有者 UUID…</string>
-    <string name="world_area_search_search_nearby_objects_avatars">搜索附近的对象( A)</string>
+    <string name="world_area_search_search_nearby_objects_avatars">搜索附近的对象与虚拟化身</string>
     <plurals name="world_area_search_selected_count">
         <item quantity="other">已选择 %1$d 项</item>
     </plurals>
@@ -6697,7 +6761,7 @@
         <item quantity="other">按名称或 # 筛选 %1$d 个部件</item>
     </plurals>
     <string name="world_build_studio_pbr_alpha_opaque">不透明</string>
-    <string name="world_build_studio_pbr_alpha_rendering">阿尔法渲染( R)</string>
+    <string name="world_build_studio_pbr_alpha_rendering">Alpha 与渲染</string>
     <string name="world_build_studio_pbr_blank_material">空白材质</string>
     <string name="world_build_studio_pbr_tex_normal_short">常规</string>
     <string name="world_build_studio_perm_copy">复制</string>
@@ -6779,7 +6843,7 @@
     <string name="world_cam_reset_pill_flycam">飞行相机 · 重置</string>
     <string name="world_cam_section_hover">侧高</string>
     <string name="world_cam_sheet_close_cd">关闭相机控制</string>
-    <string name="world_cam_sheet_title">相机高频( H)</string>
+    <string name="world_cam_sheet_title">相机与悬停</string>
     <string name="world_cam_state_flycam">飞行相机已启用</string>
     <string name="world_chat_channel_label">频道 %1$d</string>
     <string name="world_chat_error_calc_division_by_zero">除以零</string>
@@ -7151,17 +7215,17 @@
     <string name="world_lsl_script_editor_reset">重设</string>
     <string name="world_lsl_script_editor_retry">重试</string>
     <string name="world_lsl_script_editor_running">运行</string>
-    <string name="world_lsl_script_editor_save_compile">保存编译( C)</string>
+    <string name="world_lsl_script_editor_save_compile">保存并编译</string>
     <string name="world_lsl_script_editor_saving">正在保存…</string>
     <string name="world_lsl_script_editor_slua">SLua</string>
     <string name="world_lsl_script_editor_snippets">插入代码片段</string>
     <plurals name="world_lsl_script_editor_status_compile_failed">
         <item quantity="other">编译失败( %1$d 错误)</item>
     </plurals>
-    <string name="world_lsl_script_editor_status_compiled_inventory">编译后保存到库存( S)</string>
-    <string name="world_lsl_script_editor_status_compiled_running">已编译的干净运行( R)</string>
+    <string name="world_lsl_script_editor_status_compiled_inventory">已编译并保存到物品栏</string>
+    <string name="world_lsl_script_editor_status_compiled_running">编译无误并正在运行</string>
     <string name="world_lsl_script_editor_status_compiled_stopped">编译干净( 已停止)</string>
-    <string name="world_lsl_script_editor_status_compiling">正在编译上传脚本( U)…</string>
+    <string name="world_lsl_script_editor_status_compiling">正在编译并上传脚本…</string>
     <string name="world_lsl_script_editor_status_inventory">库存脚本 · %1$s</string>
     <string name="world_lsl_script_editor_status_reset_sent">已发送脚本重置</string>
     <string name="world_lsl_script_editor_status_running">· %1$s 运行中</string>
@@ -7206,7 +7270,7 @@
     <string name="world_map_friend_dismiss">开除</string>
     <string name="world_map_friend_located_coords">%1$s (%2$s, %3$s) · 网格 %4$s, %5$s</string>
     <string name="world_map_friend_locating">将 %1$s 定位在地图上…</string>
-    <string name="world_map_friend_refresh">刷新( R)</string>
+    <string name="world_map_friend_refresh">刷新</string>
     <string name="world_map_friend_teleport">传送到 %1$s</string>
     <string name="world_map_friend_unavailable">%1$s已下线或没有共享地图位置.</string>
     <string name="world_map_fwd">前进</string>
@@ -7269,12 +7333,14 @@
     <string name="world_map_pan_west_cd">向西平移</string>
     <string name="world_map_photo_memory_captured_at">拍摄于 %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">复制 SLURL</string>
+    <string name="world_map_photo_memory_copy_style_card">复制穿搭卡片</string>
     <plurals name="world_map_photo_memory_count">
         <item quantity="other">%1$d 张照片</item>
     </plurals>
     <string name="world_map_photo_memory_file_missing">原始照片已从设备相册中删除，正在显示缓存预览。</string>
     <string name="world_map_photo_memory_item_label">照片 %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">打开照片回忆</string>
+    <string name="world_map_photo_memory_outfit_credits_title">穿搭署名</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="other">%1$s，%2$d 条照片回忆</item>
     </plurals>
@@ -7551,6 +7617,12 @@
     <string name="world_phototools_camera_preset_name">相机预设名称</string>
     <string name="world_phototools_camera_roll">相机滚动</string>
     <string name="world_phototools_cinematic_look_studio">电影外观工作室( Studio)</string>
+    <string name="world_phototools_confirm_delete_bookmark_message">永久删除已保存的相机预设\"%1$s\"。</string>
+    <string name="world_phototools_confirm_delete_bookmark_title">删除相机预设？</string>
+    <string name="world_phototools_confirm_delete_look_message">永久删除已保存的外观\"%1$s\"。</string>
+    <string name="world_phototools_confirm_delete_look_title">删除已保存的外观？</string>
+    <string name="world_phototools_confirm_delete_rail_message">永久删除已保存的相机轨道\"%1$s\"。</string>
+    <string name="world_phototools_confirm_delete_rail_title">删除相机轨道？</string>
     <string name="world_phototools_contrast_label">对比度</string>
     <string name="world_phototools_delete_look">删除风格</string>
     <string name="world_phototools_delete_preset">删除预设</string>
@@ -7579,6 +7651,7 @@
     <string name="world_phototools_lightning_activity">闪电活动</string>
     <string name="world_phototools_look_name">风格名称</string>
     <string name="world_phototools_midtones">中间调</string>
+    <string name="world_phototools_overwrite_bookmark_undo">已更新相机预设\"%1$s\"</string>
     <string name="world_phototools_overwrite_preset">覆盖预设</string>
     <string name="world_phototools_panel_subtitle">EEP 光照 · 机位支架 · 2D 与 360° 拍摄</string>
     <string name="world_phototools_panel_title">摄影工具室</string>
@@ -7605,12 +7678,15 @@
     <string name="world_phototools_quality_thermal_note">温控保护生效期间，SSAO、TAA 和 SSR 已暂停。</string>
     <string name="world_phototools_reset_cam">重置凸轮</string>
     <string name="world_phototools_reset_cam_feedback">相机已重置为标准取景（FOV 60°，横滚 0°）。</string>
+    <string name="world_phototools_reset_cam_undo">相机已重置为默认取景</string>
     <string name="world_phototools_reset_look">重置视图</string>
+    <string name="world_phototools_reset_look_undo">外观已重置为默认</string>
     <string name="world_phototools_saturation_label">饱和度</string>
     <string name="world_phototools_save_look">保存风格</string>
     <string name="world_phototools_save_preset">保存预设</string>
     <string name="world_phototools_saved_camera_presets">已保存相机预设</string>
     <string name="world_phototools_saved_looks">已保存风格</string>
+    <string name="world_phototools_scene_lights_title">场景灯光</string>
     <string name="world_phototools_section_camera_lens">相机镜头与机位</string>
     <string name="world_phototools_section_capture_export">拍摄与导出</string>
     <string name="world_phototools_section_eep_sky">EEP 天空与光照</string>
@@ -8125,7 +8201,7 @@
     <string name="world_shared_media_detail_face">媒体面</string>
     <string name="world_shared_media_detail_home_url">主页 URL</string>
     <string name="world_shared_media_detail_state">媒体状态</string>
-    <string name="world_shared_media_details_heading">对象和媒体细节( M)</string>
+    <string name="world_shared_media_details_heading">对象与媒体详情</string>
     <string name="world_shared_media_dismiss_banner_cd">关闭状态提示</string>
     <string name="world_shared_media_error_domain_blocked">已被媒体过滤器拦截。请在声音设置中管理允许的网站。</string>
     <string name="world_shared_media_error_domain_pending">正在等待您批准从此域名加载媒体。</string>
@@ -8235,7 +8311,7 @@
     <string name="world_sound_spatial_status_unsupported">需要支持空间音频的 Android 13 及以上版本（当前使用立体声回退）。</string>
     <string name="world_sound_state_paused">已暂停</string>
     <string name="world_sound_state_playing">正在播放</string>
-    <string name="world_sound_state_stopped">停止( E)</string>
+    <string name="world_sound_state_stopped">已停止</string>
     <string name="world_sound_stereo_test">立体声 左→右 测试</string>
     <string name="world_sound_stop_media">停止媒体</string>
     <string name="world_sound_stream_access_denied_http">流访问被拒绝 (HTTP %1$d)</string>
@@ -8392,7 +8468,7 @@
     <plurals name="world_world_ao_animation_count">
         <item quantity="other">%1$d 动画</item>
     </plurals>
-    <string name="world_world_ao_done">完成( E)</string>
+    <string name="world_world_ao_done">完成</string>
     <string name="world_world_ao_import_missing_hint">打开目录中包含这些动画的文件夹并再次导入以包含这些动画.</string>
     <plurals name="world_world_ao_slot_count">
         <item quantity="other">%1$d 插槽数</item>

@@ -1363,6 +1363,35 @@
     <string name="hud_visibility_inline_cam_gfx_summary">카메라 프리셋 및 그래픽 상태 빠른 바</string>
     <string name="hud_visibility_inline_cam_gfx_title">인라인 카메라/그래픽 바</string>
     <string name="hud_visibility_show_all_button">기본 HUD 표시</string>
+    <string name="im_merchant_context_collapse_cd">구매자 구매 내역 접기</string>
+    <string name="im_merchant_context_expand_cd">구매자 구매 내역 펼치기</string>
+    <string name="im_merchant_purchase_fallback_description">결제 수신됨</string>
+    <string name="im_merchant_purchases_show_all">모두 보기 (%1$d)</string>
+    <string name="im_merchant_purchases_show_less">간략히 보기</string>
+    <plurals name="im_merchant_purchases_summary">
+        <item quantity="other">구매 %1$d건 · 최근 %2$s</item>
+    </plurals>
+    <string name="im_merchant_redeliver_action">재전송</string>
+    <string name="im_merchant_redeliver_cd">%1$s 재전송</string>
+    <string name="im_merchant_template_body_hint">답장 메시지</string>
+    <string name="im_merchant_template_delete_cd">템플릿 %1$s 삭제</string>
+    <string name="im_merchant_template_edit_cd">템플릿 %1$s 편집</string>
+    <string name="im_merchant_template_insert_cd">템플릿 %1$s 삽입</string>
+    <string name="im_merchant_template_item_fallback">구매 항목</string>
+    <string name="im_merchant_template_label_hint">템플릿 이름</string>
+    <string name="im_merchant_template_move_down_cd">템플릿 %1$s 아래로 이동</string>
+    <string name="im_merchant_template_move_up_cd">템플릿 %1$s 위로 이동</string>
+    <string name="im_merchant_template_placeholders_hint">탭하여 삽입: {buyer}, {item}, {amount}</string>
+    <string name="im_merchant_templates_add_action">템플릿 추가</string>
+    <string name="im_merchant_templates_close_cd">답장 템플릿 닫기</string>
+    <string name="im_merchant_templates_edit_heading">답장 템플릿 편집</string>
+    <string name="im_merchant_templates_empty_hint">저장된 답장 템플릿이 아직 없습니다.</string>
+    <string name="im_merchant_templates_heading">답장 템플릿</string>
+    <string name="im_merchant_templates_manage_action">관리</string>
+    <string name="im_merchant_templates_manager_title">판매자 답장 템플릿</string>
+    <string name="im_merchant_templates_new_heading">새 답장 템플릿</string>
+    <string name="im_merchant_templates_toggle_cd">판매자 답장 템플릿 전환</string>
+    <string name="im_merchant_templates_update_action">변경사항 저장</string>
     <plurals name="inbound_share_batch_skipped_oversized">
         <item quantity="other">%2$d MB를 초과하는 이미지 %1$d개를 건너뛰었습니다.</item>
     </plurals>
@@ -1759,6 +1788,7 @@
     <string name="inventory_share_picker_item_confirm_body">\"%1$s\" 항목을 %2$s님에게 보낼까요?</string>
     <string name="inventory_share_picker_open_cd">%1$s님과 인벤토리 공유</string>
     <string name="inventory_share_picker_title">%1$s님과 공유</string>
+    <string name="inventory_share_quick_access_heading">빠른 액세스</string>
     <string name="inventory_share_search_placeholder">필터 친구 또는 인근 …</string>
     <string name="inventory_share_subtree_load_failed">모든 하위 폴더 내용을 불러오지 못했습니다. 공유하기 전에 다시 시도하세요.</string>
     <string name="inventory_share_success">%2$s에 \"%1$s\"를 제공했습니다.</string>
@@ -2251,7 +2281,10 @@
     <string name="offline_grid_iar_limit_total_size">압축 해제 전체 크기 한도 초과 (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">아카이브에 안전하지 않거나 잘못된 경로가 포함되어 있습니다.</string>
     <string name="offline_grid_iar_open_failed">선택한 .iar 아카이브를 열 수 없습니다.</string>
+    <string name="offline_grid_iar_select_all_btn">모두 선택</string>
     <string name="offline_grid_iar_select_folders">가져올 폴더 선택</string>
+    <string name="offline_grid_iar_select_none_btn">선택 해제</string>
+    <string name="offline_grid_iar_selected_count">선택됨: %1$s / %2$s</string>
     <string name="offline_grid_iar_server_required">.iar 아카이브를 가져오기 전에 로컬 그리드 서버를 시작하세요.</string>
     <string name="offline_grid_iar_summary">버전 %1$s · 폴더: %2$s · 항목: %3$s · 에셋: %4$s</string>
     <string name="offline_grid_iar_working">.iar 아카이브 읽는 중…</string>
@@ -2271,6 +2304,7 @@
     <string name="offline_grid_pfs_recover_btn">자동 저장 복구</string>
     <string name="offline_grid_pfs_recovery_available">커밋되지 않은 자동 저장 또는 실행 취소 저널이 감지되었습니다.</string>
     <string name="offline_grid_pfs_save_btn">.pfs 저장</string>
+    <string name="offline_grid_pfs_working">PFS 프로젝트 처리 중…</string>
     <string name="offline_grid_recovery_attempt_badge">시도 %1$d/%2$d</string>
     <string name="offline_grid_recovery_attempting">재연결 시도 중(%1$d/%2$d)…</string>
     <string name="offline_grid_recovery_cancel_btn">취소</string>
@@ -3402,7 +3436,13 @@
     <string name="settings_graphics_god_rays_summary_constrained">제한 기기에서 선택 후처리 효과가 제한되어 비활성화됨</string>
     <string name="settings_graphics_god_rays_summary_thermal">GPU 발열을 줄이기 위해 발열 보호가 활성화된 동안 일시 중지됨</string>
     <string name="settings_graphics_governor_priority_title">부하 우선순위</string>
+    <string name="settings_graphics_local_attached_lights_synced">빠른 설정 및 포토툴과 동기화됨</string>
+    <string name="settings_graphics_local_attached_lights_title">로컬 및 부착 조명</string>
     <string name="settings_graphics_max_attachments_per_avatar_label">아바타당 최대 부착물 수</string>
+    <string name="settings_graphics_max_local_lights_auto">자동</string>
+    <string name="settings_graphics_max_local_lights_label">최대 로컬 조명</string>
+    <string name="settings_graphics_max_local_lights_off">끄기 (0)</string>
+    <string name="settings_graphics_max_local_lights_summary">주변 월드 조명을 제한합니다. 끄기 (0)로 설정하면 포토툴 스튜디오 조명은 유지하면서 월드 조명을 끕니다.</string>
     <string name="settings_graphics_max_non_impostor_avatars_label">최대 전체 디테일 아바타 수</string>
     <string name="settings_graphics_max_non_impostor_avatars_unlimited">무제한</string>
     <plurals name="settings_graphics_panel_subtitle">
@@ -3419,6 +3459,8 @@
     <string name="settings_graphics_preset_high">높음</string>
     <string name="settings_graphics_preset_low">낮음</string>
     <string name="settings_graphics_preset_mid">보통</string>
+    <string name="settings_graphics_render_attached_lights_summary">페이스 라이트나 휴대용 램프 등 아바타에 착용된 조명을 렌더링합니다. HUD 조명은 항상 제외됩니다.</string>
+    <string name="settings_graphics_render_attached_lights_title">부착 조명 (페이스 라이트)</string>
     <string name="settings_graphics_sky_aurora_summary_battery_saver">배터리 수명 보호를 위해 배터리 절약 모드 중 일시 중지됨</string>
     <string name="settings_graphics_sky_aurora_summary_constrained">제한 기기에서 선택 후처리 효과가 제한되어 비활성화됨</string>
     <string name="settings_graphics_sky_aurora_summary_thermal">GPU 발열을 줄이기 위해 발열 보호가 활성화된 동안 일시 중지됨</string>
@@ -3587,6 +3629,7 @@
     <string name="settings_mcp_control_center_approval_timeout_summary">에이전트 작업 프롬프트가 안전하게 시간 초과되기 전까지 열려 있는 기본 시간입니다. 활성 프롬프트는 최대 10회까지 45초씩 연장할 수 있습니다.</string>
     <string name="settings_mcp_control_center_approval_timeout_title">승인 프롬프트 제한 시간</string>
     <string name="settings_mcp_control_center_bearer_token_android_keystore">Bearer Token (안드로이드 키스토어)</string>
+    <string name="settings_mcp_control_center_bearer_token_hidden_cd">Bearer 토큰 숨겨짐</string>
     <string name="settings_mcp_control_center_bearer_token_rotated_notice">Bearer 토큰이 교체되었습니다</string>
     <string name="settings_mcp_control_center_clipboard_label_bearer_token">Bearer 토큰</string>
     <string name="settings_mcp_control_center_clipboard_label_client_json">MCP 클라이언트 JSON</string>
@@ -3612,6 +3655,7 @@
     <string name="settings_mcp_control_center_quick_permission_profiles">빠른 권한 프로필</string>
     <string name="settings_mcp_control_center_re_arm_mcp_server">MCP 서버 재활성화</string>
     <string name="settings_mcp_control_center_relay_registration_token">릴레이 등록 토큰 (WSS Handshake)</string>
+    <string name="settings_mcp_control_center_relay_token_hidden_cd">릴레이 등록 토큰 숨겨짐</string>
     <string name="settings_mcp_control_center_relay_token_rotated_notice">릴레이 등록 토큰이 교체되었습니다</string>
     <string name="settings_mcp_control_center_relay_token_separation_note">wss:// 릴레이 핸디케이크 중에만 전송합니다. 클라이언트 봉투 내부에서 검증 된 per-frame 인 로컬 MCP Bearer 토큰과 분리하십시오.</string>
     <string name="settings_mcp_control_center_rotate_relay_token">회전 릴레이 토큰</string>
@@ -4553,6 +4597,8 @@
     <string name="shell_state_off">꺼짐</string>
     <string name="shell_state_on">켜짐</string>
     <string name="shell_subview_cache">캐시</string>
+    <string name="shell_subview_destinations_categories">카테고리</string>
+    <string name="shell_subview_destinations_featured">추천</string>
     <string name="shell_subview_world_camera_short">카메라</string>
     <string name="shell_subview_world_graphics_short">그래픽</string>
     <plurals name="shell_tab_unread_count">
@@ -4652,6 +4698,7 @@
     <string name="snapshot_preview_close_cd">Snapshot 미리보기</string>
     <string name="snapshot_preview_confirm_upload_fee">업로드 (L$%1$d)</string>
     <string name="snapshot_preview_confirm_upload_free">업로드 (무료)</string>
+    <string name="snapshot_preview_copy_style_card_action">스타일 카드 복사</string>
     <string name="snapshot_preview_cutout_label">투명 누끼</string>
     <string name="snapshot_preview_cutout_summary">크로마 그린 배경을 제거하고 가장자리 녹색 번짐을 억제합니다</string>
     <string name="snapshot_preview_cutout_tolerance_label">키 민감도</string>
@@ -4673,6 +4720,7 @@
     <string name="snapshot_preview_fee_paid">지불: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">요금: 견적</string>
     <string name="snapshot_preview_fee_quoted">요금: L$%1$d</string>
+    <string name="snapshot_preview_flickr_add_creator_tags_action">제작자 태그 추가</string>
     <string name="snapshot_preview_flickr_api_key_label">Flickr API 키</string>
     <string name="snapshot_preview_flickr_api_keys_action">API 키</string>
     <string name="snapshot_preview_flickr_api_secret_label">Flickr API 시크릿</string>
@@ -4685,12 +4733,17 @@
     <string name="snapshot_preview_flickr_connected_banner">Flickr 계정 %1$s이(가) 연결되었습니다.</string>
     <string name="snapshot_preview_flickr_connecting">Flickr에 연결 중…</string>
     <string name="snapshot_preview_flickr_copy_link_action">사진 링크 복사</string>
+    <string name="snapshot_preview_flickr_creator_tags_added">제작자 태그가 Flickr 태그에 추가되었습니다.</string>
     <string name="snapshot_preview_flickr_credentials_missing">연결하려면 Flickr API 키와 시크릿을 입력하세요.</string>
     <string name="snapshot_preview_flickr_description_placeholder">설명이나 이야기를 추가하세요…</string>
     <string name="snapshot_preview_flickr_disconnect_action">연결 해제</string>
     <string name="snapshot_preview_flickr_disconnected_banner">Flickr 계정 연결이 해제되었습니다.</string>
     <string name="snapshot_preview_flickr_failed">Flickr에 게시할 수 없습니다: %1$s</string>
+    <string name="snapshot_preview_flickr_include_creator_tags_label">제작자 태그 포함</string>
+    <string name="snapshot_preview_flickr_include_creator_tags_summary">업로드 시 크레딧에 포함된 제작자 이름을 Flickr 사진 태그에 추가</string>
     <string name="snapshot_preview_flickr_include_location_summary">maps.secondlife.com SLURL 및 지역 태그를 추가합니다</string>
+    <string name="snapshot_preview_flickr_include_outfit_credits_summary">선택한 의상 크레딧을 Flickr 설명과 XMP 메타데이터에 추가</string>
+    <string name="snapshot_preview_flickr_insert_style_card_action">스타일 카드 삽입</string>
     <string name="snapshot_preview_flickr_link_clip_label">Flickr 사진 링크</string>
     <string name="snapshot_preview_flickr_link_copied">Flickr 사진 링크를 복사했습니다.</string>
     <string name="snapshot_preview_flickr_post_action">Flickr에 게시</string>
@@ -4700,6 +4753,7 @@
     <string name="snapshot_preview_flickr_safety_moderate">보통</string>
     <string name="snapshot_preview_flickr_safety_restricted">제한됨</string>
     <string name="snapshot_preview_flickr_safety_safe">안전</string>
+    <string name="snapshot_preview_flickr_style_card_inserted">스타일 카드가 Flickr 설명에 추가되었습니다.</string>
     <string name="snapshot_preview_flickr_tags_label">태그</string>
     <string name="snapshot_preview_flickr_tags_placeholder">secondlife, 가상사진, 노을</string>
     <string name="snapshot_preview_flickr_title_label">제목</string>
@@ -4715,6 +4769,8 @@
     <string name="snapshot_preview_image_cd">냉동 3D 뷰포트 스냅샷 미리보기</string>
     <string name="snapshot_preview_include_location_label">위치 및 SLURL 포함</string>
     <string name="snapshot_preview_include_location_summary">사진 메타데이터와 공유 문구에 지역, 토지 및 SLURL을 포함합니다</string>
+    <string name="snapshot_preview_include_outfit_credits_label">의상 크레딧 포함</string>
+    <string name="snapshot_preview_include_outfit_credits_summary">착용 중인 의상과 비-HUD 부착물을 공유, XMP 메타데이터 및 저널에 추가</string>
     <string name="snapshot_preview_include_photographer_label">촬영자 이름 포함</string>
     <string name="snapshot_preview_include_photographer_summary">사진 메타데이터와 엽서 배지에 아바타 이름을 추가합니다</string>
     <string name="snapshot_preview_loop_badge">루프</string>
@@ -4722,6 +4778,12 @@
     <string name="snapshot_preview_motion_photo_label">모션 포토</string>
     <string name="snapshot_preview_motion_photo_summary">Google 포토 및 갤러리용 최근 리플레이 클립 첨부</string>
     <string name="snapshot_preview_name_label">Snapshot 이름</string>
+    <string name="snapshot_preview_outfit_credits_empty">이 스냅샷에서 착용 중인 의상이나 부착물이 감지되지 않았습니다.</string>
+    <string name="snapshot_preview_outfit_credits_hide_huds">HUD 숨기기 (%1$d)</string>
+    <string name="snapshot_preview_outfit_credits_selected_count">%2$d개 중 %1$d개 선택됨</string>
+    <string name="snapshot_preview_outfit_credits_show_huds">HUD 표시 (%1$d)</string>
+    <string name="snapshot_preview_outfit_credits_slot_creator">%1$s · %2$s</string>
+    <string name="snapshot_preview_outfit_credits_unknown_creator">알 수 없는 제작자</string>
     <string name="snapshot_preview_postcard_failed">엽서를 보낼 수 없습니다: %1$s</string>
     <string name="snapshot_preview_postcard_label">엽서 배지</string>
     <string name="snapshot_preview_postcard_message_label">메시지</string>
@@ -4765,6 +4827,8 @@
     <string name="snapshot_preview_sticker_webp_format">스티커 WebP</string>
     <string name="snapshot_preview_sticker_webp_label">스티커 WebP (512×512)</string>
     <string name="snapshot_preview_sticker_webp_summary">채팅 앱용 투명 512×512 WebP 스티커로 내보냅니다</string>
+    <string name="snapshot_preview_style_card_clip_label">의상 스타일 카드</string>
+    <string name="snapshot_preview_style_card_copied">스타일 카드가 클립보드에 복사되었습니다.</string>
     <string name="snapshot_preview_title">Snapshot 미리보기</string>
     <string name="snapshot_preview_unavailable_disconnected">Snapshots를 업로드하기 위해 지역으로 로그인하십시오.</string>
     <string name="snapshot_preview_unavailable_region">Grid Asset은 이 지역에서 사용할 수 없습니다.</string>
@@ -7269,12 +7333,14 @@
     <string name="world_map_pan_west_cd">서쪽으로 이동</string>
     <string name="world_map_photo_memory_captured_at">촬영: %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">SLURL 복사</string>
+    <string name="world_map_photo_memory_copy_style_card">스타일 카드 복사</string>
     <plurals name="world_map_photo_memory_count">
         <item quantity="other">사진 %1$d장</item>
     </plurals>
     <string name="world_map_photo_memory_file_missing">원본 사진이 기기 갤러리에서 삭제되었습니다. 캐시된 미리보기를 표시합니다.</string>
     <string name="world_map_photo_memory_item_label">사진 %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">사진 추억 열기</string>
+    <string name="world_map_photo_memory_outfit_credits_title">의상 크레딧</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="other">%1$s, 사진 추억 %2$d개</item>
     </plurals>
@@ -7551,6 +7617,12 @@
     <string name="world_phototools_camera_preset_name">카메라 프리셋 이름</string>
     <string name="world_phototools_camera_roll">카메라 롤</string>
     <string name="world_phototools_cinematic_look_studio">영화 보기 &amp; 스튜디오</string>
+    <string name="world_phototools_confirm_delete_bookmark_message">저장된 카메라 프리셋 \"%1$s\"을(를) 영구적으로 삭제합니다.</string>
+    <string name="world_phototools_confirm_delete_bookmark_title">카메라 프리셋을 삭제할까요?</string>
+    <string name="world_phototools_confirm_delete_look_message">저장된 룩 \"%1$s\"을(를) 영구적으로 삭제합니다.</string>
+    <string name="world_phototools_confirm_delete_look_title">저장된 룩을 삭제할까요?</string>
+    <string name="world_phototools_confirm_delete_rail_message">저장된 카메라 레일 \"%1$s\"을(를) 영구적으로 삭제합니다.</string>
+    <string name="world_phototools_confirm_delete_rail_title">카메라 레일을 삭제할까요?</string>
     <string name="world_phototools_contrast_label">대비</string>
     <string name="world_phototools_delete_look">룩 삭제</string>
     <string name="world_phototools_delete_preset">프리셋 삭제</string>
@@ -7579,6 +7651,7 @@
     <string name="world_phototools_lightning_activity">Lightning 활동</string>
     <string name="world_phototools_look_name">룩 이름</string>
     <string name="world_phototools_midtones">중간 톤</string>
+    <string name="world_phototools_overwrite_bookmark_undo">카메라 프리셋 \"%1$s\"이(가) 업데이트되었습니다</string>
     <string name="world_phototools_overwrite_preset">프리셋 덮어쓰기</string>
     <string name="world_phototools_panel_subtitle">EEP 조명 · 카메라 리그 · 2D 및 360° 스냅샷</string>
     <string name="world_phototools_panel_title">포토툴 스튜디오</string>
@@ -7605,12 +7678,15 @@
     <string name="world_phototools_quality_thermal_note">발열 보호가 활성화된 동안 SSAO, TAA 및 SSR이 일시 중지됩니다.</string>
     <string name="world_phototools_reset_cam">리셋 캠</string>
     <string name="world_phototools_reset_cam_feedback">카메라가 표준 프레이밍으로 재설정되었습니다(FOV 60°, 롤 0°).</string>
+    <string name="world_phototools_reset_cam_undo">카메라가 기본 프레이밍으로 초기화되었습니다</string>
     <string name="world_phototools_reset_look">재설정 보기</string>
+    <string name="world_phototools_reset_look_undo">룩이 기본값으로 초기화되었습니다</string>
     <string name="world_phototools_saturation_label">채도</string>
     <string name="world_phototools_save_look">룩 저장</string>
     <string name="world_phototools_save_preset">저장 Preset</string>
     <string name="world_phototools_saved_camera_presets">저장된 사진기 Presets</string>
     <string name="world_phototools_saved_looks">저장된 룩</string>
+    <string name="world_phototools_scene_lights_title">장면 조명</string>
     <string name="world_phototools_section_camera_lens">카메라 렌즈 및 리그</string>
     <string name="world_phototools_section_capture_export">캡처 및 내보내기</string>
     <string name="world_phototools_section_eep_sky">EEP 하늘 및 조명</string>
