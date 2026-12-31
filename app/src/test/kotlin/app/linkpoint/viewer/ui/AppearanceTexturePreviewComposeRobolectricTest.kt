@@ -183,6 +183,12 @@ class AppearanceTexturePreviewComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("appearance_slot_skin").performClick()
             composeRule.waitForIdle()
 
+            // Expand Textures accordion (collapsed by default per disclosure contract).
+            val _ = composeRule.onNodeWithTag("appearance_editor_list")
+                .performScrollToNode(hasTestTag("appearance_textures_accordion"))
+            val _ = composeRule.onNodeWithTag("appearance_textures_accordion").performClick()
+            composeRule.waitForIdle()
+
             // Scroll to Head Texture (populated) and verify decoded thumbnail Image renders.
             val headImageTag = "appearance_texture_thumbnail_image_${AvatarTextureSlots.HEAD_BODYPAINT}"
             val headRowTag = "appearance_texture_thumbnail_${AvatarTextureSlots.HEAD_BODYPAINT}"
@@ -425,6 +431,10 @@ class AppearanceTexturePreviewComposeRobolectricTest {
 
             // Editing Shirt tint via the unified Color Tint picker (#FF40FF: G ~ 0.25) triggers live BoM compositing.
             val _ = composeRule.onNodeWithTag("appearance_editor_list")
+                .performScrollToNode(hasTestTag("appearance_tint_accordion_${WearableType.SHIRT.code}"))
+            val _ = composeRule.onNodeWithTag("appearance_tint_accordion_${WearableType.SHIRT.code}").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_editor_list")
                 .performScrollToNode(hasTestTag("appearance_tint_pick_button"))
             val _ = composeRule.onNodeWithTag("appearance_tint_pick_button").performClick()
             composeRule.waitForIdle()
@@ -536,6 +546,10 @@ class AppearanceTexturePreviewComposeRobolectricTest {
             composeRule.waitForIdle()
 
             // 1. Pick non-baseline color (#FF40FF) -> SHIRT is dirty -> UPPER_BAKED is bound.
+            val _ = composeRule.onNodeWithTag("appearance_editor_list")
+                .performScrollToNode(hasTestTag("appearance_tint_accordion_${WearableType.SHIRT.code}"))
+            val _ = composeRule.onNodeWithTag("appearance_tint_accordion_${WearableType.SHIRT.code}").performClick()
+            composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("appearance_editor_list")
                 .performScrollToNode(hasTestTag("appearance_tint_pick_button"))
             val _ = composeRule.onNodeWithTag("appearance_tint_pick_button").performClick()
@@ -673,6 +687,10 @@ class AppearanceTexturePreviewComposeRobolectricTest {
             composeRule.waitForIdle()
 
             // Resetting a saved non-white wearable to white leaves SHIRT dirty and binds UPPER_BAKED preview.
+            val _ = composeRule.onNodeWithTag("appearance_editor_list")
+                .performScrollToNode(hasTestTag("appearance_tint_accordion_${WearableType.SHIRT.code}"))
+            val _ = composeRule.onNodeWithTag("appearance_tint_accordion_${WearableType.SHIRT.code}").performClick()
+            composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("appearance_editor_list")
                 .performScrollToNode(hasTestTag("appearance_tint_reset_button"))
             val _ = composeRule.onNodeWithTag("appearance_tint_reset_button").performClick()

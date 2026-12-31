@@ -18,7 +18,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryItem
@@ -34,15 +33,14 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionHeaderRow
-import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -196,104 +194,39 @@ internal fun AppearancePhysicsGroupCard(
     onStatusChanged: (String?) -> Unit,
     onErrorCleared: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    ThemedSurface(
-        shape = LocalLinkpointLook.current.tileShape,
-        containerColor = cs.surfaceContainer,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("appearance_physics_group_$category"),
+    val modifiedCount = AppearanceDisclosureLogic.countModifiedSliders(sliders) { spec ->
+        editorState.isSliderModifiedFromBaseline(spec)
+    }
+    ThemedAccordionSection(
+        title = shapeCategoryLabel(category),
+        expanded = isExpanded,
+        onToggle = onToggleExpand,
+        count = sliders.size,
+        activeCount = modifiedCount,
+        hasActiveOverride = modifiedCount > 0,
+        modifier = Modifier.testTag("appearance_physics_group_header_$category"),
+        containerModifier = Modifier.testTag("appearance_physics_group_$category"),
     ) {
-        val frostedCs = MaterialTheme.colorScheme
-        Column(modifier = Modifier.fillMaxWidth()) {
-            ThemedClickableSurface(
-                onClick = onToggleExpand,
-                shape = LocalLinkpointLook.current.tileShape,
-                color = frostedCs.surfaceContainer,
-                contentColor = frostedCs.onSurface,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("appearance_physics_group_header_$category"),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
-                            vertical = LocalLinkpointDensity.current.rowVerticalPadding,
-                        ),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(
-                            LocalLinkpointLook.current.densityTokens.microSpacing,
-                        ),
-                    ) {
-                        Text(
-                            text = shapeCategoryLabel(category),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = frostedCs.onSurface,
-                        )
-                        Text(
-                            text = pluralStringResource(
-                                FeatureInventoryR.plurals.settings_outfits_appearance_physics_slider_count,
-                                sliders.size,
-                                sliders.size,
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = frostedCs.onSurfaceVariant,
-                        )
-                    }
-                    Icon(
-                        imageVector = if (isExpanded) {
-                            LinkpointIcons.Nav.ChevronUp
-                        } else {
-                            LinkpointIcons.Nav.ChevronDown
-                        },
-                        contentDescription = stringResource(
-                            if (isExpanded) {
-                                FeatureInventoryR.string.settings_outfits_appearance_physics_collapse_cd
-                            } else {
-                                FeatureInventoryR.string.settings_outfits_appearance_physics_expand_cd
-                            },
-                            shapeCategoryLabel(category),
-                        ),
-                        tint = frostedCs.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-            if (isExpanded) {
-                ThemedHorizontalDivider()
-                Column(
-                    modifier = Modifier.padding(
-                        horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
-                        vertical = LocalLinkpointDensity.current.rowVerticalPadding,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(
-                        LocalLinkpointLook.current.densityTokens.listSpacing,
-                    ),
-                ) {
-                    for (spec in sliders) {
-                        AppearanceVisualParamSlider(
-                            host = host,
-                            selfId = selfId,
-                            selectedSlot = selectedSlot,
-                            wornItemId = wornItemId,
-                            editorState = editorState,
-                            activeWearable = activeWearable,
-                            params = params,
-                            spec = spec,
-                            enabled = canEditSliders,
-                            onStatusChanged = onStatusChanged,
-                            onErrorCleared = onErrorCleared,
-                        )
-                    }
-                }
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(
+                LocalLinkpointLook.current.densityTokens.listSpacing,
+            ),
+        ) {
+            for (spec in sliders) {
+                AppearanceVisualParamSlider(
+                    host = host,
+                    selfId = selfId,
+                    selectedSlot = selectedSlot,
+                    wornItemId = wornItemId,
+                    editorState = editorState,
+                    activeWearable = activeWearable,
+                    params = params,
+                    spec = spec,
+                    enabled = canEditSliders,
+                    onStatusChanged = onStatusChanged,
+                    onErrorCleared = onErrorCleared,
+                )
             }
         }
     }
@@ -310,6 +243,8 @@ internal fun AppearanceWearableTintSection(
     activeTint: Triple<Float, Float, Float>,
     canEditSliders: Boolean,
     canResetTint: Boolean,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit,
     scope: CoroutineScope,
     snack: SnackbarHostState,
     onPickColor: () -> Unit,
@@ -317,79 +252,87 @@ internal fun AppearanceWearableTintSection(
     onErrorCleared: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    WearableColorTintCard(
-        tint = activeTint,
-        enabled = canEditSliders,
-        canReset = canResetTint,
-        onPickColor = onPickColor,
-        onResetTint = {
-            val slot = selectedSlot
-            val itemId = wornItemId
-            val current = host.appearanceDraft.state.value
-            val previousWearable = current.activeWearableFor(slot, itemId)
-            val previousParams = current.params.copyOf()
-            val wasSlotDirty = current.isSlotDirty(slot, itemId)
-            val nextState = host.appearanceDraft.onResetWearableTint(slot, itemId)
-            onStatusChanged(
-                ctx.getString(
-                    FeatureInventoryR.string.settings_outfits_appearance_tint_reset_status,
-                    selectedSlotLabel,
-                ),
-            )
-            onErrorCleared()
-            if (tintSpec.hasWireParams) {
-                applyShapePreviewToScene(
-                    host = host,
-                    selfId = selfId,
-                    nextParams = nextState.previewParams,
-                    authoritative = false,
+    ThemedAccordionSection(
+        title = stringResource(FeatureInventoryR.string.settings_outfits_appearance_tint_section),
+        expanded = expanded,
+        onToggle = onToggleExpand,
+        hasActiveOverride = canResetTint,
+        modifier = Modifier.testTag("appearance_tint_accordion_${selectedSlot.code}"),
+    ) {
+        WearableColorTintCard(
+            tint = activeTint,
+            enabled = canEditSliders,
+            canReset = canResetTint,
+            onPickColor = onPickColor,
+            onResetTint = {
+                val slot = selectedSlot
+                val itemId = wornItemId
+                val current = host.appearanceDraft.state.value
+                val previousWearable = current.activeWearableFor(slot, itemId)
+                val previousParams = current.params.copyOf()
+                val wasSlotDirty = current.isSlotDirty(slot, itemId)
+                val nextState = host.appearanceDraft.onResetWearableTint(slot, itemId)
+                onStatusChanged(
+                    ctx.getString(
+                        FeatureInventoryR.string.settings_outfits_appearance_tint_reset_status,
+                        selectedSlotLabel,
+                    ),
                 )
-            }
-            syncWearableTintBomPreview(
-                host = host,
-                state = nextState,
-                slot = slot,
-                itemId = itemId,
-            )
-            val msg = ctx.getString(
-                FeatureInventoryR.string.settings_outfits_appearance_tint_reset_undo,
-                selectedSlotLabel,
-            )
-            val undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo"))
-            scope.launch {
-                val _ = showUndoSnackbar(snack, msg, undoLabel) {
-                    val restored = host.appearanceDraft.restoreSlotSnapshot(
-                        slot = slot,
-                        previousWearable = previousWearable,
-                        previousParams = previousParams,
-                        wasSlotDirty = wasSlotDirty,
-                        itemId = itemId,
-                    )
-                    onStatusChanged(
-                        ctx.getString(
-                            FeatureInventoryR.string.settings_outfits_appearance_tint_restored_status,
-                            selectedSlotLabel,
-                        ),
-                    )
-                    onErrorCleared()
-                    if (tintSpec.hasWireParams) {
-                        applyShapePreviewToScene(
-                            host = host,
-                            selfId = selfId,
-                            nextParams = restored.previewParams,
-                            authoritative = false,
-                        )
-                    }
-                    syncWearableTintBomPreview(
+                onErrorCleared()
+                if (tintSpec.hasWireParams) {
+                    applyShapePreviewToScene(
                         host = host,
-                        state = restored,
-                        slot = slot,
-                        itemId = itemId,
+                        selfId = selfId,
+                        nextParams = nextState.previewParams,
+                        authoritative = false,
                     )
                 }
-            }
-        },
-    )
+                syncWearableTintBomPreview(
+                    host = host,
+                    state = nextState,
+                    slot = slot,
+                    itemId = itemId,
+                )
+                val msg = ctx.getString(
+                    FeatureInventoryR.string.settings_outfits_appearance_tint_reset_undo,
+                    selectedSlotLabel,
+                )
+                val undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo"))
+                scope.launch {
+                    val _ = showUndoSnackbar(snack, msg, undoLabel) {
+                        val restored = host.appearanceDraft.restoreSlotSnapshot(
+                            slot = slot,
+                            previousWearable = previousWearable,
+                            previousParams = previousParams,
+                            wasSlotDirty = wasSlotDirty,
+                            itemId = itemId,
+                        )
+                        onStatusChanged(
+                            ctx.getString(
+                                FeatureInventoryR.string.settings_outfits_appearance_tint_restored_status,
+                                selectedSlotLabel,
+                            ),
+                        )
+                        onErrorCleared()
+                        if (tintSpec.hasWireParams) {
+                            applyShapePreviewToScene(
+                                host = host,
+                                selfId = selfId,
+                                nextParams = restored.previewParams,
+                                authoritative = false,
+                            )
+                        }
+                        syncWearableTintBomPreview(
+                            host = host,
+                            state = restored,
+                            slot = slot,
+                            itemId = itemId,
+                        )
+                    }
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -398,22 +341,31 @@ internal fun AppearanceWearableCategorySlidersCard(
     selfId: UUID?,
     selectedSlot: WearableType,
     wornItemId: UUID?,
+    category: String,
     editorState: BodyShapeEditorState,
     activeWearable: LLWearable?,
     params: ByteArray,
     sliders: List<ShapeSliderSpec>,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit,
     canEditSliders: Boolean,
     onStatusChanged: (String?) -> Unit,
     onErrorCleared: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    ThemedSurface(
-        shape = LocalLinkpointLook.current.tileShape,
-        containerColor = cs.surfaceContainer,
-        modifier = Modifier.fillMaxWidth(),
+    val modifiedCount = AppearanceDisclosureLogic.countModifiedSliders(sliders) { spec ->
+        editorState.isSliderModifiedFromBaseline(spec)
+    }
+    ThemedAccordionSection(
+        title = shapeCategoryLabel(category),
+        expanded = expanded,
+        onToggle = onToggleExpand,
+        count = sliders.size,
+        activeCount = modifiedCount,
+        hasActiveOverride = modifiedCount > 0,
+        modifier = Modifier.testTag("appearance_wearable_cat_accordion_${selectedSlot.code}_$category"),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             for (spec in sliders) {
@@ -438,18 +390,29 @@ internal fun AppearanceWearableCategorySlidersCard(
 @Composable
 internal fun AppearanceTextureSlotsCard(
     host: ViewerHost,
+    title: String,
     textureSlots: List<WearableTextureSlotSpec>,
     activeWearable: LLWearable?,
     textureNameByAssetId: Map<UUID, String>,
     loadingPreviewSlots: Set<Int>,
     canEditTextures: Boolean,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit,
     onPickTexture: (WearableTextureSlotSpec, String) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    ThemedSurface(
-        shape = LocalLinkpointLook.current.tileShape,
-        containerColor = cs.surfaceContainer,
-        modifier = Modifier.fillMaxWidth().testTag("appearance_textures_card"),
+    val assignedCount = textureSlots.count { slotSpec ->
+        val texId = activeWearable?.textures?.get(slotSpec.teIndex)
+        texId != null && !AvatarTextureSlots.isUnsetTexture(texId)
+    }
+    ThemedAccordionSection(
+        title = title,
+        expanded = expanded,
+        onToggle = onToggleExpand,
+        count = textureSlots.size,
+        activeCount = assignedCount,
+        hasActiveOverride = assignedCount > 0,
+        modifier = Modifier.testTag("appearance_textures_accordion"),
+        containerModifier = Modifier.testTag("appearance_textures_card"),
     ) {
         val innerCs = MaterialTheme.colorScheme
         Column(modifier = Modifier.fillMaxWidth()) {

@@ -2,59 +2,32 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/declutter-contracts-schema.v1.json",
   "schemaVersion": 1,
   "id": "linkpoint-declutter-contracts-v1",
-  "description": "Canonical cross-platform UI declutter defaults governing parcel audio bar gating, voice bar gating, opt-in split pane visibility, More hub category collapse defaults, Settings panel collapse and filter auto-expand rules, chat chrome overflow with idle assist strip collapse, and progressive-disclosure 3D World HUD clusters.",
+  "description": "Canonical cross-platform UI declutter defaults governing parcel audio bar gating, voice bar gating, opt-in split pane visibility, More hub category collapse defaults, Settings panel collapse and filter auto-expand rules, chat chrome overflow with idle assist strip collapse, progressive-disclosure 3D World HUD clusters, and appearance editor accordions with compact header overflow.",
   "parcelAudioBar": {
     "defaultVisibleWhenIdle": false,
-    "showWhen": [
-      "configuredUrl",
-      "activeStream",
-      "meteredPaused",
-      "error"
-    ],
+    "showWhen": ["configuredUrl", "activeStream", "meteredPaused", "error"],
     "hideOnConstrainedIme": true,
     "imeVisibleMinHeightDp": 720
   },
   "voiceBar": {
     "defaultVisibleWhenIdle": false,
-    "visibleSessionStates": [
-      "connecting",
-      "connected",
-      "failed"
-    ],
-    "hiddenSessionStates": [
-      "idle",
-      "closing",
-      "closed"
-    ],
+    "visibleSessionStates": ["connecting", "connected", "failed"],
+    "hiddenSessionStates": ["idle", "closing", "closed"],
     "visibleWhenPttActive": true
   },
   "splitPane": {
     "defaultVisible": false,
     "optInToggleControl": true,
-    "preserveKeyboardShortcutsWhenOpen": [
-      "Ctrl+Shift+K",
-      "Ctrl+K",
-      "Cmd+K"
-    ]
+    "preserveKeyboardShortcutsWhenOpen": ["Ctrl+K", "Cmd+K"]
   },
   "moreHub": {
-    "defaultExpandedCategories": [
-      "World and Assets",
-      "Social and Grid"
-    ],
-    "defaultCollapsedCategories": [
-      "System and Account"
-    ],
+    "defaultExpandedCategories": ["World and Assets", "Social and Grid"],
+    "defaultCollapsedCategories": ["System and Account"],
     "allCategoriesToggleable": true
   },
   "settingsPanels": {
-    "nonCollapsiblePanelIds": [
-      "brand_header"
-    ],
-    "defaultExpandedPanelIds": [
-      "brand_header",
-      "appearance"
-    ],
+    "nonCollapsiblePanelIds": ["brand_header"],
+    "defaultExpandedPanelIds": ["brand_header", "appearance"],
     "defaultCollapsedOtherPanels": true,
     "singleRowCategoryPills": true,
     "autoExpandOnCategoryFilter": true,
@@ -62,15 +35,8 @@
     "manualToggleOverridesFilterAutoExpand": true
   },
   "chatChrome": {
-    "visibleTopBarControls": [
-      "presence",
-      "search",
-      "overflowMenu"
-    ],
-    "overflowMenuActions": [
-      "autoTranslate",
-      "chatLogs"
-    ],
+    "visibleTopBarControls": ["presence", "search", "overflowMenu"],
+    "overflowMenuActions": ["autoTranslate", "chatLogs"],
     "assistStripCollapsedWhenIdle": true,
     "assistStripShowTriggers": [
       "mentionSuggestions",
@@ -81,11 +47,7 @@
   },
   "worldHud": {
     "progressiveDisclosureClusters": true,
-    "defaultTopEssentialsCompact": [
-      "VOICE",
-      "QUICK_PREFS",
-      "TOOLS_MENU"
-    ],
+    "defaultTopEssentialsCompact": ["VOICE", "QUICK_PREFS", "TOOLS_MENU"],
     "defaultTopEssentialsTablet": [
       "AUDIO_MUTE",
       "VOICE",
@@ -100,5 +62,47 @@
       "hudMenuOpen": false,
       "chatMiniFeedExpanded": false
     }
+  },
+  "appearanceEditors": {
+    "defaultExpandedSections": ["activeCategory", "wornBody", "wornClothing"],
+    "defaultCollapsedSections": [
+      "secondaryCategories",
+      "hoverHeightWhenZero",
+      "utilities",
+      "wornAttachments",
+      "wearableTint",
+      "textureSlots",
+      "detailContents"
+    ],
+    "hoverHeightExpandedByDefaultWhenZero": false,
+    "autoExpandOnSearchQuery": true,
+    "manualToggleOverridesSearchAutoExpand": true,
+    "bodyShapePrimaryHeaderActions": [
+      "undo",
+      "redo",
+      "compare",
+      "syncToGrid",
+      "revert",
+      "overflowMenu"
+    ],
+    "bodyShapeOverflowActions": [
+      "poseStand",
+      "resetNeutral",
+      "saveAsNew",
+      "exportXml",
+      "importXml"
+    ],
+    "outfitsInspectorPrimaryActions": ["primaryAction", "overflowMenu"],
+    "outfitsInspectorOverflowActions": [
+      "addToLook",
+      "pin",
+      "remove",
+      "findOriginal",
+      "takeOff",
+      "detach",
+      "rebake"
+    ],
+    "showCountBadges": true,
+    "showModifiedBadges": true
   }
 }

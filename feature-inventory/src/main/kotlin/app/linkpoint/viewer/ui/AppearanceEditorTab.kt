@@ -58,8 +58,10 @@ import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -70,9 +72,7 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.poseStandControlItem
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CoroutineScope
@@ -547,6 +547,11 @@ fun AppearanceEditorTab(
             }
         }
 
+    val trimmedPhysicsQuery = uiState.physicsSearchQuery.trim()
+    LaunchedEffect(trimmedShapeQuery, trimmedPhysicsQuery) {
+        uiState.manualAccordionOverrides = emptyMap()
+    }
+
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier
@@ -585,19 +590,36 @@ fun AppearanceEditorTab(
                 }
             }
 
-            poseStandControlItem(host, "appearance")
-            item(key = "appearance_alpha_body_map_button") {
-                ThemedButton(
-                    variant = ThemedButtonVariant.OUTLINED,
-                    onClick = { uiState.alphaBodyMapOpen = true },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("appearance_open_alpha_body_map_button"),
+            item(key = "appearance_utilities") {
+                ThemedAccordionSection(
+                    title = stringResource(FeatureInventoryR.string.appearance_pose_stand_title),
+                    expanded = uiState.utilitiesExpanded,
+                    onToggle = { uiState.utilitiesExpanded = !uiState.utilitiesExpanded },
+                    icon = LinkpointIcons.Avatar.Stand,
+                    modifier = Modifier.testTag("appearance_utilities_accordion"),
                 ) {
-                    Icon(LinkpointIcons.Avatar.Stand, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.size(LocalLinkpointLook.current.densityTokens.microSpacing))
-                    Text(stringResource(FeatureInventoryR.string.bom_layer_alpha_body_map), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    ) {
+                        PoseStandControlCard(
+                            host = host,
+                            tagPrefix = "appearance",
+                            showAutoStandToggle = true,
+                        )
+                        ThemedButton(
+                            variant = ThemedButtonVariant.OUTLINED,
+                            onClick = { uiState.alphaBodyMapOpen = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("appearance_open_alpha_body_map_button"),
+                        ) {
+                            Icon(LinkpointIcons.Avatar.Stand, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.size(LocalLinkpointLook.current.densityTokens.microSpacing))
+                            Text(stringResource(FeatureInventoryR.string.bom_layer_alpha_body_map), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                 }
             }
 
@@ -623,19 +645,27 @@ fun AppearanceEditorTab(
                     syncState = syncState,
                     disconnectedMessage = disconnectedMessage,
                     rebakeAction = rebakeAction,
-                    onDiscard = ::discardCurrentSlot,
-                    onLaunchShapeSync = ::launchShapeSync,
-                    onLaunchWearableInPlaceSave = ::launchWearableInPlaceSave,
-                    onLaunchWearableCopySave = ::launchWearableCopySave,
+                    onDiscard = { discardCurrentSlot() },
+                    onLaunchShapeSync = { saveAsNew, newShapeName -> launchShapeSync(saveAsNew, newShapeName) },
+                    onLaunchWearableInPlaceSave = { launchWearableInPlaceSave() },
+                    onLaunchWearableCopySave = { chosenName -> launchWearableCopySave(chosenName) },
                 )
             }
 
             if (selectedSlot == WearableType.SHAPE) {
+                val hoverHeightExpanded = AppearanceDisclosureLogic.isHoverHeightExpanded(
+                    hoverHeightMeters = hoverHeight,
+                    manualOverride = uiState.hoverHeightManualOverride,
+                )
                 item(key = "shape_hover_height") {
                     AppearanceShapeHoverHeightPanel(
                         host = host,
                         hoverHeight = hoverHeight,
                         activeLocale = activeLocale,
+                        expanded = hoverHeightExpanded,
+                        onToggleExpand = {
+                            uiState.hoverHeightManualOverride = !hoverHeightExpanded
+                        },
                     )
                 }
                 item(key = "shape_history_bar_item") {
@@ -717,25 +747,54 @@ fun AppearanceEditorTab(
                         )
                     }
                 } else {
-                    item(key = "appearance_shape_group_${uiState.selectedShapeCategory}_$trimmedShapeQuery") {
-                        AppearanceShapeSlidersCard(
-                            host = host,
-                            selfId = selfId,
-                            selectedSlot = selectedSlot,
-                            wornItemId = wornItemId,
-                            editorState = editorState,
-                            activeWearable = activeWearable,
-                            params = params,
-                            visibleShapeSliders = visibleShapeSliders,
-                            trimmedShapeQuery = trimmedShapeQuery,
-                            canEditSliders = canEditSliders,
-                            onStatusChanged = { uiState.statusMessage = it },
-                            onErrorCleared = { uiState.errorMessage = null },
+                    val groupedVisibleShapeSliders = visibleShapeSliders.groupBy { it.category }
+                    for ((category, categorySliders) in groupedVisibleShapeSliders) {
+                        val sectionKey = "shape_$category"
+                        val isExpanded = AppearanceDisclosureLogic.isCategorySectionExpanded(
+                            sectionId = sectionKey,
+                            isActiveCategory = category == uiState.selectedShapeCategory,
+                            searchQuery = trimmedShapeQuery,
+                            hasMatchingResults = categorySliders.isNotEmpty(),
+                            manualOverrides = uiState.manualAccordionOverrides,
                         )
+                        val modifiedCount = AppearanceDisclosureLogic.countModifiedSliders(categorySliders) { spec ->
+                            editorState.isSliderModifiedFromBaseline(spec)
+                        }
+                        item(key = "appearance_shape_group_${category}_$trimmedShapeQuery") {
+                            ThemedAccordionSection(
+                                title = shapeCategoryLabel(category),
+                                expanded = isExpanded,
+                                onToggle = {
+                                    uiState.manualAccordionOverrides = AppearanceDisclosureLogic.toggleManualOverride(
+                                        currentOverrides = uiState.manualAccordionOverrides,
+                                        sectionId = sectionKey,
+                                        currentlyExpanded = isExpanded,
+                                    )
+                                },
+                                count = categorySliders.size,
+                                activeCount = modifiedCount,
+                                hasActiveOverride = modifiedCount > 0,
+                                modifier = Modifier.testTag("appearance_shape_cat_accordion_$category"),
+                            ) {
+                                AppearanceShapeSlidersCard(
+                                    host = host,
+                                    selfId = selfId,
+                                    selectedSlot = selectedSlot,
+                                    wornItemId = wornItemId,
+                                    editorState = editorState,
+                                    activeWearable = activeWearable,
+                                    params = params,
+                                    visibleShapeSliders = categorySliders,
+                                    trimmedShapeQuery = trimmedShapeQuery,
+                                    canEditSliders = canEditSliders,
+                                    onStatusChanged = { uiState.statusMessage = it },
+                                    onErrorCleared = { uiState.errorMessage = null },
+                                )
+                            }
+                        }
                     }
                 }
             } else if (selectedSlot == WearableType.PHYSICS) {
-                val trimmedPhysicsQuery = uiState.physicsSearchQuery.trim()
                 val filteredPhysicsGroups =
                     if (trimmedPhysicsQuery.isEmpty()) {
                         groupedSliders
@@ -795,7 +854,14 @@ fun AppearanceEditorTab(
                     }
                 } else {
                     for ((category, sliders) in filteredPhysicsGroups) {
-                        val isExpanded = trimmedPhysicsQuery.isNotEmpty() || category in uiState.expandedPhysicsGroups
+                        val sectionKey = "physics_$category"
+                        val isExpanded = AppearanceDisclosureLogic.isCategorySectionExpanded(
+                            sectionId = sectionKey,
+                            isActiveCategory = category in uiState.expandedPhysicsGroups,
+                            searchQuery = trimmedPhysicsQuery,
+                            hasMatchingResults = sliders.isNotEmpty(),
+                            manualOverrides = uiState.manualAccordionOverrides,
+                        )
                         item(key = "appearance_physics_group_$category") {
                             AppearancePhysicsGroupCard(
                                 host = host,
@@ -810,10 +876,19 @@ fun AppearanceEditorTab(
                                 isExpanded = isExpanded,
                                 canEditSliders = canEditSliders,
                                 onToggleExpand = {
-                                    uiState.expandedPhysicsGroups = if (category in uiState.expandedPhysicsGroups) {
-                                        uiState.expandedPhysicsGroups - category
+                                    if (trimmedPhysicsQuery.isNotEmpty()) {
+                                        uiState.manualAccordionOverrides = AppearanceDisclosureLogic.toggleManualOverride(
+                                            currentOverrides = uiState.manualAccordionOverrides,
+                                            sectionId = sectionKey,
+                                            currentlyExpanded = isExpanded,
+                                        )
                                     } else {
-                                        uiState.expandedPhysicsGroups + category
+                                        uiState.manualAccordionOverrides = uiState.manualAccordionOverrides - sectionKey
+                                        uiState.expandedPhysicsGroups = if (category in uiState.expandedPhysicsGroups) {
+                                            uiState.expandedPhysicsGroups - category
+                                        } else {
+                                            uiState.expandedPhysicsGroups + category
+                                        }
                                     }
                                 },
                                 onStatusChanged = { uiState.statusMessage = it },
@@ -824,9 +899,12 @@ fun AppearanceEditorTab(
                 }
             } else {
                 if (tintSpec != null) {
-                    item(key = "appearance_tint_title_${selectedSlot.code}") {
-                        ThemedSectionTitle(stringResource(FeatureInventoryR.string.settings_outfits_appearance_tint_section))
-                    }
+                    val tintKey = "wearableTint_${selectedSlot.code}"
+                    val tintExpanded = AppearanceDisclosureLogic.isSecondarySectionExpanded(
+                        sectionId = tintKey,
+                        manualOverrides = uiState.manualAccordionOverrides,
+                        defaultExpanded = false,
+                    )
                     item(key = "appearance_tint_card_${selectedSlot.code}") {
                         AppearanceWearableTintSection(
                             host = host,
@@ -838,6 +916,14 @@ fun AppearanceEditorTab(
                             activeTint = activeTint,
                             canEditSliders = canEditSliders,
                             canResetTint = canResetTint,
+                            expanded = tintExpanded,
+                            onToggleExpand = {
+                                uiState.manualAccordionOverrides = AppearanceDisclosureLogic.toggleManualOverride(
+                                    currentOverrides = uiState.manualAccordionOverrides,
+                                    sectionId = tintKey,
+                                    currentlyExpanded = tintExpanded,
+                                )
+                            },
                             scope = scope,
                             snack = snack,
                             onPickColor = { uiState.showTintPickerDialog = true },
@@ -846,20 +932,33 @@ fun AppearanceEditorTab(
                         )
                     }
                 }
-                for ((category, sliders) in groupedSliders) {
-                    item(key = "appearance_cat_${selectedSlot.code}_$category") {
-                        ThemedSectionTitle(shapeCategoryLabel(category))
-                    }
+                groupedSliders.entries.forEachIndexed { index, (category, sliders) ->
+                    val catKey = "wearable_${selectedSlot.code}_$category"
+                    val catExpanded = AppearanceDisclosureLogic.isCategorySectionExpanded(
+                        sectionId = catKey,
+                        isActiveCategory = index == 0,
+                        searchQuery = "",
+                        manualOverrides = uiState.manualAccordionOverrides,
+                    )
                     item(key = "appearance_group_${selectedSlot.code}_$category") {
                         AppearanceWearableCategorySlidersCard(
                             host = host,
                             selfId = selfId,
                             selectedSlot = selectedSlot,
                             wornItemId = wornItemId,
+                            category = category,
                             editorState = editorState,
                             activeWearable = activeWearable,
                             params = params,
                             sliders = sliders,
+                            expanded = catExpanded,
+                            onToggleExpand = {
+                                uiState.manualAccordionOverrides = AppearanceDisclosureLogic.toggleManualOverride(
+                                    currentOverrides = uiState.manualAccordionOverrides,
+                                    sectionId = catKey,
+                                    currentlyExpanded = catExpanded,
+                                )
+                            },
                             canEditSliders = canEditSliders,
                             onStatusChanged = { uiState.statusMessage = it },
                             onErrorCleared = { uiState.errorMessage = null },
@@ -869,19 +968,29 @@ fun AppearanceEditorTab(
             }
 
             if (textureSlots.isNotEmpty()) {
-                item(key = "appearance_tex_title_${selectedSlot.code}") {
-                    ThemedSectionTitle(
-                        stringResource(FeatureInventoryR.string.settings_outfits_appearance_textures_section, selectedSlotLabel),
-                    )
-                }
+                val texKey = "textureSlots_${selectedSlot.code}"
+                val texExpanded = AppearanceDisclosureLogic.isSecondarySectionExpanded(
+                    sectionId = texKey,
+                    manualOverrides = uiState.manualAccordionOverrides,
+                    defaultExpanded = false,
+                )
                 item(key = "appearance_tex_card_${selectedSlot.code}") {
                     AppearanceTextureSlotsCard(
                         host = host,
+                        title = stringResource(FeatureInventoryR.string.settings_outfits_appearance_textures_section, selectedSlotLabel),
                         textureSlots = textureSlots,
                         activeWearable = activeWearable,
                         textureNameByAssetId = textureNameByAssetId,
                         loadingPreviewSlots = loadingPreviewSlots,
                         canEditTextures = canEditTextures,
+                        expanded = texExpanded,
+                        onToggleExpand = {
+                            uiState.manualAccordionOverrides = AppearanceDisclosureLogic.toggleManualOverride(
+                                currentOverrides = uiState.manualAccordionOverrides,
+                                sectionId = texKey,
+                                currentlyExpanded = texExpanded,
+                            )
+                        },
                         onPickTexture = { slotSpec, initialUuid ->
                             uiState.manualTextureUuid = initialUuid
                             uiState.pickingTextureSlot = slotSpec
@@ -1297,101 +1406,115 @@ private fun AppearanceShapeHoverHeightPanel(
     host: ViewerHost,
     hoverHeight: Float,
     activeLocale: Locale,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    ThemedToolPanel(
+    val isNonZero = abs(hoverHeight) > AppearanceDisclosureLogic.HOVER_HEIGHT_ZERO_EPSILON
+    val formattedHover = LocaleFormatters.formatSignedMeters(hoverHeight, locale = activeLocale)
+    ThemedAccordionSection(
         title = stringResource(FeatureInventoryR.string.appearance_grid_hover_title),
-        subtitle = stringResource(FeatureInventoryR.string.appearance_grid_hover_subtitle),
+        summary = stringResource(FeatureInventoryR.string.appearance_grid_hover_subtitle),
+        expanded = expanded,
+        onToggle = onToggleExpand,
+        hasActiveOverride = isNonZero,
+        activeBadgeText = formattedHover,
+        modifier = Modifier.testTag("appearance_hover_height_accordion"),
     ) {
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            Text(
-                text = LocaleFormatters.formatSignedMeters(hoverHeight, locale = activeLocale),
-                style = MaterialTheme.typography.headlineSmall,
-                color = cs.primary,
-                modifier = Modifier.testTag("shape_hover_value"),
-            )
-            ThemedButton(
-                onClick = { host.setLocalHoverHeight(0f, syncImmediately = true) },
-                enabled = abs(hoverHeight) > 0.004f,
-                modifier =
-                Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("shape_hover_reset"),
-                variant = ThemedButtonVariant.OUTLINED,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(stringResource(FeatureInventoryR.string.world_quick_prefs_reset_0_00m))
-            }
-        }
-        ThemedLabeledSlider(
-            label = stringResource(FeatureInventoryR.string.appearance_grid_hover_title),
-            value = hoverHeight.coerceIn(-2.0f, 2.0f),
-            onValueChange = { next ->
-                val snapped = if (abs(next) < 0.015f) 0f else next
-                host.setLocalHoverHeight(snapped)
-            },
-            valueRange = -2.0f..2.0f,
-            unit = SliderValueUnit.METERS,
-            valueFormatter = { LocaleFormatters.formatSignedMeters(it, locale = activeLocale) },
-            showHeader = false,
-            sliderModifier = Modifier.testTag("shape_hover_slider"),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(ViewerResourceBridge.stringResByName("appearance_grid_hover_min")),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-            )
-            Text(
-                text = stringResource(ViewerResourceBridge.stringResByName("appearance_grid_hover_max")),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-            )
-        }
-        AdaptiveActionButtonGroup(
-            horizontalSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing,
-            verticalAlignment = Alignment.CenterVertically,
-        ) { buttonModifier ->
-            ThemedButton(
-                onClick = {
-                    host.setLocalHoverHeight(hoverHeight - 0.01f, syncImmediately = true)
-                },
-                modifier = buttonModifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("shape_hover_minus"),
-                variant = ThemedButtonVariant.TONAL,
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Action.Decrease,
-                    contentDescription = stringResource(ViewerResourceBridge.stringResByName("hover_height_decrease_cd")),
-                    modifier = Modifier.size(18.dp),
+                Text(
+                    text = formattedHover,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = cs.primary,
+                    modifier = Modifier.testTag("shape_hover_value"),
                 )
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(ViewerResourceBridge.stringResByName("appearance_grid_hover_step_minus")))
+                ThemedButton(
+                    onClick = { host.setLocalHoverHeight(0f, syncImmediately = true) },
+                    enabled = isNonZero,
+                    modifier =
+                    Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("shape_hover_reset"),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Text(stringResource(FeatureInventoryR.string.world_quick_prefs_reset_0_00m))
+                }
             }
-            ThemedButton(
-                onClick = {
-                    host.setLocalHoverHeight(hoverHeight + 0.01f, syncImmediately = true)
+            ThemedLabeledSlider(
+                label = stringResource(FeatureInventoryR.string.appearance_grid_hover_title),
+                value = hoverHeight.coerceIn(-2.0f, 2.0f),
+                onValueChange = { next ->
+                    val snapped = if (abs(next) < 0.015f) 0f else next
+                    host.setLocalHoverHeight(snapped)
                 },
-                modifier = buttonModifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("shape_hover_plus"),
-                variant = ThemedButtonVariant.TONAL,
+                valueRange = -2.0f..2.0f,
+                unit = SliderValueUnit.METERS,
+                valueFormatter = { LocaleFormatters.formatSignedMeters(it, locale = activeLocale) },
+                showHeader = false,
+                sliderModifier = Modifier.testTag("shape_hover_slider"),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = LinkpointIcons.Action.Add,
-                    contentDescription = stringResource(ViewerResourceBridge.stringResByName("hover_height_increase_cd")),
-                    modifier = Modifier.size(18.dp),
+                Text(
+                    text = stringResource(ViewerResourceBridge.stringResByName("appearance_grid_hover_min")),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
                 )
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(ViewerResourceBridge.stringResByName("appearance_grid_hover_step_plus")))
+                Text(
+                    text = stringResource(ViewerResourceBridge.stringResByName("appearance_grid_hover_max")),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+            AdaptiveActionButtonGroup(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing,
+                verticalAlignment = Alignment.CenterVertically,
+            ) { buttonModifier ->
+                ThemedButton(
+                    onClick = {
+                        host.setLocalHoverHeight(hoverHeight - 0.01f, syncImmediately = true)
+                    },
+                    modifier = buttonModifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("shape_hover_minus"),
+                    variant = ThemedButtonVariant.TONAL,
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Decrease,
+                        contentDescription = stringResource(ViewerResourceBridge.stringResByName("hover_height_decrease_cd")),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(ViewerResourceBridge.stringResByName("appearance_grid_hover_step_minus")))
+                }
+                ThemedButton(
+                    onClick = {
+                        host.setLocalHoverHeight(hoverHeight + 0.01f, syncImmediately = true)
+                    },
+                    modifier = buttonModifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("shape_hover_plus"),
+                    variant = ThemedButtonVariant.TONAL,
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Add,
+                        contentDescription = stringResource(ViewerResourceBridge.stringResByName("hover_height_increase_cd")),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(ViewerResourceBridge.stringResByName("appearance_grid_hover_step_plus")))
+                }
             }
         }
     }
@@ -1571,47 +1694,40 @@ private fun AppearanceShapeSlidersCard(
     onStatusChanged: (String?) -> Unit,
     onErrorCleared: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    ThemedSurface(
-        shape = LocalLinkpointLook.current.tileShape,
-        containerColor = cs.surfaceContainer,
+    Column(
         modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            for (spec in visibleShapeSliders) {
-                val isWearableHover = spec.id == VisualParams.PARAM_ID_HOVER
-                val baseLabel = visualParamLabel(spec)
-                AppearanceVisualParamSlider(
-                    host = host,
-                    selfId = selfId,
-                    selectedSlot = selectedSlot,
-                    wornItemId = wornItemId,
-                    editorState = editorState,
-                    activeWearable = activeWearable,
-                    params = params,
-                    spec = spec,
-                    enabled = canEditSliders,
-                    label =
-                    if (trimmedShapeQuery.isNotEmpty()) {
-                        "$baseLabel (${shapeCategoryLabel(spec.category)})"
-                    } else {
-                        baseLabel
-                    },
-                    resetStatusLabel = baseLabel,
-                    summary =
-                    if (isWearableHover) {
-                        stringResource(ViewerResourceBridge.stringResByName("appearance_wearable_shape_hover_summary"))
-                    } else {
-                        BodyShapeEditorLogic.sliderSummaryRes(spec)?.let { stringResource(it) }
-                    },
-                    isWearableHover = isWearableHover,
-                    onStatusChanged = onStatusChanged,
-                    onErrorCleared = onErrorCleared,
-                )
-            }
+        for (spec in visibleShapeSliders) {
+            val isWearableHover = spec.id == VisualParams.PARAM_ID_HOVER
+            val baseLabel = visualParamLabel(spec)
+            AppearanceVisualParamSlider(
+                host = host,
+                selfId = selfId,
+                selectedSlot = selectedSlot,
+                wornItemId = wornItemId,
+                editorState = editorState,
+                activeWearable = activeWearable,
+                params = params,
+                spec = spec,
+                enabled = canEditSliders,
+                label =
+                if (trimmedShapeQuery.isNotEmpty()) {
+                    "$baseLabel (${shapeCategoryLabel(spec.category)})"
+                } else {
+                    baseLabel
+                },
+                resetStatusLabel = baseLabel,
+                summary =
+                if (isWearableHover) {
+                    stringResource(ViewerResourceBridge.stringResByName("appearance_wearable_shape_hover_summary"))
+                } else {
+                    BodyShapeEditorLogic.sliderSummaryRes(spec)?.let { stringResource(it) }
+                },
+                isWearableHover = isWearableHover,
+                onStatusChanged = onStatusChanged,
+                onErrorCleared = onErrorCleared,
+            )
         }
     }
 }

@@ -403,4 +403,82 @@ class DeclutterContractsParityTest {
         assertEquals(transientDefaults.getValue("chatMiniFeedExpanded").jsonPrimitive.boolean, defaultOverlay.chatMiniFeedExpanded)
         assertFalse("Default WorldHudOverlayState must have no transient overlays open", defaultOverlay.anyTransientOverlayOpen)
     }
+
+    @Test
+    fun appearanceEditorsParityMatchesContract() {
+        val cfg = loadContract().getValue("appearanceEditors").jsonObject
+        val defaultExpanded = cfg.getValue("defaultExpandedSections").jsonArray.map { it.jsonPrimitive.content }
+        val defaultCollapsed = cfg.getValue("defaultCollapsedSections").jsonArray.map { it.jsonPrimitive.content }
+        val hoverExpandedWhenZero = cfg.getValue("hoverHeightExpandedByDefaultWhenZero").jsonPrimitive.boolean
+        val autoExpandOnSearch = cfg.getValue("autoExpandOnSearchQuery").jsonPrimitive.boolean
+        val manualOverridesSearch = cfg.getValue("manualToggleOverridesSearchAutoExpand").jsonPrimitive.boolean
+        val bodyShapePrimary = cfg.getValue("bodyShapePrimaryHeaderActions").jsonArray.map { it.jsonPrimitive.content }
+        val bodyShapeOverflow = cfg.getValue("bodyShapeOverflowActions").jsonArray.map { it.jsonPrimitive.content }
+        val inspectorPrimary = cfg.getValue("outfitsInspectorPrimaryActions").jsonArray.map { it.jsonPrimitive.content }
+        val inspectorOverflow = cfg.getValue("outfitsInspectorOverflowActions").jsonArray.map { it.jsonPrimitive.content }
+        val showCountBadges = cfg.getValue("showCountBadges").jsonPrimitive.boolean
+        val showModifiedBadges = cfg.getValue("showModifiedBadges").jsonPrimitive.boolean
+
+        assertEquals(defaultExpanded, AppearanceDisclosureLogic.DEFAULT_EXPANDED_SECTIONS)
+        assertEquals(defaultCollapsed, AppearanceDisclosureLogic.DEFAULT_COLLAPSED_SECTIONS)
+        assertEquals(hoverExpandedWhenZero, AppearanceDisclosureLogic.HOVER_HEIGHT_EXPANDED_BY_DEFAULT_WHEN_ZERO)
+        assertEquals(autoExpandOnSearch, AppearanceDisclosureLogic.AUTO_EXPAND_ON_SEARCH_QUERY)
+        assertEquals(manualOverridesSearch, AppearanceDisclosureLogic.MANUAL_TOGGLE_OVERRIDES_SEARCH_AUTO_EXPAND)
+        assertEquals(bodyShapePrimary, AppearanceDisclosureLogic.BODY_SHAPE_PRIMARY_HEADER_ACTIONS)
+        assertEquals(bodyShapeOverflow, AppearanceDisclosureLogic.BODY_SHAPE_OVERFLOW_ACTIONS)
+        assertEquals(inspectorPrimary, AppearanceDisclosureLogic.OUTFITS_INSPECTOR_PRIMARY_ACTIONS)
+        assertEquals(inspectorOverflow, AppearanceDisclosureLogic.OUTFITS_INSPECTOR_OVERFLOW_ACTIONS)
+        assertEquals(showCountBadges, AppearanceDisclosureLogic.SHOW_COUNT_BADGES)
+        assertEquals(showModifiedBadges, AppearanceDisclosureLogic.SHOW_MODIFIED_BADGES)
+
+        // Behavioral parity checks
+        assertEquals(
+            "Hover height at 0.00m must match hoverHeightExpandedByDefaultWhenZero",
+            hoverExpandedWhenZero,
+            AppearanceDisclosureLogic.isHoverHeightExpanded(hoverHeightMeters = 0f),
+        )
+        assertTrue(
+            "Non-zero hover height must auto-expand by default",
+            AppearanceDisclosureLogic.isHoverHeightExpanded(hoverHeightMeters = 0.05f),
+        )
+        assertEquals(
+            "Active slider category must start expanded",
+            "activeCategory" in defaultExpanded,
+            AppearanceDisclosureLogic.isCategorySectionExpanded(
+                sectionId = "shape_body",
+                isActiveCategory = true,
+                searchQuery = "",
+            ),
+        )
+        assertFalse(
+            "Inactive slider category must start collapsed when search is empty",
+            AppearanceDisclosureLogic.isCategorySectionExpanded(
+                sectionId = "shape_head",
+                isActiveCategory = false,
+                searchQuery = "",
+            ),
+        )
+        assertEquals(
+            "Search query must auto-expand matching inactive category per contract",
+            autoExpandOnSearch,
+            AppearanceDisclosureLogic.isCategorySectionExpanded(
+                sectionId = "shape_head",
+                isActiveCategory = false,
+                searchQuery = "nose",
+                hasMatchingResults = true,
+            ),
+        )
+        if (manualOverridesSearch) {
+            assertFalse(
+                "Manual collapse toggle must override search auto-expand",
+                AppearanceDisclosureLogic.isCategorySectionExpanded(
+                    sectionId = "shape_head",
+                    isActiveCategory = false,
+                    searchQuery = "nose",
+                    hasMatchingResults = true,
+                    manualOverrides = mapOf("shape_head" to false),
+                ),
+            )
+        }
+    }
 }

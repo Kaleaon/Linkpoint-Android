@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,9 +51,6 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
-import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
-import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
-import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -66,15 +62,17 @@ import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
-import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
@@ -85,6 +83,7 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 /** True when Body Shape Studio's Sync to Grid action should be enabled. */
 fun canSyncBodyShapeToGrid(
@@ -396,7 +395,12 @@ fun BodyShapeStudioContent(
     }
 
     val shapeListState = rememberLazyListState()
+    var categoryManualOverrides by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+    var utilitiesExpanded by rememberSaveable {
+        mutableStateOf(AppearanceDisclosureLogic.isSecondarySectionExpanded("utilities"))
+    }
     LaunchedEffect(trimmedQuery) {
+        categoryManualOverrides = emptyMap()
         // Header + search + category chips fill the first screen; bring the
         // first matching slider into view when a search is entered.
         if (trimmedQuery.isNotEmpty() && grouped.isNotEmpty()) {
@@ -423,11 +427,6 @@ fun BodyShapeStudioContent(
                             style = MaterialTheme.typography.titleMedium,
                             color = cs.onSurface,
                         )
-                        PoseStandControlCard(
-                            host = host,
-                            tagPrefix = "shape_studio",
-                            showAutoStandToggle = true,
-                        )
                         BodyShapeHistoryBar(
                             editorState = editorState,
                             isSyncInProgress = isSyncInProgress,
@@ -446,6 +445,19 @@ fun BodyShapeStudioContent(
                             onExportXml = xmlTransfer.onExportXml,
                             onImportXml = xmlTransfer.onImportXml,
                         )
+                        ThemedAccordionSection(
+                            title = stringResource(FeatureInventoryR.string.appearance_pose_stand_title),
+                            expanded = utilitiesExpanded,
+                            onToggle = { utilitiesExpanded = !utilitiesExpanded },
+                            icon = LinkpointIcons.Avatar.Stand,
+                            modifier = Modifier.testTag("shape_studio_utilities_accordion"),
+                        ) {
+                            PoseStandControlCard(
+                                host = host,
+                                tagPrefix = "shape_studio",
+                                showAutoStandToggle = true,
+                            )
+                        }
                         BodyShapeStatusBanner(
                             hydrated = editorState.hydrated,
                             isConnected = isConnected,
@@ -478,11 +490,6 @@ fun BodyShapeStudioContent(
                             null
                         },
                     ) {
-                        PoseStandControlCard(
-                            host = host,
-                            tagPrefix = "shape_studio",
-                            showAutoStandToggle = true,
-                        )
                         BodyShapeHistoryBar(
                             editorState = editorState,
                             isSyncInProgress = isSyncInProgress,
@@ -501,6 +508,19 @@ fun BodyShapeStudioContent(
                             onExportXml = xmlTransfer.onExportXml,
                             onImportXml = xmlTransfer.onImportXml,
                         )
+                        ThemedAccordionSection(
+                            title = stringResource(FeatureInventoryR.string.appearance_pose_stand_title),
+                            expanded = utilitiesExpanded,
+                            onToggle = { utilitiesExpanded = !utilitiesExpanded },
+                            icon = LinkpointIcons.Avatar.Stand,
+                            modifier = Modifier.testTag("shape_studio_utilities_accordion"),
+                        ) {
+                            PoseStandControlCard(
+                                host = host,
+                                tagPrefix = "shape_studio",
+                                showAutoStandToggle = true,
+                            )
+                        }
                         BodyShapeStatusBanner(
                             hydrated = editorState.hydrated,
                             isConnected = isConnected,
@@ -615,76 +635,107 @@ fun BodyShapeStudioContent(
                     )
                 }
             } else {
-                for ((category, sliders) in grouped) {
-                    item(key = "shape_cat_$category") {
-                        ThemedSectionTitle("${shapeCategoryLabel(category)} (${sliders.size})")
+                grouped.entries.forEachIndexed { catIdx, (category, sliders) ->
+                    val sectionId = "shape_$category"
+                    val isCategoryExpanded = AppearanceDisclosureLogic.isCategorySectionExpanded(
+                        sectionId = sectionId,
+                        isActiveCategory = (category == selectedCategory) || (catIdx == 0 && trimmedQuery.isEmpty()),
+                        searchQuery = trimmedQuery,
+                        hasMatchingResults = sliders.isNotEmpty(),
+                        manualOverrides = categoryManualOverrides,
+                    )
+                    val modifiedCount = AppearanceDisclosureLogic.countModifiedSliders(sliders) { spec ->
+                        editorState.isSliderModifiedFromBaseline(spec)
                     }
-                    items(sliders, key = { it.id }) { spec ->
-                        val value = VisualParams.readSlider(editorState.params, spec)
-                        val isWearableHover = spec.id == VisualParams.PARAM_ID_HOVER
-                        val isModified = editorState.isSliderModifiedFromBaseline(spec)
-                        val localizedLabel = visualParamLabel(spec)
-                        ThemedLabeledSlider(
-                            label = if (trimmedQuery.isNotEmpty()) "$localizedLabel (${shapeCategoryLabel(spec.category)})" else localizedLabel,
-                            value = value,
-                            onValueChange = { nextVal ->
-                                val nextState = host.appearanceDraft.onSliderChanged(spec, nextVal, itemId = wornShapeItemId)
-                                applyShapePreviewToScene(host, selfId, nextState.previewParams, editedSpec = spec)
+                    item(key = "shape_cat_$category") {
+                        ThemedAccordionSection(
+                            title = shapeCategoryLabel(category),
+                            expanded = isCategoryExpanded,
+                            onToggle = {
+                                categoryManualOverrides = AppearanceDisclosureLogic.toggleManualOverride(
+                                    currentOverrides = categoryManualOverrides,
+                                    sectionId = sectionId,
+                                    currentlyExpanded = isCategoryExpanded,
+                                )
                             },
-                            onValueChangeFinished = {
-                                host.appearanceDraft.onSliderDragFinished()
-                            },
-                            valueRange = 0f..1f,
-                            unit = if (isWearableHover) SliderValueUnit.METERS else SliderValueUnit.PERCENT,
-                            valueFormatter = if (isWearableHover) {
-                                { normalized ->
-                                    val meters = (-2.0f + normalized * 4.0f).let {
-                                        if (kotlin.math.abs(it) < 0.016f) 0f else it
-                                    }
-                                    AccessibleControlsDefaults.formatSignedMeters(meters)
-                                }
-                            } else {
-                                null
-                            },
-                            summary = BodyShapeEditorLogic.sliderSummaryRes(spec)?.let { stringResource(it) },
-                            enabled = BodyShapeEditorLogic.canEditBodyShapeSliders(
-                                hydrated = editorState.hydrated,
-                                isSyncInProgress = isSyncInProgress,
-                            ),
-                            precisionStep = 0.01f,
-                            defaultValue = spec.defaultNormalized,
-                            allowDirectInput = true,
-                            worldInput = host.worldInput,
-                            testTagPrefix = "shape_slider_${spec.id}",
-                            sliderModifier = Modifier.testTag("shape_slider_${spec.id}"),
-                            numericInputConfig = SliderNumericInputConfig(
-                                mode = if (isWearableHover) {
-                                    SliderNumericInputMode.SIGNED_METERS_2M
-                                } else {
-                                    SliderNumericInputMode.INTEGER_0_TO_100
-                                },
-                                worldInput = host.worldInput,
-                                onNumericCommit = { committedVal ->
-                                    val nextState = host.appearanceDraft.onSliderCommitted(spec, committedVal, itemId = wornShapeItemId)
-                                    applyShapePreviewToScene(host, selfId, nextState.previewParams, editedSpec = spec)
-                                },
-                            ),
-                            onResetToBaseline = if (isModified) {
-                                {
-                                    val nextState = host.appearanceDraft.onResetSliderToBaseline(spec, itemId = wornShapeItemId)
-                                    applyShapePreviewToScene(host, selfId, nextState.previewParams, editedSpec = spec)
-                                    localStatus = ctx.getString(
-                                        ViewerResourceBridge.stringResByName("settings_outfits_appearance_reset_slider_status", "Reset %1\$s to baseline"),
-                                        localizedLabel,
+                            count = sliders.size,
+                            activeCount = modifiedCount,
+                            hasActiveOverride = modifiedCount > 0,
+                            modifier = Modifier.testTag("shape_cat_accordion_$category"),
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                            ) {
+                                for (spec in sliders) {
+                                    val value = VisualParams.readSlider(editorState.params, spec)
+                                    val isWearableHover = spec.id == VisualParams.PARAM_ID_HOVER
+                                    val isModified = editorState.isSliderModifiedFromBaseline(spec)
+                                    val localizedLabel = visualParamLabel(spec)
+                                    ThemedLabeledSlider(
+                                        label = if (trimmedQuery.isNotEmpty()) "$localizedLabel (${shapeCategoryLabel(spec.category)})" else localizedLabel,
+                                        value = value,
+                                        onValueChange = { nextVal ->
+                                            val nextState = host.appearanceDraft.onSliderChanged(spec, nextVal, itemId = wornShapeItemId)
+                                            applyShapePreviewToScene(host, selfId, nextState.previewParams, editedSpec = spec)
+                                        },
+                                        onValueChangeFinished = {
+                                            host.appearanceDraft.onSliderDragFinished()
+                                        },
+                                        valueRange = 0f..1f,
+                                        unit = if (isWearableHover) SliderValueUnit.METERS else SliderValueUnit.PERCENT,
+                                        valueFormatter = if (isWearableHover) {
+                                            { normalized ->
+                                                val meters = (-2.0f + normalized * 4.0f).let {
+                                                    if (kotlin.math.abs(it) < 0.016f) 0f else it
+                                                }
+                                                AccessibleControlsDefaults.formatSignedMeters(meters)
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                        summary = BodyShapeEditorLogic.sliderSummaryRes(spec)?.let { stringResource(it) },
+                                        enabled = BodyShapeEditorLogic.canEditBodyShapeSliders(
+                                            hydrated = editorState.hydrated,
+                                            isSyncInProgress = isSyncInProgress,
+                                        ),
+                                        precisionStep = 0.01f,
+                                        defaultValue = spec.defaultNormalized,
+                                        allowDirectInput = true,
+                                        worldInput = host.worldInput,
+                                        testTagPrefix = "shape_slider_${spec.id}",
+                                        sliderModifier = Modifier.testTag("shape_slider_${spec.id}"),
+                                        numericInputConfig = SliderNumericInputConfig(
+                                            mode = if (isWearableHover) {
+                                                SliderNumericInputMode.SIGNED_METERS_2M
+                                            } else {
+                                                SliderNumericInputMode.INTEGER_0_TO_100
+                                            },
+                                            worldInput = host.worldInput,
+                                            onNumericCommit = { committedVal ->
+                                                val nextState = host.appearanceDraft.onSliderCommitted(spec, committedVal, itemId = wornShapeItemId)
+                                                applyShapePreviewToScene(host, selfId, nextState.previewParams, editedSpec = spec)
+                                            },
+                                        ),
+                                        onResetToBaseline = if (isModified) {
+                                            {
+                                                val nextState = host.appearanceDraft.onResetSliderToBaseline(spec, itemId = wornShapeItemId)
+                                                applyShapePreviewToScene(host, selfId, nextState.previewParams, editedSpec = spec)
+                                                localStatus = ctx.getString(
+                                                    ViewerResourceBridge.stringResByName("settings_outfits_appearance_reset_slider_status", "Reset %1\$s to baseline"),
+                                                    localizedLabel,
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                        valueChipTestTag = "shape_value_chip_${spec.id}",
+                                        numericFieldTestTag = "shape_numeric_input_${spec.id}",
+                                        resetButtonTestTag = "shape_slider_reset_${spec.id}",
                                     )
                                 }
-                            } else {
-                                null
-                            },
-                            valueChipTestTag = "shape_value_chip_${spec.id}",
-                            numericFieldTestTag = "shape_numeric_input_${spec.id}",
-                            resetButtonTestTag = "shape_slider_reset_${spec.id}",
-                        )
+                            }
+                        }
                     }
                 }
             }
@@ -806,102 +857,104 @@ private fun BodyShapeActionRow(
     onImportXml: () -> Unit,
 ) {
     val canPersist = editorState.hydrated && isConnected && !isSyncInProgress
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    var overflowExpanded by remember { mutableStateOf(false) }
+    ThemedFlowActionRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("shape_primary_action_row"),
+        horizontalSpacing = 8.dp,
+        verticalSpacing = 6.dp,
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        ThemedFlowActionRow(
-            horizontalSpacing = 8.dp,
-            verticalSpacing = 6.dp,
-            itemVerticalAlignment = Alignment.CenterVertically,
+        ThemedButton(
+            onClick = onSyncToGrid,
+            enabled = canPersist,
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("shape_sync_grid"),
         ) {
-            ThemedButton(
-                onClick = onRevert,
-                variant = ThemedButtonVariant.OUTLINED,
-                enabled = editorState.canRevert && !isSyncInProgress,
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("shape_revert"),
-            ) {
-                Text(text = stringResource(UiComponentsR.string.settings_outfits_appearance_revert))
+            if (isSyncInProgress) {
+                CrystalLoader(
+                    modifier = Modifier.size(16.dp),
+                    variant = CrystalLoaderVariant.Inline,
+                    bounded = true,
+                )
+            } else {
+                Icon(LinkpointIcons.Status.CloudSynced, contentDescription = null, modifier = Modifier.size(16.dp))
             }
-            ThemedButton(
-                onClick = onResetNeutral,
-                variant = ThemedButtonVariant.OUTLINED,
-                enabled = editorState.hydrated && !isSyncInProgress,
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
+            Spacer(Modifier.size(LocalLinkpointDensity.current.compactSpacing))
+            Text(text = stringResource(UiComponentsR.string.settings_outfits_appearance_sync_to_grid))
+        }
+        ThemedButton(
+            onClick = onRevert,
+            variant = ThemedButtonVariant.OUTLINED,
+            enabled = editorState.canRevert && !isSyncInProgress,
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("shape_revert"),
+        ) {
+            Text(text = stringResource(UiComponentsR.string.settings_outfits_appearance_revert))
+        }
+        Box {
+            ThemedIconButton(
+                onClick = { overflowExpanded = true },
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("shape_reset_defaults"),
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("shape_header_overflow_btn"),
             ) {
-                Text(text = stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_reset_neutral", "Reset Neutral")))
+                Icon(
+                    imageVector = LinkpointIcons.Action.MoreVertical,
+                    contentDescription = stringResource(UiComponentsR.string.outfits_action_more),
+                )
+            }
+            ThemedDropdownMenu(
+                expanded = overflowExpanded,
+                onDismissRequest = { overflowExpanded = false },
+                modifier = Modifier.testTag("shape_header_overflow_menu"),
+            ) {
+                ThemedDropdownMenuItem(
+                    text = { Text(text = stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_reset_neutral", "Reset Neutral"))) },
+                    enabled = editorState.hydrated && !isSyncInProgress,
+                    onClick = {
+                        overflowExpanded = false
+                        onResetNeutral()
+                    },
+                    modifier = Modifier.testTag("shape_reset_defaults"),
+                )
+                ThemedDropdownMenuItem(
+                    text = { Text(text = stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_save_as_new_shape", "Save as New Shape"))) },
+                    leadingIcon = { Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    enabled = canPersist,
+                    onClick = {
+                        overflowExpanded = false
+                        onSaveAsNew()
+                    },
+                    modifier = Modifier.testTag("shape_save_as_new"),
+                )
+                ThemedDropdownMenuItem(
+                    text = { Text(text = stringResource(UiComponentsR.string.settings_outfits_appearance_xml_export)) },
+                    leadingIcon = { Icon(LinkpointIcons.Action.Download, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    enabled = editorState.hydrated && !isSyncInProgress,
+                    onClick = {
+                        overflowExpanded = false
+                        onExportXml()
+                    },
+                    modifier = Modifier.testTag("shape_export_xml"),
+                )
+                ThemedDropdownMenuItem(
+                    text = { Text(text = stringResource(UiComponentsR.string.settings_outfits_appearance_xml_import)) },
+                    leadingIcon = { Icon(LinkpointIcons.Action.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    enabled = editorState.hydrated && !isSyncInProgress,
+                    onClick = {
+                        overflowExpanded = false
+                        onImportXml()
+                    },
+                    modifier = Modifier.testTag("shape_import_xml"),
+                )
             }
         }
-        ThemedFlowActionRow(
-            horizontalSpacing = 8.dp,
-            verticalSpacing = 6.dp,
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            ThemedButton(
-                onClick = onSyncToGrid,
-                enabled = canPersist,
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("shape_sync_grid"),
-            ) {
-                if (isSyncInProgress) {
-                    CrystalLoader(
-                        modifier = Modifier.size(16.dp),
-                        variant = CrystalLoaderVariant.Inline,
-                        bounded = true,
-                    )
-                } else {
-                    Icon(LinkpointIcons.Status.CloudSynced, contentDescription = null, modifier = Modifier.size(16.dp))
-                }
-                Spacer(Modifier.size(LocalLinkpointDensity.current.compactSpacing))
-                Text(text = stringResource(UiComponentsR.string.settings_outfits_appearance_sync_to_grid))
-            }
-            ThemedButton(
-                onClick = onSaveAsNew,
-                variant = ThemedButtonVariant.OUTLINED,
-                enabled = canPersist,
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("shape_save_as_new"),
-            ) {
-                Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.size(LocalLinkpointDensity.current.compactSpacing))
-                Text(text = stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_save_as_new_shape", "Save as New Shape")))
-            }
-        }
-        AdaptiveCardActionBar(
-            actions = listOf(
-                AdaptiveCardButtonAction(
-                    label = stringResource(UiComponentsR.string.settings_outfits_appearance_xml_export),
-                    onClick = onExportXml,
-                    enabled = editorState.hydrated && !isSyncInProgress,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    icon = LinkpointIcons.Action.Download,
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 0.dp),
-                    testTag = "shape_export_xml",
-                ),
-                AdaptiveCardButtonAction(
-                    label = stringResource(UiComponentsR.string.settings_outfits_appearance_xml_import),
-                    onClick = onImportXml,
-                    enabled = editorState.hydrated && !isSyncInProgress,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    icon = LinkpointIcons.Action.UploadFile,
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 0.dp),
-                    testTag = "shape_import_xml",
-                ),
-            ),
-            strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
-            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-            verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-        )
     }
 }
 

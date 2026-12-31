@@ -3,6 +3,7 @@
     <string name="alpha_body_map_saved_status">Saved and equipped \"%1$s\"</string>
     <string name="appearance_grid_hover_subtitle">Ground clearance synced to the grid without changing shape bytes</string>
     <string name="appearance_grid_hover_title">Grid Hover Offset</string>
+    <string name="appearance_pose_stand_title">Pose Stand</string>
     <string name="bom_layer_action_layer">Layer</string>
     <string name="bom_layer_action_swap">Swap</string>
     <string name="bom_layer_active_stacks">Active Wearable Stacks (%1$d)</string>

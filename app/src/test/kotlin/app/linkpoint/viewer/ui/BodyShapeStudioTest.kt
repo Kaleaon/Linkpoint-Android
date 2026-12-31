@@ -3488,6 +3488,9 @@ class BodyShapeStudioTest {
             val _ = composeRule.onNodeWithTag("appearance_save_as_copy").assertIsEnabled()
 
             val pickTag = "appearance_pick_texture_${AvatarTextureSlots.UPPER_SHIRT}"
+            val _ = composeRule.onNodeWithTag("appearance_editor_list").performScrollToNode(hasTestTag("appearance_textures_accordion"))
+            val _ = composeRule.onNodeWithTag("appearance_textures_accordion").performClick()
+            composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("appearance_editor_list").performScrollToNode(hasTestTag(pickTag))
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag(pickTag).assertIsEnabled()
@@ -3583,6 +3586,9 @@ class BodyShapeStudioTest {
 
             val headPickTag = "appearance_pick_texture_${AvatarTextureSlots.HEAD_BODYPAINT}"
             val upperPickTag = "appearance_pick_texture_${AvatarTextureSlots.UPPER_BODYPAINT}"
+            val _ = composeRule.onNodeWithTag("appearance_editor_list").performScrollToNode(hasTestTag("appearance_textures_accordion"))
+            val _ = composeRule.onNodeWithTag("appearance_textures_accordion").performClick()
+            composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("appearance_editor_list").performScrollToNode(hasTestTag(headPickTag))
             composeRule.waitForIdle()
 
@@ -3676,6 +3682,9 @@ class BodyShapeStudioTest {
             composeRule.waitForIdle()
 
             val pickTag = "appearance_pick_texture_${AvatarTextureSlots.UPPER_SHIRT}"
+            val _ = composeRule.onNodeWithTag("appearance_editor_list").performScrollToNode(hasTestTag("appearance_textures_accordion"))
+            val _ = composeRule.onNodeWithTag("appearance_textures_accordion").performClick()
+            composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("appearance_editor_list").performScrollToNode(hasTestTag(pickTag))
             composeRule.waitForIdle()
 
@@ -3911,6 +3920,10 @@ class BodyShapeStudioTest {
                     BodyShapeStudioContent(host = host)
                 }
             }
+            composeRule.waitForIdle()
+
+            // Open compact header overflow menu so Save as New Shape is reachable.
+            val _ = composeRule.onNodeWithTag("shape_header_overflow_btn").performClick()
             composeRule.waitForIdle()
 
             // Unhydrated and disconnected -> Save as New Shape exists with >= 48dp target and is disabled.
@@ -4810,6 +4823,8 @@ class BodyShapeStudioTest {
             }
             composeRule.waitForIdle()
 
+            val _ = composeRule.onNodeWithTag("shape_header_overflow_btn").performClick()
+            composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("shape_save_as_new").assertIsEnabled().performClick()
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("save_shape_confirm").assertIsEnabled().performClick()
@@ -5385,7 +5400,9 @@ class BodyShapeStudioTest {
             }
             composeRule.waitForIdle()
 
-            // Open Save as New dialog, enter custom name, and confirm.
+            // Open Save as New dialog via header overflow menu, enter custom name, and confirm.
+            val _ = composeRule.onNodeWithTag("shape_header_overflow_btn").performClick()
+            composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("shape_save_as_new").assertIsEnabled().performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("save_shape_name_input").performTextReplacement(customShapeName)

@@ -695,8 +695,11 @@ class SplitInspectorContractsComposeRobolectricTest {
 
             assertEquals(OutfitsDetailSelection.StarterOutfit(starterFolderId), selectionState.selectedOutfitsDetail)
             val _ = composeRule.onNodeWithTag("detail_outfit_name").assertTextContains("NUX Classic Explorer")
+            val _ = composeRule.onNodeWithTag("detail_outfit_contents_accordion").assertExists().performClick()
+            composeRule.waitForIdle()
             val _ = composeRule.onNodeWithText("Explorer Jacket").assertExists()
             val _ = composeRule.onNodeWithTag("detail_outfit_action_wear").assertExists()
+            composeRule.onNodeWithTag("detail_outfit_overflow_btn").assertDoesNotExist()
             composeRule.onNodeWithTag("detail_outfit_action_pin").assertDoesNotExist()
             composeRule.onNodeWithTag("detail_outfit_action_remove").assertDoesNotExist()
             composeRule.onNodeWithTag("detail_outfit_action_add").assertDoesNotExist()
@@ -902,13 +905,15 @@ class SplitInspectorContractsComposeRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            // Temporary attachment: Find original is hidden, while Touch and Detach remain available.
+            // Temporary attachment: Find original is hidden, while Touch is primary and Detach is in overflow.
             val _ = composeRule.onNodeWithTag("detail_outfit_worn_attachment").assertIsDisplayed()
-            composeRule.onNodeWithTag("detail_worn_action_find_original").assertDoesNotExist()
             val _ = composeRule.onNodeWithTag("detail_worn_action_touch").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("detail_worn_overflow_btn").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("detail_worn_action_find_original").assertDoesNotExist()
             val _ = composeRule.onNodeWithTag("detail_worn_action_detach").assertIsDisplayed()
 
-            // COF link attachment: Find original is shown and reveals inventoryItem.id (the COF link ID).
+            // COF link attachment: Find original is shown in overflow and reveals inventoryItem.id (the COF link ID).
             composeRule.runOnUiThread {
                 selectionState.selectWornAttachment(
                     attachmentKey = "worn_$ringCofLinkId",
@@ -918,6 +923,8 @@ class SplitInspectorContractsComposeRobolectricTest {
             }
             composeRule.waitForIdle()
 
+            val _ = composeRule.onNodeWithTag("detail_worn_overflow_btn").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("detail_worn_action_find_original")
                 .assertIsDisplayed()
                 .performClick()

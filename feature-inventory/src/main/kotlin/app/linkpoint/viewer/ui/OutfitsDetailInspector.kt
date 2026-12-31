@@ -2,10 +2,12 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,20 +38,26 @@ import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @Composable
 fun OutfitsDetailInspector(
@@ -274,6 +282,10 @@ private fun OutfitsFolderDetailContent(
     } else {
         LocaleFormatters.formatInteger(items.size)
     }
+    var contentsExpanded by remember(folder.id) {
+        mutableStateOf(AppearanceDisclosureLogic.isSecondarySectionExpanded("detailContents", defaultExpanded = false))
+    }
+    var overflowExpanded by remember(folder.id) { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -319,16 +331,28 @@ private fun OutfitsFolderDetailContent(
                     }
                 }
                 if (items.isNotEmpty()) {
-                    ThemedHorizontalDivider()
-                    items.take(8).forEach { entry ->
-                        val resolved = inv.resolveItem(entry)
-                        Text(
-                            text = resolved.name.ifBlank { entry.name.ifBlank { "—" } },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                    ThemedAccordionSection(
+                        title = stringResource(ViewerResourceBridge.stringResByName("split_detail_label_items")),
+                        expanded = contentsExpanded,
+                        onToggle = { contentsExpanded = !contentsExpanded },
+                        count = items.size,
+                        modifier = Modifier.testTag("detail_outfit_contents_accordion"),
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                        ) {
+                            items.take(8).forEach { entry ->
+                                val resolved = inv.resolveItem(entry)
+                                Text(
+                                    text = resolved.name.ifBlank { entry.name.ifBlank { "—" } },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                     }
                 } else if (folderHydration.isLoading) {
                     ThemedHorizontalDivider()
@@ -389,78 +413,92 @@ private fun OutfitsFolderDetailContent(
                 Text(stringResource(ViewerResourceBridge.stringResByName("split_detail_outfit_action_wear")))
             }
             if (!isReadOnlyStarter) {
-                ThemedButton(
-                    onClick = {
-                        if (!canMutateOutfit) return@ThemedButton
-                        onLocalBusyChange(true)
-                        scope.launch {
-                            try {
-                                val status = ctx.executeOutfitWearAction(folder.name, replace = false) {
-                                    val res = host.session.wearOutfitFolderResult(folder.id, replace = false)
-                                    if (res.isSuccess) {
-                                        host.recordOutfitWear(folder.id, fallbackName = folder.name)
+                Box {
+                    ThemedIconButton(
+                        onClick = { overflowExpanded = true },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("detail_outfit_overflow_btn"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.MoreVertical,
+                            contentDescription = stringResource(UiComponentsR.string.outfits_action_more),
+                        )
+                    }
+                    ThemedDropdownMenu(
+                        expanded = overflowExpanded,
+                        onDismissRequest = { overflowExpanded = false },
+                        modifier = Modifier.testTag("detail_outfit_overflow_menu"),
+                    ) {
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(ViewerResourceBridge.stringResByName("split_detail_outfit_action_add"))) },
+                            enabled = canMutateOutfit,
+                            onClick = {
+                                overflowExpanded = false
+                                if (!canMutateOutfit) return@ThemedDropdownMenuItem
+                                onLocalBusyChange(true)
+                                scope.launch {
+                                    try {
+                                        val status = ctx.executeOutfitWearAction(folder.name, replace = false) {
+                                            val res = host.session.wearOutfitFolderResult(folder.id, replace = false)
+                                            if (res.isSuccess) {
+                                                host.recordOutfitWear(folder.id, fallbackName = folder.name)
+                                            }
+                                            res
+                                        }
+                                        actionCoordinator.showOutcome(status.text, isError = status.isError)
+                                    } finally {
+                                        onLocalBusyChange(false)
                                     }
-                                    res
                                 }
-                                actionCoordinator.showOutcome(status.text, isError = status.isError)
-                            } finally {
-                                onLocalBusyChange(false)
-                            }
-                        }
-                    },
-                    enabled = canMutateOutfit,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("detail_outfit_action_add"),
-                ) {
-                    Text(stringResource(ViewerResourceBridge.stringResByName("split_detail_outfit_action_add")))
-                }
-                ThemedButton(
-                    onClick = { val _ = host.togglePinnedOutfit(folder.id) },
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("detail_outfit_action_pin"),
-                ) {
-                    Text(
-                        stringResource(
-                            if (isPinned) FeatureInventoryR.string.split_detail_action_unpin else FeatureInventoryR.string.split_detail_action_pin,
-                        ),
-                    )
-                }
-                ThemedButton(
-                    onClick = {
-                        if (!canMutateOutfit) return@ThemedButton
-                        onLocalBusyChange(true)
-                        scope.launch {
-                            try {
-                                val status = ctx.executeOutfitRemoveAction(
-                                    folderName = folder.name,
-                                    fallbackSuccess = ctx.getString(
-                                        ViewerResourceBridge.stringResByName("outfits_remove_folder_success_fallback"),
-                                        folder.name,
+                            },
+                            modifier = Modifier.testTag("detail_outfit_action_add"),
+                        )
+                        ThemedDropdownMenuItem(
+                            text = {
+                                Text(
+                                    stringResource(
+                                        if (isPinned) FeatureInventoryR.string.split_detail_action_unpin else FeatureInventoryR.string.split_detail_action_pin,
                                     ),
-                                    fallbackError = ctx.getString(
-                                        ViewerResourceBridge.stringResByName("outfits_remove_folder_failed_fallback"),
-                                        folder.name,
-                                    ),
-                                ) {
-                                    host.session.removeOutfitFolderResult(folder.id)
+                                )
+                            },
+                            onClick = {
+                                overflowExpanded = false
+                                val _ = host.togglePinnedOutfit(folder.id)
+                            },
+                            modifier = Modifier.testTag("detail_outfit_action_pin"),
+                        )
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(ViewerResourceBridge.stringResByName("split_detail_outfit_action_remove"))) },
+                            enabled = canMutateOutfit,
+                            onClick = {
+                                overflowExpanded = false
+                                if (!canMutateOutfit) return@ThemedDropdownMenuItem
+                                onLocalBusyChange(true)
+                                scope.launch {
+                                    try {
+                                        val status = ctx.executeOutfitRemoveAction(
+                                            folderName = folder.name,
+                                            fallbackSuccess = ctx.getString(
+                                                ViewerResourceBridge.stringResByName("outfits_remove_folder_success_fallback"),
+                                                folder.name,
+                                            ),
+                                            fallbackError = ctx.getString(
+                                                ViewerResourceBridge.stringResByName("outfits_remove_folder_failed_fallback"),
+                                                folder.name,
+                                            ),
+                                        ) {
+                                            host.session.removeOutfitFolderResult(folder.id)
+                                        }
+                                        actionCoordinator.showOutcome(status.text, isError = status.isError)
+                                    } finally {
+                                        onLocalBusyChange(false)
+                                    }
                                 }
-                                actionCoordinator.showOutcome(status.text, isError = status.isError)
-                            } finally {
-                                onLocalBusyChange(false)
-                            }
-                        }
-                    },
-                    enabled = canMutateOutfit,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("detail_outfit_action_remove"),
-                ) {
-                    Text(stringResource(ViewerResourceBridge.stringResByName("split_detail_outfit_action_remove")))
+                            },
+                            modifier = Modifier.testTag("detail_outfit_action_remove"),
+                        )
+                    }
                 }
             }
         }
@@ -585,6 +623,7 @@ private fun OutfitsWornDetailContent(
                         )
                     }
                 }
+                var wornOverflowExpanded by remember(selectedWearable.itemId) { mutableStateOf(false) }
                 ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalSpacing = densityTokens.listSpacing,
@@ -599,31 +638,46 @@ private fun OutfitsWornDetailContent(
                     ) {
                         Text(stringResource(ViewerResourceBridge.stringResByName("social_info_edit")))
                     }
-                    ThemedButton(
-                        onClick = { host.requestInventoryReveal(selectedWearable.itemId, fallbackName = displayName) },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("detail_worn_action_find_original"),
-                    ) {
-                        Text(stringResource(ViewerResourceBridge.stringResByName("inventory_action_find_original")))
-                    }
-                    ThemedButton(
-                        onClick = {
-                            if (!canMutateOutfit || selectedWearable.isMandatoryBodyPart) return@ThemedButton
-                            val res = host.session.takeOffWearableItemResult(selectedWearable.itemId)
-                            val msg = InventoryActionLogic.formatOutfitActionResult(ctx, res) {
-                                ctx.getString(ViewerResourceBridge.stringResByName("outfits_item_took_off"), displayName)
-                            }
-                            actionCoordinator.showOutcome(msg, isError = !res.isSuccess)
-                        },
-                        enabled = canMutateOutfit && !selectedWearable.isMandatoryBodyPart,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("detail_worn_action_take_off"),
-                    ) {
-                        Text(stringResource(FeatureInventoryR.string.social_info_take_off))
+                    Box {
+                        ThemedIconButton(
+                            onClick = { wornOverflowExpanded = true },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("detail_worn_overflow_btn"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.MoreVertical,
+                                contentDescription = stringResource(UiComponentsR.string.outfits_action_more),
+                            )
+                        }
+                        ThemedDropdownMenu(
+                            expanded = wornOverflowExpanded,
+                            onDismissRequest = { wornOverflowExpanded = false },
+                            modifier = Modifier.testTag("detail_worn_overflow_menu"),
+                        ) {
+                            ThemedDropdownMenuItem(
+                                text = { Text(stringResource(ViewerResourceBridge.stringResByName("inventory_action_find_original"))) },
+                                onClick = {
+                                    wornOverflowExpanded = false
+                                    host.requestInventoryReveal(selectedWearable.itemId, fallbackName = displayName)
+                                },
+                                modifier = Modifier.testTag("detail_worn_action_find_original"),
+                            )
+                            ThemedDropdownMenuItem(
+                                text = { Text(stringResource(FeatureInventoryR.string.social_info_take_off)) },
+                                enabled = canMutateOutfit && !selectedWearable.isMandatoryBodyPart,
+                                onClick = {
+                                    wornOverflowExpanded = false
+                                    if (!canMutateOutfit || selectedWearable.isMandatoryBodyPart) return@ThemedDropdownMenuItem
+                                    val res = host.session.takeOffWearableItemResult(selectedWearable.itemId)
+                                    val msg = InventoryActionLogic.formatOutfitActionResult(ctx, res) {
+                                        ctx.getString(ViewerResourceBridge.stringResByName("outfits_item_took_off"), displayName)
+                                    }
+                                    actionCoordinator.showOutcome(msg, isError = !res.isSuccess)
+                                },
+                                modifier = Modifier.testTag("detail_worn_action_take_off"),
+                            )
+                        }
                     }
                 }
             }
@@ -698,6 +752,7 @@ private fun OutfitsWornDetailContent(
                         )
                     }
                 }
+                var attachOverflowExpanded by remember(selectedAttachment.key) { mutableStateOf(false) }
                 ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalSpacing = densityTokens.listSpacing,
@@ -741,51 +796,66 @@ private fun OutfitsWornDetailContent(
                             Text(stringResource(FeatureInventoryR.string.outfits_worn_attachment_touch))
                         }
                     }
-                    resolveWornAttachmentRevealItemId(selectedAttachment)?.let { revealId ->
-                        ThemedButton(
-                            onClick = { host.requestInventoryReveal(revealId, fallbackName = selectedAttachment.name) },
-                            variant = ThemedButtonVariant.OUTLINED,
+                    Box {
+                        ThemedIconButton(
+                            onClick = { attachOverflowExpanded = true },
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("detail_worn_action_find_original"),
+                                .testTag("detail_worn_overflow_btn"),
                         ) {
-                            Text(stringResource(ViewerResourceBridge.stringResByName("inventory_action_find_original")))
+                            Icon(
+                                imageVector = LinkpointIcons.Action.MoreVertical,
+                                contentDescription = stringResource(UiComponentsR.string.outfits_action_more),
+                            )
                         }
-                    }
-                    ThemedButton(
-                        onClick = {
-                            if (!canMutateOutfit) return@ThemedButton
-                            val detachId = selectedAttachment.detachItemId
-                            val res = when {
-                                selectedAttachment.isTemporary && liveLocalId != null ->
-                                    host.session.detachWornObjectResult(liveLocalId, resolvedPointName)
+                        ThemedDropdownMenu(
+                            expanded = attachOverflowExpanded,
+                            onDismissRequest = { attachOverflowExpanded = false },
+                            modifier = Modifier.testTag("detail_worn_overflow_menu"),
+                        ) {
+                            resolveWornAttachmentRevealItemId(selectedAttachment)?.let { revealId ->
+                                ThemedDropdownMenuItem(
+                                    text = { Text(stringResource(ViewerResourceBridge.stringResByName("inventory_action_find_original"))) },
+                                    onClick = {
+                                        attachOverflowExpanded = false
+                                        host.requestInventoryReveal(revealId, fallbackName = selectedAttachment.name)
+                                    },
+                                    modifier = Modifier.testTag("detail_worn_action_find_original"),
+                                )
+                            }
+                            ThemedDropdownMenuItem(
+                                text = { Text(stringResource(ViewerResourceBridge.stringResByName("social_info_detach"))) },
+                                enabled = canMutateOutfit,
+                                onClick = {
+                                    attachOverflowExpanded = false
+                                    if (!canMutateOutfit) return@ThemedDropdownMenuItem
+                                    val detachId = selectedAttachment.detachItemId
+                                    val res = when {
+                                        selectedAttachment.isTemporary && liveLocalId != null ->
+                                            host.session.detachWornObjectResult(liveLocalId, resolvedPointName)
 
-                                detachId != null -> {
-                                    val pointName = resolvedPointName.ifEmpty {
-                                        host.session.resolveAttachmentPointName(detachId).orEmpty()
+                                        detachId != null -> {
+                                            val pointName = resolvedPointName.ifEmpty {
+                                                host.session.resolveAttachmentPointName(detachId).orEmpty()
+                                            }
+                                            host.session.detachInventoryItemResult(detachId, pointName)
+                                        }
+
+                                        liveLocalId != null ->
+                                            host.session.detachWornObjectResult(liveLocalId, resolvedPointName)
+
+                                        else -> null
                                     }
-                                    host.session.detachInventoryItemResult(detachId, pointName)
-                                }
-
-                                liveLocalId != null ->
-                                    host.session.detachWornObjectResult(liveLocalId, resolvedPointName)
-
-                                else -> null
-                            }
-                            if (res != null) {
-                                val msg = InventoryActionLogic.formatOutfitActionResult(ctx, res) {
-                                    ctx.getString(ViewerResourceBridge.stringResByName("outfits_item_detached"), selectedAttachment.name)
-                                }
-                                actionCoordinator.showOutcome(msg, isError = !res.isSuccess)
-                            }
-                        },
-                        enabled = canMutateOutfit,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("detail_worn_action_detach"),
-                    ) {
-                        Text(stringResource(ViewerResourceBridge.stringResByName("social_info_detach")))
+                                    if (res != null) {
+                                        val msg = InventoryActionLogic.formatOutfitActionResult(ctx, res) {
+                                            ctx.getString(ViewerResourceBridge.stringResByName("outfits_item_detached"), selectedAttachment.name)
+                                        }
+                                        actionCoordinator.showOutcome(msg, isError = !res.isSuccess)
+                                    }
+                                },
+                                modifier = Modifier.testTag("detail_worn_action_detach"),
+                            )
+                        }
                     }
                 }
             }
@@ -836,15 +906,30 @@ private fun OutfitsWornDetailContent(
                             value = "${LocaleFormatters.formatInteger(occupancySnapshot.totalWorn)} / ${LocaleFormatters.formatInteger(occupancySnapshot.maxAttachments)}",
                         )
                         if (wornPreviewNames.isNotEmpty()) {
-                            ThemedHorizontalDivider()
-                            wornPreviewNames.forEach { name ->
-                                Text(
-                                    text = name,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                            var wornItemsExpanded by remember(activeOutfitTitle) {
+                                mutableStateOf(AppearanceDisclosureLogic.isSecondarySectionExpanded("detailContents", defaultExpanded = false))
+                            }
+                            ThemedAccordionSection(
+                                title = stringResource(FeatureInventoryR.string.split_detail_label_worn),
+                                expanded = wornItemsExpanded,
+                                onToggle = { wornItemsExpanded = !wornItemsExpanded },
+                                count = wornPreviewNames.size,
+                                modifier = Modifier.testTag("detail_outfit_worn_items_accordion"),
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                                ) {
+                                    wornPreviewNames.forEach { name ->
+                                        Text(
+                                            text = name,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = cs.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -1296,11 +1381,30 @@ private fun OutfitsBomDetailContent(
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
-                    Text(
-                        text = compositeText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                    )
+                    if (selectedChannelDiag.contributingLayers.size > 1) {
+                        var bomLayersExpanded by remember(selectedChannelDiag.spec.bakedSlot) {
+                            mutableStateOf(AppearanceDisclosureLogic.isSecondarySectionExpanded("detailContents", defaultExpanded = false))
+                        }
+                        ThemedAccordionSection(
+                            title = stringResource(FeatureInventoryR.string.bom_layer_cat_bom),
+                            expanded = bomLayersExpanded,
+                            onToggle = { bomLayersExpanded = !bomLayersExpanded },
+                            count = selectedChannelDiag.contributingLayers.size,
+                            modifier = Modifier.testTag("detail_outfit_bom_layers_accordion"),
+                        ) {
+                            Text(
+                                text = compositeText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = compositeText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         } else {
