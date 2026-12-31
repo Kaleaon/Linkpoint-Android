@@ -137,6 +137,7 @@ fun BuildStudioPbrSection(
         mutableStateOf<GltfMaterial?>(faceMaterialId?.let { materialEnv.peekBaseMaterial(it) })
     }
     var loadingBaseMaterial by remember(faceMaterialId, materialEnv) { mutableStateOf(false) }
+    val pbrContext = LocalContext.current
     val baseMaterialLoadFailedMsg = stringResource(BuildStudioR.string.world_build_studio_base_material_load_failed)
     LaunchedEffect(faceMaterialId, materialEnv) {
         val matId = faceMaterialId
@@ -158,7 +159,14 @@ fun BuildStudioPbrSection(
             .onSuccess { fetchedBaseMaterial = it }
             .onFailure { err ->
                 fetchedBaseMaterial = null
-                onStatus(err.message ?: baseMaterialLoadFailedMsg, true)
+                onStatus(
+                    err.toUserFacingError(
+                        pbrContext,
+                        fallbackMessage = baseMaterialLoadFailedMsg,
+                        logTag = "BuildStudioPbrSection",
+                    ),
+                    true,
+                )
             }
     }
 
@@ -220,7 +228,6 @@ fun BuildStudioPbrSection(
         )
     }
 
-    val pbrContext = LocalContext.current
     val controlsEnabled = isConnected && BuildStudioTextureLogic.canCommitPbrEdit(editorState, hasModifyCap, pbrCommitInFlight)
 
     fun applyBaseMaterial(parsed: UUID) {

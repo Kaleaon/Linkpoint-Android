@@ -640,6 +640,7 @@ internal suspend fun InventoryActionLogic.executeUngroupFolderImpl(
     ) -> BulkInventoryResult,
     trashFolder: suspend (UUID) -> Unit,
     onProgress: (Int, Int) -> Unit = { _, _ -> },
+    formatError: (Throwable) -> String = { "Could not move folder to Trash." },
 ): UngroupFolderOutcome {
     val parentId = folder.parentId ?: return UngroupFolderOutcome.Empty
     if (folder.id !in currentState().loaded) {
@@ -702,7 +703,7 @@ internal suspend fun InventoryActionLogic.executeUngroupFolderImpl(
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        val detail = e.message.orEmpty().ifBlank { e.javaClass.simpleName }
+        val detail = formatError(e).ifBlank { "Could not move folder to Trash." }
         return UngroupFolderOutcome.Completed(
             moveResult = moveResult.copy(
                 failed = moveResult.failed + 1,

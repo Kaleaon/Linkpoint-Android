@@ -1018,7 +1018,14 @@ private fun formatLovenseError(
     ctx: Context,
     @StringRes errorRes: Int,
     err: Exception,
-): String = ctx.getString(errorRes, err.message ?: ctx.getString(ViewerResourceBridge.stringResByName("settings_lovense_unreachable", "unreachable")))
+): String = ctx.getString(
+    errorRes,
+    err.toUserFacingError(
+        ctx,
+        fallbackResId = ViewerResourceBridge.stringResByName("settings_lovense_unreachable", "unreachable"),
+        logTag = "SettingsScreenPanels",
+    ),
+)
 
 private fun formatLovensePulseFeedback(
     ctx: Context,

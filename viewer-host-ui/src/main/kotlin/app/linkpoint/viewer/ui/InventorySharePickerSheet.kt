@@ -650,7 +650,7 @@ fun InventorySharePickerSheetContent(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            val msg = e.message ?: shareFailedMsg
+            val msg = e.toUserFacingError(context, fallbackMessage = shareFailedMsg, logTag = "InventorySharePickerSheet")
             inlineFeedback = AsyncActionFeedback.Error(msg)
             onReportFeedback(msg, true)
         } finally {
@@ -691,7 +691,7 @@ fun InventorySharePickerSheetContent(
                 inlineFeedback = AsyncActionFeedback.Idle
                 throw e
             } catch (e: Exception) {
-                val msg = e.message?.takeIf { it.isNotBlank() } ?: shareFailedMsg
+                val msg = e.toUserFacingError(context, fallbackMessage = shareFailedMsg, logTag = "InventorySharePickerSheet")
                 inlineFeedback = AsyncActionFeedback.Error(msg)
                 onReportFeedback(msg, true)
             } finally {
@@ -820,7 +820,11 @@ fun InventorySharePickerSheetContent(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            subtreeLoadError = e.message ?: subtreeLoadFailedMsg
+                            subtreeLoadError = e.toUserFacingError(
+                                context,
+                                fallbackMessage = subtreeLoadFailedMsg,
+                                logTag = "InventorySharePickerSheet",
+                            )
                         } finally {
                             subtreeLoadInProgress = false
                         }
@@ -1078,6 +1082,7 @@ fun InventoryPickerBrowserContent(
     showHeader: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
     val folderLoadFailedMsg = stringResource(ViewerResourceBridge.stringResByName("inventory_share_picker_folder_load_failed", "Could not load folder contents. Try again."))
     val defaultEmptyMsg = stringResource(UiComponentsR.string.inventory_share_picker_empty)
     val resolvedEmptyFolderMsg = emptyFolderMessage ?: defaultEmptyMsg
@@ -1115,7 +1120,11 @@ fun InventoryPickerBrowserContent(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            folderLoadError = e.message?.takeIf { it.isNotBlank() } ?: folderLoadFailedMsg
+            folderLoadError = e.toUserFacingError(
+                context,
+                fallbackMessage = folderLoadFailedMsg,
+                logTag = "InventorySharePickerSheet",
+            )
         } finally {
             loadingFolder = false
         }
