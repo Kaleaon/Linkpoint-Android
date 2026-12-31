@@ -407,7 +407,17 @@ class OverlayMatrixCompletenessTest {
             .values
             .flatten()
 
-        val discovered = discoveredEmbedded + discoveredMultiOverlay
+        val singularOverlayScan = collectSecondaryModalsFromSingularOverlayFiles(
+            uiRoots = uiRoots,
+            primarySymbolOverrides = SINGULAR_OVERLAY_PRIMARY_SYMBOL_OVERRIDES,
+        )
+        assertTrue(
+            "Stale or invalid SINGULAR_OVERLAY_PRIMARY_SYMBOL_OVERRIDES entries:\n" +
+                singularOverlayScan.overrideDiagnostics.joinToString("\n"),
+            singularOverlayScan.overrideDiagnostics.isEmpty(),
+        )
+
+        val discovered = discoveredEmbedded + discoveredMultiOverlay + singularOverlayScan.secondaryModals
 
         val registeredEmbedded = OverlayRegistry.CONCRETE_ENTRIES.filter { it.composableSymbol != null }
         val registeredKeys = registeredEmbedded.map { it.registryKey }
@@ -772,6 +782,134 @@ class OverlayMatrixCompletenessTest {
         )
     }
 
+    @Test
+    fun singularOverlayScannerDetectsSecondaryModalsAndRejectsStalePrimaryOverrides() {
+        val tempRoot = Files.createTempDirectory("singular-overlay-completeness-test").toFile()
+        try {
+            File(tempRoot, "SampleFeatureSheet.kt").writeText(
+                """
+                package app.linkpoint.viewer.ui
+
+                @Composable
+                fun SampleFeatureSheet() {
+                    ThemedBottomSheet(onDismissRequest = {}) {}
+                }
+
+                @Composable
+                private fun SampleFeatureFeeDialog() {
+                    ThemedAlertDialog(onDismissRequest = {}, confirmButton = {})
+                }
+                """.trimIndent(),
+                Charsets.UTF_8,
+            )
+            File(tempRoot, "SampleHudOverlay.kt").writeText(
+                """
+                package app.linkpoint.viewer.ui
+
+                @Composable
+                internal fun WorldScreenState.SampleHudOverlay() {
+                    // HUD chrome
+                }
+
+                @Composable
+                internal inline fun SampleHudMacroDialog() {
+                    AlertDialog(onDismissRequest = {}, confirmButton = {})
+                }
+                """.trimIndent(),
+                Charsets.UTF_8,
+            )
+
+            val scan = collectSecondaryModalsFromSingularOverlayFiles(
+                uiRoots = listOf(tempRoot),
+                primarySymbolOverrides = emptyMap(),
+            )
+            assertTrue(
+                "Expected no override diagnostics, got: ${scan.overrideDiagnostics}",
+                scan.overrideDiagnostics.isEmpty(),
+            )
+            assertEquals(
+                listOf(
+                    "SampleFeatureSheet.kt#SampleFeatureFeeDialog",
+                    "SampleHudOverlay.kt#SampleHudMacroDialog",
+                ),
+                scan.secondaryModals.map { it.key },
+            )
+
+            val staleScan = collectSecondaryModalsFromSingularOverlayFiles(
+                uiRoots = listOf(tempRoot),
+                primarySymbolOverrides = mapOf("DeletedSheet.kt" to "DeletedBottomSheet"),
+            )
+            assertTrue(
+                "Expected stale primary symbol override diagnostic, got: ${staleScan.overrideDiagnostics}",
+                staleScan.overrideDiagnostics.any { it.contains("DeletedSheet.kt") },
+            )
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    private data class SingularOverlayScanResult(
+        val secondaryModals: List<EmbeddedOverlayScanner.DiscoveredEmbeddedOverlay>,
+        val overrideDiagnostics: List<String>,
+    )
+
+    private fun collectSecondaryModalsFromSingularOverlayFiles(
+        uiRoots: List<File>,
+        primarySymbolOverrides: Map<String, String>,
+    ): SingularOverlayScanResult {
+        val grouped = EmbeddedOverlayScanner.scanDirectories(
+            uiRoots = uiRoots,
+            fileSuffixes = EmbeddedOverlayScanner.SINGULAR_OVERLAY_FILE_SUFFIXES,
+        )
+            .filterNot { item ->
+                item.relativeFilePath in SHARED_SHELL_PRIMITIVE_PATHS ||
+                    item.relativeFilePath in COORDINATOR_HOST_PATHS ||
+                    item.relativeFilePath in VIEWPORT_CANVAS_EXEMPTION_PATHS
+            }
+            .groupBy { it.relativeFilePath }
+
+        val overrideDiagnostics = mutableListOf<String>()
+        for ((path, expectedPrimarySymbol) in primarySymbolOverrides.toSortedMap()) {
+            val discoveredInFile = grouped[path]
+            when {
+                discoveredInFile == null || discoveredInFile.size <= 1 -> {
+                    overrideDiagnostics += "Stale SINGULAR_OVERLAY_PRIMARY_SYMBOL_OVERRIDES entry '$path': " +
+                        "file no longer has multiple discovered modal composables."
+                }
+
+                discoveredInFile.none { it.composableSymbol == expectedPrimarySymbol } -> {
+                    overrideDiagnostics += "Invalid SINGULAR_OVERLAY_PRIMARY_SYMBOL_OVERRIDES entry '$path': " +
+                        "symbol '$expectedPrimarySymbol' not found among ${discoveredInFile.map { it.composableSymbol }}"
+                }
+
+                File(path).nameWithoutExtension == expectedPrimarySymbol -> {
+                    overrideDiagnostics += "Redundant SINGULAR_OVERLAY_PRIMARY_SYMBOL_OVERRIDES entry '$path': " +
+                        "symbol matches filename stem '$expectedPrimarySymbol'."
+                }
+            }
+        }
+
+        val secondaryModals = grouped.entries
+            .sortedBy { it.key }
+            .flatMap { (relativePath, overlays) ->
+                val fileName = File(relativePath).name
+                if (fileName.endsWith("Overlay.kt")) {
+                    overlays
+                } else if (overlays.size > 1) {
+                    val primarySymbol = primarySymbolOverrides[relativePath]
+                        ?: File(relativePath).nameWithoutExtension
+                    overlays.filterNot { it.composableSymbol == primarySymbol }
+                } else {
+                    emptyList()
+                }
+            }
+
+        return SingularOverlayScanResult(
+            secondaryModals = secondaryModals,
+            overrideDiagnostics = overrideDiagnostics,
+        )
+    }
+
     private fun evaluateEmbeddedOverlayCoverage(
         discovered: List<EmbeddedOverlayScanner.DiscoveredEmbeddedOverlay>,
         registeredKeys: Set<String>,
@@ -870,6 +1008,7 @@ class OverlayMatrixCompletenessTest {
             "InventoryHygieneSheetHost.kt",
             "InventoryModalsHost.kt",
             "SystemDialogSheetHost.kt",
+            "WorldActionSheetDialogs.kt",
             "WorldOverlaySheetHost.kt",
         )
 
@@ -911,9 +1050,22 @@ class OverlayMatrixCompletenessTest {
         )
 
         /**
-         * Explicit allowlist of internal helper composables inside UI `.kt` and multi-overlay
-         * `*Sheets.kt` / `*Dialogs.kt` / `*Modals.kt` / `*Drawers.kt` / `*Overlays.kt` files that
-         * are not standalone user-facing overlays (for example, screen/tab roots with inline
+         * Explicit map of singular multi-modal overlay files whose primary standalone composable
+         * name differs from the filename stem, so secondary modals in the same file are scanned
+         * without duplicating the already-registered standalone file entry.
+         * Fails CI if any entry becomes stale, redundant, or names a missing symbol.
+         */
+        val SINGULAR_OVERLAY_PRIMARY_SYMBOL_OVERRIDES: Map<String, String> = mapOf(
+            "AltMonitorSheet.kt" to "AltMonitorBottomSheet",
+            "EventReminderDialog.kt" to "EventReminderPickerDialog",
+            "ShoppingWishlistDrawer.kt" to "ShoppingWishlistDrawerHost",
+        )
+
+        /**
+         * Explicit allowlist of internal helper composables inside UI `.kt`, multi-overlay
+         * `*Sheets.kt` / `*Dialogs.kt` / `*Modals.kt` / `*Drawers.kt` / `*Overlays.kt`, and
+         * singular `*Sheet.kt` / `*Dialog.kt` / `*Modal.kt` / `*Drawer.kt` / `*Overlay.kt` files
+         * that are not standalone user-facing overlays (for example, screen/tab roots with inline
          * dialogs, list-item cards with an inline detail dialog, private inline sub-dialogs,
          * shared component primitives, or thin host-state wrappers around an already-registered
          * overlay).
@@ -926,8 +1078,8 @@ class OverlayMatrixCompletenessTest {
                 "Internal sheet body helper rendered inside ContactSetsManagerSheet with a create/edit ThemedDialog.",
             "HostTeleportPromptDispatcher.kt#HostTeleportMessageDialog" to
                 "Thin ViewerHost state adapter delegating directly to TeleportMessageDialog.",
-            "AppearanceEditorTab.kt#AppearanceEditorTab" to
-                "Tab root composable hosting inline confirmation ThemedDialog prompts; covered via OutfitsAppearanceScreen.",
+            "AppearanceEditorSections.kt#AppearanceEditorDialogs" to
+                "Internal dialog host composable hosting inline confirmation ThemedDialog prompts; covered via OutfitsAppearanceScreen.",
             "AutoReplaceSettingsScreen.kt#AutoReplaceDeleteListDialog" to
                 "Private inline confirmation dialog helper scoped to AutoReplaceSettingsScreen.",
             "AutoReplaceSettingsScreen.kt#NewAutoReplaceListDialog" to
@@ -976,8 +1128,8 @@ class OverlayMatrixCompletenessTest {
                 "Inline edit/track region dialog helper scoped to PlacesRegionTrackerTabContent.",
             "components/UnifiedSoundSheetHostAdapter.kt#UnifiedSoundSheetDialog" to
                 "Thin ViewerHost state adapter delegating directly to UnifiedSoundSheetDialog.",
-            "OfflineBuildStudioScreen.kt#OfflineBuildStudioScreen" to
-                "Screen root composable with inline studio ThemedDialog; covered via screen matrix.",
+            "OfflineBuildStudioScreen.kt#OfflineBuildStudioDialogs" to
+                "Internal studio dialog host composable with inline ThemedDialog prompts; covered via OfflineBuildStudioScreen.",
             "OfflineGridScreen.kt#OfflineGridScreen" to
                 "Screen root composable with inline ConfirmDestructiveDialog; covered via screen matrix.",
             "OfflineGridScreen.kt#OfflineGridClearGridDialog" to
@@ -1014,8 +1166,8 @@ class OverlayMatrixCompletenessTest {
                 "Tab root composable with inline ConfirmDestructiveDialog; covered via BuildStudioSheet.",
             "BuildStudioMediaSection.kt#BuildStudioMediaRemoveConfirmDialog" to
                 "Private inline media-removal confirmation dialog helper scoped to BuildStudioMediaSection.",
-            "BuildStudioTextureTab.kt#BuildStudioTextureTab" to
-                "Tab root composable with inline ConfirmDestructiveDialog; covered via BuildStudioSheet.",
+            "BuildStudioTextureTab.kt#BuildStudioTextureSwatchSection" to
+                "Internal texture swatch section composable with inline ConfirmDestructiveDialog; covered via BuildStudioSheet.",
             "DebugSettingsScreen.kt#DebugSettingEditorSheet" to
                 "Private inline debug setting editor sheet helper scoped to DebugSettingsScreen.",
             "EstatePathfindingTab.kt#EstatePathfindingTabContent" to
@@ -1026,8 +1178,8 @@ class OverlayMatrixCompletenessTest {
                 "Settings section composable with inline estate confirmation dialogs.",
             "FavoriteWearablesTab.kt#FavoriteWearablesTab" to
                 "Tab root composable with inline wearable action ThemedDialog; covered via OutfitsAppearanceScreen.",
-            "GraphicsSettingsSection.kt#GraphicsSettingsPanel" to
-                "Settings section panel composable with inline graphics preset ThemedDialog.",
+            "GraphicsSettingsTabs.kt#GraphicsSavePresetDialog" to
+                "Internal graphics preset save ThemedDialog helper scoped to GraphicsSettingsTabs.",
             "GroupChatPanels.kt#LiveGroupRosterPanel" to
                 "Group chat roster panel composable with inline moderation ThemedDialog.",
             "InventoryUnpackStatusBanner.kt#InventoryUnpackStatusBanner" to
@@ -1147,8 +1299,8 @@ class OverlayMatrixCompletenessTest {
                 "Private inline associate-listing dialog helper scoped to MarketplaceListingsView.",
             "MultiGridHealthAndPassportSections.kt#HypergridPassportPanel" to
                 "Settings section panel composable with inline reset-confirmation ThemedDialog; covered via screen matrix.",
-            "OfflineBuildStudioInspectorPane.kt#OfflineBuildStudioInspectorPane" to
-                "Inspector pane composable with inline property ThemedDialog; covered via OfflineBuildStudioScreen.",
+            "OfflineBuildStudioInspectorPane.kt#OfflineBuildStudioShapeTabSection" to
+                "Internal inspector shape tab section composable with inline property ThemedDialog; covered via OfflineBuildStudioScreen.",
             "ParcelBoundsSelector.kt#ParcelBoundsSelectorSection" to
                 "Section helper composable with inline ConfirmDestructiveDialog for parcel bounds edits.",
             "QuickPrefsEditMode.kt#QuickPrefsEditPinnedDialog" to
@@ -1179,6 +1331,87 @@ class OverlayMatrixCompletenessTest {
                 "Shared alert dialog wrapper primitive under components/.",
             "components/ThemedResponsiveContainers.kt#MovableListDetailContainer" to
                 "Shared responsive list-detail layout primitive under components/ with inline detail sheet.",
+            // Newly discovered AlertDialog/ThemedAlertDialog, receiver-type/inline, and singular-file secondary modals:
+            "ChatIntelligenceUi.kt#PausedAiThreadsSection" to
+                "Chat intelligence settings section with inline ThemedAlertDialog confirmation; covered via ChatScreen.",
+            "DestinationScreens.kt#TransactionsScreen" to
+                "Screen root composable with inline ThemedAlertDialog confirmation; covered via screen matrix.",
+            "HopItineraryPanel.kt#HopItineraryPanel" to
+                "Panel root composable with inline ConfirmDestructiveDialog; covered via screen matrix.",
+            "ParcelAdminStateUi.kt#ConfirmationDialogs" to
+                "ParcelAdminScreenState receiver helper hosting inline parcel confirmation dialogs; covered via ParcelAdminScreen.",
+            "PeopleRadarListSections.kt#RadarObjectListSection" to
+                "List section helper with inline object detail ThemedBottomSheet; covered via RadarScreen.",
+            "PhototoolsCaptureTab.kt#WorldPhototoolsDrawer" to
+                "Thin WorldScreenState receiver adapter delegating directly to PhototoolsDrawer.",
+            "RoutinesAndRulesScreen.kt#RoutinesAndRulesContent" to
+                "Screen content composable with inline ThemedAlertDialog confirmation; covered via RoutinesAndRulesScreen.",
+            "update/UpdateGate.kt#UpdateGate" to
+                "Host-state update coordinator conditionally rendering an update ThemedAlertDialog.",
+            "AltMonitorSheet.kt#AltMonitorSheetContent" to
+                "Internal sheet body helper rendered inside AltMonitorBottomSheet with inline ConfirmDestructiveDialog.",
+            "AvatarHealthSheet.kt#AvatarHealthCharacterTestConfirmDialog" to
+                "Private inline character-test confirmation dialog helper scoped to AvatarHealthSheet.",
+            "BuildStudioSheet.kt#BuildStudioSheetModals" to
+                "Internal modal coordinator helper rendered inside BuildStudioSheet.",
+            "ChangeThumbnailSheet.kt#ChangeThumbnailFeeConfirmDialog" to
+                "Private inline thumbnail upload fee confirmation dialog helper scoped to ChangeThumbnailSheet.",
+            "ChangeThumbnailSheet.kt#ChangeThumbnailSourceChooserDialog" to
+                "Private inline thumbnail source chooser dialog helper scoped to ChangeThumbnailSheet.",
+            "CombatSettingsDialog.kt#CombatSettingsDialogContent" to
+                "Internal dialog body helper rendered inside CombatSettingsDialog.",
+            "EepEditorDialog.kt#EepSaveToInventoryDialog" to
+                "Internal save-to-inventory sub-dialog helper scoped to EepEditorDialog.",
+            "EventReminderDialog.kt#ReadyKitFriendsPickerDialog" to
+                "Private inline friends-picker sub-dialog helper scoped to EventReminderPickerDialog.",
+            "EventReminderDialog.kt#ReadyKitLookPresetPickerDialog" to
+                "Private inline look-preset-picker sub-dialog helper scoped to EventReminderPickerDialog.",
+            "EventReminderDialog.kt#ReadyKitOutfitPickerDialog" to
+                "Private inline outfit-picker sub-dialog helper scoped to EventReminderPickerDialog.",
+            "GestureEditorDialog.kt#GestureEditorDialogContent" to
+                "Internal dialog body helper rendered inside GestureEditorDialog.",
+            "GestureEditorDialog.kt#GestureEditorLoaderDialog" to
+                "Async inventory loader wrapper delegating directly to GestureEditorDialog.",
+            "GestureEditorDialog.kt#GestureEditorLoaderDialogContent" to
+                "Internal loader dialog body helper rendered inside GestureEditorLoaderDialog.",
+            "HudPrecisionLoupeOverlay.kt#HudTapMacroNameDialog" to
+                "Inline HUD tap-macro name ThemedAlertDialog helper scoped to HudPrecisionLoupeOverlay.",
+            "InboundShareDestinationSheet.kt#InboundShareDestinationSheetContent" to
+                "Internal sheet body helper rendered inside InboundShareDestinationSheet.",
+            "InventoryHygieneSheet.kt#InventoryHygieneSheetContent" to
+                "Internal sheet body helper rendered inside InventoryHygieneSheet.",
+            "InventoryLinkManagerSheet.kt#InventoryLinkManagerSheetContent" to
+                "Internal sheet body helper rendered inside InventoryLinkManagerSheet.",
+            "InventorySharePickerSheet.kt#GroupNoticeAttachmentPickerSheet" to
+                "Thin specialization wrapper around InventorySharePickerSheet for group notice attachments.",
+            "InventorySharePickerSheet.kt#InventorySharePickerSheetContent" to
+                "Internal sheet body helper rendered inside InventorySharePickerSheet.",
+            "LindenPaymentModal.kt#BalanceAndPaymentsDialog" to
+                "Secondary balance-and-payments dialog host co-located in LindenPaymentModal.kt.",
+            "LindenPaymentModal.kt#BalanceAndPaymentsDialogContent" to
+                "Internal dialog body helper rendered inside BalanceAndPaymentsDialog.",
+            "LslScriptEditorDialog.kt#LslScriptEditorDialogContent" to
+                "Internal dialog body helper rendered inside LslScriptEditorDialog.",
+            "MaterialEditorDialog.kt#MaterialEditorContent" to
+                "Internal dialog body helper rendered inside MaterialEditorDialog.",
+            "RegionDebugConsoleSheet.kt#RegionDebugConsoleHostSheet" to
+                "Thin ViewerHost state adapter delegating directly to RegionDebugConsoleSheet.",
+            "ShoppingWishlistDrawer.kt#ShoppingWishlistOpenDrawerHost" to
+                "Internal open-drawer host helper rendered inside ShoppingWishlistDrawerHost.",
+            "TextureConsoleSheet.kt#TextureConsoleHostSheet" to
+                "Thin ViewerHost state adapter delegating directly to TextureConsoleSheet.",
+            "WorldAoDrawer.kt#AddAnimationToAoDialog" to
+                "Secondary add-animation dialog helper co-located in WorldAoDrawer.kt.",
+            "WorldAoDrawer.kt#AoImportResultDialog" to
+                "Internal AO import result summary dialog helper scoped to WorldAoDrawer.",
+            "WorldAoDrawer.kt#AoRenameSetDialog" to
+                "Private inline AO rename-set dialog helper scoped to WorldAoDrawer.",
+            "components/ConfirmDestructiveDialog.kt#ConfirmDiscardChangesDialog" to
+                "Shared discard-changes convenience wrapper delegating to ConfirmDestructiveDialog.",
+            "qr/QrPairingSheet.kt#ScannedLocalRegionConfirmDialog" to
+                "Secondary local-region QR confirmation dialog helper co-located in qr/QrPairingSheet.kt.",
+            "qr/ResidentPassSheet.kt#GroupPassSheet" to
+                "Secondary group pass QR sheet co-located in qr/ResidentPassSheet.kt.",
         )
     }
 }

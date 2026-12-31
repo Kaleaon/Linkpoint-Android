@@ -210,9 +210,10 @@ class CatalogScreenMatrixCompletenessTest {
     private fun resolveUiSourceDirectories(repoRoot: File = resolveRepoRoot()): List<File> = UiSourceRootManifest.resolveUiDirs(repoRoot)
 
     private fun collectUiScreenFileNames(uiDirs: List<File>): Set<String> = uiDirs.flatMap { uiDir ->
-        uiDir.listFiles { file -> file.isFile && file.name.endsWith(".kt") && file.name.contains("Screen") }
-            ?.map { it.name }
-            .orEmpty()
+        uiDir.walkTopDown()
+            .filter { file -> file.isFile && file.name.endsWith(".kt") && file.name.contains("Screen") }
+            .map { file -> file.relativeTo(uiDir).invariantSeparatorsPath }
+            .toList()
     }.toCollection(linkedSetOf())
 
     private fun resolveOverlaySourceFile(
@@ -616,6 +617,32 @@ class CatalogScreenMatrixCompletenessTest {
             "Expected dummy *Screen.kt file to fail parity check, got: $fileIssues",
             fileIssues.any { it.contains("UnregisteredDummyScreen.kt") },
         )
+
+        val tempUiRoot = java.nio.file.Files.createTempDirectory("catalog-screen-subpackage-test").toFile()
+        try {
+            val nestedSubpackageDir = File(tempUiRoot, "qr")
+            assertTrue(nestedSubpackageDir.mkdirs())
+            File(nestedSubpackageDir, "UnregisteredNestedScreen.kt").writeText(
+                "package app.linkpoint.viewer.ui.qr\n",
+                Charsets.UTF_8,
+            )
+            val discoveredNested = collectUiScreenFileNames(listOf(tempUiRoot))
+            assertEquals(
+                setOf("qr/UnregisteredNestedScreen.kt"),
+                discoveredNested,
+            )
+            val nestedIssues = validateUiScreenFileParity(
+                screenFileNames = liveScreenFiles + discoveredNested,
+                bindings = bindings,
+                registeredAllIds = CatalogScreenRegistry.ALL_BY_ID.keys,
+            )
+            assertTrue(
+                "Expected unregistered nested subpackage *Screen.kt file to fail parity check, got: $nestedIssues",
+                nestedIssues.any { it.contains("qr/UnregisteredNestedScreen.kt") },
+            )
+        } finally {
+            tempUiRoot.deleteRecursively()
+        }
     }
 
     @Test
@@ -669,7 +696,8 @@ class CatalogScreenMatrixCompletenessTest {
             "InventoryScreen.kt" to listOf("inventory"),
             "LoginScreen.kt" to listOf("login"),
             "MapScreen.kt" to listOf("map"),
-            "MoreScreens.kt" to listOf("more", "cache", "diagnostics"),
+            "MoreScreens.kt" to listOf("more"),
+            "MoreUtilityScreens.kt" to listOf("cache", "diagnostics"),
             "OfflineGridScreen.kt" to listOf("offline_grid"),
             "OutfitsAppearanceScreen.kt" to listOf("outfits"),
             "ParcelAdminScreen.kt" to listOf("parcel"),
@@ -687,7 +715,10 @@ class CatalogScreenMatrixCompletenessTest {
             "MapScreenAccessibility.kt",
             "MapScreenDialogs.kt",
             "MoreScreenResolvers.kt",
+            "OfflineBuildStudioScreenState.kt",
             "PlanetScreenAccessibility.kt",
+            "SettingsScreenPanels.kt",
+            "SettingsScreenState.kt",
             "WorldScreenActiveContent.kt",
             "WorldScreenHudClusterLayout.kt",
             "WorldScreenSnapshot.kt",
