@@ -758,6 +758,93 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("Latency baseline validation failed", result.stderr)
         self.assertIn("blinding minDeltaMs", result.stderr)
 
+    def test_fails_when_opensim_live_latency_baseline_has_blinding_min_abs_noise_floor(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        baseline = fixture / "tools/ci/opensim_live_latency_baseline.json"
+        data = json.loads(baseline.read_text(encoding="utf-8"))
+        first_key = next(iter(data["metrics"]))
+        data["metrics"][first_key]["minAbsNoiseFloorMs"] = 100.0
+        baseline.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Latency baseline validation failed", result.stderr)
+        self.assertIn("blinding effective noise floor", result.stderr)
+
+    def test_opensim_live_latency_strict_mode_rejects_pending_calibration_and_enforces_outliers(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        baseline = fixture / "tools/ci/opensim_live_latency_baseline.json"
+        data = json.loads(baseline.read_text(encoding="utf-8"))
+
+        # Under OPENSIM_LIVE_LATENCY_STRICT=1, --allow-pending-calibration must never be passed,
+        # so any baseline carrying pendingCalibration fails closed.
+        strict_pending = self._run_guardrails(
+            fixture,
+            env_overrides={"OPENSIM_LIVE_LATENCY_STRICT": "1"},
+        )
+        self.assertNotEqual(strict_pending.returncode, 0)
+        self.assertIn("Latency baseline validation failed", strict_pending.stderr)
+        self.assertIn("pendingCalibration", strict_pending.stderr)
+
+        # A calibrated baseline (matching instrumentationSha256, no pendingCalibration, no outliers)
+        # passes under OPENSIM_LIVE_LATENCY_STRICT=1.
+        import report_junit
+
+        expected_digest = report_junit.compute_live_instrumentation_digest(fixture)
+        calibrated = {
+            "schemaVersion": data["schemaVersion"],
+            "generatedAtUtc": data["generatedAtUtc"],
+            "commit": {
+                **data["commit"],
+                "instrumentationSha256": expected_digest,
+            },
+            "environment": data["environment"],
+            "defaults": data["defaults"],
+            "metrics": {
+                "OpenSimLiveTest.logsInAndStreamsTheRegion::login": {"elapsedMs": 75.0},
+                "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake": {"elapsedMs": 12.0},
+                "OpenSimLiveSessionTest.teleportHome::inter_region_teleport_home": {"elapsedMs": 3100.0},
+                "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::chat_echo": {"elapsedMs": 60.0},
+            },
+            "telemetry": data.get("telemetry", {}),
+        }
+        baseline.write_text(json.dumps(calibrated, indent=2) + "\n", encoding="utf-8")
+        strict_ok = self._run_guardrails(
+            fixture,
+            env_overrides={"OPENSIM_LIVE_LATENCY_STRICT": "1"},
+        )
+        self.assertEqual(
+            strict_ok.returncode,
+            0,
+            msg=f"Expected strict mode to pass on calibrated baseline.\nstdout:\n{strict_ok.stdout}\nstderr:\n{strict_ok.stderr}",
+        )
+
+        # Injecting a teleport stall outlier (> 20s) fails closed under OPENSIM_LIVE_LATENCY_STRICT=1.
+        teleport_outlier = json.loads(json.dumps(calibrated))
+        teleport_outlier["metrics"]["OpenSimLiveSessionTest.teleportHome::inter_region_teleport_home"][
+            "elapsedMs"
+        ] = 35445.3
+        baseline.write_text(json.dumps(teleport_outlier, indent=2) + "\n", encoding="utf-8")
+        strict_teleport_fail = self._run_guardrails(
+            fixture,
+            env_overrides={"OPENSIM_LIVE_LATENCY_STRICT": "1"},
+        )
+        self.assertNotEqual(strict_teleport_fail.returncode, 0)
+        self.assertIn("teleport stall outlier", strict_teleport_fail.stderr)
+
+        # Injecting a chat_echo stall outlier (> 5s) fails closed under OPENSIM_LIVE_LATENCY_STRICT=1.
+        chat_outlier = json.loads(json.dumps(calibrated))
+        chat_outlier["metrics"]["OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::chat_echo"][
+            "elapsedMs"
+        ] = 9221.3
+        baseline.write_text(json.dumps(chat_outlier, indent=2) + "\n", encoding="utf-8")
+        strict_chat_fail = self._run_guardrails(
+            fixture,
+            env_overrides={"OPENSIM_LIVE_LATENCY_STRICT": "1"},
+        )
+        self.assertNotEqual(strict_chat_fail.returncode, 0)
+        self.assertIn("chat_echo stall outlier", strict_chat_fail.stderr)
+
     def test_opensim_live_latency_ratchet_enforces_provenance_and_positive_elapsed_ms(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
         baseline = fixture / "tools/ci/opensim_live_latency_baseline.json"
