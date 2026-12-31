@@ -30,6 +30,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -1424,16 +1425,43 @@ fun ThemedDialog(
 
                     val dialogColumn: @Composable (Modifier) -> Unit = { colModifier ->
                         val hasFooter = dismissButton != null || confirmButton != null
+                        val parentHeaderHeightReporter = LocalPanelSpineHeaderHeightReporter.current
                         var measuredHeaderHeightPx by remember { mutableIntStateOf(0) }
+                        var childReportedHeaderHeightPx by remember { mutableStateOf<Int?>(null) }
                         var measuredFooterHeightPx by remember { mutableIntStateOf(0) }
                         val bodyScrollState = rememberScrollState()
+                        val childHeaderHeightReporter: ((Int) -> Unit)? = remember(parentHeaderHeightReporter) {
+                            parentHeaderHeightReporter?.let { parentReporter ->
+                                { heightPx ->
+                                    if (heightPx > 0) {
+                                        childReportedHeaderHeightPx = heightPx
+                                        parentReporter(heightPx)
+                                    } else {
+                                        childReportedHeaderHeightPx = null
+                                        parentReporter(measuredHeaderHeightPx)
+                                    }
+                                }
+                            }
+                        }
+                        SideEffect {
+                            parentHeaderHeightReporter?.invoke(childReportedHeaderHeightPx ?: measuredHeaderHeightPx)
+                        }
                         val measuredHeaderSlot: @Composable () -> Unit = {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .onSizeChanged { measuredHeaderHeightPx = it.height },
+                                    .onSizeChanged { size ->
+                                        measuredHeaderHeightPx = size.height
+                                        if (childReportedHeaderHeightPx == null) {
+                                            parentHeaderHeightReporter?.invoke(size.height)
+                                        }
+                                    },
                             ) {
-                                headerContent(style, headerFocusRequester, handleDismiss)
+                                CompositionLocalProvider(
+                                    LocalPanelSpineHeaderHeightReporter provides childHeaderHeightReporter,
+                                ) {
+                                    headerContent(style, headerFocusRequester, handleDismiss)
+                                }
                             }
                         }
                         val measuredFooterSlot: (@Composable () -> Unit)? = if (hasFooter) {
