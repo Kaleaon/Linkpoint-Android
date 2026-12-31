@@ -265,7 +265,7 @@
     <string name="group_eject_failed">无法从组中弹出成员 。</string>
     <string name="group_enrollment_invite_only">只邀请</string>
     <string name="group_enrollment_open">开放入学</string>
-    <string name="group_fetching_profile">正在获取组宪章和名册数据( T)…</string>
+    <string name="group_fetching_profile">正在获取群组章程与成员名册统计…</string>
     <string name="group_filter_role_all">所有角色</string>
     <string name="group_filter_roles_cd">按角色过滤成员</string>
     <string name="group_filter_roles_state_active">已按 %1$s 筛选</string>
@@ -650,7 +650,7 @@
     <string name="inventory_properties_everyone_copy">允许每个人复制</string>
     <string name="inventory_properties_for_sale">销售</string>
     <string name="inventory_properties_group_copy">与组共享( Copy)</string>
-    <string name="inventory_properties_group_everyone">组( E)</string>
+    <string name="inventory_properties_group_everyone">群组与所有人</string>
     <string name="inventory_properties_identifiers">标识符</string>
     <string name="inventory_properties_item_uuid">物品 UUID</string>
     <string name="inventory_properties_linked_target_uuid">链接目标 UUID</string>
@@ -719,7 +719,7 @@
     <string name="inventory_share_uuid_action">按 UUID 分享</string>
     <string name="inventory_share_uuid_label">居民 UUID（可选）</string>
     <string name="inventory_share_verifying_subfolders">正在检查子文件夹内容…</string>
-    <string name="inventory_tab_all">全部( A)</string>
+    <string name="inventory_tab_all">全部</string>
     <string name="inventory_tab_inbox">收件箱</string>
     <string name="inventory_tab_library">库</string>
     <string name="inventory_tab_marketplace">市场</string>
@@ -1273,7 +1273,7 @@
     <string name="snapshot_preview_dest_profile_feed_name">Second Life 个人资料动态</string>
     <string name="snapshot_preview_destination">目标:%1$s</string>
     <string name="snapshot_preview_dimensions_summary">%1$d × %2$d · JPEG2000（SL 上传） ·  %3$d × %4$d · %5$s</string>
-    <string name="snapshot_preview_encoding_quote">编码 JPEG2000 请求费用报价( A)…</string>
+    <string name="snapshot_preview_encoding_quote">正在编码 JPEG2000 并请求费用报价…</string>
     <string name="snapshot_preview_fee_free">收费:免费</string>
     <string name="snapshot_preview_fee_paid">支付:%1$d美元</string>
     <string name="snapshot_preview_fee_pending">费用：上传时报价</string>
@@ -1353,7 +1353,7 @@
     <string name="snapshot_preview_profile_unavailable_disconnected">请先登录 Second Life 区域以发布到个人资料动态。</string>
     <string name="snapshot_preview_profile_unavailable_grid">当前网格不支持发布到个人资料动态。</string>
     <string name="snapshot_preview_quoting">正在报价…</string>
-    <string name="snapshot_preview_retake">重取( E)</string>
+    <string name="snapshot_preview_retake">重拍</string>
     <string name="snapshot_preview_save_device">保存到设备</string>
     <string name="snapshot_preview_share">分享</string>
     <string name="snapshot_preview_share_chooser_title">分享快照</string>

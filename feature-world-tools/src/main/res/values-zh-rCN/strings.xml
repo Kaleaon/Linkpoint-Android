@@ -322,7 +322,7 @@
     <string name="enum_eep_tab_day_cycle">昼夜循环</string>
     <string name="enum_eep_tab_sky">天空</string>
     <string name="enum_eep_tab_water">水体</string>
-    <string name="enum_mesh_scan_filter_all">全部( A)</string>
+    <string name="enum_mesh_scan_filter_all">全部</string>
     <string name="enum_mesh_scan_filter_flagged">已标记</string>
     <string name="enum_mesh_scan_filter_inverted_uvs">反转 UV</string>
     <string name="enum_mesh_scan_filter_negative_scale">负缩放</string>

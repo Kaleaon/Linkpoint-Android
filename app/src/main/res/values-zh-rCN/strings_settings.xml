@@ -131,7 +131,7 @@
     <string name="enum_graphics_settings_tab_hardware">硬件与 XR</string>
     <string name="enum_joystick_horizontal_mode_strafe">左右平移</string>
     <string name="enum_joystick_horizontal_mode_turn">向左 / 向右转</string>
-    <string name="enum_layer_manager_category_all">全部( A)</string>
+    <string name="enum_layer_manager_category_all">全部</string>
     <string name="enum_layer_manager_category_attachments">附着物</string>
     <string name="enum_layer_manager_category_body_parts">身体部位</string>
     <string name="enum_layer_manager_category_bom">BoM 图层</string>
@@ -424,7 +424,7 @@
     <string name="settings_color_vision_preview_online">在线 (Alex)</string>
     <string name="settings_connection_bandwidth_kbps">%1$s kbps</string>
     <string name="settings_connection_panel_subtitle">%1$s · %2$s</string>
-    <string name="settings_connection_panel_title">连接背景( B)</string>
+    <string name="settings_connection_panel_title">连接与后台</string>
     <string name="settings_connection_subtitle_battery_optimized">电池优化</string>
     <string name="settings_connection_subtitle_battery_restricted">电池受限</string>
     <string name="settings_connection_subtitle_battery_unrestricted">电池不受限制</string>
@@ -436,7 +436,7 @@
     <string name="settings_controller_button_y">Y / 三角</string>
     <string name="settings_controller_map_button_action">映射 %1$s</string>
     <string name="settings_controller_mapping_dia_actions">行动</string>
-    <string name="settings_controller_mapping_dia_all">全部( A)</string>
+    <string name="settings_controller_mapping_dia_all">全部</string>
     <string name="settings_controller_mapping_dia_d_pad">D-PAD</string>
     <string name="settings_controller_mapping_state_pressed">已按下</string>
     <string name="settings_controller_mapping_unbound">未绑定</string>
