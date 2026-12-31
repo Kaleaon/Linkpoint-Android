@@ -380,6 +380,7 @@ fun ThemedInlineStatusBanner(
     titleStyle: TextStyle = MaterialTheme.typography.titleSmall,
     markTitleAsHeading: Boolean = false,
     messageMaxLines: Int = Int.MAX_VALUE,
+    titleModifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -469,7 +470,9 @@ fun ThemedInlineStatusBanner(
                                 style = titleStyle,
                                 fontWeight = FontWeight.SemiBold,
                                 color = foreground.contentColor,
-                                modifier = if (markTitleAsHeading) Modifier.linkpointHeading() else Modifier,
+                                modifier = titleModifier.then(
+                                    if (markTitleAsHeading) Modifier.linkpointHeading() else Modifier,
+                                ),
                             )
                             Text(
                                 text = message,

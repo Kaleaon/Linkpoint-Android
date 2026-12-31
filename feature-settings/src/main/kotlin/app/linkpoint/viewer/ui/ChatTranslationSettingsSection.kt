@@ -52,6 +52,7 @@ import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -59,6 +60,7 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -517,19 +519,20 @@ fun OfflineLanguagePacksSheet(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                val statusText = when {
-                                    isDownloading -> stringResource(FeatureSettingsR.string.settings_chat_translation_pack_downloading)
-                                    failureMessage != null -> failureMessage
-                                    isDownloaded -> stringResource(FeatureSettingsR.string.settings_chat_translation_pack_downloaded)
-                                    else -> stringResource(FeatureSettingsR.string.settings_chat_translation_pack_size_hint)
+                                if (failureMessage == null) {
+                                    val statusText = when {
+                                        isDownloading -> stringResource(FeatureSettingsR.string.settings_chat_translation_pack_downloading)
+                                        isDownloaded -> stringResource(FeatureSettingsR.string.settings_chat_translation_pack_downloaded)
+                                        else -> stringResource(FeatureSettingsR.string.settings_chat_translation_pack_size_hint)
+                                    }
+                                    Text(
+                                        text = statusText,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = contentCs.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
-                                Text(
-                                    text = statusText,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (failureMessage != null) contentCs.error else contentCs.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
                             }
                         },
                         actions = {
@@ -582,6 +585,17 @@ fun OfflineLanguagePacksSheet(
                             }
                         },
                     )
+                    if (failureMessage != null) {
+                        ThemedInlineStatusBanner(
+                            message = failureMessage,
+                            tone = StatusBadgeTone.ERROR,
+                            textStyle = MaterialTheme.typography.labelSmall,
+                            messageMaxLines = 2,
+                            modifier = Modifier
+                                .padding(bottom = LocalLinkpointDensity.current.microSpacing)
+                                .testTag("offline_pack_error_${lang.code}"),
+                        )
+                    }
                     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 }
             }
