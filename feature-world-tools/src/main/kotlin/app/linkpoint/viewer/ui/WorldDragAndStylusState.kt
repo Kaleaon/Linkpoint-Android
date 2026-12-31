@@ -76,6 +76,8 @@ class WorldDragAndStylusState {
 
                 is GizmoHandleId.JointPin -> gizmoHit.displayName
 
+                is GizmoHandleId.IkEffector -> gizmoHit.displayName
+
                 is GizmoHandleId.MeasurePin -> when (gizmoHit.pin) {
                     MeasurePinId.POINT_A -> "A"
                     MeasurePinId.POINT_B -> "B"
@@ -269,7 +271,10 @@ class WorldDragAndStylusState {
                             rayEndIsIntersection = action.targetPosition != null,
                         )
                         val msg = InventoryActionLogic.formatOutfitActionResult(context, result) { ok ->
-                            ok.detail?.takeIf { it.isNotBlank() } ?: context.getString(ViewerResourceBridge.stringResByName("world_drop_rezzed_in_world", "Rezzed %1\$s in world."), action.item.name)
+                            ok.formatLocalizedDetail(
+                                context,
+                                context.getString(ViewerResourceBridge.stringResByName("world_drop_rezzed_in_world", "Rezzed %1\$s in world."), action.item.name),
+                            )
                         }
                         onFeedback(msg, !result.isSuccess)
                     }
@@ -277,7 +282,10 @@ class WorldDragAndStylusState {
                     is WorldDropAction.WearItem -> {
                         val result = host.session.wearItemResult(action.item, replace = false)
                         val msg = InventoryActionLogic.formatOutfitActionResult(context, result) { ok ->
-                            ok.detail?.takeIf { it.isNotBlank() } ?: context.getString(ViewerResourceBridge.stringResByName("world_drop_wearing_item", "Wearing %1\$s."), action.item.name)
+                            ok.formatLocalizedDetail(
+                                context,
+                                context.getString(ViewerResourceBridge.stringResByName("world_drop_wearing_item", "Wearing %1\$s."), action.item.name),
+                            )
                         }
                         onFeedback(msg, !result.isSuccess)
                     }

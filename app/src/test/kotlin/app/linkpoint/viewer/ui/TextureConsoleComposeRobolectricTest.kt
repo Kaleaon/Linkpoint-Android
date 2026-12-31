@@ -5,11 +5,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -21,6 +23,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertRangeInfoEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
@@ -75,6 +78,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 class TextureConsoleComposeRobolectricTest {
@@ -757,5 +761,87 @@ class TextureConsoleComposeRobolectricTest {
             releaseFirstSnapshot.countDown()
             host.unregisterActiveRenderEngine(fakeEngine)
         }
+    }
+
+    @Test
+    fun vramMeterExposesProgressBarRangeInfoAndLocalizedSeverityBadgeAcrossTiers() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val expectedCd = app.getString(FeatureWorldToolsR.string.texture_console_vram_bar_cd)
+        val normalLabel = app.getString(FeatureWorldToolsR.string.texture_console_vram_tier_normal)
+        val warningLabel = app.getString(FeatureWorldToolsR.string.texture_console_vram_tier_warning)
+        val criticalLabel = app.getString(FeatureWorldToolsR.string.texture_console_vram_tier_critical)
+
+        var trackedGpuMb by mutableIntStateOf(100)
+        var vramBudgetMb by mutableIntStateOf(256)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("material_design_dark")) {
+                TextureConsoleSheet(
+                    snapshot = sampleSnapshot(),
+                    trackedGpuMb = trackedGpuMb,
+                    vramBudgetMb = vramBudgetMb,
+                    assetTelemetry = null,
+                    streamerStats = null,
+                    isFrozen = false,
+                    onToggleFreeze = {},
+                    onEvictTexture = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Normal tier (< 60%)
+        val normalBar = composeRule.onNodeWithTag("texture_console_vram_bar")
+        val _ = normalBar
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals(expectedCd)
+            .assertRangeInfoEquals(ProgressBarRangeInfo(current = 100f / 256f, range = 0f..1f))
+        val normalState = normalBar.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
+        assertTrue("Expected Normal tier in stateDescription, got: $normalState", normalState?.contains(normalLabel) == true)
+        val _ = composeRule.onNodeWithTag("texture_console_vram_tier_badge")
+            .assertIsDisplayed()
+            .assertTextContains(normalLabel)
+
+        // Warning tier (>= 60%, < 85%)
+        composeRule.runOnUiThread { trackedGpuMb = 184 }
+        composeRule.waitForIdle()
+
+        val warningBar = composeRule.onNodeWithTag("texture_console_vram_bar")
+        val _ = warningBar
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals(expectedCd)
+            .assertRangeInfoEquals(ProgressBarRangeInfo(current = 184f / 256f, range = 0f..1f))
+        val warningState = warningBar.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
+        assertTrue("Expected Warning tier in stateDescription, got: $warningState", warningState?.contains(warningLabel) == true)
+        val _ = composeRule.onNodeWithTag("texture_console_vram_tier_badge")
+            .assertIsDisplayed()
+            .assertTextContains(warningLabel)
+
+        // Critical tier (>= 85%)
+        composeRule.runOnUiThread { trackedGpuMb = 224 }
+        composeRule.waitForIdle()
+
+        val criticalBar = composeRule.onNodeWithTag("texture_console_vram_bar")
+        val _ = criticalBar
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals(expectedCd)
+            .assertRangeInfoEquals(ProgressBarRangeInfo(current = 224f / 256f, range = 0f..1f))
+        val criticalState = criticalBar.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
+        assertTrue("Expected Critical tier in stateDescription, got: $criticalState", criticalState?.contains(criticalLabel) == true)
+        val _ = composeRule.onNodeWithTag("texture_console_vram_tier_badge")
+            .assertIsDisplayed()
+            .assertTextContains(criticalLabel)
+
+        // Zero budget clamps safely to 0f without NaN
+        composeRule.runOnUiThread { vramBudgetMb = 0 }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("texture_console_vram_bar")
+            .assertIsDisplayed()
+            .assertRangeInfoEquals(ProgressBarRangeInfo(current = 0f, range = 0f..1f))
+        val _ = composeRule.onNodeWithTag("texture_console_vram_tier_badge")
+            .assertIsDisplayed()
+            .assertTextContains(normalLabel)
     }
 }

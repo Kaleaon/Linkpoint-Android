@@ -194,9 +194,9 @@ class AudioBusDecouplingTest {
     fun soundScreenRelocatesStereoTestAndDecouplesUiSlider() {
         val src = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         val threeDSection = src.substringAfter("item(key = \"local_3d_sounds\")")
-            .substringBefore("item(key = \"local_ui_sounds\")")
-        val uiSection = src.substringAfter("item(key = \"local_ui_sounds\")")
             .substringBefore("item(key = \"parcel_media\")")
+        val uiSection = src.substringAfter("item(key = \"local_ui_sounds\")")
+            .substringBefore("item(key = \"money_threshold_card\")")
 
         // The stereo test chip lives in SpatialAndRadarControlsSection, which is
         // invoked only from inside local_3d_sounds; follow the extraction instead

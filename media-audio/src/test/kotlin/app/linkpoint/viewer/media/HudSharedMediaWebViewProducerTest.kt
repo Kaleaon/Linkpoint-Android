@@ -117,6 +117,7 @@ class HudSharedMediaWebViewProducerTest {
         url: String = "https://example.com/hud",
         widthPx: Int = 512,
         heightPx: Int = 256,
+        autoScale: Boolean = true,
         play: Boolean = true,
         clearFocusAfterSeed: Boolean = true,
         whitelistEnable: Boolean = false,
@@ -127,6 +128,7 @@ class HudSharedMediaWebViewProducerTest {
             currentUrl = url,
             autoPlay = true,
             autoLoop = true,
+            autoScale = autoScale,
             widthPx = widthPx,
             heightPx = heightPx,
             whitelistEnable = whitelistEnable,
@@ -428,23 +430,27 @@ class HudSharedMediaWebViewProducerTest {
             assertEquals(RenderTierPolicy.HIGH_END.maxMediaTextureDimension, highEndFrame.textureWidth)
             assertEquals(1024, highEndFrame.textureHeight)
 
-            // STANDARD caps to 1024x1024.
+            // STANDARD caps proportionally to 1024x512 (preserving 2:1 aspect ratio).
             tier = DeviceTier.STANDARD
             nowMs += 200L
             assertEquals(1, producer.pollAndProduce())
             val standardFrame = session.drainMediaFrames().single().frame
             assertEquals(RenderTierPolicy.STANDARD.maxMediaTextureDimension, standardFrame.textureWidth)
-            assertEquals(1024, standardFrame.textureHeight)
+            assertEquals(512, standardFrame.textureHeight)
+            assertEquals(1024, standardFrame.dirtyWidth)
+            assertEquals(512, standardFrame.dirtyHeight)
 
-            // CONSTRAINED caps to 256x256 and resizes existing surface in place.
+            // CONSTRAINED caps proportionally to 256x128 and resizes existing surface in place.
             tier = DeviceTier.CONSTRAINED
             nowMs += 200L
             assertEquals(1, producer.pollAndProduce())
             val constrainedFrame = session.drainMediaFrames().single().frame
             assertEquals(RenderTierPolicy.CONSTRAINED.maxMediaTextureDimension, constrainedFrame.textureWidth)
-            assertEquals(RenderTierPolicy.CONSTRAINED.maxMediaTextureDimension, constrainedFrame.textureHeight)
+            assertEquals(128, constrainedFrame.textureHeight)
+            assertEquals(256, constrainedFrame.dirtyWidth)
+            assertEquals(128, constrainedFrame.dirtyHeight)
             assertEquals(1, surfaces.size)
-            assertEquals(listOf(1024 to 1024, 256 to 256), surfaces.single().resizeHistory)
+            assertEquals(listOf(1024 to 512, 256 to 128), surfaces.single().resizeHistory)
             assertEquals(hudId, session.mediaImplsSnapshot().single().objectId)
         } finally {
             scope.cancel()
@@ -1799,6 +1805,49 @@ class HudSharedMediaWebViewProducerTest {
     }
 
     @Test
+    fun laysOutNonPotMediaAtLogicalContentDimensionsAndSubmitsSubRectInsidePotTexture() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(stubHttp(), scope, deviceTier = DeviceTier.HIGH_END)
+            val hudId = seedMediaPrim(
+                session = session,
+                localId = 940L,
+                attachmentPoint = AttachmentPoint.HUD_CENTER,
+                url = "https://example.com/non-pot",
+                widthPx = 1000,
+                heightPx = 500,
+                autoScale = true,
+            )
+
+            val surfaces = mutableListOf<FakeSurface>()
+            var nowMs = 1_000L
+            val producer = HudSharedMediaWebViewProducer(
+                session = session,
+                deviceTierProvider = { DeviceTier.HIGH_END },
+                surfaceFactory = { w, h, onCrash -> FakeSurface(w, h, onCrash).also { surfaces += it } },
+                clockMs = { nowMs },
+            )
+
+            assertEquals(1, producer.pollAndProduce())
+            assertEquals(1, surfaces.size)
+            assertEquals(1000, surfaces.single().width)
+            assertEquals(500, surfaces.single().height)
+
+            val event = session.drainMediaFrames().single()
+            assertEquals(hudId, event.objectId)
+            assertEquals(1024, event.frame.textureWidth)
+            assertEquals(512, event.frame.textureHeight)
+            assertEquals(0, event.frame.dirtyX)
+            assertEquals(0, event.frame.dirtyY)
+            assertEquals(1000, event.frame.dirtyWidth)
+            assertEquals(500, event.frame.dirtyHeight)
+            assertEquals(1000 * 500 * 4, event.frame.rgba.size)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun constrainedTierCapsPoolAtOneAndReducesCaptureCadenceBelowEightHz() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
@@ -1870,6 +1919,51 @@ class HudSharedMediaWebViewProducerTest {
             nowMs += 125L
             assertEquals(2, producer.pollAndProduce())
             assertEquals(2, producer.activePoolSize)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun lowPriorityNonPotMediaScalesProportionallyAndAutoScaleFalseStillUsesContentSubRect() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(stubHttp(), scope, deviceTier = DeviceTier.HIGH_END)
+            val worldId = seedMediaPrim(
+                session = session,
+                localId = 941L,
+                attachmentPoint = 0,
+                position = Vec3(128f, 128f, 25f),
+                url = "https://example.com/world-non-pot",
+                widthPx = 1000,
+                heightPx = 600,
+                autoScale = false,
+            )
+
+            val surfaces = mutableListOf<FakeSurface>()
+            val producer = HudSharedMediaWebViewProducer(
+                session = session,
+                deviceTierProvider = { DeviceTier.HIGH_END },
+                referencePositionProvider = { Vec3(128f, 148f, 25f) }, // 20m away -> lowPriority
+                surfaceFactory = { w, h, onCrash -> FakeSurface(w, h, onCrash).also { surfaces += it } },
+                clockMs = { 1_000L },
+            )
+
+            assertEquals(1, producer.pollAndProduce())
+            assertEquals(1, surfaces.size)
+            // 1000x600 scaled proportionally into LOW_PRIORITY_MAX_SIZE (256) -> 256x154 inside 256x256 PoT texture.
+            assertEquals(256, surfaces.single().width)
+            assertEquals(154, surfaces.single().height)
+
+            val event = session.drainMediaFrames().single()
+            assertEquals(worldId, event.objectId)
+            assertEquals(256, event.frame.textureWidth)
+            assertEquals(256, event.frame.textureHeight)
+            assertEquals(0, event.frame.dirtyX)
+            assertEquals(0, event.frame.dirtyY)
+            assertEquals(256, event.frame.dirtyWidth)
+            assertEquals(154, event.frame.dirtyHeight)
+            assertEquals(256 * 154 * 4, event.frame.rgba.size)
         } finally {
             scope.cancel()
         }

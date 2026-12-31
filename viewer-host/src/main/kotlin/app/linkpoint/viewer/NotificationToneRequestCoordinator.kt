@@ -267,10 +267,6 @@ internal class NotificationToneRequestCoordinator(
     private val targetsByChannelKey: Map<String, ChannelTarget> =
         allTargets.associateBy { it.channelKey }
 
-    fun nextToneRequestSeq(channelKey: String): Long = synchronized(toneRotationLock) {
-        incrementSeqLocked(channelKey)
-    }
-
     fun isLatestToneRequest(channelKey: String, seq: Long): Boolean = synchronized(toneRotationLock) {
         toneRequestSeq[channelKey] == seq
     }

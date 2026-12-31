@@ -439,4 +439,144 @@ class DeclutterContractsParityTest {
             )
         }
     }
+
+    @Test
+    fun peopleRadarAccordionDefaultsParityMatchesContract() {
+        val cfg = loadContract().getValue("peopleRadar").jsonObject
+        val defaultFilterStripExpanded = cfg.getValue("defaultFilterStripExpanded").jsonPrimitive.boolean
+        val overflowSecondaryExpanded = cfg.getValue("overflowSecondaryExpandedByDefault").jsonPrimitive.boolean
+        val overflowModerationExpanded = cfg.getValue("overflowModerationExpandedByDefault").jsonPrimitive.boolean
+        val showActiveBadge = cfg.getValue("showActiveFilterBadgeWhenCollapsed").jsonPrimitive.boolean
+        val dangerStyle = cfg.getValue("overflowModerationDangerStyle").jsonPrimitive.boolean
+
+        assertEquals(
+            "DEFAULT_RADAR_FILTERS_EXPANDED must match peopleRadar.defaultFilterStripExpanded",
+            defaultFilterStripExpanded,
+            DEFAULT_RADAR_FILTERS_EXPANDED,
+        )
+        assertEquals(
+            "DEFAULT_RADAR_SECONDARY_ACTIONS_EXPANDED must match peopleRadar.overflowSecondaryExpandedByDefault",
+            overflowSecondaryExpanded,
+            DEFAULT_RADAR_SECONDARY_ACTIONS_EXPANDED,
+        )
+        assertEquals(
+            "DEFAULT_RADAR_MODERATION_EXPANDED must match peopleRadar.overflowModerationExpandedByDefault",
+            overflowModerationExpanded,
+            DEFAULT_RADAR_MODERATION_EXPANDED,
+        )
+        assertTrue("Contract expects showActiveFilterBadgeWhenCollapsed == true", showActiveBadge)
+        assertTrue("Contract expects overflowModerationDangerStyle == true", dangerStyle)
+        assertEquals(
+            0,
+            countActiveRadarFilters(
+                isObjectMode = false,
+                effectiveAvatarFilter = RadarAvatarFilter.ALL,
+                effectiveAvatarSort = RadarAvatarSort.DISTANCE,
+                objectFilter = RadarObjectFilter.ALL,
+                effectiveObjectSort = RadarObjectSort.DISTANCE,
+                radarAlertsActive = false,
+                conferenceSelectMode = false,
+                freezeOrder = false,
+            ),
+        )
+        assertEquals(
+            3,
+            countActiveRadarFilters(
+                isObjectMode = false,
+                effectiveAvatarFilter = RadarAvatarFilter.FRIENDS,
+                effectiveAvatarSort = RadarAvatarSort.NAME,
+                objectFilter = RadarObjectFilter.ALL,
+                effectiveObjectSort = RadarObjectSort.DISTANCE,
+                radarAlertsActive = false,
+                conferenceSelectMode = false,
+                freezeOrder = true,
+            ),
+        )
+    }
+
+    @Test
+    fun peopleFriendsCardDisclosureParityMatchesContract() {
+        val cfg = loadContract().getValue("peopleFriends").jsonObject
+        val defaultCardExpanded = cfg.getValue("defaultCardDisclosureExpanded").jsonPrimitive.boolean
+        val primaryImAlwaysVisible = cfg.getValue("primaryImAlwaysVisible").jsonPrimitive.boolean
+        val collapsedCardSections = cfg.getValue("collapsedCardSections").jsonArray.map { it.jsonPrimitive.content }
+        val preserveConferenceSelectMode = cfg.getValue("preserveConferenceSelectMode").jsonPrimitive.boolean
+
+        assertEquals(
+            "DEFAULT_FRIEND_CARD_DISCLOSURE_EXPANDED must match peopleFriends.defaultCardDisclosureExpanded",
+            defaultCardExpanded,
+            DEFAULT_FRIEND_CARD_DISCLOSURE_EXPANDED,
+        )
+        assertTrue("Contract expects primaryImAlwaysVisible == true", primaryImAlwaysVisible)
+        assertTrue("Contract expects preserveConferenceSelectMode == true", preserveConferenceSelectMode)
+        assertEquals(listOf("permissions", "secondaryActions"), collapsedCardSections)
+    }
+
+    @Test
+    fun areaSearchFiltersAccordionParityMatchesContract() {
+        val cfg = loadContract().getValue("areaSearchFilters").jsonObject
+        val expandedIds = cfg.getValue("defaultExpandedSections").jsonArray.map { it.jsonPrimitive.content }
+        val collapsedIds = cfg.getValue("defaultCollapsedSections").jsonArray.map { it.jsonPrimitive.content }
+        val autoExpand = cfg.getValue("autoExpandCollapsedWithActiveFilter").jsonPrimitive.boolean
+        val manualOverrides = cfg.getValue("manualToggleOverridesAutoExpand").jsonPrimitive.boolean
+        val showActiveCountBadge = cfg.getValue("showActiveCountBadge").jsonPrimitive.boolean
+
+        val sectionById = AreaSearchFilterSection.entries.associateBy { it.contractId }
+        assertEquals(
+            "Contract must partition all 9 AreaSearchFilterSection entries",
+            AreaSearchFilterSection.entries.size,
+            expandedIds.size + collapsedIds.size,
+        )
+        assertTrue("Contract expects showActiveCountBadge == true", showActiveCountBadge)
+
+        expandedIds.forEach { id ->
+            val section = assertNotNull("Unknown expanded section id: $id", sectionById[id])
+                .let { sectionById.getValue(id) }
+            assertTrue(
+                "Expected AreaSearchFilterSection.$section to be expanded by default per contract",
+                isAreaSearchSectionDefaultExpanded(section),
+            )
+            assertTrue(
+                resolveAreaSearchSectionExpanded(
+                    section = section,
+                    hasActiveFilter = false,
+                    manualOverrides = emptyMap(),
+                ),
+            )
+        }
+        collapsedIds.forEach { id ->
+            val section = assertNotNull("Unknown collapsed section id: $id", sectionById[id])
+                .let { sectionById.getValue(id) }
+            assertFalse(
+                "Expected AreaSearchFilterSection.$section to be collapsed by default per contract",
+                isAreaSearchSectionDefaultExpanded(section),
+            )
+            assertFalse(
+                resolveAreaSearchSectionExpanded(
+                    section = section,
+                    hasActiveFilter = false,
+                    manualOverrides = emptyMap(),
+                ),
+            )
+            assertEquals(
+                "Collapsed section with active filter must match autoExpandCollapsedWithActiveFilter",
+                autoExpand,
+                resolveAreaSearchSectionExpanded(
+                    section = section,
+                    hasActiveFilter = true,
+                    manualOverrides = emptyMap(),
+                ),
+            )
+            if (manualOverrides) {
+                assertFalse(
+                    "Manual collapse override must take precedence over active-filter auto-expand",
+                    resolveAreaSearchSectionExpanded(
+                        section = section,
+                        hasActiveFilter = true,
+                        manualOverrides = mapOf(section to false),
+                    ),
+                )
+            }
+        }
+    }
 }

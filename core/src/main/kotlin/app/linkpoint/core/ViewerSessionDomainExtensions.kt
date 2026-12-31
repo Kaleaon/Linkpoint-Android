@@ -548,10 +548,28 @@ internal fun ViewerSession.activeThrottleBps(): List<Float> {
     }
 }
 
-internal fun ViewerSession.system(text: String) {
+internal fun ViewerSession.system(
+    reason: SystemChatReason,
+    diagnosticText: String = reason.toDiagnosticEnglish(),
+) {
     val _ = appendLiveChat(trackUnread = false) { id ->
-        ChatEntry(id, ChatKind.SYSTEM, null, "System", text, 1, null, false, clock())
+        ChatEntry(
+            id = id,
+            kind = ChatKind.SYSTEM,
+            fromId = null,
+            fromName = "System",
+            text = diagnosticText,
+            chatType = 1,
+            sessionId = null,
+            outgoing = false,
+            timestampMs = clock(),
+            systemReason = reason,
+        )
     }
+}
+
+internal fun ViewerSession.systemRaw(text: String) {
+    system(SystemChatReason.RawServerNotice(text), diagnosticText = text)
 }
 
 internal val ViewerSession.currentInventoryMaxLoadedItems: Int get() = inventoryMaxLoadedItems
@@ -902,8 +920,23 @@ internal fun ViewerSession.isPendingDeclinedOffer(oid: UUID): Boolean = synchron
     oid in pendingDeclinedOfferObjectIds
 }
 
+internal fun ViewerSession.updateRegionBorderMonitor(pos: Vec3) {
+    val activeRegion = _region.value
+    val neighborSlots = if (activeRegion != null && activeRegion.handle != 0L) {
+        RegionBorderMonitor.resolveKnownNeighborSlots(activeRegion, worldRegions)
+    } else {
+        null
+    }
+    val _ = regionBorderMonitor.update(
+        position = pos,
+        region = activeRegion,
+        knownNeighborSlots = neighborSlots,
+    )
+}
+
 internal fun ViewerSession.setAgentPositionForTest(pos: Vec3) {
     _agentPosition.value = pos
+    updateRegionBorderMonitor(pos)
 }
 
 internal fun ViewerSession.setSeatedForTest(seated: Boolean) {
@@ -1067,7 +1100,8 @@ internal fun ViewerSession.createGroupLandAccounting(): GroupLandAccountingContr
         }
     },
     requestGroupProfile = { gid -> requestGroupProfile(gid) },
-    onSystemMessage = { msg -> system(msg) },
+    onSystemMessage = { msg -> systemRaw(msg) },
+    onTypedSystemMessage = ::system,
     onTypedErrorNotice = { reason, msg -> val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = reason)) },
     scope = scope,
     maxCachedGroups = tierDefaults.groupLandAccountingCacheGroupsCap,

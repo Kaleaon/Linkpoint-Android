@@ -826,13 +826,16 @@ internal fun handleGlesPlanarMirrorDisabled(
     hasAllocatedTargets: Boolean,
     releaseTargets: () -> Unit,
     markSkippedThisFrame: () -> Unit,
+    resetCullingState: () -> Unit = {},
 ): Boolean {
     if (canRunMirror) return false
     return if (hasAllocatedTargets) {
         releaseTargets()
+        resetCullingState()
         true
     } else {
         markSkippedThisFrame()
+        resetCullingState()
         false
     }
 }
@@ -848,13 +851,16 @@ internal fun handleGlesWaterPlanarReflectionDisabled(
     hasAllocatedTargets: Boolean,
     releaseTargets: () -> Unit,
     markSkippedThisFrame: () -> Unit,
+    resetCullingState: () -> Unit = {},
 ): Boolean {
     if (canRunWaterReflection) return false
     return if (hasAllocatedTargets) {
         releaseTargets()
+        resetCullingState()
         true
     } else {
         markSkippedThisFrame()
+        resetCullingState()
         false
     }
 }

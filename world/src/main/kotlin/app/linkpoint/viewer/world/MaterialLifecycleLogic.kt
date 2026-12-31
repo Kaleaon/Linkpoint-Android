@@ -1311,6 +1311,8 @@ internal class MaterialVariantWarmupCoordinator {
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_FL2,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN_FL2,
                 RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
                 RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
                 -> SKINNED_SCENE_VARIANT_MASK or ssrBit or vsmBit
@@ -1741,10 +1743,16 @@ internal fun Materials.retireDisabledOptionalMaterials(disabledNames: Set<String
     if (RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT in disabledNames) {
         primLitRefract?.let { retiredMaterials.add(it) }
         primLitRefract = null
+        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_FL2)
+    } else if (RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_FL2 in disabledNames) {
+        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_FL2)
     }
     if (RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN in disabledNames) {
         primLitRefractThin?.let { retiredMaterials.add(it) }
         primLitRefractThin = null
+        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN_FL2)
+    } else if (RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN_FL2 in disabledNames) {
+        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN_FL2)
     }
     if (RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS in disabledNames) {
         avatarSkinSss?.let { retiredMaterials.add(it) }
