@@ -248,6 +248,8 @@ internal class WorldRendererMaterialTextureDelegate(
             for (id in d.appliedClearcoatNormal) if (id != null) gpuTextures.touch(id)
             for (id in d.appliedSheen) if (id != null) gpuTextures.touch(id)
             for (id in d.appliedAnisotropy) if (id != null) gpuTextures.touch(id)
+            for (id in d.appliedIridescence) if (id != null) gpuTextures.touch(id)
+            for (id in d.appliedIridescenceThickness) if (id != null) gpuTextures.touch(id)
             for (id in d.appliedTransmission) if (id != null) gpuTextures.touch(id)
             for (id in d.appliedThickness) if (id != null) gpuTextures.touch(id)
         }
