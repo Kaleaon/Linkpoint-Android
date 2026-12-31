@@ -377,6 +377,7 @@ class ParcelPropertiesRoutingTest {
                 )
                 val _ = session.parcel.awaitStateValue(what = "active parcel 30") { it?.takeIf { p -> p.localId == 30 } }
                 val activeRevAfterInit = session.parcelPropertiesRevision.awaitState(what = "active rev >= 1") { it >= 1L }
+                val _ = session.parcelAllowsFly.awaitState(what = "active parcel allows fly") { it }
                 assertTrue(session.parcelAllowsFly.value)
 
                 // 1. Remote grid inspection query for a no-fly parcel
@@ -411,7 +412,10 @@ class ParcelPropertiesRoutingTest {
                     it?.takeIf { p -> p.localId == 44 }
                 }
                 assertEquals("Remote No-Fly Lot", inspected.name)
-                assertEquals(1L, session.inspectedParcelPropertiesRevision.value)
+                val inspectedRev = session.inspectedParcelPropertiesRevision.awaitState(
+                    what = "inspected rev >= 1",
+                ) { it >= 1L }
+                assertEquals(1L, inspectedRev)
 
                 // Active parcel and Auto-Pilot flight stay enabled
                 assertEquals(30, session.parcel.value?.localId)
@@ -478,7 +482,11 @@ class ParcelPropertiesRoutingTest {
                     it?.takeIf { p -> p.name == "Current Fly Parcel Refreshed" }
                 }
                 assertEquals(30, refreshed.localId)
-                assertEquals(activeRevAfterInit + 1L, session.parcelPropertiesRevision.value)
+                val activeRevAfterRefresh = session.parcelPropertiesRevision.awaitState(
+                    what = "refreshed active rev",
+                ) { it >= activeRevAfterInit + 1L }
+                assertEquals(activeRevAfterInit + 1L, activeRevAfterRefresh)
+                val _ = session.parcelAllowsFly.awaitState(what = "refreshed parcel disallows fly") { !it }
                 assertFalse(session.parcelAllowsFly.value)
 
                 // 4. Stale / unmatched positive SequenceID is ignored
