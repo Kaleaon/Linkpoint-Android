@@ -60,6 +60,10 @@ DEFAULT_SOFT_THRESHOLD_PCT = 20.0
 DEFAULT_HARD_THRESHOLD_PCT = 50.0
 EXPECTED_WORKLOAD_TIER_ID = "teleport-churn"
 REGION_CROSSING_WORKLOAD_TIER_ID = "region-crossing"
+REQUIRED_BASELINE_WORKLOAD_TIERS: tuple[str, ...] = (
+    EXPECTED_WORKLOAD_TIER_ID,
+    REGION_CROSSING_WORKLOAD_TIER_ID,
+)
 REGION_CROSSING_REPORT_PREFIX = "region-crossing-pss-soak-report-"
 REPORT_GLOB_PATTERNS: tuple[str, ...] = (
     "multi-teleport-pss-soak-report-*.json",
@@ -355,7 +359,7 @@ def validate_baseline_document(
     validate_baseline_workload_contract(
         data,
         source,
-        required_tiers=(EXPECTED_WORKLOAD_TIER_ID,),
+        required_tiers=REQUIRED_BASELINE_WORKLOAD_TIERS,
     )
 
     metric_thresholds = defaults.get("metricThresholds")
@@ -836,7 +840,7 @@ def build_baseline_document(
     return {
         "schemaVersion": SCHEMA_VERSION,
         "provenance": provenance_doc,
-        "workloadContract": build_baseline_workload_contract((EXPECTED_WORKLOAD_TIER_ID,)),
+        "workloadContract": build_baseline_workload_contract(REQUIRED_BASELINE_WORKLOAD_TIERS),
         "defaults": defaults_doc,
         "backends": {k: backends[k] for k in sorted(backends.keys())},
     }
