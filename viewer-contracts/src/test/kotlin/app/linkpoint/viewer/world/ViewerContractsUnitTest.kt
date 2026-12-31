@@ -216,8 +216,10 @@ class ViewerContractsUnitTest {
                 deviceTier = if (ramBytes <= 4L * gib) DeviceTier.CONSTRAINED else DeviceTier.STANDARD,
             )
             val breakdown = profile.jvmHeapCacheBreakdownBytes
-            assertEquals(23, breakdown.size)
+            assertEquals(25, breakdown.size)
             assertEquals(profile.ormRepackPackCacheBytes, breakdown["ormRepackPackCacheBytes"])
+            assertEquals(profile.splitClearcoatPackCacheBytes, breakdown["splitClearcoatPackCacheBytes"])
+            assertEquals(profile.splitSheenPackCacheBytes, breakdown["splitSheenPackCacheBytes"])
             assertEquals(profile.settingsAssetCacheBytes, breakdown["settingsAssetCacheBytes"])
             assertEquals(breakdown.values.sum(), profile.totalJvmHeapCacheBytes)
             assertTrue(
