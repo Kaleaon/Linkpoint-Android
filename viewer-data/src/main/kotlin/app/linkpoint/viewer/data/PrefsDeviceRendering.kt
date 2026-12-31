@@ -15,6 +15,12 @@ interface PrefsDeviceRendering : RenderBackendPrefs {
     var bounceLightLevel: Int
     var adaptiveExposure: Boolean
 
+    /** Render point lights and projectors worn on avatars (default true). */
+    var renderAttachedLights: Boolean
+
+    /** User local point-light cap (`-1` = Auto, `0` = Off, `1..24` = numeric cap; default `-1`). */
+    var maxLocalLights: Int
+
     /** Keep the 3D Filament scene parked in memory when switching to Chat, Map, or other tabs. */
     var keepWorldSceneInBackground: Boolean
 
@@ -109,6 +115,27 @@ internal class PrefsDeviceRenderingDelegate(
     override var adaptiveExposure: Boolean
         get() = host.sp.getBoolean("adaptive_exposure", app.linkpoint.core.scene.ADAPTIVE_EXPOSURE_DEFAULT)
         set(v) = host.editPrefs { putBoolean("adaptive_exposure", v) }
+
+    override var renderAttachedLights: Boolean
+        get() = host.sp.getBoolean(
+            "render_attached_lights",
+            app.linkpoint.viewer.world.RenderSettingBounds.DEFAULT_RENDER_ATTACHED_LIGHTS,
+        )
+        set(v) = host.editPrefs { putBoolean("render_attached_lights", v) }
+
+    override var maxLocalLights: Int
+        get() = app.linkpoint.viewer.world.RenderSettingBounds.clampMaxLocalLights(
+            host.sp.getInt(
+                "max_local_lights",
+                app.linkpoint.viewer.world.RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO,
+            ),
+        )
+        set(v) = host.editPrefs {
+            putInt(
+                "max_local_lights",
+                app.linkpoint.viewer.world.RenderSettingBounds.clampMaxLocalLights(v),
+            )
+        }
 
     override var keepWorldSceneInBackground: Boolean
         get() = host.sp.getBoolean("keep_world_scene_in_background", host.effectiveDefaultKeepWorldSceneInBackground)

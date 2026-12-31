@@ -2262,6 +2262,7 @@
     <string name="world_phototools_save_preset">Salva preset</string>
     <string name="world_phototools_saved_camera_presets">Preset telecamera salvati</string>
     <string name="world_phototools_saved_looks">Look salvati</string>
+    <string name="world_phototools_scene_lights_title">Luci della scena</string>
     <string name="world_phototools_section_camera_lens">Obiettivo e rig fotocamera</string>
     <string name="world_phototools_section_capture_export">Cattura ed esporta</string>
     <string name="world_phototools_section_eep_sky">Cielo e illuminazione EEP</string>

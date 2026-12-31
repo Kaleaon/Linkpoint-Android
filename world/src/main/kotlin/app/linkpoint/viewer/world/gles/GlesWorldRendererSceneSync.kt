@@ -888,6 +888,7 @@ internal fun GlesWorldRenderer.resolveEffectsBudget(): ResolvedEffectsBudget = S
     thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
     baseWeatherShelterCheckIntervalNs = WEATHER_SHELTER_CHECK_INTERVAL_NS,
     effectsBudgetTier = effectsBudgetTier,
+    userMaxLocalLights = maxLocalLights,
 )
 
 internal fun GlesWorldRenderer.evaluateWeatherForFrame(

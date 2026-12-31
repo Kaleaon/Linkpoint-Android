@@ -63,6 +63,7 @@ import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderMemoryTrimmable
+import app.linkpoint.viewer.world.RenderSettingBounds
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VSyncMode
@@ -108,6 +109,8 @@ interface ViewerHostRenderDomain {
     val volumetricCloudsEnabled: MutableStateFlow<Boolean>
     val softShadowPcssEnabled: MutableStateFlow<Boolean>
     val effectsBudgetTier: MutableStateFlow<EffectsBudgetTier>
+    val renderAttachedLights: MutableStateFlow<Boolean>
+    val maxLocalLights: MutableStateFlow<Int>
     val pbrMaterialsEnabled: MutableStateFlow<Boolean>
     val bounceLightLevel: MutableStateFlow<Int>
     val maxTextureDimension: MutableStateFlow<Int>
@@ -204,6 +207,8 @@ interface ViewerHostRenderDomain {
     fun setVolumetricCloudsEnabled(enabled: Boolean)
     fun setSoftShadowPcssEnabled(enabled: Boolean)
     fun setEffectsBudgetTier(tier: EffectsBudgetTier)
+    fun setRenderAttachedLights(enabled: Boolean)
+    fun setMaxLocalLights(limit: Int)
     fun setPbrMaterialsEnabled(enabled: Boolean)
     fun setLslBridgeFlightAssist(enabled: Boolean)
     fun applyRenderMemoryBudget(requestedVramMb: Int)
@@ -477,6 +482,12 @@ internal class ViewerHostRenderDomainImpl(
 
     /** Explicit effects budget tier controlling local light, particle, and weather drop ceilings. */
     override val effectsBudgetTier = MutableStateFlow(prefs.effectsBudgetTier)
+
+    /** Whether body-attached avatar point/spot lights (e.g. face lights) are rendered. */
+    override val renderAttachedLights = MutableStateFlow(prefs.renderAttachedLights)
+
+    /** User local light cap (`-1` = Auto, `0` = Off, `1..24` = explicit cap). */
+    override val maxLocalLights = MutableStateFlow(prefs.maxLocalLights)
 
     /** User preference for glTF 2.0 PBR materials and PBR terrain (auto-disabled on Vulkan < 1.2). */
     override val pbrMaterialsEnabled = MutableStateFlow(prefs.pbrMaterialsEnabled)
@@ -1117,6 +1128,21 @@ internal class ViewerHostRenderDomainImpl(
         with(host) {
             prefs.effectsBudgetTier = tier
             effectsBudgetTier.value = tier
+        }
+    }
+
+    override fun setRenderAttachedLights(enabled: Boolean) {
+        with(host) {
+            prefs.renderAttachedLights = enabled
+            renderAttachedLights.value = enabled
+        }
+    }
+
+    override fun setMaxLocalLights(limit: Int) {
+        with(host) {
+            val clamped = RenderSettingBounds.clampMaxLocalLights(limit)
+            prefs.maxLocalLights = clamped
+            maxLocalLights.value = clamped
         }
     }
 

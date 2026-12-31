@@ -676,7 +676,13 @@
     <string name="settings_graphics_god_rays_summary_constrained">Отключено на ограниченных устройствах, пока дополнительные постэффекты ограничены</string>
     <string name="settings_graphics_god_rays_summary_thermal">Приостановлено при активной тепловой защите для снижения нагрева GPU</string>
     <string name="settings_graphics_governor_priority_title">Приоритет нагрузки</string>
+    <string name="settings_graphics_local_attached_lights_synced">Синхронизировано с быстрыми настройками и Phototools</string>
+    <string name="settings_graphics_local_attached_lights_title">Локальные и прикреплённые источники света</string>
     <string name="settings_graphics_max_attachments_per_avatar_label">Макс. вложений на аватар</string>
+    <string name="settings_graphics_max_local_lights_auto">Авто</string>
+    <string name="settings_graphics_max_local_lights_label">Макс. локальных источников света</string>
+    <string name="settings_graphics_max_local_lights_off">Выкл. (0)</string>
+    <string name="settings_graphics_max_local_lights_summary">Ограничивает ближайшие источники света в мире. Значение Выкл. (0) отключает мировые источники, оставляя студийный свет Phototools активным.</string>
     <string name="settings_graphics_max_non_impostor_avatars_label">Макс. детализированных аватаров</string>
     <string name="settings_graphics_max_non_impostor_avatars_unlimited">Без ограничений</string>
     <plurals name="settings_graphics_panel_subtitle">
@@ -699,6 +705,8 @@
     <string name="settings_graphics_preset_high">Высокое</string>
     <string name="settings_graphics_preset_low">Низкое</string>
     <string name="settings_graphics_preset_mid">Среднее</string>
+    <string name="settings_graphics_render_attached_lights_summary">Отображать источники света на аватарах, например подсветку лица и фонарики. Источники HUD всегда исключаются.</string>
+    <string name="settings_graphics_render_attached_lights_title">Прикреплённые источники света (подсветка лица)</string>
     <string name="settings_graphics_sky_aurora_summary_battery_saver">Приостановлено в режиме экономии заряда для продления работы батареи</string>
     <string name="settings_graphics_sky_aurora_summary_constrained">Отключено на ограниченных устройствах, пока дополнительные постэффекты ограничены</string>
     <string name="settings_graphics_sky_aurora_summary_thermal">Приостановлено при активной тепловой защите для снижения нагрева GPU</string>

@@ -638,6 +638,7 @@ internal class WorldRendererHudDelegate(
             thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
             lightFarClipMeters = LIGHT_FAR_CLIP,
             effectsBudgetTier = effectsBudgetTier,
+            userMaxLocalLights = maxLocalLights,
         )
     }
 

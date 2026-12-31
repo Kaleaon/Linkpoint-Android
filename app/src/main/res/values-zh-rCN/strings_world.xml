@@ -1938,6 +1938,7 @@
     <string name="world_phototools_save_preset">保存预设</string>
     <string name="world_phototools_saved_camera_presets">已保存相机预设</string>
     <string name="world_phototools_saved_looks">已保存风格</string>
+    <string name="world_phototools_scene_lights_title">场景灯光</string>
     <string name="world_phototools_section_camera_lens">相机镜头与机位</string>
     <string name="world_phototools_section_capture_export">拍摄与导出</string>
     <string name="world_phototools_section_eep_sky">EEP 天空与光照</string>
