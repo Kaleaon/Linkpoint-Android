@@ -44,7 +44,7 @@ internal fun Materials.validBindableTexture(texture: Texture?): Texture? = textu
 }
 
 internal fun Materials.registerTerrainInstanceImpl(mi: MaterialInstance) {
-    terrainInstance = mi
+    val _ = terrainInstances.add(mi)
     mi.setParameter("uUseProjector", 0f)
     mi.setParameter("uProjMap", white, sampler)
     mi.setParameter("uUseProjector1", 0f)
@@ -90,9 +90,7 @@ internal fun Materials.createUnlitTerrainInstanceImpl(
 }
 
 internal fun Materials.unregisterTerrainInstanceImpl(mi: MaterialInstance) {
-    if (terrainInstance === mi) {
-        terrainInstance = null
-    }
+    val _ = terrainInstances.remove(mi)
     projectorShadowScope.onInstanceRetired(mi)
 }
 
@@ -104,15 +102,13 @@ internal fun Materials.retireTerrainInstanceImpl(mi: MaterialInstance) {
 }
 
 internal fun Materials.registerUnlitTerrainInstanceImpl(mi: MaterialInstance) {
-    unlitTerrainInstance = mi
+    val _ = unlitTerrainInstances.add(mi)
     applyLight(mi, lastLighting)
     applyCachedWorldFog(mi)
 }
 
 internal fun Materials.unregisterUnlitTerrainInstanceImpl(mi: MaterialInstance) {
-    if (unlitTerrainInstance === mi) {
-        unlitTerrainInstance = null
-    }
+    val _ = unlitTerrainInstances.remove(mi)
 }
 
 internal fun Materials.retireUnlitTerrainInstanceImpl(mi: MaterialInstance) {
@@ -164,7 +160,7 @@ internal inline fun Materials.forEachLitPrimInstance(action: (MaterialInstance) 
 
 internal inline fun Materials.forEachLitAndMaskedInstance(action: (MaterialInstance) -> Unit) {
     forEachLitPrimInstance(action)
-    terrainInstance?.let { mi ->
+    for (mi in terrainInstances) {
         if (safeMaterialNativeObject(mi) != 0L) action(mi)
     }
 }

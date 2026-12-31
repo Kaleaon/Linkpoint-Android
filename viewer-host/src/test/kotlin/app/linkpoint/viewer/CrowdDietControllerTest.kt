@@ -16,6 +16,9 @@ import app.linkpoint.core.model.ScriptResourceSummary
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.scene.AttachmentComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
+import app.linkpoint.viewer.host.ViewerHostBridge
+import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.ui.UiText
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -664,6 +667,88 @@ class CrowdDietControllerTest {
         assertEquals(setOf(firstSpineId, secondSpineId), stateAfterPartial.shedItemIds)
         assertEquals(80_000, stateAfterPartial.estimatedArcSaved)
         assertEquals(2_000_000L, stateAfterPartial.estimatedScriptMemorySavedBytes)
+    }
+
+    @Test
+    fun partialCapSkippedRestoreRetainsOnlySkippedShedItemsAndShowsAttachmentLimitNotice() = runTest {
+        val complexity = sampleComplexityReport()
+        val wingsId = requireNotNull(complexity.attachments[0].attachItemId)
+        val hairId = requireNotNull(complexity.attachments[1].attachItemId)
+        val gateway = FakeCrowdDietGateway()
+        val controller = CrowdDietController(gateway)
+
+        val started = controller.startCrowdDiet(CrowdDietPreset.UNDER_80K_ARC, complexity)
+        assertTrue(started.started)
+        assertEquals(setOf(wingsId, hairId), controller.state.value.shedItemIds)
+
+        val limitMsg = "Attachment limit reached (38 / 38). Skipped 1 attachment."
+        gateway.nextRestoreResult = TryOnRevertResult(
+            restoredAttachmentCount = 1,
+            skippedAttachmentIds = setOf(hairId),
+            attachmentLimitMessage = limitMsg,
+        )
+        val partialRestore = controller.restoreOutfit()
+        assertFalse(partialRestore.isFullRevert)
+        assertTrue(partialRestore.isPartialRevert)
+
+        val stateAfterPartial = controller.state.value
+        assertTrue("Cap-skipped restore must keep Crowd Diet active", stateAfterPartial.active)
+        assertEquals(setOf(hairId), stateAfterPartial.shedItemIds)
+        assertEquals(1, stateAfterPartial.shedCount)
+        assertTrue(stateAfterPartial.lastNoticeIsError)
+        assertEquals(UiText.DynamicString(limitMsg), stateAfterPartial.lastNotice)
+
+        gateway.nextRestoreResult = TryOnRevertResult(restoredAttachmentCount = 1)
+        val retryRestore = controller.restoreOutfit()
+        assertTrue(retryRestore.isFullRevert)
+        assertEquals(setOf(hairId), gateway.lastRestoreAttachmentIds)
+        assertFalse(controller.state.value.active)
+        assertTrue(controller.state.value.shedItems.isEmpty())
+        assertFalse(controller.state.value.lastNoticeIsError)
+    }
+
+    @Test
+    fun zeroFitCapSkipRetainsAllShedItemsAndCofSyncFailurePreservesPriority() = runTest {
+        val complexity = sampleComplexityReport()
+        val wingsId = requireNotNull(complexity.attachments[0].attachItemId)
+        val hairId = requireNotNull(complexity.attachments[1].attachItemId)
+        val gateway = FakeCrowdDietGateway()
+        val controller = CrowdDietController(gateway)
+
+        assertTrue(controller.startCrowdDiet(CrowdDietPreset.UNDER_80K_ARC, complexity).started)
+
+        val zeroFitMsg = "Attachment limit reached (38 / 38). Detach an item before adding more attachments."
+        gateway.nextRestoreResult = TryOnRevertResult(
+            restoredAttachmentCount = 0,
+            skippedAttachmentIds = setOf(wingsId, hairId),
+            attachmentLimitMessage = zeroFitMsg,
+        )
+        val zeroFit = controller.restoreOutfit()
+        assertFalse(zeroFit.isFullRevert)
+        assertTrue(zeroFit.isPartialRevert)
+        assertTrue(controller.state.value.active)
+        assertEquals(setOf(wingsId, hairId), controller.state.value.shedItemIds)
+        assertEquals(UiText.DynamicString(zeroFitMsg), controller.state.value.lastNotice)
+        assertTrue(controller.state.value.lastNoticeIsError)
+
+        // When both cap overflow and COF_SYNC_FAILED occur, COF_SYNC_FAILED takes priority and must not prune shedItems.
+        gateway.nextRestoreResult = TryOnRevertResult(
+            restoredAttachmentCount = 1,
+            skippedAttachmentIds = setOf(hairId),
+            attachmentLimitMessage = "Attachment limit reached (38 / 38). Skipped 1 attachment.",
+            failureReason = TryOnRevertFailureReason.COF_SYNC_FAILED,
+            failureMessage = "Failed to update Current Outfit folder while reverting try-on changes.",
+        )
+        val cofFailed = controller.restoreOutfit()
+        assertFalse(cofFailed.isFullRevert)
+        assertFalse(cofFailed.isPartialRevert)
+        assertTrue(controller.state.value.active)
+        assertEquals(setOf(wingsId, hairId), controller.state.value.shedItemIds)
+        assertEquals(
+            UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.TRY_ON_NOTICE_REVERT_COF_SYNC_FAILED)),
+            controller.state.value.lastNotice,
+        )
+        assertTrue(controller.state.value.lastNoticeIsError)
     }
 
     @Test

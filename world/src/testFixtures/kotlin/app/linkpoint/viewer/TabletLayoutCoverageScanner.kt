@@ -33,6 +33,13 @@ object TabletLayoutCoverageScanner {
         val viewportHeightDp: Float?,
     )
 
+    data class FoldablePackSweepCall(
+        val viewportWidthDp: Float?,
+        val viewportHeightDp: Float?,
+        val postureKind: String?,
+        val fontScale: Float = 1.0f,
+    )
+
     data class ScanReport(
         val violations: List<String>,
     ) {
@@ -52,6 +59,9 @@ object TabletLayoutCoverageScanner {
     )
     private val FLAT_TABLET_PACK_SWEEP_RE = Regex(
         """runAll21NavChromePacksOnFlatTablet\s*\(([\s\S]*?)\)""",
+    )
+    private val FOLDABLE_PACK_SWEEP_RE = Regex(
+        """runAll21NavChromePacksOnFoldablePosture\s*\(([\s\S]*?)\)""",
     )
     private val NAME_ARG_RE = Regex("""\bname\s*=\s*"([^"]+)"""")
     private val WIDTH_ARG_RE = Regex("""\bviewportWidthDp\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\b""")
@@ -112,7 +122,24 @@ object TabletLayoutCoverageScanner {
         }
         .toList()
 
+    fun parseFoldablePackSweeps(source: String): List<FoldablePackSweepCall> = FOLDABLE_PACK_SWEEP_RE
+        .findAll(source)
+        .map { match ->
+            val body = match.groupValues[1]
+            FoldablePackSweepCall(
+                viewportWidthDp = WIDTH_ARG_RE.find(body)?.groupValues?.get(1)?.toFloatOrNull(),
+                viewportHeightDp = HEIGHT_ARG_RE.find(body)?.groupValues?.get(1)?.toFloatOrNull(),
+                postureKind = POSTURE_KIND_ARG_RE.find(body)?.groupValues?.get(1),
+                fontScale = FONT_SCALE_ARG_RE.find(body)?.groupValues?.get(1)?.toFloatOrNull() ?: 1.0f,
+            )
+        }
+        .toList()
+
     private fun ConfigCall.isFlatPosture(): Boolean = postureKind == null || postureKind == "DevicePostureKind.FLAT"
+
+    private fun ConfigCall.isBookPosture(): Boolean = postureKind == "DevicePostureKind.BOOK"
+
+    private fun ConfigCall.isTabletopPosture(): Boolean = postureKind == "DevicePostureKind.TABLETOP"
 
     private fun ConfigCall.isPortraitTablet(): Boolean = isFlatPosture() &&
         (viewportWidthDp ?: 0f) >= 768f &&
@@ -231,6 +258,100 @@ object TabletLayoutCoverageScanner {
         if (!hasFlatPortraitTabletIme) {
             violations += "CatalogFormFactorMatrixComposeRobolectricTest.kt is missing a flat portrait " +
                 "tablet (800x1280dp or 840x1200dp) IME-open config with non-zero imeBottomDp, statusBarTopDp, and navigationBarBottomDp"
+        }
+
+        // Foldable BOOK and TABLETOP matrix configs (600dp + 840dp, default and IME-open).
+        val requiredFoldableBookViewports = listOf(
+            600f to 900f,
+            840f to 1200f,
+        )
+        for ((width, height) in requiredFoldableBookViewports) {
+            val covered = configs.any { cfg ->
+                cfg.isBookPosture() &&
+                    cfg.useSplitHost &&
+                    cfg.viewportWidthDp == width &&
+                    cfg.viewportHeightDp == height &&
+                    cfg.imeBottomDp == 0f
+            }
+            if (!covered) {
+                violations += "CatalogFormFactorMatrixComposeRobolectricTest.kt is missing a foldable BOOK " +
+                    "(postureKind = DevicePostureKind.BOOK, useSplitHost = true) matrix run at ${width.toInt()}x${height.toInt()}dp"
+            }
+            val imeCovered = configs.any { cfg ->
+                cfg.isBookPosture() &&
+                    cfg.useSplitHost &&
+                    cfg.viewportWidthDp == width &&
+                    cfg.viewportHeightDp == height &&
+                    cfg.imeBottomDp > 0f
+            }
+            if (!imeCovered) {
+                violations += "CatalogFormFactorMatrixComposeRobolectricTest.kt is missing a foldable BOOK " +
+                    "IME-open (imeBottomDp > 0f) matrix run at ${width.toInt()}x${height.toInt()}dp"
+            }
+        }
+
+        val requiredFoldableTabletopViewports = listOf(
+            600f to 800f,
+            840f to 1200f,
+        )
+        for ((width, height) in requiredFoldableTabletopViewports) {
+            val covered = configs.any { cfg ->
+                cfg.isTabletopPosture() &&
+                    cfg.useSplitHost &&
+                    cfg.viewportWidthDp == width &&
+                    cfg.viewportHeightDp == height &&
+                    cfg.imeBottomDp == 0f
+            }
+            if (!covered) {
+                violations += "CatalogFormFactorMatrixComposeRobolectricTest.kt is missing a foldable TABLETOP " +
+                    "(postureKind = DevicePostureKind.TABLETOP, useSplitHost = true) matrix run at ${width.toInt()}x${height.toInt()}dp"
+            }
+            val imeCovered = configs.any { cfg ->
+                cfg.isTabletopPosture() &&
+                    cfg.useSplitHost &&
+                    cfg.viewportWidthDp == width &&
+                    cfg.viewportHeightDp == height &&
+                    cfg.imeBottomDp > 0f
+            }
+            if (!imeCovered) {
+                violations += "CatalogFormFactorMatrixComposeRobolectricTest.kt is missing a foldable TABLETOP " +
+                    "IME-open (imeBottomDp > 0f) matrix run at ${width.toInt()}x${height.toInt()}dp"
+            }
+        }
+
+        val hasFoldableBookFontScale15 = configs.any { cfg ->
+            cfg.isBookPosture() && cfg.fontScale == 1.5f
+        }
+        if (!hasFoldableBookFontScale15) {
+            violations += "CatalogFormFactorMatrixComposeRobolectricTest.kt is missing a foldable BOOK " +
+                "matrix run at fontScale=1.5f"
+        }
+        val hasFoldableBookRtl = configs.any { cfg ->
+            cfg.isBookPosture() && cfg.layoutDirection == "LayoutDirection.Rtl"
+        }
+        if (!hasFoldableBookRtl) {
+            violations += "CatalogFormFactorMatrixComposeRobolectricTest.kt is missing a foldable BOOK " +
+                "RTL (layoutDirection = LayoutDirection.Rtl) matrix run"
+        }
+
+        // All-21-pack foldable BOOK and TABLETOP sweeps (600dp + 840dp).
+        val foldableSweeps = parseFoldablePackSweeps(source)
+        val requiredFoldableSweeps = listOf(
+            Triple(600f, 900f, "DevicePostureKind.BOOK"),
+            Triple(600f, 800f, "DevicePostureKind.TABLETOP"),
+            Triple(840f, 1200f, "DevicePostureKind.BOOK"),
+            Triple(840f, 1200f, "DevicePostureKind.TABLETOP"),
+        )
+        for ((width, height, posture) in requiredFoldableSweeps) {
+            val covered = foldableSweeps.any { sweep ->
+                sweep.viewportWidthDp == width &&
+                    sweep.viewportHeightDp == height &&
+                    sweep.postureKind == posture
+            }
+            if (!covered) {
+                violations += "CatalogFormFactorMatrixComposeRobolectricTest.kt is missing a foldable " +
+                    "all-21-pack sweep (runAll21NavChromePacksOnFoldablePosture) for $posture at ${width.toInt()}x${height.toInt()}dp"
+            }
         }
 
         return violations
