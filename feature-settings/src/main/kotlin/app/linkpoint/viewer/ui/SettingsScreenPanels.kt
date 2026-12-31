@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,6 +31,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -467,6 +469,7 @@ internal fun SettingsLovensePanel(
                     onValueChange = { state.lovenseHttpPortText = it.filter { ch -> ch.isDigit() }.take(5) },
                     label = { Text(viewerStringResource("settings_lovense_http_port_label", "HTTP Port")) },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier =
                     Modifier
                         .weight(1f)
@@ -477,6 +480,7 @@ internal fun SettingsLovensePanel(
                     onValueChange = { state.lovenseHttpsPortText = it.filter { ch -> ch.isDigit() }.take(5) },
                     label = { Text(viewerStringResource("settings_lovense_https_port_label", "HTTPS Port")) },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier =
                     Modifier
                         .weight(1f)

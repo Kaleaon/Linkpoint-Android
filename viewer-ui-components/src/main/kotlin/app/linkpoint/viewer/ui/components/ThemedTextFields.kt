@@ -46,6 +46,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Constraints
@@ -106,6 +108,10 @@ fun ThemedTextField(
     shape: Shape? = null,
     accessibilityLabel: String? = null,
 ) {
+    val effectiveKeyboardOptions = resolveThemedTextFieldKeyboardOptions(
+        visualTransformation = visualTransformation,
+        keyboardOptions = keyboardOptions,
+    )
     ThemedTextFieldShell(
         modifier = modifier,
         enabled = enabled,
@@ -125,7 +131,7 @@ fun ThemedTextField(
                 enabled = enabled,
                 readOnly = readOnly,
                 textStyle = mergedTextStyle,
-                keyboardOptions = keyboardOptions,
+                keyboardOptions = effectiveKeyboardOptions,
                 keyboardActions = keyboardActions,
                 singleLine = singleLine,
                 maxLines = maxLines,
@@ -162,7 +168,7 @@ fun ThemedTextField(
             supportingText = resolvedSupportingText,
             isError = effectiveIsError,
             visualTransformation = visualTransformation,
-            keyboardOptions = keyboardOptions,
+            keyboardOptions = effectiveKeyboardOptions,
             keyboardActions = keyboardActions,
             singleLine = singleLine,
             maxLines = maxLines,
@@ -215,6 +221,10 @@ fun ThemedTextField(
     shape: Shape? = null,
     accessibilityLabel: String? = null,
 ) {
+    val effectiveKeyboardOptions = resolveThemedTextFieldKeyboardOptions(
+        visualTransformation = visualTransformation,
+        keyboardOptions = keyboardOptions,
+    )
     ThemedTextFieldShell(
         modifier = modifier,
         enabled = enabled,
@@ -234,7 +244,7 @@ fun ThemedTextField(
                 enabled = enabled,
                 readOnly = readOnly,
                 textStyle = mergedTextStyle,
-                keyboardOptions = keyboardOptions,
+                keyboardOptions = effectiveKeyboardOptions,
                 keyboardActions = keyboardActions,
                 singleLine = singleLine,
                 maxLines = maxLines,
@@ -271,7 +281,7 @@ fun ThemedTextField(
             supportingText = resolvedSupportingText,
             isError = effectiveIsError,
             visualTransformation = visualTransformation,
-            keyboardOptions = keyboardOptions,
+            keyboardOptions = effectiveKeyboardOptions,
             keyboardActions = keyboardActions,
             singleLine = singleLine,
             maxLines = maxLines,
@@ -281,6 +291,31 @@ fun ThemedTextField(
             colors = colors,
         )
     }
+}
+
+internal fun resolveThemedTextFieldKeyboardOptions(
+    visualTransformation: VisualTransformation,
+    keyboardOptions: KeyboardOptions,
+): KeyboardOptions {
+    if (visualTransformation !is PasswordVisualTransformation) return keyboardOptions
+    val resolvedKeyboardType = when (keyboardOptions.keyboardType) {
+        KeyboardType.Unspecified,
+        KeyboardType.Text,
+        -> KeyboardType.Password
+
+        else -> keyboardOptions.keyboardType
+    }
+    val resolvedAutoCorrect = keyboardOptions.autoCorrectEnabled ?: false
+    if (
+        resolvedKeyboardType == keyboardOptions.keyboardType &&
+        resolvedAutoCorrect == keyboardOptions.autoCorrectEnabled
+    ) {
+        return keyboardOptions
+    }
+    return keyboardOptions.copy(
+        keyboardType = resolvedKeyboardType,
+        autoCorrectEnabled = resolvedAutoCorrect,
+    )
 }
 
 /**
