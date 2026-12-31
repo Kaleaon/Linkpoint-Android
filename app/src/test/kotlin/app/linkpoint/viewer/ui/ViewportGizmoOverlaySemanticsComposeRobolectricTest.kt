@@ -206,6 +206,17 @@ class ViewportGizmoOverlaySemanticsComposeRobolectricTest {
             .assert(hasRole(Role.Switch))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
             .assertIsOn()
+
+        stateFlow.value = stateFlow.value.copy(
+            coordFrame = GizmoCoordFrame.REFERENCE,
+        )
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("gizmo_frame_toggle")
+            .assert(hasRole(Role.Button))
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Selected))
+            .assertContentDescriptionEquals("Coordinate frame")
+            .assert(hasStateDescription("Reference"))
     }
 
     @Test
