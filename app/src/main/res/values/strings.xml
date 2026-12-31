@@ -9937,7 +9937,10 @@
     <string name="settings_parcel_admin_highlight_group_label">Group</string>
     <string name="settings_parcel_admin_highlight_others_label">Others</string>
     <string name="settings_parcel_admin_highlight_selected">Highlight Selected (%1$d)</string>
-    <string name="settings_parcel_admin_highlight_selected_label">%1$d owners</string>
+    <plurals name="settings_parcel_admin_highlight_selected_label">
+        <item quantity="one">%1$d owner</item>
+        <item quantity="other">%1$d owners</item>
+    </plurals>
     <string name="settings_parcel_admin_keep_editing">Keep editing</string>
     <string name="settings_parcel_admin_keep_local_edits">Keep local edits</string>
     <string name="settings_parcel_admin_land_and_parcel">Land &amp; Parcel</string>
@@ -10471,12 +10474,12 @@
     <string name="settings_voice_shortcuts_just_now">just now</string>
     <string name="settings_voice_shortcuts_panel_title">Voice Shortcuts</string>
     <string name="settings_voice_shortcuts_paused_synced">Turn on Sync dynamic shortcuts to expose favorite landmarks and Quick Routines to Google Assistant.</string>
-    <string name="settings_voice_shortcuts_phrase_landmark">"Hey Google, go to %1$s in Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_mute_voice">"Hey Google, mute voice in Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_online_friends">"Hey Google, open online friends in Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_routine">"Hey Google, run %1$s in Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_teleport_home">"Hey Google, teleport home in Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_upload_texture">"Hey Google, upload texture in Linkpoint"</string>
+    <string name="settings_voice_shortcuts_phrase_landmark">\"Hey Google, go to %1$s in Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_mute_voice">\"Hey Google, mute voice in Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_online_friends">\"Hey Google, open online friends in Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_routine">\"Hey Google, run %1$s in Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_teleport_home">\"Hey Google, teleport home in Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_upload_texture">\"Hey Google, upload texture in Linkpoint\"</string>
     <string name="settings_voice_shortcuts_section_core">Core Voice Commands</string>
     <string name="settings_voice_shortcuts_section_synced">Synced Routines &amp; Landmarks</string>
     <string name="settings_voice_shortcuts_status_never">Not synced yet · Static commands ready (%1$d)</string>
@@ -18225,8 +18228,14 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_parcel_flag_use_ban_list">Enforce Ban List</string>
     <string name="world_parcel_highlight_banner_clear">Clear</string>
     <string name="world_parcel_highlight_banner_clear_cd">Clear 3D parcel object highlight</string>
-    <string name="world_parcel_highlight_banner_default">Highlighting %1$d parcel objects</string>
-    <string name="world_parcel_highlight_banner_label_objects">Highlighting %1$s · %2$d objects</string>
+    <plurals name="world_parcel_highlight_banner_default">
+        <item quantity="one">Highlighting %1$d parcel object</item>
+        <item quantity="other">Highlighting %1$d parcel objects</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_label_objects">
+        <item quantity="one">Highlighting %1$s · %2$d object</item>
+        <item quantity="other">Highlighting %1$s · %2$d objects</item>
+    </plurals>
     <string name="world_parcel_highlight_banner_label_only">Highlighting %1$s</string>
     <plurals name="world_parcel_highlight_banner_label_prims">
         <item quantity="one">Highlighting %1$s · %2$d prim</item>

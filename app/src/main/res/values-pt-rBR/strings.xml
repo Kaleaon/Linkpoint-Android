@@ -10212,7 +10212,11 @@
     <string name="settings_parcel_admin_highlight_group_label">Grupo</string>
     <string name="settings_parcel_admin_highlight_others_label">Outros</string>
     <string name="settings_parcel_admin_highlight_selected">Destacar selecionados (%1$d)</string>
-    <string name="settings_parcel_admin_highlight_selected_label">%1$d proprietários</string>
+    <plurals name="settings_parcel_admin_highlight_selected_label">
+        <item quantity="one">%1$d proprietários</item>
+        <item quantity="many">%1$d proprietários</item>
+        <item quantity="other">%1$d proprietários</item>
+    </plurals>
     <string name="settings_parcel_admin_keep_editing">Continuar editando</string>
     <string name="settings_parcel_admin_keep_local_edits">Manter edições locais</string>
     <string name="settings_parcel_admin_land_and_parcel">Terreno e parcela</string>
@@ -10745,12 +10749,12 @@
     <string name="settings_voice_shortcuts_just_now">agora mesmo</string>
     <string name="settings_voice_shortcuts_panel_title">Atalhos de voz</string>
     <string name="settings_voice_shortcuts_paused_synced">Ative Sincronizar atalhos dinâmicos para disponibilizar marcos favoritos e rotinas rápidas ao Google Assistente.</string>
-    <string name="settings_voice_shortcuts_phrase_landmark">"Ok Google, ir para %1$s no Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_mute_voice">"Ok Google, silenciar voz no Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_online_friends">"Ok Google, abrir amigos online no Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_routine">"Ok Google, executar %1$s no Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_teleport_home">"Ok Google, teletransportar para casa no Linkpoint"</string>
-    <string name="settings_voice_shortcuts_phrase_upload_texture">"Ok Google, enviar textura no Linkpoint"</string>
+    <string name="settings_voice_shortcuts_phrase_landmark">\"Ok Google, ir para %1$s no Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_mute_voice">\"Ok Google, silenciar voz no Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_online_friends">\"Ok Google, abrir amigos online no Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_routine">\"Ok Google, executar %1$s no Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_teleport_home">\"Ok Google, teletransportar para casa no Linkpoint\"</string>
+    <string name="settings_voice_shortcuts_phrase_upload_texture">\"Ok Google, enviar textura no Linkpoint\"</string>
     <string name="settings_voice_shortcuts_section_core">Comandos de voz principais</string>
     <string name="settings_voice_shortcuts_section_synced">Rotinas e marcos sincronizados</string>
     <string name="settings_voice_shortcuts_status_never">Ainda não sincronizado · %1$d comandos estáticos prontos</string>
@@ -18770,8 +18774,16 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_parcel_flag_use_ban_list">Aplicar lista de banidos</string>
     <string name="world_parcel_highlight_banner_clear">Limpar</string>
     <string name="world_parcel_highlight_banner_clear_cd">Limpar destaque 3D de objetos do terreno</string>
-    <string name="world_parcel_highlight_banner_default">Destacando %1$d objetos do terreno</string>
-    <string name="world_parcel_highlight_banner_label_objects">Destacando %1$s · %2$d objetos</string>
+    <plurals name="world_parcel_highlight_banner_default">
+        <item quantity="one">Destacando %1$d objetos do terreno</item>
+        <item quantity="many">Destacando %1$d objetos do terreno</item>
+        <item quantity="other">Destacando %1$d objetos do terreno</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_label_objects">
+        <item quantity="one">Destacando %1$s · %2$d objetos</item>
+        <item quantity="many">Destacando %1$s · %2$d objetos</item>
+        <item quantity="other">Destacando %1$s · %2$d objetos</item>
+    </plurals>
     <string name="world_parcel_highlight_banner_label_only">Destacando %1$s</string>
     <plurals name="world_parcel_highlight_banner_label_prims">
         <item quantity="many">Destacando %1$s · %2$d prims</item>
