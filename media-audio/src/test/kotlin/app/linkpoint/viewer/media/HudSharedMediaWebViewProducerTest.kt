@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.media
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.MediaDomainDecision
 import app.linkpoint.core.audio.MediaDomainFilterStore
@@ -1408,6 +1409,389 @@ class HudSharedMediaWebViewProducerTest {
             assertEquals(0, producer.pollAndProduce())
             assertEquals(0, producer.activePoolSize)
             assertTrue(createdSurfaces.single().isDestroyed)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun trimMemoryModerateEvictsUnfocusedInWorldSlotsWhileKeepingFocusedAndHudSlots() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(stubHttp(), scope, deviceTier = DeviceTier.HIGH_END)
+            val cameraPos = Vec3(128f, 128f, 25f)
+            val focusedWorldId = seedMediaPrim(
+                session = session,
+                localId = 900L,
+                fullId = UUID(0L, 900L),
+                attachmentPoint = 0,
+                position = Vec3(132f, 128f, 25f),
+                url = "https://example.com/focused-world",
+                widthPx = 128,
+                heightPx = 128,
+                clearFocusAfterSeed = false,
+            )
+            val hudId = seedMediaPrim(
+                session = session,
+                localId = 901L,
+                fullId = UUID(0L, 901L),
+                attachmentPoint = AttachmentPoint.HUD_TOP,
+                url = "https://example.com/hud",
+                widthPx = 128,
+                heightPx = 128,
+                clearFocusAfterSeed = false,
+            )
+            val unfocusedWorldId = seedMediaPrim(
+                session = session,
+                localId = 902L,
+                fullId = UUID(0L, 902L),
+                attachmentPoint = 0,
+                position = Vec3(134f, 128f, 25f),
+                url = "https://example.com/unfocused-world",
+                widthPx = 128,
+                heightPx = 128,
+                clearFocusAfterSeed = false,
+            )
+            // Keep focusedWorldId as the focused face.
+            session.focusObjectMedia(focusedWorldId, 0)
+
+            val surfacesByUrl = mutableMapOf<String, FakeSurface>()
+            var nowMs = 1_000L
+            val producer = HudSharedMediaWebViewProducer(
+                session = session,
+                deviceTierProvider = { DeviceTier.HIGH_END },
+                surfaceFactory = { w, h, onCrash ->
+                    FakeSurface(w, h, onCrash)
+                },
+                faceSurfaceFactory = { _, w, h, _, onCrash ->
+                    FakeSurface(w, h, onCrash).also { surface ->
+                        surfacesByUrl["slot-${surfacesByUrl.size}"] = surface
+                    }
+                },
+                clockMs = { nowMs },
+                referencePositionProvider = { cameraPos },
+            )
+
+            assertEquals(3, producer.pollAndProduce())
+            assertEquals(3, producer.activePoolSize)
+            val _ = session.drainMediaFrames()
+
+            producer.trimMemory(MemoryTrimTier.MODERATE)
+
+            assertEquals(
+                setOf(
+                    HudSharedMediaFaceKey(focusedWorldId, 0),
+                    HudSharedMediaFaceKey(hudId, 0),
+                ),
+                producer.activeFaceKeys,
+            )
+            assertFalse(HudSharedMediaFaceKey(unfocusedWorldId, 0) in producer.activeFaceKeys)
+            assertEquals(1, surfacesByUrl.values.count { it.isDestroyed })
+            assertEquals(2, surfacesByUrl.values.count { !it.isDestroyed })
+            assertFalse(producer.isInTrimCooldown(nowMs))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun trimMemoryNormalCapsPoolToSingleFocusedOrHudSlot() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(stubHttp(), scope, deviceTier = DeviceTier.HIGH_END)
+            val cameraPos = Vec3(128f, 128f, 25f)
+            val hudA = seedMediaPrim(
+                session = session,
+                localId = 910L,
+                fullId = UUID(0L, 910L),
+                attachmentPoint = AttachmentPoint.HUD_TOP,
+                url = "https://example.com/hud-a",
+                widthPx = 64,
+                heightPx = 64,
+            )
+            val hudB = seedMediaPrim(
+                session = session,
+                localId = 911L,
+                fullId = UUID(0L, 911L),
+                attachmentPoint = AttachmentPoint.HUD_BOTTOM,
+                url = "https://example.com/hud-b",
+                widthPx = 64,
+                heightPx = 64,
+            )
+            val unfocusedWorld = seedMediaPrim(
+                session = session,
+                localId = 912L,
+                fullId = UUID(0L, 912L),
+                attachmentPoint = 0,
+                position = Vec3(132f, 128f, 25f),
+                url = "https://example.com/world-c",
+                widthPx = 64,
+                heightPx = 64,
+            )
+            session.focusObjectMedia(hudB, 0)
+
+            val createdSurfaces = mutableListOf<FakeSurface>()
+            var nowMs = 2_000L
+            val producer = HudSharedMediaWebViewProducer(
+                session = session,
+                deviceTierProvider = { DeviceTier.HIGH_END },
+                surfaceFactory = { w, h, onCrash ->
+                    FakeSurface(w, h, onCrash).also { createdSurfaces += it }
+                },
+                clockMs = { nowMs },
+                referencePositionProvider = { cameraPos },
+            )
+
+            assertEquals(3, producer.pollAndProduce())
+            assertEquals(3, producer.activePoolSize)
+            val _ = session.drainMediaFrames()
+
+            // NORMAL trim retains only the single highest-priority focused/HUD slot (hudB).
+            producer.trimMemory(MemoryTrimTier.NORMAL)
+            assertEquals(setOf(HudSharedMediaFaceKey(hudB, 0)), producer.activeFaceKeys)
+            assertFalse(HudSharedMediaFaceKey(hudA, 0) in producer.activeFaceKeys)
+            assertFalse(HudSharedMediaFaceKey(unfocusedWorld, 0) in producer.activeFaceKeys)
+            assertEquals(2, createdSurfaces.count { it.isDestroyed })
+            assertEquals(1, createdSurfaces.count { !it.isDestroyed })
+
+            // When only an unfocused in-world slot is pooled, NORMAL trim evicts it as well.
+            session.stopObjectMedia(hudA, 0)
+            session.stopObjectMedia(hudB, 0)
+            session.clearObjectMediaFocus()
+            nowMs += 600L
+            assertEquals(1, producer.pollAndProduce())
+            assertEquals(setOf(HudSharedMediaFaceKey(unfocusedWorld, 0)), producer.activeFaceKeys)
+            producer.trimMemory(MemoryTrimTier.NORMAL)
+            assertEquals(0, producer.activePoolSize)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun trimMemoryAggressiveClearsPoolAndSuppressesPollingDuringCooldownWindow() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(stubHttp(), scope, deviceTier = DeviceTier.STANDARD)
+            val hudId = seedMediaPrim(
+                session = session,
+                localId = 920L,
+                fullId = UUID(0L, 920L),
+                attachmentPoint = AttachmentPoint.HUD_TOP,
+                url = "https://example.com/hud-cooldown",
+                widthPx = 64,
+                heightPx = 64,
+            )
+            session.focusObjectMedia(hudId, 0)
+
+            val createdSurfaces = mutableListOf<FakeSurface>()
+            var nowMs = 5_000L
+            val producer = HudSharedMediaWebViewProducer(
+                session = session,
+                deviceTierProvider = { DeviceTier.STANDARD },
+                surfaceFactory = { w, h, onCrash ->
+                    FakeSurface(w, h, onCrash).also { createdSurfaces += it }
+                },
+                clockMs = { nowMs },
+                aggressiveTrimCooldownMs = 10_000L,
+            )
+
+            assertEquals(1, producer.pollAndProduce())
+            assertEquals(1, producer.activePoolSize)
+            assertEquals(1, createdSurfaces.size)
+            val _ = session.drainMediaFrames()
+
+            // AGGRESSIVE trim clears all slots and activates cooldown.
+            producer.trimMemory(MemoryTrimTier.AGGRESSIVE)
+            assertEquals(0, producer.activePoolSize)
+            assertTrue(createdSurfaces.single().isDestroyed)
+            assertTrue(producer.isInTrimCooldown(nowMs))
+
+            // Polling during the cooldown window must not recreate surfaces.
+            nowMs += 9_999L
+            assertTrue(producer.isInTrimCooldown(nowMs))
+            assertEquals(0, producer.pollAndProduce())
+            assertEquals(0, producer.activePoolSize)
+            assertEquals(1, createdSurfaces.size)
+
+            // Once the cooldown expires, polling resumes normally.
+            nowMs += 1L
+            assertFalse(producer.isInTrimCooldown(nowMs))
+            assertEquals(1, producer.pollAndProduce())
+            assertEquals(1, producer.activePoolSize)
+            assertEquals(2, createdSurfaces.size)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun resolveSharedMediaPowerModeEnforcesThermalBatterySaverAndCellularDataSaverMatrix() {
+        // Normal when no pressure signals are active on any tier.
+        for (tier in DeviceTier.entries) {
+            assertEquals(
+                SharedMediaPowerMode.NORMAL,
+                resolveSharedMediaPowerMode(
+                    deviceTier = tier,
+                    effectiveBatterySaver = false,
+                    thermalProtectionActive = false,
+                    severeThermalActive = false,
+                    cellularDataSaverActive = false,
+                ),
+            )
+        }
+
+        // Severe thermal pauses on all tiers.
+        for (tier in DeviceTier.entries) {
+            assertEquals(
+                SharedMediaPowerMode.PAUSED,
+                resolveSharedMediaPowerMode(
+                    deviceTier = tier,
+                    effectiveBatterySaver = false,
+                    thermalProtectionActive = true,
+                    severeThermalActive = true,
+                    cellularDataSaverActive = false,
+                ),
+            )
+        }
+
+        // CONSTRAINED pauses under Battery Saver or cellular data saver, throttles under mild thermal.
+        assertEquals(
+            SharedMediaPowerMode.PAUSED,
+            resolveSharedMediaPowerMode(
+                deviceTier = DeviceTier.CONSTRAINED,
+                effectiveBatterySaver = true,
+                thermalProtectionActive = false,
+                severeThermalActive = false,
+                cellularDataSaverActive = false,
+            ),
+        )
+        assertEquals(
+            SharedMediaPowerMode.PAUSED,
+            resolveSharedMediaPowerMode(
+                deviceTier = DeviceTier.CONSTRAINED,
+                effectiveBatterySaver = false,
+                thermalProtectionActive = false,
+                severeThermalActive = false,
+                cellularDataSaverActive = true,
+            ),
+        )
+        assertEquals(
+            SharedMediaPowerMode.THROTTLED,
+            resolveSharedMediaPowerMode(
+                deviceTier = DeviceTier.CONSTRAINED,
+                effectiveBatterySaver = false,
+                thermalProtectionActive = true,
+                severeThermalActive = false,
+                cellularDataSaverActive = false,
+            ),
+        )
+
+        // Higher tiers throttle under mild thermal, Battery Saver, or cellular data saver.
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            assertEquals(
+                SharedMediaPowerMode.THROTTLED,
+                resolveSharedMediaPowerMode(
+                    deviceTier = tier,
+                    effectiveBatterySaver = true,
+                    thermalProtectionActive = false,
+                    severeThermalActive = false,
+                    cellularDataSaverActive = false,
+                ),
+            )
+            assertEquals(
+                SharedMediaPowerMode.THROTTLED,
+                resolveSharedMediaPowerMode(
+                    deviceTier = tier,
+                    effectiveBatterySaver = false,
+                    thermalProtectionActive = true,
+                    severeThermalActive = false,
+                    cellularDataSaverActive = false,
+                ),
+            )
+            assertEquals(
+                SharedMediaPowerMode.THROTTLED,
+                resolveSharedMediaPowerMode(
+                    deviceTier = tier,
+                    effectiveBatterySaver = false,
+                    thermalProtectionActive = false,
+                    severeThermalActive = false,
+                    cellularDataSaverActive = true,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun powerModePausedClearsPoolAndThrottledCapsPoolSizeAndSlowsCadence() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(stubHttp(), scope, deviceTier = DeviceTier.HIGH_END)
+            val hudA = seedMediaPrim(
+                session = session,
+                localId = 930L,
+                fullId = UUID(0L, 930L),
+                attachmentPoint = AttachmentPoint.HUD_TOP,
+                url = "https://example.com/hud-power-a",
+                widthPx = 64,
+                heightPx = 64,
+            )
+            val hudB = seedMediaPrim(
+                session = session,
+                localId = 931L,
+                fullId = UUID(0L, 931L),
+                attachmentPoint = AttachmentPoint.HUD_BOTTOM,
+                url = "https://example.com/hud-power-b",
+                widthPx = 64,
+                heightPx = 64,
+            )
+            session.focusObjectMedia(hudA, 0)
+
+            var powerMode = SharedMediaPowerMode.NORMAL
+            val createdSurfaces = mutableListOf<FakeSurface>()
+            var nowMs = 1_000L
+            val producer = HudSharedMediaWebViewProducer(
+                session = session,
+                deviceTierProvider = { DeviceTier.HIGH_END },
+                surfaceFactory = { w, h, onCrash ->
+                    FakeSurface(w, h, onCrash).also { createdSurfaces += it }
+                },
+                clockMs = { nowMs },
+                powerModeProvider = { powerMode },
+            )
+
+            // NORMAL mode runs both HUDs at 125ms cadence.
+            assertEquals(HudSharedMediaWebViewProducer.DEFAULT_CAPTURE_INTERVAL_MS, producer.currentCaptureIntervalMs())
+            assertEquals(2, producer.pollAndProduce())
+            assertEquals(2, producer.activePoolSize)
+            val _ = session.drainMediaFrames()
+
+            // THROTTLED mode caps pool to 1 (keeping focused hudA) and slows cadence to 500ms.
+            powerMode = SharedMediaPowerMode.THROTTLED
+            assertEquals(HudSharedMediaWebViewProducer.THROTTLED_CAPTURE_INTERVAL_MS, producer.currentCaptureIntervalMs())
+            nowMs += 200L
+            assertEquals(0, producer.pollAndProduce())
+            assertEquals(setOf(HudSharedMediaFaceKey(hudA, 0)), producer.activeFaceKeys)
+            assertFalse(HudSharedMediaFaceKey(hudB, 0) in producer.activeFaceKeys)
+            assertEquals(1, createdSurfaces.count { it.isDestroyed })
+
+            // At 500ms elapsed since last capture, throttled capture succeeds.
+            nowMs += 300L
+            assertEquals(1, producer.pollAndProduce())
+            val _ = session.drainMediaFrames()
+
+            // PAUSED mode clears remaining slots immediately and pauses polling.
+            powerMode = SharedMediaPowerMode.PAUSED
+            nowMs += 1_000L
+            assertEquals(0, producer.pollAndProduce())
+            assertEquals(0, producer.activePoolSize)
+            assertTrue(createdSurfaces.all { it.isDestroyed })
+
+            // Recovery back to NORMAL resumes both slots.
+            powerMode = SharedMediaPowerMode.NORMAL
+            nowMs += 1_000L
+            assertEquals(2, producer.pollAndProduce())
+            assertEquals(2, producer.activePoolSize)
         } finally {
             scope.cancel()
         }

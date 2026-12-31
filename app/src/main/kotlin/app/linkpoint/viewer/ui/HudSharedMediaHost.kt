@@ -18,7 +18,10 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.audio.MediaFilterSource
 import app.linkpoint.viewer.media.HudSharedMediaWebViewProducer
+import app.linkpoint.viewer.media.SharedMediaPowerMode
+import app.linkpoint.viewer.media.resolveSharedMediaPowerMode
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 
 internal class NonInteractiveOffscreenWebViewHost(
     context: Context,
@@ -68,9 +71,18 @@ internal fun WorldScreenState.HudSharedMediaProducerEffect(
 ) {
     val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
     val appLanguageTag by host.appLanguageTag.collectAsStateWithLifecycle()
+    val cellularDataSaverActive by host.cellularDataSaverActive.collectAsStateWithLifecycle()
+    val powerMode = resolveSharedMediaPowerMode(
+        deviceTier = deviceTier,
+        effectiveBatterySaver = effectiveBatterySaver,
+        thermalProtectionActive = thermalProtectionActive,
+        severeThermalActive = severeThermalActive,
+        cellularDataSaverActive = cellularDataSaverActive,
+    )
     val latestLanguageTag by rememberUpdatedState(appLanguageTag)
     val latestMediaFilterEnabled by rememberUpdatedState(audioSettings.mediaFilterEnabled)
     val latestMediaOn by rememberUpdatedState(audioSettings.mediaOn)
+    val latestPowerMode by rememberUpdatedState(powerMode)
     val producer = remember(ctx, host, activeGridCacheKey, hostContainer) {
         hostContainer?.let { container ->
             HudSharedMediaWebViewProducer.createAndroid(
@@ -97,6 +109,7 @@ internal fun WorldScreenState.HudSharedMediaProducerEffect(
                     host.currentCameraEyePosition() ?: host.session.agentPosition.value
                 },
                 mediaEnabledProvider = { latestMediaOn },
+                powerModeProvider = { latestPowerMode },
             )
         }
     }
@@ -105,15 +118,25 @@ internal fun WorldScreenState.HudSharedMediaProducerEffect(
             producer?.dispose()
         }
     }
-    LaunchedEffect(producer, isActive, isLifecycleResumed, audioSettings.mediaOn) {
+    LaunchedEffect(producer, host) {
         val activeProducer = producer ?: return@LaunchedEffect
-        if (!isActive || !isLifecycleResumed || !audioSettings.mediaOn) {
+        host.sharedMediaTrimEvent.drop(1).collect { event ->
+            activeProducer.trimMemory(event.tier)
+        }
+    }
+    LaunchedEffect(producer, isActive, isLifecycleResumed, audioSettings.mediaOn, powerMode) {
+        val activeProducer = producer ?: return@LaunchedEffect
+        if (!isActive ||
+            !isLifecycleResumed ||
+            !audioSettings.mediaOn ||
+            powerMode == SharedMediaPowerMode.PAUSED
+        ) {
             activeProducer.clear()
             return@LaunchedEffect
         }
         while (true) {
             val _ = activeProducer.pollAndProduce()
-            delay(activeProducer.effectiveCaptureIntervalMs)
+            delay(activeProducer.currentCaptureIntervalMs(lowPriority = false))
         }
     }
 }
