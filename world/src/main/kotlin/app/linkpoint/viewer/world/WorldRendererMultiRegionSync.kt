@@ -6,6 +6,8 @@ import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.MeshLod
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.SculptKind
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.shared.MultiRegionRenderPolicy
 import app.linkpoint.viewer.world.shared.RegionObjectKey
@@ -81,10 +83,14 @@ internal fun WorldRendererSceneSyncDelegate.syncMultiRegionTerrain(
             rlvaCameraTextureOverride = rlvaCameraTextureOverride,
         )
 
+        val powerPolicy = currentPowerLoadPolicy()
         val caps = MultiRegionRenderPolicy.resolveCaps(
             deviceTier = deviceTier,
             budgetTier = currentBudget.tier,
             batterySaverEnabled = effectiveBatterySaver,
+            thermalThrottling = powerPolicy.thermalThrottling,
+            gpuOverloaded = powerPolicy.gpuOverloaded,
+            memoryTrimSuppressed = neighborTrimCooldown.isSuppressed(nowNanos),
         )
         val activeNeighborHandles = HashSet<Long>(8)
         val neighborChunkBudget = (maxTerrainChunksPerFrame / 2).coerceAtLeast(1)
@@ -169,10 +175,14 @@ internal fun WorldRendererSceneSyncDelegate.syncNeighborObjects(
             return
         }
 
+        val powerPolicy = currentPowerLoadPolicy()
         val caps = MultiRegionRenderPolicy.resolveCaps(
             deviceTier = deviceTier,
             budgetTier = currentBudget.tier,
             batterySaverEnabled = effectiveBatterySaver,
+            thermalThrottling = powerPolicy.thermalThrottling,
+            gpuOverloaded = powerPolicy.gpuOverloaded,
+            memoryTrimSuppressed = neighborTrimCooldown.isSuppressed(nowNanos),
         )
         val candidates = MultiRegionRenderPolicy.collectVisibleNeighborCandidates(
             rootHandle = region.handle,
@@ -205,7 +215,7 @@ internal fun WorldRendererSceneSyncDelegate.syncNeighborObjects(
             } else {
                 null
             }
-            val sig = signature(o, meshLod, ownerKey = 0L, isJellyDolled = o.isAvatar)
+            val sig = signature(o, meshLod, ownerKey = 0L, isJellyDolled = o.isAvatar, sceneStore = candidate.regionScene)
             val d: Drawn? = if (existing != null && existing.signature == sig) {
                 existing
             } else if (created >= maxCreatePerSync) {
@@ -230,20 +240,24 @@ internal fun WorldRendererSceneSyncDelegate.syncNeighborObjects(
                         pendingSceneAdditions = sceneAddBatch,
                         morphTargetBuffer = null,
                         isJellyDolled = true,
+                        sceneStore = candidate.regionScene,
                     )
                 } else {
                     val faces = facesFor(o, dist, lodOverride = meshLod)
                     if (faces == null) {
                         null
                     } else {
+                        val metadata = resolveNeighborNonAvatarGeometryMetadata(o)
                         buildDrawn(
                             o = o,
                             sig = sig,
                             faces = faces,
                             castShadows = false,
+                            meshAssetId = metadata.meshAssetId,
                             meshLod = meshLod,
-                            geometryKind = "NeighborPrim",
+                            geometryKind = metadata.geometryKind,
                             pendingSceneAdditions = sceneAddBatch,
+                            sceneStore = candidate.regionScene,
                         )
                     }
                 }
@@ -263,7 +277,7 @@ internal fun WorldRendererSceneSyncDelegate.syncNeighborObjects(
             if (d == null) continue
             keep += key
             if (!o.isAvatar) {
-                refreshTextures(d, o, distMeters = dist)
+                refreshTextures(d, o, distMeters = dist, sceneStore = candidate.regionScene)
             }
             if (o.isAvatar) {
                 val yawRot = StaticInstancingPolicy.resolveJellyDollSilhouetteYaw(candidate.worldRot)
@@ -327,7 +341,7 @@ internal fun WorldRendererSceneSyncDelegate.refreshNeighborDrawnTexturesForUploa
             val entry = session.worldRegions.get(key.regionHandle) ?: continue
             val o = entry.scene.get(key.localId) ?: continue
             if (!o.isAvatar) {
-                refreshTextures(d, o)
+                refreshTextures(d, o, sceneStore = entry.scene)
             }
         }
     }
@@ -348,4 +362,24 @@ internal fun WorldRenderer.destroyAllNeighborTerrains() {
 internal fun WorldRenderer.clearNeighborRenderablesCpuOnly() {
     neighborDrawn.clear()
     terrainCoordinator.clearNeighborsCpuOnly()
+}
+
+internal data class NeighborGeometryMetadata(
+    val geometryKind: String,
+    val meshAssetId: String?,
+)
+
+internal fun resolveNeighborNonAvatarGeometryMetadata(o: SimObject): NeighborGeometryMetadata {
+    if (PCode.isFoliage(o.pcode)) {
+        return NeighborGeometryMetadata(geometryKind = "Foliage", meshAssetId = null)
+    }
+    val sculpt = o.sculpt
+    if (sculpt != null) {
+        val kind = if (sculpt.kind == SculptKind.MESH) "LLMesh" else "Sculpt"
+        return NeighborGeometryMetadata(
+            geometryKind = kind,
+            meshAssetId = sculpt.assetId.toString(),
+        )
+    }
+    return NeighborGeometryMetadata(geometryKind = "Prim", meshAssetId = null)
 }

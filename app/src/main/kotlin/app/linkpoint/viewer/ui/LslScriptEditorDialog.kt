@@ -915,11 +915,8 @@ private fun LslScriptEditorDialogContent(
                                             .width(44.dp)
                                             .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding),
                                     )
-                                    Box(
-                                        modifier = Modifier
-                                            .width(1.dp)
-                                            .fillMaxHeight()
-                                            .background(frostedCs.outlineVariant.copy(alpha = 0.4f)),
+                                    ThemedVerticalDivider(
+                                        modifier = Modifier.fillMaxHeight(),
                                     )
                                     val lslSourceCd = stringResource(R.string.world_lsl_source_code_cd)
                                     val editorBringIntoViewRequester = remember { BringIntoViewRequester() }

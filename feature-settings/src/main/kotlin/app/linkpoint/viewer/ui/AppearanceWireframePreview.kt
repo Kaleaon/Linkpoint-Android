@@ -52,8 +52,9 @@ fun wireframeOuterCornerRadius(
 
     NavChrome.LCARS_SPLIT_FRAME,
     NavChrome.FRUTIGER_AERO,
-    NavChrome.PSP_XMB,
     -> CornerRadius(8f, 8f)
+
+    NavChrome.PSP_XMB -> (8f * density.coerceAtLeast(0f)).let { CornerRadius(it, it) }
 
     NavChrome.COMPACT_DOCK -> (3f * density.coerceAtLeast(0f)).let { CornerRadius(it, it) }
 
@@ -385,18 +386,19 @@ data class TerminalWireframeGeometry(
 
 /**
  * Computes density-scaled header, split body, and footer prompt wireframe geometry for
- * [NavChrome.BOTTOM_TERMINAL].
+ * [NavChrome.BOTTOM_TERMINAL], thickened when [highContrast] is enabled.
  */
 fun computeTerminalWireframeGeometry(
     widthPx: Float,
     heightPx: Float,
     density: Float,
+    highContrast: Boolean = false,
 ): TerminalWireframeGeometry {
     val safeWidth = widthPx.coerceAtLeast(0f)
     val safeHeight = heightPx.coerceAtLeast(0f)
     val safeDensity = density.coerceAtLeast(0f)
 
-    val strokePx = 1f * safeDensity
+    val strokePx = resolveHighContrastHairlineWidth(highContrast = highContrast).value * safeDensity
     val horizontalInset = (2f * safeDensity).coerceAtMost(safeWidth * 0.5f)
     val verticalInset = (2f * safeDensity).coerceAtMost(safeHeight * 0.5f)
     val contentLeft = horizontalInset
@@ -438,6 +440,33 @@ fun computeTerminalWireframeGeometry(
         footerSize = Size(contentWidth, footerHeight),
         footerPromptStart = Offset(footerPromptStartX, footerPromptY),
         footerPromptEnd = Offset(footerPromptEndX, footerPromptY),
+    )
+}
+
+data class TerminalWireframeColors(
+    val frameStrokeColor: Color,
+    val gridLineColor: Color,
+)
+
+fun terminalWireframeColors(
+    colorScheme: ColorScheme,
+    selected: Boolean,
+    frameBg: Color = colorScheme.background,
+    highContrast: Boolean = false,
+): TerminalWireframeColors {
+    val rawFrame = if (selected) colorScheme.primary else colorScheme.secondary
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    return TerminalWireframeColors(
+        frameStrokeColor = ColorContrast.ensureMinContrast(
+            rawFrame,
+            frameBg,
+            chromeFloor,
+        ),
+        gridLineColor = ColorContrast.ensureMinContrast(
+            colorScheme.outlineVariant,
+            frameBg,
+            chromeFloor,
+        ),
     )
 }
 
@@ -647,6 +676,159 @@ fun computeStargateWireframeChevronTrapezoids(
     }
 }
 
+data class PspXmbWireframeColors(
+    val wave: Color,
+    val activeDot: Color,
+    val inactiveDot: Color,
+    val dock: Color,
+    val activePill: Color,
+)
+
+fun pspXmbWireframeColors(
+    colorScheme: ColorScheme,
+    selected: Boolean,
+    frameBg: Color = colorScheme.background,
+    highContrast: Boolean = false,
+): PspXmbWireframeColors {
+    val rawAccent = if (selected) colorScheme.primary else colorScheme.secondary
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val opaqueFrameBg = frameBg.copy(alpha = 1f)
+    val waveTint = ColorContrast.blend(opaqueFrameBg, rawAccent.copy(alpha = 1f), 0.65f)
+    val dockTint = ColorContrast.blend(opaqueFrameBg, colorScheme.outlineVariant.copy(alpha = 1f), 0.55f)
+    val resolvedWave = ColorContrast.ensureMinContrast(
+        waveTint,
+        frameBg,
+        chromeFloor,
+    )
+    val resolvedActiveDot = ColorContrast.ensureMinContrast(
+        rawAccent,
+        frameBg,
+        chromeFloor,
+    )
+    val resolvedInactiveDot = ColorContrast.ensureMinContrast(
+        colorScheme.outlineVariant,
+        frameBg,
+        chromeFloor,
+    )
+    val resolvedDock = ColorContrast.ensureMinContrast(
+        dockTint,
+        frameBg,
+        chromeFloor,
+    )
+    val resolvedActivePill = ColorContrast.ensureMinContrast(
+        rawAccent,
+        resolvedDock,
+        chromeFloor,
+    )
+    return PspXmbWireframeColors(
+        wave = resolvedWave,
+        activeDot = resolvedActiveDot,
+        inactiveDot = resolvedInactiveDot,
+        dock = resolvedDock,
+        activePill = resolvedActivePill,
+    )
+}
+
+data class PspXmbWireframePivotDot(
+    val index: Int,
+    val center: Offset,
+    val radius: Float,
+    val isActive: Boolean,
+)
+
+data class PspXmbWireframeGeometry(
+    val waveStart: Offset,
+    val waveControl1: Offset,
+    val waveControl2: Offset,
+    val waveEnd: Offset,
+    val waveStrokeWidth: Float,
+    val pivotDots: List<PspXmbWireframePivotDot>,
+    val dockTopLeft: Offset,
+    val dockSize: Size,
+    val dockCornerRadius: CornerRadius,
+    val activePillTopLeft: Offset,
+    val activePillSize: Size,
+    val activePillCornerRadius: CornerRadius,
+)
+
+/**
+ * Computes density-scaled sine ribbon, 5-dot pivot axis, and bottom crossbar dock wireframe
+ * geometry for [NavChrome.PSP_XMB], thickening the wave stroke when [highContrast] is enabled.
+ */
+fun computePspXmbWireframeGeometry(
+    widthPx: Float,
+    heightPx: Float,
+    density: Float = 1f,
+    highContrast: Boolean = false,
+): PspXmbWireframeGeometry {
+    val safeWidth = widthPx.coerceAtLeast(0f)
+    val safeHeight = heightPx.coerceAtLeast(0f)
+    val safeDensity = density.coerceAtLeast(0f)
+
+    val waveInsetX = (2f * safeDensity).coerceAtMost(safeWidth * 0.5f)
+    val waveStartX = waveInsetX
+    val waveEndX = (safeWidth - waveInsetX).coerceAtLeast(waveStartX)
+    val waveStart = Offset(waveStartX, (safeHeight * 0.60f).coerceIn(0f, safeHeight))
+    val waveControl1 = Offset(
+        (safeWidth * 0.35f).coerceIn(0f, safeWidth),
+        (safeHeight * 0.32f).coerceIn(0f, safeHeight),
+    )
+    val waveControl2 = Offset(
+        (safeWidth * 0.65f).coerceIn(0f, safeWidth),
+        (safeHeight * 0.78f).coerceIn(0f, safeHeight),
+    )
+    val waveEnd = Offset(waveEndX, (safeHeight * 0.48f).coerceIn(0f, safeHeight))
+    val waveStrokeWidth = (if (highContrast) 3f else 2f) * safeDensity
+
+    val dotInsetX = (7f * safeDensity).coerceAtMost(safeWidth * 0.5f)
+    val dotSpanX = (safeWidth - dotInsetX * 2f).coerceAtLeast(0f)
+    val dotCenterY = (9f * safeDensity).coerceIn(0f, safeHeight)
+    val maxDotRadius = minOf(safeWidth, safeHeight) * 0.5f
+    val activeDotRadius = (3.2f * safeDensity).coerceAtMost(maxDotRadius)
+    val inactiveDotRadius = (2f * safeDensity).coerceAtMost(maxDotRadius)
+    val pivotDots = (0..4).map { index ->
+        val isActive = index == 2
+        val dotX = (dotInsetX + index * (dotSpanX / 4f)).coerceIn(0f, safeWidth)
+        PspXmbWireframePivotDot(
+            index = index,
+            center = Offset(dotX, dotCenterY),
+            radius = if (isActive) activeDotRadius else inactiveDotRadius,
+            isActive = isActive,
+        )
+    }
+
+    val dockInsetX = (3f * safeDensity).coerceAtMost(safeWidth * 0.5f)
+    val dockWidth = (safeWidth - dockInsetX * 2f).coerceAtLeast(0f)
+    val dockBottomInset = (2f * safeDensity).coerceAtMost(safeHeight)
+    val dockMaxBottom = (safeHeight - dockBottomInset).coerceAtLeast(0f)
+    val dockHeight = (5f * safeDensity).coerceAtMost(dockMaxBottom)
+    val dockTop = (dockMaxBottom - dockHeight).coerceAtLeast(0f)
+    val dockCornerRadius = (3f * safeDensity).let { CornerRadius(it, it) }
+
+    val activePillWidth = (safeWidth * 0.28f).coerceAtMost(dockWidth).coerceAtLeast(0f)
+    val activePillHeight = (3f * safeDensity).coerceAtMost(dockHeight).coerceAtLeast(0f)
+    val activePillLeft = (dockInsetX + (dockWidth - activePillWidth) * 0.5f)
+        .coerceIn(dockInsetX, dockInsetX + dockWidth)
+    val activePillTop = (dockTop + (dockHeight - activePillHeight) * 0.5f)
+        .coerceIn(dockTop, dockTop + dockHeight)
+    val activePillCornerRadius = (2f * safeDensity).let { CornerRadius(it, it) }
+
+    return PspXmbWireframeGeometry(
+        waveStart = waveStart,
+        waveControl1 = waveControl1,
+        waveControl2 = waveControl2,
+        waveEnd = waveEnd,
+        waveStrokeWidth = waveStrokeWidth,
+        pivotDots = pivotDots,
+        dockTopLeft = Offset(dockInsetX, dockTop),
+        dockSize = Size(dockWidth, dockHeight),
+        dockCornerRadius = dockCornerRadius,
+        activePillTopLeft = Offset(activePillLeft, activePillTop),
+        activePillSize = Size(activePillWidth, activePillHeight),
+        activePillCornerRadius = activePillCornerRadius,
+    )
+}
+
 /** Shared miniature wireframe rect for [LayoutWireframePreview] schematics. */
 private fun DrawScope.drawWireframeRoundRect(
     color: Color,
@@ -763,27 +945,23 @@ fun LayoutWireframePreview(
             }
 
             NavChrome.BOTTOM_TERMINAL -> {
-                val strokePx = 1.dp.toPx()
-                val stroke = Stroke(width = strokePx)
-                val frameStrokeColor = ColorContrast.ensureMinContrast(
-                    accent,
-                    frameBg,
-                    ColorContrast.WCAG_AA_CHROME,
-                )
-                val gridLineColor = ColorContrast.ensureMinContrast(
-                    muted,
-                    frameBg,
-                    ColorContrast.WCAG_AA_CHROME,
-                )
                 val layout = computeTerminalWireframeGeometry(
                     widthPx = w,
                     heightPx = h,
                     density = density,
+                    highContrast = highContrast,
                 )
+                val colors = terminalWireframeColors(
+                    colorScheme = cs,
+                    selected = selected,
+                    frameBg = frameBg,
+                    highContrast = highContrast,
+                )
+                val stroke = Stroke(width = layout.strokePx)
 
                 if (layout.headerSize.width > 0f && layout.headerSize.height > 0f) {
                     drawRect(
-                        color = frameStrokeColor,
+                        color = colors.frameStrokeColor,
                         topLeft = layout.headerTopLeft,
                         size = layout.headerSize,
                         style = stroke,
@@ -791,37 +969,37 @@ fun LayoutWireframePreview(
                 }
                 if (layout.bodySize.width > 0f && layout.bodySize.height > 0f) {
                     drawRect(
-                        color = frameStrokeColor,
+                        color = colors.frameStrokeColor,
                         topLeft = layout.bodyTopLeft,
                         size = layout.bodySize,
                         style = stroke,
                     )
                     drawLine(
-                        color = gridLineColor,
+                        color = colors.gridLineColor,
                         start = layout.bodyVerticalDividerStart,
                         end = layout.bodyVerticalDividerEnd,
-                        strokeWidth = strokePx,
+                        strokeWidth = layout.strokePx,
                     )
                     drawLine(
-                        color = gridLineColor,
+                        color = colors.gridLineColor,
                         start = layout.bodyHorizontalDividerStart,
                         end = layout.bodyHorizontalDividerEnd,
-                        strokeWidth = strokePx,
+                        strokeWidth = layout.strokePx,
                     )
                 }
                 if (layout.footerSize.width > 0f && layout.footerSize.height > 0f) {
                     drawRect(
-                        color = frameStrokeColor,
+                        color = colors.frameStrokeColor,
                         topLeft = layout.footerTopLeft,
                         size = layout.footerSize,
                         style = stroke,
                     )
                     if (layout.footerPromptEnd.x > layout.footerPromptStart.x) {
                         drawLine(
-                            color = frameStrokeColor,
+                            color = colors.frameStrokeColor,
                             start = layout.footerPromptStart,
                             end = layout.footerPromptEnd,
-                            strokeWidth = strokePx,
+                            strokeWidth = layout.strokePx,
                         )
                     }
                 }
@@ -1105,30 +1283,60 @@ fun LayoutWireframePreview(
 
             NavChrome.PSP_XMB -> {
                 // Flowing sine ribbon backdrop + top 5-dot pivot axis + bottom thumb crossbar dock
-                val wave = Path().apply {
-                    moveTo(2f, h * 0.60f)
-                    cubicTo(w * 0.35f, h * 0.32f, w * 0.65f, h * 0.78f, w - 2f, h * 0.48f)
-                }
-                drawPath(path = wave, color = accent.copy(alpha = 0.65f), style = Stroke(width = 2f))
-                for (i in 0..4) {
-                    drawCircle(
-                        color = if (i == 2) accent else muted,
-                        radius = if (i == 2) 3.2f else 2f,
-                        center = Offset(7f + i * ((w - 14f) / 4f), 9f),
+                val layout = computePspXmbWireframeGeometry(
+                    widthPx = w,
+                    heightPx = h,
+                    density = density,
+                    highContrast = highContrast,
+                )
+                val colors = pspXmbWireframeColors(
+                    colorScheme = cs,
+                    selected = selected,
+                    frameBg = frameBg,
+                    highContrast = highContrast,
+                )
+                if (w > 0f && h > 0f && layout.waveStrokeWidth > 0f && layout.waveEnd.x > layout.waveStart.x) {
+                    reusablePath.rewind()
+                    reusablePath.moveTo(layout.waveStart.x, layout.waveStart.y)
+                    reusablePath.cubicTo(
+                        layout.waveControl1.x,
+                        layout.waveControl1.y,
+                        layout.waveControl2.x,
+                        layout.waveControl2.y,
+                        layout.waveEnd.x,
+                        layout.waveEnd.y,
+                    )
+                    drawPath(
+                        path = reusablePath,
+                        color = colors.wave,
+                        style = Stroke(width = layout.waveStrokeWidth),
                     )
                 }
-                drawRoundRect(
-                    color = muted.copy(alpha = 0.55f),
-                    topLeft = Offset(3f, h - 7f),
-                    size = Size(w - 6f, 5f),
-                    cornerRadius = CornerRadius(3f, 3f),
-                )
-                drawRoundRect(
-                    color = accent,
-                    topLeft = Offset(w * 0.36f, h - 6f),
-                    size = Size(w * 0.28f, 3f),
-                    cornerRadius = CornerRadius(2f, 2f),
-                )
+                for (dot in layout.pivotDots) {
+                    if (dot.radius > 0f && w > 0f && h > 0f) {
+                        drawCircle(
+                            color = if (dot.isActive) colors.activeDot else colors.inactiveDot,
+                            radius = dot.radius,
+                            center = dot.center,
+                        )
+                    }
+                }
+                if (layout.dockSize.width > 0f && layout.dockSize.height > 0f) {
+                    drawRoundRect(
+                        color = colors.dock,
+                        topLeft = layout.dockTopLeft,
+                        size = layout.dockSize,
+                        cornerRadius = layout.dockCornerRadius,
+                    )
+                }
+                if (layout.activePillSize.width > 0f && layout.activePillSize.height > 0f) {
+                    drawRoundRect(
+                        color = colors.activePill,
+                        topLeft = layout.activePillTopLeft,
+                        size = layout.activePillSize,
+                        cornerRadius = layout.activePillCornerRadius,
+                    )
+                }
             }
 
             NavChrome.MAC_AQUA -> {
@@ -1352,7 +1560,7 @@ fun MaterialYouPaletteTile(
             selected = selected,
             onClick = onClick,
             modifier = Modifier
-                .padding(horizontal = 4.dp, vertical = 2.dp)
+                .padding(horizontal = LocalLinkpointLook.current.densityTokens.microSpacing, vertical = 2.dp)
                 .testTag("palette_${Palettes.MATERIAL_YOU_KEY}"),
             leadingPreview = {
                 Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
@@ -1415,7 +1623,7 @@ fun PaletteRow(
             selected = selected,
             onClick = onClick,
             modifier = Modifier
-                .padding(horizontal = 4.dp, vertical = 2.dp)
+                .padding(horizontal = LocalLinkpointLook.current.densityTokens.microSpacing, vertical = 2.dp)
                 .testTag("palette_${palette.key}"),
             leadingPreview = {
                 Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
