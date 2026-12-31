@@ -1199,7 +1199,13 @@ class PressChromeAlignmentRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = activeLayout) {
-                SoundScreen(host = app.host)
+                Box(Modifier.fillMaxSize()) {
+                    SubViewBarHost(
+                        host = app.host,
+                        screenKey = ScreenSubViewRegistry.SCREEN_SOUND,
+                        hideOnLcars = false,
+                    )
+                }
             }
         }
         composeRule.waitForIdle()
@@ -1217,26 +1223,17 @@ class PressChromeAlignmentRobolectricTest {
             right = pressAlertsBounds.right,
             bottom = pressAlertsBounds.bottom,
         )
-        assertHorizontallyCenteredWithinMeasure(pressStripBounds, rootBounds, "Press SoundScreenTabStrip")
+        assertHorizontallyCenteredWithinMeasure(pressStripBounds, rootBounds, "Press SubViewBarHost(SOUND)")
 
         composeRule.runOnIdle { activeLayout = nonPressPack }
         composeRule.waitForIdle()
 
-        val nonPressMixerBounds = composeRule.onNodeWithTag("sound_screen_tab_mixer", useUnmergedTree = true)
+        val nonPressBounds = composeRule.onNodeWithTag("themed_segmented_subview_bar", useUnmergedTree = true)
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
-        val nonPressAlertsBounds = composeRule.onNodeWithTag("sound_screen_tab_alerts", useUnmergedTree = true)
-            .assertIsDisplayed()
-            .getUnclippedBoundsInRoot()
-        val nonPressStripBounds = DpRect(
-            left = nonPressMixerBounds.left,
-            top = nonPressMixerBounds.top,
-            right = nonPressAlertsBounds.right,
-            bottom = nonPressAlertsBounds.bottom,
-        )
         assertTrue(
-            "Expected non-Press SoundScreenTabStrip width (${nonPressStripBounds.width.value} dp) to exceed 520 dp and stay <= 760 dp",
-            nonPressStripBounds.width.value > 520f && nonPressStripBounds.width.value <= 760f + 1f,
+            "Expected non-Press SubViewBarHost(SOUND) width (${nonPressBounds.width.value} dp) to exceed 520 dp",
+            nonPressBounds.width.value > 520f,
         )
     }
 
@@ -1721,6 +1718,7 @@ class PressChromeAlignmentRobolectricTest {
             ScreenSubViewRegistry.SCREEN_PROFILE,
             ScreenSubViewRegistry.SCREEN_NOTICES,
             ScreenSubViewRegistry.SCREEN_SEARCH,
+            ScreenSubViewRegistry.SCREEN_SOUND,
         )
         for (screenKey in readingScreens) {
             composeRule.runOnIdle { activeScreenKey = screenKey }

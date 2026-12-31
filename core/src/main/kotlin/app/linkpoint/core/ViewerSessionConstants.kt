@@ -365,6 +365,12 @@ internal data class PendingLegacyBakeLayer(
     val layer: BakedTextureLayer,
 )
 
+internal class BakedRgbaBuffer(
+    val width: Int,
+    val height: Int,
+    val rgbaTopDown: ByteArray,
+)
+
 internal data class LegacyBakeLayerOutcome(
     val bakeIdx: Int,
     val hashId: UUID,
@@ -372,6 +378,7 @@ internal data class LegacyBakeLayerOutcome(
     val emptyBom: Boolean = false,
     val clearToDefault: Boolean = false,
     val uploadedId: UUID? = null,
+    val bakedRgba: BakedRgbaBuffer? = null,
 )
 
 internal class ActiveBakeTextureEntry(
@@ -380,7 +387,7 @@ internal class ActiveBakeTextureEntry(
 )
 
 internal sealed interface StreamedLayerCompositeOutcome {
-    data class Baked(val j2kBytes: ByteArray) : StreamedLayerCompositeOutcome
+    data class Baked(val result: app.linkpoint.core.appearance.AvatarLayerCompositor.CompositeBakeResult) : StreamedLayerCompositeOutcome
     data object Empty : StreamedLayerCompositeOutcome
     data object Failed : StreamedLayerCompositeOutcome
 }

@@ -13,13 +13,19 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * User-facing chat translation failures. The controller and engine stay
@@ -971,23 +977,34 @@ class ChatTranslationController(
             ?: selectDefaultEvictionCandidates(downloaded)
         if (candidates.isEmpty()) return PurgeResult()
 
-        var removedCount = 0
+        val deleted = ConcurrentHashMap.newKeySet<String>()
         var estimatedFreed = 0L
-        val remainingDownloaded = LinkedHashSet(downloaded)
-        for (victim in candidates) {
-            if (estimatedFreed >= bytesToFree) break
-            val deleted = engine.deleteModel(victim)
-            if (deleted.isSuccess) {
-                governance?.removeUsage(victim)
-                val _ = remainingDownloaded.remove(victim)
-                _downloadedModels.update { it - victim }
-                _packDownloadStates.update { it - victim }
-                removedCount++
-                estimatedFreed += TranslationModelGovernance.ESTIMATED_BYTES_PER_PACK
+        var afterBytes = 0L
+        try {
+            var nextIndex = 0
+            val packBytes = TranslationModelGovernance.ESTIMATED_BYTES_PER_PACK
+            while (estimatedFreed < bytesToFree && nextIndex < candidates.size) {
+                val remainingBytes = bytesToFree - estimatedFreed
+                val packsNeeded = ((remainingBytes - 1L) / packBytes + 1L)
+                    .coerceAtMost((candidates.size - nextIndex).toLong())
+                    .toInt()
+                val wave = candidates.subList(nextIndex, nextIndex + packsNeeded)
+                nextIndex += packsNeeded
+                val beforeWaveCount = deleted.size
+                deleteLanguagePacksConcurrently(wave, deleted)
+                val waveRemoved = deleted.size - beforeWaveCount
+                estimatedFreed += waveRemoved.toLong() * packBytes
+            }
+        } finally {
+            if (deleted.isNotEmpty()) {
+                afterBytes = reconcileDeletedLanguagePacks(
+                    downloaded = downloaded,
+                    deleted = deleted.toSet(),
+                )
             }
         }
+        val removedCount = deleted.size
         if (removedCount == 0) return PurgeResult()
-        val afterBytes = governance?.refreshStorageSnapshot(downloadedModels = remainingDownloaded) ?: 0L
         val measuredFreed = (beforeBytes - afterBytes).coerceAtLeast(0L)
         val reportedFreed = if (measuredFreed > 0L) measuredFreed else estimatedFreed
         return PurgeResult(filesRemoved = removedCount, bytesFreed = reportedFreed)
@@ -1017,20 +1034,53 @@ class ChatTranslationController(
         val candidates = governance?.selectLowDiskEvictionCandidates(downloaded)
             ?: selectDefaultEvictionCandidates(downloaded)
         if (candidates.isEmpty()) return 0
-        var removedCount = 0
-        val remainingDownloaded = LinkedHashSet(downloaded)
-        for (victim in candidates) {
-            val deleted = engine.deleteModel(victim)
-            if (deleted.isSuccess) {
-                governance?.removeUsage(victim)
-                val _ = remainingDownloaded.remove(victim)
-                _downloadedModels.update { it - victim }
-                _packDownloadStates.update { it - victim }
-                removedCount++
+        val deleted = ConcurrentHashMap.newKeySet<String>()
+        try {
+            deleteLanguagePacksConcurrently(candidates, deleted)
+        } finally {
+            if (deleted.isNotEmpty()) {
+                val _ = reconcileDeletedLanguagePacks(
+                    downloaded = downloaded,
+                    deleted = deleted.toSet(),
+                )
             }
         }
-        val _ = governance?.refreshStorageSnapshot(downloadedModels = remainingDownloaded)
-        return removedCount
+        return deleted.size
+    }
+
+    private suspend fun deleteLanguagePacksConcurrently(
+        candidates: List<String>,
+        deletedOut: MutableSet<String>,
+    ) {
+        if (candidates.isEmpty()) return
+        val semaphore = Semaphore(MAX_CONCURRENT_MODEL_DELETIONS)
+        coroutineScope {
+            val jobs = candidates.map { victim ->
+                async {
+                    semaphore.withPermit {
+                        val deleted = engine.deleteModel(victim)
+                        if (deleted.isSuccess) {
+                            val _ = deletedOut.add(victim)
+                        }
+                    }
+                }
+            }
+            val _ = jobs.awaitAll()
+        }
+    }
+
+    private fun reconcileDeletedLanguagePacks(
+        downloaded: Set<String>,
+        deleted: Set<String>,
+    ): Long {
+        if (deleted.isEmpty()) return 0L
+        for (victim in deleted) {
+            governance?.removeUsage(victim)
+        }
+        val remainingDownloaded = downloaded - deleted
+        _downloadedModels.update { it - deleted }
+        _packDownloadStates.update { it - deleted }
+        return governance?.refreshStorageSnapshot(downloadedModels = remainingDownloaded) ?: 0L
     }
 
     fun close() {
@@ -1289,6 +1339,7 @@ class ChatTranslationController(
         const val DEFAULT_MAX_CONTENT_STATES = 64
         const val DEFAULT_MAX_CONVERSATION_DETECTED_LANGUAGES = 64
         private const val RECLAIM_TIMEOUT_MS = 5_000L
+        private const val MAX_CONCURRENT_MODEL_DELETIONS = 4
         private val PARAGRAPH_BREAK_REGEX = Regex("""\r?\n[ \t]*\r?\n+""")
         fun imConversationId(peerId: String): String = "im:$peerId"
         fun groupConversationId(groupId: String): String = "group:$groupId"

@@ -31,6 +31,7 @@ import app.linkpoint.core.model.LandHoldingsState
 import app.linkpoint.core.model.LandRequestError
 import app.linkpoint.core.model.LandTierSummary
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.TenantLeaseRecord
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -438,5 +439,59 @@ class MyLandScreenRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("my_land_parcels_count").assertIsDisplayed().assertTextContains("2")
         assertTrue(observedLook?.badgeShape is RoundedCornerShape)
+    }
+
+    @Test
+    fun ownedParcelCardDisplaysAssignedTenantStatusBadgeAndRoutesManageTenantAction() {
+        val nowMs = 1_800_000_000_000L
+        val assignedTenant = TenantLeaseRecord(
+            id = "tenant-coral",
+            tenantName = "Maya Resident",
+            parcelName = "Coral Cove Beach",
+            regionName = "Blake Sea",
+            rentAmountLinden = 750,
+            billingCycleDays = 7,
+            paidThroughUtcMs = nowMs + 5L * 24L * 60L * 60_000L,
+            gracePeriodDays = 3,
+        )
+        var managedParcelName = ""
+        var managedLeaseId: String? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                MyLandScreenContent(
+                    state = sampleState(),
+                    onRefresh = {},
+                    onTeleportToParcel = {},
+                    onShowParcelOnMap = {},
+                    onOpenGroupContribution = {},
+                    tenantLeases = listOf(assignedTenant),
+                    nowMs = nowMs,
+                    onManageTenant = { parcel, lease ->
+                        managedParcelName = parcel.name
+                        managedLeaseId = lease?.id
+                    },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("my_land_list").performScrollToNode(hasTestTag("my_land_parcel_card_0"))
+        val _ = composeRule.onNodeWithTag("my_land_parcel_tenant_badge_0")
+            .assertIsDisplayed()
+            .assertTextContains("Maya Resident · Active")
+        val _ = composeRule.onNodeWithTag("my_land_parcel_manage_tenant_0")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals("Coral Cove Beach", managedParcelName)
+        assertEquals("tenant-coral", managedLeaseId)
+
+        // Unassigned parcel has no tenant badge, and Manage Tenant passes null lease
+        val _ = composeRule.onNodeWithTag("my_land_list").performScrollToNode(hasTestTag("my_land_parcel_card_1"))
+        composeRule.onNodeWithTag("my_land_parcel_tenant_badge_1").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("my_land_parcel_manage_tenant_1")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals("Skyline Workshop", managedParcelName)
+        assertEquals(null, managedLeaseId)
     }
 }

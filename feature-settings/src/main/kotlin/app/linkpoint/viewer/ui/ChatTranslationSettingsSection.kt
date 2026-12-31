@@ -49,6 +49,7 @@ import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
+import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
@@ -58,6 +59,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -545,39 +547,25 @@ fun OfflineLanguagePacksSheet(
                                 }
 
                                 isDownloaded -> {
-                                    ThemedButton(
+                                    ThemedEntityActionButton(
+                                        actionLabel = stringResource(FeatureSettingsR.string.settings_chat_translation_pack_delete),
+                                        entityName = lang.localizedDisplayName(activeLocale),
                                         onClick = { onDelete(lang.code) },
-                                        variant = ThemedButtonVariant.OUTLINED,
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("offline_pack_delete_${lang.code}"),
-                                    ) {
-                                        Icon(
-                                            imageVector = LinkpointIcons.Action.Trash,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                                        Text(stringResource(FeatureSettingsR.string.settings_chat_translation_pack_delete))
-                                    }
+                                        style = EntityActionButtonStyle.OUTLINED,
+                                        icon = LinkpointIcons.Action.Trash,
+                                        modifier = Modifier.testTag("offline_pack_delete_${lang.code}"),
+                                    )
                                 }
 
                                 else -> {
-                                    ThemedButton(
+                                    ThemedEntityActionButton(
+                                        actionLabel = stringResource(FeatureSettingsR.string.settings_chat_translation_pack_download),
+                                        entityName = lang.localizedDisplayName(activeLocale),
                                         onClick = { onDownload(lang.code) },
-                                        variant = ThemedButtonVariant.TONAL,
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("offline_pack_download_${lang.code}"),
-                                    ) {
-                                        Icon(
-                                            imageVector = LinkpointIcons.Action.Download,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                                        Text(stringResource(FeatureSettingsR.string.settings_chat_translation_pack_download))
-                                    }
+                                        style = EntityActionButtonStyle.TONAL,
+                                        icon = LinkpointIcons.Action.Download,
+                                        modifier = Modifier.testTag("offline_pack_download_${lang.code}"),
+                                    )
                                 }
                             }
                         },

@@ -304,6 +304,59 @@ fun resolveLinksetRootHit(
     }
 }
 
+data class ResolvedBuyTarget(
+    val hit: PickHit,
+    val props: ObjectPropertiesInfo?,
+)
+
+/**
+ * Resolves the effective buy target hit and sale properties together so that the returned
+ * [ResolvedBuyTarget.hit] always matches the prim owning [ResolvedBuyTarget.props].
+ *
+ * Root sale properties take precedence when both the linkset root and tapped child prim are
+ * for sale. When only the tapped child prim is for sale, returns [tappedHit] with [tappedProps].
+ */
+fun resolveEffectiveBuyTarget(
+    tappedHit: PickHit,
+    rootHit: PickHit,
+    tappedProps: ObjectPropertiesInfo?,
+    propsMap: Map<UUID, ObjectPropertiesInfo>,
+    lookupObjectProperties: (localId: Long, fullId: UUID?) -> ObjectPropertiesInfo?,
+): ResolvedBuyTarget {
+    if (tappedHit.isAvatar) {
+        return ResolvedBuyTarget(hit = tappedHit, props = null)
+    }
+    val rootTargetId = rootHit.fullId ?: rootHit.obj.fullId
+    val rootProps =
+        if (rootHit.obj.localId != tappedHit.obj.localId) {
+            (rootTargetId?.let { propsMap[it] })
+                ?: lookupObjectProperties(rootHit.obj.localId, rootTargetId)
+        } else {
+            tappedProps
+        }
+    rootProps?.takeIf { it.isForSale }?.let { saleProps ->
+        return ResolvedBuyTarget(hit = rootHit, props = saleProps)
+    }
+    tappedProps?.takeIf { it.isForSale }?.let { saleProps ->
+        return ResolvedBuyTarget(hit = tappedHit, props = saleProps)
+    }
+    return ResolvedBuyTarget(hit = rootHit, props = null)
+}
+
+fun resolveEffectiveBuyTarget(
+    tappedHit: PickHit,
+    rootHit: PickHit,
+    tappedProps: ObjectPropertiesInfo?,
+    propsMap: Map<UUID, ObjectPropertiesInfo>,
+    session: ViewerSession,
+): ResolvedBuyTarget = resolveEffectiveBuyTarget(
+    tappedHit = tappedHit,
+    rootHit = rootHit,
+    tappedProps = tappedProps,
+    propsMap = propsMap,
+    lookupObjectProperties = session::objectPropertiesFor,
+)
+
 fun resolveEffectiveBuyProps(
     buyHit: PickHit,
     tappedLocalId: Long,

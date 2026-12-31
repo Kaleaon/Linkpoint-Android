@@ -1792,6 +1792,142 @@ class InventoryBatchFetchTest {
     }
 
     @Test
+    fun `large folder fetchInventoryItems batch handles multi-hop moves duplicates and preserves untouched folders`(): Unit = runBlocking {
+        val hotFolder = UUID(0, 9901)
+        val srcOnlyFolder = UUID(0, 9902)
+        val targetFolder = UUID(0, 9903)
+        val untouchedFolder = UUID(0, 9904)
+
+        val grid = MockGrid().apply {
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(hotFolder, MockGrid.INV_ROOT, "HotBatchFolder")
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(srcOnlyFolder, MockGrid.INV_ROOT, "SrcOnlyFolder")
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(targetFolder, MockGrid.INV_ROOT, "TargetFolder")
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(untouchedFolder, MockGrid.INV_ROOT, "UntouchedFolder")
+        }
+        grid.start().use {
+            val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = liveIoTestScope()
+            try {
+                val login = LoginClient.login(
+                    baseHttp,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "batch-stage-test"),
+                )
+                val newHotIds = (0 until 400).map { idx -> UUID(1, 10_000L + idx) }
+                val movedSrcIds = (0 until 40).map { idx -> UUID(1, 20_000L + idx) }
+                val multiHopId = UUID(1, 20_040L)
+                val dupId = UUID(1, 30_000L)
+                val movedSrcSet = movedSrcIds.toSet()
+
+                val interceptHttp = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = baseHttp.get(url, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun post(
+                        url: String,
+                        body: ByteArray,
+                        contentType: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        if (url.endsWith("/fetch-item")) {
+                            val requested = parseRequestedItemIds(body)
+                            val itemsOut = ArrayList<Map<String, Any>>()
+                            for (id in requested) {
+                                when {
+                                    id == multiHopId -> {
+                                        itemsOut += mockLlsdItemMap(id, hotFolder, "HopMid")
+                                        itemsOut += mockLlsdItemMap(id, targetFolder, "HopFinal")
+                                    }
+
+                                    id == dupId -> {
+                                        itemsOut += mockLlsdItemMap(Messages.NULL_UUID, hotFolder, "IgnoredNull")
+                                        itemsOut += mockLlsdItemMap(id, hotFolder, "DupFirst")
+                                        itemsOut += mockLlsdItemMap(id, hotFolder, "DupFinal")
+                                    }
+
+                                    id in movedSrcSet -> itemsOut += mockLlsdItemMap(id, hotFolder, "Moved-${id.leastSignificantBits}")
+
+                                    else -> itemsOut += mockLlsdItemMap(id, hotFolder, "Fetched-${id.leastSignificantBits}")
+                                }
+                            }
+                            return HttpResponse(200, Llsd.toXml(mapOf("items" to itemsOut)).toByteArray())
+                        }
+                        return baseHttp.post(url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    }
+                }
+
+                val session = createTestViewerSession(interceptHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(login)
+                val _ = session.capabilities.awaitState(timeoutMs = 5_000L, what = "FetchInventory2 capability") {
+                    "FetchInventory2" in it
+                }
+
+                fun seeded(id: UUID, parent: UUID, name: String) = app.linkpoint.core.model.InventoryItem(
+                    id = id,
+                    parentId = parent,
+                    name = name,
+                    assetType = 6,
+                    invType = 6,
+                    description = "",
+                    assetId = UUID(2, id.leastSignificantBits),
+                )
+
+                val initialHot = (0 until 2_000).map { idx -> seeded(UUID(1, 50_000L + idx), hotFolder, "Seed_${idx.toString().padStart(4, '0')}") }
+                val initialSrc = (movedSrcIds + multiHopId + (0 until 59).map { UUID(1, 60_000L + it) })
+                    .mapIndexed { idx, id -> seeded(id, srcOnlyFolder, "Src_${idx.toString().padStart(3, '0')}") }
+                    .sortedBy { it.name.lowercase() }
+                val initialUntouched = (0 until 200).map { idx -> seeded(UUID(1, 70_000L + idx), untouchedFolder, "Untouched_${idx.toString().padStart(3, '0')}") }
+                session.applyFetchedInventoryBatchForTest(
+                    folderUpdates = emptyList(),
+                    newItems = mapOf(
+                        hotFolder to initialHot,
+                        srcOnlyFolder to initialSrc,
+                        untouchedFolder to initialUntouched,
+                    ),
+                )
+
+                val untouchedBefore = session.inventory.value.items[untouchedFolder]
+                val emissions = AtomicInteger(0)
+                val collector = launch(Dispatchers.Unconfined) {
+                    session.inventory.drop(1).collect { val _ = emissions.incrementAndGet() }
+                }
+
+                val startNs = System.nanoTime()
+                val fetched = session.fetchInventoryItems(newHotIds + movedSrcIds + multiHopId + dupId, forceRefresh = true)
+                val elapsedMs = (System.nanoTime() - startNs) / 1_000_000.0
+                collector.cancel()
+                println("InventoryBatchFetchTest.largeFolderFetch elapsedMs=$elapsedMs fetched=${fetched.size}")
+
+                assertEquals(1, emissions.get())
+                val finalItems = session.inventory.value.items
+                assertTrue("Untouched folder list must keep identity", finalItems[untouchedFolder] === untouchedBefore)
+
+                val hotFinal = finalItems[hotFolder].orEmpty()
+                assertEquals(2_000 + 400 + 40 + 1, hotFinal.size)
+                assertEquals("DupFinal", hotFinal.single { it.id == dupId }.name)
+                assertFalse(hotFinal.any { it.id == multiHopId || it.id == Messages.NULL_UUID })
+
+                val srcFinal = finalItems[srcOnlyFolder].orEmpty()
+                assertEquals(59, srcFinal.size)
+                assertEquals(srcFinal.map { it.name.lowercase() }.sorted(), srcFinal.map { it.name.lowercase() })
+
+                val targetFinal = finalItems[targetFolder].orEmpty()
+                assertEquals(listOf("HopFinal"), targetFinal.map { it.name })
+
+                for ((_, list) in finalItems) {
+                    val names = list.map { it.name.lowercase() }
+                    assertEquals(names.sorted(), names)
+                    assertEquals(list.size, list.map { it.id }.toSet().size)
+                }
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun `fetchInventoryFolderViaUdp ignores self-echo and non-child records until trailing child packets arrive`(): Unit = runBlocking {
         val folderId = UUID(0, 8901)
         val otherFolderId = UUID(0, 8902)

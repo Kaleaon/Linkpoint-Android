@@ -37,6 +37,10 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -2593,13 +2597,11 @@ class CompanionAlertAndNotificationTest {
             http = UrlConnectionHttp(),
             scope = backgroundScope,
         )
-        val matcher = KeywordAlertMatcher.compile(
-            KeywordAlertConfig(
-                enabled = true,
-                rawKeywords = "restart, sale",
-                rawNegativeKeywords = "spam",
-                watchGroupChat = true,
-            ),
+        val keywordConfig = KeywordAlertConfig(
+            enabled = true,
+            rawKeywords = "restart, sale",
+            rawNegativeKeywords = "spam",
+            watchGroupChat = true,
         )
         val policy = CompanionAlertFilterPolicy(
             sessionProvider = { scope -> if (scope == scopeAria) companionSession else null },
@@ -2608,6 +2610,7 @@ class CompanionAlertAndNotificationTest {
             primaryGridScopeProvider = { "agni" },
             primaryIsGroupMuted = { groupId, _ -> groupId == mutedGroupId },
             groupMuteRulesLoader = { _, _ -> emptyMap() },
+            keywordConfigLoader = { scope -> if (scope == scopeAria) keywordConfig else null },
         )
         val router = ForegroundAlertRouter(
             scope = backgroundScope,
@@ -2622,7 +2625,6 @@ class CompanionAlertAndNotificationTest {
             playSound = { effect, _, _, _, _, _ ->
                 val _ = playedEffects.add(effect)
             },
-            keywordMatcherProvider = { matcher },
             companionFilterPolicy = policy,
             isAppInForeground = { true },
         )
@@ -2853,5 +2855,441 @@ class CompanionAlertAndNotificationTest {
         assertEquals(BackgroundNotificationChannel.GROUP_CHAT, poster.postEvents[2].first.baseChannel)
         assertEquals(BackgroundNotificationChannel.GROUP_CHAT, poster.postEvents[2].first.deliveryChannel)
         assertTrue(poster.postEvents[2].second)
+    }
+
+    @Test
+    fun companionAlertFilterPolicyCachesInvalidatesEvictsAndRecompilesKeywordMatcher() = runTest(UnconfinedTestDispatcher()) {
+        val scopeA = "secondlife|aria.trader"
+        val scopeB = "osgrid|nova.builder"
+        val scopeMissing = "secondlife|missing.alt"
+        val configStore = mutableMapOf(
+            scopeA to KeywordAlertConfig(
+                enabled = true,
+                rawKeywords = "auction",
+                includeAvatarName = true,
+            ),
+            scopeB to KeywordAlertConfig(
+                enabled = true,
+                rawKeywords = "buildfest",
+                includeAvatarName = false,
+            ),
+        )
+        val avatarNames = mutableMapOf(
+            scopeA to "Aria Resident",
+            scopeB to "Nova.Builder",
+        )
+        val loadCounts = mutableMapOf<String, Int>()
+
+        val policy = CompanionAlertFilterPolicy(
+            sessionProvider = { null },
+            vipFriendIdsLoader = { emptySet() },
+            gridScopeForAccount = { null },
+            primaryGridScopeProvider = { "agni" },
+            primaryIsGroupMuted = { _, _ -> false },
+            groupMuteRulesLoader = { _, _ -> emptyMap() },
+            keywordConfigLoader = { scope ->
+                loadCounts[scope] = (loadCounts[scope] ?: 0) + 1
+                configStore[scope]
+            },
+            avatarNameFallbackProvider = { scope -> avatarNames[scope] },
+        )
+
+        // Missing profile fails safely to null without falling back to primary settings.
+        assertNull(policy.keywordMatcher(scopeMissing))
+
+        // First lookup loads and compiles; repeated lookups reuse the exact cached instance.
+        val firstA = policy.keywordMatcher(scopeA)
+        val secondA = policy.keywordMatcher(scopeA)
+        assertNotNull(firstA)
+        assertSame(firstA, secondA)
+        assertEquals(1, loadCounts[scopeA])
+        assertTrue(firstA!!.matches("Live auction starting now", KeywordAlertScope.PRIVATE_IM))
+        assertTrue(firstA.matches("Hey Aria, check this out", KeywordAlertScope.PRIVATE_IM))
+
+        // Changing resolved avatar name recompiles the matcher without re-reading prefs.
+        avatarNames[scopeA] = "Lyra Resident"
+        val recompiledA = policy.keywordMatcher(scopeA)
+        assertNotNull(recompiledA)
+        assertNotSame(firstA, recompiledA)
+        assertEquals(1, loadCounts[scopeA])
+        assertTrue(recompiledA!!.matches("Hey Lyra, check this out", KeywordAlertScope.PRIVATE_IM))
+        assertFalse(recompiledA.matches("Hey Aria, check this out", KeywordAlertScope.PRIVATE_IM))
+
+        // Account-targeted invalidation reloads only the invalidated account.
+        val firstB = policy.keywordMatcher(scopeB)
+        assertNotNull(firstB)
+        assertEquals(1, loadCounts[scopeB])
+
+        configStore[scopeA] = KeywordAlertConfig(enabled = true, rawKeywords = "raffle", includeAvatarName = false)
+        policy.invalidateKeywordMatcher(scopeA)
+        val reloadedA = policy.keywordMatcher(scopeA)
+        assertNotNull(reloadedA)
+        assertEquals(2, loadCounts[scopeA])
+        assertTrue(reloadedA!!.matches("Join the raffle", KeywordAlertScope.PRIVATE_IM))
+        assertFalse(reloadedA.matches("Live auction starting now", KeywordAlertScope.PRIVATE_IM))
+        assertSame(firstB, policy.keywordMatcher(scopeB))
+        assertEquals(1, loadCounts[scopeB])
+
+        // Global invalidation clears all cached matchers.
+        configStore[scopeB] = KeywordAlertConfig(enabled = true, rawKeywords = "expo", includeAvatarName = false)
+        policy.invalidateKeywordMatcher()
+        val reloadedB = policy.keywordMatcher(scopeB)
+        assertNotNull(reloadedB)
+        assertEquals(2, loadCounts[scopeB])
+        assertTrue(reloadedB!!.matches("Welcome to the expo", KeywordAlertScope.PRIVATE_IM))
+
+        // Eviction removes the account's cached matcher so detach/removal fails safely when config is gone.
+        val _ = configStore.remove(scopeA)
+        policy.evictAccount(scopeA)
+        assertNull(policy.keywordMatcher(scopeA))
+        assertEquals(3, loadCounts[scopeA])
+    }
+
+    @Test
+    fun backgroundNotificationsIsolateCompanionKeywordMatchersFromPrimaryAccount() = runTest(UnconfinedTestDispatcher()) {
+        val poster = RecordingPoster()
+        val notifyPrivateIm = MutableStateFlow(false)
+        val notifyGroupChat = MutableStateFlow(true)
+        var nowMs = 1_700_000_000_000L
+        val primarySession = ViewerSession(
+            http = UrlConnectionHttp(),
+            scope = backgroundScope,
+        )
+        val companionSession = ViewerSession(
+            http = UrlConnectionHttp(),
+            scope = backgroundScope,
+        )
+        val scopeAlt = "osgrid|aria.trader"
+        val primaryMatcher = KeywordAlertMatcher.compile(
+            config = KeywordAlertConfig(
+                enabled = true,
+                rawKeywords = "primaryboss",
+                rawNegativeKeywords = "newsletter",
+                includeAvatarName = true,
+            ),
+            avatarName = "Primary.Main",
+        )
+        val policy = CompanionAlertFilterPolicy(
+            sessionProvider = { scope -> if (scope == scopeAlt) companionSession else null },
+            vipFriendIdsLoader = { emptySet() },
+            gridScopeForAccount = { scope -> if (scope == scopeAlt) "osgrid" else null },
+            primaryGridScopeProvider = { "agni" },
+            primaryIsGroupMuted = { _, _ -> false },
+            groupMuteRulesLoader = { _, _ -> emptyMap() },
+            keywordConfigLoader = { scope ->
+                if (scope == scopeAlt) {
+                    KeywordAlertConfig(
+                        enabled = true,
+                        rawKeywords = "auction",
+                        rawNegativeKeywords = "gacha",
+                        includeAvatarName = true,
+                    )
+                } else {
+                    null
+                }
+            },
+            avatarNameFallbackProvider = { scope -> if (scope == scopeAlt) "Aria Resident" else null },
+        )
+
+        val manager = BackgroundNotificationManager(
+            session = primarySession,
+            scope = backgroundScope,
+            appInForeground = MutableStateFlow(false),
+            notifyPrivateIm = notifyPrivateIm,
+            notifyGroupChat = notifyGroupChat,
+            notifyLocalChat = MutableStateFlow(false),
+            notifyInventoryOffers = MutableStateFlow(true),
+            notifyWorldAlerts = MutableStateFlow(true),
+            poster = poster,
+            clock = { nowMs },
+            alertCooldownMs = 30_000L,
+            keywordMatcherProvider = { primaryMatcher },
+            companionFilterPolicy = policy,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+        )
+
+        val senderId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+
+        // Primary positive keyword must NOT escalate a companion IM when notifyPrivateIm is false.
+        manager.onCompanionIncomingIm(
+            accountScope = scopeAlt,
+            companionResidentName = "Aria.Trader",
+            entry = ChatEntry(
+                id = 701L,
+                fromId = senderId,
+                fromName = "Luna.Sterling",
+                text = "primaryboss needs help",
+                kind = ChatKind.IM,
+                timestampMs = nowMs,
+            ),
+        )
+        assertTrue(poster.postEvents.isEmpty())
+
+        // Companion positive keyword escalates to KEYWORD_ALERTS and bypasses cooldown.
+        manager.onCompanionIncomingIm(
+            accountScope = scopeAlt,
+            companionResidentName = "Aria.Trader",
+            entry = ChatEntry(
+                id = 702L,
+                fromId = senderId,
+                fromName = "Luna.Sterling",
+                text = "Rare auction starting now",
+                kind = ChatKind.IM,
+                timestampMs = nowMs,
+            ),
+        )
+        assertEquals(1, poster.postEvents.size)
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, poster.postEvents[0].first.deliveryChannel)
+        assertFalse(poster.postEvents[0].second)
+
+        // Companion avatar name also escalates and bypasses cooldown within the cooldown window.
+        nowMs += 2_000L
+        manager.onCompanionIncomingIm(
+            accountScope = scopeAlt,
+            companionResidentName = "Aria.Trader",
+            entry = ChatEntry(
+                id = 703L,
+                fromId = senderId,
+                fromName = "Luna.Sterling",
+                text = "Hey Aria, are you there?",
+                kind = ChatKind.IM,
+                timestampMs = nowMs,
+            ),
+        )
+        assertEquals(2, poster.postEvents.size)
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, poster.postEvents[1].first.deliveryChannel)
+        assertFalse(poster.postEvents[1].second)
+
+        // Primary negative keyword must NOT suppress a companion group notice.
+        nowMs += 2_000L
+        manager.onCompanionGroupNotice(
+            accountScope = scopeAlt,
+            companionResidentName = "Aria.Trader",
+            notice = GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = groupId,
+                groupName = "Traders Guild",
+                senderName = "Mod.Elena",
+                subject = "Weekly newsletter",
+                body = "Market highlights.",
+                timestampMs = nowMs,
+            ),
+        )
+        assertEquals(3, poster.postEvents.size)
+        assertEquals(BackgroundNotificationChannel.GROUP_CHAT, poster.postEvents[2].first.deliveryChannel)
+
+        // Companion's own negative keyword DOES suppress the companion group notice.
+        nowMs += 2_000L
+        manager.onCompanionGroupNotice(
+            accountScope = scopeAlt,
+            companionResidentName = "Aria.Trader",
+            notice = GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = groupId,
+                groupName = "Traders Guild",
+                senderName = "Ad.Bot",
+                subject = "gacha auction",
+                body = "Spin to win.",
+                timestampMs = nowMs,
+            ),
+        )
+        assertEquals(3, poster.postEvents.size)
+
+        // With notifyGroupChat disabled, primary positive keyword does NOT escalate, while companion keyword does.
+        notifyGroupChat.value = false
+        nowMs += 2_000L
+        manager.onCompanionGroupNotice(
+            accountScope = scopeAlt,
+            companionResidentName = "Aria.Trader",
+            notice = GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = groupId,
+                groupName = "Traders Guild",
+                senderName = "Mod.Elena",
+                subject = "primaryboss announcement",
+                body = "Not for companion.",
+                timestampMs = nowMs,
+            ),
+        )
+        assertEquals(3, poster.postEvents.size)
+
+        nowMs += 2_000L
+        manager.onCompanionGroupNotice(
+            accountScope = scopeAlt,
+            companionResidentName = "Aria.Trader",
+            notice = GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = groupId,
+                groupName = "Traders Guild",
+                senderName = "Mod.Elena",
+                subject = "Special auction tonight",
+                body = "Doors open at 6 SLT.",
+                timestampMs = nowMs,
+            ),
+        )
+        assertEquals(4, poster.postEvents.size)
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, poster.postEvents[3].first.deliveryChannel)
+        assertFalse(poster.postEvents[3].second)
+    }
+
+    @Test
+    fun foregroundAlertRouterIsolatesCompanionKeywordMatchersFromPrimaryAccount() = runTest(UnconfinedTestDispatcher()) {
+        val scopeAlt = "osgrid|aria.trader"
+        val primaryMatcher = KeywordAlertMatcher.compile(
+            config = KeywordAlertConfig(
+                enabled = true,
+                rawKeywords = "primaryboss",
+                rawNegativeKeywords = "newsletter",
+                includeAvatarName = true,
+            ),
+            avatarName = "Primary.Main",
+        )
+        val policy = CompanionAlertFilterPolicy(
+            sessionProvider = { null },
+            vipFriendIdsLoader = { emptySet() },
+            gridScopeForAccount = { scope -> if (scope == scopeAlt) "osgrid" else null },
+            primaryGridScopeProvider = { "agni" },
+            primaryIsGroupMuted = { _, _ -> false },
+            groupMuteRulesLoader = { _, _ -> emptyMap() },
+            keywordConfigLoader = { scope ->
+                if (scope == scopeAlt) {
+                    KeywordAlertConfig(
+                        enabled = true,
+                        rawKeywords = "auction",
+                        rawNegativeKeywords = "gacha",
+                        includeAvatarName = true,
+                    )
+                } else {
+                    null
+                }
+            },
+            avatarNameFallbackProvider = { scope -> if (scope == scopeAlt) "Aria Resident" else null },
+        )
+
+        val playedCompanionEffects = ArrayList<Pair<String, UiSoundEffect>>()
+        val router = ForegroundAlertRouter(
+            scope = backgroundScope,
+            chat = MutableStateFlow(emptyList()),
+            groupChat = MutableStateFlow(emptyMap()),
+            conferenceChat = MutableStateFlow(emptyMap()),
+            offers = MutableStateFlow(emptyList()),
+            dialogs = MutableStateFlow(emptyList()),
+            scriptPermissions = MutableStateFlow(emptyList()),
+            paymentNotices = MutableStateFlow(emptyList()),
+            groupNotices = MutableStateFlow(emptyList()),
+            playSound = { _, _, _, _, _, _ -> },
+            keywordMatcherProvider = { primaryMatcher },
+            isAppInForeground = { true },
+            playCompanionSound = { accountScope, effect, _, _, _, _, _ ->
+                val _ = playedCompanionEffects.add(accountScope to effect)
+            },
+            companionFilterPolicy = policy,
+        )
+
+        val senderId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+
+        // Primary positive keyword plays regular INCOMING_IM (not KEYWORD_ALERT).
+        router.onCompanionIncomingIm(
+            accountScope = scopeAlt,
+            entry = ChatEntry(
+                id = 801L,
+                fromId = senderId,
+                fromName = "Luna.Sterling",
+                text = "primaryboss ping",
+                kind = ChatKind.IM,
+                timestampMs = 1_700_000_000_000L,
+            ),
+        )
+        // Companion positive keyword plays KEYWORD_ALERT.
+        router.onCompanionIncomingIm(
+            accountScope = scopeAlt,
+            entry = ChatEntry(
+                id = 802L,
+                fromId = senderId,
+                fromName = "Luna.Sterling",
+                text = "auction live",
+                kind = ChatKind.IM,
+                timestampMs = 1_700_000_001_000L,
+            ),
+        )
+        // Companion avatar name plays KEYWORD_ALERT.
+        router.onCompanionIncomingIm(
+            accountScope = scopeAlt,
+            entry = ChatEntry(
+                id = 803L,
+                fromId = senderId,
+                fromName = "Luna.Sterling",
+                text = "Hey Aria!",
+                kind = ChatKind.IM,
+                timestampMs = 1_700_000_002_000L,
+            ),
+        )
+
+        // Primary negative keyword must NOT suppress companion group notice.
+        router.onCompanionGroupNotice(
+            accountScope = scopeAlt,
+            notice = GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = groupId,
+                groupName = "Traders Guild",
+                senderName = "Mod.Elena",
+                subject = "Weekly newsletter",
+                body = "Updates.",
+                timestampMs = 1_700_000_003_000L,
+            ),
+        )
+        // Companion negative keyword suppresses companion group notice.
+        router.onCompanionGroupNotice(
+            accountScope = scopeAlt,
+            notice = GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = groupId,
+                groupName = "Traders Guild",
+                senderName = "Ad.Bot",
+                subject = "gacha drop",
+                body = "Spam.",
+                timestampMs = 1_700_000_004_000L,
+            ),
+        )
+        // Primary positive keyword does NOT escalate companion group notice.
+        router.onCompanionGroupNotice(
+            accountScope = scopeAlt,
+            notice = GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = groupId,
+                groupName = "Traders Guild",
+                senderName = "Mod.Elena",
+                subject = "primaryboss event",
+                body = "Details.",
+                timestampMs = 1_700_000_005_000L,
+            ),
+        )
+        // Companion positive keyword escalates companion group notice to KEYWORD_ALERT.
+        router.onCompanionGroupNotice(
+            accountScope = scopeAlt,
+            notice = GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = groupId,
+                groupName = "Traders Guild",
+                senderName = "Mod.Elena",
+                subject = "Evening auction",
+                body = "Starts soon.",
+                timestampMs = 1_700_000_006_000L,
+            ),
+        )
+
+        assertEquals(
+            listOf(
+                scopeAlt to UiSoundEffect.IM_RECEIVED,
+                scopeAlt to UiSoundEffect.KEYWORD_ALERT,
+                scopeAlt to UiSoundEffect.KEYWORD_ALERT,
+                scopeAlt to UiSoundEffect.GROUP_NOTICE,
+                scopeAlt to UiSoundEffect.GROUP_NOTICE,
+                scopeAlt to UiSoundEffect.KEYWORD_ALERT,
+            ),
+            playedCompanionEffects,
+        )
     }
 }

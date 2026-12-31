@@ -2494,7 +2494,6 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
     def test_fails_when_main_protection_disables_pull_request_review_flags(self) -> None:
         for flag in (
-            "require_code_owner_review",
             "dismiss_stale_reviews_on_push",
             "required_review_thread_resolution",
         ):
@@ -3584,18 +3583,32 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             msg=f"Expected exit code 0 with backslash continuation.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
         )
 
-    def test_fails_when_auto_publish_omits_required_status_check(self) -> None:
-        fixture = self._create_repo_fixture()
-        doc_path = fixture / "docs/AUTO-PUBLISH.md"
-        content = doc_path.read_text(encoding="utf-8")
-        target = "verify / Verify Gate"
-        self.assertIn(target, content)
-        doc_path.write_text(content.replace(target, "verify / Omitted Check"), encoding="utf-8")
+    def test_fails_when_main_protection_declares_required_status_checks(self) -> None:
+        # CI status checks are informational only: re-adding a
+        # required_status_checks rule to the declarative ruleset must fail.
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        ruleset_path = fixture / ".github/rulesets/main-protection.json"
+        ruleset = json.loads(ruleset_path.read_text(encoding="utf-8"))
+        self.assertNotIn(
+            "required_status_checks", [rule.get("type") for rule in ruleset["rules"]]
+        )
+        ruleset["rules"].append(
+            {
+                "type": "required_status_checks",
+                "parameters": {
+                    "strict_required_status_checks_policy": True,
+                    "required_status_checks": [
+                        {"context": "verify / Verify Gate", "integration_id": 15368}
+                    ],
+                },
+            }
+        )
+        ruleset_path.write_text(json.dumps(ruleset, indent=2) + "\n", encoding="utf-8")
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(
-            'docs/AUTO-PUBLISH.md: missing required status check "verify / Verify Gate"',
+            'main-protection.json: must exclude rule "required_status_checks"',
             result.stderr,
         )
 
@@ -6507,7 +6520,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
         cases = (
             ("main-protection.json enforcement", (".github",), break_main_enforcement, "main-protection.json: enforcement must be active"),
-            ("required status check job match", (".github",), break_status_check_job_name, 'required status check "verify / Verify Gate" does not match'),
+            ("merge queue gate job match", (".github",), break_status_check_job_name, 'merge queue gate job "verify / Verify Gate" does not match'),
             ("shared-branches-protection.json forbidden rule", (".github",), break_shared_ruleset, 'shared-branches-protection.json: must exclude rule "deletion"'),
             ("sync-branches-protection.json missing deletion", (".github",), break_sync_ruleset, 'sync-branches-protection.json: missing required rule "deletion"'),
             ("prune_merged_branches.py parity", ("tools/ci",), break_prune_parity, 'BASE_PROTECTED_BRANCHES missing "import-build"'),

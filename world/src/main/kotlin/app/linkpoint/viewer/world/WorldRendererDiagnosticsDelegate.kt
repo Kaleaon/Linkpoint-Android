@@ -159,6 +159,7 @@ internal class WorldRendererDiagnosticsDelegate(
             preparedStaticCandidateCache.clear()
             geometryWorker.trimMemory(aggressive)
             Geometry.releaseScratchBuffers()
+            scratchLifecycleCoordinator.onMemoryTrim(tier)
             clearReadyFlexGeometry()
             reclaimUnusedRetiredMaterials()
             val activeFaces = collectActiveGpuFaces()
@@ -183,7 +184,6 @@ internal class WorldRendererDiagnosticsDelegate(
                         disarmReplay = { reason -> recorder.disarmReplayBuffer(reason) },
                     )
                 }
-                avatarRenderer.trimBoneStagingBuffers()
                 pickingSupport.clearSculptFaceCache()
                 view.isShadowingEnabled = false
                 val _ = localProbeCapturePass.setShadowingEnabled(
@@ -698,6 +698,7 @@ internal class WorldRendererDiagnosticsDelegate(
         with(host) {
             neighborTrimCooldown.clear()
             geometryWorker.invalidate()
+            scratchLifecycleCoordinator.onRegionChange()
             clearReadyFlexGeometry()
             cachedHeightmapSnapshot = null
             cachedHeightmapSnapshotVersion = -1
