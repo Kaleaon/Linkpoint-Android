@@ -817,6 +817,9 @@ class ThermalStabilityInstrumentationTest {
                             expectedHeadroomTier = "NORMAL",
                             expectedPreferPowerEfficiency = osBatterySaverActive,
                             maxAllowedPacingRatio = nominalMaxPacingRatio,
+                            maxPeakPacingRatio = maxOf(execConfig.maxPeakPacingRatio, nominalMaxPacingRatio),
+                            maxJankPercent = execConfig.maxJankPercent,
+                            maxP95FrameTimeMs = execConfig.maxP95FrameTimeMs,
                         ),
                         ThermalPhaseSpec(
                             name = "elevated",
@@ -829,6 +832,9 @@ class ThermalStabilityInstrumentationTest {
                             expectedHeadroomTier = "PRE_THROTTLE",
                             expectedPreferPowerEfficiency = true,
                             maxAllowedPacingRatio = elevatedMaxPacingRatio,
+                            maxPeakPacingRatio = maxOf(execConfig.maxPeakPacingRatio, elevatedMaxPacingRatio),
+                            maxJankPercent = execConfig.maxJankPercent,
+                            maxP95FrameTimeMs = execConfig.maxP95FrameTimeMs,
                         ),
                         ThermalPhaseSpec(
                             name = "throttling",
@@ -841,6 +847,9 @@ class ThermalStabilityInstrumentationTest {
                             expectedHeadroomTier = "THROTTLED",
                             expectedPreferPowerEfficiency = true,
                             maxAllowedPacingRatio = throttlingMaxPacingRatio,
+                            maxPeakPacingRatio = maxOf(execConfig.maxPeakPacingRatio, throttlingMaxPacingRatio),
+                            maxJankPercent = execConfig.maxJankPercent,
+                            maxP95FrameTimeMs = execConfig.maxP95FrameTimeMs,
                         ),
                         ThermalPhaseSpec(
                             name = "recovery",
@@ -853,6 +862,9 @@ class ThermalStabilityInstrumentationTest {
                             expectedHeadroomTier = "NORMAL",
                             expectedPreferPowerEfficiency = osBatterySaverActive,
                             maxAllowedPacingRatio = recoveryMaxPacingRatio,
+                            maxPeakPacingRatio = maxOf(execConfig.maxPeakPacingRatio, recoveryMaxPacingRatio),
+                            maxJankPercent = execConfig.maxJankPercent,
+                            maxP95FrameTimeMs = execConfig.maxP95FrameTimeMs,
                         ),
                     )
 
@@ -983,16 +995,30 @@ class ThermalStabilityInstrumentationTest {
 
                         val finalSnap = requireNotNull(lastSnapshot)
                         val finalTg = requireNotNull(finalSnap.thermalGovernor)
+                        val frameTelemetry = finalSnap.frameTelemetry
                         val finalEmaFrameTimeMs = finalTg.emaFrameTimeMs
-                        val pacingRatio = if (finalTg.targetFrameTimeMs > 0f) {
-                            finalEmaFrameTimeMs / finalTg.targetFrameTimeMs
+                        val effectiveMaxEmaFrameTimeMs = if (finalEmaFrameTimeMs.isFinite()) {
+                            maxOf(maxEmaFrameTimeMs, finalEmaFrameTimeMs)
                         } else {
-                            Float.POSITIVE_INFINITY
+                            maxEmaFrameTimeMs
                         }
-                        val pacingBudgetPassed = finalEmaFrameTimeMs.isFinite() &&
-                            maxEmaFrameTimeMs.isFinite() &&
-                            finalTg.targetFrameTimeMs > 0f &&
-                            pacingRatio <= phase.maxAllowedPacingRatio
+                        val jankPercent = frameTelemetry?.jankPercent?.takeIf { it.isFinite() } ?: 0f
+                        val p95Ms = frameTelemetry?.p95FrameMs?.takeIf { it.isFinite() } ?: 0f
+                        val p99Ms = frameTelemetry?.p99FrameMs?.takeIf { it.isFinite() } ?: 0f
+                        val pacingEval = ThermalSoakExecutionConfig.evaluatePhasePacingBudget(
+                            finalEmaFrameTimeMs = finalEmaFrameTimeMs,
+                            maxEmaFrameTimeMs = effectiveMaxEmaFrameTimeMs,
+                            targetFrameTimeMs = finalTg.targetFrameTimeMs,
+                            maxAllowedPacingRatio = phase.maxAllowedPacingRatio,
+                            maxPeakPacingRatio = phase.maxPeakPacingRatio,
+                            jankPercent = jankPercent,
+                            maxJankPercent = phase.maxJankPercent,
+                            p95Ms = p95Ms,
+                            maxP95FrameTimeMs = phase.maxP95FrameTimeMs,
+                        )
+                        val pacingRatio = pacingEval.finalPacingRatio
+                        val peakPacingRatio = pacingEval.peakPacingRatio
+                        val pacingBudgetPassed = pacingEval.passed
 
                         val diagnosticsJson = SceneDiagnosticsFormatter.toJson(finalSnap, prettyPrint = false)
                         val diagnosticsFileName = if (useRegionCrossing) {
@@ -1035,27 +1061,34 @@ class ThermalStabilityInstrumentationTest {
                         if (!pacingBudgetPassed) {
                             val failureMsg = "[$backendName] Phase ${phase.name} exceeded pacing budget " +
                                 "(profile=$executionProfile): finalEma=${finalEmaFrameTimeMs}ms, " +
-                                "maxEma=${maxEmaFrameTimeMs}ms, target=${finalTg.targetFrameTimeMs}ms, " +
-                                "ratio=$pacingRatio, limit=${phase.maxAllowedPacingRatio}"
+                                "maxEma=${effectiveMaxEmaFrameTimeMs}ms, target=${finalTg.targetFrameTimeMs}ms, " +
+                                "ratio=$pacingRatio (limit=${phase.maxAllowedPacingRatio}), " +
+                                "peakRatio=$peakPacingRatio (limit=${phase.maxPeakPacingRatio}), " +
+                                "jank=$jankPercent% (limit=${phase.maxJankPercent}%), " +
+                                "p95=${p95Ms}ms (limit=${phase.maxP95FrameTimeMs}ms), " +
+                                "reasons=${pacingEval.violations.joinToString("; ")}"
                             Log.w(LOG_TAG, failureMsg)
                             pacingFailures += failureMsg
                         }
 
-                        val frameTelemetry = finalSnap.frameTelemetry
                         phaseSummaries += ThermalPhaseSummary(
                             phase = phase.name,
                             budgetTier = finalTg.budgetTier,
                             emaFrameTimeMs = finalEmaFrameTimeMs,
                             finalEmaFrameTimeMs = finalEmaFrameTimeMs,
-                            maxEmaFrameTimeMs = maxEmaFrameTimeMs,
+                            maxEmaFrameTimeMs = effectiveMaxEmaFrameTimeMs,
                             targetFrameTimeMs = finalTg.targetFrameTimeMs,
                             pacingRatio = pacingRatio,
                             maxAllowedPacingRatio = phase.maxAllowedPacingRatio,
+                            peakPacingRatio = peakPacingRatio,
+                            maxAllowedPeakPacingRatio = phase.maxPeakPacingRatio,
+                            maxAllowedJankPercent = phase.maxJankPercent,
+                            maxAllowedP95FrameTimeMs = phase.maxP95FrameTimeMs,
                             pacingBudgetPassed = pacingBudgetPassed,
                             sampleCount = sampleTiers.size,
-                            jankPercent = frameTelemetry?.jankPercent?.takeIf { it.isFinite() } ?: 0f,
-                            p95Ms = frameTelemetry?.p95FrameMs?.takeIf { it.isFinite() } ?: 0f,
-                            p99Ms = frameTelemetry?.p99FrameMs?.takeIf { it.isFinite() } ?: 0f,
+                            jankPercent = jankPercent,
+                            p95Ms = p95Ms,
+                            p99Ms = p99Ms,
                             gpuSampleCount = frameTelemetry?.gpuDurationSampleCount ?: 0,
                             thermalPressure = finalTg.thermalPressure,
                             thermalHeadroom = finalTg.thermalHeadroom,
@@ -1515,8 +1548,54 @@ class ThermalStabilityInstrumentationTest {
                         return ref.get()
                     }
 
+                    // Bounded region-settle and EMA-warmup loop: wait for initial region load,
+                    // render loop telemetry, and steady-state EMA pacing before starting the soak timer.
                     markStage("live-soak-warmup")
-                    Thread.sleep(LIVE_SOAK_WARMUP_MS)
+                    val warmupStartMs = System.currentTimeMillis()
+                    val warmupDeadlineMs = warmupStartMs + ThermalSoakExecutionConfig.HARDWARE_WARMUP_MAX_DURATION_MS
+                    var settledWarmupSamples = 0
+                    var lastWarmupEmaMs = Float.NaN
+                    var lastWarmupRatio = Float.NaN
+                    var lastWarmupRegionName = host.session.region.value?.name ?: "none"
+                    while (true) {
+                        stageSinceMs.set(System.currentTimeMillis())
+                        Thread.sleep(WARMUP_POLL_INTERVAL_MS)
+                        val regionSettled = host.session.state.value == ConnectionState.CONNECTED &&
+                            host.session.region.value != null
+                        lastWarmupRegionName = host.session.region.value?.name ?: "none"
+                        val warmupSnap = captureSnapshot()
+                        val tg = warmupSnap.thermalGovernor
+                        val hasFrameSamples = (warmupSnap.frameTelemetry?.sampleCount ?: 0) > 0
+                        if (regionSettled &&
+                            hasFrameSamples &&
+                            tg != null &&
+                            tg.emaFrameTimeMs.isFinite() &&
+                            tg.emaFrameTimeMs > 0f &&
+                            tg.targetFrameTimeMs > 0f
+                        ) {
+                            lastWarmupEmaMs = tg.emaFrameTimeMs
+                            lastWarmupRatio = tg.emaFrameTimeMs / tg.targetFrameTimeMs
+                            if (lastWarmupRatio <= soakSpec.maxAllowedPacingRatio) {
+                                settledWarmupSamples++
+                            } else {
+                                settledWarmupSamples = 0
+                            }
+                        } else {
+                            settledWarmupSamples = 0
+                        }
+                        val nowMs = System.currentTimeMillis()
+                        val minElapsed = (nowMs - warmupStartMs) >= ThermalSoakExecutionConfig.HARDWARE_WARMUP_MIN_DURATION_MS
+                        if ((minElapsed && settledWarmupSamples >= WARMUP_SETTLED_CONSECUTIVE_SAMPLES) || nowMs >= warmupDeadlineMs) {
+                            break
+                        }
+                    }
+                    val warmupDurationMs = System.currentTimeMillis() - warmupStartMs
+                    Log.i(
+                        LOG_TAG,
+                        "live-soak-warmup[$backendName]: durationMs=$warmupDurationMs region=$lastWarmupRegionName " +
+                            "settledSamples=$settledWarmupSamples emaMs=$lastWarmupEmaMs " +
+                            "ratio=$lastWarmupRatio limit=${soakSpec.maxAllowedPacingRatio}",
+                    )
 
                     val powerManager = context.getSystemService(PowerManager::class.java)
                     val soakStartMs = System.currentTimeMillis()
@@ -1632,7 +1711,13 @@ class ThermalStabilityInstrumentationTest {
                         "[$backendName] Live soak completed without capturing any SceneDiagnosticsSnapshot"
                     }
                     val finalTg = requireNotNull(finalSnap.thermalGovernor)
+                    val frameTelemetry = finalSnap.frameTelemetry
                     val finalEmaFrameTimeMs = finalTg.emaFrameTimeMs
+                    val effectiveMaxEmaFrameTimeMs = if (finalEmaFrameTimeMs.isFinite()) {
+                        maxOf(maxEmaFrameTimeMs, finalEmaFrameTimeMs)
+                    } else {
+                        maxEmaFrameTimeMs
+                    }
                     val meanEmaFrameTimeMs = if (emaSampleCount > 0) (emaSum / emaSampleCount).toFloat() else finalEmaFrameTimeMs
                     val targetFrameTimeMs = finalTg.targetFrameTimeMs
                     val finalPacingRatio = if (targetFrameTimeMs > 0f) {
@@ -1640,6 +1725,14 @@ class ThermalStabilityInstrumentationTest {
                     } else {
                         Float.POSITIVE_INFINITY
                     }
+                    val peakPacingRatio = if (targetFrameTimeMs > 0f) {
+                        effectiveMaxEmaFrameTimeMs / targetFrameTimeMs
+                    } else {
+                        Float.POSITIVE_INFINITY
+                    }
+                    val jankPercent = frameTelemetry?.jankPercent?.takeIf { it.isFinite() } ?: 0f
+                    val p95Ms = frameTelemetry?.p95FrameMs?.takeIf { it.isFinite() } ?: 0f
+                    val p99Ms = frameTelemetry?.p99FrameMs?.takeIf { it.isFinite() } ?: 0f
                     val tierTransitions = buildTransitionSequence(observedTierSequence)
                     val oscillationCount = countTierTransitions(observedTierSequence)
 
@@ -1657,16 +1750,24 @@ class ThermalStabilityInstrumentationTest {
                         invalidHeadroomCount = invalidHeadroomCount,
                         maxOsThermalStatus = maxOsThermalStatus,
                         finalEmaFrameTimeMs = finalEmaFrameTimeMs,
-                        maxEmaFrameTimeMs = maxOf(maxEmaFrameTimeMs, finalEmaFrameTimeMs),
+                        maxEmaFrameTimeMs = effectiveMaxEmaFrameTimeMs,
                         targetFrameTimeMs = targetFrameTimeMs,
                         maxAllowedPacingRatio = soakSpec.maxAllowedPacingRatio,
+                        maxPeakPacingRatio = soakSpec.maxPeakPacingRatio,
+                        teleportsCompleted = teleportsCompleted,
+                        minRequiredTeleports = soakSpec.minRequiredTeleports,
+                        jankPercent = jankPercent,
+                        maxJankPercent = soakSpec.maxJankPercent,
+                        p95Ms = p95Ms,
+                        maxP95FrameTimeMs = soakSpec.maxP95FrameTimeMs,
+                        p99Ms = p99Ms,
+                        maxP99FrameTimeMs = soakSpec.maxP99FrameTimeMs,
                         oscillationCount = oscillationCount,
                         maxAllowedOscillations = soakSpec.maxAllowedOscillations,
                         baselineCaptureMode = isBaselineCaptureModeEnabled(),
                     )
 
                     val activeGraphicsApi = filamentRenderer?.activeFilamentApi?.name ?: requestedFilamentApi.name
-                    val frameTelemetry = finalSnap.frameTelemetry
                     val headroomDelta = if (initialHeadroom != null && finalHeadroom != null) {
                         finalHeadroom - initialHeadroom
                     } else {
@@ -1712,14 +1813,19 @@ class ThermalStabilityInstrumentationTest {
                         ),
                         framePacing = LiveThermalSoakFramePacing(
                             finalEmaFrameTimeMs = finalEmaFrameTimeMs,
-                            maxEmaFrameTimeMs = maxOf(maxEmaFrameTimeMs, finalEmaFrameTimeMs),
+                            maxEmaFrameTimeMs = effectiveMaxEmaFrameTimeMs,
                             meanEmaFrameTimeMs = meanEmaFrameTimeMs,
                             targetFrameTimeMs = targetFrameTimeMs,
                             finalPacingRatio = finalPacingRatio,
                             maxAllowedPacingRatio = soakSpec.maxAllowedPacingRatio,
-                            jankPercent = frameTelemetry?.jankPercent?.takeIf { it.isFinite() } ?: 0f,
-                            p95Ms = frameTelemetry?.p95FrameMs?.takeIf { it.isFinite() } ?: 0f,
-                            p99Ms = frameTelemetry?.p99FrameMs?.takeIf { it.isFinite() } ?: 0f,
+                            peakPacingRatio = peakPacingRatio,
+                            maxAllowedPeakPacingRatio = soakSpec.maxPeakPacingRatio,
+                            jankPercent = jankPercent,
+                            maxAllowedJankPercent = soakSpec.maxJankPercent,
+                            p95Ms = p95Ms,
+                            maxAllowedP95FrameTimeMs = soakSpec.maxP95FrameTimeMs,
+                            p99Ms = p99Ms,
+                            maxAllowedP99FrameTimeMs = soakSpec.maxP99FrameTimeMs,
                             gpuSampleCount = frameTelemetry?.gpuDurationSampleCount ?: 0,
                         ),
                         oscillationCount = oscillationCount,
@@ -1998,6 +2104,9 @@ class ThermalStabilityInstrumentationTest {
         val expectedHeadroomTier: String,
         val expectedPreferPowerEfficiency: Boolean,
         val maxAllowedPacingRatio: Float,
+        val maxPeakPacingRatio: Float,
+        val maxJankPercent: Float,
+        val maxP95FrameTimeMs: Float,
     )
 
     private data class ThermalPhaseSummary(
@@ -2009,6 +2118,10 @@ class ThermalStabilityInstrumentationTest {
         val targetFrameTimeMs: Float,
         val pacingRatio: Float,
         val maxAllowedPacingRatio: Float,
+        val peakPacingRatio: Float,
+        val maxAllowedPeakPacingRatio: Float,
+        val maxAllowedJankPercent: Float,
+        val maxAllowedP95FrameTimeMs: Float,
         val pacingBudgetPassed: Boolean,
         val sampleCount: Int,
         val jankPercent: Float,
@@ -2034,6 +2147,10 @@ class ThermalStabilityInstrumentationTest {
             put("targetFrameTimeMs", targetFrameTimeMs)
             put("pacingRatio", pacingRatio)
             put("maxAllowedPacingRatio", maxAllowedPacingRatio)
+            put("peakPacingRatio", peakPacingRatio)
+            put("maxAllowedPeakPacingRatio", maxAllowedPeakPacingRatio)
+            put("maxAllowedJankPercent", maxAllowedJankPercent)
+            put("maxAllowedP95FrameTimeMs", maxAllowedP95FrameTimeMs)
             put("pacingBudgetPassed", pacingBudgetPassed)
             put("sampleCount", sampleCount)
             put("jankPercent", jankPercent)
@@ -2200,9 +2317,14 @@ class ThermalStabilityInstrumentationTest {
         val targetFrameTimeMs: Float,
         val finalPacingRatio: Float,
         val maxAllowedPacingRatio: Float,
+        val peakPacingRatio: Float,
+        val maxAllowedPeakPacingRatio: Float,
         val jankPercent: Float,
+        val maxAllowedJankPercent: Float,
         val p95Ms: Float,
+        val maxAllowedP95FrameTimeMs: Float,
         val p99Ms: Float,
+        val maxAllowedP99FrameTimeMs: Float,
         val gpuSampleCount: Int,
     ) {
         fun toJsonObject(): JsonObject = buildJsonObject {
@@ -2212,9 +2334,14 @@ class ThermalStabilityInstrumentationTest {
             put("targetFrameTimeMs", targetFrameTimeMs)
             put("finalPacingRatio", finalPacingRatio)
             put("maxAllowedPacingRatio", maxAllowedPacingRatio)
+            put("peakPacingRatio", peakPacingRatio)
+            put("maxAllowedPeakPacingRatio", maxAllowedPeakPacingRatio)
             put("jankPercent", jankPercent)
+            put("maxAllowedJankPercent", maxAllowedJankPercent)
             put("p95Ms", p95Ms)
+            put("maxAllowedP95FrameTimeMs", maxAllowedP95FrameTimeMs)
             put("p99Ms", p99Ms)
+            put("maxAllowedP99FrameTimeMs", maxAllowedP99FrameTimeMs)
             put("gpuSampleCount", gpuSampleCount)
         }
     }
@@ -2283,7 +2410,6 @@ class ThermalStabilityInstrumentationTest {
     companion object {
         private const val LOG_TAG = "ThermalStabilitySuite"
         private const val LIVE_SOAK_MODE = "live_sensor_soak"
-        private const val LIVE_SOAK_WARMUP_MS = 3_000L
         private const val LIVE_SOAK_TELEPORT_TIMEOUT_MS = 10_000L
         private const val LIVE_SOAK_YAW_STEP_RAD = 0.18f
         private const val MOCK_GRID_REGION_COUNT = 6
