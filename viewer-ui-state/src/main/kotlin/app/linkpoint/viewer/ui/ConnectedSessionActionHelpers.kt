@@ -16,13 +16,15 @@ fun ViewerSession.isConnected(): Boolean = state.value == ConnectionState.CONNEC
  * Checks [ViewerSession.state] before invoking [action] and catches [IllegalStateException] in case
  * the socket transitions to [ConnectionState.RECONNECTING] or [ConnectionState.DISCONNECTED]
  * between the check and the simulator call. Returns `true` when [action] completed without a
- * disconnected error, or `false` if skipped/caught (invoking [onDisconnected] with
- * [disconnectedMessage] when provided).
+ * disconnected error or handled failure, or `false` if skipped/caught (invoking [onDisconnected]
+ * with [disconnectedMessage] when provided, or [onFailure] for other non-cancellation failures when
+ * provided). When [onFailure] is `null`, non-[IllegalStateException] failures are rethrown.
  */
 inline fun runConnectedSessionAction(
     session: ViewerSession,
     disconnectedMessage: String? = null,
     noinline onDisconnected: ((String) -> Unit)? = null,
+    noinline onFailure: ((Throwable) -> Unit)? = null,
     action: () -> Unit,
 ): Boolean {
     if (!session.isConnected()) {
@@ -41,6 +43,10 @@ inline fun runConnectedSessionAction(
         return false
     }
     if (failure != null) {
+        if (onFailure != null) {
+            onFailure(failure)
+            return false
+        }
         throw failure
     }
     return true

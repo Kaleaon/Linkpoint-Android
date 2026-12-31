@@ -610,7 +610,13 @@
     <string name="settings_graphics_god_rays_summary_constrained">Auf eingeschränkten Geräten deaktiviert, da optionale Nachbearbeitungseffekte begrenzt sind</string>
     <string name="settings_graphics_god_rays_summary_thermal">Bei aktivem Überhitzungsschutz pausiert, um GPU-Wärme zu reduzieren</string>
     <string name="settings_graphics_governor_priority_title">Lastpriorität</string>
+    <string name="settings_graphics_local_attached_lights_synced">Synchronisiert mit Schnelleinstellungen &amp; Phototools</string>
+    <string name="settings_graphics_local_attached_lights_title">Lokale &amp; angehängte Lichter</string>
     <string name="settings_graphics_max_attachments_per_avatar_label">Max. Anhänge pro Avatar</string>
+    <string name="settings_graphics_max_local_lights_auto">Automatisch</string>
+    <string name="settings_graphics_max_local_lights_label">Max. lokale Lichter</string>
+    <string name="settings_graphics_max_local_lights_off">Aus (0)</string>
+    <string name="settings_graphics_max_local_lights_summary">Begrenzt nahe Weltlichter. Auf Aus (0) setzen, um Welt-Punkt-/Spotlichter zu deaktivieren und Phototools-Studiolicht aktiv zu lassen.</string>
     <string name="settings_graphics_max_non_impostor_avatars_label">Max. Voll-Detail-Avatare</string>
     <string name="settings_graphics_max_non_impostor_avatars_unlimited">Unbegrenzt</string>
     <plurals name="settings_graphics_panel_subtitle">
@@ -629,6 +635,8 @@
     <string name="settings_graphics_preset_high">Hoch</string>
     <string name="settings_graphics_preset_low">Niedrig</string>
     <string name="settings_graphics_preset_mid">Mittel</string>
+    <string name="settings_graphics_render_attached_lights_summary">Rendert von Avataren getragene Lichter wie Gesichtslichter und Handlampen. HUD-Lichter sind immer ausgeschlossen.</string>
+    <string name="settings_graphics_render_attached_lights_title">Angehängte Lichter (Gesichtslichter)</string>
     <string name="settings_graphics_sky_aurora_summary_battery_saver">Pausiert bei aktivem Energiesparmodus, um den Akku zu schonen</string>
     <string name="settings_graphics_sky_aurora_summary_constrained">Auf eingeschränkten Geräten deaktiviert, da optionale Nachbearbeitungseffekte begrenzt sind</string>
     <string name="settings_graphics_sky_aurora_summary_thermal">Bei aktivem Überhitzungsschutz pausiert, um GPU-Wärme zu reduzieren</string>
@@ -791,6 +799,7 @@
     <string name="settings_mcp_control_center_approval_timeout_summary">Standarddauer, die eine Agenten-Aktionsabfrage geöffnet bleibt, bevor sie sicher abläuft. Aktive Abfragen können bis zu 10-mal um 45 s verlängert werden.</string>
     <string name="settings_mcp_control_center_approval_timeout_title">Zeitlimit für Genehmigungsabfragen</string>
     <string name="settings_mcp_control_center_bearer_token_android_keystore">Bearer-Token (Android Keystore)</string>
+    <string name="settings_mcp_control_center_bearer_token_hidden_cd">Bearer-Token ausgeblendet</string>
     <string name="settings_mcp_control_center_bearer_token_rotated_notice">Bearer-Token rotiert</string>
     <string name="settings_mcp_control_center_clipboard_label_bearer_token">Bearer-Token</string>
     <string name="settings_mcp_control_center_clipboard_label_client_json">MCP-Client-JSON</string>
@@ -816,6 +825,7 @@
     <string name="settings_mcp_control_center_quick_permission_profiles">Quick Permission Profile</string>
     <string name="settings_mcp_control_center_re_arm_mcp_server">MCP-Server reaktivieren</string>
     <string name="settings_mcp_control_center_relay_registration_token">Relaisregistrierungs-Token (WSS Handshake)</string>
+    <string name="settings_mcp_control_center_relay_token_hidden_cd">Relay-Registrierungstoken ausgeblendet</string>
     <string name="settings_mcp_control_center_relay_token_rotated_notice">Relay-Registrierungstoken rotiert</string>
     <string name="settings_mcp_control_center_relay_token_separation_note">Gesendet nur während des wss:// relay-Handshake. Trennen Sie sich von Ihrem lokalen MCP Bearer-Token, das pro Frame in Client-Umschlägen verifiziert wird.</string>
     <string name="settings_mcp_control_center_rotate_relay_token">Rotation Relay Token</string>
@@ -1058,6 +1068,7 @@
     <string name="settings_parcel_admin_hide_owner_cd">3D-Hervorhebung für %1$s aufheben</string>
     <string name="settings_parcel_admin_highlight_group_label">Gruppe</string>
     <string name="settings_parcel_admin_highlight_others_label">Andere</string>
+    <string name="settings_parcel_admin_highlight_owner_label">Eigentümer</string>
     <string name="settings_parcel_admin_highlight_selected">Ausgewählte hervorheben (%1$d)</string>
     <plurals name="settings_parcel_admin_highlight_selected_label">
         <item quantity="one">%1$d Eigentümer</item>

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -117,6 +116,8 @@ import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
 import app.linkpoint.viewer.ui.components.usesSkeuomorphTactileBevel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -370,14 +371,13 @@ internal fun HeaderActionIcons(
             val parcelAudioState by host.parcelAudio.state.collectAsStateWithLifecycle()
             val voice = host.session.voice
             val voiceState by voice.state.collectAsStateWithLifecycle()
-            val voiceParticipants by voice.participants.collectAsStateWithLifecycle()
+            val activeSpeakers by voice.activeSpeakerCount.collectAsStateWithLifecycle()
             val voiceMicMuted by voice.microphoneMuted.collectAsStateWithLifecycle()
             val voiceListenOnly by voice.listenOnly.collectAsStateWithLifecycle()
             val voiceModeratorMuted by voice.moderatorMuted.collectAsStateWithLifecycle()
             val voicePttEnabled by voice.pttEnabled.collectAsStateWithLifecycle()
             val voicePttActive by voice.pttActive.collectAsStateWithLifecycle()
             val activeCallLabel by host.session.activeVoiceChannelLabel.collectAsStateWithLifecycle()
-            val activeSpeakers = voiceParticipants.values.count { it.speaking }
 
             val soundIndicator = resolveHeaderSoundIndicator(
                 audioSettings = audioSettings,
@@ -673,25 +673,25 @@ internal fun HeaderActionIcons(
 
                 // Presence Quick-Switch Strip
                 if (host != null) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        ThemedSectionTitle(stringResource(R.string.automation_step_presence))
-                        ThemedButton(
-                            onClick = {
-                                setShowAccountHub(false)
-                                showPresenceDialog = true
-                            },
-                            modifier = Modifier.testTag("account_hub_autoreply_button"),
-                            variant = ThemedButtonVariant.TEXT,
-                        ) {
-                            Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                            Text(stringResource(R.string.shell_root_auto_reply))
-                        }
-                    }
+                    AdaptiveCompactEntityHeader(
+                        title = {
+                            ThemedSectionTitle(stringResource(R.string.automation_step_presence))
+                        },
+                        trailing = {
+                            ThemedButton(
+                                onClick = {
+                                    setShowAccountHub(false)
+                                    showPresenceDialog = true
+                                },
+                                modifier = Modifier.testTag("account_hub_autoreply_button"),
+                                variant = ThemedButtonVariant.TEXT,
+                            ) {
+                                Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                                Text(stringResource(R.string.shell_root_auto_reply))
+                            }
+                        },
+                    )
                     FlowRow(
                         modifier =
                         Modifier
@@ -1147,8 +1147,7 @@ internal fun rememberResolvedSubViewState(
         unreadGroupTotal = 0
     }
     val inventoryInboxCount = if (isInventory) {
-        val inv by host.session.inventory.collectAsStateWithLifecycle()
-        inv.receivedItemsFolderId()?.let { inv.items[it]?.size ?: 0 } ?: 0
+        host.session.receivedItemsCount.collectAsStateWithLifecycle().value
     } else {
         0
     }
@@ -1339,7 +1338,14 @@ internal fun SubViewBarHost(
         false
     }
     val hasInventoryContent = if (isInventoryScreen) {
-        host.session.inventory.collectAsStateWithLifecycle().value.rootId != null
+        val hasInventoryFlow = remember(host.session.inventory) {
+            host.session.inventory
+                .map { it.rootId != null }
+                .distinctUntilChanged()
+        }
+        hasInventoryFlow.collectAsStateWithLifecycle(
+            initialValue = host.session.inventory.value.rootId != null,
+        ).value
     } else {
         false
     }
@@ -1495,6 +1501,16 @@ internal fun SubViewBarHost(
                             else -> "outfits_tab_appearance"
                         }
 
+                        ScreenSubViewRegistry.SCREEN_CALENDAR -> "calendar_tab_${entry.id}"
+
+                        ScreenSubViewRegistry.SCREEN_ASSET_BLACKLIST -> "blacklist_scope_${entry.id}"
+
+                        ScreenSubViewRegistry.SCREEN_ROUTINES_AND_RULES -> "automation_tab_${entry.id}"
+
+                        ScreenSubViewRegistry.SCREEN_SOUND -> "sound_screen_tab_${entry.id}"
+
+                        ScreenSubViewRegistry.SCREEN_DESTINATIONS -> "destinations_tab_${entry.id}"
+
                         else -> "subview_tab_${screenKey.lowercase()}_${entry.id}"
                     }
                 },
@@ -1566,6 +1582,10 @@ internal fun resolveSubViewKey(
         "DIAGNOSTICS" -> ScreenSubViewRegistry.SCREEN_DIAGNOSTICS
         "OFFLINE_GRID" -> ScreenSubViewRegistry.SCREEN_OFFLINE_GRID
         "GRID_CONSOLE" -> ScreenSubViewRegistry.SCREEN_GRID_CONSOLE
+        "CALENDAR" -> ScreenSubViewRegistry.SCREEN_CALENDAR
+        "SOUND" -> ScreenSubViewRegistry.SCREEN_SOUND
+        "ASSET_BLACKLIST" -> ScreenSubViewRegistry.SCREEN_ASSET_BLACKLIST
+        "DESTINATIONS" -> ScreenSubViewRegistry.SCREEN_DESTINATIONS
         else -> null
     }
 }

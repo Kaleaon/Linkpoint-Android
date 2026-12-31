@@ -415,4 +415,104 @@ class EditorDirtyGuardsTest {
             listOf("showUndoSnackbar(", "restoreSlotSnapshot(").all { discardHelper.contains(it) },
         )
     }
+
+    @Test
+    fun snackbarUndoAfterDiscardShapeRestoresPreDiscardHistoryAndRejectsStaleTaps() {
+        val avatarId = UUID.fromString("11111111-2222-3333-4444-555555555599")
+        val shapeItemId = UUID.fromString("eeeeeeee-1111-4111-8111-111111111101")
+        val shirtLayerA = UUID.fromString("eeeeeeee-1111-4111-8111-111111111102")
+        val shirtLayerB = UUID.fromString("eeeeeeee-1111-4111-8111-111111111103")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val shirtSpec = VisualParams.slidersFor(WearableType.SHIRT).first { it.paramIndex >= 0 }
+        val serverParams = VisualParams.defaultParams().also {
+            it[VisualParams.IDX_HEIGHT] = 110.toByte()
+        }
+        val baseShape = LLWearable.createDefault(WearableType.SHAPE, "Discard Shape")
+            .withSliderNormalized(heightSpec, 110f / 255f)
+        val baseShirtA = LLWearable.createDefault(WearableType.SHIRT, "Shirt A")
+            .withSliderNormalized(shirtSpec, 0.30f)
+        val baseShirtB = LLWearable.createDefault(WearableType.SHIRT, "Shirt B")
+            .withSliderNormalized(shirtSpec, 0.60f)
+
+        val controller = AppearanceDraftController(setSessionEditingDirty = {})
+        controller.bindSelfId(avatarId, AvatarAppearanceState(avatarId = avatarId, visualParams = serverParams, revision = 1L))
+        controller.onWearableLoaded(WearableType.SHAPE, baseShape, shapeItemId)
+        controller.onWearableLoaded(WearableType.SHIRT, baseShirtA, shirtLayerA, listOf(shirtLayerA, shirtLayerB))
+        controller.onWearableLoaded(WearableType.SHIRT, baseShirtB, shirtLayerB, listOf(shirtLayerA, shirtLayerB))
+
+        // Edit A (committed) -> Edit B (in-progress drag).
+        val afterEditA = controller.onSliderCommitted(heightSpec, 0.55f, shapeItemId)
+        val heightA = afterEditA.params[VisualParams.IDX_HEIGHT]
+        val afterDragB = controller.onSliderChanged(heightSpec, 0.82f, shapeItemId)
+        val heightB = afterDragB.params[VisualParams.IDX_HEIGHT]
+
+        // Discard SHAPE: capture settled history before discard, then discard clears undo/redo.
+        val settledPreDiscard = afterDragB.onSliderDragFinished()
+        val prevWearable = afterDragB.activeWearableFor(WearableType.SHAPE, shapeItemId)
+        val prevParams = afterDragB.params.copyOf()
+        val afterDiscard = controller.onWearableDiscarded(WearableType.SHAPE, shapeItemId)
+        val discardRevision = afterDiscard.slotRevisionFor(WearableType.SHAPE, shapeItemId)
+        assertTrue("onWearableDiscarded must clear shape undoStack", afterDiscard.undoStack.isEmpty())
+        assertFalse(afterDiscard.isSlotDirty(WearableType.SHAPE, shapeItemId))
+
+        // Snackbar Undo restores SHAPE draft AND full pre-discard undo history.
+        val restored = controller.restoreSlotSnapshot(
+            slot = WearableType.SHAPE,
+            previousWearable = prevWearable,
+            previousParams = prevParams,
+            wasSlotDirty = true,
+            itemId = shapeItemId,
+            expectedSlotRevision = discardRevision,
+            previousUndoStack = settledPreDiscard.undoStack,
+            previousRedoStack = settledPreDiscard.redoStack,
+        )
+        assertEquals(heightB, restored.params[VisualParams.IDX_HEIGHT])
+        assertTrue(restored.isSlotDirty(WearableType.SHAPE, shapeItemId))
+        assertEquals(settledPreDiscard.undoStack, restored.undoStack)
+        assertEquals(heightA, controller.onUndo().params[VisualParams.IDX_HEIGHT])
+        assertEquals(110.toByte(), controller.onUndo().params[VisualParams.IDX_HEIGHT])
+
+        // Discard again, then make a newer edit -> stale snackbar Undo is rejected.
+        val editedAgain = controller.onSliderCommitted(heightSpec, 0.90f, shapeItemId)
+        val discardedAgain = controller.onWearableDiscarded(WearableType.SHAPE, shapeItemId)
+        val staleDiscardRev = discardedAgain.slotRevisionFor(WearableType.SHAPE, shapeItemId)
+        val newerEdit = controller.onSliderCommitted(heightSpec, 0.25f, shapeItemId)
+        val rejected = controller.restoreSlotSnapshot(
+            slot = WearableType.SHAPE,
+            previousWearable = editedAgain.activeWearableFor(WearableType.SHAPE, shapeItemId),
+            previousParams = editedAgain.params.copyOf(),
+            wasSlotDirty = true,
+            itemId = shapeItemId,
+            expectedSlotRevision = staleDiscardRev,
+            previousUndoStack = editedAgain.undoStack,
+            previousRedoStack = editedAgain.redoStack,
+        )
+        assertTrue("Stale discard undo must be ignored after newer edit", rejected === newerEdit)
+
+        // Stackable multi-layer slot isolation: editing sibling Shirt B does not invalidate Shirt A's revision,
+        // while editing Shirt A does invalidate Shirt A's revision.
+        val editedShirtA = controller.onSliderCommitted(shirtSpec, 0.15f, shirtLayerA)
+        val prevShirtA = editedShirtA.activeWearableFor(WearableType.SHIRT, shirtLayerA)
+        val prevShirtAParams = editedShirtA.params.copyOf()
+        val afterDiscardA = controller.onWearableDiscarded(WearableType.SHIRT, shirtLayerA)
+        val discardShirtARev = afterDiscardA.slotRevisionFor(WearableType.SHIRT, shirtLayerA)
+
+        val _ = controller.onSliderCommitted(shirtSpec, 0.95f, shirtLayerB)
+        assertEquals(
+            "Editing sibling layer B must not bump layer A revision",
+            discardShirtARev,
+            controller.state.value.slotRevisionFor(WearableType.SHIRT, shirtLayerA),
+        )
+        val restoredShirtA = controller.restoreSlotSnapshot(
+            slot = WearableType.SHIRT,
+            previousWearable = prevShirtA,
+            previousParams = prevShirtAParams,
+            wasSlotDirty = true,
+            itemId = shirtLayerA,
+            expectedSlotRevision = discardShirtARev,
+        )
+        assertEquals(prevShirtA, restoredShirtA.draftWearables[WearableType.SHIRT to shirtLayerA])
+        assertTrue(restoredShirtA.isSlotDirty(WearableType.SHIRT, shirtLayerA))
+        assertTrue(restoredShirtA.isSlotDirty(WearableType.SHIRT, shirtLayerB))
+    }
 }

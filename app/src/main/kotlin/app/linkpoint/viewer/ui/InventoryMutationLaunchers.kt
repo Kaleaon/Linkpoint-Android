@@ -109,7 +109,7 @@ internal fun launchBulkInventoryOperation(
                             bulkFailureDetails = details
                         }
                     }
-                    val undoCommand = buildUndoCommand?.invoke(result)
+                    val undoCommand = if (result.succeeded > 0) buildUndoCommand?.invoke(result) else null
                     if (undoCommand != null && onRecordUndoCommand != null) {
                         onRecordUndoCommand(undoCommand)
                         undoRecorded = true

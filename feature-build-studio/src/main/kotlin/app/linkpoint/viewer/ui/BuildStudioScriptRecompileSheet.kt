@@ -166,8 +166,11 @@ fun BuildStudioBulkScriptRecompileSheet(
                         disconnectedMsg
 
                     else ->
-                        err.message?.takeIf(String::isNotBlank)
-                            ?: context.getString(BuildStudioR.string.world_build_studio_scripts_recompile_status_failed_fallback)
+                        err.toUserFacingError(
+                            context,
+                            fallbackResId = BuildStudioR.string.world_build_studio_scripts_recompile_status_failed_fallback,
+                            logTag = "BuildStudioScriptRecompileSheet",
+                        )
                 }
                 onStatus(msg, true)
             } finally {

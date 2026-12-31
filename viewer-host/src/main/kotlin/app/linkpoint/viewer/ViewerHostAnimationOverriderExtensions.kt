@@ -92,7 +92,7 @@ internal fun ViewerHost.resolveExternalAoSourceName(source: ExternalAoSource): S
     ExternalAoConflictKind.SERVER_OVERRIDE -> null
 }
 
-internal fun ViewerHost.schedulePendingBodyAttachmentAnimDecodes(
+internal fun ViewerHost.schedulePendingExternalAoAnimDecodes(
     animFetcher: AnimFetcher,
     pendingIds: Set<UUID>,
 ) {
@@ -142,7 +142,7 @@ internal fun ViewerHost.evaluateAoNowInternal(
         peekAnimation = animFetcher::peek,
         locallyStartedAnimations = locallyStarted,
     )
-    schedulePendingBodyAttachmentAnimDecodes(animFetcher, externalAoDetection.pendingBodyAttachmentAnimationIds)
+    schedulePendingExternalAoAnimDecodes(animFetcher, externalAoDetection.pendingAnimationIds)
     val primaryExternalAo = externalAoDetection.primarySource
     val externalConflict = primaryExternalAo != null
     val externalSourceName = primaryExternalAo?.let { resolveExternalAoSourceName(it) }

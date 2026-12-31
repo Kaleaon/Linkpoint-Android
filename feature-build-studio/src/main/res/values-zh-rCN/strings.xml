@@ -914,7 +914,7 @@
     <string name="world_build_studio_twist">扭曲</string>
     <string name="world_build_studio_twist_begin">扭曲起点</string>
     <string name="world_build_studio_unlocked_status">对象已解锁</string>
-    <string name="world_build_studio_update_name_description">更新名称描述( D)</string>
+    <string name="world_build_studio_update_name_description">更新名称与描述</string>
     <string name="world_build_studio_uv_action_decrease_repeat">减少重复</string>
     <string name="world_build_studio_uv_action_increase_repeat">增加重复</string>
     <string name="world_build_studio_uv_action_pan_down">向下平移 V</string>

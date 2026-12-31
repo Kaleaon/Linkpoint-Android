@@ -92,7 +92,7 @@ import org.robolectric.shadows.ShadowDialog
 import java.util.UUID
 
 /**
- * The four canonical overlay archetypes defined in `linkpoint-design/docs/screen-catalog.json`
+ * The canonical overlay archetypes defined in `linkpoint-design/docs/screen-catalog.json`
  * and mirrored in `app/src/test/resources/screen-catalog.json`.
  */
 enum class OverlayArchetype(
@@ -103,6 +103,7 @@ enum class OverlayArchetype(
     CREATIVE_STUDIO_SHEET("creative-studio-sheet", "Creative Studio Sheet"),
     COMMERCE_CONFIRMATION_MODAL("commerce-confirmation-modal", "Commerce Confirmation Modal"),
     CONTENT_READER_SHEET("content-reader-sheet", "Content Reader Sheet"),
+    TOP_OVERLAY_NOTIFICATIONS("top-overlay-notifications", "Top Overlay Notifications"),
 }
 
 /**

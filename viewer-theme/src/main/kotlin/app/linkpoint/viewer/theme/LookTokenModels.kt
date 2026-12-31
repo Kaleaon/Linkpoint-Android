@@ -659,7 +659,7 @@ data class ResolvedDensityTokens(
         get() = PaddingValues(cardPadding)
 
     companion object {
-        val MIN_TOUCH_TARGET: Dp = 48.dp
+        val MIN_TOUCH_TARGET: Dp = GeneratedCanonicalDensityAndBevelTokens.MIN_TOUCH_TARGET
     }
 }
 
@@ -873,6 +873,7 @@ data class ResolvedFloaterChrome(
     val headerStyle: DesktopHeaderStyle = DesktopHeaderStyle.STANDARD,
     val cornerStyle: DesktopCornerStyle = DesktopCornerStyle.ROUNDED,
     val panelRadius: Dp = 10.dp,
+    val bottomCornerRadius: Dp = 0.dp,
     val controlRadius: Dp = 8.dp,
     val shape: Shape,
     val titleBarFocusShape: Shape = shape,
