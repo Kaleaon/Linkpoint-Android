@@ -35,6 +35,7 @@ import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -44,9 +45,10 @@ import app.linkpoint.viewer.theme.PresetGroupHeaderIndicator
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.theme.localizedName
-import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.LcarsPillCap
+import app.linkpoint.viewer.ui.components.LocalThemedSurfaceBackdropColor
 import app.linkpoint.viewer.ui.components.PipBoyDecorativeGlyph
+import app.linkpoint.viewer.ui.components.StargateChevronBadge
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
@@ -55,6 +57,7 @@ import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 /**
  * Themed hero banner at the top of [SettingsScreen], reflecting the active Layout Pack chrome,
@@ -118,11 +121,7 @@ fun SettingsHeroBanner(
                     )
                     SettingsAccentBadge(text = layoutName, accent = cs.secondary)
                     SettingsAccentBadge(
-                        text = viewerStringResource(
-                            "settings_settings_theme_style_graphics_badge",
-                            "Graphics: %1\$s",
-                            activeGraphicsLabel,
-                        ),
+                        text = stringResource(FeatureSettingsR.string.settings_settings_theme_style_graphics_badge, activeGraphicsLabel),
                         accent = lp.ok,
                     )
                 }
@@ -144,12 +143,17 @@ fun SettingsHeroBanner(
                         .height(8.dp)
                         .clip(SettingsThemeStyle.badgeShape(layout))
                         .background(sw)
-                        .themedBorder(color = cs.outlineVariant, width = 0.5.dp, shape = SettingsThemeStyle.badgeShape(layout)),
+                        .themedBorder(
+                            color = cs.outlineVariant,
+                            width = 0.5.dp,
+                            shape = SettingsThemeStyle.badgeShape(layout),
+                            allowOnTonal = true,
+                        ),
                 )
             }
         }
         Text(
-            text = viewerStringResource("settings_settings_theme_style_linkpoint_is_an_open_source", "Linkpoint is an open-source third-party viewer. It is not made by, affiliated with, or endorsed by Linden Lab. Second Life is a trademark of Linden Lab."),
+            text = stringResource(FeatureSettingsR.string.settings_settings_theme_style_linkpoint_is_an_open_source),
             style = MaterialTheme.typography.labelSmall,
             color = cs.onSurfaceVariant,
         )
@@ -183,7 +187,7 @@ fun PresetGroupHeaderStrip(
         modifier
             .fillMaxWidth()
             .semantics(mergeDescendants = true) { heading() }
-            .padding(top = 6.dp, bottom = 2.dp),
+            .padding(top = LocalLinkpointLook.current.densityTokens.compactSpacing, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
@@ -217,11 +221,11 @@ fun PresetGroupHeaderStrip(
             }
 
             PresetGroupHeaderIndicator.STARGATE_CHEVRON -> {
-                Box(
-                    Modifier
-                        .size(width = 14.dp, height = 6.dp)
-                        .clip(ChamferedCornerShape(2.dp))
-                        .background(groupAccent),
+                StargateChevronBadge(
+                    accentColor = groupAccent,
+                    surfaceBackground = LocalThemedSurfaceBackdropColor.current ?: cs.surface,
+                    highContrast = LocalHighContrastEnabled.current || look.highContrast,
+                    testTag = "preset_group_indicator_stargate_chevron",
                 )
             }
 
@@ -375,13 +379,18 @@ fun PresetGroupHeaderStrip(
                                 .size(width = 16.dp, height = 8.dp)
                                 .clip(shape)
                                 .background(sw)
-                                .themedBorder(color = cs.outlineVariant, width = 0.75.dp, shape = shape),
+                                .themedBorder(
+                                    color = cs.outlineVariant,
+                                    width = 0.75.dp,
+                                    shape = shape,
+                                    allowOnTonal = true,
+                                ),
                         )
                     }
                 }
             }
         }
-        Spacer(Modifier.width(4.dp))
+        Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.microSpacing))
         SettingsAccentBadge(
             text = viewerPluralStringResource("settings_settings_theme_style_preset_count_badge", "%1\$d preset", "%1\$d presets", count, count),
             accent = groupAccent,

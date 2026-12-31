@@ -198,6 +198,10 @@ class AttachmentOccupancyAndCapTest {
                 assertTrue(preview39.requiresResolution)
                 assertFalse(preview39.canStackWithinCap)
 
+                // Wait for the 38 initial UDP attach packets to land before checking the cap-block assertion.
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "38 initial RezSingleAttachmentFromInv packets") {
+                    sim.rezSingleAttachmentCount.get() >= 38
+                }
                 // Attempt Add at 38/38 -> returns typed AttachmentLimitReached and does NOT transmit packet.
                 val sentBefore = sim.rezSingleAttachmentCount.get()
                 val capResult = session.attachInventoryItemResult(extraItem, attachmentPt = 39, add = true)
@@ -254,6 +258,7 @@ class AttachmentOccupancyAndCapTest {
     private class TestSim(val agent: UUID) : AutoCloseable {
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 200 }
         val rezSingleAttachmentCount = AtomicInteger(0)
+        val activitySignal = TestSignal()
 
         @Volatile var running = true
         private var seq = 0
@@ -277,6 +282,7 @@ class AttachmentOccupancyAndCapTest {
                 when (p.messageId) {
                     Msg.RezSingleAttachmentFromInv -> {
                         val _ = rezSingleAttachmentCount.incrementAndGet()
+                        activitySignal.signal()
                     }
 
                     Msg.CompleteAgentMovement -> {

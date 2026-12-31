@@ -38,8 +38,8 @@ import app.linkpoint.viewer.ui.bindWebViewOverlayAudio as appBindWebViewOverlayA
 import app.linkpoint.viewer.ui.qr.QrPairingSheet as appQrPairingSheet
 import app.linkpoint.viewer.ui.qr.ScannedLocalRegionConfirmDialog as appScannedLocalRegionConfirmDialog
 import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher as appRememberQrScannerLauncher
-import app.linkpoint.viewer.update.LoginUpdateStatusRow as appLoginUpdateStatusRow
-import app.linkpoint.viewer.update.UpdateSettingsRow as appUpdateSettingsRow
+import app.linkpoint.viewer.ui.update.LoginUpdateStatusRow as appLoginUpdateStatusRow
+import app.linkpoint.viewer.ui.update.UpdateSettingsRow as appUpdateSettingsRow
 import app.linkpoint.viewer.wrapKeyInterceptingWindowCallback as appWrapKeyInterceptingWindowCallback
 
 internal object AppFeatureSettingsHostBridge {

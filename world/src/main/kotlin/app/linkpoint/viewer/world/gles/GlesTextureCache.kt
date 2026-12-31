@@ -40,7 +40,7 @@ class GlesTextureCache(
     internal val sharedPool: SharedRenderResourcePool? = null,
     maxTextureSize: Int = DEFAULT_MAX_TEXTURE_SIZE,
     val compressionProfile: TextureCompressionProfile = TextureCompressionProfile.UNCOMPRESSED,
-    blockCompressor: TextureBlockCompressor? = NativeTextureCompressor.takeIf { it.isAvailable },
+    internal val blockCompressor: TextureBlockCompressor? = NativeTextureCompressor.takeIf { it.isAvailable },
     private val uploadOverride: ((UUID, TextureData) -> GlesTexture)? = null,
     private val deleteOverride: ((Int) -> Unit)? = null,
     private val clockNs: () -> Long = System::nanoTime,

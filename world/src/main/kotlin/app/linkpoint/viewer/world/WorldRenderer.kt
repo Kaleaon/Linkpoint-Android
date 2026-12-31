@@ -23,6 +23,7 @@ import app.linkpoint.core.terrain.HeightmapSnapshot
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AvatarQualityResolution
+import app.linkpoint.viewer.world.shared.ClearcoatIridescencePackCache
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
@@ -245,6 +246,7 @@ class WorldRenderer(
 
     internal val drawn = HashMap<Long, Drawn>()
     internal val neighborDrawn = HashMap<app.linkpoint.viewer.world.shared.RegionObjectKey, Drawn>()
+    internal val neighborTrimCooldown = app.linkpoint.viewer.world.shared.NeighborTrimCooldown()
     internal val ownedDrawnGeometryTracker = OwnedDrawnGeometryTracker()
     internal val staticInstancePool = StaticInstancePool(this)
     internal val preparedStaticCandidateCache = PreparedStaticCandidateCache<CachedPreparedStaticCandidate>()
@@ -423,6 +425,12 @@ class WorldRenderer(
     internal val ormRepackGpuCacheLazy = lazy(LazyThreadSafetyMode.NONE) { createOrmRepackGpuCache() }
     internal val ormRepackGpuCache: FilamentOrmRepackCache
         by ormRepackGpuCacheLazy
+
+    internal val clearcoatIridescencePackCache: ClearcoatIridescencePackCache
+        get() = sharedPool.clearcoatIridescencePackCache
+    internal val clearcoatIridescenceGpuCacheLazy = lazy(LazyThreadSafetyMode.NONE) { createClearcoatIridescenceGpuCache() }
+    internal val clearcoatIridescenceGpuCache: FilamentClearcoatIridescenceCache
+        by clearcoatIridescenceGpuCacheLazy
 
     private var _gpuMemoryBreakdown: app.linkpoint.viewer.world.shared.GpuMemoryBreakdown? = app.linkpoint.viewer.world.shared.GpuMemoryBreakdown()
     internal val gpuMemoryBreakdown: app.linkpoint.viewer.world.shared.GpuMemoryBreakdown
@@ -716,6 +724,7 @@ class WorldRenderer(
     internal var appliedViewFogPlan: FilamentViewFogPlan? = null
     internal var latestEnvSample: EnvSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
     internal var latestAuroraFrame: AuroraAtmosphereFrame? = null
+    internal val sharedTerrainPbrResources = createSharedTerrainPbrResources()
     internal val terrain = createTerrainRenderer()
     internal val terrainCoordinator = MultiRegionTerrainCoordinator(root = terrain)
 
@@ -793,6 +802,15 @@ class WorldRenderer(
             }
         }
 
+    /** Currently highlighted parcel object local IDs from `ParcelSelectObjects` / `ForceObjectSelect`. */
+    @Volatile override var parcelHighlightedLocalIds: Set<Long> = emptySet()
+        set(value) {
+            if (field != value) {
+                field = if (value.isEmpty()) emptySet() else HashSet(value)
+                forceSync = true
+            }
+        }
+
     internal val lastVisibleCandidateIds = HashSet<Long>()
 
     override fun residentBytesForTexture(id: UUID): Long? = gpuTextures.residentBytesForTexture(id)
@@ -801,6 +819,7 @@ class WorldRenderer(
 
     internal val physicsOverlayRenderer = FilamentPhysicsOverlayRenderer(session, meshes)
     internal val arrayGhostOverlayRenderer = FilamentArrayGhostOverlayRenderer()
+    internal val parcelHighlightOverlayRenderer = FilamentParcelHighlightOverlayRenderer(session)
     internal val renderMetadataOverlayRenderer = FilamentRenderMetadataOverlayRenderer(session)
     internal var lastAppliedWireframeMode: Boolean = false
 

@@ -3,6 +3,7 @@ package app.linkpoint.viewer.theme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import app.linkpoint.viewer.ui.components.LocalThemedContainerBackgroundColor
 
 /**
  * Composable convenience wrapper around [ColorScheme.subtleContainerTint] that automatically
@@ -23,22 +24,44 @@ fun ColorScheme.themedSubtleContainerTint(
 
 /**
  * Composable convenience wrapper around [ColorScheme.brutalistAwareSurfaceTint] that inspects
- * [LocalLinkpointLook] for [ChromeProfile.BRUTALIST] and [LocalHighContrastEnabled] so feature
- * cards, chips, badges, and buttons render opaque fills in Brutalist/high-contrast mode while
- * preserving translucent tints in standard packs.
+ * [LocalLinkpointLook] for [ChromeProfile.BRUTALIST], [LocalHighContrastEnabled], and
+ * [LocalThemedContainerBackgroundColor] so feature cards, chips, badges, and header actions
+ * render contrast-safe opaque fills in Brutalist/high-contrast mode and contrast-clamped
+ * translucent tints in standard packs.
  */
 @Composable
 fun ColorScheme.themedSurfaceTint(
     tint: Color,
     alpha: Float,
-    opaqueFallback: Color = surfaceContainer,
-): Color = brutalistAwareSurfaceTint(
-    tint = tint,
-    alpha = alpha,
-    brutalist = LocalLinkpointLook.current.chromeProfile == ChromeProfile.BRUTALIST,
-    highContrast = LocalHighContrastEnabled.current,
-    opaqueFallback = opaqueFallback,
-)
+    opaqueFallback: Color = Color.Unspecified,
+    foreground: Color = tint,
+    backdrops: List<Color>? = null,
+    minContrastRatio: Double? = null,
+): Color {
+    val hostBackdrop = LocalThemedContainerBackgroundColor.current?.takeIf {
+        it != Color.Transparent && it != Color.Unspecified && it.alpha > 0f
+    }?.copy(alpha = 1f)
+    val resolvedFallback = if (opaqueFallback == Color.Unspecified || opaqueFallback == Color.Transparent) {
+        hostBackdrop ?: surfaceContainer
+    } else {
+        opaqueFallback
+    }
+    val resolvedBackdrops = backdrops ?: if (hostBackdrop != null) {
+        listOf(hostBackdrop)
+    } else {
+        listOf(surface, surfaceContainerHigh, surfaceContainerHighest)
+    }
+    return brutalistAwareSurfaceTint(
+        tint = tint,
+        alpha = alpha,
+        brutalist = LocalLinkpointLook.current.chromeProfile == ChromeProfile.BRUTALIST,
+        highContrast = LocalHighContrastEnabled.current,
+        opaqueFallback = resolvedFallback,
+        foreground = foreground,
+        backdrops = resolvedBackdrops,
+        minContrastRatio = minContrastRatio,
+    )
+}
 
 /**
  * Composable convenience wrapper around [ColorScheme.brutalistAwareBorderColor] that inspects

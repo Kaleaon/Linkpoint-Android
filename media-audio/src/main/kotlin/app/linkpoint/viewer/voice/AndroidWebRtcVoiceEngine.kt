@@ -7,6 +7,8 @@ import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.voice.IceServerConfig
 import app.linkpoint.core.voice.LocalMicMeterState
 import app.linkpoint.core.voice.VoiceCandidate
@@ -36,7 +38,11 @@ import org.webrtc.SessionDescription
 import org.webrtc.audio.JavaAudioDeviceModule
 import java.nio.ByteBuffer
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -71,6 +77,11 @@ class AndroidWebRtcVoiceEngine internal constructor(
     private val audioFocusCoordinator: AppAudioFocusCoordinator? = null,
     private val onAudioModeChanged: () -> Unit = {},
     defaultHandheldSpeaker: Boolean = false,
+    private val deviceTierProvider: () -> DeviceTier = { DeviceTier.STANDARD },
+    private val standardIdleGraceMs: Long = DEFAULT_IDLE_GRACE_MS,
+    private val constrainedIdleGraceMs: Long = CONSTRAINED_IDLE_GRACE_MS,
+    private val idleScheduler: VoiceIdleScheduler? = null,
+    private val nativeStackProvider: NativeVoiceStackProvider = RealNativeVoiceStackProvider,
     private val standaloneMicCaptureFactory: (
         onPcm16Le: (ByteArray, Int) -> Unit,
     ) -> StandaloneMicCheckCapture = { onPcm ->
@@ -84,11 +95,17 @@ class AndroidWebRtcVoiceEngine internal constructor(
         audioFocusCoordinator: AppAudioFocusCoordinator? = null,
         onAudioModeChanged: () -> Unit = {},
         defaultHandheldSpeaker: Boolean = false,
+        deviceTierProvider: () -> DeviceTier = { DeviceTier.STANDARD },
     ) : this(
         context = context,
         audioFocusCoordinator = audioFocusCoordinator,
         onAudioModeChanged = onAudioModeChanged,
         defaultHandheldSpeaker = defaultHandheldSpeaker,
+        deviceTierProvider = deviceTierProvider,
+        standardIdleGraceMs = DEFAULT_IDLE_GRACE_MS,
+        constrainedIdleGraceMs = CONSTRAINED_IDLE_GRACE_MS,
+        idleScheduler = null,
+        nativeStackProvider = RealNativeVoiceStackProvider,
         standaloneMicCaptureFactory = { onPcm -> AndroidAudioRecordMicCheckCapture(onPcm) },
         micMeterProcessor = LocalMicGainAndMeterProcessor(),
     )
@@ -98,22 +115,30 @@ class AndroidWebRtcVoiceEngine internal constructor(
     @Volatile private var initialized = false
 
     @Volatile private var processing = VoiceProcessingSettings.DEFAULT
-    private var factory: PeerConnectionFactory? = null
     private val admLock = Any()
-    private var audioDeviceModule: JavaAudioDeviceModule? = null
+
+    @Volatile private var nativeStack: NativeVoiceStackHandle? = null
 
     @Volatile private var speakerMuted: Boolean = false
 
     @Volatile private var remoteAudioTapEnabled: Boolean = false
 
     @Volatile private var remoteAudioSink: VoiceRemoteAudioSink? = null
-    private var apmFactory: LinkpointAudioProcessingFactory? = null
-    private val activePeers = CopyOnWriteArrayList<AndroidPeerConnection>()
+    private val activePeers = CopyOnWriteArrayList<NativeVoicePeerHandle>()
     private val micCheckLock = Any()
 
     @Volatile private var micCheckActive: Boolean = false
     private var standaloneMicCapture: StandaloneMicCheckCapture? = null
     private var standaloneMicLease: VoiceAudioLease? = null
+
+    @Volatile private var deferredTrimPending: Boolean = false
+
+    @Volatile private var released: Boolean = false
+    private val appliedTrimCounter = AtomicLong(0L)
+    private var idleTimerGeneration: Long = 0L
+    private var idleDisposalTask: VoiceIdleTaskHandle? = null
+    private var ownedIdleExecutor: ScheduledExecutorService? = null
+
     private val audioLeaseManager = VoiceAudioLeaseManager(
         appContext = appContext,
         coordinator = audioFocusCoordinator,
@@ -121,6 +146,37 @@ class AndroidWebRtcVoiceEngine internal constructor(
         onAudioModeChanged = onAudioModeChanged,
         defaultHandheldSpeaker = defaultHandheldSpeaker,
     )
+
+    /** True once [release] has been invoked on this engine. */
+    val isReleased: Boolean
+        get() = released
+
+    /** True while the native WebRTC factory, ADM, and optional APM stack are allocated. */
+    val hasAllocatedNativeStack: Boolean
+        get() = nativeStack != null
+
+    /** True when a [MemoryTrimTier.NORMAL]/[MemoryTrimTier.AGGRESSIVE] trim was deferred while a call was active. */
+    val isDeferredTrimPending: Boolean
+        get() = deferredTrimPending
+
+    /** Number of non-ignored [trimMemory] calls (`NORMAL` / `AGGRESSIVE`) processed by this engine. */
+    val appliedTrimCount: Long
+        get() = appliedTrimCounter.get()
+
+    /** Effective idle grace window in milliseconds for the current [DeviceTier]. */
+    val idleGraceMs: Long
+        get() = resolveIdleGraceMs()
+
+    internal val hasPendingIdleDisposal: Boolean
+        get() = synchronized(this) { idleDisposalTask != null }
+
+    internal fun resolveIdleGraceMs(): Long = when (deviceTierProvider()) {
+        DeviceTier.CONSTRAINED -> constrainedIdleGraceMs
+
+        DeviceTier.STANDARD,
+        DeviceTier.HIGH_END,
+        -> standardIdleGraceMs
+    }.coerceAtLeast(0L)
 
     override val localMicMeter: StateFlow<LocalMicMeterState>
         get() = micMeterProcessor.state
@@ -185,8 +241,8 @@ class AndroidWebRtcVoiceEngine internal constructor(
     internal fun setSpeakerMute(muted: Boolean) {
         synchronized(admLock) {
             speakerMuted = muted
-            val adm = audioDeviceModule ?: return
-            val _ = runCatching { adm.setSpeakerMute(muted) }
+            val stack = nativeStack ?: return
+            val _ = runCatching { stack.setSpeakerMute(muted) }
         }
     }
 
@@ -199,61 +255,133 @@ class AndroidWebRtcVoiceEngine internal constructor(
         remoteAudioTapEnabled = enabled && sink != null
     }
 
-    private fun ensureFactory(): PeerConnectionFactory {
-        factory?.let { return it }
-        synchronized(this) {
-            factory?.let { return it }
-            if (!initialized) {
-                PeerConnectionFactory.initialize(
-                    PeerConnectionFactory.InitializationOptions.builder(appContext)
-                        .setEnableInternalTracer(false)
-                        .createInitializationOptions(),
+    private fun ensureNativeStackLocked(): NativeVoiceStackHandle {
+        nativeStack?.let { return it }
+        if (!initialized) {
+            nativeStackProvider.initializeProcessOnce(appContext)
+            initialized = true
+        }
+        val initialSpeakerMuted = synchronized(admLock) { speakerMuted }
+        val created = nativeStackProvider.createStack(
+            appContext = appContext,
+            initialProcessing = processing,
+            initialSpeakerMuted = initialSpeakerMuted,
+            onMicrophonePcm16Le = { data, nativeApm ->
+                val tuning = micCheckActive
+                val anyUnmutedPeer = hasAnyUnmutedPeer()
+                micMeterProcessor.processPcm16Le(
+                    pcmBytes = data,
+                    byteLength = data.size,
+                    micGain = processing.clampedMicGain(),
+                    applyGainInPlace = !nativeApm,
+                    muted = !anyUnmutedPeer,
+                    tuningActive = tuning,
                 )
-                initialized = true
-            }
-            val nativeApmAvailable = NativeVoiceApmBridge.isAvailable()
-            val customApm = if (nativeApmAvailable) LinkpointAudioProcessingFactory(processing) else null
-            // Disable hardware AEC/NS in JavaAudioDeviceModule so either the native
-            // WebRTC AudioProcessing::Config or the software MediaConstraints hot-swap
-            // fallback has full live mid-call control over AEC/NS toggling.
-            val adm = JavaAudioDeviceModule.builder(appContext)
-                .setUseHardwareAcousticEchoCanceler(false)
-                .setUseHardwareNoiseSuppressor(false)
-                .setSamplesReadyCallback { audioSamples ->
-                    val data = audioSamples.data ?: return@setSamplesReadyCallback
-                    val tuning = micCheckActive
-                    val anyUnmutedPeer = hasAnyUnmutedPeer()
-                    val nativeApm = apmFactory?.isNativeActive == true
-                    micMeterProcessor.processPcm16Le(
-                        pcmBytes = data,
-                        byteLength = data.size,
-                        micGain = processing.clampedMicGain(),
-                        applyGainInPlace = !nativeApm,
-                        muted = !anyUnmutedPeer,
-                        tuningActive = tuning,
-                    )
+            },
+        )
+        synchronized(admLock) {
+            nativeStack = created
+            val _ = runCatching { created.setSpeakerMute(speakerMuted) }
+        }
+        return created
+    }
+
+    private fun cancelIdleDisposalTimerLocked() {
+        idleTimerGeneration += 1L
+        val task = idleDisposalTask
+        idleDisposalTask = null
+        val _ = runCatching { task?.cancel() }
+    }
+
+    private fun scheduleIdleDisposalTimerLocked() {
+        cancelIdleDisposalTimerLocked()
+        if (released || activePeers.isNotEmpty() || nativeStack == null) return
+        val delayMs = resolveIdleGraceMs()
+        if (delayMs <= 0L) {
+            val _ = disposeIdleNativeStackLocked()
+            return
+        }
+        val generation = idleTimerGeneration
+        val scheduler = resolveIdleSchedulerLocked()
+        idleDisposalTask = scheduler.schedule(
+            delayMs = delayMs,
+            task = Runnable {
+                synchronized(this) {
+                    if (generation != idleTimerGeneration) return@synchronized
+                    idleDisposalTask = null
+                    if (activePeers.isEmpty()) {
+                        val _ = disposeIdleNativeStackLocked()
+                    }
                 }
-                .createAudioDeviceModule()
-            synchronized(admLock) {
-                audioDeviceModule = adm
-                val _ = runCatching { adm.setSpeakerMute(speakerMuted) }
+            },
+        )
+    }
+
+    private fun resolveIdleSchedulerLocked(): VoiceIdleScheduler {
+        idleScheduler?.let { return it }
+        val executor = ownedIdleExecutor ?: Executors.newSingleThreadScheduledExecutor { runnable ->
+            Thread(runnable, "linkpoint-voice-idle-trim").apply {
+                isDaemon = true
             }
-            apmFactory = customApm
-            val builder = PeerConnectionFactory.builder()
-                .setAudioDeviceModule(adm)
-            if (customApm != null) {
-                builder.setAudioProcessingFactory(customApm)
+        }.also { ownedIdleExecutor = it }
+        return VoiceIdleScheduler { delayMs, task ->
+            val future = executor.schedule(task, delayMs, TimeUnit.MILLISECONDS)
+            VoiceIdleTaskHandle {
+                val _ = future.cancel(false)
             }
-            val f = builder.createPeerConnectionFactory()
-            factory = f
-            return f
+        }
+    }
+
+    /**
+     * Releases the native WebRTC stack (`apmFactory`, `factory`, `audioDeviceModule`) when no peers
+     * are active or closing. Preserves process-global [initialized], [processing], [speakerMuted],
+     * and remote audio tap state so the next [createPeerConnection] can rebuild cleanly.
+     */
+    internal fun disposeIdleNativeStack(): Boolean = synchronized(this) {
+        disposeIdleNativeStackLocked()
+    }
+
+    private fun disposeIdleNativeStackLocked(): Boolean {
+        if (activePeers.isNotEmpty()) return false
+        cancelIdleDisposalTimerLocked()
+        deferredTrimPending = false
+        val stack = synchronized(admLock) {
+            val current = nativeStack
+            nativeStack = null
+            current
+        } ?: return false
+        stack.dispose()
+        return true
+    }
+
+    /**
+     * Reclaims the idle native WebRTC voice stack under Android memory pressure.
+     *
+     * - [MemoryTrimTier.MODERATE] is ignored to keep quick parcel voice reconnects warm.
+     * - [MemoryTrimTier.NORMAL] and [MemoryTrimTier.AGGRESSIVE] cancel any pending idle grace timer
+     *   and dispose the native stack immediately when idle.
+     * - If any peer is active or closing, marks a deferred trim so the native stack is disposed
+     *   immediately once the last peer finishes closing, without interrupting the active call or
+     *   dropping audio focus.
+     */
+    fun trimMemory(tier: MemoryTrimTier) {
+        if (tier == MemoryTrimTier.MODERATE) return
+        val _ = appliedTrimCounter.incrementAndGet()
+        synchronized(this) {
+            cancelIdleDisposalTimerLocked()
+            if (activePeers.isEmpty()) {
+                deferredTrimPending = false
+                val _ = disposeIdleNativeStackLocked()
+            } else {
+                deferredTrimPending = true
+            }
         }
     }
 
     override fun applyVoiceProcessing(settings: VoiceProcessingSettings) {
         processing = settings
         val appliedNatively = synchronized(this) {
-            apmFactory?.applySettings(settings) == true
+            nativeStack?.applyVoiceProcessing(settings) == true
         }
         if (!appliedNatively) {
             for (peer in activePeers) {
@@ -354,28 +482,50 @@ class AndroidWebRtcVoiceEngine internal constructor(
         return false
     }
 
+    private fun onPeerClosed(peer: NativeVoicePeerHandle) {
+        synchronized(this) {
+            val _ = activePeers.remove(peer)
+            if (activePeers.isEmpty()) {
+                if (standaloneMicCapture == null) {
+                    micCheckActive = false
+                    micMeterProcessor.reset()
+                }
+                if (deferredTrimPending) {
+                    deferredTrimPending = false
+                    val _ = disposeIdleNativeStackLocked()
+                } else if (nativeStack != null && !released) {
+                    scheduleIdleDisposalTimerLocked()
+                }
+            }
+        }
+    }
+
     override fun createPeerConnection(iceServers: List<IceServerConfig>): VoicePeerConnection {
         stopStandaloneMicCheckBeforeCall()
-        val rtcConfig = buildRtcConfig(iceServers)
         return synchronized(this) {
-            val f = ensureFactory()
-            lateinit var peer: AndroidPeerConnection
-            peer = AndroidPeerConnection(
-                appContext = appContext,
-                factory = f,
-                rtcConfig = rtcConfig,
-                processingProvider = { processing },
-                audioLeaseManager = audioLeaseManager,
-                remoteAudioTapEnabledProvider = { remoteAudioTapEnabled },
-                remoteAudioSinkProvider = { remoteAudioSink },
-                onClosed = {
-                    val _ = activePeers.remove(peer)
-                    if (activePeers.isEmpty() && standaloneMicCapture == null) {
-                        micCheckActive = false
-                        micMeterProcessor.reset()
+            cancelIdleDisposalTimerLocked()
+            val stack = ensureNativeStackLocked()
+            lateinit var peer: NativeVoicePeerHandle
+            peer = try {
+                stack.createPeerConnection(
+                    iceServers = iceServers,
+                    processingProvider = { processing },
+                    audioLeaseManager = audioLeaseManager,
+                    remoteAudioTapEnabledProvider = { remoteAudioTapEnabled },
+                    remoteAudioSinkProvider = { remoteAudioSink },
+                    onClosed = { onPeerClosed(peer) },
+                )
+            } catch (e: Throwable) {
+                if (activePeers.isEmpty()) {
+                    if (deferredTrimPending) {
+                        deferredTrimPending = false
+                        val _ = disposeIdleNativeStackLocked()
+                    } else if (!released) {
+                        scheduleIdleDisposalTimerLocked()
                     }
-                },
-            )
+                }
+                throw e
+            }
             activePeers.add(peer)
             peer
         }
@@ -384,32 +534,186 @@ class AndroidWebRtcVoiceEngine internal constructor(
     fun release() {
         setRemoteAudioTap(false, null)
         stopMicCheck()
+        val executorToShutdown: ScheduledExecutorService?
         synchronized(this) {
+            released = true
+            cancelIdleDisposalTimerLocked()
+            deferredTrimPending = false
             val peersToClose = activePeers.toList()
-            activePeers.clear()
             for (peer in peersToClose) {
                 try {
                     peer.close()
                 } catch (_: Exception) {}
             }
-            try {
-                apmFactory?.release()
-            } catch (_: Exception) {}
-            apmFactory = null
-            try {
-                factory?.dispose()
-            } catch (_: Exception) {}
-            factory = null
-            synchronized(admLock) {
-                val adm = audioDeviceModule
-                audioDeviceModule = null
+            activePeers.clear()
+            val stack = synchronized(admLock) {
+                val current = nativeStack
+                nativeStack = null
                 speakerMuted = false
-                try {
-                    adm?.release()
-                } catch (_: Exception) {}
+                current
             }
+            try {
+                stack?.dispose()
+            } catch (_: Exception) {}
+            executorToShutdown = ownedIdleExecutor
+            ownedIdleExecutor = null
         }
         val _ = runCatching { audioLeaseManager.releaseAll() }
+        val _ = runCatching { executorToShutdown?.shutdownNow() }
+    }
+
+    companion object {
+        const val DEFAULT_IDLE_GRACE_MS: Long = 60_000L
+        const val CONSTRAINED_IDLE_GRACE_MS: Long = 15_000L
+    }
+}
+
+/** Cancellable handle returned by [VoiceIdleScheduler.schedule]. */
+internal fun interface VoiceIdleTaskHandle {
+    fun cancel()
+}
+
+/** Abstraction over idle grace timer scheduling so unit tests can run deterministically. */
+internal fun interface VoiceIdleScheduler {
+    fun schedule(delayMs: Long, task: Runnable): VoiceIdleTaskHandle
+}
+
+/** Internal peer handle extending [VoicePeerConnection] with engine-level controls. */
+internal interface NativeVoicePeerHandle : VoicePeerConnection {
+    val isEffectivelyUnmuted: Boolean
+    fun updateVoiceProcessing(settings: VoiceProcessingSettings)
+}
+
+/** Internal handle owning the native WebRTC factory, ADM, and optional APM resources. */
+internal interface NativeVoiceStackHandle {
+    fun applyVoiceProcessing(settings: VoiceProcessingSettings): Boolean
+    fun setSpeakerMute(muted: Boolean)
+    fun createPeerConnection(
+        iceServers: List<IceServerConfig>,
+        processingProvider: () -> VoiceProcessingSettings,
+        audioLeaseManager: VoiceAudioLeaseManager,
+        remoteAudioTapEnabledProvider: () -> Boolean,
+        remoteAudioSinkProvider: () -> VoiceRemoteAudioSink?,
+        onClosed: () -> Unit,
+    ): NativeVoicePeerHandle
+    fun dispose()
+}
+
+/** Factory seam creating the native WebRTC stack and guarding once-per-process initialization. */
+internal interface NativeVoiceStackProvider {
+    fun initializeProcessOnce(appContext: Context)
+    fun createStack(
+        appContext: Context,
+        initialProcessing: VoiceProcessingSettings,
+        initialSpeakerMuted: Boolean,
+        onMicrophonePcm16Le: (ByteArray, Boolean) -> Unit,
+    ): NativeVoiceStackHandle
+}
+
+private object RealNativeVoiceStackProvider : NativeVoiceStackProvider {
+    private val processInitialized = AtomicBoolean(false)
+
+    override fun initializeProcessOnce(appContext: Context) {
+        if (!processInitialized.compareAndSet(false, true)) return
+        PeerConnectionFactory.initialize(
+            PeerConnectionFactory.InitializationOptions.builder(appContext)
+                .setEnableInternalTracer(false)
+                .createInitializationOptions(),
+        )
+    }
+
+    override fun createStack(
+        appContext: Context,
+        initialProcessing: VoiceProcessingSettings,
+        initialSpeakerMuted: Boolean,
+        onMicrophonePcm16Le: (ByteArray, Boolean) -> Unit,
+    ): NativeVoiceStackHandle {
+        val nativeApmAvailable = NativeVoiceApmBridge.isAvailable()
+        val customApm = if (nativeApmAvailable) LinkpointAudioProcessingFactory(initialProcessing) else null
+        // Disable hardware AEC/NS in JavaAudioDeviceModule so either the native
+        // WebRTC AudioProcessing::Config or the software MediaConstraints hot-swap
+        // fallback has full live mid-call control over AEC/NS toggling.
+        var apmRef: LinkpointAudioProcessingFactory? = customApm
+        val adm = JavaAudioDeviceModule.builder(appContext)
+            .setUseHardwareAcousticEchoCanceler(false)
+            .setUseHardwareNoiseSuppressor(false)
+            .setSamplesReadyCallback { audioSamples ->
+                val data = audioSamples.data ?: return@setSamplesReadyCallback
+                val nativeApm = apmRef?.isNativeActive == true
+                onMicrophonePcm16Le(data, nativeApm)
+            }
+            .createAudioDeviceModule()
+        val _ = runCatching { adm.setSpeakerMute(initialSpeakerMuted) }
+        val builder = PeerConnectionFactory.builder()
+            .setAudioDeviceModule(adm)
+        if (customApm != null) {
+            builder.setAudioProcessingFactory(customApm)
+        }
+        val factory = builder.createPeerConnectionFactory()
+        return RealNativeVoiceStackHandle(
+            appContext = appContext,
+            initialApmFactory = customApm,
+            initialFactory = factory,
+            initialAudioDeviceModule = adm,
+            clearApmRef = { apmRef = null },
+        )
+    }
+}
+
+private class RealNativeVoiceStackHandle(
+    private val appContext: Context,
+    initialApmFactory: LinkpointAudioProcessingFactory?,
+    initialFactory: PeerConnectionFactory,
+    initialAudioDeviceModule: JavaAudioDeviceModule,
+    private val clearApmRef: () -> Unit,
+) : NativeVoiceStackHandle {
+    private var apmFactory: LinkpointAudioProcessingFactory? = initialApmFactory
+    private var factory: PeerConnectionFactory? = initialFactory
+    private var audioDeviceModule: JavaAudioDeviceModule? = initialAudioDeviceModule
+
+    override fun applyVoiceProcessing(settings: VoiceProcessingSettings): Boolean = apmFactory?.applySettings(settings) == true
+
+    override fun setSpeakerMute(muted: Boolean) {
+        audioDeviceModule?.setSpeakerMute(muted)
+    }
+
+    override fun createPeerConnection(
+        iceServers: List<IceServerConfig>,
+        processingProvider: () -> VoiceProcessingSettings,
+        audioLeaseManager: VoiceAudioLeaseManager,
+        remoteAudioTapEnabledProvider: () -> Boolean,
+        remoteAudioSinkProvider: () -> VoiceRemoteAudioSink?,
+        onClosed: () -> Unit,
+    ): NativeVoicePeerHandle {
+        val currentFactory = factory
+            ?: throw VoiceException("WebRTC PeerConnectionFactory has been disposed")
+        return AndroidPeerConnection(
+            appContext = appContext,
+            factory = currentFactory,
+            rtcConfig = buildRtcConfig(iceServers),
+            processingProvider = processingProvider,
+            audioLeaseManager = audioLeaseManager,
+            remoteAudioTapEnabledProvider = remoteAudioTapEnabledProvider,
+            remoteAudioSinkProvider = remoteAudioSinkProvider,
+            onClosed = onClosed,
+        )
+    }
+
+    override fun dispose() {
+        try {
+            apmFactory?.release()
+        } catch (_: Exception) {}
+        apmFactory = null
+        clearApmRef()
+        try {
+            factory?.dispose()
+        } catch (_: Exception) {}
+        factory = null
+        val adm = audioDeviceModule
+        audioDeviceModule = null
+        try {
+            adm?.release()
+        } catch (_: Exception) {}
     }
 }
 
@@ -738,7 +1042,7 @@ private class AndroidPeerConnection(
     private val remoteAudioTapEnabledProvider: () -> Boolean,
     private val remoteAudioSinkProvider: () -> VoiceRemoteAudioSink?,
     private val onClosed: () -> Unit,
-) : VoicePeerConnection {
+) : NativeVoicePeerHandle {
 
     @Volatile
     override var listener: VoicePeerListener? = null
@@ -787,7 +1091,7 @@ private class AndroidPeerConnection(
 
     private fun effectiveMicrophoneEnabled(): Boolean = userMicrophoneEnabled && !focusSuspended
 
-    val isEffectivelyUnmuted: Boolean
+    override val isEffectivelyUnmuted: Boolean
         get() = !closed.get() && effectiveMicrophoneEnabled()
 
     private fun hasRecordAudioPermission(): Boolean = appContext.checkSelfPermission(
@@ -980,7 +1284,7 @@ private class AndroidPeerConnection(
         }
     }
 
-    fun updateVoiceProcessing(settings: VoiceProcessingSettings) {
+    override fun updateVoiceProcessing(settings: VoiceProcessingSettings) {
         if (closed.get()) return
         synchronized(peerLock) {
             if (closed.get() || focusSuspended) return
@@ -1181,39 +1485,47 @@ private class AndroidPeerConnection(
     }
 
     override fun close() {
-        if (!closed.compareAndSet(false, true)) return
-        iceConnectionState = null
-        onClosed()
-        listener = null
-        synchronized(peerLock) {
-            for (remoteTrack in remoteAudioTracks) {
-                val _ = runCatching { remoteTrack.removeSink(remoteAudioTrackSink) }
-            }
-            remoteAudioTracks.clear()
-            try {
-                dataChannel?.close()
-            } catch (_: Exception) {}
-            dataChannel = null
-            audioSender = null
-            try {
-                audioTrack?.setEnabled(false)
-                audioTrack?.dispose()
-            } catch (_: Exception) {}
-            audioTrack = null
-            try {
-                audioSource?.dispose()
-            } catch (_: Exception) {}
-            audioSource = null
-            try {
-                pc.close()
-            } catch (_: Exception) {}
-            try {
-                pc.dispose()
-            } catch (_: Exception) {}
+        if (!closed.compareAndSet(false, true)) {
+            // Wait for any in-flight native disposal on another thread to complete
+            // before returning so callers (such as engine.release()) never race pc.dispose().
+            synchronized(peerLock) {}
+            return
         }
+        iceConnectionState = null
+        listener = null
         try {
-            audioLease.release()
-        } catch (_: Exception) {}
+            synchronized(peerLock) {
+                for (remoteTrack in remoteAudioTracks) {
+                    val _ = runCatching { remoteTrack.removeSink(remoteAudioTrackSink) }
+                }
+                remoteAudioTracks.clear()
+                try {
+                    dataChannel?.close()
+                } catch (_: Exception) {}
+                dataChannel = null
+                audioSender = null
+                try {
+                    audioTrack?.setEnabled(false)
+                    audioTrack?.dispose()
+                } catch (_: Exception) {}
+                audioTrack = null
+                try {
+                    audioSource?.dispose()
+                } catch (_: Exception) {}
+                audioSource = null
+                try {
+                    pc.close()
+                } catch (_: Exception) {}
+                try {
+                    pc.dispose()
+                } catch (_: Exception) {}
+            }
+            try {
+                audioLease.release()
+            } catch (_: Exception) {}
+        } finally {
+            onClosed()
+        }
     }
 }
 

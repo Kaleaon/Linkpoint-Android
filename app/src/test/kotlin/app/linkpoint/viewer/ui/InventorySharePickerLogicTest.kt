@@ -11,7 +11,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -557,34 +556,34 @@ class InventorySharePickerLogicTest {
 
         val noCopyEval = InventorySharePickerLogic.evaluateGroupNoticeAttachment(state, noCopyTransferItem)
         assertFalse(noCopyEval.canAttach)
-        assertTrue(noCopyEval.blockedReason.orEmpty().contains("Copy and Transfer", ignoreCase = true))
+        assertEquals(GroupNoticeAttachmentBlockedReason.MISSING_COPY_OR_TRANSFER, noCopyEval.blockedReason)
 
         val noTransferEval = InventorySharePickerLogic.evaluateGroupNoticeAttachment(state, copyNoTransferItem)
         assertFalse(noTransferEval.canAttach)
-        assertTrue(noTransferEval.blockedReason.orEmpty().contains("Copy and Transfer", ignoreCase = true))
+        assertEquals(GroupNoticeAttachmentBlockedReason.MISSING_COPY_OR_TRANSFER, noTransferEval.blockedReason)
 
         val linkEval = InventorySharePickerLogic.evaluateGroupNoticeAttachment(state, linkItem)
         assertFalse(linkEval.canAttach)
-        assertTrue(linkEval.blockedReason.orEmpty().contains("link", ignoreCase = true))
+        assertEquals(GroupNoticeAttachmentBlockedReason.LINK_ITEM, linkEval.blockedReason)
 
         val trashEval = InventorySharePickerLogic.evaluateGroupNoticeAttachment(state, trashItem)
         assertFalse(trashEval.canAttach)
-        assertTrue(trashEval.blockedReason.orEmpty().contains("Trash", ignoreCase = true))
+        assertEquals(GroupNoticeAttachmentBlockedReason.TRASH_ITEM, trashEval.blockedReason)
 
         val cofEval = InventorySharePickerLogic.evaluateGroupNoticeAttachment(state, cofItem)
         assertFalse(cofEval.canAttach)
-        assertTrue(cofEval.blockedReason.orEmpty().contains("Current Outfit", ignoreCase = true))
+        assertEquals(GroupNoticeAttachmentBlockedReason.CURRENT_OUTFIT_ITEM, cofEval.blockedReason)
 
         val libEval = InventorySharePickerLogic.evaluateGroupNoticeAttachment(state, libraryItem)
         assertFalse(libEval.canAttach)
-        assertTrue(libEval.blockedReason.orEmpty().contains("Library", ignoreCase = true))
+        assertEquals(GroupNoticeAttachmentBlockedReason.LIBRARY_ITEM, libEval.blockedReason)
 
         val rlvaValidationErr = InventoryActionLogic.groupNoticeAttachmentValidationError(
             state = state,
             item = copyTransferItem,
             rlvaAllowsShare = false,
         )
-        assertTrue(rlvaValidationErr.orEmpty().contains("RLVa", ignoreCase = true))
+        assertEquals(GroupNoticeAttachmentBlockedReason.RLVA_RESTRICTED, rlvaValidationErr)
 
         val rlvaEval = InventorySharePickerLogic.evaluateGroupNoticeAttachment(
             state = state,
@@ -592,7 +591,7 @@ class InventorySharePickerLogicTest {
             rlvaAllowsShare = false,
         )
         assertFalse(rlvaEval.canAttach)
-        assertTrue(rlvaEval.blockedReason.orEmpty().contains("RLVa", ignoreCase = true))
+        assertEquals(GroupNoticeAttachmentBlockedReason.RLVA_RESTRICTED, rlvaEval.blockedReason)
     }
 
     @Test

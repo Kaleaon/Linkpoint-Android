@@ -1,6 +1,7 @@
 package app.linkpoint.core.sim
 
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TeleportMessages
 import app.linkpoint.core.net.MapItemType
 import app.linkpoint.core.net.Messages
@@ -10,6 +11,7 @@ import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.Vec3
 import java.net.InetSocketAddress
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -26,6 +28,7 @@ internal class LocalGridUdpDispatcher(
     private val libraryInventory: AccountInventory,
     private val sceneColliders: () -> List<LocalSimPhysics.PrimCollider>,
     private val physicsLoop: LocalGridPhysicsLoop,
+    private val sceneBridge: LocalGridSceneBridge,
     private val sendPacket: (LocalGridPeer, Outgoing) -> Unit,
 ) {
     private fun verifiedPeer(
@@ -95,6 +98,13 @@ internal class LocalGridUdpDispatcher(
             Msg.RemoveInventoryItem,
             Msg.LinkInventoryItem,
             Msg.FetchInventoryDescendents,
+            Msg.RezObject,
+            Msg.RezRestoreToWorld,
+            Msg.DeRezObject,
+            Msg.RequestTaskInventory,
+            Msg.MoveTaskInventory,
+            Msg.UpdateTaskInventory,
+            Msg.RemoveTaskInventory,
             Msg.LogoutRequest,
             -> {
                 if (body.size < 32) {
@@ -107,7 +117,10 @@ internal class LocalGridUdpDispatcher(
                 }
             }
 
-            Msg.StartPingCheck -> peerByAgent.values.firstOrNull {
+            Msg.StartPingCheck,
+            Msg.RequestXfer,
+            Msg.ConfirmXferPacket,
+            -> peerByAgent.values.firstOrNull {
                 it.remote.port != 0 && it.remote.address == remote.address && it.remote.port == remote.port
             }
 
@@ -701,18 +714,41 @@ internal class LocalGridUdpDispatcher(
                 val version = snapshot?.folder?.version ?: 1
                 val childFolders = snapshot?.folders ?: emptyList()
                 val childItems = snapshot?.items ?: emptyList()
-                sendPacket(
-                    peer,
-                    Messages.inventoryDescendents(
-                        folderId = folderId,
-                        ownerId = ownerId,
-                        version = version,
-                        descendents = childFolders.size + childItems.size,
-                        folders = childFolders,
-                        items = childItems,
-                    ),
+                val maxDatagramBytes = minOf(
+                    LocalGridServer.MAX_UDP_DATAGRAM_BYTES,
+                    LocalGridServer.MAX_BULK_UPDATE_DATAGRAM_BYTES,
                 )
+                val packets = Messages.inventoryDescendentsChunks(
+                    folderId = folderId,
+                    ownerId = ownerId,
+                    version = version,
+                    descendents = childFolders.size + childItems.size,
+                    folders = childFolders,
+                    items = childItems,
+                    maxDatagramBytes = maxDatagramBytes,
+                )
+                for (packet in packets) {
+                    sendPacket(peer, packet)
+                }
             }
+
+            Msg.RezObject -> handleRezObject(peer, body)
+
+            Msg.RezRestoreToWorld -> handleRezRestoreToWorld(peer, body)
+
+            Msg.DeRezObject -> handleDeRezObject(peer, body)
+
+            Msg.RequestTaskInventory -> handleRequestTaskInventory(peer, body)
+
+            Msg.RequestXfer -> handleRequestXfer(peer, body)
+
+            Msg.ConfirmXferPacket -> Unit
+
+            Msg.UpdateTaskInventory -> handleUpdateTaskInventory(peer, body)
+
+            Msg.MoveTaskInventory -> handleMoveTaskInventory(peer, body)
+
+            Msg.RemoveTaskInventory -> handleRemoveTaskInventory(body)
 
             Msg.LogoutRequest -> {
                 peerByAgent.remove(peer.account.id)
@@ -1047,5 +1083,354 @@ internal class LocalGridUdpDispatcher(
                 true,
             ),
         )
+    }
+
+    private data class ParsedInventoryData(
+        val itemId: UUID,
+        val folderId: UUID,
+        val creatorId: UUID,
+        val ownerId: UUID,
+        val groupId: UUID,
+        val baseMask: Long,
+        val ownerMask: Long,
+        val groupMask: Long,
+        val everyoneMask: Long,
+        val nextOwnerMask: Long,
+        val groupOwned: Boolean,
+        val transactionId: UUID,
+        val assetType: Int,
+        val invType: Int,
+        val flags: Long,
+        val saleType: Int,
+        val salePrice: Int,
+        val name: String,
+        val description: String,
+        val creationDate: Int,
+    )
+
+    private fun readInventoryData(r: WireReader): ParsedInventoryData {
+        val itemId = r.uuid()
+        val folderId = r.uuid()
+        val creatorId = r.uuid()
+        val ownerId = r.uuid()
+        val groupId = r.uuid()
+        val baseMask = r.u32()
+        val ownerMask = r.u32()
+        val groupMask = r.u32()
+        val everyoneMask = r.u32()
+        val nextOwnerMask = r.u32()
+        val groupOwned = r.bool()
+        val transactionId = r.uuid()
+        val assetType = r.s8()
+        val invType = r.s8()
+        val flags = r.u32()
+        val saleType = r.u8()
+        val salePrice = r.s32()
+        val name = r.str1()
+        val description = r.str1()
+        val creationDate = r.s32()
+        r.u32() // CRC
+        return ParsedInventoryData(
+            itemId = itemId,
+            folderId = folderId,
+            creatorId = creatorId,
+            ownerId = ownerId,
+            groupId = groupId,
+            baseMask = baseMask,
+            ownerMask = ownerMask,
+            groupMask = groupMask,
+            everyoneMask = everyoneMask,
+            nextOwnerMask = nextOwnerMask,
+            groupOwned = groupOwned,
+            transactionId = transactionId,
+            assetType = assetType,
+            invType = invType,
+            flags = flags,
+            saleType = saleType,
+            salePrice = salePrice,
+            name = name,
+            description = description,
+            creationDate = creationDate,
+        )
+    }
+
+    private fun handleRezObject(peer: LocalGridPeer, body: ByteArray) {
+        val r = WireReader(body)
+        val rayEnd: FloatArray
+        val removeItem: Boolean
+        val invData: ParsedInventoryData
+        try {
+            r.uuid() // AgentID
+            r.uuid() // SessionID
+            r.uuid() // GroupID
+            r.uuid() // FromTaskID
+            r.u8() // BypassRaycast
+            r.vec3() // RayStart
+            rayEnd = r.vec3()
+            r.uuid() // RayTargetID
+            r.u8() // RayEndIsIntersection
+            r.u8() // RezSelected
+            removeItem = r.u8() != 0
+            r.u32() // ItemFlags
+            r.u32() // GroupMask
+            r.u32() // EveryoneMask
+            r.u32() // NextOwnerMask
+            invData = readInventoryData(r)
+        } catch (_: IllegalArgumentException) {
+            return
+        }
+        val item = peer.account.inventory.findItem(invData.itemId)
+            ?: libraryInventory.findItem(invData.itemId)
+            ?: return
+        val result = sceneBridge.rezInventoryObject(
+            peer = peer,
+            item = item,
+            position = Vec3(rayEnd[0], rayEnd[1], rayEnd[2]),
+            restoreSavedTransform = false,
+            removeItemFromInventory = removeItem,
+        )
+        result.removedInventoryItemId?.let { removedId ->
+            sendPacket(peer, Messages.removeInventoryItem(peer.account.id, peer.session, removedId))
+        }
+    }
+
+    private fun handleRezRestoreToWorld(peer: LocalGridPeer, body: ByteArray) {
+        val r = WireReader(body)
+        val invData = try {
+            r.uuid() // AgentID
+            r.uuid() // SessionID
+            readInventoryData(r)
+        } catch (_: IllegalArgumentException) {
+            return
+        }
+        val item = peer.account.inventory.findItem(invData.itemId)
+            ?: libraryInventory.findItem(invData.itemId)
+            ?: return
+        val result = sceneBridge.rezInventoryObject(
+            peer = peer,
+            item = item,
+            position = null,
+            restoreSavedTransform = true,
+            removeItemFromInventory = false,
+        )
+        result.removedInventoryItemId?.let { removedId ->
+            sendPacket(peer, Messages.removeInventoryItem(peer.account.id, peer.session, removedId))
+        }
+    }
+
+    private fun handleDeRezObject(peer: LocalGridPeer, body: ByteArray) {
+        val r = WireReader(body)
+        val destination: Int
+        val destFolderId: UUID
+        val transactionId: UUID
+        val localIds: List<Long>
+        try {
+            r.uuid() // AgentID
+            r.uuid() // SessionID
+            r.uuid() // GroupID
+            destination = r.u8()
+            destFolderId = r.uuid()
+            transactionId = r.uuid()
+            r.u8() // PacketCount
+            r.u8() // PacketNumber
+            val count = r.u8()
+            localIds = List(count) { r.u32() }
+        } catch (_: IllegalArgumentException) {
+            return
+        }
+        val result = sceneBridge.deRezObjects(
+            peer = peer,
+            localIds = localIds,
+            destination = destination,
+            destFolderId = destFolderId,
+            transactionId = transactionId,
+        )
+        if (result.createdItems.isNotEmpty()) {
+            val maxDatagramBytes = minOf(
+                LocalGridServer.MAX_UDP_DATAGRAM_BYTES,
+                LocalGridServer.MAX_BULK_UPDATE_DATAGRAM_BYTES,
+            )
+            val packets = Messages.bulkUpdateInventoryChunks(
+                agentId = peer.account.id,
+                transactionId = transactionId,
+                folders = emptyList(),
+                items = result.createdItems,
+                maxDatagramBytes = maxDatagramBytes,
+            )
+            for (packet in packets) {
+                sendPacket(peer, packet)
+            }
+        }
+        sendPacket(
+            peer,
+            Outgoing(
+                Msg.DeRezAck,
+                WireWriter().uuid(transactionId).bool(result.success).toByteArray(),
+                true,
+            ),
+        )
+    }
+
+    private fun handleRequestTaskInventory(peer: LocalGridPeer, body: ByteArray) {
+        val r = WireReader(body)
+        val localId = try {
+            r.uuid() // AgentID
+            r.uuid() // SessionID
+            r.u32()
+        } catch (_: IllegalArgumentException) {
+            return
+        }
+        val reply = sceneBridge.requestTaskInventory(localId) ?: return
+        sendPacket(
+            peer,
+            Outgoing(
+                Msg.ReplyTaskInventory,
+                WireWriter().uuid(reply.taskId).s16(reply.serial).str1(reply.filename).toByteArray(),
+                true,
+            ),
+        )
+    }
+
+    private fun handleRequestXfer(peer: LocalGridPeer, body: ByteArray) {
+        val r = WireReader(body)
+        val xferId: Long
+        val filename: String
+        val deleteOnCompletion: Boolean
+        try {
+            xferId = r.u64()
+            filename = r.str1()
+            r.u8() // FilePath
+            deleteOnCompletion = r.bool()
+            r.bool() // UseBigPackets
+            r.uuid() // VFileID
+            r.s16() // VFileType
+        } catch (_: IllegalArgumentException) {
+            return
+        }
+        val payload = sceneBridge.takeTaskXferPayload(filename, deleteOnCompletion)
+        if (payload == null) {
+            sendPacket(peer, Messages.abortXfer(xferId, -1))
+            return
+        }
+        if (payload.isEmpty()) {
+            sendPacket(
+                peer,
+                Messages.sendXferPacket(
+                    xferId = xferId,
+                    packetNum = 0,
+                    payload = ByteArray(0),
+                    isLast = true,
+                    totalSizePrefix = 0,
+                ),
+            )
+            return
+        }
+        var offset = 0
+        var packetNum = 0
+        while (offset < payload.size) {
+            val end = minOf(offset + XFER_CHUNK_BYTES, payload.size)
+            val chunk = payload.copyOfRange(offset, end)
+            val isLast = end >= payload.size
+            sendPacket(
+                peer,
+                Messages.sendXferPacket(
+                    xferId = xferId,
+                    packetNum = packetNum,
+                    payload = chunk,
+                    isLast = isLast,
+                    totalSizePrefix = if (packetNum == 0) payload.size else null,
+                ),
+            )
+            offset = end
+            packetNum++
+        }
+    }
+
+    private fun handleUpdateTaskInventory(peer: LocalGridPeer, body: ByteArray) {
+        val r = WireReader(body)
+        val localId: Long
+        val invData: ParsedInventoryData
+        try {
+            r.uuid() // AgentID
+            r.uuid() // SessionID
+            localId = r.u32()
+            r.u8() // Key
+            invData = readInventoryData(r)
+        } catch (_: IllegalArgumentException) {
+            return
+        }
+        val taskItem = TaskInventoryItem(
+            itemId = invData.itemId,
+            parentId = invData.folderId,
+            assetId = null,
+            name = invData.name.ifBlank { "Unnamed Item" },
+            description = invData.description,
+            assetType = invData.assetType,
+            invType = invData.invType,
+            flags = invData.flags,
+            ownerMask = invData.ownerMask,
+            nextOwnerMask = invData.nextOwnerMask,
+            ownerId = invData.ownerId.takeIf { it != Messages.NULL_UUID },
+            baseMask = invData.baseMask,
+            groupMask = invData.groupMask,
+            everyoneMask = invData.everyoneMask,
+            groupId = invData.groupId.takeIf { it != Messages.NULL_UUID },
+            creatorId = invData.creatorId.takeIf { it != Messages.NULL_UUID },
+            saleType = invData.saleType,
+            salePrice = invData.salePrice,
+            creationDate = invData.creationDate,
+            groupOwned = invData.groupOwned,
+        )
+        val _ = sceneBridge.updateTaskInventory(peer, localId, taskItem)
+    }
+
+    private fun handleMoveTaskInventory(peer: LocalGridPeer, body: ByteArray) {
+        val r = WireReader(body)
+        val folderId: UUID
+        val localId: Long
+        val itemId: UUID
+        try {
+            r.uuid() // AgentID
+            r.uuid() // SessionID
+            folderId = r.uuid()
+            localId = r.u32()
+            itemId = r.uuid()
+        } catch (_: IllegalArgumentException) {
+            return
+        }
+        val created = sceneBridge.moveTaskInventory(peer, localId, itemId, folderId) ?: return
+        val maxDatagramBytes = minOf(
+            LocalGridServer.MAX_UDP_DATAGRAM_BYTES,
+            LocalGridServer.MAX_BULK_UPDATE_DATAGRAM_BYTES,
+        )
+        val packets = Messages.bulkUpdateInventoryChunks(
+            agentId = peer.account.id,
+            transactionId = UUID.randomUUID(),
+            folders = emptyList(),
+            items = listOf(created),
+            maxDatagramBytes = maxDatagramBytes,
+        )
+        for (packet in packets) {
+            sendPacket(peer, packet)
+        }
+    }
+
+    private fun handleRemoveTaskInventory(body: ByteArray) {
+        val r = WireReader(body)
+        val localId: Long
+        val itemId: UUID
+        try {
+            r.uuid() // AgentID
+            r.uuid() // SessionID
+            localId = r.u32()
+            itemId = r.uuid()
+        } catch (_: IllegalArgumentException) {
+            return
+        }
+        val _ = sceneBridge.removeTaskInventory(localId, itemId)
+    }
+
+    companion object {
+        private const val XFER_CHUNK_BYTES = 1_000
     }
 }

@@ -3,7 +3,6 @@ package app.linkpoint.viewer.world.gles
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.AvatarAppearanceState
-import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LegacySurfaceMaterial
@@ -84,6 +83,57 @@ internal fun resolveGlesSpecularTextureId(
 }
 
 /**
+ * Resolved extended glTF 2.0 PBR secondary texture UUIDs for GLES ES 3.0 extended shaders
+ * (`PRIM_LIT_EXT` / `RIGGED_MESH_EXT`), with Bakes on Mesh sentinels resolved when applicable.
+ */
+internal data class GlesResolvedExtendedPbrTextures(
+    val clearcoatTextureId: UUID? = null,
+    val clearcoatRoughnessTextureId: UUID? = null,
+    val clearcoatNormalTextureId: UUID? = null,
+    val sheenColorTextureId: UUID? = null,
+    val sheenRoughnessTextureId: UUID? = null,
+    val anisotropyTextureId: UUID? = null,
+)
+
+/**
+ * Resolve all extended glTF 2.0 PBR texture UUIDs (`clearcoat`, `clearcoatRoughness`,
+ * `clearcoatNormal`, `sheenColor`, `sheenRoughness`, `anisotropy`) for a GLES face on ES 3.0,
+ * mirroring Filament's `WorldRendererSceneSyncMaterials` resolution and BoM secondary lookup.
+ *
+ * Returns all `null` fields on ES 2.0, for ARC JellyDolls, unlit/legacy faces, or when layered PBR
+ * is disallowed.
+ */
+internal fun resolveGlesExtendedPbrTextures(
+    isEs3: Boolean,
+    isJelly: Boolean,
+    pbr: ResolvedPbr?,
+    allowClearcoatSheen: Boolean = true,
+    hasOwnerAvatar: Boolean = false,
+    ownerAppearance: AvatarAppearanceState? = null,
+    ownerAvatarTextures: TextureEntry? = null,
+    localBomOverride: ((Int) -> UUID?)? = null,
+): GlesResolvedExtendedPbrTextures {
+    if (!isEs3 || isJelly || !allowClearcoatSheen || pbr == null || pbr.unlit) {
+        return GlesResolvedExtendedPbrTextures()
+    }
+    fun resolveSecondary(rawId: UUID?): UUID? = AvatarAppearanceResolver.resolveSecondaryTexture(
+        id = rawId,
+        hasOwnerAvatar = hasOwnerAvatar,
+        state = ownerAppearance,
+        avatarObjectTextures = ownerAvatarTextures,
+        localBomOverride = localBomOverride,
+    )
+    return GlesResolvedExtendedPbrTextures(
+        clearcoatTextureId = resolveSecondary(pbr.textures[TextureSlot.CLEARCOAT]),
+        clearcoatRoughnessTextureId = resolveSecondary(pbr.textures[TextureSlot.CLEARCOAT_ROUGHNESS]),
+        clearcoatNormalTextureId = resolveSecondary(pbr.textures[TextureSlot.CLEARCOAT_NORMAL]),
+        sheenColorTextureId = resolveSecondary(pbr.textures[TextureSlot.SHEEN_COLOR]),
+        sheenRoughnessTextureId = resolveSecondary(pbr.textures[TextureSlot.SHEEN_ROUGHNESS]),
+        anisotropyTextureId = resolveSecondary(pbr.textures[TextureSlot.ANISOTROPY]),
+    )
+}
+
+/**
  * Resolve the 3-mode `uPbrMapFlags.w` occlusion selector for a GLES draw item, matching
  * Filament's [LitMaterial.resolveOcclusionMode]:
  * - [LitMaterial.OCCLUSION_MODE_NONE] (`0f`): no occlusion map, legacy specular, or zero strength.
@@ -119,10 +169,16 @@ internal data class GlesResolvedFaceMaterial(
     val specularColorB: Float = 1f,
     val clearcoatFactor: Float = 0f,
     val clearcoatRoughnessFactor: Float = 0f,
+    val clearcoatNormalScale: Float = 1f,
     val sheenColorR: Float = 0f,
     val sheenColorG: Float = 0f,
     val sheenColorB: Float = 0f,
     val sheenRoughnessFactor: Float = 0f,
+    val anisotropyStrength: Float = 0f,
+    val anisotropyRotation: Float = 0f,
+    val iridescenceFactor: Float = 0f,
+    val iridescenceIor: Float = 1.3f,
+    val iridescenceThickness: Float = 0f,
     val transmissionFactor: Float = 0f,
     val thicknessFactor: Float = 0f,
     val absorptionR: Float = 0f,
@@ -144,6 +200,12 @@ internal data class GlesResolvedFaceMaterial(
     val specularKhr: TextureTransform? = null,
     val transmissionKhr: TextureTransform? = null,
     val thicknessKhr: TextureTransform? = null,
+    val clearcoatKhr: TextureTransform? = null,
+    val clearcoatRoughnessKhr: TextureTransform? = null,
+    val clearcoatNormalKhr: TextureTransform? = null,
+    val sheenColorKhr: TextureTransform? = null,
+    val sheenRoughnessKhr: TextureTransform? = null,
+    val anisotropyKhr: TextureTransform? = null,
     val legacySpecularMode: Boolean = false,
     val legacyNormalUv: Boolean = false,
     val emissiveMask: Boolean = false,
@@ -195,6 +257,23 @@ internal fun resolveGlesFaceMaterial(
     val resolvedEmissive = effectivePbr?.let { LitMaterial.resolveLitEmissive(it) }
     val enableLayeredPbr = !legacySpecularMode && allowClearcoatSheen
     val explicitLitPbr = if (!legacySpecularMode && pbr != null && !pbr.unlit) pbr else null
+    val extendedLitPbr = if (enableLayeredPbr) explicitLitPbr else null
+    val resolvedClearcoatNormalScale =
+        extendedLitPbr?.clearcoatNormalScale?.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 1f
+    val resolvedAnisotropyStrength =
+        extendedLitPbr?.anisotropyStrength?.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+    val resolvedAnisotropyRotation =
+        extendedLitPbr?.anisotropyRotation?.takeIf { it.isFinite() } ?: 0f
+    val resolvedIridescenceFactor =
+        extendedLitPbr?.iridescenceFactor?.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+    val resolvedIridescenceIor =
+        extendedLitPbr?.iridescenceIor?.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: 1.3f
+    val resolvedIridescenceThickness =
+        if (resolvedIridescenceFactor > 0f) {
+            extendedLitPbr?.iridescenceThicknessMaximum?.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+        } else {
+            0f
+        }
     val resolvedTransmission =
         explicitLitPbr?.transmissionFactor?.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
     val resolvedThickness =
@@ -232,10 +311,16 @@ internal fun resolveGlesFaceMaterial(
         specularColorB = effectivePbr?.specularColorFactor?.getOrElse(2) { 1f } ?: 1f,
         clearcoatFactor = if (enableLayeredPbr) (effectivePbr?.clearcoatFactor ?: 0f).coerceIn(0f, 1f) else 0f,
         clearcoatRoughnessFactor = if (enableLayeredPbr) (effectivePbr?.clearcoatRoughnessFactor ?: 0f).coerceIn(0f, 1f) else 0f,
+        clearcoatNormalScale = resolvedClearcoatNormalScale,
         sheenColorR = if (enableLayeredPbr) (effectivePbr?.sheenColorFactor?.getOrElse(0) { 0f } ?: 0f).coerceIn(0f, 1f) else 0f,
         sheenColorG = if (enableLayeredPbr) (effectivePbr?.sheenColorFactor?.getOrElse(1) { 0f } ?: 0f).coerceIn(0f, 1f) else 0f,
         sheenColorB = if (enableLayeredPbr) (effectivePbr?.sheenColorFactor?.getOrElse(2) { 0f } ?: 0f).coerceIn(0f, 1f) else 0f,
         sheenRoughnessFactor = if (enableLayeredPbr) (effectivePbr?.sheenRoughnessFactor ?: 0f).coerceIn(0f, 1f) else 0f,
+        anisotropyStrength = resolvedAnisotropyStrength,
+        anisotropyRotation = resolvedAnisotropyRotation,
+        iridescenceFactor = resolvedIridescenceFactor,
+        iridescenceIor = resolvedIridescenceIor,
+        iridescenceThickness = resolvedIridescenceThickness,
         transmissionFactor = resolvedTransmission,
         thicknessFactor = resolvedThickness,
         absorptionR = resolvedAbsorption?.get(0) ?: 0f,
@@ -257,6 +342,12 @@ internal fun resolveGlesFaceMaterial(
         specularKhr = effectivePbr?.transforms?.get(TextureSlot.SPECULAR),
         transmissionKhr = explicitLitPbr?.transmissionTextureTransform,
         thicknessKhr = explicitLitPbr?.thicknessTextureTransform,
+        clearcoatKhr = extendedLitPbr?.transforms?.get(TextureSlot.CLEARCOAT),
+        clearcoatRoughnessKhr = extendedLitPbr?.transforms?.get(TextureSlot.CLEARCOAT_ROUGHNESS),
+        clearcoatNormalKhr = extendedLitPbr?.transforms?.get(TextureSlot.CLEARCOAT_NORMAL),
+        sheenColorKhr = extendedLitPbr?.transforms?.get(TextureSlot.SHEEN_COLOR),
+        sheenRoughnessKhr = extendedLitPbr?.transforms?.get(TextureSlot.SHEEN_ROUGHNESS),
+        anisotropyKhr = extendedLitPbr?.transforms?.get(TextureSlot.ANISOTROPY),
         legacySpecularMode = legacySpecularMode,
         legacyNormalUv = legacyNormalUv,
         emissiveMask = emissiveMask,

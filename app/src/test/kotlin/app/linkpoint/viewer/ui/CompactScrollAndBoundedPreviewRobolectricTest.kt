@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -347,7 +348,7 @@ class CompactScrollAndBoundedPreviewRobolectricTest {
             WindowPostureState.FLAT,
         )
         var aspectRatio by mutableStateOf(4f / 5f)
-        var fraction by mutableStateOf(0.55f)
+        var fraction by mutableFloatStateOf(0.55f)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {

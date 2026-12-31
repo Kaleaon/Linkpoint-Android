@@ -14,8 +14,7 @@ class NoWallClockPollingGuardrailTest {
     @Test
     fun noViewerDataUnitTestsContainWallClockPolling() {
         val testRoot = WallClockPollingScanner.resolveModuleTestRoot("viewer-data")
-        val baselineFile = WallClockPollingScanner.resolveBaselineFile()
-        val errors = WallClockPollingScanner.verifyModuleAgainstBaseline("viewer-data", testRoot, baselineFile)
+        val errors = WallClockPollingScanner.verifyNoWallClockPolling("viewer-data", testRoot)
 
         assertTrue(
             "Wall-clock polling / microbenchmark guardrail failed in :viewer-data unit tests:\n" +

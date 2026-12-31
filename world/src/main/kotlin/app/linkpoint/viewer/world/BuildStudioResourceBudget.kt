@@ -106,6 +106,11 @@ internal fun resolveBuildStudioExtendedPbrPlan(
     if (pbr == null || !allowExtendedPbr || !pbr.hasExtendedPbrTextures || pbr.legacySpecular != null) {
         return ExtendedPbrPlan()
     }
+    val iridId = pbr.textures[TextureSlot.IRIDESCENCE]?.takeUnless { it == FaceAppearance.NULL_ID }
+    val iridKhr = if (iridId != null) pbr.transforms[TextureSlot.IRIDESCENCE] else null
+    val iridThickId = pbr.textures[TextureSlot.IRIDESCENCE_THICKNESS]?.takeUnless { it == FaceAppearance.NULL_ID }
+    val iridThickKhr = if (iridThickId != null) pbr.transforms[TextureSlot.IRIDESCENCE_THICKNESS] else null
+    val hasIridescenceMap = iridId != null || iridThickId != null
     val ccId = pbr.textures[TextureSlot.CLEARCOAT]?.takeUnless { it == FaceAppearance.NULL_ID }
     val ccRoughId = pbr.textures[TextureSlot.CLEARCOAT_ROUGHNESS]?.takeUnless { it == FaceAppearance.NULL_ID }
     val ccKhr = pbr.transforms[TextureSlot.CLEARCOAT] ?: TextureTransform()
@@ -126,7 +131,7 @@ internal fun resolveBuildStudioExtendedPbrPlan(
             clearcoatChannelMask = ClearcoatChannelMask.CLEARCOAT_AND_ROUGHNESS
         }
 
-        ccId != null && ccRoughId != null && canPackSplitClearcoatTransforms(ccKhr, ccRoughKhr) -> {
+        !hasIridescenceMap && ccId != null && ccRoughId != null && canPackSplitClearcoatTransforms(ccKhr, ccRoughKhr) -> {
             clearcoatId = ccId
             clearcoatKhr = ccKhr
             clearcoatRoughnessId = ccRoughId
@@ -246,6 +251,10 @@ internal fun resolveBuildStudioExtendedPbrPlan(
         sheenUsesSrgb = sheenUsesSrgb,
         anisotropyId = anisoId,
         anisotropyKhr = anisoKhr,
+        iridescenceId = iridId,
+        iridescenceKhr = iridKhr,
+        iridescenceThicknessId = iridThickId,
+        iridescenceThicknessKhr = iridThickKhr,
     )
 }
 
@@ -283,11 +292,11 @@ internal fun buildStudioColorSpaceForPbrSlot(
         TextureSlot.CLEARCOAT_NORMAL,
         TextureSlot.SHEEN_ROUGHNESS,
         TextureSlot.ANISOTROPY,
+        TextureSlot.IRIDESCENCE,
+        TextureSlot.IRIDESCENCE_THICKNESS,
         -> if (extendedEnabled) TextureColorSpace.LINEAR else null
 
         TextureSlot.SPECULAR,
-        TextureSlot.IRIDESCENCE,
-        TextureSlot.IRIDESCENCE_THICKNESS,
         TextureSlot.DIFFUSE_TRANSMISSION,
         TextureSlot.DIFFUSE_TRANSMISSION_COLOR,
         -> null
@@ -414,6 +423,8 @@ internal fun collectActiveBuildStudioTextureColorSpaces(
                         )
                         record(extPlan.sheenRoughnessId, TextureColorSpace.LINEAR)
                         record(extPlan.anisotropyId, TextureColorSpace.LINEAR)
+                        record(extPlan.iridescenceId, TextureColorSpace.LINEAR)
+                        record(extPlan.iridescenceThicknessId, TextureColorSpace.LINEAR)
                     }
                 }
             }

@@ -36,6 +36,8 @@ import app.linkpoint.viewer.ui.components.resolveDesktopBarForegroundColors
 import app.linkpoint.viewer.ui.components.resolveDesktopInlineChatInputBorder
 import app.linkpoint.viewer.ui.components.resolveDesktopMenuBarTriggerBorder
 import app.linkpoint.viewer.ui.components.resolveDesktopSurfaceForegroundColor
+import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarBackdropColor
+import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderColors
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarFocusIndicatorShape
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
@@ -55,6 +57,7 @@ import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 import kotlin.math.sqrt
+import app.linkpoint.viewer.uistate.R as UiStateR
 
 class DesktopChromeModelTest {
     @get:Rule
@@ -377,6 +380,112 @@ class DesktopChromeModelTest {
         assertNull(res.state.openMenu)
         assertEquals(2, res.state.restoreFocusToMenuIndex)
         assertFalse(res.releaseFocus)
+    }
+
+    @Test
+    fun waiAriaMenuNavigationRtlReversesHorizontalArrowsWhilePreservingHomeEndAndVerticalKeys() {
+        val floaters = defaultDesktopFloaters()
+        val lastMenuIndex = DesktopMenuId.entries.lastIndex
+        val lastMenuId = DesktopMenuId.entries[lastMenuIndex]
+
+        // Default isRtl = false preserves LTR direction for both closed headers and open dropdowns.
+        val defaultClosedRight = DesktopMenuNavigationReducer.onKeyDown(
+            DesktopMenuNavigationState(focusedMenuIndex = 0),
+            Key.DirectionRight,
+            floaters,
+        )
+        assertEquals(1, defaultClosedRight.state.focusedMenuIndex)
+        val defaultOpenRight = DesktopMenuNavigationReducer.onKeyDown(
+            DesktopMenuNavigationReducer.openMenu(0, floaters),
+            Key.DirectionRight,
+            floaters,
+        )
+        assertEquals(DesktopMenuId.EDIT, defaultOpenRight.state.openMenu)
+        assertEquals(1, defaultOpenRight.state.focusedMenuIndex)
+
+        // Closed header traversal in RTL: DirectionLeft advances logically (+1), DirectionRight retreats (-1).
+        var nav = DesktopMenuNavigationState()
+        var res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionLeft, floaters, isRtl = true)
+        assertTrue(res.consumed)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+        assertEquals(1, nav.focusedMenuIndex)
+        assertNull(nav.openMenu)
+
+        // MoveEnd still targets logical lastIndex (visual end in RTL).
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.MoveEnd, floaters, isRtl = true)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+        assertEquals(lastMenuIndex, nav.focusedMenuIndex)
+
+        // DirectionLeft at lastIndex wraps to 0.
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionLeft, floaters, isRtl = true)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+        assertEquals(0, nav.focusedMenuIndex)
+
+        // DirectionRight at 0 wraps to lastIndex, and another DirectionRight retreats to lastIndex - 1.
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionRight, floaters, isRtl = true)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+        assertEquals(lastMenuIndex, nav.focusedMenuIndex)
+
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionRight, floaters, isRtl = true)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+        assertEquals(lastMenuIndex - 1, nav.focusedMenuIndex)
+
+        // MoveHome still targets logical index 0 (visual start in RTL).
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.MoveHome, floaters, isRtl = true)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+        assertEquals(0, nav.focusedMenuIndex)
+
+        // Vertical keys and MoveHome/MoveEnd inside dropdown are unchanged in RTL.
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionDown, floaters, isRtl = true)
+        nav = res.state
+        assertEquals(DesktopMenuId.FILE, nav.openMenu)
+        assertEquals(0, nav.activeItemIndex)
+
+        val fileItems = buildDesktopMenuItems(DesktopMenuId.FILE, floaters)
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionDown, floaters, isRtl = true)
+        nav = res.state
+        assertEquals(1, nav.activeItemIndex)
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.MoveEnd, floaters, isRtl = true)
+        nav = res.state
+        assertEquals("file_logout", fileItems[nav.activeItemIndex].id)
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.MoveHome, floaters, isRtl = true)
+        nav = res.state
+        assertEquals("file_upload", fileItems[nav.activeItemIndex].id)
+
+        // Open dropdown switching in RTL: DirectionLeft opens next menu (+1), DirectionRight opens previous (-1).
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionLeft, floaters, isRtl = true)
+        assertTrue(res.consumed)
+        assertEquals(UiInteractionSound.BUTTON_TAP, res.sound)
+        nav = res.state
+        assertEquals(DesktopMenuId.EDIT, nav.openMenu)
+        assertEquals(1, nav.focusedMenuIndex)
+        assertEquals(0, nav.activeItemIndex)
+
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionRight, floaters, isRtl = true)
+        assertTrue(res.consumed)
+        assertEquals(UiInteractionSound.BUTTON_TAP, res.sound)
+        nav = res.state
+        assertEquals(DesktopMenuId.FILE, nav.openMenu)
+        assertEquals(0, nav.focusedMenuIndex)
+
+        // Wraparound while dropdown is open: DirectionRight from 0 -> lastIndex, DirectionLeft from lastIndex -> 0.
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionRight, floaters, isRtl = true)
+        assertEquals(UiInteractionSound.BUTTON_TAP, res.sound)
+        nav = res.state
+        assertEquals(lastMenuId, nav.openMenu)
+        assertEquals(lastMenuIndex, nav.focusedMenuIndex)
+
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionLeft, floaters, isRtl = true)
+        assertEquals(UiInteractionSound.BUTTON_TAP, res.sound)
+        nav = res.state
+        assertEquals(DesktopMenuId.FILE, nav.openMenu)
+        assertEquals(0, nav.focusedMenuIndex)
     }
 
     @Test
@@ -986,6 +1095,20 @@ class DesktopChromeModelTest {
             )?.labelRes,
         )
         assertEquals(
+            UiStateR.string.shell_desktop_shortcut_command_palette,
+            DesktopShortcutCatalog.findConflict(
+                app.linkpoint.viewer.input.WorldAction.OPEN_QUICK_MENU,
+                app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_K, ctrl = true),
+            )?.labelRes,
+        )
+        assertEquals(
+            R.string.shell_desktop_shortcut_cycle_persistent_side_pane,
+            DesktopShortcutCatalog.findConflict(
+                app.linkpoint.viewer.input.WorldAction.OPEN_QUICK_MENU,
+                app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_K, shift = true, ctrl = true),
+            )?.labelRes,
+        )
+        assertEquals(
             R.string.shell_desktop_shortcut_cycle_side_pane,
             DesktopShortcutCatalog.findConflict(
                 app.linkpoint.viewer.input.WorldAction.OPEN_QUICK_MENU,
@@ -1351,6 +1474,7 @@ class DesktopChromeModelTest {
             "parcel",
             "objects",
             "friends",
+            "groups",
             "inventory",
             "outfits",
             "transactions",
@@ -1552,6 +1676,7 @@ class DesktopChromeModelTest {
             "parcel",
             "objects",
             "friends",
+            "groups",
             "inventory",
             "outfits",
             "transactions",
@@ -1697,8 +1822,48 @@ class DesktopChromeModelTest {
         }
         val events = mutableListOf<String>()
 
-        // 1. Ctrl+K cycles persistent side pane and emits TAB_SWITCH
+        // 1. Ctrl+Shift+K cycles persistent side pane and emits TAB_SWITCH when visible
         val cycled = dispatchRootPreviewKeyEvent(
+            key = Key.K,
+            type = KeyEventType.KeyDown,
+            isCtrlPressed = true,
+            isShiftPressed = true,
+            isAltPressed = false,
+            textInputFocused = false,
+            hasOpenModal = false,
+            isPersistentRadarMapVisible = true,
+            floaters = floaters,
+            isDesktopFloatersMode = false,
+            performUiAudio = { events += "sound:$it" },
+            onCyclePersistentPane = { events += "cycle" },
+            onDispatchDesktopMenuAction = { events += "action:$it" },
+        )
+        assertTrue(cycled)
+        assertEquals(listOf("sound:TAB_SWITCH", "cycle"), events)
+
+        // 1b. Ctrl+Shift+K is not consumed and stays silent when persistent side pane is hidden
+        events.clear()
+        val hiddenCycle = dispatchRootPreviewKeyEvent(
+            key = Key.K,
+            type = KeyEventType.KeyDown,
+            isCtrlPressed = true,
+            isShiftPressed = true,
+            isAltPressed = false,
+            textInputFocused = false,
+            hasOpenModal = false,
+            isPersistentRadarMapVisible = false,
+            floaters = floaters,
+            isDesktopFloatersMode = false,
+            performUiAudio = { events += "sound:$it" },
+            onCyclePersistentPane = { events += "cycle" },
+            onDispatchDesktopMenuAction = { events += "action:$it" },
+        )
+        assertFalse(hiddenCycle)
+        assertTrue(events.isEmpty())
+
+        // 1c. Ctrl+K opens Command Palette even when persistent side pane is visible
+        events.clear()
+        val commandPaletteHandled = dispatchRootPreviewKeyEvent(
             key = Key.K,
             type = KeyEventType.KeyDown,
             isCtrlPressed = true,
@@ -1713,8 +1878,46 @@ class DesktopChromeModelTest {
             onCyclePersistentPane = { events += "cycle" },
             onDispatchDesktopMenuAction = { events += "action:$it" },
         )
-        assertTrue(cycled)
-        assertEquals(listOf("sound:TAB_SWITCH", "cycle"), events)
+        assertTrue(commandPaletteHandled)
+        assertEquals(listOf("action:${DesktopMenuAction.OpenCommandPalette}"), events)
+
+        // 1d. Ctrl+Alt+K and Ctrl+Shift+Alt+K are ignored
+        events.clear()
+        assertFalse(
+            dispatchRootPreviewKeyEvent(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = true,
+                textInputFocused = false,
+                hasOpenModal = false,
+                isPersistentRadarMapVisible = true,
+                floaters = floaters,
+                isDesktopFloatersMode = false,
+                performUiAudio = { events += "sound:$it" },
+                onCyclePersistentPane = { events += "cycle" },
+                onDispatchDesktopMenuAction = { events += "action:$it" },
+            ),
+        )
+        assertFalse(
+            dispatchRootPreviewKeyEvent(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = true,
+                isAltPressed = true,
+                textInputFocused = false,
+                hasOpenModal = false,
+                isPersistentRadarMapVisible = true,
+                floaters = floaters,
+                isDesktopFloatersMode = false,
+                performUiAudio = { events += "sound:$it" },
+                onCyclePersistentPane = { events += "cycle" },
+                onDispatchDesktopMenuAction = { events += "action:$it" },
+            ),
+        )
+        assertTrue(events.isEmpty())
 
         // 2. World-tool shortcut (Ctrl+B -> ToggleBuildTools) suppresses pre-transition audio
         events.clear()
@@ -1796,7 +1999,7 @@ class DesktopChromeModelTest {
         assertTrue(invHandled)
         assertEquals(listOf("sound:TOGGLE_OFF", "action:${DesktopMenuAction.ToggleFloater("inventory")}"), events)
 
-        // 5. Guards: textInputFocused and hasOpenModal keep Ctrl+K and shortcuts silent
+        // 5. Guards: textInputFocused and hasOpenModal keep Ctrl+K, Ctrl+Shift+K, and shortcuts silent
         events.clear()
         assertFalse(
             dispatchRootPreviewKeyEvent(
@@ -1804,6 +2007,23 @@ class DesktopChromeModelTest {
                 type = KeyEventType.KeyDown,
                 isCtrlPressed = true,
                 isShiftPressed = false,
+                isAltPressed = false,
+                textInputFocused = true,
+                hasOpenModal = false,
+                isPersistentRadarMapVisible = true,
+                floaters = floaters,
+                isDesktopFloatersMode = true,
+                performUiAudio = { events += "sound:$it" },
+                onCyclePersistentPane = { events += "cycle" },
+                onDispatchDesktopMenuAction = { events += "action:$it" },
+            ),
+        )
+        assertFalse(
+            dispatchRootPreviewKeyEvent(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = true,
                 isAltPressed = false,
                 textInputFocused = true,
                 hasOpenModal = false,
@@ -1830,6 +2050,95 @@ class DesktopChromeModelTest {
                 performUiAudio = { events += "sound:$it" },
                 onCyclePersistentPane = { events += "cycle" },
                 onDispatchDesktopMenuAction = { events += "action:$it" },
+            ),
+        )
+        assertTrue(events.isEmpty())
+    }
+
+    @Test
+    fun dispatchRootPreviewKeyEventHandlesEscapeTopOverlayDismissalAndRespectsBlockingOverlays() {
+        val floaters = defaultDesktopFloaters()
+        val events = mutableListOf<String>()
+
+        // 1. Escape on KeyDown with active top overlay dismisses and emits DRAWER_CLOSE
+        val dismissed = dispatchRootPreviewKeyEvent(
+            key = Key.Escape,
+            type = KeyEventType.KeyDown,
+            isCtrlPressed = false,
+            isShiftPressed = false,
+            isAltPressed = false,
+            textInputFocused = true,
+            hasOpenModal = false,
+            hasOpenWorldOverlay = false,
+            isPersistentRadarMapVisible = false,
+            floaters = floaters,
+            isDesktopFloatersMode = false,
+            performUiAudio = { events += "sound:$it" },
+            onCyclePersistentPane = { events += "cycle" },
+            onDispatchDesktopMenuAction = { events += "action:$it" },
+            hasActiveTopOverlay = true,
+            onDismissTopOverlay = {
+                events += "dismiss_top_overlay"
+                true
+            },
+        )
+        assertTrue(dismissed)
+        assertEquals(listOf("dismiss_top_overlay", "sound:DRAWER_CLOSE"), events)
+
+        // 2. Escape yields to blocking modals, world overlays, inactive top overlays, KeyUp, or modifiers
+        events.clear()
+        val suppressedCases = listOf(
+            Triple(true, false, true),
+            Triple(false, true, true),
+            Triple(true, true, true),
+            Triple(false, false, false),
+        )
+        for ((modalOpen, worldOverlayOpen, hasTopOverlay) in suppressedCases) {
+            assertFalse(
+                dispatchRootPreviewKeyEvent(
+                    key = Key.Escape,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = false,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    textInputFocused = false,
+                    hasOpenModal = modalOpen,
+                    hasOpenWorldOverlay = worldOverlayOpen,
+                    isPersistentRadarMapVisible = false,
+                    floaters = floaters,
+                    isDesktopFloatersMode = false,
+                    performUiAudio = { events += "sound:$it" },
+                    onCyclePersistentPane = { events += "cycle" },
+                    onDispatchDesktopMenuAction = { events += "action:$it" },
+                    hasActiveTopOverlay = hasTopOverlay,
+                    onDismissTopOverlay = {
+                        events += "dismiss_top_overlay"
+                        true
+                    },
+                ),
+            )
+        }
+        assertFalse(
+            dispatchRootPreviewKeyEvent(
+                key = Key.Escape,
+                type = KeyEventType.KeyUp,
+                isCtrlPressed = false,
+                isShiftPressed = false,
+                isAltPressed = false,
+                textInputFocused = false,
+                hasOpenModal = false,
+                hasOpenWorldOverlay = false,
+                isPersistentRadarMapVisible = false,
+                floaters = floaters,
+                isDesktopFloatersMode = false,
+                performUiAudio = { events += "sound:$it" },
+                onCyclePersistentPane = { events += "cycle" },
+                onDispatchDesktopMenuAction = { events += "action:$it" },
+                hasActiveTopOverlay = true,
+                onDismissTopOverlay = {
+                    events += "dismiss_top_overlay"
+                    true
+                },
             ),
         )
         assertTrue(events.isEmpty())
@@ -1875,6 +2184,7 @@ class DesktopChromeModelTest {
                     colorScheme = cs,
                     isSharpBevel = isSharpBevel,
                     isGlossTreatment = treatment == SurfaceTreatment.GLOSS,
+                    isAquaPorcelain = treatment == SurfaceTreatment.AQUA_PORCELAIN,
                     useFrostedGlass = useFrostedGlass,
                 )
                 val taskbarContainer = resolveDesktopBarContainerColor(
@@ -1887,6 +2197,10 @@ class DesktopChromeModelTest {
                 if (isSharpBevel) {
                     assertEquals("DesktopMenuBar/${pack.key} sharp bevel must use cs.surface", cs.surface, menuBarContainer)
                     assertEquals("DesktopTaskbar/${pack.key} sharp bevel must use cs.surface", cs.surface, taskbarContainer)
+                }
+                if (treatment == SurfaceTreatment.AQUA_PORCELAIN) {
+                    assertEquals("DesktopMenuBar/${pack.key} Aqua porcelain must use cs.surfaceContainerHigh", cs.surfaceContainerHigh, menuBarContainer)
+                    assertEquals("DesktopMenuBar/${pack.key} Aqua porcelain must match DesktopTaskbar", taskbarContainer, menuBarContainer)
                 }
 
                 // 1 & 2. DesktopMenuBar and DesktopTaskbar
@@ -2147,6 +2461,99 @@ class DesktopChromeModelTest {
     }
 
     @Test
+    fun pressEditorialDesktopBarsResolvePaperGroundsBackdropAndHighContrastRules() {
+        val press = LayoutPacks.PRESS
+        assertEquals(NavChrome.BOTTOM_EDITORIAL, press.navChrome)
+        val palettes = listOf(
+            Palettes.byKey("material_design_light"),
+            Palettes.byKey("material_design_dark"),
+        )
+        for (palette in palettes) {
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, press, highContrast = highContrast)
+                val lp = buildLinkpointExtraColors(palette, press, cs, highContrast = highContrast)
+                val look = LookResolver.resolve(press, cs, lp, highContrast = highContrast)
+                val isSharpBevel = LookResolver.isSharpBevel(press)
+                assertFalse("Press must not be classified as sharp bevel", isSharpBevel)
+
+                val menuBarContainer = resolveDesktopBarContainerColor(
+                    colorScheme = cs,
+                    isPressEditorial = true,
+                    isMenuBar = true,
+                )
+                val taskbarContainer = resolveDesktopBarContainerColor(
+                    colorScheme = cs,
+                    isPressEditorial = true,
+                    isMenuBar = false,
+                )
+                assertEquals("Press DesktopMenuBar must use cs.background", cs.background, menuBarContainer)
+                assertEquals("Press DesktopTaskbar must use cs.surface", cs.surface, taskbarContainer)
+
+                val taskbarBackdrop = resolveDesktopTaskbarBackdropColor(
+                    colorScheme = cs,
+                    surfaceTreatment = look.surfaceTreatment,
+                    isSharpBevel = isSharpBevel,
+                    glassEnabled = false,
+                    isPressEditorial = true,
+                )
+                assertEquals("Press taskbar backdrop must use cs.surface", cs.surface, taskbarBackdrop)
+
+                val ruleWidth = resolveHighContrastShellRuleWidth(
+                    layoutBorderWidth = press.borderWidth,
+                    controlBorderWidth = look.controlBorderWidth,
+                )
+                if (highContrast) {
+                    assertTrue(
+                        "High Contrast Press desktop bar rule width ($ruleWidth) must be >= 2.dp",
+                        ruleWidth >= 2.dp,
+                    )
+                } else {
+                    assertEquals(1.dp, ruleWidth)
+                }
+
+                val chromeFloor = ColorContrast.chromeFloor(highContrast)
+                val taskbarCases = listOf(
+                    Triple(cs.primaryContainer, true, false),
+                    Triple(cs.surfaceContainerHigh, false, false),
+                    Triple(cs.surfaceContainerLow, false, true),
+                )
+                for ((container, isActive, isMinimized) in taskbarCases) {
+                    val chrome = resolveDesktopTaskbarControlBorderColors(
+                        colorScheme = cs,
+                        containerColor = container,
+                        taskbarBackdrop = taskbarBackdrop,
+                        isActive = isActive,
+                        isMinimized = isMinimized,
+                        highContrast = highContrast,
+                    )
+                    assertTrue(
+                        "Press taskbar control border contrast vs cs.surface must meet $chromeFloor:1 (${palette.key}, hc=$highContrast)",
+                        ColorContrast.contrastRatio(chrome.borderColor, taskbarBackdrop) >= chromeFloor - 0.01,
+                    )
+                    assertTrue(
+                        "Press taskbar control border contrast vs pill fill must meet $chromeFloor:1 (${palette.key}, hc=$highContrast)",
+                        ColorContrast.contrastRatio(chrome.borderColor, chrome.containerColor) >= chromeFloor - 0.01,
+                    )
+                }
+
+                val menuFg = resolveDesktopBarForegroundColors(
+                    surfaceTreatment = look.surfaceTreatment,
+                    barContainerColor = menuBarContainer,
+                    colorScheme = cs,
+                    specularHighlight = lp.specularHighlight,
+                    isLight = lp.isLight,
+                    glassEnabled = false,
+                    minTextContrast = look.textFloor,
+                )
+                assertTrue(
+                    "Press menu bar primaryText contrast on cs.background must meet ${look.textFloor}:1",
+                    ColorContrast.contrastRatio(menuFg.primaryText, menuBarContainer) >= look.textFloor - 0.01,
+                )
+            }
+        }
+    }
+
+    @Test
     fun dockActiveIdsDeriveMiniFromMiniMapAndInvFromDesktopFloaters() {
         val openInventoryFloaters = defaultDesktopFloaters().map { floater ->
             if (floater.id == "inventory") {
@@ -2315,7 +2722,7 @@ class DesktopChromeModelTest {
         )
         assertFalse(openGating.hasBlockingOverlay)
 
-        // When no modal, world overlay, or text field is active, Ctrl+Q, Ctrl+Shift+H, Ctrl+M, and Ctrl+K all fire.
+        // When no modal, world overlay, or text field is active, Ctrl+Q, Ctrl+Shift+H, Ctrl+M, Ctrl+K, and Ctrl+Shift+K all fire.
         assertEquals(
             ShellPreviewShortcutOutcome.DispatchDesktopAction(DesktopMenuAction.Logout),
             resolveShellPreviewShortcut(
@@ -2353,13 +2760,58 @@ class DesktopChromeModelTest {
             ),
         )
         assertEquals(
-            ShellPreviewShortcutOutcome.CyclePersistentSidePane,
+            ShellPreviewShortcutOutcome.DispatchDesktopAction(DesktopMenuAction.OpenCommandPalette),
             resolveShellPreviewShortcut(
                 key = Key.K,
                 type = KeyEventType.KeyDown,
                 isCtrlPressed = true,
                 isShiftPressed = false,
                 isAltPressed = false,
+                gating = openGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+        assertEquals(
+            ShellPreviewShortcutOutcome.CyclePersistentSidePane,
+            resolveShellPreviewShortcut(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = true,
+                isAltPressed = false,
+                gating = openGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+        assertNull(
+            resolveShellPreviewShortcut(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = true,
+                isAltPressed = false,
+                gating = openGating,
+                isPersistentRadarMapVisible = false,
+            ),
+        )
+        assertNull(
+            resolveShellPreviewShortcut(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = true,
+                gating = openGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+        assertNull(
+            resolveShellPreviewShortcut(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = true,
+                isAltPressed = true,
                 gating = openGating,
                 isPersistentRadarMapVisible = true,
             ),
@@ -2421,6 +2873,18 @@ class DesktopChromeModelTest {
                     isPersistentRadarMapVisible = true,
                 ),
             )
+            assertNull(
+                "Ctrl+Shift+K must be suppressed for $blocked",
+                resolveShellPreviewShortcut(
+                    key = Key.K,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = true,
+                    isAltPressed = false,
+                    gating = blocked,
+                    isPersistentRadarMapVisible = true,
+                ),
+            )
         }
     }
 
@@ -2461,6 +2925,17 @@ class DesktopChromeModelTest {
                 isPersistentRadarMapVisible = true,
             ),
         )
+        assertNull(
+            resolveShellPreviewShortcut(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = true,
+                isAltPressed = false,
+                gating = overlayGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
 
         // Closing the world overlay (or switching away from the world screen) restores shortcuts.
         controller.overlayOpen = false
@@ -2483,12 +2958,24 @@ class DesktopChromeModelTest {
             ),
         )
         assertEquals(
-            ShellPreviewShortcutOutcome.CyclePersistentSidePane,
+            ShellPreviewShortcutOutcome.DispatchDesktopAction(DesktopMenuAction.OpenCommandPalette),
             resolveShellPreviewShortcut(
                 key = Key.K,
                 type = KeyEventType.KeyDown,
                 isCtrlPressed = true,
                 isShiftPressed = false,
+                isAltPressed = false,
+                gating = restoredGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+        assertEquals(
+            ShellPreviewShortcutOutcome.CyclePersistentSidePane,
+            resolveShellPreviewShortcut(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = true,
                 isAltPressed = false,
                 gating = restoredGating,
                 isPersistentRadarMapVisible = true,
@@ -2511,7 +2998,8 @@ class DesktopChromeModelTest {
             Triple(Key.Q, false, "action:${DesktopMenuAction.Logout}"),
             Triple(Key.H, true, "action:${DesktopMenuAction.TeleportHome}"),
             Triple(Key.M, false, "action:${DesktopMenuAction.ToggleWorldMap}"),
-            Triple(Key.K, false, "cycle"),
+            Triple(Key.K, false, "action:${DesktopMenuAction.OpenCommandPalette}"),
+            Triple(Key.K, true, "cycle"),
         )
 
         val blockingCombinations = listOf(

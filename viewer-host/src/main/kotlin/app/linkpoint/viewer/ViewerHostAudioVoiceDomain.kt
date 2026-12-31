@@ -52,7 +52,6 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -307,6 +306,7 @@ internal class ViewerHostAudioVoiceDomainImpl(
         audioFocusCoordinator = audioFocusCoordinator,
         onAudioModeChanged = { with(host) { systemAudioPolicyGate.warmUpAsync() } },
         defaultHandheldSpeaker = prefs.voiceHandheldSpeakerDefault,
+        deviceTierProvider = { with(host) { deviceTier } },
     )
 
     internal val backgroundHeadsetPttStandbyActive = MutableStateFlow(false)
@@ -426,6 +426,7 @@ internal class ViewerHostAudioVoiceDomainImpl(
         mediaDomainFilter = mediaDomainFilterStore,
         castCoordinator = castCoordinator,
         sleepTimerVolumeMultiplier = sleepTimer.volumeMultiplier,
+        sleepTimerActive = sleepTimer.isActive,
         onManualPlaybackStopped = sleepTimer::onPlaybackManuallyStopped,
         appInForeground = appInForeground,
     ).also { parcelAudioRef = it }

@@ -3287,6 +3287,90 @@ class ResolveScopesWorkflowBehaviorTest(unittest.TestCase):
         self.assertEqual(json.loads(outputs["scopes"]), [])
         self.assertIn("::notice::Skipping scheduled 'app-test-shard-timings' promotion", proc.stdout)
 
+    def test_schedule_accepts_completed_failure_ci_run_with_all_four_verified_shard_artifacts(self) -> None:
+        state = self._build_state(
+            enabled_scopes={"app-test-shard-timings"},
+            run_overrides={"ci.yml": {"conclusion": "failure"}},
+        )
+
+        proc, outputs, _ = self._run_resolve_scopes(state=state, event_name="schedule")
+
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        self.assertEqual(outputs["has_scopes"], "true")
+        self.assertEqual(json.loads(outputs["scopes"]), ["app-test-shard-timings"])
+
+    def test_schedule_rejects_cancelled_ci_run_for_shard_timings(self) -> None:
+        state = self._build_state(
+            enabled_scopes={"app-test-shard-timings"},
+            run_overrides={"ci.yml": {"conclusion": "cancelled"}},
+        )
+
+        proc, outputs, _ = self._run_resolve_scopes(state=state, event_name="schedule")
+
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        self.assertEqual(outputs["has_scopes"], "false")
+        self.assertEqual(json.loads(outputs["scopes"]), [])
+
+    def test_schedule_accepts_completed_failure_shard_timings_refresh_fallback(self) -> None:
+        import base64
+
+        state = self._build_state(enabled_scopes=set())
+        refresh_wf = "app-test-shard-timings-refresh.yml"
+        refresh_run_id = "2052"
+        refresh_wf_name = "App Test Shard Timings Refresh"
+        artifact_id = 9252
+        candidate_doc = {
+            "schemaVersion": 1,
+            "source": "App Test Shard Timings Refresh (4-Shard Full Replace)",
+            "provenance": {
+                "workflow": refresh_wf_name,
+                "runId": refresh_run_id,
+                "commitSha": VALID_COMMIT_SHA,
+                "shardCount": 4,
+            },
+            "classCount": 1,
+            "totalSeconds": 1.25,
+            "classTimingsSeconds": {"app/linkpoint/viewer/ExampleTest": 1.25},
+        }
+        zip_bytes, zip_sha = _make_zip_bytes(
+            {"app_test_shard_timings.json": json.dumps(candidate_doc).encode("utf-8")}
+        )
+        state["workflow_ids"][refresh_wf] = 252
+        state["latest_run_by_workflow"][refresh_wf] = refresh_run_id
+        state["runs"][refresh_run_id] = {
+            "id": int(refresh_run_id),
+            "workflow_id": 252,
+            "name": refresh_wf_name,
+            "path": f".github/workflows/{refresh_wf}",
+            "repository": {"full_name": self.REPO},
+            "head_repository": {"full_name": self.REPO},
+            "head_branch": "main",
+            "status": "completed",
+            "conclusion": "failure",
+            "event": "schedule",
+            "head_sha": VALID_COMMIT_SHA,
+            "run_attempt": 1,
+        }
+        state["artifacts_by_run"][refresh_run_id] = [
+            {
+                "id": artifact_id,
+                "name": "app-test-shard-timings-candidate-1",
+                "expired": False,
+                "digest": f"sha256:{zip_sha}",
+                "workflow_run": {
+                    "id": int(refresh_run_id),
+                    "head_sha": VALID_COMMIT_SHA,
+                },
+            }
+        ]
+        state["artifact_zips_b64"][str(artifact_id)] = base64.b64encode(zip_bytes).decode("ascii")
+
+        proc, outputs, _ = self._run_resolve_scopes(state=state, event_name="schedule")
+
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        self.assertEqual(outputs["has_scopes"], "true")
+        self.assertEqual(json.loads(outputs["scopes"]), ["app-test-shard-timings"])
+
     def test_schedule_and_available_skip_legacy_pre_provenance_jvm_run_without_blocking_healthy_scopes(
         self,
     ) -> None:
@@ -4795,6 +4879,135 @@ class CollectCandidatesShardTimingsBehaviorTest(unittest.TestCase):
         )
         proc_ancestry = self._run_collect(state=diverged_state)
         self.assertNotEqual(proc_ancestry.returncode, 0)
+
+    def test_accepts_completed_failure_refresh_candidate(self) -> None:
+        state = self._build_refresh_state()
+        state["runs"][self.REFRESH_RUN_ID]["conclusion"] = "failure"
+        proc = self._run_collect(state=state)
+        self.assertEqual(proc.returncode, 0, msg=f"stdout:\n{proc.stdout}\nstderr:\n{proc.stderr}")
+        extracted = (
+            self.workdir
+            / "build/reports/promotion-candidates/app-test-shard-timings/app_test_shard_timings_candidate.json"
+        )
+        self.assertTrue(extracted.is_file())
+
+    def test_accepts_completed_failure_ci_run_with_four_verified_shards_and_rejects_partial_or_bad_digest(
+        self,
+    ) -> None:
+        import base64
+
+        tools_ci_dir = self.workdir / "tools/ci"
+        tools_ci_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(REPO_ROOT / "tools/ci/report_junit.py", tools_ci_dir / "report_junit.py")
+        shutil.copy2(REPO_ROOT / "tools/ci/strict_json.py", tools_ci_dir / "strict_json.py")
+        test_src_dir = self.workdir / "app/src/test/kotlin/app/linkpoint/viewer"
+        test_src_dir.mkdir(parents=True, exist_ok=True)
+
+        ci_run_id = "52900099999"
+        ci_workflow_name = "CI"
+
+        def build_ci_state(
+            *,
+            conclusion: str = "failure",
+            shard_indices: tuple[int, ...] = (0, 1, 2, 3),
+            bad_digest_shard: int | None = None,
+            bad_provenance_shard: int | None = None,
+        ) -> dict:
+            artifacts = []
+            zips_b64 = {}
+            for shard_idx in shard_indices:
+                cls_name = f"Shard{shard_idx}SampleTest"
+                (test_src_dir / f"{cls_name}.kt").write_text(f"class {cls_name}\n", encoding="utf-8")
+                doc = {
+                    "schemaVersion": 1,
+                    "source": "app/build/test-results/testDebugUnitTest",
+                    "provenance": {
+                        "workflow": ci_workflow_name,
+                        "runId": "999999" if bad_provenance_shard == shard_idx else ci_run_id,
+                        "commitSha": VALID_COMMIT_SHA,
+                        "shardIndex": shard_idx,
+                        "shardCount": 4,
+                    },
+                    "classCount": 1,
+                    "totalSeconds": round(1.123 + shard_idx * 0.25, 3),
+                    "classTimingsSeconds": {
+                        f"app/linkpoint/viewer/{cls_name}": round(1.123 + shard_idx * 0.25, 3),
+                    },
+                }
+                payload_bytes = (json.dumps(doc, indent=2) + "\n").encode("utf-8")
+                zip_bytes, zip_sha = _make_zip_bytes(
+                    {f"app-test-shard-timings-shard-{shard_idx}.json": payload_bytes}
+                )
+                art_id = 7000 + shard_idx
+                artifacts.append(
+                    {
+                        "id": art_id,
+                        "name": f"app-unit-tests-shard-timings-{shard_idx}-of-4-1",
+                        "expired": False,
+                        "digest": (
+                            "sha256:" + ("0" * 64)
+                            if bad_digest_shard == shard_idx
+                            else f"sha256:{zip_sha}"
+                        ),
+                        "workflow_run": {
+                            "id": int(ci_run_id),
+                            "head_sha": VALID_COMMIT_SHA,
+                        },
+                    }
+                )
+                zips_b64[str(art_id)] = base64.b64encode(zip_bytes).decode("ascii")
+            return {
+                "workflow_ids": {
+                    "ci.yml": 101,
+                    "app-test-shard-timings-refresh.yml": 902,
+                },
+                "latest_run_by_workflow": {
+                    "ci.yml": ci_run_id,
+                },
+                "runs": {
+                    ci_run_id: {
+                        "id": int(ci_run_id),
+                        "workflow_id": 101,
+                        "name": ci_workflow_name,
+                        "path": ".github/workflows/ci.yml",
+                        "repository": {"full_name": self.REPO},
+                        "head_repository": {"full_name": self.REPO},
+                        "head_branch": "main",
+                        "status": "completed",
+                        "conclusion": conclusion,
+                        "event": "push",
+                        "head_sha": VALID_COMMIT_SHA,
+                        "run_attempt": 1,
+                    }
+                },
+                "artifacts_by_run": {ci_run_id: artifacts},
+                "artifact_zips_b64": zips_b64,
+                "compare_status": {},
+            }
+
+        ok_proc = self._run_collect(state=build_ci_state(conclusion="failure"))
+        self.assertEqual(ok_proc.returncode, 0, msg=f"stdout:\n{ok_proc.stdout}\nstderr:\n{ok_proc.stderr}")
+        extracted = (
+            self.workdir
+            / "build/reports/promotion-candidates/app-test-shard-timings/app_test_shard_timings_candidate.json"
+        )
+        parsed = json.loads(extracted.read_text(encoding="utf-8"))
+        self.assertEqual(parsed["classCount"], 4)
+        self.assertEqual(parsed["provenance"]["runId"], ci_run_id)
+        self.assertEqual(parsed["provenance"]["shardCount"], 4)
+
+        partial_proc = self._run_collect(state=build_ci_state(shard_indices=(0, 1, 2)))
+        self.assertNotEqual(partial_proc.returncode, 0)
+
+        cancelled_proc = self._run_collect(state=build_ci_state(conclusion="cancelled"))
+        self.assertNotEqual(cancelled_proc.returncode, 0)
+
+        bad_digest_proc = self._run_collect(state=build_ci_state(bad_digest_shard=2))
+        self.assertNotEqual(bad_digest_proc.returncode, 0)
+
+        bad_prov_proc = self._run_collect(state=build_ci_state(bad_provenance_shard=3))
+        self.assertNotEqual(bad_prov_proc.returncode, 0)
+        self.assertIn("provenance does not match verified run", bad_prov_proc.stderr)
 
 
 class InspectPromotionCandidateTests(unittest.TestCase):

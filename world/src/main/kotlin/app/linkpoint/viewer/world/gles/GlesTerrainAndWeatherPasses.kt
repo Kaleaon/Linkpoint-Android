@@ -8,6 +8,8 @@ import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.RegionWorldStore
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.WeatherFrame
+import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TerrainInfo
 import app.linkpoint.core.scene.AvatarTextureSlots
@@ -27,8 +29,10 @@ import app.linkpoint.core.terrain.TerrainComposition
 import app.linkpoint.core.terrain.TerrainRebuildThrottle
 import app.linkpoint.viewer.world.AdjacentTerrainHeights
 import app.linkpoint.viewer.world.Lighting
+import app.linkpoint.viewer.world.PreparedTerrainSliceKey
 import app.linkpoint.viewer.world.TerrainEdgeStitcher
 import app.linkpoint.viewer.world.TerrainLodPolicy
+import app.linkpoint.viewer.world.TerrainPreparedSlice
 import app.linkpoint.viewer.world.WeatherRenderer
 import app.linkpoint.viewer.world.reconcileTerrainPbrLayers
 import app.linkpoint.viewer.world.releaseTerrainPbrArrays
@@ -114,12 +118,31 @@ interface GlesTerrainArrayGlOps {
         anisotropy: Float = GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY,
     ): Int
 
+    fun createCompressedArrayTexture(
+        dim: Int,
+        levels: Int,
+        internalFormat: Int,
+        anisotropy: Float = GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY,
+    ): Int = 0
+
     fun setArrayTextureAnisotropy(
         textureId: Int,
         anisotropy: Float,
     ) {}
 
     fun uploadSlice(textureId: Int, layer: Int, dim: Int, buffer: ByteBuffer)
+
+    fun uploadCompressedSlice(
+        textureId: Int,
+        layer: Int,
+        level: Int,
+        width: Int,
+        height: Int,
+        internalFormat: Int,
+        sizeInBytes: Int,
+        buffer: ByteBuffer,
+    ) {}
+
     fun generateMipmaps(textureId: Int)
     fun deleteTexture(textureId: Int)
 }
@@ -130,13 +153,36 @@ internal object DefaultGlesTerrainArrayGlOps : GlesTerrainArrayGlOps {
         levels: Int,
         srgb: Boolean,
         anisotropy: Float,
+    ): Int = createImmutableArrayTexture(
+        dim = dim,
+        levels = levels,
+        internalFormat = if (srgb) GLES30.GL_SRGB8_ALPHA8 else GLES30.GL_RGBA8,
+        anisotropy = anisotropy,
+    )
+
+    override fun createCompressedArrayTexture(
+        dim: Int,
+        levels: Int,
+        internalFormat: Int,
+        anisotropy: Float,
+    ): Int = createImmutableArrayTexture(
+        dim = dim,
+        levels = levels,
+        internalFormat = internalFormat,
+        anisotropy = anisotropy,
+    )
+
+    private fun createImmutableArrayTexture(
+        dim: Int,
+        levels: Int,
+        internalFormat: Int,
+        anisotropy: Float,
     ): Int {
         val ids = IntArray(1)
         GLES20.glGenTextures(1, ids, 0)
         val texId = ids[0]
         if (texId == 0) return 0
         val safeLevels = levels.coerceAtLeast(1)
-        val internalFormat = if (srgb) GLES30.GL_SRGB8_ALPHA8 else GLES30.GL_RGBA8
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, texId)
         GLES30.glTexStorage3D(GLES30.GL_TEXTURE_2D_ARRAY, safeLevels, internalFormat, dim, dim, 4)
@@ -191,6 +237,35 @@ internal object DefaultGlesTerrainArrayGlOps : GlesTerrainArrayGlOps {
             1,
             GLES20.GL_RGBA,
             GLES20.GL_UNSIGNED_BYTE,
+            buffer,
+        )
+        GLES20.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, 0)
+    }
+
+    override fun uploadCompressedSlice(
+        textureId: Int,
+        layer: Int,
+        level: Int,
+        width: Int,
+        height: Int,
+        internalFormat: Int,
+        sizeInBytes: Int,
+        buffer: ByteBuffer,
+    ) {
+        if (textureId == 0) return
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, textureId)
+        GLES30.glCompressedTexSubImage3D(
+            GLES30.GL_TEXTURE_2D_ARRAY,
+            level,
+            0,
+            0,
+            layer,
+            width,
+            height,
+            1,
+            internalFormat,
+            sizeInBytes,
             buffer,
         )
         GLES20.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, 0)
@@ -426,10 +501,10 @@ internal fun GlesEnvironmentPasses.resetTerrainPbrCachesImpl() {
     secondaryTrimCooldown.clear()
     if (!useTerrainPbrArrays) return
     releaseTerrainPbrArrayTextures()
+    terrainSliceCache.reset()
     terrainPbrUploader.trimStagingPool()
     terrainPbrUploader.clearCpuSlices()
     terrainPbrState.clearAll { textures.touch(it) }
-    terrainSliceCache.reset()
 }
 
 /**
@@ -551,8 +626,25 @@ internal fun GlesEnvironmentPasses.updateNeighborTerrainsImpl(
     effectiveLodFactor: Float,
     budgetTier: app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier,
     maxChunksPerFrame: Int,
+    batterySaverEnabled: Boolean = false,
+    thermalThrottling: Boolean = false,
+    gpuOverloaded: Boolean = false,
+    memoryTrimSuppressed: Boolean = false,
 ) {
-    val caps = MultiRegionRenderPolicy.resolveCaps(currentDeviceTier, budgetTier = budgetTier)
+    val caps = MultiRegionRenderPolicy.resolveCaps(
+        deviceTier = currentDeviceTier,
+        budgetTier = budgetTier,
+        batterySaverEnabled = batterySaverEnabled,
+        thermalThrottling = thermalThrottling,
+        gpuOverloaded = gpuOverloaded,
+        memoryTrimSuppressed = memoryTrimSuppressed,
+    )
+    if (caps.maxNeighborRegions <= 0) {
+        if (neighborTerrains.isNotEmpty()) {
+            destroyNeighborTerrains()
+        }
+        return
+    }
     val entries = worldRegions.neighborEntries(excludeHandle = rootRegion.handle)
     val snapshots = TerrainEdgeStitcher.buildRegionSnapshots(
         rootHandle = rootRegion.handle,
@@ -564,7 +656,8 @@ internal fun GlesEnvironmentPasses.updateNeighborTerrainsImpl(
     val neighborBudget = (maxChunksPerFrame / 2).coerceAtLeast(1)
     for (entry in entries) {
         if (activeHandles.size >= caps.maxNeighborRegions) break
-        if (entry.heightmap.patchCount == 0) continue
+        val entryHeightmap = entry.heightmapOrNull ?: continue
+        if (entryHeightmap.patchCount == 0) continue
         val offset = RegionWorldStore.computeOffsetMeters(rootRegion.handle, entry.handle)
         if (!MultiRegionRenderPolicy.isNeighborRegionWithinDrawDistance(
                 offsetX = offset.dx,
@@ -589,7 +682,7 @@ internal fun GlesEnvironmentPasses.updateNeighborTerrainsImpl(
         val scaleX = (entry.regionSizeX.coerceAtLeast(256f)) / 256f
         val scaleY = (entry.regionSizeY.coerceAtLeast(256f)) / 256f
         val _ = nt.updater.update(
-            h = entry.heightmap,
+            h = entryHeightmap,
             info = entry.terrainInfo,
             gridX = entry.gridX,
             gridY = entry.gridY,
@@ -621,8 +714,9 @@ internal fun GlesEnvironmentPasses.updateNeighborTerrainsImpl(
 
 internal fun GlesEnvironmentPasses.ensureDefaultTerrainArrays() {
     if (!useTerrainPbrArrays) return
+    val srgbDefault = terrainPbrFormatProfile.srgbHardwareDecode
     if (defaultDetailArrayTex == 0) {
-        defaultDetailArrayTex = createSolidTerrainArrayTexture(255, 255, 255, 255, srgb = supportsSrgb8A8)
+        defaultDetailArrayTex = createSolidTerrainArrayTexture(255, 255, 255, 255, srgb = srgbDefault)
     }
     if (defaultNormalArrayTex == 0) {
         defaultNormalArrayTex = createSolidTerrainArrayTexture(128, 128, 255, 255, srgb = false)
@@ -631,7 +725,7 @@ internal fun GlesEnvironmentPasses.ensureDefaultTerrainArrays() {
         defaultMrArrayTex = createSolidTerrainArrayTexture(255, 255, 255, 255, srgb = false)
     }
     if (defaultEmissiveArrayTex == 0) {
-        defaultEmissiveArrayTex = createSolidTerrainArrayTexture(255, 255, 255, 255, srgb = supportsSrgb8A8)
+        defaultEmissiveArrayTex = createSolidTerrainArrayTexture(255, 255, 255, 255, srgb = srgbDefault)
     }
 }
 
@@ -728,23 +822,58 @@ internal fun GlesEnvironmentPasses.resetEs2TerrainDetailSlots(touchTextures: Boo
     }
 }
 
-internal fun GlesEnvironmentPasses.resolveEs3TerrainSlice(id: UUID, expectedSliceBytes: Int): ByteArray? {
-    val pooled = textures.peekPooledRgba8Level0(id)
-    if (pooled != null) {
-        val resampled = resampleRgba8Slice(
-            srcRgba = pooled.rgba,
-            srcWidth = pooled.width,
-            srcHeight = pooled.height,
-            dstDim = terrainPbrArrayDimension,
-            flipVertical = !pooled.isTopDown,
-        )
-        if (resampled.size == expectedSliceBytes) {
-            return resampled
+internal fun GlesEnvironmentPasses.resolveEs3TerrainPreparedSlice(
+    id: UUID,
+    format: TexturePixelFormat,
+    usage: TextureUsage,
+    expectedSliceBytes: Int,
+): TerrainPreparedSlice? {
+    if (!format.isCompressed) {
+        val pooled = textures.peekPooledRgba8Level0(id)
+        if (pooled != null) {
+            val resampled = resampleRgba8Slice(
+                srcRgba = pooled.rgba,
+                srcWidth = pooled.width,
+                srcHeight = pooled.height,
+                dstDim = terrainPbrArrayDimension,
+                flipVertical = !pooled.isTopDown,
+            )
+            if (resampled.size == expectedSliceBytes) {
+                return TerrainPreparedSlice.Uncompressed(terrainPbrArrayDimension, resampled)
+            }
         }
     }
-    return terrainSliceCache.requestOrGet(id, textures.textureFetcher)
-        ?.takeIf { it.size == expectedSliceBytes }
-        ?.also { uploadedTerrainSliceIds += id }
+    return terrainSliceCache.requestOrGetPrepared(id, format, usage, textures.textureFetcher)
+        ?.also { prepared ->
+            if (prepared is TerrainPreparedSlice.Compressed) {
+                val _ = uploadedTerrainPreparedKeys.add(
+                    PreparedTerrainSliceKey(id, null, format, usage),
+                )
+            } else {
+                uploadedTerrainSliceIds += id
+            }
+        }
+}
+
+internal fun GlesEnvironmentPasses.resolveEs3TerrainCompositedMrSlice(
+    mrId: UUID?,
+    occId: UUID,
+    format: TexturePixelFormat,
+    expectedSliceBytes: Int,
+): TerrainPreparedSlice? {
+    if (!format.isCompressed) {
+        return resolveEs3TerrainPreparedSlice(occId, format, TextureUsage.LINEAR_DATA, expectedSliceBytes)
+    }
+    return terrainSliceCache.requestOrGetCompositedMr(mrId, occId, format, textures.textureFetcher)
+        ?.also { prepared ->
+            if (prepared is TerrainPreparedSlice.Compressed) {
+                val _ = uploadedTerrainPreparedKeys.add(
+                    PreparedTerrainSliceKey(mrId, occId, format, TextureUsage.LINEAR_DATA),
+                )
+            } else {
+                uploadedTerrainSliceIds += occId
+            }
+        }
 }
 
 internal fun GlesEnvironmentPasses.updateTerrainImpl(
@@ -797,9 +926,13 @@ internal fun GlesEnvironmentPasses.updateTerrainImpl(
                 !secondaryTrimCooldown.isSuppressed(nowNanos) &&
                     !app.linkpoint.viewer.world.shouldSuppressRlvaSecondaryMaps(rlvaCameraTextureOverride, isHud = false)
             val expectedSliceBytes = terrainPbrArrayDimension * terrainPbrArrayDimension * 4
+            val srgbFormat = terrainPbrFormatProfile.srgbFormat
+            val normalFormat = terrainPbrFormatProfile.normalFormat
+            val mrFormat = terrainPbrFormatProfile.mrFormat
             uploadedTerrainSliceIds.clear()
+            uploadedTerrainPreparedKeys.clear()
             try {
-                reconcileTerrainPbrLayers(
+                reconcileTerrainPbrLayers<TerrainPreparedSlice>(
                     info = info,
                     state = terrainPbrState,
                     pbrEnabled = pbrEnabled,
@@ -807,16 +940,26 @@ internal fun GlesEnvironmentPasses.updateTerrainImpl(
                     rlvaCameraTextureOverride = rlvaCameraTextureOverride,
                     requestMaterial = { id -> requestMaterial?.invoke(id) },
                     peekMaterial = { id -> peekMaterial?.invoke(id) },
-                    resolveDetailSlice = { id -> resolveEs3TerrainSlice(id, expectedSliceBytes) },
-                    resolveNormalSlice = { id -> resolveEs3TerrainSlice(id, expectedSliceBytes) },
-                    resolveMrSlice = { id -> resolveEs3TerrainSlice(id, expectedSliceBytes) },
-                    resolveOcclusionSlice = { id -> resolveEs3TerrainSlice(id, expectedSliceBytes) },
-                    resolveEmissiveSlice = { id -> resolveEs3TerrainSlice(id, expectedSliceBytes) },
-                    uploadDetailSlice = { slot, rgba -> terrainPbrUploader.uploadDetailSlice(slot, rgba) },
-                    uploadNormalSlice = { slot, rgba -> terrainPbrUploader.uploadNormalSlice(slot, rgba) },
-                    uploadMrSlice = { slot, rgba -> terrainPbrUploader.uploadMrSlice(slot, rgba) },
-                    uploadOcclusionSlice = { slot, rgba -> terrainPbrUploader.uploadOcclusionSlice(slot, rgba) },
-                    uploadEmissiveSlice = { slot, rgba -> terrainPbrUploader.uploadEmissiveSlice(slot, rgba) },
+                    resolveDetailSlice = { id ->
+                        resolveEs3TerrainPreparedSlice(id, srgbFormat, TextureUsage.SRGB_COLOR, expectedSliceBytes)
+                    },
+                    resolveNormalSlice = { id ->
+                        resolveEs3TerrainPreparedSlice(id, normalFormat, TextureUsage.LINEAR_DATA, expectedSliceBytes)
+                    },
+                    resolveMrSlice = { id ->
+                        resolveEs3TerrainPreparedSlice(id, mrFormat, TextureUsage.LINEAR_DATA, expectedSliceBytes)
+                    },
+                    resolveCompositedOcclusionSlice = { _, mrId, occId ->
+                        resolveEs3TerrainCompositedMrSlice(mrId, occId, mrFormat, expectedSliceBytes)
+                    },
+                    resolveEmissiveSlice = { id ->
+                        resolveEs3TerrainPreparedSlice(id, srgbFormat, TextureUsage.SRGB_COLOR, expectedSliceBytes)
+                    },
+                    uploadDetailSlice = { slot, prepared -> terrainPbrUploader.uploadDetailPreparedSlice(slot, prepared) },
+                    uploadNormalSlice = { slot, prepared -> terrainPbrUploader.uploadNormalPreparedSlice(slot, prepared) },
+                    uploadMrSlice = { slot, prepared -> terrainPbrUploader.uploadMrPreparedSlice(slot, prepared) },
+                    uploadOcclusionSlice = { slot, prepared -> terrainPbrUploader.uploadOcclusionPreparedSlice(slot, prepared) },
+                    uploadEmissiveSlice = { slot, prepared -> terrainPbrUploader.uploadEmissivePreparedSlice(slot, prepared) },
                     updateDetailUse = {},
                     updateNormalUse = {},
                     updateMrUse = {},
@@ -844,8 +987,10 @@ internal fun GlesEnvironmentPasses.updateTerrainImpl(
                     hasOcclusionCompanionSlice = { slot -> terrainPbrUploader.hasOccAlphaSlice(slot) },
                 )
                 terrainSliceCache.evictAll(uploadedTerrainSliceIds)
+                terrainSliceCache.evictPrepared(uploadedTerrainPreparedKeys)
             } finally {
                 uploadedTerrainSliceIds.clear()
+                uploadedTerrainPreparedKeys.clear()
             }
             releaseUnusedSecondaryTerrainPbrArrays(
                 state = terrainPbrState,
@@ -995,12 +1140,13 @@ internal fun GlesEnvironmentPasses.drawTerrainImpl(
         GLES20.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, emissiveArray)
         GLES20.glUniform1i(program.uniform("uEmissiveArray"), 4)
 
+        val srgbHardwareDecode = terrainPbrFormatProfile.srgbHardwareDecode
         GLES20.glUniform4f(
             program.uniform("uDetailUse"),
-            resolveTerrainSrgbUseFlag(terrainPbrState.detailApplied[0], supportsSrgb8A8),
-            resolveTerrainSrgbUseFlag(terrainPbrState.detailApplied[1], supportsSrgb8A8),
-            resolveTerrainSrgbUseFlag(terrainPbrState.detailApplied[2], supportsSrgb8A8),
-            resolveTerrainSrgbUseFlag(terrainPbrState.detailApplied[3], supportsSrgb8A8),
+            resolveTerrainSrgbUseFlag(terrainPbrState.detailApplied[0], srgbHardwareDecode),
+            resolveTerrainSrgbUseFlag(terrainPbrState.detailApplied[1], srgbHardwareDecode),
+            resolveTerrainSrgbUseFlag(terrainPbrState.detailApplied[2], srgbHardwareDecode),
+            resolveTerrainSrgbUseFlag(terrainPbrState.detailApplied[3], srgbHardwareDecode),
         )
         GLES20.glUniform4f(
             program.uniform("uNormalUse"),
@@ -1020,10 +1166,10 @@ internal fun GlesEnvironmentPasses.drawTerrainImpl(
         GLES20.glUniform4f(program.uniform("uOcclusionUse"), occUse[0], occUse[1], occUse[2], occUse[3])
         GLES20.glUniform4f(
             program.uniform("uEmissiveUse"),
-            resolveTerrainSrgbUseFlag(terrainPbrState.emissiveApplied[0], supportsSrgb8A8),
-            resolveTerrainSrgbUseFlag(terrainPbrState.emissiveApplied[1], supportsSrgb8A8),
-            resolveTerrainSrgbUseFlag(terrainPbrState.emissiveApplied[2], supportsSrgb8A8),
-            resolveTerrainSrgbUseFlag(terrainPbrState.emissiveApplied[3], supportsSrgb8A8),
+            resolveTerrainSrgbUseFlag(terrainPbrState.emissiveApplied[0], srgbHardwareDecode),
+            resolveTerrainSrgbUseFlag(terrainPbrState.emissiveApplied[1], srgbHardwareDecode),
+            resolveTerrainSrgbUseFlag(terrainPbrState.emissiveApplied[2], srgbHardwareDecode),
+            resolveTerrainSrgbUseFlag(terrainPbrState.emissiveApplied[3], srgbHardwareDecode),
         )
         for (i in 0..3) {
             val fb = terrainPbrState.appliedFallbacks[i]

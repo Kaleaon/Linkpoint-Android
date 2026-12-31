@@ -55,7 +55,6 @@ import app.linkpoint.viewer.CacheOperationState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.clearAllSavedPasswords
 import app.linkpoint.viewer.data.savedPasswordCount
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -91,6 +90,7 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import java.util.Locale
 import kotlin.math.roundToInt
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 private val CACHE_PRESETS_MB = listOf(512, 2048, 10240, 25600, 51200, 102400)
 
@@ -228,9 +228,8 @@ private fun CacheStackedUsageChart(
         }
     }
 
-    val breakdownChartCd = viewerStringResource(
-        "settings_cache_breakdown_chart_cd",
-        "Cache storage breakdown chart showing %1\$s used of %2\$s",
+    val breakdownChartCd = stringResource(
+        FeatureSettingsR.string.settings_cache_breakdown_chart_cd,
         AssetCacheManager.formatBytes(plottedTotal),
         AssetCacheManager.formatBytes(totalLimitBytes),
     )
@@ -345,7 +344,7 @@ fun LazyListScope.storageAndCacheSettingsItems(
 
         Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             ThemedToolPanel(
-                title = viewerStringResource("settings_cache_storage_panel_title", "Storage, Caches (Up to 100 GB) & Credentials"),
+                title = stringResource(FeatureSettingsR.string.settings_cache_storage_panel_title),
                 subtitle =
                 if (overview.cachedGridCount > 1 || overview.enforcedGlobalBytesUsed > overview.activeGridBytesUsed) {
                     viewerPluralStringResource(
@@ -358,9 +357,8 @@ fun LazyListScope.storageAndCacheSettingsItems(
                         overview.cachedGridCount,
                     )
                 } else {
-                    viewerStringResource(
-                        "settings_cache_storage_panel_subtitle",
-                        "%1\$s · %2\$s used of %3\$s",
+                    stringResource(
+                        FeatureSettingsR.string.settings_cache_storage_panel_subtitle,
                         activeGridLabel,
                         AssetCacheManager.formatBytes(overview.enforcedGlobalBytesUsed),
                         AssetCacheManager.formatMbBudget(sliderMb),
@@ -373,7 +371,7 @@ fun LazyListScope.storageAndCacheSettingsItems(
                         enabled = !isCacheBusy,
                         modifier = Modifier.defaultMinSize(48.dp, 48.dp).testTag("settings_cache_refresh"),
                     ) {
-                        Icon(LinkpointIcons.Action.Refresh, contentDescription = viewerStringResource("settings_cache_refresh_stats_cd", "Refresh cache stats"))
+                        Icon(LinkpointIcons.Action.Refresh, contentDescription = stringResource(FeatureSettingsR.string.settings_cache_refresh_stats_cd))
                     }
                 },
             ) {
@@ -490,15 +488,15 @@ fun LazyListScope.storageAndCacheSettingsItems(
         pendingExternalLocation?.let { targetExternal ->
             val targetLabel = stringResource(
                 if (targetExternal) {
-                    ViewerResourceBridge.stringResByName("settings_cache_switch_root_target_external", "app-private external storage")
+                    FeatureSettingsR.string.settings_cache_switch_root_target_external
                 } else {
-                    ViewerResourceBridge.stringResByName("settings_cache_switch_root_target_internal", "internal app cache")
+                    FeatureSettingsR.string.settings_cache_switch_root_target_internal
                 },
             )
             ConfirmDestructiveDialog(
-                title = viewerStringResource("settings_cache_confirm_switch_root_title", "Switch Cache Location & Wipe Old Root?"),
-                message = viewerStringResource("settings_cache_confirm_switch_root_message", "Moving caches to %1\$s clears active streaming buffers and deletes the previous cache root directory.", targetLabel),
-                confirmLabel = viewerStringResource("settings_cache_confirm_switch_root_action", "Switch & Wipe"),
+                title = stringResource(FeatureSettingsR.string.settings_cache_confirm_switch_root_title),
+                message = stringResource(FeatureSettingsR.string.settings_cache_confirm_switch_root_message, targetLabel),
+                confirmLabel = stringResource(FeatureSettingsR.string.settings_cache_confirm_switch_root_action),
                 onConfirm = {
                     pendingExternalLocation = null
                     host.setCacheLocationExternal(targetExternal)
@@ -547,9 +545,9 @@ fun LazyListScope.storageAndCacheSettingsItems(
 
         if (confirmClearPasswords) {
             ConfirmDestructiveDialog(
-                title = viewerStringResource("settings_cache_settings_clear_saved_passwords", "Clear saved passwords?"),
-                message = viewerStringResource("settings_cache_settings_removes_all_saved_encrypted_passwords", "Removes all saved encrypted passwords from this device. You will need to re-enter your password next time you sign in."),
-                confirmLabel = viewerStringResource("settings_cache_settings_remove_passwords", "Remove Passwords"),
+                title = stringResource(FeatureSettingsR.string.settings_cache_settings_clear_saved_passwords),
+                message = stringResource(FeatureSettingsR.string.settings_cache_settings_removes_all_saved_encrypted_passwords),
+                confirmLabel = stringResource(FeatureSettingsR.string.settings_cache_settings_remove_passwords),
                 onConfirm = {
                     confirmClearPasswords = false
                     host.clearAllSavedPasswords()
@@ -564,31 +562,31 @@ fun LazyListScope.storageAndCacheSettingsItems(
 @Composable
 fun sharedContributorLabel(contributorId: String): String = when (contributorId) {
     AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS ->
-        viewerStringResource("settings_cache_shared_translation_models_label", "Offline Translation Language Packs (ML Kit)")
+        stringResource(FeatureSettingsR.string.settings_cache_shared_translation_models_label)
 
     AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES ->
-        viewerStringResource("settings_cache_shared_webview_overhead_label", "Shared WebView Overhead")
+        stringResource(FeatureSettingsR.string.settings_cache_shared_webview_overhead_label)
 
     AssetCacheManager.CONTRIBUTOR_FILAMAT_CACHE ->
-        viewerStringResource("settings_cache_shared_filamat_cache_label", "Compiled Shader Materials")
+        stringResource(FeatureSettingsR.string.settings_cache_shared_filamat_cache_label)
 
     AssetCacheManager.CONTRIBUTOR_OUTFIT_LOOKBOOK ->
-        viewerStringResource("settings_cache_shared_outfit_lookbook_label", "Outfit Lookbook Thumbnails")
+        stringResource(FeatureSettingsR.string.settings_cache_shared_outfit_lookbook_label)
 
     AssetCacheManager.CONTRIBUTOR_BUG_REPORTS ->
-        viewerStringResource("settings_cache_shared_bug_reports_label", "Diagnostic Bug Reports")
+        stringResource(FeatureSettingsR.string.settings_cache_shared_bug_reports_label)
 
     AssetCacheManager.CONTRIBUTOR_CHAT_LOGS ->
-        viewerStringResource("settings_cache_shared_chat_logs_label", "Legacy Chat Transcripts")
+        stringResource(FeatureSettingsR.string.settings_cache_shared_chat_logs_label)
 
     AssetCacheManager.CONTRIBUTOR_APPSEARCH_INDEX ->
-        viewerStringResource("settings_cache_shared_appsearch_index_label", "Legacy Search Index")
+        stringResource(FeatureSettingsR.string.settings_cache_shared_appsearch_index_label)
 
     AssetCacheManager.CONTRIBUTOR_NOTECARD_DRAFTS ->
-        viewerStringResource("settings_cache_shared_notecard_drafts_label", "Notecard Drafts")
+        stringResource(FeatureSettingsR.string.settings_cache_shared_notecard_drafts_label)
 
     AssetCacheManager.CONTRIBUTOR_INVENTORY_SNAPSHOTS ->
-        viewerStringResource("settings_cache_shared_inventory_snapshots_label", "Offline inventory snapshots")
+        stringResource(FeatureSettingsR.string.settings_cache_shared_inventory_snapshots_label)
 
     AssetCacheManager.CONTRIBUTOR_GROUP_NOTICE_COMPOSER ->
         viewerStringResource("settings_cache_shared_group_notice_composer_label", "Group Notice Drafts & Scheduled")
@@ -612,10 +610,10 @@ fun sharedContributorLabel(contributorId: String): String = when (contributorId)
         viewerStringResource("settings_cache_shared_track_journal_label", "Track Journal")
 
     AssetCacheManager.CONTRIBUTOR_BUILD_STUDIO_PROJECTS ->
-        viewerStringResource("settings_cache_shared_build_studio_projects_label", "Build Studio Projects")
+        stringResource(FeatureSettingsR.string.settings_cache_shared_build_studio_projects_label)
 
     AssetCacheManager.CONTRIBUTOR_OFFLINE_STUDIO_PROJECT ->
-        viewerStringResource("settings_cache_shared_offline_studio_project_label", "Offline Studio Project")
+        stringResource(FeatureSettingsR.string.settings_cache_shared_offline_studio_project_label)
 
     AssetCacheManager.CONTRIBUTOR_HOP_ITINERARIES ->
         viewerStringResource("settings_cache_shared_hop_itineraries_label", "Hop Itineraries")
@@ -689,7 +687,7 @@ fun sharedContributorLabel(contributorId: String): String = when (contributorId)
                     if (ch.isLowerCase()) ch.titlecase(Locale.getDefault()) else ch.toString()
                 }
             }
-            .ifBlank { viewerStringResource("settings_cache_shared_unknown_contributor_label", "Other App Storage") }
+            .ifBlank { stringResource(FeatureSettingsR.string.settings_cache_shared_unknown_contributor_label) }
 }
 
 @Composable
@@ -754,7 +752,7 @@ private fun CacheUsageOverviewSection(
         }
         if (activeGridExternalBytes > 0L) {
             CacheUsageLegendItem(
-                label = viewerStringResource("settings_cache_chart_active_grid_external_label", "Active Grid Data"),
+                label = stringResource(FeatureSettingsR.string.settings_cache_chart_active_grid_external_label),
                 bytes = activeGridExternalBytes,
                 color = cs.inversePrimary,
                 modifier = Modifier.testTag("settings_cache_legend_active_grid_external"),
@@ -762,7 +760,7 @@ private fun CacheUsageOverviewSection(
         }
         if (inactiveGridsBytes > 0L) {
             CacheUsageLegendItem(
-                label = viewerStringResource("settings_cache_chart_inactive_grids_label", "Other Grids"),
+                label = stringResource(FeatureSettingsR.string.settings_cache_chart_inactive_grids_label),
                 bytes = inactiveGridsBytes,
                 color = cs.outline,
                 modifier = Modifier.testTag("settings_cache_legend_inactive_grids"),
@@ -770,7 +768,7 @@ private fun CacheUsageOverviewSection(
         }
         if (sharedAppStorageBytes > 0L) {
             CacheUsageLegendItem(
-                label = viewerStringResource("settings_cache_shared_storage_title", "Shared App Storage"),
+                label = stringResource(FeatureSettingsR.string.settings_cache_shared_storage_title),
                 bytes = sharedAppStorageBytes,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.testTag("settings_cache_legend_shared_storage"),
@@ -815,17 +813,15 @@ private fun CacheBudgetAndLocationControls(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
-            viewerStringResource(
-                "settings_cache_settings_max_total_limit",
-                "Max Total Limit: %1\$s",
+            stringResource(
+                FeatureSettingsR.string.settings_cache_settings_max_total_limit,
                 AssetCacheManager.formatMbBudget(sliderMb),
             ),
             style = MaterialTheme.typography.labelMedium,
         )
         Text(
-            viewerStringResource(
-                "settings_cache_settings_free_space",
-                "Free space: %1\$s",
+            stringResource(
+                FeatureSettingsR.string.settings_cache_settings_free_space,
                 AssetCacheManager.formatBytes(overview.freeDiskBytes),
             ),
             style = MaterialTheme.typography.labelSmall,
@@ -834,7 +830,7 @@ private fun CacheBudgetAndLocationControls(
     }
     if (overview.freeDiskBytes in 1 until totalLimitBytes) {
         Text(
-            viewerStringResource("settings_cache_settings_note_configured_cap_exceeds_current", "Note: Configured cap exceeds current free space — LRU eviction trims caches automatically to keep space safe."),
+            stringResource(FeatureSettingsR.string.settings_cache_settings_note_configured_cap_exceeds_current),
             style = MaterialTheme.typography.labelSmall,
             color = cs.tertiary,
         )
@@ -852,9 +848,9 @@ private fun CacheBudgetAndLocationControls(
         if (inputInvalid) {
             stringResource(
                 if (inputInGb) {
-                    ViewerResourceBridge.stringResByName("settings_cache_limit_error_gb", "Enter 0.25 to 100 GB")
+                    FeatureSettingsR.string.settings_cache_limit_error_gb
                 } else {
-                    ViewerResourceBridge.stringResByName("settings_cache_limit_error_mb", "Enter 256 to 102400 MB")
+                    FeatureSettingsR.string.settings_cache_limit_error_mb
                 },
             )
         } else {
@@ -867,9 +863,9 @@ private fun CacheBudgetAndLocationControls(
             label = {
                 Text(
                     if (inputInGb) {
-                        viewerStringResource("settings_cache_limit_input_gb", "Cache limit (GB, max 100)")
+                        stringResource(FeatureSettingsR.string.settings_cache_limit_input_gb)
                     } else {
-                        viewerStringResource("settings_cache_limit_input_mb", "Cache limit (MB, max 102400)")
+                        stringResource(FeatureSettingsR.string.settings_cache_limit_input_mb)
                     },
                 )
             },
@@ -878,7 +874,7 @@ private fun CacheBudgetAndLocationControls(
             errorMessage = limitErrorMessage,
             supportingText = {
                 Text(
-                    limitErrorMessage ?: viewerStringResource("settings_cache_limit_range_hint", "Range: 256 MB (0.25 GB) – 100 GB (102,400 MB)"),
+                    limitErrorMessage ?: stringResource(FeatureSettingsR.string.settings_cache_limit_range_hint),
                 )
             },
             keyboardOptions =
@@ -985,14 +981,14 @@ private fun CacheBudgetAndLocationControls(
     }
     ThemedHorizontalDivider()
     ThemedSwitchRow(
-        title = viewerStringResource("settings_cache_settings_store_caches_in_app_private", "Store Caches in App-Private External Storage"),
+        title = stringResource(FeatureSettingsR.string.settings_cache_settings_store_caches_in_app_private),
         summary =
         if (!host.hasExternalCacheDir) {
-            viewerStringResource("settings_cache_external_unavailable", "Unavailable on this device — using internal app cache")
+            stringResource(FeatureSettingsR.string.settings_cache_external_unavailable)
         } else if (overview.externalLocation) {
-            viewerStringResource("settings_cache_external_enabled", "App-private external cache (no storage permission required)")
+            stringResource(FeatureSettingsR.string.settings_cache_external_enabled)
         } else {
-            viewerStringResource("settings_cache_internal_dir", "Internal app cache directory")
+            stringResource(FeatureSettingsR.string.settings_cache_internal_dir)
         },
         checked = overview.externalLocation,
         enabled = host.hasExternalCacheDir && !isCacheBusy,
@@ -1088,10 +1084,9 @@ private fun CacheSharedAppStoragePanel(
             )
         }
     ThemedToolPanel(
-        title = viewerStringResource("settings_cache_shared_storage_title", "Shared App Storage"),
-        subtitle = viewerStringResource(
-            "settings_cache_shared_storage_subtitle",
-            "%1\$s shared across all grids",
+        title = stringResource(FeatureSettingsR.string.settings_cache_shared_storage_title),
+        subtitle = stringResource(
+            FeatureSettingsR.string.settings_cache_shared_storage_subtitle,
             AssetCacheManager.formatBytes(overview.sharedExternalBytesUsed),
         ),
         accentColor = storageAccent,
@@ -1141,7 +1136,7 @@ private fun CacheBackgroundMaintenancePanel(
     val hapticsEnabled = LocalHapticsEnabled.current
 
     ThemedToolPanel(
-        title = viewerStringResource("settings_cache_bg_panel_title", "Background Caching & Auto-Purge"),
+        title = stringResource(FeatureSettingsR.string.settings_cache_bg_panel_title),
         subtitle =
         if (autoPurgeEnabled) {
             viewerPluralStringResource(
@@ -1152,22 +1147,21 @@ private fun CacheBackgroundMaintenancePanel(
                 bgTelemetry.avatarAssetsPrefetched,
             )
         } else {
-            viewerStringResource("settings_cache_bg_panel_subtitle_paused", "Auto-purge paused · async glTF & asset caching active")
+            stringResource(FeatureSettingsR.string.settings_cache_bg_panel_subtitle_paused)
         },
         accentColor = storageAccent,
     ) {
         ThemedSwitchRow(
-            title = viewerStringResource("settings_cache_settings_automatic_disk_space_purging", "Automatic Disk-Space Purging"),
-            summary = viewerStringResource("settings_cache_settings_automatically_evicts_older_cached_files", "Automatically evicts older cached files when free storage drops below threshold or cache reaches 90%, keeping recent avatar glTF & textures longer."),
+            title = stringResource(FeatureSettingsR.string.settings_cache_settings_automatic_disk_space_purging),
+            summary = stringResource(FeatureSettingsR.string.settings_cache_settings_automatically_evicts_older_cached_files),
             checked = autoPurgeEnabled,
             onCheckedChange = { next -> host.setCacheAutoPurgeEnabled(next) },
             modifier = Modifier.testTag("settings_cache_autopurge_switch"),
         )
         ThemedHorizontalDivider()
         Text(
-            viewerStringResource(
-                "settings_cache_settings_minimum_free_disk_space_headroom",
-                "Minimum Free Disk Space Headroom: %1\$s",
+            stringResource(
+                FeatureSettingsR.string.settings_cache_settings_minimum_free_disk_space_headroom,
                 AssetCacheManager.formatMbBudget(minFreeMb),
             ),
             style = MaterialTheme.typography.labelMedium,
@@ -1193,15 +1187,13 @@ private fun CacheBackgroundMaintenancePanel(
         ThemedInlineStatusBanner(
             message =
             if (overview.diskPressureActive) {
-                viewerStringResource(
-                    "settings_cache_disk_pressure_low",
-                    "Low disk headroom (%1\$s free) — new cache writes are paused until headroom recovers.",
+                stringResource(
+                    FeatureSettingsR.string.settings_cache_disk_pressure_low,
                     AssetCacheManager.formatBytes(overview.freeDiskBytes),
                 )
             } else {
-                viewerStringResource(
-                    "settings_cache_disk_pressure_healthy",
-                    "Disk headroom healthy (%1\$s free).",
+                stringResource(
+                    FeatureSettingsR.string.settings_cache_disk_pressure_healthy,
                     AssetCacheManager.formatBytes(overview.freeDiskBytes),
                 )
             },
@@ -1216,10 +1208,10 @@ private fun CacheBackgroundMaintenancePanel(
             modifier = Modifier.testTag("settings_cache_disk_pressure_status"),
         )
         val bgWritesLabel =
-            viewerStringResource("settings_cache_bg_writes", "Background writes: %1\$d", bgTelemetry.completedWrites)
+            stringResource(FeatureSettingsR.string.settings_cache_bg_writes, bgTelemetry.completedWrites)
         val bgGltfLabel =
             if (bgTelemetry.gltfAssetsCached > 0L) {
-                viewerStringResource("settings_cache_bg_gltf_cached", "· %1\$d glTF cached", bgTelemetry.gltfAssetsCached)
+                stringResource(FeatureSettingsR.string.settings_cache_bg_gltf_cached, bgTelemetry.gltfAssetsCached)
             } else {
                 ""
             }
@@ -1280,8 +1272,8 @@ private fun CacheBackgroundMaintenancePanel(
             variant = ThemedButtonVariant.OUTLINED,
         ) {
             Icon(LinkpointIcons.Action.ClearList, contentDescription = null)
-            Spacer(Modifier.width(6.dp))
-            Text(viewerStringResource("settings_cache_settings_purge_older_assets_now", "Purge Older Assets Now"))
+            Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
+            Text(stringResource(FeatureSettingsR.string.settings_cache_settings_purge_older_assets_now))
         }
     }
 }
@@ -1299,9 +1291,9 @@ private fun CachePerBucketStoragePanel(
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
-            ThemedSectionTitle(viewerStringResource("settings_cache_buckets_panel_title", "Cache Buckets"))
+            ThemedSectionTitle(stringResource(FeatureSettingsR.string.settings_cache_buckets_panel_title))
             Text(
-                text = viewerStringResource("settings_cache_buckets_panel_subtitle", "Local sounds, streaming media, textures, meshes, glTF & downloads"),
+                text = stringResource(FeatureSettingsR.string.settings_cache_buckets_panel_subtitle),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
             )
@@ -1316,7 +1308,7 @@ private fun CachePerBucketStoragePanel(
                     0f
                 }
             val bucketLabel = stringResource(bucket.labelRes())
-            val bucketDisabledLabel = viewerStringResource("settings_cache_bucket_disabled", "Disabled")
+            val bucketDisabledLabel = stringResource(FeatureSettingsR.string.settings_cache_bucket_disabled)
             val bucketItemsLabel =
                 if (bucketStat.entryCount > 0) {
                     viewerPluralStringResource(
@@ -1367,7 +1359,7 @@ private fun CachePerBucketStoragePanel(
                     progress = bucketRatio,
                     fillColor = bucketColor,
                     height = 6.dp,
-                    contentDescription = viewerStringResource("settings_cache_bucket_usage_cd", "%1\$s cache usage", bucketLabel),
+                    contentDescription = stringResource(FeatureSettingsR.string.settings_cache_bucket_usage_cd, bucketLabel),
                 )
                 Text(
                     statsLine,
@@ -1421,12 +1413,12 @@ private fun CacheSavedPasswordsCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val subtitle = if (savedPwdCount == 0) {
-        viewerStringResource("settings_cache_no_passwords_saved", "No passwords saved on this device. You can opt in per account on the login screen.")
+        stringResource(FeatureSettingsR.string.settings_cache_no_passwords_saved)
     } else {
         viewerPluralStringResource("settings_cache_encrypted_passwords_stored", "%1\$d encrypted account password stored in Android Keystore.", "%1\$d encrypted account passwords stored in Android Keystore.", savedPwdCount, savedPwdCount)
     }
     ThemedToolPanel(
-        title = viewerStringResource("settings_cache_settings_saved_login_passwords_aes_gcm", "Saved Login Passwords (AES-GCM Keystore)"),
+        title = stringResource(FeatureSettingsR.string.settings_cache_settings_saved_login_passwords_aes_gcm),
         subtitle = subtitle,
         accentColor = cs.error,
         modifier = Modifier
@@ -1454,8 +1446,8 @@ private fun CacheSavedPasswordsCard(
             variant = ThemedButtonVariant.OUTLINED,
         ) {
             Icon(LinkpointIcons.System.LockReset, contentDescription = null)
-            Spacer(Modifier.width(6.dp))
-            Text(viewerStringResource("settings_cache_settings_clear_all_saved_passwords", "Clear All Saved Passwords (%1\$s)", savedPwdCount))
+            Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
+            Text(stringResource(FeatureSettingsR.string.settings_cache_settings_clear_all_saved_passwords, savedPwdCount))
         }
     }
 }

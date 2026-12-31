@@ -23,8 +23,11 @@ import kotlin.math.sin
 object SheenChannelMask {
     const val NONE: Float = 0f
     const val SHEEN_COLOR: Float = 1f
+    const val COLOR: Float = SHEEN_COLOR
     const val SHEEN_ROUGHNESS: Float = 2f
+    const val ROUGHNESS: Float = SHEEN_ROUGHNESS
     const val SHEEN_COLOR_AND_ROUGHNESS: Float = 3f
+    const val COLOR_AND_ROUGHNESS: Float = SHEEN_COLOR_AND_ROUGHNESS
 }
 
 /**
@@ -49,6 +52,11 @@ internal fun canPackSplitSheenTransforms(
     sheenRoughness: TextureTransform,
 ): Boolean = sheenColor == sheenRoughness ||
     (isUnitPeriodicTransform(sheenColor) && isUnitPeriodicTransform(sheenRoughness))
+
+internal fun canPackSheenTransforms(
+    color: TextureTransform,
+    roughness: TextureTransform,
+): Boolean = canPackSplitSheenTransforms(color, roughness)
 
 internal fun SplitSheenKey.hasUnsupportedTransforms(): Boolean = !canPackSplitSheenTransforms(sheenColorTransform, sheenRoughnessTransform)
 
@@ -198,18 +206,22 @@ fun <T> resolveProgressiveSheen(
  * Pure-Kotlin CPU compositor for split `KHR_materials_sheen` (`sheenColorTexture` sRGB RGB +
  * `sheenRoughnessTexture` linear A) textures.
  *
- * Packs sRGB RGB from [colorData] and linear alpha from [roughnessData] into a single bottom-up
- * `RGBA8` [TextureData] (`TextureUsage.SRGB_COLOR`) with an sRGB-correct mip chain built via
- * [TextureOps.buildSrgbMipChain].
+ * Packs sRGB RGB from [sheenColorData] and linear alpha from [sheenRoughnessData] into a single
+ * bottom-up `RGBA8` [TextureData] (`TextureUsage.SRGB_COLOR`) with an sRGB-correct mip chain built
+ * via [TextureOps.buildSrgbMipChain].
  */
 fun packSplitSheenRgba(
-    colorData: TextureData,
-    roughnessData: TextureData,
-    colorTransform: TextureTransform = TextureTransform(),
-    roughnessTransform: TextureTransform = TextureTransform(),
+    sheenColorData: TextureData,
+    sheenRoughnessData: TextureData,
+    sheenColorTransform: TextureTransform = TextureTransform(),
+    sheenRoughnessTransform: TextureTransform = TextureTransform(),
     maxDimension: Int = 1024,
     generateMipChain: Boolean = true,
 ): PackedSheenResult? {
+    val colorData = sheenColorData
+    val roughnessData = sheenRoughnessData
+    val colorTransform = sheenColorTransform
+    val roughnessTransform = sheenRoughnessTransform
     if (!canPackSplitSheenTransforms(colorTransform, roughnessTransform)) return null
     if (colorData.pixelFormat != TexturePixelFormat.RGBA8 || roughnessData.pixelFormat != TexturePixelFormat.RGBA8) {
         return null
@@ -431,10 +443,10 @@ class SplitSheenPackCache(
         }
         if (colorData != null && roughnessData != null) {
             packSplitSheenRgba(
-                colorData = colorData,
-                roughnessData = roughnessData,
-                colorTransform = k.sheenColorTransform,
-                roughnessTransform = k.sheenRoughnessTransform,
+                sheenColorData = colorData,
+                sheenRoughnessData = roughnessData,
+                sheenColorTransform = k.sheenColorTransform,
+                sheenRoughnessTransform = k.sheenRoughnessTransform,
                 maxDimension = k.targetMaxDimension,
             )
         } else {

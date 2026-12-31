@@ -72,6 +72,16 @@ internal fun shouldShowWinampTitlebar(
 )
 
 /**
+ * Resolves the leading header width reserved for [HeaderActionIcons] overflow budgeting:
+ * `48.dp` when [ShellHeaderRow] renders a subscreen Back button, or [leadingEqReservedWidth]
+ * on root destinations.
+ */
+internal fun resolveWinampHeaderReservedLeadingWidth(
+    hasSubscreenHeader: Boolean,
+    leadingEqReservedWidth: Dp,
+): Dp = if (hasSubscreenHeader) 48.dp else leadingEqReservedWidth
+
+/**
  * 13. Winamp Classic: brushed gunmetal 3D beveled chassis, miniature grooved titlebar,
  * sunken LED digital readout with live 8-band spectrum EQ visualizer, and beveled transport dock.
  */
@@ -92,6 +102,7 @@ internal fun WinampClassicShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val collapseHeader = rememberShouldCollapseShellHeader(compactPolicy, state)
     val showTitlebar = shouldShowWinampTitlebar(
         isWide = state.isWide,
         isCompactHeight = compactPolicy.isCompactHeight,
@@ -113,6 +124,8 @@ internal fun WinampClassicShell(
             .testTag("shell_winamp_root"),
     ) {
         if (showStartRail) {
+            val effectiveFontScale = currentEffectiveFontScale()
+            val railLabelLineHeight = currentRailLabelLineHeight()
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier = Modifier
@@ -129,8 +142,15 @@ internal fun WinampClassicShell(
                 itemCount = state.navLayout.wideItems.size,
                 baseItemHeight = 66.dp,
                 baseHeaderHeight = railBudget.baseHeaderHeight,
+                primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                    fontScale = effectiveFontScale,
+                    labelLineHeight = railLabelLineHeight,
+                    compressedVerticalPadding = 4.dp + LocalLinkpointDensity.current.microSpacing,
+                    iconHeight = 16.dp,
+                ),
                 minHeaderHeight = railBudget.minHeaderHeight,
                 extraFixedHeight = railBudget.extraFixedHeight,
+                labelLineHeight = railLabelLineHeight,
                 overflowFadeColor = cs.surfaceContainerHigh,
             ) {
                 val isCompressed = fitMetrics.compressionPass > 0
@@ -247,15 +267,21 @@ internal fun WinampClassicShell(
                         val eqEndPadding = if (compactStrip) 4.dp else 8.dp
                         val innerHorizontalPadding = if (compactStrip) 6.dp else 8.dp
                         val leadingEqReservedWidth = if (!state.isUltraCompactWidth) eqWidth + eqEndPadding else 0.dp
+                        val reservedLeadingWidth = resolveWinampHeaderReservedLeadingWidth(
+                            hasSubscreenHeader = state.subscreenHeader != null,
+                            leadingEqReservedWidth = leadingEqReservedWidth,
+                        )
                         ShellHeaderRow(
                             state = state,
-                            titleText = state.title.uppercase(locale),
+                            titleText = state.title,
+                            titleTransform = { it.uppercase(locale) },
                             subtitleText = resolvedSubtitle,
                             titleStyle = MaterialTheme.typography.labelMedium,
                             titleColor = cs.primary,
                             titleFontWeight = FontWeight.Bold,
                             titleLetterSpacing = state.layout.headerLetterSpacing.sp,
                             subtitleColor = lp.ok,
+                            collapseToSingleLine = collapseHeader,
                             leadingContent =
                             if (!state.isUltraCompactWidth) {
                                 {
@@ -274,14 +300,14 @@ internal fun WinampClassicShell(
                             trailingActions = {
                                 HeaderActionIcons(
                                     state = state,
-                                    reservedLeadingWidthDp = leadingEqReservedWidth,
+                                    reservedLeadingWidthDp = reservedLeadingWidth,
                                 )
                             },
                             modifier = Modifier
                                 .testTag("shell_winamp_led_strip")
                                 .padding(
                                     horizontal = LocalLinkpointDensity.current.compactSpacing,
-                                    vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 2.dp,
+                                    vertical = if (collapseHeader) 0.dp else 2.dp,
                                 )
                                 .background(cs.background)
                                 .bevel3DFrame(sunken = true, doubleBevel = false) // guardrail-allow-raw-bevel3d: WinampClassicShell 1.25dp single bevel
@@ -311,6 +337,7 @@ internal fun WinampClassicShell(
                         ),
                         horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
+                        overflowFadeColor = cs.surfaceContainerHigh,
                         overflowLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         overflowLabelCasing = ShellTabLabelCasing.UPPERCASE,
                         overflowTabHorizontalPadding = LocalLinkpointDensity.current.microSpacing,
@@ -341,8 +368,9 @@ private fun LiveWinampEqVisualizer(
     val parcelAudio by state.host.parcelAudio.state.collectAsStateWithLifecycle()
     val audioSettings by state.host.audioSettings.collectAsStateWithLifecycle()
     val connectionState by state.host.session.state.collectAsStateWithLifecycle()
-    val liveFps = if (state.telemetry != null) {
-        state.telemetry.fps
+    val telemetry = state.telemetry
+    val liveFps = if (telemetry != null) {
+        telemetry.fps
     } else {
         val fpsFlow = remember(state.host) {
             state.host.latestWorldStats

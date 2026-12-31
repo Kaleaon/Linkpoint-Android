@@ -62,6 +62,7 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -73,6 +74,7 @@ import app.linkpoint.viewer.ui.components.stepPrecisionSliderValue
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlin.math.roundToInt
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 /** Maps normalized brush strength (`0.05..1.0`) to simulator `ModifyLand` `seconds` (`0.05..2.0`). */
 fun terrainStrengthToSeconds(strengthFraction: Float): Float {
@@ -120,21 +122,17 @@ fun TerrainSculptTopStatusPill(
     val densitySpacing = LocalLinkpointDensity.current
     val effectiveElevation = lockedHeightMeters ?: elevationMeters
     val elevationLabel = if (effectiveElevation != null && effectiveElevation.isFinite()) {
-        viewerStringResource(
-            "world_terrain_sculpt_elevation_z",
-            "Z %1\$s m",
-            LocaleFormatters.formatDecimal(effectiveElevation, decimals = 1),
-        )
+        stringResource(BuildStudioR.string.world_terrain_sculpt_elevation_z, LocaleFormatters.formatDecimal(effectiveElevation, decimals = 1))
     } else {
-        viewerStringResource("world_terrain_sculpt_elevation_unknown", "Z —")
+        stringResource(BuildStudioR.string.world_terrain_sculpt_elevation_unknown)
     }
     val blockedText = when {
         regionBlocksTerraform -> viewerStringResource("world_terrain_sculpt_blocked_region", "Region blocks terraforming")
         !canTerraform -> viewerStringResource("world_terrain_sculpt_blocked_parcel", "Parcel blocks terraforming")
         else -> null
     }
-    val undoCd = viewerStringResource("world_terrain_sculpt_undo_cd", "Undo last terrain stroke")
-    val closeCd = viewerStringResource("world_terrain_sculpt_close_cd", "Close Terrain Sculpt")
+    val undoCd = stringResource(BuildStudioR.string.world_terrain_sculpt_undo_cd)
+    val closeCd = stringResource(BuildStudioR.string.world_terrain_sculpt_close_cd)
     val pressureFraction = (stylusPressure ?: strengthFraction).coerceIn(0.05f, 1.0f)
 
     Column(
@@ -156,7 +154,7 @@ fun TerrainSculptTopStatusPill(
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
-                    text = viewerStringResource("world_terrain_sculpt_title", "Terrain Sculpt"),
+                    text = stringResource(BuildStudioR.string.world_terrain_sculpt_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = innerCs.onSurface,
@@ -237,11 +235,8 @@ fun TerrainSculptTopStatusPill(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Box(
-                            modifier = Modifier
-                                .width(1.dp)
-                                .height(12.dp)
-                                .background(contentCs.outlineVariant),
+                        ThemedVerticalDivider(
+                            modifier = Modifier.height(12.dp),
                         )
                         StylusPressureBars(
                             fraction = pressureFraction,
@@ -311,7 +306,7 @@ fun TerrainSculptTopStatusPill(
                                 modifier = Modifier.size(16.dp),
                             )
                             Text(
-                                text = viewerStringResource("world_terrain_sculpt_undo", "Undo"),
+                                text = stringResource(BuildStudioR.string.world_terrain_sculpt_undo),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (undoEnabled) frostedCs.onSurface else stateTokens.hudDisabledContentColor,
@@ -512,9 +507,9 @@ fun TerrainSculptDockedPanel(
     ) {
         if (!canTerraform) {
             val blockedMsg = if (regionBlocksTerraform) {
-                viewerStringResource("world_terrain_sculpt_blocked_region_detail", "This estate or region has terraforming disabled. Brush strokes are disabled.")
+                stringResource(BuildStudioR.string.world_terrain_sculpt_blocked_region_detail)
             } else {
-                viewerStringResource("world_terrain_sculpt_blocked_parcel_detail", "This parcel disables terraforming for your account. Brush strokes are disabled.")
+                stringResource(BuildStudioR.string.world_terrain_sculpt_blocked_parcel_detail)
             }
             Text(
                 text = blockedMsg,
@@ -572,12 +567,8 @@ fun TerrainSculptDockedPanel(
             modifier = Modifier.fillMaxWidth(),
         ) {
             TerrainCompactSliderCard(
-                label = viewerStringResource("world_terrain_sculpt_radius_label", "Radius"),
-                valueText = viewerStringResource(
-                    "world_terrain_sculpt_radius_value",
-                    "%1\$s m",
-                    LocaleFormatters.formatDecimal(radiusMeters, decimals = 1),
-                ),
+                label = stringResource(BuildStudioR.string.world_terrain_sculpt_radius_label),
+                valueText = stringResource(BuildStudioR.string.world_terrain_sculpt_radius_value, LocaleFormatters.formatDecimal(radiusMeters, decimals = 1)),
                 value = radiusMeters,
                 valueRange = 2f..12f,
                 stepSize = 0.5f,
@@ -586,12 +577,8 @@ fun TerrainSculptDockedPanel(
                 modifier = Modifier.weight(1f),
             )
             TerrainCompactSliderCard(
-                label = viewerStringResource("world_terrain_sculpt_strength_label", "Strength"),
-                valueText = viewerStringResource(
-                    "world_terrain_sculpt_strength_value",
-                    "%1\$d%%",
-                    (strengthFraction * 100f).roundToInt().coerceIn(5, 100),
-                ),
+                label = stringResource(BuildStudioR.string.world_terrain_sculpt_strength_label),
+                valueText = stringResource(BuildStudioR.string.world_terrain_sculpt_strength_value, (strengthFraction * 100f).roundToInt().coerceIn(5, 100)),
                 value = strengthFraction,
                 valueRange = 0.05f..1.0f,
                 stepSize = 0.05f,
@@ -605,7 +592,7 @@ fun TerrainSculptDockedPanel(
             AdaptiveCardActionBar(
                 actions = listOf(
                     AdaptiveCardButtonAction(
-                        label = viewerStringResource("world_terrain_sculpt_keypad_apply_dab", "Apply Dab"),
+                        label = stringResource(BuildStudioR.string.world_terrain_sculpt_keypad_apply_dab),
                         onClick = {
                             onApplyCenterDab()
                             onHaptic(HapticEffect.CHIP_TAP)
@@ -615,7 +602,7 @@ fun TerrainSculptDockedPanel(
                         testTag = "terrain_sculpt_keypad_apply_dab",
                     ),
                     AdaptiveCardButtonAction(
-                        label = viewerStringResource("world_terrain_sculpt_keypad_sample_center_z", "Sample Center Z"),
+                        label = stringResource(BuildStudioR.string.world_terrain_sculpt_keypad_sample_center_z),
                         onClick = {
                             onSampleCenterHeight()
                             onHaptic(HapticEffect.CHIP_TAP)
@@ -644,12 +631,12 @@ fun TerrainSculptDockedPanel(
                 options = listOf(
                     ThemedSegmentedOption(
                         value = false,
-                        label = viewerStringResource("world_terrain_sculpt_mode_sculpt", "Sculpt"),
+                        label = stringResource(BuildStudioR.string.world_terrain_sculpt_mode_sculpt),
                         testTag = "terrain_sculpt_mode_sculpt",
                     ),
                     ThemedSegmentedOption(
                         value = true,
-                        label = viewerStringResource("world_terrain_sculpt_mode_camera", "Camera"),
+                        label = stringResource(BuildStudioR.string.world_terrain_sculpt_mode_camera),
                         testTag = "terrain_sculpt_mode_camera",
                     ),
                 ),
@@ -670,15 +657,9 @@ fun TerrainSculptDockedPanel(
 
             // Eyedropper Button: Sample Z (or locked elevation badge)
             val sampleLabel = when {
-                sampleMode -> viewerStringResource("world_terrain_sculpt_sample_z_picking", "Tap ground…")
-
-                lockedHeightMeters != null -> viewerStringResource(
-                    "world_terrain_sculpt_sample_z_locked",
-                    "Z %1\$s m ×",
-                    LocaleFormatters.formatDecimal(lockedHeightMeters, decimals = 1),
-                )
-
-                else -> viewerStringResource("world_terrain_sculpt_sample_z", "Sample Z")
+                sampleMode -> stringResource(BuildStudioR.string.world_terrain_sculpt_sample_z_picking)
+                lockedHeightMeters != null -> stringResource(BuildStudioR.string.world_terrain_sculpt_sample_z_locked, LocaleFormatters.formatDecimal(lockedHeightMeters, decimals = 1))
+                else -> stringResource(BuildStudioR.string.world_terrain_sculpt_sample_z)
             }
             val sampleBg = when {
                 sampleMode -> cs.hudOverlaySurface(look, cs.primaryContainer)
@@ -773,17 +754,17 @@ fun TerrainSculptDockedPanel(
                 options = listOf(
                     ThemedSegmentedOption(
                         value = 0,
-                        label = viewerStringResource("world_terrain_sculpt_size_small_short", "S"),
+                        label = stringResource(BuildStudioR.string.world_terrain_sculpt_size_small_short),
                         testTag = "terrain_sculpt_size_0",
                     ),
                     ThemedSegmentedOption(
                         value = 1,
-                        label = viewerStringResource("world_terrain_sculpt_size_medium_short", "M"),
+                        label = stringResource(BuildStudioR.string.world_terrain_sculpt_size_medium_short),
                         testTag = "terrain_sculpt_size_1",
                     ),
                     ThemedSegmentedOption(
                         value = 2,
-                        label = viewerStringResource("world_terrain_sculpt_size_large_short", "L"),
+                        label = stringResource(BuildStudioR.string.world_terrain_sculpt_size_large_short),
                         testTag = "terrain_sculpt_size_2",
                     ),
                 ),

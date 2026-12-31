@@ -10,6 +10,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -234,7 +237,16 @@ internal fun InventoryItemTagBadgesRow(
     val visibleLimit = maxVisibleTags.coerceAtLeast(0)
     val visibleTags = entry.tags.take(visibleLimit)
     val overflowCount = (entry.tags.size - visibleLimit).coerceAtLeast(0)
-    val tagContainerColor = if (invertedOnPrimary) cs.themedSurfaceTint(cs.onPrimary, alpha = 0.18f) else cs.surfaceContainerHighest
+    val tagContainerColor = if (invertedOnPrimary) {
+        cs.themedSurfaceTint(
+            tint = cs.onPrimary,
+            alpha = 0.18f,
+            opaqueFallback = cs.primary,
+            backdrops = listOf(cs.primary),
+        )
+    } else {
+        cs.surfaceContainerHighest
+    }
     val tagBorderColor = if (invertedOnPrimary) cs.onPrimary else null
     val tagTextColor = if (invertedOnPrimary) cs.onPrimary else cs.onSurfaceVariant
     ThemedFlowActionRow(
@@ -249,7 +261,12 @@ internal fun InventoryItemTagBadgesRow(
                 role = ThemedSurfaceRole.BADGE,
                 shape = badgeShape,
                 containerColor = if (invertedOnPrimary) {
-                    cs.themedSurfaceTint(cs.onPrimary, alpha = 0.18f)
+                    cs.themedSurfaceTint(
+                        tint = cs.onPrimary,
+                        alpha = 0.18f,
+                        opaqueFallback = cs.primary,
+                        backdrops = listOf(cs.primary),
+                    )
                 } else {
                     cs.themedSubtleContainerTint(label.containerTone(), alpha = 0.16f)
                 },
@@ -338,7 +355,7 @@ internal fun SaveSmartCollectionDialog(
     onSave: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var nameInput by remember { mutableStateOf("") }
+    var nameInput by rememberSaveable { mutableStateOf("") }
     val atLimit = userPresetCount >= InventorySmartCollectionStore.MAX_USER_PRESETS
     val trimmed = nameInput.trim()
     val density = LocalLinkpointLook.current.densityTokens
@@ -412,7 +429,7 @@ internal fun ManageSmartCollectionDialog(
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var nameInput by remember(preset.id) { mutableStateOf(preset.name) }
+    var nameInput by rememberSaveable(preset.id) { mutableStateOf(preset.name) }
     val trimmed = nameInput.trim()
     val density = LocalLinkpointLook.current.densityTokens
     ThemedDialog(
@@ -479,6 +496,19 @@ internal fun ManageSmartCollectionDialog(
     }
 }
 
+private val InventoryTagListSaver: Saver<List<String>, Any> = listSaver(
+    save = { it },
+    restore = { it },
+)
+
+private val NullableInventoryColorLabelSaver: Saver<InventoryColorLabel?, Any> = Saver(
+    save = { it?.wireKey ?: "" },
+    restore = { saved ->
+        val raw = (saved as? String)?.takeIf { it.isNotEmpty() } ?: return@Saver null
+        InventoryColorLabel.fromWireKey(raw)
+    },
+)
+
 @Composable
 internal fun InventoryItemTagEditorDialog(
     target: InventoryTarget,
@@ -487,9 +517,19 @@ internal fun InventoryItemTagEditorDialog(
     onSave: (tags: List<String>, colorLabel: InventoryColorLabel?) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var tags by remember(target.id) { mutableStateOf(initialEntry?.tags.orEmpty()) }
-    var selectedColor by remember(target.id) { mutableStateOf(initialEntry?.colorLabel) }
-    var tagInput by remember(target.id) { mutableStateOf("") }
+    var tags by rememberSaveable(
+        target.id,
+        stateSaver = InventoryTagListSaver,
+    ) {
+        mutableStateOf(initialEntry?.tags.orEmpty())
+    }
+    var selectedColor by rememberSaveable(
+        target.id,
+        stateSaver = NullableInventoryColorLabelSaver,
+    ) {
+        mutableStateOf(initialEntry?.colorLabel)
+    }
+    var tagInput by rememberSaveable(target.id) { mutableStateOf("") }
     val density = LocalLinkpointLook.current.densityTokens
     val normalizedDraft = InventoryItemTagEntry.normalizeTag(tagInput)
     val canAddTag = normalizedDraft != null &&
@@ -499,12 +539,13 @@ internal fun InventoryItemTagEditorDialog(
         suggestedTags.filter { it !in tags }.take(10)
     }
 
-    fun addDraftTag() {
-        val draft = normalizedDraft
-        if (draft != null && draft !in tags && tags.size < InventoryItemTagEntry.MAX_TAGS_PER_ITEM) {
-            tags = tags + draft
-            tagInput = ""
-        }
+    fun commitDraftTag(): List<String> {
+        val draft = normalizedDraft ?: return tags
+        if (!canAddTag) return tags
+        val updated = tags + draft
+        tags = updated
+        tagInput = ""
+        return updated
     }
 
     ThemedDialog(
@@ -513,7 +554,7 @@ internal fun InventoryItemTagEditorDialog(
         modifier = Modifier.testTag("inventory_item_tag_editor_dialog"),
         confirmButton = {
             ThemedButton(
-                onClick = { onSave(tags, selectedColor) },
+                onClick = { onSave(commitDraftTag(), selectedColor) },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("inventory_item_tag_editor_save"),
@@ -624,7 +665,9 @@ internal fun InventoryItemTagEditorDialog(
                         enabled = tags.size < InventoryItemTagEntry.MAX_TAGS_PER_ITEM,
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { addDraftTag() }),
+                        keyboardActions = KeyboardActions(
+                            onDone = { val _ = commitDraftTag() },
+                        ),
                         label = { Text(stringResource(R.string.inventory_tags_input_label)) },
                         placeholder = { Text(stringResource(R.string.inventory_tags_input_placeholder)) },
                         modifier = Modifier
@@ -633,7 +676,7 @@ internal fun InventoryItemTagEditorDialog(
                             .testTag("inventory_tag_editor_input"),
                     )
                     ThemedButton(
-                        onClick = ::addDraftTag,
+                        onClick = { val _ = commitDraftTag() },
                         enabled = canAddTag,
                         variant = ThemedButtonVariant.TONAL,
                         modifier = Modifier

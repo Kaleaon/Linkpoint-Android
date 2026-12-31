@@ -8,6 +8,7 @@ import app.linkpoint.core.mock.MockGrid
 import app.linkpoint.core.model.AppearanceSyncFailureReason
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryGuardException
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventoryState
@@ -3449,6 +3450,420 @@ class RlvaAttachmentPolicyGateTest {
                     "Expected BlockedByRlva restoring to explicit point, got $restoreExplicit",
                     restoreExplicit is OutfitActionResult.BlockedByRlva,
                 )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `attachment detach paths dispatch single notify clear without identity alias duplicates`() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val relayId = UUID.randomUUID()
+        val selfLocalId = 1L
+
+        val decodeChats: (MiniSim) -> List<Pair<Int, String>> = { sim ->
+            sim.receivedPackets
+                .filter { (msgId, _) -> msgId == Msg.ChatFromViewer }
+                .map { (_, body) ->
+                    val r = WireReader(body)
+                    val _ = r.uuid()
+                    val _ = r.uuid()
+                    val msg = r.str2()
+                    val _ = r.u8()
+                    val ch = r.s32()
+                    ch to msg
+                }
+        }
+
+        MiniSim().use { sim ->
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(noopHttp(), scope)
+            try {
+                session.connect(buildLogin(sim, rootId, cofId))
+                session.scene.putForTest(
+                    SimObject(
+                        localId = selfLocalId,
+                        fullId = sim.agent,
+                        parentId = 0L,
+                        pcode = PCode.AVATAR,
+                        attachmentPoint = 0,
+                    ),
+                )
+
+                val item1Id = UUID.randomUUID()
+                val scene1FullId = UUID.randomUUID()
+                val item2Id = UUID.randomUUID()
+                val scene2FullId = UUID.randomUUID()
+                val item3Id = UUID.randomUUID()
+                val scene3FullId = UUID.randomUUID()
+
+                setInventory(
+                    session,
+                    items = mapOf(
+                        rootId to listOf(
+                            InventoryItem(item1Id, rootId, "Bracelet 1", 6, 6, "", UUID.randomUUID()),
+                            InventoryItem(item2Id, rootId, "Bracelet 2", 6, 6, "", UUID.randomUUID()),
+                            InventoryItem(item3Id, rootId, "Bracelet 3", 6, 6, "", UUID.randomUUID()),
+                        ),
+                        cofId to emptyList(),
+                    ),
+                    loaded = setOf(rootId, cofId),
+                )
+
+                session.scene.putForTest(
+                    SimObject(localId = 101L, fullId = scene1FullId, parentId = selfLocalId, pcode = PCode.PRIM, attachmentPoint = 5, attachItemId = item1Id),
+                )
+                session.scene.putForTest(
+                    SimObject(localId = 102L, fullId = scene2FullId, parentId = selfLocalId, pcode = PCode.PRIM, attachmentPoint = 6, attachItemId = item2Id),
+                )
+                session.scene.putForTest(
+                    SimObject(localId = 103L, fullId = scene3FullId, parentId = selfLocalId, pcode = PCode.PRIM, attachmentPoint = 7, attachItemId = item3Id),
+                )
+                session.reconcileAttachmentLifecycle()
+
+                session.setRlvaEnabled(true)
+                val _ = session.rlva.processCommand(relayId, "Relay", "@notify:6300=add")
+
+                // 1. User detach of an attachment holding locks under BOTH itemId and sceneFullId emits one /clear.
+                val _ = session.rlva.processCommand(item1Id, "Bracelet 1", "@fly=n")
+                val _ = session.rlva.processCommand(scene1FullId, "Bracelet 1", "@tplm=n")
+                val detachRes = session.detachInventoryItemResult(item1Id)
+                assertTrue("Expected Success detaching Bracelet 1, got $detachRes", detachRes is OutfitActionResult.Success)
+                sim.activitySignal.awaitCondition(what = "notify /clear on user detach") {
+                    decodeChats(sim).count { it == (6300 to "/clear") } >= 1
+                }
+                assertEquals(
+                    "User detach across multiple identity aliases must emit exactly one /clear",
+                    1,
+                    decodeChats(sim).count { it == (6300 to "/clear") },
+                )
+
+                // 2. Simulator KillObject detach holding locks under BOTH attachItemId and fullId emits one /clear.
+                val _ = session.rlva.processCommand(item2Id, "Bracelet 2", "@fly=n")
+                val _ = session.rlva.processCommand(scene2FullId, "Bracelet 2", "@tplm=n")
+                session.onMessage(
+                    app.linkpoint.core.net.Received(Msg.KillObject, WireWriter().u8(1).u32(102L).toByteArray()),
+                )
+                sim.activitySignal.awaitCondition(what = "notify /clear on simulator detach") {
+                    decodeChats(sim).count { it == (6300 to "/clear") } >= 2
+                }
+                assertEquals(
+                    "Simulator detach across multiple identity aliases must emit exactly one /clear",
+                    2,
+                    decodeChats(sim).count { it == (6300 to "/clear") },
+                )
+
+                // 3. @detachme=force releases the attachment and emits one /clear.
+                val _ = session.rlva.processCommand(scene3FullId, "Bracelet 3", "@fly=n")
+                val detachMeEffects = session.rlva.processCommand(scene3FullId, "Bracelet 3", "@detachme=force")
+                session.dispatchRlvaEffects(detachMeEffects)
+                sim.activitySignal.awaitCondition(what = "notify /clear on @detachme=force") {
+                    decodeChats(sim).count { it == (6300 to "/clear") } >= 3
+                }
+                assertEquals(
+                    "@detachme=force must emit exactly one /clear",
+                    3,
+                    decodeChats(sim).count { it == (6300 to "/clear") },
+                )
+                assertTrue(session.rlva.canFly())
+                assertTrue(session.rlva.canTeleportLandmark())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `canWearWearable enforces folder-aware incoming wear locks when incomingItemIds is empty`() {
+        val rlva = RlvaEngine(enabled = true)
+        val tracker = WornAttachmentTracker()
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val collarId = UUID.randomUUID()
+
+        val rootId = UUID(20, 1)
+        val rlvRootId = UUID(20, 2)
+        val outfitsId = UUID(20, 3)
+        val lockedFolderId = UUID(20, 4)
+        val clothingId = UUID(20, 5)
+        val existingRlvShirtId = UUID(21, 1)
+
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, Messages.NULL_UUID, "My Inventory", typeDefault = 8, version = 1),
+                rlvRootId to InventoryFolder(rlvRootId, rootId, "#RLV", typeDefault = -1, version = 1),
+                outfitsId to InventoryFolder(outfitsId, rlvRootId, "Outfits", typeDefault = -1, version = 1),
+                lockedFolderId to InventoryFolder(lockedFolderId, outfitsId, "Locked", typeDefault = -1, version = 1),
+                clothingId to InventoryFolder(clothingId, rootId, "Clothing", typeDefault = 5, version = 1),
+            ),
+            items = mapOf(
+                lockedFolderId to listOf(
+                    InventoryItem(
+                        existingRlvShirtId,
+                        lockedFolderId,
+                        "Existing RLV Shirt",
+                        assetType = 5,
+                        invType = 18,
+                        description = "",
+                        assetId = UUID.randomUUID(),
+                        flags = WearableType.SHIRT.code,
+                    ),
+                ),
+            ),
+        )
+
+        val gate = AttachmentRlvaGate(
+            rlva = rlva,
+            wornAttachmentTracker = tracker,
+            scene = scene,
+            selfIdProvider = { selfId },
+            inventoryProvider = { inv },
+            attachedItemIdsProvider = { emptySet() },
+        )
+
+        // 1. Unshared folder blocked under @unsharedwear=n for USER, allowed for SCRIPT.
+        val _ = rlva.processCommand(collarId, "Collar", "@unsharedwear=n")
+        val unsharedUser = gate.canWearWearable(
+            slot = WearableType.SHIRT,
+            incomingItemIds = emptyList(),
+            incomingFolderId = clothingId,
+            origin = RlvaMutationOrigin.USER,
+        )
+        assertTrue("Expected Blocked for unshared folder under @unsharedwear=n, got $unsharedUser", unsharedUser is AttachmentRlvaGate.Decision.Blocked)
+        assertEquals(SessionNoticeReason.RlvaOutfitRestricted, (unsharedUser as AttachmentRlvaGate.Decision.Blocked).typedReason)
+        assertTrue(
+            "Expected SCRIPT origin to bypass @unsharedwear=n for unshared folder",
+            gate.canWearWearable(
+                slot = WearableType.SHIRT,
+                incomingItemIds = emptyList(),
+                incomingFolderId = clothingId,
+                origin = RlvaMutationOrigin.SCRIPT,
+            ).isAllowed,
+        )
+        // Backward compatibility: omitting incomingFolderId keeps empty incomingItemIds allowed.
+        assertTrue(
+            "Expected empty incomingItemIds with null incomingFolderId to remain allowed",
+            gate.canWearWearable(
+                slot = WearableType.SHIRT,
+                incomingItemIds = emptyList(),
+                incomingFolderId = null,
+            ).isAllowed,
+        )
+        // Non-empty incomingItemIds inside #RLV remains governed by item-level checks, not incomingFolderId.
+        assertTrue(
+            "Expected non-empty #RLV incomingItemIds to remain allowed under @unsharedwear=n",
+            gate.canWearWearable(
+                slot = WearableType.SHIRT,
+                incomingItemIds = listOf(existingRlvShirtId),
+                incomingFolderId = clothingId,
+            ).isAllowed,
+        )
+
+        // 2. #RLV folder blocked under @sharedwear=n for USER, allowed for SCRIPT.
+        val _ = rlva.processCommand(collarId, "Collar", "@clear,sharedwear=n")
+        val sharedWearUser = gate.canWearWearable(
+            slot = WearableType.SHIRT,
+            incomingItemIds = emptyList(),
+            incomingFolderId = lockedFolderId,
+            origin = RlvaMutationOrigin.USER,
+        )
+        assertTrue("Expected Blocked for #RLV folder under @sharedwear=n, got $sharedWearUser", sharedWearUser is AttachmentRlvaGate.Decision.Blocked)
+        assertEquals(
+            SessionNoticeReason.RlvaAttachSharedFolderRestricted("Outfits/Locked"),
+            (sharedWearUser as AttachmentRlvaGate.Decision.Blocked).typedReason,
+        )
+        assertTrue(
+            "Expected SCRIPT origin to bypass @sharedwear=n",
+            gate.canWearWearable(
+                slot = WearableType.SHIRT,
+                incomingItemIds = emptyList(),
+                incomingFolderId = lockedFolderId,
+                origin = RlvaMutationOrigin.SCRIPT,
+            ).isAllowed,
+        )
+
+        // 3. #RLV folder blocked under @attach=n, exact @attach:Outfits/Locked=n, and recursive @attachall:Outfits=n.
+        for (cmd in listOf("@clear,attach=n", "@clear,attach:Outfits/Locked=n", "@clear,attachall:Outfits=n")) {
+            val _ = rlva.processCommand(collarId, "Collar", cmd)
+            val decision = gate.canWearWearable(
+                slot = WearableType.SHIRT,
+                incomingItemIds = emptyList(),
+                incomingFolderId = lockedFolderId,
+                origin = RlvaMutationOrigin.USER,
+            )
+            assertTrue("Expected Blocked for #RLV folder under $cmd, got $decision", decision is AttachmentRlvaGate.Decision.Blocked)
+            assertEquals(
+                SessionNoticeReason.RlvaAttachSharedFolderRestricted("Outfits/Locked"),
+                (decision as AttachmentRlvaGate.Decision.Blocked).typedReason,
+            )
+        }
+
+        val _ = rlva.processCommand(collarId, "Collar", "@clear")
+        assertTrue(
+            "Expected #RLV folder allowed after @clear",
+            gate.canWearWearable(
+                slot = WearableType.SHIRT,
+                incomingItemIds = emptyList(),
+                incomingFolderId = lockedFolderId,
+            ).isAllowed,
+        )
+    }
+
+    @Test
+    fun `saveWearableAsCopy saveWornShapeAs and saveAndSyncShape saveAsNew enforce destination and folder-aware incoming wear locks before UDP`() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val bodyPartsId = UUID.randomUUID()
+        val clothingId = UUID.randomUUID()
+        val rlvRootId = UUID.randomUUID()
+        val outfitsId = UUID.randomUUID()
+        val lockedFolderId = UUID.randomUUID()
+        val wornShapeId = UUID.randomUUID()
+        val wornShirtId = UUID.randomUUID()
+        val controllerId = UUID.randomUUID()
+
+        MiniSim().use { sim ->
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(noopHttp(), scope)
+            try {
+                session.connect(
+                    buildLogin(
+                        sim,
+                        rootId,
+                        cofId,
+                        extraFolders = listOf(
+                            InventoryFolder(bodyPartsId, rootId, "Body Parts", 13, 1),
+                            InventoryFolder(clothingId, rootId, "Clothing", 5, 1),
+                            InventoryFolder(rlvRootId, rootId, "#RLV", -1, 1),
+                            InventoryFolder(outfitsId, rlvRootId, "Outfits", -1, 1),
+                            InventoryFolder(lockedFolderId, outfitsId, "Locked", -1, 1),
+                        ),
+                    ),
+                )
+
+                val shapeItem = InventoryItem(
+                    id = wornShapeId,
+                    parentId = bodyPartsId,
+                    name = "Base Shape",
+                    assetType = 13,
+                    invType = 18,
+                    description = "",
+                    assetId = UUID.randomUUID(),
+                    flags = WearableType.SHAPE.code,
+                )
+                val shirtItem = InventoryItem(
+                    id = wornShirtId,
+                    parentId = clothingId,
+                    name = "Base Shirt",
+                    assetType = 5,
+                    invType = 18,
+                    description = "",
+                    assetId = UUID.randomUUID(),
+                    flags = WearableType.SHIRT.code,
+                )
+                setInventory(
+                    session,
+                    items = mapOf(
+                        bodyPartsId to listOf(shapeItem),
+                        clothingId to listOf(shirtItem),
+                        lockedFolderId to emptyList(),
+                        cofId to emptyList(),
+                    ),
+                    loaded = setOf(rootId, cofId, bodyPartsId, clothingId, rlvRootId, outfitsId, lockedFolderId),
+                )
+                session.wornWearablesStore.seedForTest(
+                    mapOf(
+                        WearableType.SHAPE to listOf(WornWearable(WearableType.SHAPE, wornShapeId, shapeItem.assetId!!, "Base Shape")),
+                        WearableType.SHIRT to listOf(WornWearable(WearableType.SHIRT, wornShirtId, shirtItem.assetId!!, "Base Shirt")),
+                    ),
+                    syncedFromServer = true,
+                )
+
+                session.setRlvaEnabled(true)
+                // 1. @unsharedwear=n blocks saveWearableAsCopy outside #RLV, saveWornShapeAs, and saveAndSyncShape(saveAsNew = true).
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@unsharedwear=n")
+                sim.receivedPackets.clear()
+
+                val unsharedCopyNotice = async(start = CoroutineStart.UNDISPATCHED) { session.notices.first() }
+                val unsharedCopyErr = runCatching {
+                    session.saveWearableAsCopy(
+                        wearableType = WearableType.SHIRT,
+                        wearable = LLWearable.createDefault(WearableType.SHIRT, "New Shirt"),
+                        newName = "New Shirt Copy",
+                        targetFolderId = clothingId,
+                    )
+                }.exceptionOrNull()
+                assertTrue("Expected IllegalStateException for unshared copy under @unsharedwear=n, got $unsharedCopyErr", unsharedCopyErr is IllegalStateException)
+                val unsharedCopyEmitted = withTimeout(1_000) { unsharedCopyNotice.await() }
+                assertTrue(
+                    "Expected RlvaOutfitRestricted notice for unshared copy, got $unsharedCopyEmitted",
+                    unsharedCopyEmitted is ViewerNotice.Error && unsharedCopyEmitted.typedReason == SessionNoticeReason.RlvaOutfitRestricted,
+                )
+                assertFalse("Must not send CreateInventoryItem when blocked by @unsharedwear=n", sim.receivedPackets.any { it.first == Msg.CreateInventoryItem })
+                assertFalse("Must not send AssetUploadRequest when blocked by @unsharedwear=n", sim.receivedPackets.any { it.first == Msg.AssetUploadRequest })
+
+                val shapeAsNotice = async(start = CoroutineStart.UNDISPATCHED) { session.notices.first() }
+                val shapeAsRes = session.saveWornShapeAs("New Shape", VisualParams.defaultParams())
+                assertTrue("Expected BlockedByRlva from saveWornShapeAs under @unsharedwear=n, got $shapeAsRes", shapeAsRes is ShapeSaveResult.BlockedByRlva)
+                val shapeAsEmitted = withTimeout(1_000) { shapeAsNotice.await() }
+                assertTrue(
+                    "Expected RlvaOutfitRestricted notice from saveWornShapeAs, got $shapeAsEmitted",
+                    shapeAsEmitted is ViewerNotice.Error && shapeAsEmitted.typedReason == SessionNoticeReason.RlvaOutfitRestricted,
+                )
+                assertFalse("Must not send CreateInventoryItem from saveWornShapeAs", sim.receivedPackets.any { it.first == Msg.CreateInventoryItem })
+
+                val syncNewNotice = async(start = CoroutineStart.UNDISPATCHED) { session.notices.first() }
+                val syncNewOk = session.saveAndSyncShape(VisualParams.defaultParams(), saveAsNew = true, newShapeName = "New Synced Shape")
+                assertFalse("Expected saveAndSyncShape(saveAsNew = true) to return false under @unsharedwear=n", syncNewOk)
+                val syncNewEmitted = withTimeout(1_000) { syncNewNotice.await() }
+                assertTrue(
+                    "Expected RlvaOutfitRestricted notice from saveAndSyncShape(saveAsNew = true), got $syncNewEmitted",
+                    syncNewEmitted is ViewerNotice.Error && syncNewEmitted.typedReason == SessionNoticeReason.RlvaOutfitRestricted,
+                )
+                val failedState = session.appearanceSyncState.value as? AppearanceSyncState.Failed
+                assertEquals(AppearanceSyncFailureReason.RlvaShapeRestricted, failedState?.failureReason)
+                assertFalse("Must not send CreateInventoryItem from saveAndSyncShape(saveAsNew = true)", sim.receivedPackets.any { it.first == Msg.CreateInventoryItem })
+
+                // 2. Destination write lock (@detach:Outfits/Locked=n) rejects saveWearableAsCopy via InventoryRlvaGuard before UDP.
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@clear,detach:Outfits/Locked=n")
+                sim.receivedPackets.clear()
+                val lockedDestNotice = async(start = CoroutineStart.UNDISPATCHED) { session.notices.first() }
+                val lockedDestErr = runCatching {
+                    session.saveWearableAsCopy(
+                        wearableType = WearableType.SHIRT,
+                        wearable = LLWearable.createDefault(WearableType.SHIRT, "RLV Shirt"),
+                        newName = "RLV Shirt Copy",
+                        targetFolderId = lockedFolderId,
+                    )
+                }.exceptionOrNull()
+                assertTrue("Expected InventoryGuardException for locked #RLV destination, got $lockedDestErr", lockedDestErr is InventoryGuardException)
+                assertTrue("Expected error notice for locked #RLV destination", withTimeout(1_000) { lockedDestNotice.await() } is ViewerNotice.Error)
+                assertFalse("Must not send CreateInventoryItem into locked #RLV destination", sim.receivedPackets.any { it.first == Msg.CreateInventoryItem })
+
+                // 3. @sharedwear=n, @attach:Outfits/Locked=n, and @attachall:Outfits=n reject saveWearableAsCopy into #RLV before UDP.
+                for (cmd in listOf("@clear,sharedwear=n", "@clear,attach:Outfits/Locked=n", "@clear,attachall:Outfits=n")) {
+                    val _ = session.rlva.processCommand(controllerId, "Collar", cmd)
+                    sim.receivedPackets.clear()
+                    val cmdNotice = async(start = CoroutineStart.UNDISPATCHED) { session.notices.first() }
+                    val err = runCatching {
+                        session.saveWearableAsCopy(
+                            wearableType = WearableType.SHIRT,
+                            wearable = LLWearable.createDefault(WearableType.SHIRT, "RLV Shirt"),
+                            newName = "RLV Shirt Copy",
+                            targetFolderId = lockedFolderId,
+                        )
+                    }.exceptionOrNull()
+                    assertTrue("Expected InventoryGuardException for #RLV copy under $cmd, got $err", err is InventoryGuardException)
+                    val emitted = withTimeout(1_000) { cmdNotice.await() }
+                    assertTrue("Expected RLVa error notice under $cmd, got $emitted", emitted is ViewerNotice.Error)
+                    assertFalse("Must not send CreateInventoryItem under $cmd", sim.receivedPackets.any { it.first == Msg.CreateInventoryItem })
+                    assertFalse("Must not send AssetUploadRequest under $cmd", sim.receivedPackets.any { it.first == Msg.AssetUploadRequest })
+                }
             } finally {
                 session.logout()
                 scope.cancel()

@@ -38,6 +38,7 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
     LaunchedEffect(host.worldInput, isWorldInputActive, renderer) {
         if (!isWorldInputActive) return@LaunchedEffect
         host.worldInput.movementPulses.collect { action ->
+            if (renderer.cameraRig.mode == CameraMode.FLYCAM) return@collect
             when (remapHardwareMovementPulseForCameraMode(renderer.cameraRig.mode, action)) {
                 WorldAction.MOVE_FORWARD -> pulseForwardStep(1, durationMs = KEY_TAP_PULSE_MS)
                 WorldAction.MOVE_BACKWARD -> pulseForwardStep(-1, durationMs = KEY_TAP_PULSE_MS)
@@ -124,6 +125,16 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                         action = action,
                         executed = nextMouselook != prevMouselook,
                         nextToggleState = nextMouselook,
+                    )?.let(performUiAudio)
+                }
+
+                WorldAction.TOGGLE_FLYCAM -> {
+                    val prevFlycam = renderer.cameraRig.mode == CameraMode.FLYCAM
+                    val nextFlycam = renderer.cameraRig.toggleFlycam(host.session.bodyYawRadians)
+                    resolveDiscreteWorldActionSound(
+                        action = action,
+                        executed = nextFlycam != prevFlycam,
+                        nextToggleState = nextFlycam,
                     )?.let(performUiAudio)
                 }
 
@@ -413,6 +424,82 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                 else -> 0f
             }
 
+            val stick = touchJoystickState
+            val activeCamMode = renderer.cameraRig.mode
+            val currentScriptControls = host.session.scriptControls.value
+            val activeZoomRate = resolveActiveZoomRate(
+                axes = curAxes,
+                uiZoom = uiZoom,
+                isMouselook = activeCamMode == CameraMode.MOUSELOOK,
+                scriptControls = currentScriptControls,
+            )
+
+            if (activeCamMode == CameraMode.FLYCAM) {
+                val touchFwdFlycam = when {
+                    stick.active && stick.forwardDir != 0 -> stick.forwardDir.toFloat()
+                    fwdPressed && !backPressed -> 1f
+                    backPressed && !fwdPressed -> -1f
+                    else -> stepFwd.toFloat()
+                }
+                val touchLateralLeft = when {
+                    stick.active && stick.strafeDir != 0 -> stick.strafeDir.toFloat()
+                    stick.active && abs(stick.turnRate) > ANALOG_TURN_THRESHOLD -> stick.turnRate
+                    uiTurn != 0 -> uiTurn.toFloat()
+                    stepStrafe != 0 -> stepStrafe.toFloat()
+                    else -> stepTurn.toFloat()
+                }
+                val touchUpFlycam = when {
+                    upPressed && !downPressed -> 1f
+                    downPressed && !upPressed -> -1f
+                    else -> stepUp.toFloat()
+                }
+                val hwLateralLeft = (curAxes.moveStrafe + curAxes.turnYaw).coerceIn(-1f, 1f)
+                val flycamForward = if (abs(curAxes.moveForward) > 0.01f) curAxes.moveForward else touchFwdFlycam
+                val flycamStrafeRight = if (abs(hwLateralLeft) > 0.01f) -hwLateralLeft else -touchLateralLeft
+                val flycamVerticalUp = if (abs(curAxes.moveUp) > 0.01f) curAxes.moveUp else touchUpFlycam
+                val flycamPitchUp = (curAxes.lookPitch + uiPitch).coerceIn(-1f, 1f)
+                renderer.cameraRig.stepFlycam(
+                    dtSeconds = dt,
+                    forwardInput = flycamForward,
+                    strafeRightInput = flycamStrafeRight,
+                    verticalInput = flycamVerticalUp,
+                    yawInput = -curAxes.lookYaw,
+                    pitchInput = flycamPitchUp,
+                    rollInput = 0f,
+                    zoomInput = activeZoomRate,
+                )
+                automaticFlyTracker.reset()
+                if (lastFwd != 0 || lastStrafe != 0 || lastUp != 0 || lastTurn != 0 || lastPrimaryFire || cameraTurnPulseActive) {
+                    moveRefreshAccumMs = 0L
+                    lastFwd = 0
+                    lastStrafe = 0
+                    lastUp = 0
+                    lastTurn = 0
+                    lastPrimaryFire = false
+                    cameraTurnPulseActive = false
+                    host.session.setMovement(
+                        forward = 0,
+                        strafe = 0,
+                        up = 0,
+                        yaw = lastDispatchedAvatarYaw,
+                        fly = host.session.isFlying.value,
+                        fast = false,
+                        turn = 0,
+                        mouselook = false,
+                        primaryFire = false,
+                        cameraHeadingOnly = false,
+                    )
+                }
+                delay(
+                    computeWorldInputLoopDelayMs(
+                        targetStepMs = stepMs,
+                        tickStartNs = tickStartNs,
+                        tickEndNs = System.nanoTime(),
+                    ),
+                )
+                continue
+            }
+
             // Continuous camera orbit / mouselook / zoom from keyboard chords, analog sticks, or held UI buttons.
             if (abs(curAxes.lookYaw) > 0.01f || abs(curAxes.lookPitch) > 0.01f) {
                 renderer.cameraRig.orbit(
@@ -423,8 +510,6 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
             if (abs(uiPitch) > 0.01f) {
                 renderer.nudgeCameraPitch(uiPitch * 1.4f * dt)
             }
-            val stick = touchJoystickState
-            val activeCamMode = renderer.cameraRig.mode
             val activeHwTurnAxis = remapHardwareTurnRateForCameraMode(activeCamMode, curAxes.turnYaw)
             val dpadStrafeActive = resolveDpadStrafeActive(
                 theaterCockpitActive = theaterCockpitActive,
@@ -444,7 +529,6 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                 abs(touchHorizontal.activeTurnRate) > ANALOG_TURN_THRESHOLD -> touchHorizontal.activeTurnRate
                 else -> 0f
             }
-            val currentScriptControls = host.session.scriptControls.value
             val localTurnRate = resolveLocalTurnRate(activeTurnRate, currentScriptControls)
             if (abs(localTurnRate) > ANALOG_TURN_THRESHOLD && activeCamMode.couplesAvatarHeading) {
                 renderer.cameraRig.applyLocomotionTurn(deltaYaw = localTurnRate * cfg.turnSpeedRadPerSec * dt)
@@ -457,12 +541,6 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                 dt = dt,
                 decoupledTurnActive = abs(localTurnRate) > ANALOG_TURN_THRESHOLD ||
                     (touchHorizontal.stepTurn != 0 && !isLocalTurnBlocked(touchHorizontal.stepTurn, currentScriptControls)),
-            )
-            val activeZoomRate = resolveActiveZoomRate(
-                axes = curAxes,
-                uiZoom = uiZoom,
-                isMouselook = activeCamMode == CameraMode.MOUSELOOK,
-                scriptControls = currentScriptControls,
             )
             if (abs(activeZoomRate) > 0.01f) {
                 renderer.cameraRig.zoom(-activeZoomRate * 12f * dt)
@@ -772,6 +850,7 @@ internal fun resolveDiscreteWorldActionSound(
     if (!executed || opensDrawer) return null
     return when (action) {
         WorldAction.TOGGLE_FLY,
+        WorldAction.TOGGLE_FLYCAM,
         WorldAction.TOGGLE_RUN,
         WorldAction.TOGGLE_MOUSELOOK,
         WorldAction.SIT_OR_STAND,

@@ -8,8 +8,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 /**
  * Standard modal confirmation dialog for irreversible server, session, credential,
  * or cache-root destructive actions. Renders through [ThemedDialog] and [ThemedButton]
@@ -27,12 +30,13 @@ fun ConfirmDestructiveDialog(
     dismissTestTag: String = "confirm_destructive_dismiss",
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val buttonMinWidth = if (LocalDensity.current.fontScale >= 1.5f) 140.dp else 120.dp
     val destructiveContent = ColorContrast.bestOnColor(
         container = cs.error,
         preferred = cs.onError,
         alternate = cs.onSurface,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = look.textFloor,
     )
     ThemedDialog(
         title = title,
@@ -44,6 +48,7 @@ fun ConfirmDestructiveDialog(
         ),
         softKeyRight = app.linkpoint.viewer.ui.SoftKeyAction(
             label = dismissLabel,
+            allowDuringTextInput = true,
             onInvoke = onDismiss,
         ),
         dismissButton = {
@@ -90,10 +95,10 @@ fun ConfirmDestructiveDialog(
 fun ConfirmDiscardChangesDialog(
     onDiscard: () -> Unit,
     onKeepEditing: () -> Unit,
-    title: String = viewerStringResource("form_discard_changes_title", "Discard unsaved changes?"),
-    message: String = viewerStringResource("form_discard_changes_body", "You have unsaved changes. Closing now will discard them."),
-    discardLabel: String = viewerStringResource("form_discard_changes_confirm", "Discard Changes"),
-    keepEditingLabel: String = viewerStringResource("form_discard_changes_keep_editing", "Keep Editing"),
+    title: String = stringResource(UiComponentsR.string.form_discard_changes_title),
+    message: String = stringResource(UiComponentsR.string.form_discard_changes_body),
+    discardLabel: String = stringResource(UiComponentsR.string.form_discard_changes_confirm),
+    keepEditingLabel: String = stringResource(UiComponentsR.string.form_discard_changes_keep_editing),
     discardTestTag: String = "form_discard_confirm",
     keepEditingTestTag: String = "form_discard_keep_editing",
 ) {

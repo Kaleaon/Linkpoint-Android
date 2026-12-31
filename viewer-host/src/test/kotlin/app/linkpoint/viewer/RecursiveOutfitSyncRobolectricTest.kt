@@ -32,7 +32,6 @@ import app.linkpoint.viewer.search.AppSearchSessionBackend
 import app.linkpoint.viewer.search.AppSearchStorageKind
 import app.linkpoint.viewer.ui.InventoryActionLogic
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -273,18 +272,9 @@ class RecursiveOutfitSyncRobolectricTest {
         return scope
     }
 
-    @Suppress("UNCHECKED_CAST")
     private fun drainPendingLookbookJobs(host: ViewerHost) {
-        val domain = ViewerHost::class.java.getDeclaredField("inventoryAppearanceDomain").apply { isAccessible = true }.get(host)
-        val lockField = domain.javaClass.getDeclaredField("lookbookWriteJobsLock").apply { isAccessible = true }
-        val jobsField = domain.javaClass.getDeclaredField("pendingLookbookWriteJobsByAccount").apply { isAccessible = true }
-        val lock = lockField.get(domain)!!
-        val map = jobsField.get(domain) as Map<String, Set<Job>>
-        val snapshot = synchronized(lock) { map.values.flatten() }
         runBlocking {
-            for (job in snapshot) {
-                job.join()
-            }
+            host.inventoryAppearanceDomain.awaitPendingLookbookWriteJobsForTesting()
         }
     }
 

@@ -1,0 +1,623 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.Friend
+import app.linkpoint.core.tools.ContactSet
+import app.linkpoint.core.tools.ContactSets
+import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
+import app.linkpoint.viewer.ui.components.resolveThemedCardContentPadding
+import app.linkpoint.viewer.ui.components.themedAudioClickable
+import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.viewer.ui.components.themedInteractiveState
+import java.util.Locale
+import java.util.UUID
+import app.linkpoint.feature.social.R as FeatureSocialR
+
+/**
+ * Parses a string-stored identity id, treating the nil UUID as no identity.
+ * A bare [UUID.fromString] null check lets the nil UUID through: as a contact-set
+ * member it sits invisibly in the selected set (no friend row can deselect it)
+ * and is saved back on every edit, and as a paused-thread id it can resolve to
+ * a nil-id friend/group name. Partial-zero UUIDs are real ids and are kept.
+ */
+fun storedIdentityUuid(raw: String): UUID? = runCatching { UUID.fromString(raw.trim()) }.getOrNull()
+    ?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
+
+private sealed interface ContactSetManagerMode {
+    data object ListSets : ContactSetManagerMode
+    data class EditSet(val existing: ContactSet?) : ContactSetManagerMode
+    data class EditMembers(val set: ContactSet) : ContactSetManagerMode
+}
+
+/**
+ * Bottom sheet to create, rename, recolor, configure alerts/sorting, manage members, and delete Contact Sets.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ContactSetsManagerSheet(
+    sets: List<ContactSet>,
+    friends: List<Friend>,
+    onCreateSet: (name: String, colorArgb: Long, notifyPresence: Boolean, sortByOnline: Boolean) -> Unit,
+    onUpdateSet: (setId: String, name: String, colorArgb: Long, notifyPresence: Boolean, sortByOnline: Boolean) -> Unit,
+    onDeleteSet: (setId: String) -> Unit,
+    onSetMembers: (setId: String, memberIds: Collection<UUID>) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ThemedBottomSheet(
+        onDismissRequest = onDismiss,
+        title = stringResource(ViewerResourceBridge.stringResByName("social_contact_sets_title")),
+        sheetState = sheetState,
+        onClose = onDismiss,
+        scrollableBody = false,
+        compactHeightScrollAdaptive = true,
+        compactBodyHeaderReserve = 240.dp,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+    ) {
+        ContactSetsManagerContent(
+            modifier = Modifier.adaptiveSheetFillHeight(bottomSheetFraction = 0.92f),
+            sets = sets,
+            friends = friends,
+            onCreateSet = onCreateSet,
+            onUpdateSet = onUpdateSet,
+            onDeleteSet = onDeleteSet,
+            onSetMembers = onSetMembers,
+            onClose = onDismiss,
+            showTitleHeader = false,
+        )
+    }
+}
+
+@Composable
+fun ContactSetsManagerContent(
+    sets: List<ContactSet>,
+    friends: List<Friend>,
+    onCreateSet: (name: String, colorArgb: Long, notifyPresence: Boolean, sortByOnline: Boolean) -> Unit,
+    onUpdateSet: (setId: String, name: String, colorArgb: Long, notifyPresence: Boolean, sortByOnline: Boolean) -> Unit,
+    onDeleteSet: (setId: String) -> Unit,
+    onSetMembers: (setId: String, memberIds: Collection<UUID>) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    showTitleHeader: Boolean = true,
+) {
+    val cs = MaterialTheme.colorScheme
+    var mode by remember { mutableStateOf<ContactSetManagerMode>(ContactSetManagerMode.ListSets) }
+    var confirmDelete by remember { mutableStateOf<ContactSet?>(null) }
+
+    confirmDelete?.let { target ->
+        ThemedDialog(
+            title = stringResource(FeatureSocialR.string.social_contact_sets_delete),
+            onDismissRequest = { confirmDelete = null },
+            confirmButton = {
+                val contentCs = MaterialTheme.colorScheme
+                ThemedButton(
+                    onClick = {
+                        onDeleteSet(target.id)
+                        confirmDelete = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = contentCs.error),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("contact_set_delete_confirm_btn"),
+                ) {
+                    Text(stringResource(FeatureSocialR.string.social_contact_sets_delete))
+                }
+            },
+            dismissButton = {
+                ThemedButton(
+                    onClick = { confirmDelete = null },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    variant = ThemedButtonVariant.TEXT,
+                ) {
+                    Text(stringResource(ViewerResourceBridge.stringResByName("social_info_cancel")))
+                }
+            },
+        ) {
+            Text(stringResource(FeatureSocialR.string.social_contact_sets_delete_confirm, target.name))
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)
+            .testTag("contact_sets_manager_content"),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    ) {
+        when (val currentMode = mode) {
+            ContactSetManagerMode.ListSets -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = if (showTitleHeader) Arrangement.SpaceBetween else Arrangement.End,
+                ) {
+                    if (showTitleHeader) {
+                        Text(
+                            text = stringResource(ViewerResourceBridge.stringResByName("social_contact_sets_title")),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    ThemedButton(
+                        onClick = { mode = ContactSetManagerMode.EditSet(existing = null) },
+                        enabled = sets.size < ContactSets.MAX_SETS,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("contact_sets_create_button"),
+                    ) {
+                        Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(FeatureSocialR.string.social_contact_sets_new))
+                    }
+                }
+                if (showTitleHeader) {
+                    ThemedHorizontalDivider()
+                }
+                if (sets.isEmpty()) {
+                    Text(
+                        text = stringResource(FeatureSocialR.string.social_contact_sets_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.cardPadding),
+                    )
+                } else {
+                    val look = LocalLinkpointLook.current
+                    val layoutDirection = LocalLayoutDirection.current
+                    val rowHorizontalPadding = if (
+                        resolveThemedCardContentPadding(look, null).calculateStartPadding(layoutDirection) == 0.dp
+                    ) {
+                        0.dp
+                    } else {
+                        look.densityTokens.controlHorizontalPadding
+                    }
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .adaptiveSheetListHeight(
+                                columnScope = this,
+                                phoneMaxHeight = 360.dp,
+                                useWeightOnBottomSheet = true,
+                            )
+                            .testTag("contact_sets_manager_list"),
+                        verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+                    ) {
+                        items(sets, key = { it.id }) { set ->
+                            val swatch = Color(set.colorArgb)
+                            ThemedCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("contact_set_manager_row_${set.id}"),
+                                contentPadding = PaddingValues(),
+                            ) {
+                                val frostedCs = MaterialTheme.colorScheme
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    SafeListItem(
+                                        horizontalPadding = rowHorizontalPadding,
+                                        leadingContent = {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(20.dp)
+                                                    .clip(LocalLinkpointLook.current.swatchShape)
+                                                    .background(swatch),
+                                            )
+                                        },
+                                        headlineContent = {
+                                            Text(
+                                                text = set.name,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        },
+                                        supportingContent = {
+                                            val memberText = pluralStringResource(
+                                                FeatureSocialR.plurals.social_contact_sets_member_count,
+                                                set.memberIds.size,
+                                                set.memberIds.size,
+                                            )
+                                            val alertText = if (set.notifyPresence) {
+                                                stringResource(FeatureSocialR.string.social_contact_sets_notify_presence)
+                                            } else {
+                                                stringResource(FeatureSocialR.string.social_contact_sets_alerts_muted)
+                                            }
+                                            Text(
+                                                text = "$memberText · $alertText",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = frostedCs.onSurfaceVariant,
+                                            )
+                                        },
+                                        containerColor = Color.Transparent,
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = rowHorizontalPadding),
+                                        horizontalArrangement = Arrangement.End,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        ThemedIconButton(
+                                            onClick = { mode = ContactSetManagerMode.EditMembers(set) },
+                                            modifier = Modifier
+                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                .testTag("contact_set_members_btn_${set.id}"),
+                                        ) {
+                                            Icon(
+                                                LinkpointIcons.Avatar.People,
+                                                contentDescription = stringResource(FeatureSocialR.string.social_contact_sets_members),
+                                            )
+                                        }
+                                        ThemedIconButton(
+                                            onClick = { mode = ContactSetManagerMode.EditSet(set) },
+                                            modifier = Modifier
+                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                .testTag("contact_set_edit_btn_${set.id}"),
+                                        ) {
+                                            Icon(
+                                                LinkpointIcons.Action.Edit,
+                                                contentDescription = stringResource(FeatureSocialR.string.social_contact_sets_edit),
+                                            )
+                                        }
+                                        ThemedIconButton(
+                                            onClick = { confirmDelete = set },
+                                            modifier = Modifier
+                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                .testTag("contact_set_delete_btn_${set.id}"),
+                                        ) {
+                                            Icon(
+                                                LinkpointIcons.Action.Trash,
+                                                contentDescription = stringResource(FeatureSocialR.string.social_contact_sets_delete),
+                                                tint = frostedCs.error,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    ThemedButton(
+                        onClick = onClose,
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    ) {
+                        Text(stringResource(ViewerResourceBridge.stringResByName("system_dialog_close")))
+                    }
+                }
+            }
+
+            is ContactSetManagerMode.EditSet -> {
+                val existing = currentMode.existing
+                val existingSetId = existing?.id
+                var name by remember(existingSetId) { mutableStateOf(existing?.name.orEmpty()) }
+                var selectedColor by remember(existingSetId) {
+                    mutableLongStateOf(existing?.colorArgb ?: ContactSets.DEFAULT_COLOR_ARGB)
+                }
+                var notifyPresence by remember(existingSetId) {
+                    mutableStateOf(existing?.notifyPresence ?: true)
+                }
+                var sortByOnline by remember(existingSetId) {
+                    mutableStateOf(existing?.sortByOnline ?: true)
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .compactChromeAdaptiveVerticalScroll(),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    ) {
+                        ThemedIconButton(
+                            onClick = { mode = ContactSetManagerMode.ListSets },
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                        ) {
+                            Icon(
+                                LinkpointIcons.Nav.Back,
+                                contentDescription = stringResource(ViewerResourceBridge.stringResByName("chat_action_back_cd")),
+                            )
+                        }
+                        Text(
+                            text = stringResource(
+                                if (existing == null) FeatureSocialR.string.social_contact_sets_new else FeatureSocialR.string.social_contact_sets_edit,
+                            ),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    ThemedTextField(
+                        value = name,
+                        onValueChange = { name = it.take(ContactSets.MAX_SET_NAME_LENGTH) },
+                        label = { Text(stringResource(FeatureSocialR.string.social_contact_sets_name_label)) },
+                        placeholder = { Text(stringResource(FeatureSocialR.string.social_contact_sets_name_placeholder)) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("contact_set_name_input"),
+                    )
+                    Text(
+                        text = stringResource(FeatureSocialR.string.social_contact_sets_color_label),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    ) {
+                        val look = LocalLinkpointLook.current
+                        val swatchShape = look.swatchShape
+                        ContactSets.PALETTE_COLORS.forEachIndexed { idx, argb ->
+                            val isPicked = selectedColor == argb
+                            val swatchCd = stringResource(FeatureSocialR.string.social_contact_set_color_swatch_cd, idx + 1)
+                            val swatchColor = Color(argb)
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(swatchShape)
+                                    .themedAudioClickable(
+                                        role = Role.Button,
+                                        shape = swatchShape,
+                                        sound = UiInteractionSound.SELECTION_TICK,
+                                    ) { selectedColor = argb }
+                                    .semantics {
+                                        this.selected = isPicked
+                                        contentDescription = swatchCd
+                                    }
+                                    .testTag("contact_set_color_$idx"),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(swatchShape)
+                                        .background(swatchColor)
+                                        .then(
+                                            if (isPicked) {
+                                                Modifier.themedBorder(
+                                                    color = cs.onSurface,
+                                                    width = look.emphasisBorderWidth(2.5.dp),
+                                                    shape = swatchShape,
+                                                    allowOnTonal = true,
+                                                )
+                                            } else {
+                                                Modifier
+                                            },
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (isPicked) {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Status.Confirm,
+                                            contentDescription = null,
+                                            tint = contactSetSwatchCheckTint(swatchColor, cs.onPrimary, cs.onSurface, textFloor = look.textFloor),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    ThemedSwitchRow(
+                        title = stringResource(FeatureSocialR.string.social_contact_sets_notify_presence),
+                        summary = stringResource(FeatureSocialR.string.social_contact_sets_notify_presence_sub),
+                        checked = notifyPresence,
+                        onCheckedChange = { notifyPresence = it },
+                        modifier = Modifier.testTag("contact_set_notify_switch"),
+                    )
+                    ThemedSwitchRow(
+                        title = stringResource(FeatureSocialR.string.social_contact_sets_sort_online),
+                        checked = sortByOnline,
+                        onCheckedChange = { sortByOnline = it },
+                        modifier = Modifier.testTag("contact_set_sort_online_switch"),
+                    )
+                    ThemedFlowActionRow(
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
+                        verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    ) {
+                        ThemedButton(
+                            onClick = { mode = ContactSetManagerMode.ListSets },
+                            variant = ThemedButtonVariant.TEXT,
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        ) {
+                            Text(stringResource(ViewerResourceBridge.stringResByName("social_info_cancel")))
+                        }
+                        ThemedButton(
+                            enabled = ContactSets.sanitizeSetName(name).isNotEmpty(),
+                            onClick = {
+                                if (existing == null) {
+                                    onCreateSet(name, selectedColor, notifyPresence, sortByOnline)
+                                } else {
+                                    onUpdateSet(existing.id, name, selectedColor, notifyPresence, sortByOnline)
+                                }
+                                mode = ContactSetManagerMode.ListSets
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("contact_set_save_button"),
+                        ) {
+                            Text(stringResource(ViewerResourceBridge.stringResByName("social_contact_sets_save")))
+                        }
+                    }
+                }
+            }
+
+            is ContactSetManagerMode.EditMembers -> {
+                val targetSet = sets.firstOrNull { it.id == currentMode.set.id } ?: currentMode.set
+                var selectedIds by remember(targetSet.id) {
+                    mutableStateOf(
+                        targetSet.memberIds.mapNotNull(::storedIdentityUuid).toSet(),
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    ThemedIconButton(
+                        onClick = { mode = ContactSetManagerMode.ListSets },
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                    ) {
+                        Icon(
+                            LinkpointIcons.Nav.Back,
+                            contentDescription = stringResource(ViewerResourceBridge.stringResByName("chat_action_back_cd")),
+                        )
+                    }
+                    Text(
+                        text = "${targetSet.name} · ${stringResource(FeatureSocialR.string.social_contact_sets_members)}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                ThemedHorizontalDivider()
+                if (friends.isEmpty()) {
+                    Text(
+                        text = stringResource(FeatureSocialR.string.social_contact_sets_members_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                } else {
+                    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+                    val defaultLocale = Locale.getDefault()
+                    val sortedFriends = remember(friends, activeLocaleTags, defaultLocale) {
+                        friends.sortedWith(
+                            compareBy<Friend, String?>(LocaleFormatters.nullableBlankLastComparator(locale = defaultLocale)) { it.name }
+                                .thenBy { it.id },
+                        )
+                    }
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .adaptiveSheetListHeight(columnScope = this, phoneMaxHeight = 320.dp, useWeightOnBottomSheet = true)
+                            .testTag("contact_set_members_list"),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                    ) {
+                        items(sortedFriends, key = { it.id }) { friend ->
+                            val isMember = friend.id in selectedIds
+                            val rowInteractionSource = remember(friend.id) { MutableInteractionSource() }
+                            SafeListItem(
+                                leadingContent = {
+                                    Icon(
+                                        imageVector = if (isMember) LinkpointIcons.Status.CheckCircle else LinkpointIcons.Status.RadioUnchecked,
+                                        contentDescription = null,
+                                        tint = if (isMember) Color(targetSet.colorArgb) else cs.onSurfaceVariant,
+                                    )
+                                },
+                                headlineContent = {
+                                    Text(
+                                        text = friend.name ?: "—",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .linkpointFocusRingIndicator(rowInteractionSource, shape = LocalLinkpointLook.current.tileShape)
+                                    .themedInteractiveState(interactionSource = rowInteractionSource, shape = LocalLinkpointLook.current.tileShape)
+                                    .semantics { selected = isMember }
+                                    .audioToggleable(value = isMember, interactionSource = rowInteractionSource, indication = LocalIndication.current, role = Role.Checkbox) { next ->
+                                        selectedIds = if (next) selectedIds + friend.id else selectedIds - friend.id
+                                    }
+                                    .testTagForPersonId("contact_set_member_toggle", friend.id),
+                            )
+                        }
+                    }
+                }
+                ThemedFlowActionRow(
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                ) {
+                    ThemedButton(
+                        onClick = { mode = ContactSetManagerMode.ListSets },
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    ) {
+                        Text(stringResource(ViewerResourceBridge.stringResByName("social_info_cancel")))
+                    }
+                    ThemedButton(
+                        onClick = {
+                            onSetMembers(targetSet.id, selectedIds)
+                            mode = ContactSetManagerMode.ListSets
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("contact_set_members_save_button"),
+                    ) {
+                        Text(stringResource(ViewerResourceBridge.stringResByName("social_contact_sets_save")))
+                    }
+                }
+            }
+        }
+    }
+}

@@ -15,8 +15,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -208,7 +208,7 @@ class TabletRailNonOverflowContractRobolectricTest {
     fun pipBoyTabletRelocatesTelemetryWithoutLosingDestinationsOrLiveStatus() {
         val pack = packFor(NavChrome.PIP_BOY)
         val app = testApp()
-        var scale by mutableStateOf(1f)
+        var scale by mutableFloatStateOf(1f)
         var selected by mutableStateOf(NavDestination.WORLD)
         composeRule.setContent {
             val baseDensity = LocalDensity.current
@@ -275,7 +275,7 @@ class TabletRailNonOverflowContractRobolectricTest {
         val palette = Palettes.ALL.firstOrNull { it.key == pack.key } ?: Palettes.ALL.first()
         var viewportHeight by mutableStateOf(720.dp)
         var pinnedItems by mutableStateOf(NavDestination.ALL_ITEMS.take(8))
-        var scale by mutableStateOf(1f)
+        var scale by mutableFloatStateOf(1f)
 
         composeRule.setContent {
             val baseDensity = LocalDensity.current
@@ -327,6 +327,153 @@ class TabletRailNonOverflowContractRobolectricTest {
                 )
                 assertTrue(
                     "Pip-Boy ${dest.name} ($heightDp, $count items, ${fontScale}x) must stay within rail bounds",
+                    bounds.top >= rail.top && bounds.bottom <= rail.bottom,
+                )
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun pipBoyRail_largeTypeLandscapeTabletsUndockTelemetryWithoutOverflow() {
+        val pack = packFor(NavChrome.PIP_BOY)
+        val palette = Palettes.ALL.firstOrNull { it.key == pack.key } ?: Palettes.ALL.first()
+        var viewportWidth by mutableStateOf(1280.dp)
+        var viewportHeight by mutableStateOf(720.dp)
+        var scale by mutableStateOf(1.5f)
+        var pinnedItems by mutableStateOf(NavDestination.PRIMARY_ITEMS)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, scale)) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = pack,
+                    largeTypeEnabled = true,
+                ) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.PIP_BOY,
+                            state = makeState(
+                                pack = pack,
+                                viewportWidthDp = viewportWidth,
+                                wideItems = pinnedItems,
+                            ),
+                        ) { Box(Modifier.fillMaxSize()) }
+                    }
+                }
+            }
+        }
+
+        data class LandscapeLargeTypeScenario(
+            val widthDp: Dp,
+            val heightDp: Dp,
+            val fontScale: Float,
+            val items: List<NavDestination>,
+        )
+        val scenarios = listOf(
+            LandscapeLargeTypeScenario(1280.dp, 720.dp, 1.5f, NavDestination.PRIMARY_ITEMS),
+            LandscapeLargeTypeScenario(1024.dp, 768.dp, 1.5f, NavDestination.ALL_ITEMS),
+            LandscapeLargeTypeScenario(1280.dp, 800.dp, 1.5f, NavDestination.ALL_ITEMS),
+            LandscapeLargeTypeScenario(1280.dp, 720.dp, 2.0f, NavDestination.PRIMARY_ITEMS),
+            LandscapeLargeTypeScenario(1024.dp, 768.dp, 2.0f, NavDestination.PRIMARY_ITEMS),
+            LandscapeLargeTypeScenario(1280.dp, 800.dp, 2.0f, NavDestination.PRIMARY_ITEMS),
+        )
+        val strictOverflowTolerancePx = 4f
+        for (scenario in scenarios) {
+            composeRule.runOnUiThread {
+                viewportWidth = scenario.widthDp
+                viewportHeight = scenario.heightDp
+                scale = scenario.fontScale
+                pinnedItems = scenario.items
+            }
+            composeRule.waitForIdle()
+
+            val rail = composeRule.onNodeWithTag("shell_pipboy_rail").getUnclippedBoundsInRoot()
+            val scrollRanges = collectVerticalScrollMaxValues()
+            assertTrue(
+                "Pip-Boy Large Type rail (${scenario.widthDp}x${scenario.heightDp}, ${scenario.items.size} items, ${scenario.fontScale}x) must not overflow beyond ${strictOverflowTolerancePx}px: $scrollRanges",
+                scrollRanges.isNotEmpty() && scrollRanges.all { it <= strictOverflowTolerancePx },
+            )
+            composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertDoesNotExist()
+            composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertDoesNotExist()
+            for (dest in scenario.items) {
+                val tab = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").assertIsDisplayed()
+                val bounds = tab.getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Pip-Boy ${dest.name} (${scenario.widthDp}x${scenario.heightDp}, ${scenario.fontScale}x) must retain 48dp target",
+                    bounds.height >= 48.dp && bounds.width >= 48.dp,
+                )
+                assertTrue(
+                    "Pip-Boy ${dest.name} (${scenario.widthDp}x${scenario.heightDp}, ${scenario.fontScale}x) must stay within rail bounds",
+                    bounds.top >= rail.top && bounds.bottom <= rail.bottom,
+                )
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w768dp-h1024dp-port")
+    fun pipBoyRail_largeTypePortrait768x1024UndocksTelemetryWithoutOverflow() {
+        val pack = packFor(NavChrome.PIP_BOY)
+        val palette = Palettes.ALL.firstOrNull { it.key == pack.key } ?: Palettes.ALL.first()
+        var scale by mutableStateOf(1.5f)
+        var pinnedItems by mutableStateOf(NavDestination.ALL_ITEMS)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, scale)) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = pack,
+                    largeTypeEnabled = true,
+                ) {
+                    Box(Modifier.size(width = 768.dp, height = 1024.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.PIP_BOY,
+                            state = makeState(
+                                pack = pack,
+                                viewportWidthDp = 768.dp,
+                                wideItems = pinnedItems,
+                            ),
+                        ) { Box(Modifier.fillMaxSize()) }
+                    }
+                }
+            }
+        }
+
+        val scenarios = listOf(
+            1.5f to NavDestination.ALL_ITEMS,
+            2.0f to NavDestination.ALL_ITEMS,
+            2.0f to NavDestination.PRIMARY_ITEMS,
+        )
+        val strictOverflowTolerancePx = 4f
+        for ((fontScale, expectedItems) in scenarios) {
+            composeRule.runOnUiThread {
+                scale = fontScale
+                pinnedItems = expectedItems
+            }
+            composeRule.waitForIdle()
+
+            val rail = composeRule.onNodeWithTag("shell_pipboy_rail").getUnclippedBoundsInRoot()
+            val scrollRanges = collectVerticalScrollMaxValues()
+            assertTrue(
+                "Pip-Boy Large Type 768x1024 rail (${expectedItems.size} items, ${fontScale}x) must not overflow beyond ${strictOverflowTolerancePx}px: $scrollRanges",
+                scrollRanges.isNotEmpty() && scrollRanges.all { it <= strictOverflowTolerancePx },
+            )
+            composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertDoesNotExist()
+            if (expectedItems.size == NavDestination.ALL_ITEMS.size) {
+                composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertDoesNotExist()
+            }
+            for (dest in expectedItems) {
+                val tab = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").assertIsDisplayed()
+                val bounds = tab.getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Pip-Boy ${dest.name} (768x1024, ${expectedItems.size} items, ${fontScale}x) must retain 48dp target",
+                    bounds.height >= 48.dp && bounds.width >= 48.dp,
+                )
+                assertTrue(
+                    "Pip-Boy ${dest.name} (768x1024, ${expectedItems.size} items, ${fontScale}x) must stay within rail bounds",
                     bounds.top >= rail.top && bounds.bottom <= rail.bottom,
                 )
             }
@@ -1718,7 +1865,7 @@ class TabletRailNonOverflowContractRobolectricTest {
         val fontScales = listOf(1.0f, 1.3f, 1.5f, 2.0f)
 
         var activeChrome by mutableStateOf(targetChromes.first())
-        var activeFontScale by mutableStateOf(1.0f)
+        var activeFontScale by mutableFloatStateOf(1.0f)
 
         composeRule.setContent {
             val baseDensity = LocalDensity.current
@@ -1804,7 +1951,7 @@ class TabletRailNonOverflowContractRobolectricTest {
         val fontScales = listOf(1.0f, 1.3f, 1.5f, 2.0f)
 
         var activeChrome by mutableStateOf(targetChromes.first())
-        var activeFontScale by mutableStateOf(1.0f)
+        var activeFontScale by mutableFloatStateOf(1.0f)
         var compactHeight by mutableStateOf(false)
         var viewportHeight by mutableStateOf(768.dp)
 

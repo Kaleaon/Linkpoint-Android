@@ -226,10 +226,10 @@ class SplitSheenPackerTest {
 
         val packed = requireNotNull(
             packSplitSheenRgba(
-                colorData = color,
-                roughnessData = rough,
-                colorTransform = xf,
-                roughnessTransform = xf,
+                sheenColorData = color,
+                sheenRoughnessData = rough,
+                sheenColorTransform = xf,
+                sheenRoughnessTransform = xf,
                 maxDimension = 64,
             ),
         )
@@ -257,10 +257,10 @@ class SplitSheenPackerTest {
 
         val packed = requireNotNull(
             packSplitSheenRgba(
-                colorData = color,
-                roughnessData = rough,
-                colorTransform = TextureTransform(offsetU = 0.5f, scaleU = 2f),
-                roughnessTransform = TextureTransform(),
+                sheenColorData = color,
+                sheenRoughnessData = rough,
+                sheenColorTransform = TextureTransform(offsetU = 0.5f, scaleU = 2f),
+                sheenRoughnessTransform = TextureTransform(),
                 maxDimension = 4,
             ),
         )
@@ -370,10 +370,10 @@ class SplitSheenPackerTest {
 
         val packed = requireNotNull(
             packSplitSheenRgba(
-                colorData = solidRgba(4, 4, r = 200, g = 100, b = 50, a = 255),
-                roughnessData = solidRgba(4, 4, r = 0, g = 0, b = 0, a = 128, usage = TextureUsage.LINEAR_DATA),
-                colorTransform = TextureTransform(),
-                roughnessTransform = TextureTransform(),
+                sheenColorData = solidRgba(4, 4, r = 200, g = 100, b = 50, a = 255),
+                sheenRoughnessData = solidRgba(4, 4, r = 0, g = 0, b = 0, a = 128, usage = TextureUsage.LINEAR_DATA),
+                sheenColorTransform = TextureTransform(),
+                sheenRoughnessTransform = TextureTransform(),
                 maxDimension = 16,
             ),
         )

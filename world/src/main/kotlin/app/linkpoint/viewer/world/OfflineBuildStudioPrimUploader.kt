@@ -156,6 +156,7 @@ internal fun OfflineBuildStudioRenderer.uploadStudioPrim(
 
     val mirrorMask = Geometry.mirrorMask(obj.scale.x, obj.scale.y, obj.scale.z)
     val planarKey = PlanarUvProjector.cacheKey(obj.textures, obj.scale)
+    val flexibleRotationKey = canonicalFlexibleRotationKey(obj.flexible, worldRot)
     val faces = PlanarUvProjector.applyIfNeeded(unprojectedFaces, obj.scale, obj.textures)
     val uploadedFaces = ArrayList<UploadedStudioPrimFace<GpuFace>>(faces.size)
     val legacyMaterials = session.scene.localLegacyMaterialsFor(obj.localId)
@@ -294,6 +295,7 @@ internal fun OfflineBuildStudioRenderer.uploadStudioPrim(
             mirrorMask = mirrorMask,
             planarUvCacheKey = planarKey,
             faces = uploadedFaces,
+            flexibleRotationKey = flexibleRotationKey,
         )
     }
 }
@@ -491,6 +493,8 @@ internal fun OfflineBuildStudioRenderer.buildMaterialInstance(
             sheenTextureRequiresShaderSrgbDecode = extendedPbr.sheenTextureRequiresShaderSrgbDecode,
             anisotropyTexture = extendedPbr.anisotropyTexture,
             anisotropyKhr = extendedPbr.anisotropyKhr,
+            iridescenceKhr = extendedPbr.iridescenceKhr,
+            iridescenceChannelMask = extendedPbr.iridescenceChannelMask,
         )
 
     WorldRenderOptimization.FilamentFaceShader.BLEND_LIT ->
@@ -522,6 +526,8 @@ internal fun OfflineBuildStudioRenderer.buildMaterialInstance(
             sheenTextureRequiresShaderSrgbDecode = extendedPbr.sheenTextureRequiresShaderSrgbDecode,
             anisotropyTexture = extendedPbr.anisotropyTexture,
             anisotropyKhr = extendedPbr.anisotropyKhr,
+            iridescenceKhr = extendedPbr.iridescenceKhr,
+            iridescenceChannelMask = extendedPbr.iridescenceChannelMask,
         )
 
     WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT ->
@@ -593,6 +599,8 @@ internal fun OfflineBuildStudioRenderer.buildMaterialInstance(
             sheenTextureRequiresShaderSrgbDecode = extendedPbr.sheenTextureRequiresShaderSrgbDecode,
             anisotropyTexture = extendedPbr.anisotropyTexture,
             anisotropyKhr = extendedPbr.anisotropyKhr,
+            iridescenceKhr = extendedPbr.iridescenceKhr,
+            iridescenceChannelMask = extendedPbr.iridescenceChannelMask,
         )
 
     WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK,
@@ -818,10 +826,10 @@ internal fun OfflineBuildStudioRenderer.scheduleSplitExtendedPbrPacks(allowLitRe
                 decodeOnce(key.sheenRoughnessTextureId) ?: continue
             }
             packSplitSheenRgba(
-                colorData = colorTex,
-                roughnessData = roughTex,
-                colorTransform = key.sheenColorTransform,
-                roughnessTransform = key.sheenRoughnessTransform,
+                sheenColorData = colorTex,
+                sheenRoughnessData = roughTex,
+                sheenColorTransform = key.sheenColorTransform,
+                sheenRoughnessTransform = key.sheenRoughnessTransform,
                 maxDimension = key.targetMaxDimension,
             )?.let { packedSheen[key] = it }
         }

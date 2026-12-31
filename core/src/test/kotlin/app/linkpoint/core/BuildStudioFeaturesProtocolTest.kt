@@ -11,14 +11,12 @@ import app.linkpoint.core.scene.ExtendedMeshFlags
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
-import app.linkpoint.core.scene.ObjectChange
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PARAMS_LIGHT
 import app.linkpoint.core.scene.PARAMS_LIGHT_IMAGE
 import app.linkpoint.core.scene.PARAMS_REFLECTION_PROBE
 import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.SculptInfo
-import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking

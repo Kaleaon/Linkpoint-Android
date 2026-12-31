@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.AvatarBodyMesh
-import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.shared.PackedFilamentMeshFace

@@ -130,6 +130,7 @@ internal suspend fun ViewerHost.switchActiveGridCacheLocked(
         },
     ) {
         withContext(Dispatchers.IO) {
+            uiSounds.stop()
             backgroundCache.resetPendingWrites()
             try {
                 caches.switchGrid(targetKey)
@@ -410,6 +411,7 @@ internal suspend fun ViewerHost.clearActiveGridCachesLocked() {
         try {
             withContext(Dispatchers.Main) {
                 webViewStorage.clearGridStorage(activeKey)
+                disposeBulkUploadState()
             }
             backgroundCache.resetPendingWrites()
             inventorySoundPreview.stop()
@@ -433,6 +435,10 @@ internal suspend fun ViewerHost.clearActiveGridCachesLocked() {
             prefs.clearGridSessionCaches(activeKey)
             clearInMemoryRecentPeopleForPurgedStorage()
             val _ = appSearchIndexManager.clearGrid(activeKey)
+            val _ = BulkUploadSpooler.cleanupStaleDirs(
+                cacheDir = app.cacheDir,
+                keepDirPath = activeBulkUploadSpoolDirPath,
+            )
             recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
             lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(activeKey)
             cachedFavoritesRevision.value += 1L
@@ -463,6 +469,7 @@ internal suspend fun ViewerHost.clearAllGridCachesLocked() {
         try {
             withContext(Dispatchers.Main) {
                 webViewStorage.clearAllGridsStorage()
+                disposeBulkUploadState()
             }
             backgroundCache.resetPendingWrites()
             inventorySoundPreview.stop()

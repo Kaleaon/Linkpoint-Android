@@ -22,8 +22,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
@@ -32,8 +34,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
-import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.world.shared.MarqueeSelectionRect
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 /**
  * Bundled Box Select and Copy Selection mode state & callbacks passed from live or offline
@@ -82,6 +84,25 @@ fun resolveBuildMarqueeStrokeColors(
 }
 
 /**
+ * Resolves the marquee interior fill color for [BuildMarqueeOverlay].
+ * In [ChromeProfile.BRUTALIST], returns [Color.Transparent] so the dashed wireframe selection box
+ * stays clear without drawing a translucent wash or occluding 3D objects inside the selection.
+ */
+fun resolveBuildMarqueeFillColor(
+    colorScheme: ColorScheme,
+    chromeProfile: ChromeProfile,
+    highContrast: Boolean = false,
+): Color = if (chromeProfile == ChromeProfile.BRUTALIST) {
+    Color.Transparent
+} else {
+    colorScheme.subtleContainerTint(
+        tone = ContainerTone.PRIMARY,
+        alpha = 0.16f,
+        highContrast = highContrast,
+    )
+}
+
+/**
  * 2D viewport overlay for Build Studio Box Select and Copy Selection modes.
  *
  * Renders:
@@ -96,6 +117,7 @@ fun BuildMarqueeOverlay(
     copySelectionEnabled: Boolean,
     selectedCount: Int,
     modifier: Modifier = Modifier,
+    horizontalAnchor: HingeSafeOverlayHorizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
 ) {
     if (!boxSelectEnabled && !copySelectionEnabled && marqueeRect == null) return
     val cs = MaterialTheme.colorScheme
@@ -114,7 +136,11 @@ fun BuildMarqueeOverlay(
             }
             val strokeColor = marqueeColors.strokeColor
             val haloColor = marqueeColors.haloColor
-            val fillColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f)
+            val fillColor = resolveBuildMarqueeFillColor(
+                colorScheme = cs,
+                chromeProfile = look.chromeProfile,
+                highContrast = look.highContrast,
+            )
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
@@ -130,11 +156,13 @@ fun BuildMarqueeOverlay(
                 val handleHaloRadiusPx = handleRadiusPx + 1.5.dp.toPx()
                 val dashEffect = PathEffect.dashPathEffect(floatArrayOf(dashPx, gapPx), 0f)
 
-                drawRect(
-                    color = fillColor,
-                    topLeft = topLeft,
-                    size = rectSize,
-                )
+                if (fillColor != Color.Transparent) {
+                    drawRect(
+                        color = fillColor,
+                        topLeft = topLeft,
+                        size = rectSize,
+                    )
+                }
                 drawRect(
                     color = haloColor,
                     topLeft = topLeft,
@@ -170,19 +198,20 @@ fun BuildMarqueeOverlay(
 
         val pillText = when {
             boxSelectEnabled && selectedCount > 0 ->
-                viewerStringResource("world_build_studio_marquee_pill_drag_count", "Drag to box-select · %1\$d selected", selectedCount)
+                stringResource(BuildStudioR.string.world_build_studio_marquee_pill_drag_count, selectedCount)
 
             boxSelectEnabled ->
-                viewerStringResource("world_build_studio_marquee_pill_drag", "Drag to box-select")
+                stringResource(BuildStudioR.string.world_build_studio_marquee_pill_drag)
 
             copySelectionEnabled ->
-                viewerStringResource("world_build_studio_copy_pill_hint", "Tap a surface to copy selection")
+                stringResource(BuildStudioR.string.world_build_studio_copy_pill_hint)
 
             else -> null
         }
         if (pillText != null) {
             HingeSafeOverlayFrame(
                 verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                horizontalAnchor = horizontalAnchor,
                 paneContentAlignment = Alignment.TopCenter,
                 paneTestTag = "build_selection_mode_pill_hinge_pane",
                 modifier = Modifier.fillMaxSize(),

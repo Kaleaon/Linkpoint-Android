@@ -75,10 +75,17 @@
         // KHR_materials_anisotropy (scalar + optional linear RG direction / B strength map)
         { type : float,  name : uAnisotropy },
         { type : float3, name : uAnisotropyDirection },
-        // KHR_materials_iridescence scalar parameters (zero-sampler analytic thin-film Fresnel shift).
+        // KHR_materials_iridescence (Filament 1.82.0 native iridescence inputs + optional linear
+        // maps packed into uClearcoatMap: direct/RG8 uses R = factor, G = thickness; RGBA8
+        // clearcoat+iridescence repack uses R = clearcoat, G = clearcoatRoughness, B = iridescence
+        // factor, A = iridescence thickness; zero extra samplers).
         { type : float,  name : uIridescenceFactor, default : 0.0 },
         { type : float,  name : uIridescenceIor, default : 1.3 },
         { type : float,  name : uIridescenceThickness, default : 400.0 },
+        { type : float,  name : uIridescenceThicknessMin, default : 100.0 },
+        { type : float,  name : uIridescenceChannelMask, default : 0.0 },
+        { type : float4, name : uKhrIridescenceXform },
+        { type : float,  name : uKhrIridescenceRotation, default : 0.0 },
         // KHR_materials_diffuse_transmission scalar parameters (Filament 1.82.0 lit shading model
         // native diffuseTransmission / diffuseTransmissionColor; zero extra samplers).
         { type : float,  name : uDiffuseTransmissionFactor, default : 0.0 },

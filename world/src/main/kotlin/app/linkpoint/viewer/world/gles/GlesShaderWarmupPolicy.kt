@@ -29,6 +29,10 @@ data class GlesShaderWarmupPolicy(
     val postBloomEligible: Boolean
         get() = preferEs3 && optionalPostFxEligible
 
+    /** True when ES 3.0 STANDARD extended PBR shaders (`PRIM_LIT_EXT`, `RIGGED_MESH_EXT`) are eligible. */
+    val extendedPbrEligible: Boolean
+        get() = preferEs3 && tierPolicy.tier != DeviceTier.CONSTRAINED
+
     /** Returns whether [id] should be warmed up by [GlesShaderLibrary.warmUpNext]. */
     fun isEligibleForWarmup(id: GlesShaderProgramId): Boolean = when (id) {
         GlesShaderProgramId.SHADOW_DEPTH,
@@ -38,6 +42,12 @@ data class GlesShaderWarmupPolicy(
         -> shadowsEligible
 
         GlesShaderProgramId.POST_BLOOM -> postBloomEligible
+
+        // Extended PBR variants are lazily compiled on first draw to avoid shader warmup hitches
+        // in scenes without extended PBR materials.
+        GlesShaderProgramId.PRIM_LIT_EXT,
+        GlesShaderProgramId.RIGGED_MESH_EXT,
+        -> false
 
         GlesShaderProgramId.GOD_RAYS,
         GlesShaderProgramId.WEATHER_PRECIP,

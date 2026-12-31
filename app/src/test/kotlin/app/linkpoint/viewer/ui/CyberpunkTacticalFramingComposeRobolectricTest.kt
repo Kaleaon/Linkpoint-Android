@@ -51,12 +51,16 @@ import app.linkpoint.core.mcp.McpExecutionResult
 import app.linkpoint.core.mcp.McpPolicyController
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
+import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.QuickRoutineStartResult
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.StreamMeta
 import app.linkpoint.viewer.audio.StreamStatus
+import app.linkpoint.viewer.data.Hud2dClusterId
+import app.linkpoint.viewer.data.Hud2dClusterPosition
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.ChamferSurfaceRole
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -1332,6 +1336,15 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
                     glassEnabled = false,
                 )
                 androidx.compose.foundation.layout.Column {
+                    MoreProfileCard(
+                        accountLabel = "Test Resident",
+                        presenceStatus = PresenceStatus.ONLINE,
+                        layout = activeLayout,
+                        look = look,
+                        hubChrome = hubChrome,
+                        glassEnabled = false,
+                        onClick = {},
+                    )
                     MoreHubTile(
                         tile = MoreHubTileModel(
                             testTag = "cyberpunk_hub_tile_chamfer_test",
@@ -1359,6 +1372,7 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
         }
 
         composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("more_item_my_profile").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("cyberpunk_hub_tile_chamfer_test").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
 
@@ -1366,23 +1380,118 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
         val sampleSize = Size(100f, 100f)
         assertEquals(8.dp, resolveChamferCutSize(LayoutPacks.CYBERPUNK, ChamferSurfaceRole.TILE))
         assertEquals(8.dp, resolveChamferCutSize(LayoutPacks.CYBERPUNK, ChamferSurfaceRole.CARD))
+        assertEquals(8.dp, resolveMoreProfileCardChamferSize(LayoutPacks.CYBERPUNK))
         assertEquals(8f, (capturedTileShape as CutCornerShape).topEnd.toPx(sampleSize, density), 0.001f)
         assertEquals(8f, (capturedCardShape as CutCornerShape).topEnd.toPx(sampleSize, density), 0.001f)
+        assertEquals(
+            resolveMoreProfileCardChamferSize(LayoutPacks.CYBERPUNK).value,
+            (capturedCardShape as CutCornerShape).topEnd.toPx(sampleSize, density),
+            0.001f,
+        )
 
         composeRule.runOnUiThread { highContrast = true }
         composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("more_item_my_profile").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
+        assertEquals(
+            resolveMoreProfileCardChamferSize(LayoutPacks.CYBERPUNK).value,
+            (capturedCardShape as CutCornerShape).topEnd.toPx(sampleSize, density),
+            0.001f,
+        )
 
         composeRule.runOnUiThread {
             highContrast = false
             activeLayout = LayoutPacks.STARGATE
         }
         composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("more_item_my_profile").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("cyberpunk_hub_tile_chamfer_test").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
         assertEquals(5.dp, resolveChamferCutSize(LayoutPacks.STARGATE, ChamferSurfaceRole.TILE))
         assertEquals(6.dp, resolveChamferCutSize(LayoutPacks.STARGATE, ChamferSurfaceRole.CARD))
+        assertEquals(6.dp, resolveMoreProfileCardChamferSize(LayoutPacks.STARGATE))
         assertEquals(5f, (capturedTileShape as CutCornerShape).topEnd.toPx(sampleSize, density), 0.001f)
         assertEquals(6f, (capturedCardShape as CutCornerShape).topEnd.toPx(sampleSize, density), 0.001f)
+        assertEquals(
+            resolveMoreProfileCardChamferSize(LayoutPacks.STARGATE).value,
+            (capturedCardShape as CutCornerShape).topEnd.toPx(sampleSize, density),
+            0.001f,
+        )
+    }
+
+    @Test
+    fun cyberpunkTouchCockpitHeaderAndSnapDeflectionEnforceHighContrast2DpStrokeFloor() {
+        val palette = Palettes.byKey("vaporwave")
+        val cs = buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK)
+        val lp = buildLinkpointExtraColors(palette, LayoutPacks.CYBERPUNK)
+        val standardLook = LookResolver.resolve(LayoutPacks.CYBERPUNK, cs, lp, highContrast = false)
+        val highContrastLook = LookResolver.resolve(LayoutPacks.CYBERPUNK, cs, lp, highContrast = true)
+        val wideCustomPack = LayoutPacks.CYBERPUNK.copy(borderWidth = 3.dp)
+        val wideCustomLook = LookResolver.resolve(
+            wideCustomPack,
+            buildLinkpointColorScheme(palette, wideCustomPack),
+            buildLinkpointExtraColors(palette, wideCustomPack),
+            highContrast = false,
+        )
+
+        assertEquals(1.5.dp, standardLook.cornerTickStrokeWidth(baseWidth = 1.5.dp))
+        assertEquals(2.dp, highContrastLook.cornerTickStrokeWidth(baseWidth = 1.5.dp))
+        assertEquals(3.dp, wideCustomLook.cornerTickStrokeWidth(baseWidth = 1.5.dp))
+
+        assertEquals(1.25.dp, resolveHud2dSnapDeflectionRawCellStrokeWidth(highContrast = false))
+        assertEquals(2.dp, resolveHud2dSnapDeflectionRawCellStrokeWidth(highContrast = true))
+        assertEquals(1.5.dp, resolveHud2dSnapDeflectionConnectorStrokeWidth(highContrast = false))
+        assertEquals(2.dp, resolveHud2dSnapDeflectionConnectorStrokeWidth(highContrast = true))
+
+        val cameraRig = CameraRig()
+        var highContrast by mutableStateOf(false)
+        val presentationState = ExternalPresentationState(
+            theaterModeEnabled = true,
+            activeDisplayId = 1,
+            activeDisplayName = "Night City Deck Display",
+            activeDisplayWidthPx = 1920,
+            activeDisplayHeightPx = 1080,
+            externalSurfaceReady = true,
+        )
+        val deflectedGuide = Hud2dActiveDragGuide(
+            clusterId = Hud2dClusterId.MOVEMENT_PAD,
+            snappedPosition = Hud2dClusterPosition(x = 0.25f, y = 0.75f),
+            previewBounds = HudRect(left = 96f, top = 220f, right = 180f, bottom = 304f),
+            wasDeflected = true,
+            rawBounds = HudRect(left = 40f, top = 160f, right = 124f, bottom = 244f),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = LayoutPacks.CYBERPUNK,
+                highContrastOverride = highContrast,
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    WorldTouchCockpit(
+                        presentationState = presentationState,
+                        cameraRig = cameraRig,
+                        bodyYawRadiansProvider = { 0f },
+                        onToggleShowWornHuds = {},
+                        onExitTheaterMode = {},
+                        chatContent = { Text("Chat") },
+                        radarContent = { Text("Radar") },
+                        inventoryContent = { Text("Inventory") },
+                        phototoolsContent = { Text("Phototools") },
+                    )
+                    Hud2dSnapGridOverlay(
+                        layoutSettings = HudOverlayLayoutSettings(),
+                        activeDragGuide = deflectedGuide,
+                    )
+                }
+            }
+        }
+
+        for (hc in listOf(false, true)) {
+            composeRule.runOnIdle { highContrast = hc }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("world_touch_cockpit").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("world_hud_2d_snap_grid_guide").assertIsDisplayed()
+        }
     }
 }

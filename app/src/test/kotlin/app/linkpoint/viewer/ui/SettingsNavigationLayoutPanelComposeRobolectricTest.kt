@@ -9,6 +9,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -20,6 +22,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -75,6 +78,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @RunWith(RobolectricTestRunner::class)
 class SettingsNavigationLayoutPanelComposeRobolectricTest {
@@ -159,19 +163,36 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("settings_nav_layout_row_groups")
             .performScrollTo()
             .assert(hasAnyDescendant(hasText(moreHubStatus, substring = true)))
-        val _ = composeRule.onNodeWithTag("settings_nav_layout_visibility_groups")
-            .performScrollTo()
-            .assertIsEnabled()
+        val visibleState = app.getString(R.string.settings_nav_layout_status_visible)
+        val hiddenState = app.getString(FeatureSettingsR.string.settings_nav_layout_status_hidden)
+        val protectedState = app.getString(R.string.settings_nav_layout_status_protected)
+        val swapSourceState = app.getString(R.string.settings_nav_layout_status_swap_source)
+
+        val groupsVis = composeRule.onNodeWithTag("settings_nav_layout_visibility_groups")
+        val _ = groupsVis.performScrollTo()
+        val _ = groupsVis.assertIsEnabled()
+        val _ = groupsVis.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ToggleableState))
+        val _ = groupsVis.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, visibleState),
+        )
 
         val worldVis = composeRule.onNodeWithTag("settings_nav_layout_visibility_world")
         val _ = worldVis.performScrollTo()
         val _ = worldVis.assertIsNotEnabled()
         val _ = worldVis.assertWidthIsAtLeast(48.dp)
         val _ = worldVis.assertHeightIsAtLeast(48.dp)
+        val _ = worldVis.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ToggleableState))
+        val _ = worldVis.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, protectedState),
+        )
 
         val moreVis = composeRule.onNodeWithTag("settings_nav_layout_visibility_more")
         val _ = moreVis.performScrollTo()
         val _ = moreVis.assertIsNotEnabled()
+        val _ = moreVis.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ToggleableState))
+        val _ = moreVis.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, protectedState),
+        )
 
         // Verify row CustomAccessibilityActions are registered
         val groupsNode = composeRule.onNodeWithTag("settings_nav_layout_row_groups").fetchSemanticsNode()
@@ -202,24 +223,42 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         val _ = groupsSwap.performScrollTo()
         val _ = groupsSwap.assertWidthIsAtLeast(48.dp)
         val _ = groupsSwap.assertHeightIsAtLeast(48.dp)
+        val _ = groupsSwap.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ToggleableState))
+        val _ = groupsSwap.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
         val _ = groupsSwap.performClick()
         composeRule.waitForIdle()
+        val _ = groupsSwap.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ToggleableState))
+        val _ = groupsSwap.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, swapSourceState),
+        )
 
         val outfitsSwap = composeRule.onNodeWithTag("settings_nav_layout_swap_outfits")
         val _ = outfitsSwap.performScrollTo()
+        val _ = outfitsSwap.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ToggleableState))
+        val _ = outfitsSwap.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
         val _ = outfitsSwap.performClick()
         composeRule.waitForIdle()
 
         assertEquals(4, host.navigationLayoutSettings.value.destinationOrder.indexOf("outfits"))
         assertEquals(6, host.navigationLayoutSettings.value.destinationOrder.indexOf("groups"))
+        val _ = groupsSwap.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ToggleableState))
+        val _ = groupsSwap.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
 
         // Verify Hide/Show toggle on non-protected destination
         val parcelVis = composeRule.onNodeWithTag("settings_nav_layout_visibility_parcel")
         val _ = parcelVis.performScrollTo()
         val _ = parcelVis.assertIsEnabled()
+        val _ = parcelVis.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ToggleableState))
+        val _ = parcelVis.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, visibleState),
+        )
         val _ = parcelVis.performClick()
         composeRule.waitForIdle()
         assertTrue(host.navigationLayoutSettings.value.isHidden("parcel"))
+        val _ = parcelVis.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ToggleableState))
+        val _ = parcelVis.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, hiddenState),
+        )
 
         // Verify Workflow Preset chip
         val socialPresetChip = composeRule.onNodeWithTag("settings_nav_layout_preset_social")
@@ -793,7 +832,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
             )
         }
 
-        val customLabel = app.getString(R.string.settings_nav_layout_preset_custom)
+        val customLabel = app.getString(FeatureSettingsR.string.settings_nav_layout_preset_custom)
         val expectedSubtitle = app.resources.getQuantityString(
             R.plurals.settings_nav_layout_panel_subtitle,
             NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER.size,
@@ -810,8 +849,8 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
 
         val groupsLabel = app.getString(NavDestination.GROUPS.labelRes)
         val inventoryLabel = app.getString(NavDestination.INVENTORY.labelRes)
-        val expectedGroupsRowTitle = app.getString(R.string.settings_nav_layout_row_title, 5, groupsLabel)
-        val expectedInventoryRowTitle = app.getString(R.string.settings_nav_layout_row_title, 6, inventoryLabel)
+        val expectedGroupsRowTitle = app.getString(FeatureSettingsR.string.settings_nav_layout_row_title, 5, groupsLabel)
+        val expectedInventoryRowTitle = app.getString(FeatureSettingsR.string.settings_nav_layout_row_title, 6, inventoryLabel)
         val _ = composeRule.onNodeWithTag("settings_nav_layout_row_groups")
             .performScrollTo()
             .assert(hasAnyDescendant(hasText(expectedGroupsRowTitle)))
@@ -1472,8 +1511,8 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
     @Test
     fun boundaryHandoffFallsBackToRowContainerWhenBothMoveButtonsDisable() {
         composeRule.setContent {
-            var index by remember { mutableStateOf(1) }
-            var totalCount by remember { mutableStateOf(2) }
+            var index by remember { mutableIntStateOf(1) }
+            var totalCount by remember { mutableIntStateOf(2) }
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 NavigationLayoutDestinationRow(
                     key = NavigationLayoutSettings.KEY_GROUPS,
@@ -1642,7 +1681,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
 
     @Test
     fun highFontScaleCompactDestinationRowWrapsTextWithoutClipping48dpActions() {
-        var fontScale by mutableStateOf(1.75f)
+        var fontScale by mutableFloatStateOf(1.75f)
         composeRule.setContent {
             val baseDensity = LocalDensity.current
             val scaledDensity = Density(density = baseDensity.density, fontScale = fontScale)
@@ -1757,6 +1796,34 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun swapCancelClearsSwapButtonStateDescriptionWithoutToggleSemantics() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.resetNavigationLayoutSettings()
+
+        setPanelContent(host)
+
+        val swapSourceState = app.getString(R.string.settings_nav_layout_status_swap_source)
+        val groupsSwap = composeRule.onNodeWithTag("settings_nav_layout_swap_groups")
+        val _ = groupsSwap.performScrollTo()
+        val _ = groupsSwap.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ToggleableState))
+        val _ = groupsSwap.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
+
+        val _ = groupsSwap.performClick()
+        composeRule.waitForIdle()
+        val _ = groupsSwap.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ToggleableState))
+        val _ = groupsSwap.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, swapSourceState),
+        )
+
+        val _ = groupsSwap.performScrollTo()
+        val _ = groupsSwap.performClick()
+        composeRule.waitForIdle()
+        val _ = groupsSwap.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ToggleableState))
+        val _ = groupsSwap.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
     }
 
     private fun setPanelContent(

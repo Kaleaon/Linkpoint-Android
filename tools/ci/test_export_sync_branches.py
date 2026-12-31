@@ -89,6 +89,9 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "viewer-host-ui/build.gradle.kts": ("// viewer-host-ui build\n", False),
             "feature-build-studio/build.gradle.kts": ("// feature-build-studio build\n", False),
             "feature-settings/build.gradle.kts": ("// feature-settings build\n", False),
+            "feature-inventory/build.gradle.kts": ("// feature-inventory build\n", False),
+            "feature-social/build.gradle.kts": ("// feature-social build\n", False),
+            "feature-world-tools/build.gradle.kts": ("// feature-world-tools build\n", False),
             "wear-contract/build.gradle.kts": ("// wear-contract build\n", False),
             "core/build.gradle.kts": ("// core build\n", False),
             "LICENSE": ("Apache-2.0\n", False),
@@ -114,6 +117,9 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "viewer-host-ui/src/main/kotlin/ViewerHostUi.kt": ("class ViewerHostUi\n", False),
             "feature-build-studio/src/main/kotlin/FeatureBuildStudio.kt": ("class FeatureBuildStudio\n", False),
             "feature-settings/src/main/kotlin/FeatureSettings.kt": ("class FeatureSettings\n", False),
+            "feature-inventory/src/main/kotlin/FeatureInventory.kt": ("class FeatureInventory\n", False),
+            "feature-social/src/main/kotlin/FeatureSocial.kt": ("class FeatureSocial\n", False),
+            "feature-world-tools/src/main/kotlin/FeatureWorldTools.kt": ("class FeatureWorldTools\n", False),
             "gradle/libs.versions.toml": ("[versions]\n", False),
             "materials/prim.mat": ("material { name : Prim }\n", False),
             # tests-only allowlisted directories
@@ -140,6 +146,9 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "viewer-host-ui/src/test/kotlin/ViewerHostUiTest.kt": ("class ViewerHostUiTest\n", False),
             "feature-build-studio/src/test/kotlin/FeatureBuildStudioTest.kt": ("class FeatureBuildStudioTest\n", False),
             "feature-settings/src/test/kotlin/FeatureSettingsTest.kt": ("class FeatureSettingsTest\n", False),
+            "feature-inventory/src/test/kotlin/FeatureInventoryTest.kt": ("class FeatureInventoryTest\n", False),
+            "feature-social/src/test/kotlin/FeatureSocialTest.kt": ("class FeatureSocialTest\n", False),
+            "feature-world-tools/src/test/kotlin/FeatureWorldToolsTest.kt": ("class FeatureWorldToolsTest\n", False),
             "wear/src/test/kotlin/WearTest.kt": ("class WearTest\n", False),
             "wear/src/androidTest/kotlin/WearAndroidTest.kt": ("class WearAndroidTest\n", False),
             "macrobenchmark/build.gradle.kts": ("// macrobenchmark build\n", False),
@@ -199,7 +208,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         import_files = sorted(
             p.relative_to(import_dir).as_posix() for p in import_dir.rglob("*") if p.is_file()
         )
-        self.assertEqual(len(import_files), 45)
+        self.assertEqual(len(import_files), 51)
         self.assertIn("app/google-services.json", import_files)
         self.assertEqual((import_dir / "app/google-services.json").read_bytes(), (work / "app/google-services.json").read_bytes())
         self.assertNotIn("app/service-account.json", import_files)
@@ -281,7 +290,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         tests_files = sorted(
             p.relative_to(tests_dir).as_posix() for p in tests_dir.rglob("*") if p.is_file()
         )
-        self.assertEqual(len(tests_files), 29)  # 28 test/fixture/benchmark/harness files + SYNC_MANIFEST.json
+        self.assertEqual(len(tests_files), 32)  # 31 test/fixture/benchmark/harness files + SYNC_MANIFEST.json
         self.assertIn("SYNC_MANIFEST.json", tests_files)
         self.assertIn("wear-contract/src/test/kotlin/WearContractTest.kt", tests_files)
         self.assertIn("app/src/benchmark/res/xml/network_security_config.xml", tests_files)
@@ -316,9 +325,9 @@ class ExportSyncBranchesTest(unittest.TestCase):
         manifest = json.loads((tests_dir / "SYNC_MANIFEST.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["source_sha"], sha)
         self.assertEqual(manifest["branch"], "tests-only")
-        self.assertEqual(manifest["import_build_file_count"], 45)
-        self.assertEqual(manifest["tests_only_file_count"], 28)
-        self.assertEqual(manifest["tests_only_total_files"], 29)
+        self.assertEqual(manifest["import_build_file_count"], 51)
+        self.assertEqual(manifest["tests_only_file_count"], 31)
+        self.assertEqual(manifest["tests_only_total_files"], 32)
         self.assertIn("wear-contract/src/test/", manifest["included_prefixes"])
         self.assertIn("app/src/benchmark/", manifest["included_prefixes"])
         self.assertIn("app/src/main/design-tokens/", manifest["included_prefixes"])
@@ -357,7 +366,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
 
         # Verify remote branches exist and contain expected trees.
         remote_import_files = self._git(remote, "ls-tree", "-r", "--name-only", "import-build").splitlines()
-        self.assertEqual(len(remote_import_files), 45)
+        self.assertEqual(len(remote_import_files), 51)
         self.assertIn("compose_stability.conf", remote_import_files)
         self.assertIn("core/src/mcpSchema/kotlin/McpSchema.kt", remote_import_files)
         self.assertIn("gradlew", remote_import_files)
@@ -372,7 +381,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertEqual(remote_import_modes["tools/compile_materials.sh"], "100755")
         self.assertEqual(remote_import_modes["tools/ci/setup_filament_matc.sh"], "100755")
         remote_tests_files = self._git(remote, "ls-tree", "-r", "--name-only", "tests-only").splitlines()
-        self.assertEqual(len(remote_tests_files), 29)
+        self.assertEqual(len(remote_tests_files), 32)
         self.assertIn("SYNC_MANIFEST.json", remote_tests_files)
         self.assertIn("app/src/benchmark/res/xml/network_security_config.xml", remote_tests_files)
         self.assertIn("app/src/main/design-tokens/canonical-tokens.json", remote_tests_files)
@@ -781,7 +790,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             )
             ext_files = self._git(ext_remote, "ls-tree", "-r", "--name-only", "main").splitlines()
             self.assertIn("SYNC_MANIFEST.json", ext_files)
-            self.assertEqual(len(ext_files), 29)
+            self.assertEqual(len(ext_files), 32)
 
             # CLI invocation reads LINKPOINT_TESTS_REPO / TESTS_REPO_TOKEN from env without leaking token.
             (work / "core/src/test/kotlin/CoreTest.kt").write_text("class CoreTestV2\n", encoding="utf-8")
@@ -2219,7 +2228,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertNotIn("tools/ci/filament_matc.sha256", result.tests_only_files)
 
         # Ensure import-build file set stays untouched by CI tests and baselines.
-        self.assertEqual(result.import_build_count, 45)
+        self.assertEqual(result.import_build_count, 51)
         self.assertNotIn("tools/ci/test_sample_guardrail.py", result.import_build_files)
         self.assertNotIn("tools/ci/app_test_shard_timings.json", result.import_build_files)
         self.assertNotIn("tools/ci/baseline_common.py", result.import_build_files)
@@ -2239,9 +2248,9 @@ class ExportSyncBranchesTest(unittest.TestCase):
             manifest["included_exact_files"],
             sorted(export_sync_branches.TESTS_ONLY_EXACT_FILES),
         )
-        self.assertEqual(len(export_sync_branches.TESTS_ONLY_EXACT_FILES), 20)
+        self.assertEqual(len(export_sync_branches.TESTS_ONLY_EXACT_FILES), 19)
 
-        # Verify against the real repository: all 20 exact baseline/allowlist/runtime files and all
+        # Verify against the real repository: all 19 exact baseline/allowlist/runtime files and all
         # raw_material_icons_allowlist shards export into tests-only, while orphaned
         # tools/ci/test_*.py suites and non-test CI scripts do not.
         repo_result = self._repo_export_result

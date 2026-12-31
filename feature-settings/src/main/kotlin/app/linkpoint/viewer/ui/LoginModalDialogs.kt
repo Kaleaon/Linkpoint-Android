@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.*
+import androidx.compose.ui.res.stringResource
 import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.login.Grid
 import app.linkpoint.viewer.ViewerHost
@@ -8,6 +9,7 @@ import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @Composable
 fun LoginModalDialogs(
@@ -82,14 +84,9 @@ fun LoginModalDialogs(
 
     pendingRemoveAccount?.let { (profile, gridLabel) ->
         ConfirmDestructiveDialog(
-            title = viewerStringResource("social_confirm_remove_account_title", "Remove Saved Account?"),
-            message = viewerStringResource(
-                "social_confirm_remove_account_message",
-                "Removes \"%1\$s\" (%2\$s) and any Keystore-encrypted password stored on this device.",
-                profile.residentName,
-                gridLabel,
-            ),
-            confirmLabel = viewerStringResource("social_confirm_remove_account_action", "Remove Account"),
+            title = stringResource(FeatureSettingsR.string.social_confirm_remove_account_title),
+            message = stringResource(FeatureSettingsR.string.social_confirm_remove_account_message, profile.residentName, gridLabel),
+            confirmLabel = stringResource(FeatureSettingsR.string.social_confirm_remove_account_action),
             onConfirm = { onConfirmRemoveAccount(profile) },
             onDismiss = onDismissRemoveAccount,
             confirmTestTag = "login_remove_account_confirm",
@@ -120,7 +117,7 @@ fun LoginModalDialogs(
         ConfirmDestructiveDialog(
             title = viewerStringResource("shell_login_confirm_delete_grid_title", "Delete Custom Grid?"),
             message = message,
-            confirmLabel = viewerStringResource("shell_login_confirm_delete_grid_action", "Delete Grid"),
+            confirmLabel = stringResource(FeatureSettingsR.string.shell_login_confirm_delete_grid_action),
             onConfirm = { onConfirmDeleteCustomGrid(targetGrid.key) },
             onDismiss = onDismissDeleteCustomGrid,
             confirmTestTag = "login_delete_grid_confirm",

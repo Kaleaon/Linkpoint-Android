@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import android.opengl.GLES20
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.scene.AlphaMode
@@ -21,6 +22,8 @@ import app.linkpoint.viewer.world.gles.isGlesAvatarSkinSubsurfaceAllowed
 import app.linkpoint.viewer.world.gles.isGlesTransmissiveDrawItem
 import app.linkpoint.viewer.world.gles.resolveGlesDiffuseTransmissionSubsurfaceUniforms
 import app.linkpoint.viewer.world.gles.resolveGlesFaceMaterial
+import app.linkpoint.viewer.world.gles.resolveGlesTransmissivePassState
+import app.linkpoint.viewer.world.gles.shouldUseGlesWaterRefraction
 import app.linkpoint.viewer.world.gles.uploadGlesSubsurfaceUniforms
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier
 import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
@@ -423,6 +426,48 @@ class GlesGltfTransmissionAndSubsurfaceTest {
             assertFalse("$label must omit uVolumeAbsorption", fs.contains("uVolumeAbsorption"))
             assertFalse("$label must omit uRefractColorTex", fs.contains("uRefractColorTex"))
             assertFalse("$label must omit uTransmissionThicknessMap", fs.contains("uTransmissionThicknessMap"))
+            assertFalse("$label must omit sampleRefractColorLinear", fs.contains("sampleRefractColorLinear"))
+        }
+    }
+
+    @Test
+    fun `STANDARD ES 3_0 lit shaders decode SDR refraction taps to linear space before blending into envCombined`() {
+        val standardPairs = listOf(
+            "PRIM_LIT" to GlesShaderCatalog.shaderPair(GlesShaderProgramId.PRIM_LIT, useEs3 = true, profile = GlesShaderProfile.STANDARD),
+            "PRIM_LIT_INSTANCED" to GlesShaderCatalog.instancedShaderPair(GlesShaderProgramId.PRIM_LIT, profile = GlesShaderProfile.STANDARD)!!,
+            "RIGGED_MESH" to GlesShaderCatalog.shaderPair(GlesShaderProgramId.RIGGED_MESH, useEs3 = true, profile = GlesShaderProfile.STANDARD),
+        )
+        val helperRegex = Regex(
+            """vec3\s+sampleRefractColorLinear\s*\(\s*highp\s+vec2\s+uv\s*\)\s*\{[^}]*texture\(\s*uRefractColorTex\s*,\s*uv\s*\)\.rgb[^}]*\(uToneMapEnabled\s*>\s*0\.5\)\s*\?\s*srgbToLinear\(clamp\(raw,\s*0\.0,\s*1\.0\)\)\s*:\s*max\(raw,\s*vec3\(0\.0\)\)[^}]*\}""",
+        )
+
+        for ((label, pair) in standardPairs) {
+            val fs = pair.fragmentSource
+            assertTrue(
+                "$label must define sampleRefractColorLinear gating srgbToLinear on uToneMapEnabled > 0.5 with linear HDR clamp",
+                helperRegex.containsMatchIn(fs),
+            )
+
+            val mainIdx = fs.indexOf("void main()")
+            assertTrue("$label must define main", mainIdx > 0)
+            val mainBody = fs.substring(mainIdx)
+            assertFalse(
+                "$label main() must not sample uRefractColorTex directly without linear decode",
+                mainBody.contains("texture(uRefractColorTex"),
+            )
+
+            val refractBranchIdx = mainBody.indexOf("if (uTransmissionParams.z > 0.5)")
+            val envCombinedIdx = mainBody.indexOf("envCombined = max(", refractBranchIdx)
+            assertTrue("$label must contain uTransmissionParams.z > 0.5 branch", refractBranchIdx > 0)
+            assertTrue("$label must blend transmittedColor into envCombined after refraction", envCombinedIdx > refractBranchIdx)
+
+            val refractBlock = mainBody.substring(refractBranchIdx, envCombinedIdx)
+            val tapCalls = Regex("""sampleRefractColorLinear\(""").findAll(refractBlock).count()
+            assertEquals(
+                "$label must decode center fetch and all four roughness-blur taps via sampleRefractColorLinear",
+                5,
+                tapCalls,
+            )
         }
     }
 
@@ -626,5 +671,154 @@ class GlesGltfTransmissionAndSubsurfaceTest {
         assertFalse(state.shouldUploadKhrXform(GlesDrawShadowState.KHR_SLOT_TRANSMISSION, 44, 0f, 0f, 1f, 1f))
         assertTrue(state.shouldUploadKhrRot(GlesDrawShadowState.KHR_SLOT_THICKNESS, 47, 0.25f))
         assertFalse(state.shouldUploadKhrRot(GlesDrawShadowState.KHR_SLOT_THICKNESS, 47, 0.25f))
+    }
+
+    @Test
+    fun `STANDARD ES 3_0 lit shaders hoist transmission sampling before direct lighting and decode SDR refraction`() {
+        val standardPairs = listOf(
+            "PRIM_LIT" to GlesShaderCatalog.shaderPair(GlesShaderProgramId.PRIM_LIT, useEs3 = true, profile = GlesShaderProfile.STANDARD),
+            "PRIM_LIT_INSTANCED" to GlesShaderCatalog.instancedShaderPair(GlesShaderProgramId.PRIM_LIT, profile = GlesShaderProfile.STANDARD)!!,
+            "RIGGED_MESH" to GlesShaderCatalog.shaderPair(GlesShaderProgramId.RIGGED_MESH, useEs3 = true, profile = GlesShaderProfile.STANDARD),
+        )
+        for ((label, pair) in standardPairs) {
+            val fs = pair.fragmentSource
+            val transmissionSampleIdx = fs.indexOf("uTransmissionThicknessMap")
+            val directDiffuseIdx = fs.indexOf("vec3 directDiffuseAlbedo = albedoLin * ((1.0 - transmission) * transmissionFallbackAlpha);")
+            val sunEvalIdx = fs.indexOf("vec3 direct = evalPbrLightF0(n, viewDir, lDir, sunRadiance, directDiffuseAlbedo, metallic, roughness, F0);")
+            val pointEvalIdx = fs.indexOf("evalPbrLightLayered(")
+            val spotEvalIdx = fs.indexOf("direct += evalSpotProjectorsPbr(")
+            val transmissionTintIdx = fs.indexOf("vec3 transmissionTint = albedoLin * transmittance;")
+
+            assertTrue("$label must hoist transmission sampling before direct lighting", transmissionSampleIdx in 0 until sunEvalIdx)
+            assertTrue("$label must compute directDiffuseAlbedo scaled by (1.0 - transmission)", directDiffuseIdx in 0 until sunEvalIdx)
+            assertTrue("$label must pass directDiffuseAlbedo to direct sun evalPbrLightF0", sunEvalIdx > 0)
+            assertTrue("$label must pass directDiffuseAlbedo to point lights", pointEvalIdx > 0)
+            val pointBlock = fs.substring(pointEvalIdx, spotEvalIdx)
+            assertTrue("$label point light must use directDiffuseAlbedo", pointBlock.contains("directDiffuseAlbedo"))
+            val spotBlock = fs.substring(spotEvalIdx, transmissionTintIdx)
+            assertTrue("$label spot projectors must use directDiffuseAlbedo", spotBlock.contains("directDiffuseAlbedo"))
+            assertTrue("$label must preserve unattenuated albedoLin for transmissionTint", transmissionTintIdx > spotEvalIdx)
+
+            // SDR uRefractColorTex samples (center + 4 blur taps) must decode via sampleRefractColorLinear (srgbToLinear when uToneMapEnabled > 0.5).
+            val helperIdx = fs.indexOf("vec3 sampleRefractColorLinear(highp vec2 uv)")
+            assertTrue("$label must define sampleRefractColorLinear", helperIdx > 0)
+            val helperEndIdx = fs.indexOf("}", helperIdx)
+            val helperBlock = fs.substring(helperIdx, helperEndIdx)
+            assertTrue("$label must gate SDR refraction decode on uToneMapEnabled > 0.5", helperBlock.contains("uToneMapEnabled > 0.5"))
+            assertTrue("$label must decode uRefractColorTex sample via srgbToLinear", helperBlock.contains("srgbToLinear(clamp(raw, 0.0, 1.0))"))
+            val refractIdx = fs.indexOf("vec3 refractedScene = sampleRefractColorLinear(refractUv);")
+            assertTrue("$label must sample uRefractColorTex via sampleRefractColorLinear", refractIdx > 0)
+            val refractBlock = fs.substring(refractIdx, fs.indexOf("transmittedColor = refractedScene * transmissionTint;"))
+            assertEquals(
+                "$label must decode center and 4 blur tap samples via sampleRefractColorLinear",
+                5,
+                Regex("""sampleRefractColorLinear\(""").findAll(refractBlock).count(),
+            )
+
+            // Fallback path scales only diffuse & transmitted terms by transmissionFallbackAlpha, leaving specular unattenuated.
+            assertTrue(
+                "$label must scale envDiff and transmittedColor by transmissionFallbackAlpha",
+                fs.contains("envCombined - envDiff * (1.0 - (1.0 - transmission) * transmissionFallbackAlpha)"),
+            )
+            assertTrue(
+                "$label must scale transmittedColor by transmissionFallbackAlpha",
+                fs.contains("transmittedColor * (transmission * transmissionFallbackAlpha) * (vec3(1.0) - Fenv)"),
+            )
+        }
+    }
+
+    @Test
+    fun `shouldUseGlesWaterRefraction enables refractFbo for transmissive buckets even without water or when isolated`() {
+        assertTrue(
+            "Transmissive bucket must allocate refractFbo even when showWater is false",
+            shouldUseGlesWaterRefraction(
+                isEs3 = true,
+                fboBroken = false,
+                allowOptionalPost = true,
+                deviceTier = DeviceTier.STANDARD,
+                allowWaterRefractionBudget = true,
+                showWater = false,
+                isolatedLocalId = null,
+                hasTransmissiveItems = true,
+            ),
+        )
+        assertTrue(
+            "Transmissive bucket must allocate refractFbo even when isolatedLocalId is non-null",
+            shouldUseGlesWaterRefraction(
+                isEs3 = true,
+                fboBroken = false,
+                allowOptionalPost = true,
+                deviceTier = DeviceTier.HIGH_END,
+                allowWaterRefractionBudget = true,
+                showWater = false,
+                isolatedLocalId = 77L,
+                hasTransmissiveItems = true,
+            ),
+        )
+        assertFalse(
+            "ES 2.0 must keep refractFbo disabled even with transmissive items",
+            shouldUseGlesWaterRefraction(
+                isEs3 = false,
+                fboBroken = false,
+                allowOptionalPost = true,
+                deviceTier = DeviceTier.STANDARD,
+                allowWaterRefractionBudget = true,
+                showWater = false,
+                isolatedLocalId = null,
+                hasTransmissiveItems = true,
+            ),
+        )
+        assertFalse(
+            "Broken FBO must keep refractFbo disabled even with transmissive items",
+            shouldUseGlesWaterRefraction(
+                isEs3 = true,
+                fboBroken = true,
+                allowOptionalPost = true,
+                deviceTier = DeviceTier.STANDARD,
+                allowWaterRefractionBudget = true,
+                showWater = false,
+                isolatedLocalId = null,
+                hasTransmissiveItems = true,
+            ),
+        )
+        assertFalse(
+            "CONSTRAINED tier must keep refractFbo disabled even with transmissive items",
+            shouldUseGlesWaterRefraction(
+                isEs3 = true,
+                fboBroken = false,
+                allowOptionalPost = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+                allowWaterRefractionBudget = true,
+                showWater = false,
+                isolatedLocalId = null,
+                hasTransmissiveItems = true,
+            ),
+        )
+        assertFalse(
+            "Disallowed budget must keep refractFbo disabled even with transmissive items",
+            shouldUseGlesWaterRefraction(
+                isEs3 = true,
+                fboBroken = false,
+                allowOptionalPost = true,
+                deviceTier = DeviceTier.STANDARD,
+                allowWaterRefractionBudget = false,
+                showWater = false,
+                isolatedLocalId = null,
+                hasTransmissiveItems = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `resolveGlesTransmissivePassState uses premultiplied alpha blending when refractTexId is 0`() {
+        val fallback = resolveGlesTransmissivePassState(refractTexId = 0)
+        assertTrue("Fallback must enable blending", fallback.blendEnabled)
+        assertEquals("Fallback must use premultiplied GL_ONE source factor", GLES20.GL_ONE, fallback.blendSrcFactor)
+        assertEquals("Fallback must use GL_ONE_MINUS_SRC_ALPHA dest factor", GLES20.GL_ONE_MINUS_SRC_ALPHA, fallback.blendDstFactor)
+        assertFalse("Fallback must disable depth writes", fallback.depthWriteEnabled)
+
+        val refract = resolveGlesTransmissivePassState(refractTexId = 99)
+        assertFalse("Refraction FBO path must disable blending", refract.blendEnabled)
+        assertTrue("Refraction FBO path must enable depth writes", refract.depthWriteEnabled)
     }
 }

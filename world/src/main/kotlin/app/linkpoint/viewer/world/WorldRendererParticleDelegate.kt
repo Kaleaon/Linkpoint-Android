@@ -299,11 +299,19 @@ internal class WorldRendererParticleDelegate(
                         d.appliedPbrPreview[i] = false
                         drawnCleared = true
                     }
-                    if (d.appliedClearcoat[i] == textureId || d.appliedClearcoatRoughness[i] == textureId) {
+                    if (d.appliedClearcoat[i] == textureId ||
+                        d.appliedClearcoatRoughness[i] == textureId ||
+                        d.appliedIridescence[i] == textureId ||
+                        d.appliedIridescenceThickness[i] == textureId
+                    ) {
                         if (d.appliedClearcoat[i] == textureId) d.appliedClearcoat[i] = null
                         if (d.appliedClearcoatRoughness[i] == textureId) d.appliedClearcoatRoughness[i] = null
+                        if (d.appliedIridescence[i] == textureId) d.appliedIridescence[i] = null
+                        if (d.appliedIridescenceThickness[i] == textureId) d.appliedIridescenceThickness[i] = null
                         d.appliedClearcoatChannelMask[i] = 0f
                         d.appliedClearcoatPacked[i] = false
+                        d.appliedIridescenceChannelMask[i] = 0f
+                        d.appliedClearcoatIridescencePacked[i] = false
                         d.appliedPbrPreview[i] = false
                         drawnCleared = true
                     }

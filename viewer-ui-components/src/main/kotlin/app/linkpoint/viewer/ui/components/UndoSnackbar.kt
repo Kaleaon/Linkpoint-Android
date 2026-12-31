@@ -57,6 +57,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -363,10 +364,10 @@ fun resolveLinkpointSnackbarStyle(
     colorScheme: ColorScheme,
     pack: LayoutPack = LayoutPacks.byKey(look.layoutKey),
 ): LinkpointSnackbarStyle {
-    val useDarkBevelChassis = look.surfaceTreatment == SurfaceTreatment.BEVEL &&
+    val useBevelChassis = look.surfaceTreatment == SurfaceTreatment.BEVEL &&
         LookResolver.isSharpBevel(pack) &&
-        !ColorContrast.isLightSurface(colorScheme.surface)
-    val containerColor = if (useDarkBevelChassis) {
+        (pack.navChrome == NavChrome.WINAMP_CLASSIC || !ColorContrast.isLightSurface(colorScheme.surface))
+    val containerColor = if (useBevelChassis) {
         colorScheme.surfaceContainerHigh.takeIf { it != Color.Unspecified && it.alpha > 0f }
             ?: colorScheme.surface
     } else {
@@ -417,12 +418,12 @@ fun resolveLinkpointSnackbarStyle(
             else -> listOf(containerColor)
         }
     }
-    val baseContentColor = if (useDarkBevelChassis) {
+    val baseContentColor = if (useBevelChassis) {
         colorScheme.onSurface
     } else {
         colorScheme.inverseOnSurface
     }
-    val baseActionColor = if (useDarkBevelChassis) {
+    val baseActionColor = if (useBevelChassis) {
         colorScheme.primary
     } else {
         colorScheme.inversePrimary

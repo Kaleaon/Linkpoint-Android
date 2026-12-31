@@ -160,6 +160,8 @@ internal class ViewerSessionWorldState(
     var objectMetadataFlushJob: Job? = null
     val _parcelAllowedList = MutableStateFlow<List<ParcelAccessEntry>>(emptyList())
     val _parcelObjectOwners = MutableStateFlow<List<ParcelObjectOwner>>(emptyList())
+    val _parcelHighlightedLocalIds = MutableStateFlow<Set<Long>>(emptySet())
+    val _parcelObjectHighlight = MutableStateFlow<ParcelObjectHighlightState?>(null)
     val scriptRunningStatesLock = Any()
     val _scriptRunningStates = MutableStateFlow<Map<Pair<UUID, UUID>, ScriptRunStatus>>(emptyMap())
     val _estateCovenant = MutableStateFlow<EstateCovenantInfo?>(null)

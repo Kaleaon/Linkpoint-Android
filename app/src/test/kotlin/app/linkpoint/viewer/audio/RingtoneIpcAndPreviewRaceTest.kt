@@ -59,7 +59,6 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.KeywordAlertsSettingsPanel
-import app.linkpoint.viewer.ui.KeywordAlertsUiTest
 import app.linkpoint.viewer.ui.KeywordAlertsUiTest.ShadowPreviewRingtone
 import app.linkpoint.viewer.ui.KeywordAlertsUiTest.ShadowPreviewRingtoneManager
 import app.linkpoint.viewer.ui.NotificationAlertsAndTonesPanel

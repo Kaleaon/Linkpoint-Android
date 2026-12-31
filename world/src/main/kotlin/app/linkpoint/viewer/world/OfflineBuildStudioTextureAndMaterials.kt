@@ -34,14 +34,16 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.resolveFilamentLights
 import app.linkpoint.core.scene.selectNearbyLights
 import app.linkpoint.viewer.BoundedBitmapDecoder
+import app.linkpoint.viewer.world.shared.ClearcoatIridescenceChannelMask
+import app.linkpoint.viewer.world.shared.ClearcoatIridescencePackKey
 import app.linkpoint.viewer.world.shared.SplitClearcoatKey
 import app.linkpoint.viewer.world.shared.SplitSheenKey
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.resolveProgressiveClearcoat
+import app.linkpoint.viewer.world.shared.resolveProgressiveClearcoatIridescence
 import app.linkpoint.viewer.world.shared.resolveProgressiveSheen
 import com.google.android.filament.Texture
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import java.util.UUID
 
 /**
@@ -552,6 +554,8 @@ internal data class BuildStudioExtendedPbrBinding<T>(
     val sheenTextureRequiresShaderSrgbDecode: Boolean = false,
     val anisotropyTexture: T? = null,
     val anisotropyKhr: TextureTransform? = null,
+    val iridescenceKhr: TextureTransform? = null,
+    val iridescenceChannelMask: Float = ClearcoatIridescenceChannelMask.NONE,
 )
 
 internal data class BuildStudioPackedTexture<T>(
@@ -571,6 +575,7 @@ internal fun <T : Any> resolveBuildStudioExtendedPbrBinding(
     targetMaxDimension: Int = 0,
     packedClearcoat: (SplitClearcoatKey) -> BuildStudioPackedTexture<T>? = { null },
     packedSheen: (SplitSheenKey) -> BuildStudioPackedTexture<T>? = { null },
+    packedClearcoatIridescence: ((ClearcoatIridescencePackKey) -> Pair<T, TextureTransform>?)? = null,
 ): BuildStudioExtendedPbrBinding<T> {
     if (!plan.hasAnyId ||
         !isBuildStudioExtendedPbrEnabled(deviceTier = deviceTier, allowLit = allowLit) ||
@@ -581,37 +586,72 @@ internal fun <T : Any> resolveBuildStudioExtendedPbrBinding(
     val clearcoatTex: T?
     val clearcoatKhr: TextureTransform?
     val clearcoatChannelMask: Float
-    if (plan.clearcoatNeedsPacked && plan.clearcoatId != null && plan.clearcoatRoughnessId != null) {
-        val packed = if (targetMaxDimension > 0) {
-            packedClearcoat(
-                SplitClearcoatKey(
-                    clearcoatTextureId = plan.clearcoatId,
-                    clearcoatTransform = plan.clearcoatKhr ?: TextureTransform(),
-                    clearcoatRoughnessTextureId = plan.clearcoatRoughnessId,
-                    clearcoatRoughnessTransform = plan.clearcoatRoughnessKhr ?: TextureTransform(),
-                    targetMaxDimension = targetMaxDimension,
-                ),
+    val iridescenceKhr: TextureTransform?
+    val iridescenceChannelMask: Float
+    if (plan.iridescenceId == null && plan.iridescenceThicknessId == null) {
+        if (plan.clearcoatNeedsPacked && plan.clearcoatId != null && plan.clearcoatRoughnessId != null) {
+            val packed = if (targetMaxDimension > 0) {
+                packedClearcoat(
+                    SplitClearcoatKey(
+                        clearcoatTextureId = plan.clearcoatId,
+                        clearcoatTransform = plan.clearcoatKhr ?: TextureTransform(),
+                        clearcoatRoughnessTextureId = plan.clearcoatRoughnessId,
+                        clearcoatRoughnessTransform = plan.clearcoatRoughnessKhr ?: TextureTransform(),
+                        targetMaxDimension = targetMaxDimension,
+                    ),
+                )
+            } else {
+                null
+            }
+            val sel = resolveProgressiveClearcoat(
+                clearcoatTextureId = plan.clearcoatId,
+                clearcoatTransform = plan.clearcoatKhr ?: TextureTransform(),
+                clearcoatRoughnessTextureId = plan.clearcoatRoughnessId,
+                clearcoatRoughnessTransform = plan.clearcoatRoughnessKhr ?: TextureTransform(),
+                clearcoatTexture = linearTexture(plan.clearcoatId),
+                clearcoatRoughnessTexture = linearTexture(plan.clearcoatRoughnessId),
+                packedTexture = packed?.texture,
+                packedTransform = packed?.outputTransform,
             )
+            clearcoatTex = sel.texture
+            clearcoatKhr = sel.texture?.let { sel.transform }
+            clearcoatChannelMask = sel.channelMask
+        } else {
+            clearcoatTex = plan.clearcoatId?.let(linearTexture)
+            clearcoatKhr = clearcoatTex?.let { plan.clearcoatKhr }
+            clearcoatChannelMask = if (clearcoatTex != null) plan.clearcoatChannelMask else 0f
+        }
+        iridescenceKhr = null
+        iridescenceChannelMask = ClearcoatIridescenceChannelMask.NONE
+    } else {
+        val rawClearcoatTex = plan.clearcoatId?.let(linearTexture)
+        val rawIridescenceTex = plan.iridescenceId?.let(linearTexture)
+        val rawIridescenceThicknessTex = plan.iridescenceThicknessId?.let(linearTexture)
+        val packKey = plan.buildClearcoatIridescencePackKey(targetDim = 512)
+        val packed = if (packKey != null) packedClearcoatIridescence?.invoke(packKey) else null
+        val ccIridSel = resolveProgressiveClearcoatIridescence(
+            clearcoatId = plan.clearcoatId,
+            clearcoatTransform = plan.clearcoatKhr ?: TextureTransform(),
+            clearcoatChannelMask = plan.clearcoatChannelMask,
+            clearcoatTexture = rawClearcoatTex,
+            iridescenceId = plan.iridescenceId,
+            iridescenceTransform = plan.iridescenceKhr ?: TextureTransform(),
+            iridescenceTexture = rawIridescenceTex,
+            iridescenceThicknessId = plan.iridescenceThicknessId,
+            iridescenceThicknessTransform = plan.iridescenceThicknessKhr ?: TextureTransform(),
+            iridescenceThicknessTexture = rawIridescenceThicknessTex,
+            packedTexture = packed?.first,
+            packedTransform = packed?.second,
+        )
+        clearcoatTex = ccIridSel.texture
+        clearcoatKhr = if (ccIridSel.texture != null) ccIridSel.clearcoatTransform else null
+        clearcoatChannelMask = ccIridSel.clearcoatChannelMask
+        iridescenceKhr = if (ccIridSel.texture != null && ccIridSel.iridescenceChannelMask > 0f) {
+            ccIridSel.iridescenceTransform
         } else {
             null
         }
-        val sel = resolveProgressiveClearcoat(
-            clearcoatTextureId = plan.clearcoatId,
-            clearcoatTransform = plan.clearcoatKhr ?: TextureTransform(),
-            clearcoatRoughnessTextureId = plan.clearcoatRoughnessId,
-            clearcoatRoughnessTransform = plan.clearcoatRoughnessKhr ?: TextureTransform(),
-            clearcoatTexture = linearTexture(plan.clearcoatId),
-            clearcoatRoughnessTexture = linearTexture(plan.clearcoatRoughnessId),
-            packedTexture = packed?.texture,
-            packedTransform = packed?.outputTransform,
-        )
-        clearcoatTex = sel.texture
-        clearcoatKhr = sel.texture?.let { sel.transform }
-        clearcoatChannelMask = sel.channelMask
-    } else {
-        clearcoatTex = plan.clearcoatId?.let(linearTexture)
-        clearcoatKhr = clearcoatTex?.let { plan.clearcoatKhr }
-        clearcoatChannelMask = if (clearcoatTex != null) plan.clearcoatChannelMask else 0f
+        iridescenceChannelMask = ccIridSel.iridescenceChannelMask
     }
     val clearcoatNormalTex = plan.clearcoatNormalId?.let(linearTexture)
     val clearcoatNormalKhr = clearcoatNormalTex?.let { plan.clearcoatNormalKhr }
@@ -673,6 +713,8 @@ internal fun <T : Any> resolveBuildStudioExtendedPbrBinding(
         sheenTextureRequiresShaderSrgbDecode = sheenNeedsSrgbDecode,
         anisotropyTexture = anisotropyTex,
         anisotropyKhr = anisotropyKhr,
+        iridescenceKhr = iridescenceKhr,
+        iridescenceChannelMask = iridescenceChannelMask,
     )
 }
 

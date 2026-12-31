@@ -8,15 +8,18 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.AVATAR_SKIN_PBR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.INVISIBLE_APPEARANCE
 import app.linkpoint.viewer.world.WorldRenderer.Companion.WHITE_APPEARANCE
 import app.linkpoint.viewer.world.shared.ClearcoatChannelMask
+import app.linkpoint.viewer.world.shared.ClearcoatIridescencePackKey
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SheenChannelMask
 import app.linkpoint.viewer.world.shared.SplitClearcoatKey
 import app.linkpoint.viewer.world.shared.SplitSheenKey
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
+import app.linkpoint.viewer.world.shared.canPackClearcoatIridescenceTransforms
 import app.linkpoint.viewer.world.shared.canPackSplitClearcoatTransforms
 import app.linkpoint.viewer.world.shared.canPackSplitSheenTransforms
 import app.linkpoint.viewer.world.shared.resolveProgressiveClearcoat
+import app.linkpoint.viewer.world.shared.resolveProgressiveClearcoatIridescence
 import app.linkpoint.viewer.world.shared.resolveProgressiveSheen
 import com.google.android.filament.*
 import java.util.UUID
@@ -303,15 +306,22 @@ internal fun WorldRendererSceneSyncDelegate.syncDrawnSplitRenderablesImpl(d: Dra
     with(host) {
         if (hud || d.headEntity != 0) return
         val isMirror = o.reflectionProbe?.isMirror == true
+        val transparentShadowsEnabled = WorldRenderOptimization.isTransparentShadowCastingEnabled(
+            deviceTier = deviceTier,
+            budgetTier = currentBudget.tier,
+            batterySaverEnabled = effectiveBatterySaver,
+        )
         val allFacesPbrBlend = d.appliedPbrAlpha.isNotEmpty() && d.appliedPbrAlpha.all { it == AlphaMode.BLEND.name }
         val primaryCastShadows = WorldRenderOptimization.SplitRenderableLifecycle.resolveEntityCastShadows(
             isCompanionBlendEntity = false,
             objectCastShadows = d.appliedCastShadows,
             allFacesPbrBlend = allFacesPbrBlend,
+            transparentShadowsEnabled = transparentShadowsEnabled,
         )
-        if (d.appliedCastShadows != primaryCastShadows) {
+        if (d.appliedCastShadows != primaryCastShadows || d.appliedTransparentShadows != transparentShadowsEnabled) {
             d.appliedCastShadows = primaryCastShadows
-            setDrawnCastShadows(d, primaryCastShadows)
+            d.appliedTransparentShadows = transparentShadowsEnabled
+            setDrawnCastShadows(d, primaryCastShadows, transparentShadowsEnabled)
         }
         val plan = WorldRenderOptimization.resolveSplitRenderablePlan(
             shaderPaths = d.appliedShaderPath,
@@ -350,6 +360,8 @@ internal fun WorldRendererSceneSyncDelegate.syncDrawnSplitRenderablesImpl(d: Dra
                     castShadows = WorldRenderOptimization.SplitRenderableLifecycle.resolveEntityCastShadows(
                         isCompanionBlendEntity = isCompanionBlend,
                         objectCastShadows = primaryCastShadows,
+                        allFacesPbrBlend = if (isCompanionBlend) false else allFacesPbrBlend,
+                        transparentShadowsEnabled = transparentShadowsEnabled,
                     ),
                     addToScene = addToScene,
                 )
@@ -497,6 +509,11 @@ internal inline fun WorldRendererSceneSyncDelegate.resolveExtendedPbrPlan(
     if (pbr == null || !allowSecondaryMaps || !pbr.hasExtendedPbrTextures || pbr.legacySpecular != null) {
         return ExtendedPbrPlan()
     }
+    val iridId = resolveSecondaryId(effectiveSlotTexture(pbr, TextureSlot.IRIDESCENCE, mediaId))
+    val iridKhr = if (iridId != null) pbr.transforms[TextureSlot.IRIDESCENCE] else null
+    val iridThickId = resolveSecondaryId(effectiveSlotTexture(pbr, TextureSlot.IRIDESCENCE_THICKNESS, mediaId))
+    val iridThickKhr = if (iridThickId != null) pbr.transforms[TextureSlot.IRIDESCENCE_THICKNESS] else null
+    val hasIridescenceMap = iridId != null || iridThickId != null
     val ccId = resolveSecondaryId(effectiveSlotTexture(pbr, TextureSlot.CLEARCOAT, mediaId))
     val ccRoughId = resolveSecondaryId(effectiveSlotTexture(pbr, TextureSlot.CLEARCOAT_ROUGHNESS, mediaId))
     val ccKhr = pbr.transforms[TextureSlot.CLEARCOAT] ?: TextureTransform()
@@ -517,7 +534,7 @@ internal inline fun WorldRendererSceneSyncDelegate.resolveExtendedPbrPlan(
             clearcoatChannelMask = ClearcoatChannelMask.CLEARCOAT_AND_ROUGHNESS
         }
 
-        ccId != null && ccRoughId != null && canPackSplitClearcoatTransforms(ccKhr, ccRoughKhr) -> {
+        !hasIridescenceMap && ccId != null && ccRoughId != null && canPackSplitClearcoatTransforms(ccKhr, ccRoughKhr) -> {
             clearcoatId = ccId
             clearcoatKhr = ccKhr
             clearcoatRoughnessId = ccRoughId
@@ -637,6 +654,46 @@ internal inline fun WorldRendererSceneSyncDelegate.resolveExtendedPbrPlan(
         sheenUsesSrgb = sheenUsesSrgb,
         anisotropyId = anisoId,
         anisotropyKhr = anisoKhr,
+        iridescenceId = iridId,
+        iridescenceKhr = iridKhr,
+        iridescenceThicknessId = iridThickId,
+        iridescenceThicknessKhr = iridThickKhr,
+    )
+}
+
+internal fun ExtendedPbrPlan.buildClearcoatIridescencePackKey(targetDim: Int): ClearcoatIridescencePackKey? {
+    val hasCc = clearcoatId != null && clearcoatChannelMask > 0.5f
+    val hasIrid = iridescenceId != null
+    val hasThick = iridescenceThicknessId != null
+    if (!hasIrid && !hasThick) return null
+    val ccXform = clearcoatKhr ?: TextureTransform()
+    val iridXform = iridescenceKhr ?: TextureTransform()
+    val thickXform = iridescenceThicknessKhr ?: TextureTransform()
+    val needsPack = if (hasCc) {
+        true
+    } else {
+        hasIrid && hasThick && (iridescenceId != iridescenceThicknessId || iridXform != thickXform)
+    }
+    if (!needsPack) return null
+    if (!canPackClearcoatIridescenceTransforms(
+            clearcoatId = if (hasCc) clearcoatId else null,
+            clearcoatTransform = ccXform,
+            iridescenceId = iridescenceId,
+            iridescenceTransform = iridXform,
+            iridescenceThicknessId = iridescenceThicknessId,
+            iridescenceThicknessTransform = thickXform,
+        )
+    ) {
+        return null
+    }
+    return ClearcoatIridescencePackKey(
+        clearcoatTextureId = if (hasCc) clearcoatId else null,
+        clearcoatTransform = ccXform,
+        iridescenceTextureId = iridescenceId,
+        iridescenceTransform = iridXform,
+        iridescenceThicknessTextureId = iridescenceThicknessId,
+        iridescenceThicknessTransform = thickXform,
+        targetMaxDimension = targetDim,
     )
 }
 
@@ -819,13 +876,93 @@ internal fun WorldRendererSceneSyncDelegate.fetchExtendedPbrTexturesImpl(
         distMeters = distMeters,
         targetDim = targetDim,
     )
+    if (plan.iridescenceId == null && plan.iridescenceThicknessId == null) {
+        return@with ResolvedExtendedPbrTextures(
+            clearcoatTex = clearcoatTex,
+            clearcoatTextureOverride = clearcoatTextureOverride,
+            clearcoatKhr = clearcoatKhr,
+            clearcoatChannelMask = clearcoatChannelMask,
+            clearcoatUsingPackedRg = clearcoatUsingPackedRg,
+            clearcoatRoughnessResident = clearcoatRoughnessTex != null || clearcoatUsingPackedRg,
+            clearcoatNormalTex = clearcoatNormalTex,
+            clearcoatNormalKhr = plan.clearcoatNormalKhr,
+            sheenTex = sheenTex,
+            sheenTextureOverride = sheenTextureOverride,
+            sheenRequiresShaderSrgbDecodeOverride = sheenRequiresShaderSrgbDecodeOverride,
+            sheenKhr = sheenKhr,
+            sheenChannelMask = sheenChannelMask,
+            sheenUsesSrgb = sheenUsesSrgb,
+            sheenUsingPackedRgba = sheenUsingPackedRgba,
+            sheenRoughnessResident = sheenRoughnessTex != null || sheenUsingPackedRgba,
+            anisotropyTex = anisotropyTex,
+            anisotropyKhr = plan.anisotropyKhr,
+        )
+    }
+    val iridTex = when {
+        plan.iridescenceId == null -> null
+
+        plan.iridescenceId == plan.clearcoatId -> clearcoatTex
+
+        else -> fetchLinearSecondaryTexture(
+            id = plan.iridescenceId,
+            prioritize = prioritize,
+            prioTier = prioTier,
+            distMeters = distMeters,
+            targetDim = targetDim,
+        )
+    }
+    val iridThickTex = when {
+        plan.iridescenceThicknessId == null -> null
+
+        plan.iridescenceThicknessId == plan.iridescenceId -> iridTex
+
+        plan.iridescenceThicknessId == plan.clearcoatId -> clearcoatTex
+
+        else -> fetchLinearSecondaryTexture(
+            id = plan.iridescenceThicknessId,
+            prioritize = prioritize,
+            prioTier = prioTier,
+            distMeters = distMeters,
+            targetDim = targetDim,
+        )
+    }
+    val packKey = plan.buildClearcoatIridescencePackKey(targetDim)
+    val packedGpu = if (packKey != null) {
+        val packedCpu = clearcoatIridescencePackCache.getOrEnqueue(
+            key = packKey,
+            fetchUncompressed = { id, dim -> textureFetcherRef.awaitTexture(id, dim) },
+            onReady = { forceSync = true },
+        )
+        if (packedCpu != null) clearcoatIridescenceGpuCache.getOrUpload(packKey, packedCpu) else null
+    } else {
+        null
+    }
+    val packedGpuTex = packedGpu?.let {
+        GpuTexture(
+            texture = it.texture,
+            hasAlpha = packKey?.usesRgba8 == true,
+            width = it.width,
+            height = it.height,
+        )
+    }
+    val ccIridSel = resolveProgressiveClearcoatIridescence(
+        clearcoatId = plan.clearcoatId,
+        clearcoatTransform = plan.clearcoatKhr ?: TextureTransform(),
+        clearcoatChannelMask = plan.clearcoatChannelMask,
+        clearcoatTexture = clearcoatTex,
+        iridescenceId = plan.iridescenceId,
+        iridescenceTransform = plan.iridescenceKhr ?: TextureTransform(),
+        iridescenceTexture = iridTex,
+        iridescenceThicknessId = plan.iridescenceThicknessId,
+        iridescenceThicknessTransform = plan.iridescenceThicknessKhr ?: TextureTransform(),
+        iridescenceThicknessTexture = iridThickTex,
+        packedTexture = packedGpuTex,
+        packedTransform = packedGpu?.outputTransform,
+    )
     ResolvedExtendedPbrTextures(
-        clearcoatTex = clearcoatTex,
-        clearcoatTextureOverride = clearcoatTextureOverride,
-        clearcoatKhr = clearcoatKhr,
-        clearcoatChannelMask = clearcoatChannelMask,
-        clearcoatUsingPackedRg = clearcoatUsingPackedRg,
-        clearcoatRoughnessResident = clearcoatRoughnessTex != null || clearcoatUsingPackedRg,
+        clearcoatTex = ccIridSel.texture,
+        clearcoatKhr = if (ccIridSel.clearcoatChannelMask > 0.5f) ccIridSel.clearcoatTransform else null,
+        clearcoatChannelMask = ccIridSel.clearcoatChannelMask,
         clearcoatNormalTex = clearcoatNormalTex,
         clearcoatNormalKhr = plan.clearcoatNormalKhr,
         sheenTex = sheenTex,
@@ -838,6 +975,11 @@ internal fun WorldRendererSceneSyncDelegate.fetchExtendedPbrTexturesImpl(
         sheenRoughnessResident = sheenRoughnessTex != null || sheenUsingPackedRgba,
         anisotropyTex = anisotropyTex,
         anisotropyKhr = plan.anisotropyKhr,
+        iridescenceKhr = if (ccIridSel.iridescenceChannelMask > 0.5f) ccIridSel.iridescenceTransform else null,
+        iridescenceChannelMask = ccIridSel.iridescenceChannelMask,
+        clearcoatIridescencePacked = ccIridSel.usingPackedTexture,
+        iridescenceRawTex = iridTex,
+        iridescenceThicknessRawTex = iridThickTex,
     )
 }
 
@@ -979,13 +1121,71 @@ internal fun WorldRendererSceneSyncDelegate.peekResidentExtendedPbrTexturesImpl(
     val anisotropyTex = plan.anisotropyId?.let {
         gpuTextures.peekResident(it, TextureColorSpace.LINEAR, allowCompactRgb565 = false)
     }
+    if (plan.iridescenceId == null && plan.iridescenceThicknessId == null) {
+        return@with ResolvedExtendedPbrTextures(
+            clearcoatTex = clearcoatTex,
+            clearcoatTextureOverride = clearcoatTextureOverride,
+            clearcoatKhr = clearcoatKhr,
+            clearcoatChannelMask = clearcoatChannelMask,
+            clearcoatUsingPackedRg = clearcoatUsingPackedRg,
+            clearcoatRoughnessResident = clearcoatRoughnessTex != null || clearcoatUsingPackedRg,
+            clearcoatNormalTex = clearcoatNormalTex,
+            clearcoatNormalKhr = plan.clearcoatNormalKhr,
+            sheenTex = sheenTex,
+            sheenTextureOverride = sheenTextureOverride,
+            sheenRequiresShaderSrgbDecodeOverride = sheenRequiresShaderSrgbDecodeOverride,
+            sheenKhr = sheenKhr,
+            sheenChannelMask = sheenChannelMask,
+            sheenUsesSrgb = sheenUsesSrgb,
+            sheenUsingPackedRgba = sheenUsingPackedRgba,
+            sheenRoughnessResident = sheenRoughnessTex != null || sheenUsingPackedRgba,
+            anisotropyTex = anisotropyTex,
+            anisotropyKhr = plan.anisotropyKhr,
+        )
+    }
+    val iridTex = when {
+        plan.iridescenceId == null -> null
+        plan.iridescenceId == plan.clearcoatId -> clearcoatTex
+        else -> gpuTextures.peekResident(plan.iridescenceId, TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+    }
+    val iridThickTex = when {
+        plan.iridescenceThicknessId == null -> null
+        plan.iridescenceThicknessId == plan.iridescenceId -> iridTex
+        plan.iridescenceThicknessId == plan.clearcoatId -> clearcoatTex
+        else -> gpuTextures.peekResident(plan.iridescenceThicknessId, TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+    }
+    val packKey = plan.buildClearcoatIridescencePackKey(targetDim)
+    val packedGpu = if (packKey != null && clearcoatIridescenceGpuCacheLazy.isInitialized()) {
+        clearcoatIridescenceGpuCache.peek(packKey)
+    } else {
+        null
+    }
+    val packedGpuTex = packedGpu?.let {
+        GpuTexture(
+            texture = it.texture,
+            hasAlpha = packKey?.usesRgba8 == true,
+            width = it.width,
+            height = it.height,
+        )
+    }
+    val ccIridSel = resolveProgressiveClearcoatIridescence(
+        clearcoatId = plan.clearcoatId,
+        clearcoatTransform = plan.clearcoatKhr ?: TextureTransform(),
+        clearcoatChannelMask = plan.clearcoatChannelMask,
+        clearcoatTexture = clearcoatTex,
+        iridescenceId = plan.iridescenceId,
+        iridescenceTransform = plan.iridescenceKhr ?: TextureTransform(),
+        iridescenceTexture = iridTex,
+        iridescenceThicknessId = plan.iridescenceThicknessId,
+        iridescenceThicknessTransform = plan.iridescenceThicknessKhr ?: TextureTransform(),
+        iridescenceThicknessTexture = iridThickTex,
+        packedTexture = packedGpuTex,
+        packedTransform = packedGpu?.outputTransform,
+    )
     ResolvedExtendedPbrTextures(
-        clearcoatTex = clearcoatTex,
-        clearcoatTextureOverride = clearcoatTextureOverride,
-        clearcoatKhr = clearcoatKhr,
-        clearcoatChannelMask = clearcoatChannelMask,
-        clearcoatUsingPackedRg = clearcoatUsingPackedRg,
-        clearcoatRoughnessResident = clearcoatRoughnessTex != null || clearcoatUsingPackedRg,
+        clearcoatTex = ccIridSel.texture,
+        clearcoatKhr = if (ccIridSel.clearcoatChannelMask > 0.5f) ccIridSel.clearcoatTransform else null,
+        clearcoatChannelMask = ccIridSel.clearcoatChannelMask,
         clearcoatNormalTex = clearcoatNormalTex,
         clearcoatNormalKhr = plan.clearcoatNormalKhr,
         sheenTex = sheenTex,
@@ -998,6 +1198,11 @@ internal fun WorldRendererSceneSyncDelegate.peekResidentExtendedPbrTexturesImpl(
         sheenRoughnessResident = sheenRoughnessTex != null || sheenUsingPackedRgba,
         anisotropyTex = anisotropyTex,
         anisotropyKhr = plan.anisotropyKhr,
+        iridescenceKhr = if (ccIridSel.iridescenceChannelMask > 0.5f) ccIridSel.iridescenceTransform else null,
+        iridescenceChannelMask = ccIridSel.iridescenceChannelMask,
+        clearcoatIridescencePacked = ccIridSel.usingPackedTexture,
+        iridescenceRawTex = iridTex,
+        iridescenceThicknessRawTex = iridThickTex,
     )
 }
 
@@ -1232,6 +1437,8 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
             )
         val extAnisotropyTex = extPbr?.anisotropyTex?.texture
         val extAnisotropyKhr = extPbr?.anisotropyKhr
+        val extIridescenceKhr = extPbr?.iridescenceKhr
+        val extIridescenceMask = extPbr?.iridescenceChannelMask ?: 0f
         val localProbeId = resolveObjectLocalProbeId(o, hud)
         val useBomSkinSubsurface = isNonPbrBomSkinFace(
             isBom = isBom,
@@ -1297,6 +1504,8 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
                         sheenTextureRequiresShaderSrgbDecode = extSheenNeedsSrgb,
                         anisotropyTexture = extAnisotropyTex,
                         anisotropyKhr = extAnisotropyKhr,
+                        iridescenceKhr = extIridescenceKhr,
+                        iridescenceChannelMask = extIridescenceMask,
                         stripTint = canonicalUntinted,
                         localProbeId = localProbeId,
                     ) to materials.selectExtShaderPath(
@@ -1376,6 +1585,8 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
                         sheenTextureRequiresShaderSrgbDecode = extSheenNeedsSrgb,
                         anisotropyTexture = extAnisotropyTex,
                         anisotropyKhr = extAnisotropyKhr,
+                        iridescenceKhr = extIridescenceKhr,
+                        iridescenceChannelMask = extIridescenceMask,
                         stripTint = canonicalUntinted,
                         localProbeId = localProbeId,
                     ) to materials.selectExtShaderPath(
@@ -1422,6 +1633,8 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
                     sheenTextureRequiresShaderSrgbDecode = extSheenNeedsSrgb,
                     anisotropyTexture = extAnisotropyTex,
                     anisotropyKhr = extAnisotropyKhr,
+                    iridescenceKhr = extIridescenceKhr,
+                    iridescenceChannelMask = extIridescenceMask,
                     stripTint = canonicalUntinted,
                     localProbeId = localProbeId,
                 ) to materials.selectExtShaderPath(
@@ -1553,9 +1766,14 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
     }
 }
 
-internal fun WorldRendererSceneSyncDelegate.resolveLegacyMaterialImpl(o: SimObject, faceIndex: Int, app: FaceAppearance?): LegacyMaterial? {
+internal fun WorldRendererSceneSyncDelegate.resolveLegacyMaterialImpl(
+    o: SimObject,
+    faceIndex: Int,
+    app: FaceAppearance?,
+    sceneStore: SceneStore = host.session.scene,
+): LegacyMaterial? {
     with(host) {
-        session.scene.localLegacyMaterialsFor(o.localId)?.get(faceIndex)?.let { return it }
+        sceneStore.localLegacyMaterialsFor(o.localId)?.get(faceIndex)?.let { return it }
         val id = app?.materialId?.takeUnless { it == FaceAppearance.NULL_ID } ?: return null
         val fetcher = legacyMaterialFetcher ?: return null
         fetcher.request(id)
@@ -1563,53 +1781,100 @@ internal fun WorldRendererSceneSyncDelegate.resolveLegacyMaterialImpl(o: SimObje
     }
 }
 
-internal fun WorldRendererSceneSyncDelegate.resolvePbrImpl(o: SimObject, faceIndex: Int): ResolvedPbr? {
+internal fun WorldRendererSceneSyncDelegate.resolvePbrImpl(
+    o: SimObject,
+    faceIndex: Int,
+    sceneStore: SceneStore = host.session.scene,
+): ResolvedPbr? {
     with(host) {
         if (!isPbrEnabledForObject(o)) return null
         val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
-        val override = session.scene.overridesFor(o.localId)?.get(faceIndex)
+        val override = sceneStore.overridesFor(o.localId)?.get(faceIndex)
         if (id == null && override == null) return null
         if (id != null) materialFetcher.request(id)
         return ResolvedPbr.resolve(id?.let { materialFetcher.peek(it) }, override)
     }
 }
 
-internal fun WorldRendererSceneSyncDelegate.resolvePbrNoFetchImpl(o: SimObject, faceIndex: Int): ResolvedPbr? {
+internal fun WorldRendererSceneSyncDelegate.resolvePbrNoFetchImpl(
+    o: SimObject,
+    faceIndex: Int,
+    sceneStore: SceneStore = host.session.scene,
+): ResolvedPbr? {
     with(host) {
         if (!isPbrEnabledForObject(o)) return null
         val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
-        val override = session.scene.overridesFor(o.localId)?.get(faceIndex)
+        val override = sceneStore.overridesFor(o.localId)?.get(faceIndex)
         if (id == null && override == null) return null
         return ResolvedPbr.resolve(id?.let { materialFetcher.peek(it) }, override)
     }
 }
 
-internal fun WorldRendererSceneSyncDelegate.resolvePbrAlphaModeNoFetch(o: SimObject, faceIndex: Int): AlphaMode? {
+internal fun WorldRendererSceneSyncDelegate.resolvePbrAlphaModeNoFetch(
+    o: SimObject,
+    faceIndex: Int,
+    sceneStore: SceneStore = host.session.scene,
+): AlphaMode? {
     with(host) {
         if (!isPbrEnabledForObject(o)) return null
         val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
-        val override = session.scene.overridesFor(o.localId)?.get(faceIndex)
+        val override = sceneStore.overridesFor(o.localId)?.get(faceIndex)
         if (id == null && override == null) return null
         if (override?.alphaMode != null) return override.alphaMode
         if (id != null && materialFetcher.peek(id) == null) return null
-        return resolvePbrNoFetch(o, faceIndex)?.alphaMode
+        return resolvePbrNoFetch(o, faceIndex, sceneStore)?.alphaMode
     }
 }
 
-internal fun WorldRendererSceneSyncDelegate.resolveBaseColorNoFetchImpl(o: SimObject, faceIndex: Int): UUID? {
+internal fun WorldRendererSceneSyncDelegate.resolvePbrShadowInfoNoFetch(
+    o: SimObject,
+    faceIndex: Int,
+    sceneStore: SceneStore = host.session.scene,
+): WorldRenderOptimization.PbrFaceShadowInfo? {
     with(host) {
         if (!isPbrEnabledForObject(o)) return null
-        val override = session.scene.overridesFor(o.localId)?.get(faceIndex)
+        val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+        val override = sceneStore.overridesFor(o.localId)?.get(faceIndex)
+        if (id == null && override == null) return null
+        if (id != null && materialFetcher.peek(id) == null) {
+            val overrideMode = override?.alphaMode ?: return null
+            return WorldRenderOptimization.PbrFaceShadowInfo(
+                alphaMode = overrideMode,
+                baseColorAlpha = override.baseColor?.getOrNull(3) ?: 1f,
+            )
+        }
+        val pbr = resolvePbrNoFetch(o, faceIndex, sceneStore) ?: return null
+        return WorldRenderOptimization.PbrFaceShadowInfo(
+            alphaMode = pbr.alphaMode,
+            baseColorAlpha = pbr.baseColor.getOrElse(3) { 1f },
+            transmissionFactor = pbr.transmissionFactor,
+            hasTransmissionMap = pbr.transmissionTextureId != null,
+        )
+    }
+}
+
+internal fun WorldRendererSceneSyncDelegate.resolveBaseColorNoFetchImpl(
+    o: SimObject,
+    faceIndex: Int,
+    sceneStore: SceneStore = host.session.scene,
+): UUID? {
+    with(host) {
+        if (!isPbrEnabledForObject(o)) return null
+        val override = sceneStore.overridesFor(o.localId)?.get(faceIndex)
         override?.textures?.getOrNull(TextureSlot.BASE_COLOR.ordinal)?.let { return it }
         val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID } ?: return null
         return materialFetcher.peek(id)?.textures?.get(TextureSlot.BASE_COLOR)
     }
 }
 
-internal fun WorldRendererSceneSyncDelegate.isPbrFaceVisibleNoFetchImpl(o: SimObject, faceIndex: Int): Boolean {
+internal fun WorldRendererSceneSyncDelegate.isPbrFaceVisibleNoFetchImpl(
+    o: SimObject,
+    faceIndex: Int,
+    sceneStore: SceneStore = host.session.scene,
+): Boolean {
     with(host) {
         if (!isPbrEnabledForObject(o)) return true
-        val matOverride = session.scene.overridesFor(o.localId)?.get(faceIndex)
+        val matOverride = sceneStore.overridesFor(o.localId)?.get(faceIndex)
         val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
         if (matOverride == null && id == null) return true
         val base = id?.let { materialFetcher.peek(it) }

@@ -1184,6 +1184,10 @@ internal data class ExtendedPbrPlan(
     val sheenUsesSrgb: Boolean = false,
     val anisotropyId: UUID? = null,
     val anisotropyKhr: TextureTransform? = null,
+    val iridescenceId: UUID? = null,
+    val iridescenceKhr: TextureTransform? = null,
+    val iridescenceThicknessId: UUID? = null,
+    val iridescenceThicknessKhr: TextureTransform? = null,
 ) {
     val hasAnyId: Boolean
         get() = clearcoatId != null ||
@@ -1191,7 +1195,9 @@ internal data class ExtendedPbrPlan(
             clearcoatNormalId != null ||
             sheenId != null ||
             sheenRoughnessId != null ||
-            anisotropyId != null
+            anisotropyId != null ||
+            iridescenceId != null ||
+            iridescenceThicknessId != null
 }
 
 internal data class ResolvedExtendedPbrTextures(
@@ -1213,6 +1219,11 @@ internal data class ResolvedExtendedPbrTextures(
     val sheenRoughnessResident: Boolean = false,
     val anisotropyTex: GpuTexture? = null,
     val anisotropyKhr: TextureTransform? = null,
+    val iridescenceKhr: TextureTransform? = null,
+    val iridescenceChannelMask: Float = 0f,
+    val clearcoatIridescencePacked: Boolean = false,
+    val iridescenceRawTex: GpuTexture? = null,
+    val iridescenceThicknessRawTex: GpuTexture? = null,
 ) {
     val hasAnyTexture: Boolean
         get() = clearcoatTex != null ||
@@ -1226,7 +1237,9 @@ internal data class ResolvedExtendedPbrTextures(
         get() = clearcoatTex?.isPreviewMip == true ||
             clearcoatNormalTex?.isPreviewMip == true ||
             sheenTex?.isPreviewMip == true ||
-            anisotropyTex?.isPreviewMip == true
+            anisotropyTex?.isPreviewMip == true ||
+            iridescenceRawTex?.isPreviewMip == true ||
+            iridescenceThicknessRawTex?.isPreviewMip == true
 }
 
 /**

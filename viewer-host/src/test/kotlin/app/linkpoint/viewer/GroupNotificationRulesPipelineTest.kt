@@ -722,4 +722,125 @@ class GroupNotificationRulesPipelineTest {
         manager.flushPendingGroupDigests(nowMs = currentNowMs + 60_000L)
         assertTrue(poster.posted.isEmpty())
     }
+
+    @Test
+    fun flushPendingGroupDigestsAndAwaitIpcFlushesOverdueDigestsUnderDozeClockDriftAndCancelsStaleTimers() = runTest {
+        val digestGroupId = UUID.randomUUID()
+        val quietGroupId = UUID.randomUUID()
+        val poster = RecordingPoster()
+        var currentNowMs = 1_700_000_000_000L
+        var wallClock = LocalWallClockTime(minuteOfDay = 23 * 60, dayOfWeek = 1) // Mon 23:00
+        val rules = mapOf(
+            digestGroupId to GroupNotificationRule(
+                deliveryMode = GroupNotificationDeliveryMode.BATCHED_DIGEST,
+                digestIntervalMinutes = 15,
+            ),
+            quietGroupId to GroupNotificationRule(
+                deliveryMode = GroupNotificationDeliveryMode.BATCHED_DIGEST,
+                digestIntervalMinutes = 15,
+                quietHours = AutomationScheduleWindow(
+                    startMinuteOfDay = 22 * 60,
+                    endMinuteOfDay = 7 * 60,
+                    daysOfWeek = setOf(1, 2, 3, 4, 5),
+                ),
+            ),
+        )
+        val manager = newManager(
+            poster = poster,
+            rules = rules,
+            nowMs = { currentNowMs },
+            localTime = { wallClock },
+            scope = backgroundScope,
+        )
+
+        manager.onIncomingGroupMessage(digestGroupId, "Builders Guild", entry(1L, digestGroupId, "Alice", "Digest while dozing", currentNowMs))
+        manager.onIncomingGroupMessage(quietGroupId, "Night Owls", entry(2L, quietGroupId, "Bob", "Quiet-hours deferred", currentNowMs + 1_000L))
+        runCurrent()
+
+        assertTrue(poster.posted.isEmpty())
+        val digestTimerJob = requireNotNull(manager.pendingGroupDigestFlushJobs[digestGroupId])
+        val quietTimerJob = requireNotNull(manager.pendingGroupDigestFlushJobs[quietGroupId])
+        assertTrue(digestTimerJob.isActive)
+        assertTrue(quietTimerJob.isActive)
+
+        // Simulate Doze clock drift: wall-clock advances 8h05m past both windows while coroutine
+        // virtual time (CLOCK_MONOTONIC) stays frozen at 0ms.
+        wallClock = LocalWallClockTime(minuteOfDay = 7 * 60 + 5, dayOfWeek = 2)
+        currentNowMs += 8L * 60L * 60_000L + 5L * 60_000L
+
+        manager.flushPendingGroupDigestsAndAwaitIpc(nowMs = currentNowMs)
+
+        assertEquals(2, poster.posted.size)
+        assertTrue(poster.posted.any { it.title == "Builders Guild" && it.messages.single().text == "Digest while dozing" })
+        assertTrue(poster.posted.any { it.title == "Night Owls" && it.messages.single().text == "Quiet-hours deferred" })
+        assertTrue("Expected external flush to cancel stale digest timer job", digestTimerJob.isCancelled)
+        assertTrue("Expected external flush to cancel stale quiet-hours timer job", quietTimerJob.isCancelled)
+        assertTrue(manager.pendingGroupDigests.isEmpty())
+        assertTrue(manager.pendingGroupDigestFlushJobs.isEmpty())
+
+        // Subsequent keepalive tick with empty queue is a fast no-op.
+        manager.flushPendingGroupDigestsAndAwaitIpc(nowMs = currentNowMs + 25_000L)
+        assertEquals(2, poster.posted.size)
+    }
+
+    @Test
+    fun onAppForegroundedFlushesOverdueOpenBubbleDigestSilentlyAndClearsNonBubbleDigestQuietly() = runTest {
+        val openBubbleGroupId = UUID.randomUUID()
+        val nonBubbleGroupId = UUID.randomUUID()
+        val poster = RecordingPoster()
+        var currentNowMs = 1_700_000_000_000L
+        val appInForeground = MutableStateFlow(false)
+        val rules = mapOf(
+            openBubbleGroupId to GroupNotificationRule(
+                deliveryMode = GroupNotificationDeliveryMode.BATCHED_DIGEST,
+                digestIntervalMinutes = 15,
+            ),
+            nonBubbleGroupId to GroupNotificationRule(
+                deliveryMode = GroupNotificationDeliveryMode.BATCHED_DIGEST,
+                digestIntervalMinutes = 15,
+            ),
+        )
+        val manager = newManager(
+            poster = poster,
+            rules = rules,
+            nowMs = { currentNowMs },
+            localTime = { LocalWallClockTime(minuteOfDay = 14 * 60, dayOfWeek = 3) },
+            appInForeground = appInForeground,
+            scope = backgroundScope,
+        )
+        val bubbleToken = Any()
+        manager.registerOpenBubbleConversation(bubbleToken, BackgroundNotificationManager.groupChatKey(openBubbleGroupId))
+
+        manager.onIncomingGroupMessage(openBubbleGroupId, "Bubble Guild", entry(1L, openBubbleGroupId, "Alice", "Overdue bubble digest", currentNowMs))
+        manager.onIncomingGroupMessage(nonBubbleGroupId, "Shade Guild", entry(2L, nonBubbleGroupId, "Bob", "Overdue shade digest", currentNowMs + 1_000L))
+        runCurrent()
+
+        assertTrue(poster.posted.isEmpty())
+        val openBubbleTimerJob = requireNotNull(manager.pendingGroupDigestFlushJobs[openBubbleGroupId])
+        val nonBubbleTimerJob = requireNotNull(manager.pendingGroupDigestFlushJobs[nonBubbleGroupId])
+
+        // Advance wall-clock past the 15m digest window without advancing coroutine virtual time,
+        // then bring the app to the foreground (matching ViewerHostRuntime.onAppForegroundChanged).
+        currentNowMs += 16L * 60_000L
+        appInForeground.value = true
+        manager.onAppForegrounded()
+        manager.awaitPendingIpc()
+
+        assertEquals(1, poster.postedCalls.size)
+        val postedCall = poster.postedCalls.single()
+        assertEquals("Bubble Guild", postedCall.snapshot.title)
+        assertEquals("Overdue bubble digest", postedCall.snapshot.messages.single().text)
+        assertTrue("Open-bubble digest must flush silently", postedCall.silent)
+        assertTrue("Open-bubble digest must set onlyAlertOnce", postedCall.onlyAlertOnce)
+        assertTrue("Open-bubble digest must suppress bubble re-alert", postedCall.snapshot.suppressBubbleNotification)
+        assertEquals(0, postedCall.snapshot.totalUnreadCount)
+        assertFalse(
+            "Foreground cleanup must preserve the open-bubble notification",
+            postedCall.snapshot.notificationId in poster.cancelled,
+        )
+        assertTrue(openBubbleTimerJob.isCancelled)
+        assertTrue(nonBubbleTimerJob.isCancelled)
+        assertTrue(manager.pendingGroupDigests.isEmpty())
+        assertTrue(manager.pendingGroupDigestFlushJobs.isEmpty())
+    }
 }

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -698,8 +697,7 @@ class UiSemanticTokenGuardrailTest {
      * `LookResolver.densityTokensFor` in Glance widgets), or document genuine optical offsets /
      * fixed hardware geometry with `// guardrail-allow-literal-padding: <reason>`.
      *
-     * Note: `McpControlCenterScreen.kt` and `McpHudOverlays.kt` are protected under the
-     * `security` category in `.github/sensitive-paths.json` and are deferred to a dedicated
+     * Note: `McpControlCenterScreen.kt` and `McpHudOverlays.kt` are deferred to a dedicated
      * maintainer-reviewed PR.
      */
     private val legacyLiteralPaddingAllowlist: Map<String, Int>
@@ -3347,7 +3345,6 @@ class UiSemanticTokenGuardrailTest {
     private val preExistingRawDisabledColorAlphaAllowlist = mapOf(
         "PipBoyInventoryParityHelpers.kt" to 1,
         "ScriptDialogInteractionContent.kt" to 1,
-        "WorldTouchCockpit.kt" to 1,
         "components/ThemedTextFields.kt" to 1,
     )
 
@@ -4965,6 +4962,19 @@ class UiSemanticTokenGuardrailTest {
 
     @Test
     fun win95RawBevel3DFrameGuardrailFlagsUnexemptedCallsAndAllowsDocumentedExemptions() {
+        assertTrue(
+            "win95ChromeBevelGuardedFiles must cover ThemedSelectionControls.kt",
+            "components/ThemedSelectionControls.kt" in win95ChromeBevelGuardedFiles,
+        )
+        assertTrue(
+            "win95ChromeBevelGuardedFiles must cover SkinCheckboxControl.kt",
+            "components/SkinCheckboxControl.kt" in win95ChromeBevelGuardedFiles,
+        )
+        assertTrue(
+            "win95ChromeBevelGuardedFiles must cover SkinSliderControl.kt",
+            "components/SkinSliderControl.kt" in win95ChromeBevelGuardedFiles,
+        )
+
         val offending = findUnexemptedRawBevel3DFrameCalls(
             relPath = "DesktopChrome.kt",
             lines = listOf(
@@ -4979,6 +4989,19 @@ class UiSemanticTokenGuardrailTest {
         assertTrue(
             "Expected line 5 violation, got: $offending",
             offending.single().startsWith("DesktopChrome.kt:5:"),
+        )
+
+        val offendingFormControl = findUnexemptedRawBevel3DFrameCalls(
+            relPath = "components/SkinSliderControl.kt",
+            lines = listOf(
+                "Modifier.retroBevelChrome(tokens = retroBevel, polarity = thumbPolarity, compact = true)",
+                "Modifier.bevel3DFrame(raised = true, thickness = retroBevel.thickness)",
+            ),
+        )
+        assertEquals(1, offendingFormControl.size)
+        assertTrue(
+            "Expected line 2 violation in SkinSliderControl.kt, got: $offendingFormControl",
+            offendingFormControl.single().startsWith("components/SkinSliderControl.kt:2:"),
         )
 
         val clean = findUnexemptedRawBevel3DFrameCalls(
@@ -5403,6 +5426,7 @@ class UiSemanticTokenGuardrailTest {
     fun auditedSharedInteractiveComponentsWireThemedInteractiveState() {
         val uiDirs = resolveUiDirs()
         val auditedFiles = listOf(
+            "components/ThemedHairlineChipTab.kt",
             "components/ThemedSegmentedSubViewBar.kt",
             "components/AccessiblePrecisionSliders.kt",
             "components/AccessibleToggleAndMenuControls.kt",
@@ -5702,17 +5726,173 @@ class UiSemanticTokenGuardrailTest {
     }
 
     private val unthemedAudioInteractiveCallRegex = Regex(
-        """\.\s*(?:audioClickable|audioSelectable|audioToggleable)\s*(?:\(|\{)""",
+        """\.\s*(audioClickable|audioSelectable|audioToggleable)\s*(?:\(|\{)""",
     )
-    private val themedInteractiveStateReferenceRegex = Regex(
-        """\b(?:themedInteractiveState|themedAudioClickable|themedAudioSelectable|themedAudioToggleable)\b""",
+    private val themedInteractiveStateCallRegex = Regex(
+        """\.\s*themedInteractiveState\s*\(""",
+    )
+    private val funModifierAudioDeclRegex = Regex(
+        """\bfun\s+(?:<[^>]+>\s+)?Modifier\s*$""",
+    )
+    private val interactionSourceArgRegex = Regex(
+        """\binteractionSource\s*=\s*([A-Za-z_][A-Za-z0-9_]*)""",
+    )
+    private val firstPositionalIdentRegex = Regex(
+        """^\s*([A-Za-z_][A-Za-z0-9_]*)\s*(?:,|$)""",
+    )
+    private val enclosingFunHeaderRegex = Regex(
+        """\bfun\s+(?:<[^>]+>\s+)?(?:[A-Za-z_][A-Za-z0-9_.<>?]*\.)?[A-Za-z_][A-Za-z0-9_]*\s*\(""",
     )
 
-    private fun hasUnthemedAudioInteractiveWithoutThemedState(source: String): Boolean {
-        val masked = stripCommentsAndStringsPreservingLines(source)
-        return unthemedAudioInteractiveCallRegex.containsMatchIn(masked) &&
-            !themedInteractiveStateReferenceRegex.containsMatchIn(masked)
+    private fun skipBalancedDelimiter(text: String, openIdx: Int, openChar: Char, closeChar: Char): Int {
+        var depth = 0
+        var i = openIdx
+        while (i < text.length) {
+            when (text[i]) {
+                openChar -> depth++
+
+                closeChar -> {
+                    depth--
+                    if (depth == 0) return i + 1
+                }
+            }
+            i++
+        }
+        return -1
     }
+
+    private fun extractModifierChainSpan(masked: String, dotIdx: Int): IntRange {
+        var i = dotIdx - 1
+        while (i >= 0) {
+            while (i >= 0 && masked[i].isWhitespace()) i--
+            if (i < 0) break
+            val ch = masked[i]
+            if (ch == ')' || ch == '}' || ch == ']') {
+                val matchOpen = when (ch) {
+                    ')' -> '('
+                    '}' -> '{'
+                    else -> '['
+                }
+                var depth = 1
+                i--
+                while (i >= 0 && depth > 0) {
+                    if (masked[i] == ch) {
+                        depth++
+                    } else if (masked[i] == matchOpen) {
+                        depth--
+                    }
+                    i--
+                }
+                continue
+            }
+            if (ch.isLetterOrDigit() || ch == '_') {
+                while (i >= 0 && (masked[i].isLetterOrDigit() || masked[i] == '_')) i--
+                var j = i
+                while (j >= 0 && masked[j].isWhitespace()) j--
+                if (j >= 0 && masked[j] == '.') {
+                    i = j - 1
+                    continue
+                }
+                break
+            }
+            break
+        }
+        val start = i + 1
+
+        val n = masked.length
+        var j = dotIdx
+        while (j < n) {
+            while (j < n && masked[j].isWhitespace()) j++
+            if (j >= n || masked[j] != '.') break
+            j++
+            while (j < n && masked[j].isWhitespace()) j++
+            if (j >= n || !(masked[j].isLetter() || masked[j] == '_')) break
+            while (j < n && (masked[j].isLetterOrDigit() || masked[j] == '_')) j++
+            var k = j
+            while (k < n && masked[k].isWhitespace()) k++
+            if (k < n && masked[k] == '(') {
+                val endP = skipBalancedDelimiter(masked, k, '(', ')')
+                if (endP == -1) break
+                j = endP
+                k = j
+                while (k < n && masked[k].isWhitespace()) k++
+            }
+            if (k < n && masked[k] == '{') {
+                val endB = skipBalancedDelimiter(masked, k, '{', '}')
+                if (endB == -1) break
+                j = endB
+            }
+        }
+        return start until j
+    }
+
+    private fun findEnclosingFunRange(masked: String, pos: Int): IntRange {
+        var best = 0 until masked.length
+        val n = masked.length
+        for (match in enclosingFunHeaderRegex.findAll(masked)) {
+            if (match.range.first > pos) break
+            val endP = skipBalancedDelimiter(masked, match.range.last, '(', ')')
+            if (endP == -1) continue
+            var k = endP
+            while (k < n && masked[k] != '{' && masked[k] != '=') k++
+            if (k < n && masked[k] == '{') {
+                val endB = skipBalancedDelimiter(masked, k, '{', '}')
+                if (endB != -1 && pos in match.range.first until endB) {
+                    best = match.range.first until endB
+                }
+            }
+        }
+        return best
+    }
+
+    private fun findUnthemedAudioInteractiveLines(source: String): List<Int> {
+        val masked = stripCommentsAndStringsPreservingLines(source)
+        val lines = mutableListOf<Int>()
+        for (match in unthemedAudioInteractiveCallRegex.findAll(masked)) {
+            val dotIdx = match.range.first
+            val prefix = masked.substring((dotIdx - 80).coerceAtLeast(0), dotIdx)
+            if (funModifierAudioDeclRegex.containsMatchIn(prefix)) continue
+
+            val chainSpan = extractModifierChainSpan(masked, dotIdx)
+            val chainText = masked.substring(chainSpan.first, chainSpan.last + 1)
+            if (themedInteractiveStateCallRegex.containsMatchIn(chainText)) continue
+
+            val callOpen = match.range.last
+            var srcVar: String? = null
+            if (masked[callOpen] == '(') {
+                val callClose = skipBalancedDelimiter(masked, callOpen, '(', ')')
+                if (callClose != -1) {
+                    val args = masked.substring(callOpen + 1, callClose - 1)
+                    srcVar = interactionSourceArgRegex.find(args)?.groupValues?.get(1)
+                }
+            }
+
+            var pairedBySrc = false
+            if (srcVar != null) {
+                val funRange = findEnclosingFunRange(masked, dotIdx)
+                val funSlice = masked.substring(funRange.first, funRange.last + 1)
+                for (tm in themedInteractiveStateCallRegex.findAll(funSlice)) {
+                    val tOpen = tm.range.last
+                    val tClose = skipBalancedDelimiter(funSlice, tOpen, '(', ')')
+                    if (tClose == -1) continue
+                    val tArgs = funSlice.substring(tOpen + 1, tClose - 1)
+                    val namedSrc = interactionSourceArgRegex.find(tArgs)?.groupValues?.get(1)
+                    val posSrc = firstPositionalIdentRegex.find(tArgs)?.groupValues?.get(1)
+                    if (namedSrc == srcVar || posSrc == srcVar) {
+                        pairedBySrc = true
+                        break
+                    }
+                }
+            }
+            if (pairedBySrc) continue
+
+            val lineNo = masked.substring(0, dotIdx).count { it == '\n' } + 1
+            lines += lineNo
+        }
+        return lines
+    }
+
+    private fun hasUnthemedAudioInteractiveWithoutThemedState(source: String): Boolean = findUnthemedAudioInteractiveLines(source).isNotEmpty()
 
     @Test
     fun audioInteractiveModifierFilesMustUseThemedInteractiveState() {
@@ -5723,11 +5903,13 @@ class UiSemanticTokenGuardrailTest {
 
         for ((relPath, file) in listUiKotlinFiles(uiDir)) {
             val source = readSourceLines(file).joinToString("\n")
-            if (hasUnthemedAudioInteractiveWithoutThemedState(source)) {
+            val unthemedLines = findUnthemedAudioInteractiveLines(source)
+            if (unthemedLines.isNotEmpty()) {
                 observedUnthemedFiles += relPath
                 if (relPath !in allowlistedFiles) {
-                    violations += "$relPath: calls .audioClickable/.audioSelectable/.audioToggleable without " +
-                        "themedInteractiveState or themedAudio* modifiers (use .themedAudioClickable / " +
+                    violations += "$relPath (lines ${unthemedLines.joinToString(", ")}): calls " +
+                        ".audioClickable/.audioSelectable/.audioToggleable without " +
+                        ".themedInteractiveState in its modifier chain (use .themedAudioClickable / " +
                         ".themedAudioSelectable / .themedAudioToggleable or attach .themedInteractiveState)"
                 }
             }
@@ -5773,6 +5955,43 @@ class UiSemanticTokenGuardrailTest {
                 """.trimIndent(),
             ),
         )
+        assertEquals(
+            "Mixed file with one paired control and one unpaired .audioClickable must flag the unpaired line",
+            listOf(9),
+            findUnthemedAudioInteractiveLines(
+                """
+                @Composable
+                fun Mixed(onClick: () -> Unit) {
+                    val src = remember { MutableInteractionSource() }
+                    Row(
+                        modifier = Modifier
+                            .themedInteractiveState(interactionSource = src)
+                            .audioClickable(interactionSource = src, onClick = onClick),
+                    ) {}
+                    Box(modifier = Modifier.audioClickable(onClick = onClick)) {}
+                }
+                """.trimIndent(),
+            ),
+        )
+        assertEquals(
+            "Mixed file with a separate unshared interactionSource must still flag the unpaired line",
+            listOf(10),
+            findUnthemedAudioInteractiveLines(
+                """
+                @Composable
+                fun MixedSeparateSource(onClick: () -> Unit) {
+                    val pairedSrc = remember { MutableInteractionSource() }
+                    val unpairedSrc = remember { MutableInteractionSource() }
+                    Row(
+                        modifier = Modifier
+                            .themedInteractiveState(interactionSource = pairedSrc)
+                            .audioClickable(interactionSource = pairedSrc, onClick = onClick),
+                    ) {}
+                    Box(modifier = Modifier.audioClickable(interactionSource = unpairedSrc, onClick = onClick)) {}
+                }
+                """.trimIndent(),
+            ),
+        )
         assertTrue(
             ".themedAudioClickable should pass",
             !hasUnthemedAudioInteractiveWithoutThemedState(
@@ -5806,6 +6025,28 @@ class UiSemanticTokenGuardrailTest {
                         .themedInteractiveState(interactionSource = interactionSource)
                         .audioClickable(interactionSource = interactionSource, onClick = onClick),
                 ) {}
+                """.trimIndent(),
+            ),
+        )
+        assertTrue(
+            "Split-modifier shared wrapper pairing via interactionSource in the same function should pass",
+            !hasUnthemedAudioInteractiveWithoutThemedState(
+                """
+                @Composable
+                fun SharedChip(onClick: () -> Unit) {
+                    val src = remember { MutableInteractionSource() }
+                    val interactionModifier = Modifier.audioClickable(interactionSource = src, onClick = onClick)
+                    Box(modifier = Modifier.themedInteractiveState(interactionSource = src).then(interactionModifier)) {}
+                }
+                """.trimIndent(),
+            ),
+        )
+        assertTrue(
+            "Extension function declaration Modifier.audioClickable should be ignored",
+            !hasUnthemedAudioInteractiveWithoutThemedState(
+                """
+                @Composable
+                fun Modifier.audioClickable(onClick: () -> Unit): Modifier = this
                 """.trimIndent(),
             ),
         )

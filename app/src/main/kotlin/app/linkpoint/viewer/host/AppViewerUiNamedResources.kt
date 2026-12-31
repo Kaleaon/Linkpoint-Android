@@ -16,92 +16,57 @@ internal object AppViewerUiNamedResources {
     fun resolveStringRes(name: String): Int {
         val c0 = resolveStringResChunk0(name)
         if (c0 != 0) return c0
-        val c1 = resolveStringResChunk1(name)
-        if (c1 != 0) return c1
-        val c2 = resolveStringResChunk2(name)
-        if (c2 != 0) return c2
-        val c3 = resolveStringResChunk3(name)
-        if (c3 != 0) return c3
-        val c4 = resolveStringResChunk4(name)
-        if (c4 != 0) return c4
-        val c5 = resolveStringResChunk5(name)
-        if (c5 != 0) return c5
-        val c6 = resolveStringResChunk6(name)
-        if (c6 != 0) return c6
         val c7 = resolveStringResChunk7(name)
         if (c7 != 0) return c7
-        val c8 = resolveStringResChunk8(name)
-        if (c8 != 0) return c8
-        val c9 = resolveStringResChunk9(name)
-        if (c9 != 0) return c9
-        val c10 = resolveStringResChunk10(name)
-        if (c10 != 0) return c10
-        val c11 = resolveStringResChunk11(name)
-        if (c11 != 0) return c11
-        val c12 = resolveStringResChunk12(name)
-        if (c12 != 0) return c12
-        val c13 = resolveStringResChunk13(name)
-        if (c13 != 0) return c13
         val c14 = resolveStringResChunk14(name)
         if (c14 != 0) return c14
-        val c15 = resolveStringResChunk15(name)
-        if (c15 != 0) return c15
-        val c16 = resolveStringResChunk16(name)
-        if (c16 != 0) return c16
-        val c17 = resolveStringResChunk17(name)
-        if (c17 != 0) return c17
-        val c18 = resolveStringResChunk18(name)
-        if (c18 != 0) return c18
-        val c19 = resolveStringResChunk19(name)
-        if (c19 != 0) return c19
-        val c20 = resolveStringResChunk20(name)
-        if (c20 != 0) return c20
         val c21 = resolveStringResChunk21(name)
         if (c21 != 0) return c21
-        val c22 = resolveStringResChunk22(name)
-        if (c22 != 0) return c22
-        val c23 = resolveStringResChunk23(name)
-        if (c23 != 0) return c23
-        val c24 = resolveStringResChunk24(name)
-        if (c24 != 0) return c24
-        val c25 = resolveStringResChunk25(name)
-        if (c25 != 0) return c25
-        val c26 = resolveStringResChunk26(name)
-        if (c26 != 0) return c26
-        val c27 = resolveStringResChunk27(name)
-        if (c27 != 0) return c27
+        val c28 = resolveStringResChunk28(name)
+        if (c28 != 0) return c28
+        val c29 = resolveStringResChunk29(name)
+        if (c29 != 0) return c29
+        val c30 = resolveStringResChunk30(name)
+        if (c30 != 0) return c30
+        val c31 = resolveStringResChunk31(name)
+        if (c31 != 0) return c31
+        val c32 = resolveStringResChunk32(name)
+        if (c32 != 0) return c32
+        val c33 = resolveStringResChunk33(name)
+        if (c33 != 0) return c33
+        val c34 = resolveStringResChunk34(name)
+        if (c34 != 0) return c34
+        val c35 = resolveStringResChunk35(name)
+        if (c35 != 0) return c35
+        val c36 = resolveStringResChunk36(name)
+        if (c36 != 0) return c36
+        val c37 = resolveStringResChunk37(name)
+        if (c37 != 0) return c37
+        val c38 = resolveStringResChunk38(name)
+        if (c38 != 0) return c38
         return 0
     }
 
     @PluralsRes
     fun resolvePluralRes(name: String): Int = when (name) {
+        "automation_banner_trigger_crowd_count_high" -> R.plurals.automation_banner_trigger_crowd_count_high
+        "automation_banner_trigger_crowd_count_low" -> R.plurals.automation_banner_trigger_crowd_count_low
         "avatar_render_settings_clear_all_message" -> R.plurals.avatar_render_settings_clear_all_message
         "avatar_render_settings_footer_count" -> R.plurals.avatar_render_settings_footer_count
         "avatar_render_settings_updated_days_ago" -> R.plurals.avatar_render_settings_updated_days_ago
-        "chat_inline_search_match_announcement" -> R.plurals.chat_inline_search_match_announcement
-        "chat_jump_to_bottom_new_messages" -> R.plurals.chat_jump_to_bottom_new_messages
-        "chat_jump_to_bottom_unread_cd" -> R.plurals.chat_jump_to_bottom_unread_cd
         "commerce_inventory_shopping_too_bytes_utf_8" -> R.plurals.commerce_inventory_shopping_too_bytes_utf_8
         "core_avatar_health_refreshed_attachments" -> R.plurals.core_avatar_health_refreshed_attachments
         "core_avatar_health_revoked_objects_clause" -> R.plurals.core_avatar_health_revoked_objects_clause
         "core_avatar_health_stopped_active_animations" -> R.plurals.core_avatar_health_stopped_active_animations
         "core_avatar_health_stopped_animations_clause" -> R.plurals.core_avatar_health_stopped_animations_clause
         "core_notice_broken_outfit_links_skipped" -> R.plurals.core_notice_broken_outfit_links_skipped
-        "core_notice_copy_skipped_items" -> R.plurals.core_notice_copy_skipped_items
-        "core_notice_insufficient_balance" -> R.plurals.core_notice_insufficient_balance
         "core_notice_library_outfit_items_skipped" -> R.plurals.core_notice_library_outfit_items_skipped
-        "core_notice_rlva_all_attachments_restricted" -> R.plurals.core_notice_rlva_all_attachments_restricted
-        "core_notice_rlva_all_clothing_restricted" -> R.plurals.core_notice_rlva_all_clothing_restricted
-        "core_notice_rlva_all_outfit_items_restricted" -> R.plurals.core_notice_rlva_all_outfit_items_restricted
         "core_notice_save_outfit_all_links_failed" -> R.plurals.core_notice_save_outfit_all_links_failed
-        "core_notice_save_outfit_partial" -> R.plurals.core_notice_save_outfit_partial
-        "core_notice_update_outfit_partial" -> R.plurals.core_notice_update_outfit_partial
         "debug_settings_filtered_count" -> R.plurals.debug_settings_filtered_count
         "debug_settings_key_count" -> R.plurals.debug_settings_key_count
         "dest_grid_console_copied_notice" -> R.plurals.dest_grid_console_copied_notice
         "dest_grid_console_resume_buffered" -> R.plurals.dest_grid_console_resume_buffered
         "dest_grid_console_subtitle" -> R.plurals.dest_grid_console_subtitle
-        "inbound_share_login_ready_image_batch" -> R.plurals.inbound_share_login_ready_image_batch
         "offline_build_collada_exported_dae" -> R.plurals.offline_build_collada_exported_dae
         "offline_build_collada_exported_lod_zip" -> R.plurals.offline_build_collada_exported_lod_zip
         "offline_build_collada_warnings_suffix" -> R.plurals.offline_build_collada_warnings_suffix
@@ -112,7 +77,6 @@ internal object AppViewerUiNamedResources {
         "offline_build_history_undo_applied" -> R.plurals.offline_build_history_undo_applied
         "offline_build_studio_prim_count" -> R.plurals.offline_build_studio_prim_count
         "offline_outbox_queue_full" -> R.plurals.offline_outbox_queue_full
-        "quick_reply_new_messages" -> R.plurals.quick_reply_new_messages
         "settings_advanced_subtitle_rlva_active" -> R.plurals.settings_advanced_subtitle_rlva_active
         "settings_auto_replace_entry_count" -> R.plurals.settings_auto_replace_entry_count
         "settings_auto_replace_import_success" -> R.plurals.settings_auto_replace_import_success
@@ -140,8 +104,6 @@ internal object AppViewerUiNamedResources {
         "settings_estate_admin_terrain_status_raw_too_large" -> R.plurals.settings_estate_admin_terrain_status_raw_too_large
         "settings_estate_admin_terrain_xfer_download_size_exceeded_bytes" -> R.plurals.settings_estate_admin_terrain_xfer_download_size_exceeded_bytes
         "settings_estate_admin_terrain_xfer_invalid_file_size" -> R.plurals.settings_estate_admin_terrain_xfer_invalid_file_size
-        "settings_graphics_max_attachments_per_avatar_count" -> R.plurals.settings_graphics_max_attachments_per_avatar_count
-        "settings_graphics_max_non_impostor_avatars_count" -> R.plurals.settings_graphics_max_non_impostor_avatars_count
         "settings_graphics_panel_subtitle" -> R.plurals.settings_graphics_panel_subtitle
         "settings_graphics_predictive_preload_stats_suffix" -> R.plurals.settings_graphics_predictive_preload_stats_suffix
         "settings_lovense_found_toys" -> R.plurals.settings_lovense_found_toys
@@ -154,7 +116,6 @@ internal object AppViewerUiNamedResources {
         "settings_rlva_enabled_summary" -> R.plurals.settings_rlva_enabled_summary
         "settings_rlva_open_safety_hub" -> R.plurals.settings_rlva_open_safety_hub
         "settings_settings_theme_style_preset_count_badge" -> R.plurals.settings_settings_theme_style_preset_count_badge
-        "shell_badge_unread_cd" -> R.plurals.shell_badge_unread_cd
         "shell_bug_report_auto_reporting_subtitle" -> R.plurals.shell_bug_report_auto_reporting_subtitle
         "shell_bug_report_cleared_filamat_cache" -> R.plurals.shell_bug_report_cleared_filamat_cache
         "shell_bug_report_cleared_undo" -> R.plurals.shell_bug_report_cleared_undo
@@ -167,15 +128,8 @@ internal object AppViewerUiNamedResources {
         "shell_login_confirm_delete_grid_message_with_accounts" -> R.plurals.shell_login_confirm_delete_grid_message_with_accounts
         "shell_login_send_bug_report_saved" -> R.plurals.shell_login_send_bug_report_saved
         "shell_tab_unread_count" -> R.plurals.shell_tab_unread_count
-        "social_chat_announce_new_conference_messages_latest" -> R.plurals.social_chat_announce_new_conference_messages_latest
-        "social_chat_announce_new_conference_messages_latest_in" -> R.plurals.social_chat_announce_new_conference_messages_latest_in
-        "social_chat_announce_new_group_messages_latest" -> R.plurals.social_chat_announce_new_group_messages_latest
-        "social_chat_announce_new_group_messages_latest_in" -> R.plurals.social_chat_announce_new_group_messages_latest_in
-        "social_chat_announce_new_messages_latest" -> R.plurals.social_chat_announce_new_messages_latest
         "social_inventory_saved_outfit" -> R.plurals.social_inventory_saved_outfit
-        "social_inventory_saved_outfit_partial" -> R.plurals.social_inventory_saved_outfit_partial
         "social_inventory_saved_outfit_partial_detail" -> R.plurals.social_inventory_saved_outfit_partial_detail
-        "world_accordion_item_count_cd" -> R.plurals.world_accordion_item_count_cd
         "world_build_align_result_distribute" -> R.plurals.world_build_align_result_distribute
         "world_build_align_result_distribute_skipped" -> R.plurals.world_build_align_result_distribute_skipped
         "world_build_align_result_flush" -> R.plurals.world_build_align_result_flush
@@ -197,14 +151,6 @@ internal object AppViewerUiNamedResources {
         "world_build_rez_studio_plan_blocker_upload_fee_quote" -> R.plurals.world_build_rez_studio_plan_blocker_upload_fee_quote
         "world_build_rez_studio_plan_cancelled_resumable_summary" -> R.plurals.world_build_rez_studio_plan_cancelled_resumable_summary
         "world_build_rez_studio_plan_cancelled_summary" -> R.plurals.world_build_rez_studio_plan_cancelled_summary
-        "world_build_rez_studio_plan_compat_hover_text" -> R.plurals.world_build_rez_studio_plan_compat_hover_text
-        "world_build_rez_studio_plan_compat_missing_legacy_mat_cap" -> R.plurals.world_build_rez_studio_plan_compat_missing_legacy_mat_cap
-        "world_build_rez_studio_plan_compat_missing_media_cap" -> R.plurals.world_build_rez_studio_plan_compat_missing_media_cap
-        "world_build_rez_studio_plan_compat_missing_pbr_cap" -> R.plurals.world_build_rez_studio_plan_compat_missing_pbr_cap
-        "world_build_rez_studio_plan_compat_particles" -> R.plurals.world_build_rez_studio_plan_compat_particles
-        "world_build_rez_studio_plan_compat_sculpt" -> R.plurals.world_build_rez_studio_plan_compat_sculpt
-        "world_build_rez_studio_plan_compat_staged_contents" -> R.plurals.world_build_rez_studio_plan_compat_staged_contents
-        "world_build_rez_studio_plan_compat_texture_anim" -> R.plurals.world_build_rez_studio_plan_compat_texture_anim
         "world_build_rez_studio_plan_completed_deleted" -> R.plurals.world_build_rez_studio_plan_completed_deleted
         "world_build_rez_studio_plan_completed_linked" -> R.plurals.world_build_rez_studio_plan_completed_linked
         "world_build_rez_studio_plan_completed_textures" -> R.plurals.world_build_rez_studio_plan_completed_textures
@@ -219,7 +165,6 @@ internal object AppViewerUiNamedResources {
         "world_build_rez_studio_plan_interrupted_resumable_summary" -> R.plurals.world_build_rez_studio_plan_interrupted_resumable_summary
         "world_build_rez_studio_plan_interrupted_summary" -> R.plurals.world_build_rez_studio_plan_interrupted_summary
         "world_build_rez_studio_plan_local_texture_count" -> R.plurals.world_build_rez_studio_plan_local_texture_count
-        "world_build_rez_studio_plan_parse_prim_limit_exceeded" -> R.plurals.world_build_rez_studio_plan_parse_prim_limit_exceeded
         "world_build_rez_studio_plan_parse_root_index_out_of_range" -> R.plurals.world_build_rez_studio_plan_parse_root_index_out_of_range
         "world_build_rez_studio_plan_pbr_material_count" -> R.plurals.world_build_rez_studio_plan_pbr_material_count
         "world_build_rez_studio_plan_prim_count" -> R.plurals.world_build_rez_studio_plan_prim_count
@@ -228,6 +173,7 @@ internal object AppViewerUiNamedResources {
         "world_build_rez_studio_plan_update_in_place_count" -> R.plurals.world_build_rez_studio_plan_update_in_place_count
         "world_build_rez_studio_plan_warning_failed_materials" -> R.plurals.world_build_rez_studio_plan_warning_failed_materials
         "world_build_rez_studio_plan_warning_failed_media" -> R.plurals.world_build_rez_studio_plan_warning_failed_media
+        "world_build_rez_studio_plan_warning_skipped_flag_finalizations" -> R.plurals.world_build_rez_studio_plan_warning_skipped_flag_finalizations
         "world_build_rez_studio_plan_warning_skipped_linksets" -> R.plurals.world_build_rez_studio_plan_warning_skipped_linksets
         "world_build_rez_studio_plan_warning_unconfirmed_delinks" -> R.plurals.world_build_rez_studio_plan_warning_unconfirmed_delinks
         "world_build_rez_studio_plan_warning_unconfirmed_linksets" -> R.plurals.world_build_rez_studio_plan_warning_unconfirmed_linksets
@@ -255,9 +201,7 @@ internal object AppViewerUiNamedResources {
         "world_build_studio_selection_summary" -> R.plurals.world_build_studio_selection_summary
         "world_build_studio_swatch_clear_confirm_message" -> R.plurals.world_build_studio_swatch_clear_confirm_message
         "world_build_studio_swatch_count_format" -> R.plurals.world_build_studio_swatch_count_format
-        "world_lsl_preproc_diag_macro_arg_count_mismatch" -> R.plurals.world_lsl_preproc_diag_macro_arg_count_mismatch
         "world_lsl_preproc_diag_output_size_limit_exceeded" -> R.plurals.world_lsl_preproc_diag_output_size_limit_exceeded
-        "world_lsl_script_editor_lint_wrong_arg_count" -> R.plurals.world_lsl_script_editor_lint_wrong_arg_count
         "world_oxp_backup_failed_downloads_assets" -> R.plurals.world_oxp_backup_failed_downloads_assets
         "world_oxp_backup_failed_downloads_contents" -> R.plurals.world_oxp_backup_failed_downloads_contents
         "world_oxp_count_materials" -> R.plurals.world_oxp_count_materials
@@ -267,9 +211,68 @@ internal object AppViewerUiNamedResources {
         "world_oxp_count_sounds" -> R.plurals.world_oxp_count_sounds
         "world_oxp_count_textures" -> R.plurals.world_oxp_count_textures
         "world_oxp_import_failed_summary" -> R.plurals.world_oxp_import_failed_summary
+        "world_parcel_highlight_banner_default" -> R.plurals.world_parcel_highlight_banner_default
+        "world_parcel_highlight_banner_label_objects" -> R.plurals.world_parcel_highlight_banner_label_objects
         "world_script_debug_line_count" -> R.plurals.world_script_debug_line_count
-        "world_teleport_history_open_cd" -> R.plurals.world_teleport_history_open_cd
-        "world_teleport_history_recent_summary" -> R.plurals.world_teleport_history_recent_summary
+        "blacklist_summary_permanent_count" -> R.plurals.blacklist_summary_permanent_count
+        "bom_layer_clear_slot_confirm_message" -> R.plurals.bom_layer_clear_slot_confirm_message
+        "chat_ai_digest_mentions_badge" -> R.plurals.chat_ai_digest_mentions_badge
+        "chat_ai_digest_slurls_badge" -> R.plurals.chat_ai_digest_slurls_badge
+        "commerce_grid_search_members_count" -> R.plurals.commerce_grid_search_members_count
+        "commerce_upload_faces_count" -> R.plurals.commerce_upload_faces_count
+        "commerce_upload_materials_count" -> R.plurals.commerce_upload_materials_count
+        "commerce_upload_notice_packaged_mesh" -> R.plurals.commerce_upload_notice_packaged_mesh
+        "commerce_wishlist_trash_complete" -> R.plurals.commerce_wishlist_trash_complete
+        "group_bulk_protected_skipped_warning" -> R.plurals.group_bulk_protected_skipped_warning
+        "group_member_count" -> R.plurals.group_member_count
+        "group_role_abilities_count" -> R.plurals.group_role_abilities_count
+        "group_role_abilities_overflow_chip" -> R.plurals.group_role_abilities_overflow_chip
+        "group_role_abilities_search_placeholder" -> R.plurals.group_role_abilities_search_placeholder
+        "group_role_count_badge" -> R.plurals.group_role_count_badge
+        "inventory_clipboard_copied_link_only_many" -> R.plurals.inventory_clipboard_copied_link_only_many
+        "inventory_clipboard_copied_many" -> R.plurals.inventory_clipboard_copied_many
+        "inventory_clipboard_count" -> R.plurals.inventory_clipboard_count
+        "inventory_clipboard_pasted_link_many" -> R.plurals.inventory_clipboard_pasted_link_many
+        "inventory_clipboard_pasted_link_partial" -> R.plurals.inventory_clipboard_pasted_link_partial
+        "inventory_clipboard_pasted_many" -> R.plurals.inventory_clipboard_pasted_many
+        "inventory_demo_trash_dialog_body" -> R.plurals.inventory_demo_trash_dialog_body
+        "inventory_demo_trash_dialog_skipped_worn" -> R.plurals.inventory_demo_trash_dialog_skipped_worn
+        "inventory_filters_active_cd" -> R.plurals.inventory_filters_active_cd
+        "inventory_folder_item_count" -> R.plurals.inventory_folder_item_count
+        "inventory_indexed_count" -> R.plurals.inventory_indexed_count
+        "link_manager_picker_cap_notice" -> R.plurals.link_manager_picker_cap_notice
+        "notif_unread_messages_count" -> R.plurals.notif_unread_messages_count
+        "offline_hub_field_notes_pin_count_format" -> R.plurals.offline_hub_field_notes_pin_count_format
+        "offline_hub_journal_photo_count" -> R.plurals.offline_hub_journal_photo_count
+        "offline_outbox_banner_subtitle" -> R.plurals.offline_outbox_banner_subtitle
+        "outfits_attachment_budget_count" -> R.plurals.outfits_attachment_budget_count
+        "performance_deck_tip_count" -> R.plurals.performance_deck_tip_count
+        "qr_nfc_error_too_small" -> R.plurals.qr_nfc_error_too_small
+        "quick_routines_step_count" -> R.plurals.quick_routines_step_count
+        "quick_routines_step_count_running" -> R.plurals.quick_routines_step_count_running
+        "settings_outfit_bom_dialogs_wearables_count" -> R.plurals.settings_outfit_bom_dialogs_wearables_count
+        "settings_outfits_appearance_shape_search_placeholder" -> R.plurals.settings_outfits_appearance_shape_search_placeholder
+        "settings_outfits_hero_hud_count" -> R.plurals.settings_outfits_hero_hud_count
+        "settings_outfits_hero_worn_count" -> R.plurals.settings_outfits_hero_worn_count
+        "shell_bug_report_lod_face_s_v_t" -> R.plurals.shell_bug_report_lod_face_s_v_t
+        "shell_dest_oar_imported" -> R.plurals.shell_dest_oar_imported
+        "shell_dest_oar_imported_with_skipped" -> R.plurals.shell_dest_oar_imported_with_skipped
+        "social_profile_group_members" -> R.plurals.social_profile_group_members
+        "spatial_pin_import_title_pack" -> R.plurals.spatial_pin_import_title_pack
+        "texture_console_truncated_notice" -> R.plurals.texture_console_truncated_notice
+        "world_action_arc_label" -> R.plurals.world_action_arc_label
+        "world_action_arc_label_jellydoll" -> R.plurals.world_action_arc_label_jellydoll
+        "world_hud_stats_particles" -> R.plurals.world_hud_stats_particles
+        "world_inspector_status_scripts_reset" -> R.plurals.world_inspector_status_scripts_reset
+        "world_lsl_script_editor_local_lint_banner_title" -> R.plurals.world_lsl_script_editor_local_lint_banner_title
+        "world_minimap_blocked_count" -> R.plurals.world_minimap_blocked_count
+        "world_minimap_friend_count" -> R.plurals.world_minimap_friend_count
+        "world_minimap_nearby_avatars" -> R.plurals.world_minimap_nearby_avatars
+        "world_outfit_lookbook_item_count" -> R.plurals.world_outfit_lookbook_item_count
+        "world_world_ao_animation_count" -> R.plurals.world_world_ao_animation_count
+        "world_world_ao_slot_count" -> R.plurals.world_world_ao_slot_count
+        "outfits_tags_overflow_cd" -> R.plurals.outfits_tags_overflow_cd
+        "world_parcel_highlight_banner_label_prims" -> R.plurals.world_parcel_highlight_banner_label_prims
         else -> 0
     }
 

@@ -62,6 +62,12 @@ internal fun WorldRenderer.computeGpuMemoryBreakdown(
     } else {
         0L
     }
+    val clearcoatIridLazy: Lazy<FilamentClearcoatIridescenceCache>? = clearcoatIridescenceGpuCacheLazy
+    val clearcoatIridBytes = if (clearcoatIridLazy != null && clearcoatIridLazy.isInitialized()) {
+        clearcoatIridLazy.value.estimatedGpuBytes
+    } else {
+        0L
+    }
 
     val sharedGeometryBytes =
         ((primCache as BoundedGpuGeometryCache<*, *>?)?.totalEstimatedBytes ?: 0L) +
@@ -128,7 +134,7 @@ internal fun WorldRenderer.computeGpuMemoryBreakdown(
         skyIblTextureBytes = refl?.estimatedGpuBytes ?: 0L,
         splitSpecularTextureBytes = splitSpecBytes,
         splitTransmissionThicknessTextureBytes = splitTransBytes,
-        ormRepackTextureBytes = ormRepackBytes,
+        ormRepackTextureBytes = ormRepackBytes + clearcoatIridBytes,
         splitClearcoatTextureBytes = splitClearcoatBytes,
         splitSheenTextureBytes = splitSheenBytes,
         environmentTextureBytes = terrainTextureBytes + (env?.estimatedGpuTextureBytes ?: 0L),

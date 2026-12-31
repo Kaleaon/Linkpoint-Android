@@ -22,6 +22,7 @@ object ClearcoatChannelMask {
     const val NONE: Float = 0f
     const val CLEARCOAT: Float = 1f
     const val CLEARCOAT_ROUGHNESS: Float = 2f
+    const val ROUGHNESS: Float = CLEARCOAT_ROUGHNESS
     const val CLEARCOAT_AND_ROUGHNESS: Float = 3f
 }
 
@@ -47,6 +48,11 @@ internal fun canPackSplitClearcoatTransforms(
     clearcoatRoughness: TextureTransform,
 ): Boolean = clearcoat == clearcoatRoughness ||
     (isUnitPeriodicTransform(clearcoat) && isUnitPeriodicTransform(clearcoatRoughness))
+
+internal fun canPackClearcoatTransforms(
+    clearcoat: TextureTransform,
+    roughness: TextureTransform,
+): Boolean = canPackSplitClearcoatTransforms(clearcoat, roughness)
 
 internal fun SplitClearcoatKey.hasUnsupportedTransforms(): Boolean = !canPackSplitClearcoatTransforms(clearcoatTransform, clearcoatRoughnessTransform)
 
