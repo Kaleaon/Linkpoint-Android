@@ -691,6 +691,7 @@ class WorldRenderer(
     internal var appliedViewFogPlan: FilamentViewFogPlan? = null
     internal var latestEnvSample: EnvSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
     internal var latestAuroraFrame: AuroraAtmosphereFrame? = null
+    internal val sharedTerrainPbrResources = createSharedTerrainPbrResources()
     internal val terrain = createTerrainRenderer()
     internal val terrainCoordinator = MultiRegionTerrainCoordinator(root = terrain)
 
