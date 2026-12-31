@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -39,6 +38,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SegStyle
+import app.linkpoint.viewer.theme.icons.filled.Public
 import app.linkpoint.viewer.ui.components.SEGMENTED_OPTION_ICON_SIZE_DP
 import app.linkpoint.viewer.ui.components.SegmentedOptionWidthSpec
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
