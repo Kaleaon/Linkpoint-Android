@@ -15,18 +15,32 @@ import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PredictiveTextureUsageHint
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.PrimVolume
+import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.gles.GlesGeometryBuilder
 import app.linkpoint.viewer.world.gles.GlesTextureCache
+import app.linkpoint.viewer.world.shared.ClearcoatIridescencePackKey
 import app.linkpoint.viewer.world.shared.DeviceMemoryProfile
 import app.linkpoint.viewer.world.shared.FilamentPreparationConfig
+import app.linkpoint.viewer.world.shared.OrmRepackKey
+import app.linkpoint.viewer.world.shared.OrmRepackResult
+import app.linkpoint.viewer.world.shared.PackedClearcoatIridescenceResult
+import app.linkpoint.viewer.world.shared.PackedClearcoatResult
 import app.linkpoint.viewer.world.shared.PackedFilamentMeshFace
+import app.linkpoint.viewer.world.shared.PackedSheenResult
+import app.linkpoint.viewer.world.shared.PackedSpecularResult
+import app.linkpoint.viewer.world.shared.PackedTransmissionThicknessResult
 import app.linkpoint.viewer.world.shared.PreparedFilamentPixelFormat
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedTextureStreamer
+import app.linkpoint.viewer.world.shared.SplitClearcoatKey
+import app.linkpoint.viewer.world.shared.SplitSheenKey
+import app.linkpoint.viewer.world.shared.SplitSpecularKey
+import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessKey
 import app.linkpoint.viewer.world.shared.TextureStreamState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +63,7 @@ import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.AbstractExecutorService
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -1927,6 +1942,138 @@ class SharedRenderResourcePoolTest {
             pool.shutdown()
             manualExecutor.shutdown()
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun clearPbrMaterialPackCachesFlushesAllSixPbrCachesAndCancelsInFlightJobsWithoutClearingTexturesOrGeometry() {
+        val pool = SharedRenderResourcePool(
+            maxTexturePoolBytes = 256 * 1024L,
+            maxGeometryPoolBytes = 256 * 1024L,
+        )
+        try {
+            val baseTextureId = UUID.randomUUID()
+            val baseTexture = sampleTexture(dim = 4, fill = 0x55)
+            val _ = pool.putTexture(baseTextureId, baseTexture)
+            val geomKey = SharedGeometryKey.Mesh(UUID.randomUUID(), "high_lod", mirrorMask = 0)
+            val _ = pool.putGeometry(geomKey, listOf(sampleTriangleFace()))
+
+            val specKey = SplitSpecularKey(
+                specularTextureId = UUID.randomUUID(),
+                specularTextureTransform = TextureTransform(),
+                specularColorTextureId = UUID.randomUUID(),
+                specularColorTextureTransform = TextureTransform(),
+                targetMaxDimension = 64,
+            )
+            val _ = pool.splitSpecularPackCache.put(
+                specKey,
+                PackedSpecularResult(baseTexture, bakedTransforms = false, TextureTransform(), estimatedBytes = 64L),
+            )
+
+            val clearcoatKey = SplitClearcoatKey(
+                clearcoatTextureId = UUID.randomUUID(),
+                clearcoatTransform = TextureTransform(),
+                clearcoatRoughnessTextureId = UUID.randomUUID(),
+                clearcoatRoughnessTransform = TextureTransform(),
+                targetMaxDimension = 64,
+            )
+            val _ = pool.splitClearcoatPackCache.put(
+                clearcoatKey,
+                PackedClearcoatResult(baseTexture, bakedTransforms = false, TextureTransform(), estimatedBytes = 64L),
+            )
+
+            val sheenKey = SplitSheenKey(
+                sheenColorTextureId = UUID.randomUUID(),
+                sheenColorTransform = TextureTransform(),
+                sheenRoughnessTextureId = UUID.randomUUID(),
+                sheenRoughnessTransform = TextureTransform(),
+                targetMaxDimension = 64,
+            )
+            val _ = pool.splitSheenPackCache.put(
+                sheenKey,
+                PackedSheenResult(baseTexture, bakedTransforms = false, TextureTransform(), estimatedBytes = 64L),
+            )
+
+            val transKey = SplitTransmissionThicknessKey(
+                transmissionTextureId = UUID.randomUUID(),
+                transmissionTransform = TextureTransform(),
+                thicknessTextureId = UUID.randomUUID(),
+                thicknessTransform = TextureTransform(),
+                targetMaxDimension = 64,
+            )
+            val _ = pool.splitTransmissionThicknessPackCache.put(
+                transKey,
+                PackedTransmissionThicknessResult(baseTexture, bakedTransforms = false, TextureTransform(), estimatedBytes = 64L),
+            )
+
+            val ormKey = OrmRepackKey(
+                mrTextureId = UUID.randomUUID(),
+                occlusionTextureId = UUID.randomUUID(),
+                targetMaxDimension = 64,
+            )
+            val _ = pool.ormRepackPackCache.put(
+                ormKey,
+                OrmRepackResult(baseTexture, TextureTransform(), estimatedBytes = 64L),
+            )
+
+            val ccIridKey = ClearcoatIridescencePackKey(
+                clearcoatTextureId = UUID.randomUUID(),
+                iridescenceTextureId = UUID.randomUUID(),
+                iridescenceThicknessTextureId = null,
+                targetMaxDimension = 64,
+            )
+            val _ = pool.clearcoatIridescencePackCache.put(
+                ccIridKey,
+                PackedClearcoatIridescenceResult(baseTexture, bakedTransforms = false, TextureTransform(), estimatedBytes = 64L),
+            )
+
+            val inFlightOrmKey = OrmRepackKey(
+                mrTextureId = UUID.randomUUID(),
+                occlusionTextureId = UUID.randomUUID(),
+                targetMaxDimension = 64,
+            )
+            val fetchStarted = CountDownLatch(1)
+            val jobCancelled = CountDownLatch(1)
+            val gate = CompletableDeferred<Unit>()
+            assertNull(
+                pool.ormRepackPackCache.getOrEnqueue(
+                    key = inFlightOrmKey,
+                    fetchUncompressed = { _, _ ->
+                        fetchStarted.countDown()
+                        try {
+                            gate.await()
+                            baseTexture
+                        } catch (e: CancellationException) {
+                            jobCancelled.countDown()
+                            throw e
+                        }
+                    },
+                ),
+            )
+            assertTrue(fetchStarted.await(5L, TimeUnit.SECONDS))
+
+            pool.clearPbrMaterialPackCaches()
+
+            assertTrue(jobCancelled.await(5L, TimeUnit.SECONDS))
+            val _ = gate.complete(Unit)
+
+            assertEquals(0, pool.splitSpecularPackCache.size)
+            assertEquals(0, pool.splitClearcoatPackCache.size)
+            assertEquals(0, pool.splitSheenPackCache.size)
+            assertEquals(0, pool.splitTransmissionThicknessPackCache.size)
+            assertEquals(0, pool.ormRepackPackCache.size)
+            assertEquals(0, pool.clearcoatIridescencePackCache.size)
+            assertEquals(0, pool.ormRepackPackCache.pendingJobCount)
+            assertNull(pool.ormRepackPackCache.get(ormKey))
+            assertNull(pool.ormRepackPackCache.get(inFlightOrmKey))
+
+            // Non-PBR texture and geometry pools remain intact.
+            assertEquals(1, pool.textureCount)
+            assertNotNull(pool.peekTexture(baseTextureId))
+            assertEquals(1, pool.geometryCount)
+            assertNotNull(pool.getGeometry(geomKey))
+        } finally {
+            pool.shutdown()
         }
     }
 }

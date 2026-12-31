@@ -1316,7 +1316,11 @@ object LookResolver {
         } else {
             ColorContrast.bestOnColor(tonalBtnBg, colorScheme.onSecondaryContainer, colorScheme.onSurface, textFloor)
         }
-        val rawOutlinedBtnBorder = if (look.card == CardStyle.CAP || look.card == CardStyle.CHAMFER) {
+        val rawOutlinedBtnBorder = if (
+            look.card == CardStyle.CAP ||
+            look.card == CardStyle.CHAMFER ||
+            chromeProfile == ChromeProfile.TERMINAL_CRT
+        ) {
             colorScheme.primary
         } else {
             colorScheme.outline

@@ -464,6 +464,15 @@ object Msg {
     val RezMultipleAttachmentsFromInv = low(396)
     val DetachAttachmentIntoInv = low(397)
 
+    /** UserInfoRequest: Low 399, NotTrusted, Unencoded (message_template.msg). Request resident's IMViaEMail, DirectoryVisibility, and registered EMail. */
+    val UserInfoRequest = low(399)
+
+    /** UserInfoReply: Low 400, Trusted, Unencoded (message_template.msg). Simulator reply with IMViaEMail, DirectoryVisibility, and registered EMail. */
+    val UserInfoReply = low(400)
+
+    /** UpdateUserInfo: Low 401, NotTrusted, Unencoded (message_template.msg). Persist resident's IMViaEMail and DirectoryVisibility preferences. */
+    val UpdateUserInfo = low(401)
+
     /** InitiateDownload: Low 403, NotTrusted, Unencoded (message_template.msg). Simulator initiates RAW terrain Xfer download. */
     val InitiateDownload = low(403)
     val MapBlockRequest = low(407)

@@ -1173,4 +1173,213 @@ class OffscreenHiResSnapshotCaptureTest {
         assertTrue(abandonedHandle.isReleased)
         assertEquals(0, abandonedHandle.nativeReleaseCalls)
     }
+
+    // ---- Snapshot-aspect mismatch policy & refresh/restore lifecycle ----------------------------
+
+    @Test
+    fun `requiresAspectOffscreenRefresh detects aspect mismatch and respects tolerance threshold`() {
+        // 16:9 snapshot from 9:16 portrait viewport -> mismatch
+        assertTrue(
+            OffscreenHiResSnapshotPolicy.requiresAspectOffscreenRefresh(
+                liveViewportWidth = 1080,
+                liveViewportHeight = 1920,
+                snapshotWidth = 3840,
+                snapshotHeight = 2160,
+            ),
+        )
+        // 1:1 snapshot from 16:9 landscape viewport -> mismatch
+        assertTrue(
+            OffscreenHiResSnapshotPolicy.requiresAspectOffscreenRefresh(
+                liveViewportWidth = 1920,
+                liveViewportHeight = 1080,
+                snapshotWidth = 2048,
+                snapshotHeight = 2048,
+            ),
+        )
+        // 4:3 snapshot from 16:9 landscape viewport -> mismatch
+        assertTrue(
+            OffscreenHiResSnapshotPolicy.requiresAspectOffscreenRefresh(
+                liveViewportWidth = 1920,
+                liveViewportHeight = 1080,
+                snapshotWidth = 2400,
+                snapshotHeight = 1800,
+            ),
+        )
+        // Exact tolerance boundary: live aspect 1.000 vs snapshot aspect 1.005 -> diff == 0.005 -> false
+        assertFalse(
+            OffscreenHiResSnapshotPolicy.requiresAspectOffscreenRefresh(
+                liveViewportWidth = 1000,
+                liveViewportHeight = 1000,
+                snapshotWidth = 1005,
+                snapshotHeight = 1000,
+                tolerance = 0.005,
+            ),
+        )
+        // Just beyond tolerance: live aspect 1.000 vs snapshot aspect 1.006 -> diff == 0.006 -> true
+        assertTrue(
+            OffscreenHiResSnapshotPolicy.requiresAspectOffscreenRefresh(
+                liveViewportWidth = 1000,
+                liveViewportHeight = 1000,
+                snapshotWidth = 1006,
+                snapshotHeight = 1000,
+                tolerance = 0.005,
+            ),
+        )
+    }
+
+    @Test
+    fun `requiresAspectOffscreenRefresh bypasses same-aspect captures, ARCore custom projection, and invalid dimensions`() {
+        // 2x / 4K snapshot matching live 16:9 aspect -> bypass
+        assertFalse(
+            OffscreenHiResSnapshotPolicy.requiresAspectOffscreenRefresh(
+                liveViewportWidth = 1920,
+                liveViewportHeight = 1080,
+                snapshotWidth = 3840,
+                snapshotHeight = 2160,
+            ),
+        )
+        // Minor rounding within 0.005 tolerance -> bypass
+        assertFalse(
+            OffscreenHiResSnapshotPolicy.requiresAspectOffscreenRefresh(
+                liveViewportWidth = 1080,
+                liveViewportHeight = 2400,
+                snapshotWidth = 2160,
+                snapshotHeight = 4796,
+            ),
+        )
+        // ARCore custom projection active -> bypass even when aspect differs
+        assertFalse(
+            OffscreenHiResSnapshotPolicy.requiresAspectOffscreenRefresh(
+                liveViewportWidth = 1080,
+                liveViewportHeight = 1920,
+                snapshotWidth = 3840,
+                snapshotHeight = 2160,
+                arCoreCustomProjectionActive = true,
+            ),
+        )
+        // Invalid dimensions -> bypass
+        assertFalse(
+            OffscreenHiResSnapshotPolicy.requiresAspectOffscreenRefresh(
+                liveViewportWidth = 0,
+                liveViewportHeight = 1920,
+                snapshotWidth = 3840,
+                snapshotHeight = 2160,
+            ),
+        )
+        assertFalse(
+            OffscreenHiResSnapshotPolicy.requiresAspectOffscreenRefresh(
+                liveViewportWidth = 1080,
+                liveViewportHeight = 1920,
+                snapshotWidth = 3840,
+                snapshotHeight = 0,
+            ),
+        )
+    }
+
+    @Test
+    fun `OffscreenSnapshotAspectRefreshScope bypasses refresh callbacks when aspect matches`() {
+        val events = mutableListOf<String>()
+        OffscreenSnapshotAspectRefreshScope.execute(
+            refreshForSnapshotAspect = false,
+            applySnapshotCameraProjection = { events += "applySnapshotProjection" },
+            applySnapshotAuroraUniforms = { events += "applySnapshotAurora" },
+            refreshSnapshotOffscreenPasses = { events += "refreshPasses" },
+            renderSnapshotView = { events += "renderSnapshot" },
+            endSnapshotFrame = { events += "endFrame" },
+            restoreLiveCameraProjection = { events += "restoreProjection" },
+            restoreLiveAuroraUniforms = { events += "restoreAurora" },
+            restoreLiveOffscreenTargetsAndInvalidateCaches = { events += "restoreTargets" },
+        )
+        assertEquals(listOf("renderSnapshot"), events)
+    }
+
+    @Test
+    fun `OffscreenSnapshotAspectRefreshScope orders refresh, endFrame, and live restoration even when render throws`() {
+        val normalEvents = mutableListOf<String>()
+        OffscreenSnapshotAspectRefreshScope.execute(
+            refreshForSnapshotAspect = true,
+            applySnapshotCameraProjection = { normalEvents += "applySnapshotProjection" },
+            applySnapshotAuroraUniforms = { normalEvents += "applySnapshotAurora" },
+            refreshSnapshotOffscreenPasses = { normalEvents += "refreshPasses" },
+            renderSnapshotView = { normalEvents += "renderSnapshot" },
+            endSnapshotFrame = { normalEvents += "endFrame" },
+            restoreLiveCameraProjection = { normalEvents += "restoreProjection" },
+            restoreLiveAuroraUniforms = { normalEvents += "restoreAurora" },
+            restoreLiveOffscreenTargetsAndInvalidateCaches = { normalEvents += "restoreTargets" },
+        )
+        assertEquals(
+            listOf(
+                "applySnapshotProjection",
+                "applySnapshotAurora",
+                "refreshPasses",
+                "renderSnapshot",
+                "endFrame",
+                "restoreProjection",
+                "restoreAurora",
+                "restoreTargets",
+            ),
+            normalEvents,
+        )
+
+        val failureEvents = mutableListOf<String>()
+        try {
+            OffscreenSnapshotAspectRefreshScope.execute(
+                refreshForSnapshotAspect = true,
+                applySnapshotCameraProjection = { failureEvents += "applySnapshotProjection" },
+                applySnapshotAuroraUniforms = { failureEvents += "applySnapshotAurora" },
+                refreshSnapshotOffscreenPasses = { failureEvents += "refreshPasses" },
+                renderSnapshotView = {
+                    failureEvents += "renderSnapshot"
+                    throw IllegalStateException("simulated GPU render failure")
+                },
+                endSnapshotFrame = { failureEvents += "endFrame" },
+                restoreLiveCameraProjection = { failureEvents += "restoreProjection" },
+                restoreLiveAuroraUniforms = { failureEvents += "restoreAurora" },
+                restoreLiveOffscreenTargetsAndInvalidateCaches = { failureEvents += "restoreTargets" },
+            )
+            fail("Expected simulated GPU render failure to propagate")
+        } catch (_: IllegalStateException) {
+            // expected
+        }
+        assertEquals(
+            listOf(
+                "applySnapshotProjection",
+                "applySnapshotAurora",
+                "refreshPasses",
+                "renderSnapshot",
+                "endFrame",
+                "restoreProjection",
+                "restoreAurora",
+                "restoreTargets",
+            ),
+            failureEvents,
+        )
+    }
+
+    @Test
+    fun `MonoOffscreenTargetSizeCoordinator invalidate forces live target resize and cache reset`() {
+        val coordinator = MonoOffscreenTargetSizeCoordinator()
+        var resizeCalls = 0
+        assertTrue(
+            coordinator.syncIfNeeded(1080, 1920, targetsHaveViewportSize = true) { _, _ ->
+                resizeCalls++
+            },
+        )
+        assertEquals(1, resizeCalls)
+        // Unchanged dimensions normally skip resize.
+        assertFalse(
+            coordinator.syncIfNeeded(1080, 1920, targetsHaveViewportSize = true) { _, _ ->
+                resizeCalls++
+            },
+        )
+        assertEquals(1, resizeCalls)
+        // Invalidating after snapshot pass forces live resize + cache invalidation even for same live dimensions.
+        coordinator.invalidate()
+        assertTrue(
+            coordinator.syncIfNeeded(1080, 1920, targetsHaveViewportSize = true) { _, _ ->
+                resizeCalls++
+            },
+        )
+        assertEquals(2, resizeCalls)
+    }
 }

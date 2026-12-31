@@ -1288,6 +1288,7 @@
     <string name="settings_parcel_admin_hide_owner_cd">مسح التمييز ثلاثي الأبعاد لـ %1$s</string>
     <string name="settings_parcel_admin_highlight_group_label">المجموعة</string>
     <string name="settings_parcel_admin_highlight_others_label">الآخرون</string>
+    <string name="settings_parcel_admin_highlight_owner_label">المالك</string>
     <string name="settings_parcel_admin_highlight_selected">تمييز المحدد (%1$d)</string>
     <plurals name="settings_parcel_admin_highlight_selected_label">
         <item quantity="zero">%1$d ملاك</item>

@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -16,12 +17,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.MiniMapNavigation
+import app.linkpoint.core.scene.MiniMapObjectDot
 import app.linkpoint.core.scene.MiniMapSpatialPin
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
 import app.linkpoint.feature.social.R as FeatureSocialR
 
 @Composable
@@ -64,6 +68,7 @@ fun BoxScope.WorldMinimapHud(
         }
     }
     if (!showMinimap || !miniMapState.visible || !rlvaCanShowMinimap) return
+    LocalMinimapPerfProbe.current?.let { it.hudCompositions++ }
     val nearbyAvatars by host.visibleNearby.collectAsStateWithLifecycle()
     val agentPosState = host.session.agentPosition.collectAsStateWithLifecycle()
     val selfPosState = remember(agentPosState) {
@@ -84,16 +89,25 @@ fun BoxScope.WorldMinimapHud(
     val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
     val capabilityProfile by host.session.gridCapabilityProfile.collectAsStateWithLifecycle()
     val parcelOverlay by host.session.parcelOverlay.collectAsStateWithLifecycle()
-    val sceneStructuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
     val friendIds = remember(friends) { friends.mapTo(HashSet()) { it.id } }
     val chatRanges = remember(capabilityProfile.serverLimits) {
         MiniMapNavigation.resolveChatRanges(capabilityProfile.serverLimits)
     }
-    val sceneObjects = remember(sceneStructuralRevision, miniMapState.showObjects) {
-        if (miniMapState.showObjects) {
-            MiniMapNavigation.extractSceneObjectDots(host.session.scene.snapshot())
-        } else {
-            emptyList()
+    val scene = host.session.scene
+    val sceneObjectsState = produceState<List<MiniMapObjectDot>>(
+        initialValue = emptyList(),
+        key1 = scene,
+        key2 = miniMapState.showObjects,
+    ) {
+        if (!miniMapState.showObjects) {
+            value = emptyList()
+            return@produceState
+        }
+        // StateFlow is inherently conflated, coalescing rapid structuralRevision bursts.
+        scene.structuralRevision.collect {
+            value = withContext(Dispatchers.Default) {
+                MiniMapNavigation.extractSceneObjectDots(scene)
+            }
         }
     }
     val regionHandle = region?.handle
@@ -148,7 +162,7 @@ fun BoxScope.WorldMinimapHud(
         onClearAllAvatarMarkColors = host::clearAllAvatarMarkColors,
         chatRanges = chatRanges,
         parcelOverlay = parcelOverlay,
-        sceneObjects = sceneObjects,
+        sceneObjectsState = sceneObjectsState,
         onTapWalk = { x, y ->
             if (host.session.state.value == ConnectionState.CONNECTED) {
                 host.startWalkToWaypoint(x, y, z = null, label = miniMapWaypointLabel)

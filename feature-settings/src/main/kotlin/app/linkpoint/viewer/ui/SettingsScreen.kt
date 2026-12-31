@@ -63,6 +63,7 @@ const val SETTINGS_CHAT_INTELLIGENCE_PANEL_KEY = "settings_chat_intelligence_pan
 const val SETTINGS_LOVENSE_PANEL_KEY = "settings_lovense_panel"
 const val SETTINGS_ADVANCED_PANEL_KEY = "settings_advanced_panel"
 const val SETTINGS_LOCAL_REGION_PANEL_KEY = "settings_local_region_panel"
+const val SETTINGS_ACCOUNT_PRIVACY_PANEL_KEY = "settings_account_privacy_panel"
 const val SETTINGS_SECURITY_PANEL_KEY = "settings_security_panel"
 const val SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY = "settings_firebase_account_panel"
 const val SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY = "settings_backup_restore_reset_panel"
@@ -604,6 +605,17 @@ fun SettingsScreen(
                                     LslPreprocessorSettingsPanel(
                                         host = host,
                                         accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
+                                        collapsible = descriptor.collapsible,
+                                        expanded = panelExpanded,
+                                        onToggleExpanded = togglePanel,
+                                        collapseToggleTestTag = headerTag,
+                                    )
+                                }
+
+                                SETTINGS_ACCOUNT_PRIVACY_PANEL_KEY -> item(key = SETTINGS_ACCOUNT_PRIVACY_PANEL_KEY) {
+                                    AccountPrivacySettingsPanel(
+                                        host = host,
+                                        accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp),
                                         collapsible = descriptor.collapsible,
                                         expanded = panelExpanded,
                                         onToggleExpanded = togglePanel,
