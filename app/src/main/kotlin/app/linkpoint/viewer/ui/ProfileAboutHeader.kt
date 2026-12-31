@@ -39,7 +39,8 @@ internal fun ProfileAboutHeader(
     val reminders by remember(context, activeGridScope) {
         EventReminderStore.observe(context, gridScope = activeGridScope)
     }.collectAsStateWithLifecycle()
-    val parsedRezDay = remember(p?.bornOn) { RezDayReminderSupport.parseBornOn(p?.bornOn) }
+    val bornOn = p?.bornOn
+    val parsedRezDay = remember(bornOn) { RezDayReminderSupport.parseBornOn(bornOn) }
     val isRezDayReminderScheduled = remember(reminders, residentId, activeGridScope) {
         hasScheduledRezDayReminder(reminders, residentId, activeGridScope)
     }
