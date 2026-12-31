@@ -399,6 +399,7 @@ internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     neighborDrawn.clear()
     ownedDrawnGeometryTracker.clear()
     frameCounters.reset()
+    offscreenFrameCounters.reset()
     lastPostPassTelemetry.reset()
     dynamicDrawnIndex.clear()
     pendingTextureIndex.clear()
@@ -1238,6 +1239,7 @@ internal fun GlesWorldRenderer.releaseOffscreenPostTargets() {
     waterReflectionPass?.releaseTargets()
     localProbeCapturePass?.releaseTargets()
     planarMirrorPass?.releaseTargets()
+    envPasses?.releaseWaterRippleField()
     resetLocalProbeBindingState()
 }
 
@@ -1666,6 +1668,7 @@ internal fun GlesWorldRenderer.destroyImpl() {
         destroyAllNeighborDrawnObjects()
         ownedDrawnGeometryTracker.clear()
         frameCounters.reset()
+        offscreenFrameCounters.reset()
         lastPostPassTelemetry.reset()
         dynamicDrawnIndex.clear()
         readyAttachmentsVersion++

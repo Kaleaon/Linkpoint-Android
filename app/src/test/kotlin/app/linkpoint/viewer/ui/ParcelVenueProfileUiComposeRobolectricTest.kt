@@ -29,6 +29,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
 import app.linkpoint.viewer.world.GraphicsPreset
+import app.linkpoint.viewer.world.GraphicsPresetApplyScope
 import app.linkpoint.viewer.world.RenderEngineBackend
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
@@ -265,6 +266,14 @@ class ParcelVenueProfileUiComposeRobolectricTest {
             val saved = host.parcelVenueProfileState.value.savedProfile
             assertNotNull(saved)
             assertEquals(GraphicsPreset.HIGH.key, saved!!.snapshot.graphicsPresetKey)
+
+            // Changing world preset reactively updates the summary row.
+            composeRule.runOnIdle {
+                host.applyGraphicsPreset(GraphicsPreset.LOW, scope = GraphicsPresetApplyScope.WORLD_ONLY)
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("venue_profile_value_graphics")
+                .assertTextContains("Low", substring = true)
         } finally {
             host.close()
         }
