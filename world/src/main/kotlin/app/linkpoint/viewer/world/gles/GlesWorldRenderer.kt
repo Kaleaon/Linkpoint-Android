@@ -1653,6 +1653,12 @@ class GlesWorldRenderer(
                     )
                 }
                 val tierResult = framePacing.updateDeviceTier(tier)
+                SharedFramePacingCoordinator.applyWorkerConcurrencyUpdate(
+                    dirty = tierResult.workerConcurrencyDirty,
+                    maxBackgroundWorkers = tierResult.maxBackgroundWorkers,
+                    powerConstrained = tierResult.workerConcurrencyConstrained,
+                    sharedPool = sharedPool,
+                )
                 var effectiveArcChanged = false
                 lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
                     previousEffectiveCeiling = previousEffectiveArc,

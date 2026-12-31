@@ -10,6 +10,7 @@ import app.linkpoint.viewer.world.shared.BackgroundGeometryWorker
 import app.linkpoint.viewer.world.shared.DiagnosticDrawnRecord
 import app.linkpoint.viewer.world.shared.DiagnosticFaceSnapshot
 import app.linkpoint.viewer.world.shared.NeighborTrimCooldown
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedPendingRayTarget
 import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
 import app.linkpoint.viewer.world.shared.TextureColorSpace
@@ -306,6 +307,13 @@ internal class WorldRendererDiagnosticsDelegate(
             weatherRenderer.updateDeviceTier(nextTier)
             gpuTextures.updateDeviceTier(nextTier)
             val tierResult = framePacing.updateDeviceTier(nextTier)
+            SharedFramePacingCoordinator.applyWorkerConcurrencyUpdate(
+                dirty = tierResult.workerConcurrencyDirty,
+                maxBackgroundWorkers = tierResult.maxBackgroundWorkers,
+                powerConstrained = tierResult.workerConcurrencyConstrained,
+                sharedPool = sharedPool,
+                geometryWorker = geometryWorker,
+            )
             lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
                 previousEffectiveCeiling = previousEffectiveArc,
                 userMaxAvatarComplexity = avatarRenderer.maxAvatarComplexity,

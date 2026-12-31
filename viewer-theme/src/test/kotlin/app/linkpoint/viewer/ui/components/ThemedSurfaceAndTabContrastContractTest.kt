@@ -11,9 +11,11 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.TonalSurfaceTier
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1117,6 +1119,144 @@ class ThemedSurfaceAndTabContrastContractTest {
 
         assertTrue(
             "Brutalist shared primitive opacity failures (${failures.size}):\n" +
+                failures.take(40).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun nestedAeroGlossPoliciesPreserveContrastAndBordersAcrossAll64Palettes() {
+        assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
+        val aeroPack = LayoutPacks.FRUTIGER_AERO
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, aeroPack, highContrast = false)
+            val extra = buildLinkpointExtraColors(palette, aeroPack, cs, highContrast = false)
+            val look = LookResolver.resolve(aeroPack, cs, extra, highContrast = false)
+            assertEquals(SurfaceTreatment.GLOSS, look.surfaceTreatment)
+            val tag = palette.key
+
+            val (surfaceStyle, surfacePolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = true,
+                role = ThemedSurfaceRole.CARD,
+                inAeroGlossHost = true,
+            )
+            if (surfacePolicy.useShaderBackdrop) {
+                failures += "$tag nested surface must suppress shader backdrop"
+            }
+            if (surfacePolicy.tonalElevation != 0.dp || surfacePolicy.shadowElevation != 0.dp) {
+                failures += "$tag nested surface must zero elevation"
+            }
+            if (surfacePolicy.surfaceBorder?.width != 1.dp) {
+                failures += "$tag nested neutral surface must keep 1dp hairline border"
+            }
+            val isLightBackdrop = ColorContrast.relativeLuminance(surfaceStyle.containerColor.copy(alpha = 1f)) >= 0.35
+            val expectedInset = resolveFrostedInsetContainerColor(colorScheme = cs, isLight = isLightBackdrop)
+            if (surfacePolicy.surfaceColor != expectedInset) {
+                failures += "$tag nested neutral surface must use tonal inset fill"
+            }
+
+            // Explicit semantic container color is preserved without a second gloss pass
+            val semanticBorder = BorderStroke(1.dp, cs.primary)
+            val (semanticStyle, semanticPolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = true,
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                containerColor = cs.primaryContainer,
+                border = semanticBorder,
+                inAeroGlossHost = true,
+            )
+            if (semanticPolicy.useShaderBackdrop) {
+                failures += "$tag nested semantic surface must suppress shader backdrop"
+            }
+            if (semanticPolicy.surfaceColor != cs.primaryContainer) {
+                failures += "$tag nested semantic surface must preserve explicit container color"
+            }
+            if (semanticPolicy.surfaceBorder != semanticStyle.border || semanticPolicy.surfaceBorder?.width != 1.dp) {
+                failures += "$tag nested semantic surface must preserve caller border"
+            }
+
+            // Nested card policy suppresses second gloss pass and elevation
+            val cardPolicy = resolveThemedCardSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = true,
+                inAeroGlossHost = true,
+            )
+            if (cardPolicy.useShaderBackdrop) {
+                failures += "$tag nested card must suppress shader backdrop"
+            }
+            if (cardPolicy.tonalElevation != 0.dp || cardPolicy.shadowElevation != 0.dp) {
+                failures += "$tag nested card must zero elevation"
+            }
+            if (cardPolicy.surfaceBorder?.width != 1.dp) {
+                failures += "$tag nested card must retain 1dp hairline border"
+            }
+
+            // Nested tab row uses inset fill and honors textFloor (4.5:1) & chromeFloor (3.0:1)
+            val tabRowStyle = resolveThemedTabRowStyle(
+                look = look,
+                colorScheme = cs,
+                inAeroGlossHost = true,
+            )
+            val hostBase = cs.surfaceContainerHigh.copy(alpha = 1f)
+            val hostGlossed = ColorContrast.aeroGlossCompositedSurface(
+                base = hostBase,
+                highlight = look.specularHighlight,
+            )
+            val tabInset = resolveFrostedInsetContainerColor(colorScheme = cs, isLight = look.isLight)
+            if (tabRowStyle.containerColor != tabInset) {
+                failures += "$tag nested tab row must use tonal inset container"
+            }
+            val envelope = listOf(
+                hostBase,
+                hostGlossed,
+                ColorContrast.compositeOver(tabInset, hostBase),
+                ColorContrast.compositeOver(tabInset, hostGlossed),
+            )
+            for (bg in envelope) {
+                val contentRatio = ColorContrast.contrastRatio(tabRowStyle.contentColor, bg)
+                if (contentRatio < ColorContrast.WCAG_AA_TEXT - epsilon) {
+                    failures += "$tag nested tab row contentColor ${"%.2f".format(contentRatio)}:1 < 4.5:1"
+                }
+                val unselectedRatio = ColorContrast.contrastRatio(tabRowStyle.unselectedContentColor, bg)
+                if (unselectedRatio < ColorContrast.WCAG_AA_TEXT - epsilon) {
+                    failures += "$tag nested tab row unselectedContentColor ${"%.2f".format(unselectedRatio)}:1 < 4.5:1"
+                }
+                val dividerRatio = ColorContrast.contrastRatio(tabRowStyle.dividerColor, bg)
+                if (dividerRatio < ColorContrast.WCAG_AA_CHROME - epsilon) {
+                    failures += "$tag nested tab row dividerColor ${"%.2f".format(dividerRatio)}:1 < 3.0:1"
+                }
+            }
+
+            // High-contrast mode clears 7.0:1 text and 4.5:1 chrome
+            val hcCs = buildLinkpointColorScheme(palette, aeroPack, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, aeroPack, hcCs, highContrast = true)
+            val hcLook = LookResolver.resolve(aeroPack, hcCs, hcExtra, highContrast = true)
+            val hcTabRow = resolveThemedTabRowStyle(
+                look = hcLook,
+                colorScheme = hcCs,
+                inAeroGlossHost = true,
+            )
+            val hcBg = hcTabRow.containerColor.copy(alpha = 1f)
+            if (ColorContrast.contrastRatio(hcTabRow.contentColor, hcBg) < ColorContrast.WCAG_HIGH_CONTRAST_TEXT - epsilon) {
+                failures += "$tag high-contrast nested tab row contentColor < 7.0:1"
+            }
+            if (ColorContrast.contrastRatio(hcTabRow.unselectedContentColor, hcBg) < ColorContrast.WCAG_HIGH_CONTRAST_TEXT - epsilon) {
+                failures += "$tag high-contrast nested tab row unselectedContentColor < 7.0:1"
+            }
+            if (ColorContrast.contrastRatio(hcTabRow.dividerColor, hcBg) < ColorContrast.WCAG_HIGH_CONTRAST_CHROME - epsilon) {
+                failures += "$tag high-contrast nested tab row dividerColor < 4.5:1"
+            }
+        }
+
+        assertTrue(
+            "Nested Aero gloss policy & tab contrast failures (${failures.size}):\n" +
                 failures.take(40).joinToString("\n"),
             failures.isEmpty(),
         )
