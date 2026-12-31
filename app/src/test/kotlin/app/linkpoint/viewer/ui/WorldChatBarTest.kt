@@ -125,7 +125,7 @@ class WorldChatBarTest {
 
         assertTrue("WorldScreen must render WorldChatBar", worldScreen.contains("WorldChatBar("))
         assertTrue("WorldChatBar must be anchored at BottomCenter", worldScreen.contains(".align(Alignment.BottomCenter)"))
-        assertTrue("WorldChatBar must suppress 3D WASD keys while focused", chatBar.contains(".worldTextInputFocus(host.worldInput)"))
+        assertTrue("WorldChatBar must suppress 3D WASD keys and soft keys while focused", chatBar.contains(".autoWorldTextInputFocus()"))
         assertTrue("WorldChatBar must support keyboard Send", chatBar.contains("ImeAction.Send"))
         assertTrue("WorldChatBar must dispatch local chat via host.session.sendChat", chatBar.contains("host.session.sendChat("))
         assertTrue(

@@ -246,6 +246,12 @@ class DispatchHelperWorkflowContractsTest(unittest.TestCase):
 
     def test_app_test_shard_timings_refresh_gates_uploads_on_success(self) -> None:
         wf = self.workflows["app-test-shard-timings-refresh.yml"]
+        merge_job = wf["jobs"]["merge-shard-timings"]
+        merge_job_if = _strip_gh_expr(str(merge_job.get("if") or ""))
+        self.assertIn("!cancelled()", merge_job_if)
+        self.assertIn("needs.run-app-unit-test-shards.result == 'success'", merge_job_if)
+        self.assertIn("needs.run-app-unit-test-shards.result == 'failure'", merge_job_if)
+
         expected_uploads = {
             "run-app-unit-test-shards": (
                 "Upload shard JUnit XML reports",
@@ -270,29 +276,45 @@ class DispatchHelperWorkflowContractsTest(unittest.TestCase):
                 step = upload_steps[0]
                 self.assertEqual(step.get("name"), step_name)
                 step_if = _strip_gh_expr(str(step.get("if") or ""))
-                self.assertIsNone(
-                    _RUNS_ON_FAILURE_EXPR_RE.search(step_if),
-                    f"{job_id}:{step_name} must not use !cancelled() or always(), got {step.get('if')!r}",
-                )
-                self.assertNotIn(
-                    "failure()",
-                    step_if,
-                    f"{job_id}:{step_name} must not run on failure(), got {step.get('if')!r}",
-                )
                 if job_id == "run-app-unit-test-shards":
                     self.assertIn(
+                        "!cancelled()",
+                        step_if,
+                        f"{job_id}:{step_name} must require !cancelled(), got {step.get('if')!r}",
+                    )
+                    self.assertIn(
+                        "steps.app-unit-tests.outcome != 'skipped'",
+                        step_if,
+                        f"{job_id}:{step_name} must require app-unit-tests not skipped, got {step.get('if')!r}",
+                    )
+                    self.assertIn(
+                        "steps.publish-shard-junit.outputs.has_junit_xml == 'true'",
+                        step_if,
+                        f"{job_id}:{step_name} must gate upload on JUnit XML presence, got {step.get('if')!r}",
+                    )
+                    self.assertNotIn(
                         "steps.app-unit-tests.outcome == 'success'",
                         step_if,
-                        f"{job_id}:{step_name} must gate on steps.app-unit-tests.outcome == 'success'",
+                        f"{job_id}:{step_name} must not require full shard green pass, got {step.get('if')!r}",
                     )
+                    self.assertEqual(step["with"]["if-no-files-found"], "ignore")
                 else:
+                    self.assertIsNone(
+                        _RUNS_ON_FAILURE_EXPR_RE.search(step_if),
+                        f"{job_id}:{step_name} must not use !cancelled() or always(), got {step.get('if')!r}",
+                    )
+                    self.assertNotIn(
+                        "failure()",
+                        step_if,
+                        f"{job_id}:{step_name} must not run on failure(), got {step.get('if')!r}",
+                    )
                     self.assertIn(
                         step_if,
                         ("", "success()"),
                         f"{job_id}:{step_name} must rely on implicit or explicit success(), got {step.get('if')!r}",
                     )
+                    self.assertEqual(step["with"]["if-no-files-found"], "error")
                 self.assertEqual(step["with"]["name"], artifact_name)
-                self.assertEqual(step["with"]["if-no-files-found"], "error")
 
     def test_benchmark_record_inputs_and_safe_env_passing(self) -> None:
         wf = self.workflows["benchmark-record.yml"]

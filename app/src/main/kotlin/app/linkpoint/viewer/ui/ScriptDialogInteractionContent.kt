@@ -500,7 +500,11 @@ private fun ScriptDialogShortcutDeck(
                                     )
                                     .padding(
                                         start = look.densityTokens.controlHorizontalPadding,
-                                        end = if (onDeleteMacro != null) look.densityTokens.microSpacing else look.densityTokens.controlHorizontalPadding,
+                                        end = if (onDeleteMacro != null) {
+                                            look.densityTokens.microSpacing
+                                        } else {
+                                            look.densityTokens.controlHorizontalPadding
+                                        },
                                         top = look.densityTokens.controlVerticalPadding,
                                         bottom = look.densityTokens.controlVerticalPadding,
                                     )
@@ -594,7 +598,11 @@ private fun ScriptDialogShortcutDeck(
                                     )
                                     .padding(
                                         start = look.densityTokens.controlHorizontalPadding,
-                                        end = if (onUnpinLabel != null) look.densityTokens.microSpacing else look.densityTokens.controlHorizontalPadding,
+                                        end = if (onUnpinLabel != null) {
+                                            look.densityTokens.microSpacing
+                                        } else {
+                                            look.densityTokens.controlHorizontalPadding
+                                        },
                                         top = look.densityTokens.controlVerticalPadding,
                                         bottom = look.densityTokens.controlVerticalPadding,
                                     )

@@ -1439,18 +1439,30 @@ class RlvaEngine(
     )
 
     /** Target classification for scoped RLVa edit evaluation (`@editworld` vs `@editattach`). */
-    enum class EditScope(internal val behaviour: String) {
-        WORLD("editworld"),
-        ATTACHMENT("editattach"),
+    enum class EditScope(
+        internal val behaviour: String,
+        internal val compositeRestrictBehaviours: List<String>,
+        internal val additionalExceptionBehaviours: List<String>,
+    ) {
+        WORLD(
+            behaviour = "editworld",
+            compositeRestrictBehaviours = listOf("edit"),
+            additionalExceptionBehaviours = listOf("edit"),
+        ),
+        ATTACHMENT(
+            behaviour = "editattach",
+            compositeRestrictBehaviours = listOf("edit"),
+            additionalExceptionBehaviours = listOf("edit"),
+        ),
     }
 
     /** True if global object editing is permitted (`@edit=n`, `@edit_sec=n`, and `@interact=n` inactive). */
-    fun canEdit(): Boolean = canEditScoped(scopeBehaviour = null, targetIds = emptyList())
+    fun canEdit(): Boolean = canEditScoped(scope = null, targetIds = emptyList())
 
     /**
      * True if the user may edit an in-world (non-attachment) object identified by [objectId].
-     * Enforces `@interact=n`, `@editobj:<uuid>=n`, `@edit` / `@edit_sec`, and `@editworld`,
-     * honoring explicit `@edit:<uuid>=add` and `@editworld:<uuid>=add` exceptions.
+     * Enforces `@interact=n`, `@editobj:<uuid>=n`, `@edit` / `@edit_sec`, and `@editworld` /
+     * `@editworld_sec`, honoring explicit `@edit:<uuid>=add` and `@editworld:<uuid>=add` exceptions.
      */
     fun canEditWorld(objectId: UUID? = null): Boolean = canEditTarget(
         scope = EditScope.WORLD,
@@ -1459,8 +1471,8 @@ class RlvaEngine(
 
     /**
      * True if the user may edit a worn attachment identified by [objectId].
-     * Enforces `@interact=n`, `@editobj:<uuid>=n`, `@edit` / `@edit_sec`, and `@editattach`,
-     * honoring explicit `@edit:<uuid>=add` and `@editattach:<uuid>=add` exceptions.
+     * Enforces `@interact=n`, `@editobj:<uuid>=n`, `@edit` / `@edit_sec`, and `@editattach` /
+     * `@editattach_sec`, honoring explicit `@edit:<uuid>=add` and `@editattach:<uuid>=add` exceptions.
      */
     fun canEditAttach(objectId: UUID? = null): Boolean = canEditTarget(
         scope = EditScope.ATTACHMENT,
@@ -1473,13 +1485,14 @@ class RlvaEngine(
      * the given [scope].
      *
      * Enforces `@interact=n`, per-object `@editobj:<uuid>=n` across every candidate UUID,
-     * `@edit` / `@edit_sec`, and the scoped behaviour (`@editworld` or `@editattach`), honoring
-     * `@permissive=n` per-object exception ownership across all candidate UUIDs in one pass.
+     * `@edit` / `@edit_sec`, and the scoped behaviour (`@editworld` / `@editworld_sec` or
+     * `@editattach` / `@editattach_sec`), honoring `@permissive=n` per-object exception ownership
+     * across all candidate UUIDs in one pass.
      */
     fun canEditTarget(
         scope: EditScope,
         targetIds: Collection<UUID>,
-    ): Boolean = canEditScoped(scopeBehaviour = scope.behaviour, targetIds = targetIds)
+    ): Boolean = canEditScoped(scope = scope, targetIds = targetIds)
 
     /**
      * True if the user may edit the object identified by [objectId].
@@ -1487,12 +1500,12 @@ class RlvaEngine(
      * explicit `@edit:<uuid>=add` exceptions.
      */
     fun canEditObject(objectId: UUID? = null): Boolean = canEditScoped(
-        scopeBehaviour = null,
+        scope = null,
         targetIds = objectId?.let(::listOf) ?: emptyList(),
     )
 
     private fun canEditScoped(
-        scopeBehaviour: String?,
+        scope: EditScope?,
         targetIds: Collection<UUID>,
     ): Boolean {
         if (!enabled) return true
@@ -1512,9 +1525,16 @@ class RlvaEngine(
         for (key in targetKeys) {
             if (isRestricted("editobj", key)) return false
         }
-        if (!store.canPerformExceptable("edit", targetKeys)) return false
-        if (scopeBehaviour != null && !store.canPerformExceptable(scopeBehaviour, targetKeys)) return false
-        return true
+        return if (scope == null) {
+            store.canPerformExceptable("edit", targetKeys)
+        } else {
+            store.canPerformExceptable(
+                behaviour = scope.behaviour,
+                targetKeys = targetKeys,
+                compositeRestrictBehaviours = scope.compositeRestrictBehaviours,
+                additionalExceptionBehaviours = scope.additionalExceptionBehaviours,
+            )
+        }
     }
 
     /** True if [objectId] holds a bare `@detach=n` self-lock while RLVa is enabled. */

@@ -76,6 +76,32 @@
     <string name="automation_add_step_button">루틴에 단계 추가</string>
     <string name="automation_add_step_section_title">단계 추가</string>
     <string name="automation_back_cd">뒤로</string>
+    <string name="automation_banner_fallback_parcel">구획</string>
+    <string name="automation_banner_fallback_region">지역</string>
+    <string name="automation_banner_trigger_app_background">앱이 백그라운드로 이동하여 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_battery_saver">절전 모드가 활성화되어 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_bt_connected">블루투스 오디오가 연결되어 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_bt_connected_device">블루투스 오디오(%2$s)가 연결되어 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_bt_disconnected">블루투스 오디오가 연결 해제되어 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_car_connected">Android Auto가 연결되어 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_car_disconnected">Android Auto가 연결 해제되어 %1$s이(가) 실행되었습니다</string>
+    <plurals name="automation_banner_trigger_crowd_count_high">
+        <item quantity="other">주변 아바타 수가 %2$d명에 도달하여 %1$s이(가) 실행되었습니다</item>
+    </plurals>
+    <plurals name="automation_banner_trigger_crowd_count_low">
+        <item quantity="other">주변 아바타 수가 %2$d명으로 줄어들어 %1$s이(가) 실행되었습니다</item>
+    </plurals>
+    <string name="automation_banner_trigger_friend_nearby">일치하는 친구가 근처에 도착하여 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_friend_online">일치하는 친구가 온라인 상태가 되어 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_network_cellular">모바일 데이터로 전환되어 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_network_wifi">Wi-Fi에 연결되어 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_parcel_enter">%2$s에 입장하여 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_power_battery_saver">절전 모드로 인해 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_power_thermal_throttle">발열 제한으로 인해 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_region_enter">%2$s에 도착하여 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_region_maturity_enter">%2$s 지역에 입장하여 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_schedule_window_start">예약된 시간대 %2$s에 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_thermal_throttle">발열 제한으로 인해 %1$s이(가) 실행되었습니다</string>
     <string name="automation_builder_edit_title">루틴 편집</string>
     <string name="automation_builder_new_title">새 루틴</string>
     <string name="automation_builtin_routines_heading">기본 제공 루틴</string>
@@ -163,7 +189,10 @@
     <string name="automation_maturity_any">모든 등급</string>
     <string name="automation_maturity_general">일반</string>
     <string name="automation_maturity_moderate">중간</string>
+    <string name="automation_maturity_offline">오프라인</string>
     <string name="automation_maturity_tiers_label">지역 등급 선택</string>
+    <string name="automation_maturity_unknown">알 수 없음</string>
+    <string name="automation_maturity_water">수역</string>
     <string name="automation_move_down_cd">아래로 이동</string>
     <string name="automation_move_up_cd">위로 이동</string>
     <string name="automation_new_button">새로 만들기</string>
@@ -1203,7 +1232,9 @@
     <string name="unpack_verifying_progress">복사된 항목 확인 중(%1$d/%2$d)…</string>
     <string name="venue_profile_auto_revert_summary">나갈 때 이전 설정으로 복원합니다</string>
     <string name="venue_profile_auto_revert_title">구획을 떠날 때 자동 복원</string>
+    <string name="venue_profile_banner_applied">%1$s의 장소 프로필을 적용했습니다</string>
     <string name="venue_profile_banner_keep">유지</string>
+    <string name="venue_profile_banner_reverted">%1$s에서 나가 설정을 복원했습니다</string>
     <string name="venue_profile_close_cd">장소 프로필 닫기</string>
     <string name="venue_profile_complexity_k_arc">%1$d천 ARC</string>
     <string name="venue_profile_complexity_unlimited">무제한</string>
@@ -2394,6 +2425,10 @@
     <string name="world_build_studio_flag_physical">물리</string>
     <string name="world_build_studio_flag_shadows">그림자</string>
     <string name="world_build_studio_flag_temporary">임시</string>
+    <string name="world_build_studio_flip_h">좌우 반전</string>
+    <string name="world_build_studio_flip_h_cd">텍스처 좌우 반전</string>
+    <string name="world_build_studio_flip_v">상하 반전</string>
+    <string name="world_build_studio_flip_v_cd">텍스처 상하 반전</string>
     <string name="world_build_studio_fullbright">최대 밝기</string>
     <string name="world_build_studio_glossiness">광택도</string>
     <string name="world_build_studio_glow">발광</string>
