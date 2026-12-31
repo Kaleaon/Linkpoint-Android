@@ -2463,19 +2463,24 @@ class LookTokenAndControlContractTest {
 
                 val editorial = resolveThemedDividerStyle(resolved, style = ThemedDividerStyle.DOUBLE_EDITORIAL)
                 assertTrue("$tag DOUBLE_EDITORIAL primary thickness must be >= 1.5.dp", editorial.thickness >= 1.5.dp)
-                assertEquals("$tag DOUBLE_EDITORIAL secondary thickness must be 0.5.dp", 0.5.dp, editorial.secondaryThickness)
+                val expectedEditorialSecondary = if (resolved.usesWireframeHudChrome) 1.dp else 0.5.dp
+                assertEquals(
+                    "$tag DOUBLE_EDITORIAL secondary thickness must match wireframe HUD contract",
+                    expectedEditorialSecondary,
+                    editorial.secondaryThickness,
+                )
                 assertEquals("$tag DOUBLE_EDITORIAL gap must be 2.dp", 2.dp, editorial.doubleRuleGap)
                 assertFalse("$tag DOUBLE_EDITORIAL must not use etched bevel groove", editorial.isEtchedBevel)
                 assertMinContrast("$tag DOUBLE_EDITORIAL primary color", editorial.color, cardBgRef, ColorContrast.WCAG_AA_CHROME)
                 assertMinContrast("$tag DOUBLE_EDITORIAL secondary color", editorial.secondaryColor, cardBgRef, ColorContrast.WCAG_AA_CHROME)
 
                 val subtle = resolveThemedDividerStyle(resolved, style = ThemedDividerStyle.SUBTLE)
-                if (layout.key == LayoutPacks.BRUTALIST.key) {
-                    assertEquals("$tag Brutalist SUBTLE thickness must keep 1.dp floor", 1.dp, subtle.thickness)
-                    assertEquals("$tag Brutalist SUBTLE secondaryThickness must keep 1.dp floor", 1.dp, subtle.secondaryThickness)
+                if (resolved.usesWireframeHudChrome) {
+                    assertEquals("$tag wireframe HUD SUBTLE thickness must keep 1.dp floor", 1.dp, subtle.thickness)
+                    assertEquals("$tag wireframe HUD SUBTLE secondaryThickness must keep 1.dp floor", 1.dp, subtle.secondaryThickness)
                 } else {
                     val expectedSubtle = (resolved.controlBorderWidth * 0.5f).coerceAtLeast(0.5.dp)
-                    assertEquals("$tag non-Brutalist SUBTLE thickness must follow hairline formula", expectedSubtle, subtle.thickness)
+                    assertEquals("$tag non-wireframe SUBTLE thickness must follow hairline formula", expectedSubtle, subtle.thickness)
                 }
                 assertTrue("$tag SUBTLE thickness must be >= 0.5.dp", subtle.thickness >= 0.5.dp)
                 assertTrue("$tag SUBTLE thickness must be <= controlBorderWidth", subtle.thickness <= resolved.controlBorderWidth)
@@ -5043,8 +5048,12 @@ class LookTokenAndControlContractTest {
                                 ),
                             )
                             assertEquals(
-                                "$modeTag CardStyle.QUIET neutral TILE fill must stay excluded from card normalization",
-                                modeScheme.surfaceContainerHigh,
+                                if (highContrast) {
+                                    "$modeTag CardStyle.QUIET high-contrast neutral TILE fill must stay excluded from card normalization"
+                                } else {
+                                    "$modeTag CardStyle.QUIET standard neutral TILE fill must normalize to transparent tileSurface"
+                                },
+                                if (highContrast) modeScheme.surfaceContainerHigh else modeLook.tileSurface,
                                 resolveThemedSurfaceContainerColor(
                                     look = modeLook,
                                     colorScheme = modeScheme,

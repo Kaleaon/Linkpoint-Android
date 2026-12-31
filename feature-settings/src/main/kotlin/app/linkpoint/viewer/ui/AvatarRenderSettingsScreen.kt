@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.scene.AvatarRenderOverride
+import app.linkpoint.viewer.RlvaPrivacyRedactor
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.AvatarOverrideCodec
 import app.linkpoint.viewer.data.AvatarOverrideRecord
@@ -137,8 +138,13 @@ fun AvatarRenderSettingsScreen(
         avatarQuality.attachmentsClampedBySafetyCeiling
     val overrideRecords by host.avatarOverrideRecords.collectAsStateWithLifecycle()
     val friends by host.session.friends.collectAsStateWithLifecycle()
-    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val nearby by host.visibleNearby.collectAsStateWithLifecycle()
     val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val privacyPolicy = remember(rlvaEnabled, rlvaRestrictions) {
+        RlvaPrivacyRedactor.resolve(rlvaEnabled, host.session.rlva)
+    }
 
     var search by rememberSaveable { mutableStateOf("") }
     var activeFilter by rememberSaveable { mutableStateOf(AvatarRenderFilter.ALL) }
@@ -153,7 +159,8 @@ fun AvatarRenderSettingsScreen(
         nearby.mapNotNull { n -> n.name?.trim()?.takeIf { it.isNotEmpty() }?.let { n.id to it } }.toMap()
     }
 
-    LaunchedEffect(overrideRecords, knownNames, friendNames, nearbyNames) {
+    LaunchedEffect(overrideRecords, knownNames, friendNames, nearbyNames, privacyPolicy.canShowNames) {
+        if (privacyPolicy.hideNames) return@LaunchedEffect
         val missingIds = overrideRecords.values.mapNotNull { rec ->
             val known = knownNames[rec.avatarId]
                 ?: friendNames[rec.avatarId]
@@ -166,14 +173,15 @@ fun AvatarRenderSettingsScreen(
         }
     }
 
-    val allRows = remember(overrideRecords, knownNames, friendNames, nearbyNames, friendIds) {
+    val allRows = remember(overrideRecords, knownNames, friendNames, nearbyNames, friendIds, privacyPolicy) {
         overrideRecords.values
             .mapIndexed { index, record ->
-                val resolvedName = knownNames[record.avatarId]?.trim()?.takeIf { it.isNotEmpty() && it != "—" }
+                val rawName = knownNames[record.avatarId]?.trim()?.takeIf { it.isNotEmpty() && it != "—" }
                     ?: friendNames[record.avatarId]
                     ?: nearbyNames[record.avatarId]
                     ?: record.displayName?.trim()?.takeIf { it.isNotEmpty() && it != "—" }
                     ?: record.avatarId.toString()
+                val resolvedName = RlvaPrivacyRedactor.redactResidentName(rawName, privacyPolicy)
                 AvatarRenderDisplayRow(
                     record = record,
                     displayName = resolvedName,

@@ -555,16 +555,26 @@ internal fun McpSessionBridgeImpl.teleportHistoryAction(arguments: JsonObject): 
             if (session.state.value != ConnectionState.CONNECTED) {
                 return McpExecutionResult(isError = true, text = "Not connected to a region.")
             }
+            val privacy = RlvaPrivacyRedactor.resolve(host.rlvaEnabled.value, session.rlva)
             val idx = arguments.argInt("index")
-            val regionQuery = arguments.argTrimmedOrNull("regionName")
-                ?: arguments.argTrimmedOrNull("query")
+            val regionQuery = if (privacy.hideLocation) {
+                null
+            } else {
+                arguments.argTrimmedOrNull("regionName")
+                    ?: arguments.argTrimmedOrNull("query")
+            }
             val target = when {
                 idx != null -> recent.getOrNull(idx)
                 !regionQuery.isNullOrBlank() -> TeleportHistoryFilter.filter(recent, regionQuery).firstOrNull()
                 else -> recent.firstOrNull()
             } ?: return McpExecutionResult(isError = true, text = "No matching recent teleport history entry found.")
             session.teleportToHistoryEntryResult(target).toMcpErrorOrNull()?.let { return it }
-            McpExecutionResult(text = "Teleporting to recent location ${target.displayLabel}.")
+            val destinationLabel = if (privacy.hideLocation) {
+                RlvaPrivacyRedactor.REDACTED_LOCATION
+            } else {
+                target.displayLabel
+            }
+            McpExecutionResult(text = "Teleporting to recent location $destinationLabel.")
         }
 
         else -> McpExecutionResult(
@@ -595,19 +605,45 @@ internal fun McpSessionBridgeImpl.sendSocialMessage(arguments: JsonObject): McpE
             if (msg.isEmpty()) {
                 return McpExecutionResult(isError = true, text = "Message cannot be empty.")
             }
+            val privacy = RlvaPrivacyRedactor.resolve(host.rlvaEnabled.value, session.rlva)
+            val canShowNearby = host.canShowNearby.value &&
+                RlvaNearbyFilter.canShowNearby(host.rlvaEnabled.value, session.rlva)
+            val rlvaImRestrictedError = McpExecutionResult(
+                isError = true,
+                text = "Instant messaging is restricted by active RLVa lock.",
+            )
             val rawUuid = arguments.argTrimmedOrNull("targetUuid")
             val recipientName = arguments.argTrimmedOrNull("recipientName")
-            val targetId = rawUuid?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-                ?: recipientName?.let { q ->
-                    session.friends.value.firstOrNull { it.name?.contains(q, ignoreCase = true) == true }?.id
-                        ?: session.nearby.value.firstOrNull { it.name?.contains(q, ignoreCase = true) == true }?.id
+            val explicitTargetId = rawUuid?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            val targetId = when {
+                explicitTargetId != null -> explicitTargetId
+
+                recipientName != null -> {
+                    if (privacy.hideNames) {
+                        return rlvaImRestrictedError
+                    }
+                    val visibleNearby = if (canShowNearby) host.visibleNearby.value else emptyList()
+                    session.friends.value.firstOrNull { it.name?.contains(recipientName, ignoreCase = true) == true }?.id
+                        ?: visibleNearby.firstOrNull { it.name?.contains(recipientName, ignoreCase = true) == true }?.id
+                        ?: return if (!canShowNearby || !host.canSendImTo(null, recipientName)) {
+                            rlvaImRestrictedError
+                        } else {
+                            McpExecutionResult(isError = true, text = "Could not resolve resident targetUuid or recipientName.")
+                        }
                 }
-                ?: return McpExecutionResult(isError = true, text = "Could not resolve resident targetUuid or recipientName.")
+
+                else -> return McpExecutionResult(isError = true, text = "Could not resolve resident targetUuid or recipientName.")
+            }
             if (!host.canSendImTo(targetId, recipientName)) {
-                return McpExecutionResult(isError = true, text = "Instant messaging is restricted by active RLVa @sendim lock.")
+                return rlvaImRestrictedError
             }
             session.sendInstantMessageResult(targetId, msg, peerName = recipientName).toMcpErrorOrNull()?.let { return it }
-            McpExecutionResult(text = "Sent IM to $targetId (${msg.length} chars).")
+            val recipientDisplay = if (privacy.hideNames) {
+                RlvaPrivacyRedactor.REDACTED_RESIDENT_NAME
+            } else {
+                targetId.toString()
+            }
+            McpExecutionResult(text = "Sent IM to $recipientDisplay (${msg.length} chars).")
         }
 
         "group_chat" -> {
@@ -718,7 +754,7 @@ internal fun McpSessionBridgeImpl.selectAoSetTool(arguments: JsonObject): McpExe
 
 internal suspend fun McpSessionBridgeImpl.setEepEnvironmentTool(arguments: JsonObject): McpExecutionResult {
     val session = host.session
-    if (!session.rlva.canSetEnvironment()) {
+    if (host.rlvaEnabled.value && !session.rlva.canSetEnvironment()) {
         return McpExecutionResult(
             isError = true,
             text = "EEP environment change blocked by active RLVa @setenv restriction.",
@@ -737,6 +773,12 @@ internal suspend fun McpSessionBridgeImpl.setEepEnvironmentTool(arguments: JsonO
         }
 
         "inventory" -> {
+            if (host.rlvaEnabled.value && !session.rlva.canOpenInventory()) {
+                return McpExecutionResult(
+                    isError = true,
+                    text = "Inventory EEP access is blocked by active RLVa @showinv restriction.",
+                )
+            }
             val tree = session.inventory.value
             val targetItem = if (itemUuidArg.isNotEmpty()) {
                 runCatching { UUID.fromString(itemUuidArg) }.getOrNull()?.let { tree.findItem(it) }
