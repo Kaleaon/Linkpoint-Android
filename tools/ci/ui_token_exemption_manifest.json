@@ -277,7 +277,6 @@
     "WorldAoDrawer.kt",
     "WorldCameraPassthroughOverlay.kt",
     "WorldChatBar.kt",
-    "WorldInlineSubViewOverlay.kt",
     "WorldLagMeterOverlay.kt",
     "WorldMapPhotoMemorySheet.kt",
     "WorldMapSimInfoCard.kt",

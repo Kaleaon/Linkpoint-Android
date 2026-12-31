@@ -459,7 +459,6 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "WorldAoDrawer.kt",
                 "WorldCameraPassthroughOverlay.kt",
                 "WorldChatBar.kt",
-                "WorldInlineSubViewOverlay.kt",
                 "WorldLagMeterOverlay.kt",
                 "WorldMapPhotoMemorySheet.kt",
                 "WorldMapSimInfoCard.kt",
