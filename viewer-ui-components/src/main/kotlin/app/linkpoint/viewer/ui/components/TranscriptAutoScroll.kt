@@ -403,7 +403,7 @@ fun rememberTranscriptAutoScrollState(
 /**
  * Floating jump-to-bottom pill overlaid at `Alignment.BottomEnd` inside a transcript `Box`.
  *
- * Uses [ThemedButton] and (in [compact] mode) [LinkpointBadge] so it respects all 17 `NavChrome`
+ * Uses [ThemedButton] and (in [compact] mode) [LinkpointBadge] so it respects all 21 `NavChrome`
  * layout packs and WCAG 2.2 AA contrast, enforces a `>= 48.dp` touch target, assigns
  * `Role.Button` with a localized `contentDescription`, and announces unread arrivals politely
  * via [linkpointPoliteStatus] without interrupting ongoing message reading.
