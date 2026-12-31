@@ -4,11 +4,15 @@ import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.ClearcoatChannelMask
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.GpuTimingMode
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedSecondaryMaterialMapPolicy
+import app.linkpoint.viewer.world.shared.SheenChannelMask
+import app.linkpoint.viewer.world.shared.canPackSplitClearcoatTransforms
+import app.linkpoint.viewer.world.shared.canPackSplitSheenTransforms
 import com.google.android.filament.*
 import java.util.UUID
 import kotlin.math.abs
@@ -1172,11 +1176,17 @@ internal object PostFrameGovernorReconciliation {
 internal data class ExtendedPbrPlan(
     val clearcoatId: UUID? = null,
     val clearcoatKhr: TextureTransform? = null,
+    val clearcoatRoughnessId: UUID? = null,
+    val clearcoatRoughnessKhr: TextureTransform? = null,
+    val clearcoatNeedsPacked: Boolean = false,
     val clearcoatChannelMask: Float = 0f,
     val clearcoatNormalId: UUID? = null,
     val clearcoatNormalKhr: TextureTransform? = null,
     val sheenId: UUID? = null,
     val sheenKhr: TextureTransform? = null,
+    val sheenRoughnessId: UUID? = null,
+    val sheenRoughnessKhr: TextureTransform? = null,
+    val sheenNeedsPacked: Boolean = false,
     val sheenChannelMask: Float = 0f,
     val sheenUsesSrgb: Boolean = false,
     val anisotropyId: UUID? = null,
@@ -1188,8 +1198,10 @@ internal data class ExtendedPbrPlan(
 ) {
     val hasAnyId: Boolean
         get() = clearcoatId != null ||
+            clearcoatRoughnessId != null ||
             clearcoatNormalId != null ||
             sheenId != null ||
+            sheenRoughnessId != null ||
             anisotropyId != null ||
             iridescenceId != null ||
             iridescenceThicknessId != null
@@ -1211,36 +1223,65 @@ internal inline fun resolveExtendedPbrPlan(
     if (pbr == null || !allowExtendedPbr || !pbr.hasExtendedPbrTextures || pbr.legacySpecular != null) {
         return ExtendedPbrPlan()
     }
+    val iridId = resolveSlotId(pbr, TextureSlot.IRIDESCENCE)
+    val iridKhr = if (iridId != null) pbr.transforms[TextureSlot.IRIDESCENCE] else null
+    val iridThickId = resolveSlotId(pbr, TextureSlot.IRIDESCENCE_THICKNESS)
+    val iridThickKhr = if (iridThickId != null) pbr.transforms[TextureSlot.IRIDESCENCE_THICKNESS] else null
+    val hasIridescenceMap = iridId != null || iridThickId != null
     val ccId = resolveSlotId(pbr, TextureSlot.CLEARCOAT)
     val ccRoughId = resolveSlotId(pbr, TextureSlot.CLEARCOAT_ROUGHNESS)
     val ccKhr = pbr.transforms[TextureSlot.CLEARCOAT] ?: TextureTransform()
     val ccRoughKhr = pbr.transforms[TextureSlot.CLEARCOAT_ROUGHNESS] ?: TextureTransform()
     val clearcoatId: UUID?
     val clearcoatKhr: TextureTransform?
+    val clearcoatRoughnessId: UUID?
+    val clearcoatRoughnessKhr: TextureTransform?
+    val clearcoatNeedsPacked: Boolean
     val clearcoatChannelMask: Float
     when {
         ccId != null && ccId == ccRoughId && ccKhr == ccRoughKhr -> {
             clearcoatId = ccId
             clearcoatKhr = ccKhr
-            clearcoatChannelMask = 3f
+            clearcoatRoughnessId = null
+            clearcoatRoughnessKhr = null
+            clearcoatNeedsPacked = false
+            clearcoatChannelMask = ClearcoatChannelMask.CLEARCOAT_AND_ROUGHNESS
+        }
+
+        !hasIridescenceMap && ccId != null && ccRoughId != null && canPackSplitClearcoatTransforms(ccKhr, ccRoughKhr) -> {
+            clearcoatId = ccId
+            clearcoatKhr = ccKhr
+            clearcoatRoughnessId = ccRoughId
+            clearcoatRoughnessKhr = ccRoughKhr
+            clearcoatNeedsPacked = true
+            clearcoatChannelMask = ClearcoatChannelMask.CLEARCOAT_AND_ROUGHNESS
         }
 
         ccId != null -> {
             clearcoatId = ccId
             clearcoatKhr = ccKhr
-            clearcoatChannelMask = 1f
+            clearcoatRoughnessId = null
+            clearcoatRoughnessKhr = null
+            clearcoatNeedsPacked = false
+            clearcoatChannelMask = ClearcoatChannelMask.CLEARCOAT
         }
 
         ccRoughId != null -> {
             clearcoatId = ccRoughId
             clearcoatKhr = ccRoughKhr
-            clearcoatChannelMask = 2f
+            clearcoatRoughnessId = null
+            clearcoatRoughnessKhr = null
+            clearcoatNeedsPacked = false
+            clearcoatChannelMask = ClearcoatChannelMask.CLEARCOAT_ROUGHNESS
         }
 
         else -> {
             clearcoatId = null
             clearcoatKhr = null
-            clearcoatChannelMask = 0f
+            clearcoatRoughnessId = null
+            clearcoatRoughnessKhr = null
+            clearcoatNeedsPacked = false
+            clearcoatChannelMask = ClearcoatChannelMask.NONE
         }
     }
     val ccNormalId = resolveSlotId(pbr, TextureSlot.CLEARCOAT_NORMAL)
@@ -1251,51 +1292,78 @@ internal inline fun resolveExtendedPbrPlan(
     val shRoughKhr = pbr.transforms[TextureSlot.SHEEN_ROUGHNESS] ?: TextureTransform()
     val sheenId: UUID?
     val sheenKhr: TextureTransform?
+    val sheenRoughnessId: UUID?
+    val sheenRoughnessKhr: TextureTransform?
+    val sheenNeedsPacked: Boolean
     val sheenChannelMask: Float
     val sheenUsesSrgb: Boolean
     when {
         shColorId != null && shColorId == shRoughId && shColorKhr == shRoughKhr -> {
             sheenId = shColorId
             sheenKhr = shColorKhr
-            sheenChannelMask = 3f
+            sheenRoughnessId = null
+            sheenRoughnessKhr = null
+            sheenNeedsPacked = false
+            sheenChannelMask = SheenChannelMask.SHEEN_COLOR_AND_ROUGHNESS
+            sheenUsesSrgb = true
+        }
+
+        shColorId != null && shRoughId != null && canPackSplitSheenTransforms(shColorKhr, shRoughKhr) -> {
+            sheenId = shColorId
+            sheenKhr = shColorKhr
+            sheenRoughnessId = shRoughId
+            sheenRoughnessKhr = shRoughKhr
+            sheenNeedsPacked = true
+            sheenChannelMask = SheenChannelMask.SHEEN_COLOR_AND_ROUGHNESS
             sheenUsesSrgb = true
         }
 
         shColorId != null -> {
             sheenId = shColorId
             sheenKhr = shColorKhr
-            sheenChannelMask = 1f
+            sheenRoughnessId = null
+            sheenRoughnessKhr = null
+            sheenNeedsPacked = false
+            sheenChannelMask = SheenChannelMask.SHEEN_COLOR
             sheenUsesSrgb = true
         }
 
         shRoughId != null -> {
             sheenId = shRoughId
             sheenKhr = shRoughKhr
-            sheenChannelMask = 2f
+            sheenRoughnessId = null
+            sheenRoughnessKhr = null
+            sheenNeedsPacked = false
+            sheenChannelMask = SheenChannelMask.SHEEN_ROUGHNESS
             sheenUsesSrgb = false
         }
 
         else -> {
             sheenId = null
             sheenKhr = null
-            sheenChannelMask = 0f
+            sheenRoughnessId = null
+            sheenRoughnessKhr = null
+            sheenNeedsPacked = false
+            sheenChannelMask = SheenChannelMask.NONE
             sheenUsesSrgb = false
         }
     }
     val anisoId = resolveSlotId(pbr, TextureSlot.ANISOTROPY)
     val anisoKhr = if (anisoId != null) pbr.transforms[TextureSlot.ANISOTROPY] else null
-    val iridId = resolveSlotId(pbr, TextureSlot.IRIDESCENCE)
-    val iridKhr = if (iridId != null) pbr.transforms[TextureSlot.IRIDESCENCE] else null
-    val iridThickId = resolveSlotId(pbr, TextureSlot.IRIDESCENCE_THICKNESS)
-    val iridThickKhr = if (iridThickId != null) pbr.transforms[TextureSlot.IRIDESCENCE_THICKNESS] else null
     return ExtendedPbrPlan(
         clearcoatId = clearcoatId,
         clearcoatKhr = clearcoatKhr,
+        clearcoatRoughnessId = clearcoatRoughnessId,
+        clearcoatRoughnessKhr = clearcoatRoughnessKhr,
+        clearcoatNeedsPacked = clearcoatNeedsPacked,
         clearcoatChannelMask = clearcoatChannelMask,
         clearcoatNormalId = ccNormalId,
         clearcoatNormalKhr = ccNormalKhr,
         sheenId = sheenId,
         sheenKhr = sheenKhr,
+        sheenRoughnessId = sheenRoughnessId,
+        sheenRoughnessKhr = sheenRoughnessKhr,
+        sheenNeedsPacked = sheenNeedsPacked,
         sheenChannelMask = sheenChannelMask,
         sheenUsesSrgb = sheenUsesSrgb,
         anisotropyId = anisoId,
@@ -1309,14 +1377,21 @@ internal inline fun resolveExtendedPbrPlan(
 
 internal data class ResolvedExtendedPbrTextures(
     val clearcoatTex: GpuTexture? = null,
+    val clearcoatTextureOverride: Texture? = null,
     val clearcoatKhr: TextureTransform? = null,
     val clearcoatChannelMask: Float = 0f,
+    val clearcoatUsingPackedRg: Boolean = false,
+    val clearcoatRoughnessResident: Boolean = false,
     val clearcoatNormalTex: GpuTexture? = null,
     val clearcoatNormalKhr: TextureTransform? = null,
     val sheenTex: GpuTexture? = null,
+    val sheenTextureOverride: Texture? = null,
+    val sheenRequiresShaderSrgbDecodeOverride: Boolean? = null,
     val sheenKhr: TextureTransform? = null,
     val sheenChannelMask: Float = 0f,
     val sheenUsesSrgb: Boolean = false,
+    val sheenUsingPackedRgba: Boolean = false,
+    val sheenRoughnessResident: Boolean = false,
     val anisotropyTex: GpuTexture? = null,
     val anisotropyKhr: TextureTransform? = null,
     val iridescenceKhr: TextureTransform? = null,
@@ -1326,7 +1401,12 @@ internal data class ResolvedExtendedPbrTextures(
     val iridescenceThicknessRawTex: GpuTexture? = null,
 ) {
     val hasAnyTexture: Boolean
-        get() = clearcoatTex != null || clearcoatNormalTex != null || sheenTex != null || anisotropyTex != null
+        get() = clearcoatTex != null ||
+            clearcoatTextureOverride != null ||
+            clearcoatNormalTex != null ||
+            sheenTex != null ||
+            sheenTextureOverride != null ||
+            anisotropyTex != null
 
     val hasPreviewMip: Boolean
         get() = clearcoatTex?.isPreviewMip == true ||
@@ -1415,11 +1495,15 @@ internal fun computeTrackedGpuTextureBytes(
     splitTransmissionThicknessBytes: Long,
     terrainTextureBytes: Long,
     ormRepackBytes: Long = 0L,
+    splitClearcoatBytes: Long = 0L,
+    splitSheenBytes: Long = 0L,
 ): Long = textureBytesUsed.coerceAtLeast(0L) +
     mediaTextureBytesUsed.coerceAtLeast(0L) +
     splitSpecularBytes.coerceAtLeast(0L) +
     splitTransmissionThicknessBytes.coerceAtLeast(0L) +
     ormRepackBytes.coerceAtLeast(0L) +
+    splitClearcoatBytes.coerceAtLeast(0L) +
+    splitSheenBytes.coerceAtLeast(0L) +
     terrainTextureBytes.coerceAtLeast(0L)
 
 /**

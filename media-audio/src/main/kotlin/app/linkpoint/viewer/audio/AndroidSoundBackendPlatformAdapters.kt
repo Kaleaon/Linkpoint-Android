@@ -93,6 +93,10 @@ internal class AndroidPoolHandle(private val delegate: SoundPool) : AndroidSound
         delegate.setRate(streamId, safeRate)
     }
 
+    override fun setLoop(streamId: Int, loop: Boolean) {
+        delegate.setLoop(streamId, if (loop) -1 else 0)
+    }
+
     override fun stop(streamId: Int) {
         delegate.stop(streamId)
     }
