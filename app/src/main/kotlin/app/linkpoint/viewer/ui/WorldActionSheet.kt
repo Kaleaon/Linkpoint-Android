@@ -56,7 +56,6 @@ import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import java.util.UUID
 
 /**
