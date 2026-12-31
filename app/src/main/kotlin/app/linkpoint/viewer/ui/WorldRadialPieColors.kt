@@ -56,7 +56,7 @@ internal fun resolveRadialPieSliceColors(
     val effectiveHighContrast = highContrast || stateTokens.highContrast
     val textFloor = if (effectiveHighContrast) 7.0 else ColorContrast.WCAG_AA_TEXT
     val chromeFloor = if (effectiveHighContrast) 4.5 else ColorContrast.WCAG_AA_CHROME
-    if (surfaceTreatment == SurfaceTreatment.GLOSS) {
+    if (surfaceTreatment == SurfaceTreatment.GLOSS || look.look.card == CardStyle.GLOSS) {
         val aeroColors = resolveFrutigerAeroGlossColors(colorScheme, extra)
         val activeFill = highContrastGlossFill(
             resolveFrutigerAeroGlossBase(colorScheme.primaryContainer, glassEnabled),

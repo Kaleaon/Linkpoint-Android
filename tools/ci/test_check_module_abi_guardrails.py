@@ -17,6 +17,7 @@ if str(CI_DIR) not in sys.path:
 
 from check_module_abi_guardrails import (  # noqa: E402
     FORBIDDEN_APP_MAIN_DEPS,
+    FORBIDDEN_VIEWER_UI_COMPONENTS_PROJECT_DEPS,
     FORBIDDEN_WORLD_API_DEPS,
     check_module_abi_guardrails,
     main,
@@ -107,6 +108,52 @@ class CheckModuleAbiGuardrailsTest(unittest.TestCase):
             for dep in FORBIDDEN_APP_MAIN_DEPS:
                 self.assertIn(f"implementation({dep})", joined)
 
+    def test_rejects_viewer_ui_components_engine_and_host_dependencies(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_file(
+                root,
+                "viewer-ui-components/build.gradle.kts",
+                "\n".join(
+                    [
+                        "dependencies {",
+                        '    // implementation(project(":world"))',
+                        '    api(project(":viewer-contracts"))',
+                        '    implementation(project(":world"))',
+                        '    implementation(project(":media-audio"))',
+                        '    implementation(project(":viewer-host"))',
+                        "}",
+                    ]
+                )
+                + "\n",
+            )
+            violations = check_module_abi_guardrails(root)
+            self.assertEqual(len(violations), len(FORBIDDEN_VIEWER_UI_COMPONENTS_PROJECT_DEPS))
+            joined = "\n".join(violations)
+            for proj in FORBIDDEN_VIEWER_UI_COMPONENTS_PROJECT_DEPS:
+                self.assertIn(f'implementation(project("{proj}"))', joined)
+
+    def test_allows_decoupled_viewer_ui_components_dependencies(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_file(
+                root,
+                "viewer-ui-components/build.gradle.kts",
+                "\n".join(
+                    [
+                        "dependencies {",
+                        '    api(project(":viewer-contracts"))',
+                        '    api(project(":viewer-theme"))',
+                        '    api(project(":viewer-ui-state"))',
+                        '    implementation(project(":core"))',
+                        '    implementation(project(":viewer-data"))',
+                        "}",
+                    ]
+                )
+                + "\n",
+            )
+            self.assertEqual(check_module_abi_guardrails(root), [])
+
     def test_allows_compliant_compose_and_feature_modules(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -150,6 +197,7 @@ class CheckModuleAbiGuardrailsTest(unittest.TestCase):
                         '    implementation(project(":viewer-theme"))',
                         '    implementation(project(":viewer-ui-state"))',
                         '    implementation(project(":viewer-ui-components"))',
+                        '    implementation(project(":viewer-host-ui"))',
                         "    implementation(libs.compose.material3)",
                         "    testImplementation(libs.androidx.window)",
                         "}",
@@ -169,6 +217,7 @@ class CheckModuleAbiGuardrailsTest(unittest.TestCase):
                         "dependencies {",
                         '    implementation(project(":viewer-contracts"))',
                         '    implementation(project(":viewer-ui-components"))',
+                        '    implementation(project(":viewer-host-ui"))',
                         "    implementation(libs.compose.material3)",
                         "}",
                     ]

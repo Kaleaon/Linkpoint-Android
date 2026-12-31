@@ -15,15 +15,16 @@ Enforces invariants across Gradle build scripts (after stripping comments):
        - `libs.media3.datasource.okhttp`
        - `libs.coil.network.okhttp`
      (`testImplementation` and `androidTestImplementation` remain allowed.)
-  3. Compose library modules applying `id("linkpoint.android-compose-library")`:
+  3. `viewer-ui-components/build.gradle.kts` must not declare any Gradle project
+     dependency on `:world`, `:media-audio`, or `:viewer-host`, and must not
+     export `api(libs.compose.icons.extended)`.
+  4. Compose library modules applying `id("linkpoint.android-compose-library")`:
        - must not redundantly declare `alias(libs.plugins.kotlin.compose)` or
          `id("org.jetbrains.kotlin.plugin.compose")` (already applied by the
          convention plugin);
        - must not apply `kotlin.serialization` or declare main
          `libs.kotlinx.serialization.*` dependencies when their `src/` Kotlin
          sources have no `@Serializable` or `kotlinx.serialization` usage.
-  4. `viewer-ui-components/build.gradle.kts` must not export
-     `api(libs.compose.icons.extended)`.
   5. `feature-*/build.gradle.kts` modules must not leak internal `:viewer-*`
      modules via `api(project(":viewer-*"))` (use `implementation(project(...))`)
      and must not re-introduce pruned main dependencies (`libs.compose.icons.extended`,
@@ -53,6 +54,12 @@ VIEWER_UI_COMPONENTS_BUILD_REL_PATH = Path("viewer-ui-components/build.gradle.kt
 FORBIDDEN_WORLD_API_DEPS: tuple[str, ...] = (
     "libs.filament.android",
     "libs.filamat.android",
+)
+
+FORBIDDEN_VIEWER_UI_COMPONENTS_PROJECT_DEPS: tuple[str, ...] = (
+    ":world",
+    ":media-audio",
+    ":viewer-host",
 )
 
 FORBIDDEN_APP_MAIN_DEPS: tuple[str, ...] = (
@@ -121,6 +128,22 @@ def _find_dependency_calls(
     return hits
 
 
+def _find_project_dependency_calls(
+    stripped_source: str,
+    project_path: str,
+) -> list[tuple[int, str]]:
+    """Find `<config>(project(\"<project_path>\"))` (or `path = \"<project_path>\"`) calls."""
+    pattern = re.compile(
+        rf"(?<![A-Za-z0-9_])([A-Za-z][A-Za-z0-9_]*)\s*\(\s*(?:testFixtures\s*\(\s*)?"
+        rf"project\s*\(\s*(?:path\s*=\s*)?['\"]{re.escape(project_path)}['\"][^)]*\)\s*\)?"
+    )
+    hits: list[tuple[int, str]] = []
+    for match in pattern.finditer(stripped_source):
+        line_no = stripped_source.count("\n", 0, match.start()) + 1
+        hits.append((line_no, match.group(1)))
+    return hits
+
+
 def _iter_module_build_scripts(repo_root: Path) -> list[tuple[Path, Path]]:
     """Return sorted (module_dir, build_script_path) pairs for top-level Gradle modules."""
     scripts: list[tuple[Path, Path]] = []
@@ -150,7 +173,7 @@ def _module_uses_kotlin_serialization(module_dir: Path) -> bool:
 
 
 def check_module_abi_guardrails(repo_root: Path) -> list[str]:
-    """Validate :world, :app, Compose library, and feature-* Gradle ABI boundaries."""
+    """Validate :world, :app, :viewer-ui-components, Compose library, and feature-* Gradle boundaries."""
     violations: list[str] = []
 
     world_build = repo_root / WORLD_BUILD_REL_PATH
@@ -181,6 +204,14 @@ def check_module_abi_guardrails(repo_root: Path) -> list[str]:
         vuc_stripped = strip_gradle_comments(
             viewer_ui_components_build.read_text(encoding="utf-8")
         )
+        for proj in FORBIDDEN_VIEWER_UI_COMPONENTS_PROJECT_DEPS:
+            for line_no, cfg in _find_project_dependency_calls(vuc_stripped, proj):
+                violations.append(
+                    f"{VIEWER_UI_COMPONENTS_BUILD_REL_PATH.as_posix()}:{line_no}: forbidden "
+                    f"dependency '{cfg}(project(\"{proj}\"))' couples :viewer-ui-components to "
+                    f"engine/host modules; move shared contracts to :viewer-contracts/:viewer-ui-state "
+                    f"or place host-bound widgets in :viewer-host-ui"
+                )
         for dep in FORBIDDEN_VIEWER_UI_COMPONENTS_API_DEPS:
             for line_no, cfg in _find_dependency_calls(vuc_stripped, ("api",), dep):
                 violations.append(
@@ -243,7 +274,6 @@ def check_module_abi_guardrails(repo_root: Path) -> list[str]:
                         f"{rel_path}:{line_no}: forbidden pruned main dependency '{cfg}({dep})' "
                         f"in feature module; remove it (testImplementation is allowed if needed)"
                     )
-
     return violations
 
 

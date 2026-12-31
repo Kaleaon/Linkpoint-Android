@@ -14,6 +14,7 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.LegacySurfaceMaterial
+import app.linkpoint.core.scene.PredictivePreloadPolicy
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SimObject
@@ -1499,30 +1500,59 @@ internal fun GlesWorldRenderer.resolveResidentTextureBinding(
     )
 }
 
+private fun GlesWorldRenderer.buildPredictivePreloadPolicy(): PredictivePreloadPolicy {
+    val avatarQuality = resolveAvatarQualityPolicy()
+    val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+    val jellyDolledIds = HashSet<Long>()
+    for (av in session.scene.avatars()) {
+        if (avatarTracker.isJellyDolled(av.localId)) {
+            jellyDolledIds += av.localId
+        }
+    }
+    val friends = friendAvatarIds
+    return PredictivePreloadPolicy(
+        worldPbrEnabled = pbrMaterialsEnabled,
+        worldSecondaryMapsAllowed = tierPolicy.allowSecondaryMaterialMaps && currentBudget.allowSecondaryMaterialMaps,
+        avatarPbrEnabled = avatarQuality.avatarPbrEnabled,
+        avatarSecondaryMapsAllowed = avatarQuality.avatarSecondaryMapsAllowed,
+        avatarDrawDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+        renderFriendsOnly = renderDebugFilter.renderFriendsOnly,
+        friendAvatarIds = if (friends.isEmpty()) emptySet() else HashSet(friends),
+        jellyDolledAvatarLocalIds = if (jellyDolledIds.isEmpty()) emptySet() else jellyDolledIds,
+    )
+}
+
 internal fun GlesWorldRenderer.schedulePredictiveTexturePreloadAsync(
     tex: GlesTextureCache,
     nowNanos: Long,
-) = predictivePreloadCoordinator.scheduleAsync(
-    nowNanos,
-    currentBudget.predictivePreloadsAllowed,
-    predictiveTexturePreloadingEnabled,
-    lastCameraPose,
-    aspect,
-    fovDegrees,
-    effectiveDrawDistanceMeters(),
-    effectiveBatterySaver,
-    tex::isResidentFull,
-)
+) {
+    val allowed = currentBudget.predictivePreloadsAllowed
+    val enabled = predictiveTexturePreloadingEnabled
+    predictivePreloadCoordinator.scheduleAsync(
+        nowNanos = nowNanos,
+        allowed = allowed,
+        enabled = enabled,
+        pose = lastCameraPose,
+        aspect = aspect,
+        fovDegrees = fovDegrees,
+        drawDistanceMeters = effectiveDrawDistanceMeters(),
+        batterySaver = effectiveBatterySaver,
+        isResidentFull = tex::isResidentFull,
+        policy = if (allowed && enabled) buildPredictivePreloadPolicy() else PredictivePreloadPolicy(),
+    )
+}
 
 internal fun GlesWorldRenderer.runPredictiveTexturePreload(
     tex: GlesTextureCache,
     nowNanos: Long,
 ) {
+    val allowed = currentBudget.predictivePreloadsAllowed
+    val enabled = predictiveTexturePreloadingEnabled
     val warmed =
         predictivePreloadCoordinator.run(
             nowNanos = nowNanos,
-            allowed = currentBudget.predictivePreloadsAllowed,
-            enabled = predictiveTexturePreloadingEnabled,
+            allowed = allowed,
+            enabled = enabled,
             pose = lastCameraPose,
             aspect = aspect,
             fovDegrees = fovDegrees,
@@ -1534,6 +1564,7 @@ internal fun GlesWorldRenderer.runPredictiveTexturePreload(
             isResident = { tex.peekResident(it) != null },
             recordPrefetchUsageHint = tex::recordPrefetchHint,
             warmPreviewMipWithUsageHint = tex::warmPreviewMip,
+            policy = if (allowed && enabled) buildPredictivePreloadPolicy() else PredictivePreloadPolicy(),
         )
     if (warmed > 0 &&
         hasPendingDrawTextures &&

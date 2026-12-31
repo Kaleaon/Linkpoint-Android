@@ -9,6 +9,7 @@ import app.linkpoint.core.model.ParcelSelectionBounds
 import app.linkpoint.core.model.ParcelUpdateFlags
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.util.UUID
 import kotlin.math.floor
 
@@ -815,7 +816,7 @@ fun parcelEditDraftSaver(
             userLookAt = landingLookAt,
             otherCleanTime = autoReturnText.toIntOrNull() ?: 0,
             passPrice = passPriceText.toIntOrNull() ?: 0,
-            passHours = passHoursText.toFloatOrNull() ?: 0f,
+            passHours = LocaleFormatters.parseDecimalFloat(passHoursText) ?: 0f,
         )
         ParcelEditDraft(
             baseline = baseline,

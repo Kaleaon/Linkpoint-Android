@@ -210,13 +210,16 @@ fun WorldHudSlotLayout.solveTopSlots(
     )
     val edgeMargin = topEssentialsInsets.startPadding.value
     val topMargin = topEssentialsInsets.topPadding.value
+    val topEssentialsChipMinHeight = computeScaledTouchTargetDp(
+        scale = normalizedLayout.topEssentialsScale,
+    ).value
     val topEndContentWidth = buildList {
-        if (mcpKillSwitchVisible) add(mcpKillSwitchWidthDp)
+        if (mcpKillSwitchVisible) add(mcpKillSwitchWidthDp.coerceAtLeast(topEssentialsChipMinHeight))
         if (zenMode) {
-            add(48f) // MasterAudioMuteButton
-            add(48f) // NotificationBellButton
+            add(topEssentialsChipMinHeight) // MasterAudioMuteButton
+            add(topEssentialsChipMinHeight) // NotificationBellButton
         }
-        add(48f) // world_zen_toggle
+        add(topEssentialsChipMinHeight) // world_zen_toggle
     }.let { widths ->
         widths.sum() + (widths.size - 1).coerceAtLeast(0) * 8f
     }
@@ -225,7 +228,7 @@ fun WorldHudSlotLayout.solveTopSlots(
         left = (viewportWidthDp - edgeMargin - topEndContentWidth).coerceAtLeast(0f),
         top = topMargin,
         right = (viewportWidthDp - edgeMargin).coerceAtLeast(0f),
-        bottom = topMargin + 48f,
+        bottom = topMargin + topEssentialsChipMinHeight,
     )
 
     val topStartEndPadding = computeHudTopStartEndPadding(
@@ -236,9 +239,6 @@ fun WorldHudSlotLayout.solveTopSlots(
         viewportWidthDp = viewportWidthDp.dp,
         viewportHeightDp = viewportHeightDp.dp,
     )
-    val topEssentialsChipMinHeight = computeScaledTouchTargetDp(
-        scale = normalizedLayout.topEssentialsScale,
-    ).value
     val topEssentialsSpacing = computeScaledHudSpacingDp(
         baseSpacing = 6.dp,
         scale = normalizedLayout.topEssentialsScale,

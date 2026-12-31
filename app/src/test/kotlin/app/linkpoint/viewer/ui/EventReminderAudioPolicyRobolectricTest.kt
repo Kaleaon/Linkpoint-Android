@@ -25,6 +25,8 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.calendar.CalendarEventDraft
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.notifyEventReminders
+import app.linkpoint.viewer.data.notifyScheduledGroupNotices
+import app.linkpoint.viewer.data.setDndOverrideLostChannelIds
 import app.linkpoint.viewer.setNotifyLindenSales
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -91,7 +93,7 @@ class EventReminderAudioPolicyRobolectricTest {
         org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         val nm = app.getSystemService(android.app.NotificationManager::class.java)
         org.robolectric.Shadows.shadowOf(nm).setNotificationsEnabled(true)
-        // Enable all 14 notification categories (11 BackgroundNotificationChannel + voice/update)
+        // Enable all 15 notification categories (12 BackgroundNotificationChannel + voice/update)
         app.host.setNotifyPrivateIm(true)
         app.host.setNotifyVipFriendIm(true)
         app.host.setNotifyGroupChat(true)
@@ -103,6 +105,7 @@ class EventReminderAudioPolicyRobolectricTest {
         app.host.setKeywordAlertsEnabled(true)
         app.host.setNotifyMcpApprovals(true)
         app.host.setNotifyEventReminders(true)
+        app.host.setNotifyScheduledGroupNotices(true)
         app.host.setNotifyIncomingVoiceCalls(true)
         app.host.setNotifyMissedVoiceCalls(true)
         app.host.setNotifyAppUpdates(true)
@@ -119,16 +122,64 @@ class EventReminderAudioPolicyRobolectricTest {
         }
 
         val total = BackgroundNotificationChannel.entries.size + 3
-        assertEquals(14, total)
-        val _ = composeRule.onNodeWithText("14 of 14 channels active", substring = true).assertIsDisplayed()
+        assertEquals(15, total)
+        val _ = composeRule.onNodeWithText("15 of 15 channels active", substring = true).assertIsDisplayed()
         val _ = composeRule.onNodeWithText("Event Reminders", substring = true).assertIsDisplayed()
         val _ = composeRule.onNodeWithText("MCP Approvals", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Scheduled Group Notices", substring = true).assertIsDisplayed()
 
-        // Disabling Event Reminders and MCP Approvals drops active count from 14 to 12 of 14.
+        // Disabling Event Reminders, MCP Approvals, and Scheduled Group Notices drops active count from 15 to 12 of 15.
         app.host.setNotifyEventReminders(false)
         app.host.setNotifyMcpApprovals(false)
+        app.host.setNotifyScheduledGroupNotices(false)
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithText("12 of 14 channels active", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("12 of 15 channels active", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun soundScreenNotificationPanelRendersScheduledGroupNoticesControlsSubtitleAndDndBanner() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val prefs = Prefs(app)
+        app.host.setNotifyScheduledGroupNotices(true)
+        app.host.setNotificationTone(BackgroundNotificationChannel.SCHEDULED_GROUP_NOTICES, null)
+        prefs.setDndOverrideLostChannelIds(setOf(BackgroundNotificationChannel.SCHEDULED_GROUP_NOTICES.channelId))
+        app.host.refreshDndOverrideLostChannels()
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        NotificationAlertsAndTonesPanel(host = app.host)
+                    }
+                }
+            }
+
+            val _ = composeRule.onNodeWithText("15 unified Android channels", substring = true).assertIsDisplayed()
+            val dndButton = composeRule.onNodeWithTag("sound_notif_dnd_reenable_scheduled_group_notices")
+            val _ = dndButton.performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("Open Scheduled Group Notices", substring = true).assertIsDisplayed()
+
+            val _ = composeRule.onNodeWithTag("sound_notif_scheduled_group_notices_switch").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("sound_notif_scheduled_group_notices_choose_tone").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("sound_notif_scheduled_group_notices_preview").performScrollTo().assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("sound_notif_scheduled_group_notices_os_settings").performScrollTo().assertIsDisplayed()
+
+            // Toggling off persists to host state and Prefs and disables preview.
+            val _ = composeRule.onNodeWithTag("sound_notif_scheduled_group_notices_switch").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            assertFalse(app.host.notifyScheduledGroupNotices.value)
+            assertFalse(prefs.notifyScheduledGroupNotices)
+            val _ = composeRule.onNodeWithTag("sound_notif_scheduled_group_notices_preview").performScrollTo().assertIsNotEnabled()
+
+            // Re-enabling restores preview and persists to Prefs.
+            val _ = composeRule.onNodeWithTag("sound_notif_scheduled_group_notices_switch").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            assertTrue(app.host.notifyScheduledGroupNotices.value)
+            assertTrue(prefs.notifyScheduledGroupNotices)
+            val _ = composeRule.onNodeWithTag("sound_notif_scheduled_group_notices_preview").performScrollTo().assertIsEnabled()
+        } finally {
+            app.host.dismissDndOverrideLostNotice()
+        }
     }
 
     @Test

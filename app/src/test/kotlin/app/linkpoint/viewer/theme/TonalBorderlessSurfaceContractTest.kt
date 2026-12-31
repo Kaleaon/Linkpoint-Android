@@ -433,9 +433,14 @@ class TonalBorderlessSurfaceContractTest {
                 assertNull("${pack.key} disabled active icon button must omit border", disabledStyle.borderColor)
             } else {
                 assertEquals("${pack.key} enabled active icon button must preserve primary border", cs.primary, enabledStyle.borderColor)
+                val expectedDisabledBorder = if (resolved.chromeProfile == ChromeProfile.BRUTALIST) {
+                    cs.primary
+                } else {
+                    cs.primary.copy(alpha = 0.38f)
+                }
                 assertEquals(
-                    "${pack.key} disabled active icon button must preserve dimmed primary border",
-                    cs.primary.copy(alpha = 0.38f),
+                    "${pack.key} disabled active icon button must preserve expected primary border",
+                    expectedDisabledBorder,
                     disabledStyle.borderColor,
                 )
             }
@@ -1034,21 +1039,24 @@ class TonalBorderlessSurfaceContractTest {
             )
 
             for (highContrast in listOf(false, true)) {
+                val modeCs = buildLinkpointColorScheme(palette, m3Pack, highContrast = highContrast)
+                val modeExtra = buildLinkpointExtraColors(palette, m3Pack, modeCs, highContrast = highContrast)
+                val modeResolved = LookResolver.resolve(m3Pack, modeCs, modeExtra, highContrast = highContrast)
                 val inactiveChrome = LookResolver.resolveFloaterChrome(
                     layout = m3Pack,
-                    colorScheme = cs,
+                    colorScheme = modeCs,
                     isActive = false,
                     isShaded = false,
                     highContrast = highContrast,
                 )
                 assertEquals(
                     "M3_EXPRESSIVE/${palette.key} (hc=$highContrast) inactive floater windowSurface must stay surfaceContainerHigh",
-                    cs.surfaceContainerHigh,
+                    modeCs.surfaceContainerHigh,
                     inactiveChrome.windowSurface,
                 )
                 assertEquals(
                     "M3_EXPRESSIVE/${palette.key} (hc=$highContrast) inactive STANDARD titlebar must step to surfaceContainerHighest",
-                    cs.surfaceContainerHighest,
+                    modeCs.surfaceContainerHighest,
                     inactiveChrome.titleBarBackground,
                 )
                 assertNotEquals(
@@ -1059,12 +1067,12 @@ class TonalBorderlessSurfaceContractTest {
                 assertNotEquals(
                     "M3_EXPRESSIVE/${palette.key} (hc=$highContrast) slider controls must separate from floater windowSurface",
                     inactiveChrome.windowSurface,
-                    resolveSliderControlContainerColor(resolved, cs),
+                    resolveSliderControlContainerColor(modeResolved, modeCs),
                 )
                 assertNotEquals(
                     "M3_EXPRESSIVE/${palette.key} (hc=$highContrast) LinkpointInlineTextField must separate from floater windowSurface",
                     inactiveChrome.windowSurface,
-                    resolveLinkpointInlineTextFieldContainerColor(resolved, cs),
+                    resolveLinkpointInlineTextFieldContainerColor(modeResolved, modeCs),
                 )
                 val minTextFloor = ColorContrast.textFloor(highContrast)
                 val opaqueTitleBar = ColorContrast.compositeOver(
