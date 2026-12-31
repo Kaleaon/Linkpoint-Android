@@ -1224,11 +1224,10 @@ fun ThemedToolPanel(
                 )
                 val minBodyHeightPx = with(LocalDensity.current) { effectiveMinBodyHeight.roundToPx() }
                 val effectiveFooterHeightPx = if (hasFooter) measuredFooterHeightPx else 0
-                val shouldUnpinChrome = compactHeightScrollAdaptive &&
-                    effectiveShowBody &&
-                    constraints.hasBoundedHeight &&
+                val rawUnpin = compactHeightScrollAdaptive && effectiveShowBody && constraints.hasBoundedHeight &&
                     (measuredHeaderHeightPx > 0 || effectiveFooterHeightPx > 0) &&
                     (constraints.maxHeight - measuredHeaderHeightPx - effectiveFooterHeightPx) < minBodyHeightPx
+                val shouldUnpinChrome = rememberLatchedCompactScroll(rawUnpin, compactHeightScrollAdaptive && effectiveShowBody, 2)
                 val inheritedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
                 val innerModifier = if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
                 CompositionLocalProvider(LocalCompactChromeUnifiedScroll provides (inheritedUnifiedScroll || shouldUnpinChrome)) {

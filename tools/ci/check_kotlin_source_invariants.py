@@ -116,6 +116,12 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      audited UI source roots (excluding Wear OS) must be listed in
      non_ui_root_composable_allowlist in
      tools/ci/ui_token_exemption_manifest.json, with stale-entry rejection.
+ 28. Robolectric Compose layout-invariant test suites across TEST_KOTLIN_REL_PATHS:
+     every @RunWith(RobolectricTestRunner::class) class referencing
+     LayoutInvariantChecker, assertLayoutInvariants, or
+     Compact320dpLayoutInvariants must declare
+     @GraphicsMode(GraphicsMode.Mode.NATIVE) and must not override
+     @GraphicsMode to LEGACY.
 """
 
 from __future__ import annotations
@@ -2669,6 +2675,9 @@ def check_repo(
         source = kt_file.read_text(encoding="utf-8")
         violations.extend(find_obsolete_compose_opt_in_violations(source, rel_repo))
         violations.extend(find_collect_as_state_violations(source, rel_repo))
+        violations.extend(
+            find_robolectric_layout_invariant_native_graphics_violations(source, rel_repo)
+        )
 
     violations.extend(
         find_compose_stability_config_violations(repo_root, main_sources=main_sources)
@@ -2716,7 +2725,7 @@ def main(argv: list[str] | None = None) -> int:
         if p.is_file()
     )
     print(
-        f"[check_kotlin_source_invariants] OK: all 27 static Kotlin source invariant groups passed "
+        f"[check_kotlin_source_invariants] OK: all 28 static Kotlin source invariant groups passed "
         f"({ui_count} UI file(s), {main_count} production file(s), {test_count} test file(s) scanned)."
     )
     return 0
@@ -2784,6 +2793,111 @@ def find_unconfigured_search_text_field_violations(
             "must use ThemedSearchTextField or configure KeyboardOptions(imeAction = ImeAction.Search) "
             "and KeyboardActions(onSearch = ...)"
         )
+    return violations
+
+
+_LAYOUT_INVARIANT_SYMBOL_RE = re.compile(
+    r"\b(?:LayoutInvariantChecker|assertLayoutInvariants|Compact320dpLayoutInvariants)\b"
+)
+_ROBOLECTRIC_RUN_WITH_RE = re.compile(
+    r"@(?:[\w.]+\.)?RunWith\s*\(\s*(?:[\w.]+\.)?(?:Parameterized)?RobolectricTestRunner::class\s*\)"
+)
+_NATIVE_GRAPHICS_MODE_RE = re.compile(
+    r"@(?:[\w.]+\.)?GraphicsMode\s*\(\s*(?:(?:[\w.]+\.)?Mode\.)?NATIVE\s*\)"
+)
+_LEGACY_GRAPHICS_MODE_RE = re.compile(
+    r"@(?:[\w.]+\.)?GraphicsMode\s*\([^)]*\bLEGACY\b[^)]*\)"
+)
+_CLASS_KEYWORD_RE = re.compile(r"\bclass\b")
+
+
+def _annotation_block_start_before(masked: str, pos: int) -> int:
+    """Return the start offset of contiguous class annotations immediately preceding pos."""
+    block_start = pos
+    cursor = pos
+    while cursor > 0:
+        line_start = masked.rfind("\n", 0, cursor)
+        prev_line_end = cursor
+        if line_start < 0:
+            line_start = 0
+        else:
+            line_start += 1
+        line_text = masked[line_start:prev_line_end].strip()
+        if not line_text:
+            if line_start == 0:
+                break
+            cursor = line_start - 1
+            continue
+        if line_text.startswith("@"):
+            block_start = line_start
+            if line_start == 0:
+                break
+            cursor = line_start - 1
+            continue
+        # Handle closing lines of multi-line annotations above @RunWith (e.g. @Config(\n...\n)).
+        if line_text.endswith(")"):
+            # Walk back to matching '('
+            depth = 0
+            idx = prev_line_end - 1
+            while idx >= 0:
+                ch = masked[idx]
+                if ch == ")":
+                    depth += 1
+                elif ch == "(":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                idx -= 1
+            if depth == 0 and idx >= 0:
+                open_line_start = masked.rfind("\n", 0, idx)
+                open_line_start = 0 if open_line_start < 0 else open_line_start + 1
+                if masked[open_line_start:idx].strip().startswith("@"):
+                    block_start = open_line_start
+                    if open_line_start == 0:
+                        break
+                    cursor = open_line_start - 1
+                    continue
+        break
+    return block_start
+
+
+def find_robolectric_layout_invariant_native_graphics_violations(
+    source: str,
+    rel_repo: str,
+) -> list[str]:
+    """Require @GraphicsMode(GraphicsMode.Mode.NATIVE) on Robolectric layout-invariant suites."""
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if not _LAYOUT_INVARIANT_SYMBOL_RE.search(masked):
+        return []
+    run_with_matches = list(_ROBOLECTRIC_RUN_WITH_RE.finditer(masked))
+    if not run_with_matches:
+        return []
+
+    violations: list[str] = []
+    for legacy_match in _LEGACY_GRAPHICS_MODE_RE.finditer(masked):
+        line_no = source.count("\n", 0, legacy_match.start()) + 1
+        violations.append(
+            f"{rel_repo}:{line_no}: Robolectric layout-invariant test must not use "
+            "@GraphicsMode(GraphicsMode.Mode.LEGACY) (use @GraphicsMode(GraphicsMode.Mode.NATIVE) "
+            "so real native font metrics are measured)"
+        )
+
+    for rw_match in run_with_matches:
+        block_start = _annotation_block_start_before(masked, rw_match.start())
+        class_match = _CLASS_KEYWORD_RE.search(masked, rw_match.end())
+        header_end = class_match.start() if class_match else len(masked)
+        header_masked = masked[block_start:header_end]
+        if _NATIVE_GRAPHICS_MODE_RE.search(header_masked):
+            continue
+        if _LEGACY_GRAPHICS_MODE_RE.search(header_masked):
+            continue
+        line_no = source.count("\n", 0, rw_match.start()) + 1
+        violations.append(
+            f"{rel_repo}:{line_no}: Robolectric layout-invariant test class must declare "
+            "@GraphicsMode(GraphicsMode.Mode.NATIVE) (add 'import org.robolectric.annotation.GraphicsMode' "
+            "and '@GraphicsMode(GraphicsMode.Mode.NATIVE)' so real native font metrics are measured)"
+        )
+
     return violations
 
 
