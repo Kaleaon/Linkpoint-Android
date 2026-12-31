@@ -229,6 +229,7 @@ class GlesWorldRenderer(
     internal val parcelOverlayRenderer = GlesParcelOverlayRenderer()
     internal val physicsOverlayRenderer = GlesPhysicsOverlayRenderer(session, meshes)
     internal val arrayGhostOverlayRenderer = GlesArrayGhostOverlayRenderer()
+    internal val parcelHighlightOverlayRenderer = GlesParcelHighlightOverlayRenderer(session)
     internal val renderMetadataOverlayRenderer = GlesRenderMetadataOverlayRenderer(session)
     internal val objectUpdateBlipScratch = ArrayList<ObjectUpdateBlip>(64)
 
@@ -726,6 +727,14 @@ class GlesWorldRenderer(
             if (field != value) {
                 field = if (value.isEmpty()) emptySet() else HashSet(value)
                 bgPrepWorker.invalidate()
+                forceSync = true
+            }
+        }
+
+    @Volatile override var parcelHighlightedLocalIds: Set<Long> = emptySet()
+        set(value) {
+            if (field != value) {
+                field = if (value.isEmpty()) emptySet() else HashSet(value)
                 forceSync = true
             }
         }

@@ -1715,6 +1715,17 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             directToneMap = directToneMap,
             counters = frameCounters,
         )
+        parcelHighlightOverlayRenderer.syncAndDraw(
+            program = lib[GlesShaderProgramId.PRIM_UNLIT],
+            viewProj = viewProjMat,
+            whiteTextureId = tex.whiteTextureId,
+            highlightedLocalIds = parcelHighlightedLocalIds,
+            cameraPos = Vec3(viewCamPos[0], viewCamPos[1], viewCamPos[2]),
+            deviceTier = deviceTier,
+            isEs3 = es3Pipeline,
+            directToneMap = directToneMap,
+            counters = frameCounters,
+        )
         // 5d. On-demand 3D Render Metadata overlay suite (depth-tested GL_LINES)
         val metaCamPos = Vec3(viewCamPos[0], viewCamPos[1], viewCamPos[2])
         val metaCamForward = (lastCameraPose.center - lastCameraPose.eye)
