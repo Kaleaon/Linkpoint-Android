@@ -3110,7 +3110,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         preflight_outputs = self._jobs["detect-changes"]["outputs"]
         self.assertEqual(
             preflight_outputs.get("firestore_rules"),
-            "${{ steps.changes.outputs.firestore_rules }}",
+            "${{ steps.changes.outputs.firestore_rules || 'false' }}",
         )
 
         self.assertIn("firestore-rules-tests", self._jobs)
@@ -3243,7 +3243,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         preflight_outputs = self._jobs["detect-changes"]["outputs"]
         self.assertEqual(
             preflight_outputs.get("benchmarks"),
-            "${{ steps.changes.outputs.benchmarks }}",
+            "${{ steps.changes.outputs.benchmarks || 'false' }}",
         )
 
         benchmarks_job = self._jobs["benchmarks"]
