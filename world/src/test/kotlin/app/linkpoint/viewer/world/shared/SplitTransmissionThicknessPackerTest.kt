@@ -614,7 +614,8 @@ class SplitTransmissionThicknessPackerTest {
             assertEquals(2, specCache.pendingJobCount)
             assertEquals(2, transCache.pendingJobCount)
             runCurrent()
-            assertEquals(1, staleFetches)
+            // 1 active worker starts both paired texture fetches concurrently under its single permit.
+            assertEquals(2, staleFetches)
             assertEquals(1, limiter.activeWorkerCount)
 
             specCache.clear()
@@ -625,7 +626,7 @@ class SplitTransmissionThicknessPackerTest {
             assertNull(transCache.getOrEnqueue(next, { _, _ -> solidRgba(4, 4, r = 200, g = 120) }))
             runCurrent()
             assertNotNull(transCache.get(next))
-            assertEquals(1, staleFetches)
+            assertEquals(2, staleFetches)
             assertEquals(0, limiter.activeWorkerCount)
             assertEquals(0, transCache.pendingJobCount)
 
@@ -636,7 +637,7 @@ class SplitTransmissionThicknessPackerTest {
             scope.cancel()
             runCurrent()
             assertEquals(0, specCache.pendingJobCount)
-            assertEquals(1, staleFetches)
+            assertEquals(2, staleFetches)
             assertEquals(0, limiter.activeWorkerCount)
         } finally {
             specCache.close()
@@ -673,5 +674,101 @@ class SplitTransmissionThicknessPackerTest {
         assertTrue(secondEntered)
         assertTrue(second.isCompleted)
         assertEquals(0, limiter.activeWorkerCount)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun splitTransmissionThicknessPackCacheFetchesPairConcurrentlyCancelsSiblingOnNullAndDeduplicatesSameId() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        val limiter = SplitPackWorkerPermitLimiter(initialMaxConcurrentWorkers = 1)
+        val cache = SplitTransmissionThicknessPackCache(
+            maxEntries = 4,
+            workerScope = scope,
+            ownsScope = false,
+            workerPermitLimiter = limiter,
+        )
+        try {
+            // 1. Both source fetches must start concurrently; awaiting each other's start barrier fails if serial.
+            val transStarted = CompletableDeferred<Unit>()
+            val thickStarted = CompletableDeferred<Unit>()
+            val key = SplitTransmissionThicknessKey(transId, TextureTransform(), thickId, TextureTransform(), 8)
+            var readyCount = 0
+            assertNull(
+                cache.getOrEnqueue(
+                    key = key,
+                    fetchUncompressed = { id, _ ->
+                        if (id == transId) {
+                            val _ = transStarted.complete(Unit)
+                            thickStarted.await()
+                            solidRgba(4, 4, r = 210, g = 0)
+                        } else {
+                            val _ = thickStarted.complete(Unit)
+                            transStarted.await()
+                            solidRgba(4, 4, r = 0, g = 90)
+                        }
+                    },
+                    onReady = { readyCount++ },
+                ),
+            )
+            runCurrent()
+            assertTrue("Transmission fetch must have started", transStarted.isCompleted)
+            assertTrue("Thickness fetch must have started concurrently", thickStarted.isCompleted)
+            assertEquals(1, readyCount)
+            assertNotNull(cache.get(key))
+            assertEquals(0, limiter.activeWorkerCount)
+
+            // 2. When either fetch returns null, the sibling fetch cancels immediately and nothing is cached.
+            val failTransId = UUID.randomUUID()
+            val failThickId = UUID.randomUUID()
+            val failKey = SplitTransmissionThicknessKey(failTransId, TextureTransform(), failThickId, TextureTransform(), 8)
+            val siblingStarted = CompletableDeferred<Unit>()
+            var siblingCancelled = false
+            var failReadyCount = 0
+            assertNull(
+                cache.getOrEnqueue(
+                    key = failKey,
+                    fetchUncompressed = { id, _ ->
+                        if (id == failTransId) {
+                            siblingStarted.await()
+                            null
+                        } else {
+                            val _ = siblingStarted.complete(Unit)
+                            try {
+                                awaitCancellation()
+                            } finally {
+                                siblingCancelled = true
+                            }
+                        }
+                    },
+                    onReady = { failReadyCount++ },
+                ),
+            )
+            runCurrent()
+            assertTrue("Sibling fetch must be cancelled when first fetch returns null", siblingCancelled)
+            assertEquals(0, failReadyCount)
+            assertNull(cache.get(failKey))
+            assertEquals(0, limiter.activeWorkerCount)
+
+            // 3. Identical transmission and thickness IDs issue a single fetchUncompressed call.
+            val sharedId = UUID.randomUUID()
+            val sameIdKey = SplitTransmissionThicknessKey(sharedId, TextureTransform(), sharedId, TextureTransform(), 8)
+            var sameIdFetchCount = 0
+            assertNull(
+                cache.getOrEnqueue(
+                    key = sameIdKey,
+                    fetchUncompressed = { id, _ ->
+                        assertEquals(sharedId, id)
+                        sameIdFetchCount++
+                        solidRgba(4, 4, r = 180, g = 75)
+                    },
+                ),
+            )
+            runCurrent()
+            assertEquals(1, sameIdFetchCount)
+            assertNotNull(cache.get(sameIdKey))
+        } finally {
+            cache.close()
+            scope.cancel()
+        }
     }
 }
