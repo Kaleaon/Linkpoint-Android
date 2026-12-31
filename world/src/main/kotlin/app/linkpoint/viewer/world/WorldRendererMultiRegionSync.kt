@@ -97,7 +97,8 @@ internal fun WorldRendererSceneSyncDelegate.syncMultiRegionTerrain(
 
         for (entry in visibleNeighbors) {
             if (activeNeighborHandles.size >= caps.maxNeighborRegions) break
-            if (entry.heightmap.patchCount == 0) continue
+            val entryHeightmap = entry.heightmapOrNull ?: continue
+            if (entryHeightmap.patchCount == 0) continue
             val offset = RegionWorldStore.computeOffsetMeters(region.handle, entry.handle)
             if (!MultiRegionRenderPolicy.isNeighborRegionWithinDrawDistance(
                     offsetX = offset.dx,
@@ -124,7 +125,7 @@ internal fun WorldRendererSceneSyncDelegate.syncMultiRegionTerrain(
             val nScaleX = (entry.regionSizeX.coerceAtLeast(256f)) / 256f
             val nScaleY = (entry.regionSizeY.coerceAtLeast(256f)) / 256f
             val _ = neighborRenderer.update(
-                h = entry.heightmap,
+                h = entryHeightmap,
                 info = entry.terrainInfo,
                 gridX = entry.gridX,
                 gridY = entry.gridY,
@@ -339,9 +340,10 @@ internal fun WorldRendererSceneSyncDelegate.refreshNeighborDrawnTexturesForUploa
         if (neighborDrawn.isEmpty()) return
         for ((key, d) in neighborDrawn) {
             val entry = session.worldRegions.get(key.regionHandle) ?: continue
-            val o = entry.scene.get(key.localId) ?: continue
+            val regionScene = entry.sceneOrNull ?: continue
+            val o = regionScene.get(key.localId) ?: continue
             if (!o.isAvatar) {
-                refreshTextures(d, o, sceneStore = entry.scene)
+                refreshTextures(d, o, sceneStore = regionScene)
             }
         }
     }
