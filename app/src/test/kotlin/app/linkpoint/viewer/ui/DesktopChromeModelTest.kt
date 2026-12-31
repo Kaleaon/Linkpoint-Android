@@ -988,6 +988,20 @@ class DesktopChromeModelTest {
             )?.labelRes,
         )
         assertEquals(
+            R.string.shell_desktop_shortcut_command_palette,
+            DesktopShortcutCatalog.findConflict(
+                app.linkpoint.viewer.input.WorldAction.OPEN_QUICK_MENU,
+                app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_K, ctrl = true),
+            )?.labelRes,
+        )
+        assertEquals(
+            R.string.shell_desktop_shortcut_cycle_persistent_side_pane,
+            DesktopShortcutCatalog.findConflict(
+                app.linkpoint.viewer.input.WorldAction.OPEN_QUICK_MENU,
+                app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_K, shift = true, ctrl = true),
+            )?.labelRes,
+        )
+        assertEquals(
             R.string.shell_desktop_shortcut_cycle_side_pane,
             DesktopShortcutCatalog.findConflict(
                 app.linkpoint.viewer.input.WorldAction.OPEN_QUICK_MENU,
@@ -1353,6 +1367,7 @@ class DesktopChromeModelTest {
             "parcel",
             "objects",
             "friends",
+            "groups",
             "inventory",
             "outfits",
             "transactions",
@@ -1554,6 +1569,7 @@ class DesktopChromeModelTest {
             "parcel",
             "objects",
             "friends",
+            "groups",
             "inventory",
             "outfits",
             "transactions",
@@ -1699,8 +1715,48 @@ class DesktopChromeModelTest {
         }
         val events = mutableListOf<String>()
 
-        // 1. Ctrl+K cycles persistent side pane and emits TAB_SWITCH
+        // 1. Ctrl+Shift+K cycles persistent side pane and emits TAB_SWITCH when visible
         val cycled = dispatchRootPreviewKeyEvent(
+            key = Key.K,
+            type = KeyEventType.KeyDown,
+            isCtrlPressed = true,
+            isShiftPressed = true,
+            isAltPressed = false,
+            textInputFocused = false,
+            hasOpenModal = false,
+            isPersistentRadarMapVisible = true,
+            floaters = floaters,
+            isDesktopFloatersMode = false,
+            performUiAudio = { events += "sound:$it" },
+            onCyclePersistentPane = { events += "cycle" },
+            onDispatchDesktopMenuAction = { events += "action:$it" },
+        )
+        assertTrue(cycled)
+        assertEquals(listOf("sound:TAB_SWITCH", "cycle"), events)
+
+        // 1b. Ctrl+Shift+K is not consumed and stays silent when persistent side pane is hidden
+        events.clear()
+        val hiddenCycle = dispatchRootPreviewKeyEvent(
+            key = Key.K,
+            type = KeyEventType.KeyDown,
+            isCtrlPressed = true,
+            isShiftPressed = true,
+            isAltPressed = false,
+            textInputFocused = false,
+            hasOpenModal = false,
+            isPersistentRadarMapVisible = false,
+            floaters = floaters,
+            isDesktopFloatersMode = false,
+            performUiAudio = { events += "sound:$it" },
+            onCyclePersistentPane = { events += "cycle" },
+            onDispatchDesktopMenuAction = { events += "action:$it" },
+        )
+        assertFalse(hiddenCycle)
+        assertTrue(events.isEmpty())
+
+        // 1c. Ctrl+K opens Command Palette even when persistent side pane is visible
+        events.clear()
+        val commandPaletteHandled = dispatchRootPreviewKeyEvent(
             key = Key.K,
             type = KeyEventType.KeyDown,
             isCtrlPressed = true,
@@ -1715,8 +1771,46 @@ class DesktopChromeModelTest {
             onCyclePersistentPane = { events += "cycle" },
             onDispatchDesktopMenuAction = { events += "action:$it" },
         )
-        assertTrue(cycled)
-        assertEquals(listOf("sound:TAB_SWITCH", "cycle"), events)
+        assertTrue(commandPaletteHandled)
+        assertEquals(listOf("action:${DesktopMenuAction.OpenCommandPalette}"), events)
+
+        // 1d. Ctrl+Alt+K and Ctrl+Shift+Alt+K are ignored
+        events.clear()
+        assertFalse(
+            dispatchRootPreviewKeyEvent(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = true,
+                textInputFocused = false,
+                hasOpenModal = false,
+                isPersistentRadarMapVisible = true,
+                floaters = floaters,
+                isDesktopFloatersMode = false,
+                performUiAudio = { events += "sound:$it" },
+                onCyclePersistentPane = { events += "cycle" },
+                onDispatchDesktopMenuAction = { events += "action:$it" },
+            ),
+        )
+        assertFalse(
+            dispatchRootPreviewKeyEvent(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = true,
+                isAltPressed = true,
+                textInputFocused = false,
+                hasOpenModal = false,
+                isPersistentRadarMapVisible = true,
+                floaters = floaters,
+                isDesktopFloatersMode = false,
+                performUiAudio = { events += "sound:$it" },
+                onCyclePersistentPane = { events += "cycle" },
+                onDispatchDesktopMenuAction = { events += "action:$it" },
+            ),
+        )
+        assertTrue(events.isEmpty())
 
         // 2. World-tool shortcut (Ctrl+B -> ToggleBuildTools) suppresses pre-transition audio
         events.clear()
@@ -1798,7 +1892,7 @@ class DesktopChromeModelTest {
         assertTrue(invHandled)
         assertEquals(listOf("sound:TOGGLE_OFF", "action:${DesktopMenuAction.ToggleFloater("inventory")}"), events)
 
-        // 5. Guards: textInputFocused and hasOpenModal keep Ctrl+K and shortcuts silent
+        // 5. Guards: textInputFocused and hasOpenModal keep Ctrl+K, Ctrl+Shift+K, and shortcuts silent
         events.clear()
         assertFalse(
             dispatchRootPreviewKeyEvent(
@@ -1806,6 +1900,23 @@ class DesktopChromeModelTest {
                 type = KeyEventType.KeyDown,
                 isCtrlPressed = true,
                 isShiftPressed = false,
+                isAltPressed = false,
+                textInputFocused = true,
+                hasOpenModal = false,
+                isPersistentRadarMapVisible = true,
+                floaters = floaters,
+                isDesktopFloatersMode = true,
+                performUiAudio = { events += "sound:$it" },
+                onCyclePersistentPane = { events += "cycle" },
+                onDispatchDesktopMenuAction = { events += "action:$it" },
+            ),
+        )
+        assertFalse(
+            dispatchRootPreviewKeyEvent(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = true,
                 isAltPressed = false,
                 textInputFocused = true,
                 hasOpenModal = false,
@@ -2504,7 +2615,7 @@ class DesktopChromeModelTest {
         )
         assertFalse(openGating.hasBlockingOverlay)
 
-        // When no modal, world overlay, or text field is active, Ctrl+Q, Ctrl+Shift+H, Ctrl+M, and Ctrl+K all fire.
+        // When no modal, world overlay, or text field is active, Ctrl+Q, Ctrl+Shift+H, Ctrl+M, Ctrl+K, and Ctrl+Shift+K all fire.
         assertEquals(
             ShellPreviewShortcutOutcome.DispatchDesktopAction(DesktopMenuAction.Logout),
             resolveShellPreviewShortcut(
@@ -2542,13 +2653,58 @@ class DesktopChromeModelTest {
             ),
         )
         assertEquals(
-            ShellPreviewShortcutOutcome.CyclePersistentSidePane,
+            ShellPreviewShortcutOutcome.DispatchDesktopAction(DesktopMenuAction.OpenCommandPalette),
             resolveShellPreviewShortcut(
                 key = Key.K,
                 type = KeyEventType.KeyDown,
                 isCtrlPressed = true,
                 isShiftPressed = false,
                 isAltPressed = false,
+                gating = openGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+        assertEquals(
+            ShellPreviewShortcutOutcome.CyclePersistentSidePane,
+            resolveShellPreviewShortcut(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = true,
+                isAltPressed = false,
+                gating = openGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+        assertNull(
+            resolveShellPreviewShortcut(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = true,
+                isAltPressed = false,
+                gating = openGating,
+                isPersistentRadarMapVisible = false,
+            ),
+        )
+        assertNull(
+            resolveShellPreviewShortcut(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = true,
+                gating = openGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+        assertNull(
+            resolveShellPreviewShortcut(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = true,
+                isAltPressed = true,
                 gating = openGating,
                 isPersistentRadarMapVisible = true,
             ),
@@ -2610,6 +2766,18 @@ class DesktopChromeModelTest {
                     isPersistentRadarMapVisible = true,
                 ),
             )
+            assertNull(
+                "Ctrl+Shift+K must be suppressed for $blocked",
+                resolveShellPreviewShortcut(
+                    key = Key.K,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = true,
+                    isAltPressed = false,
+                    gating = blocked,
+                    isPersistentRadarMapVisible = true,
+                ),
+            )
         }
     }
 
@@ -2650,6 +2818,17 @@ class DesktopChromeModelTest {
                 isPersistentRadarMapVisible = true,
             ),
         )
+        assertNull(
+            resolveShellPreviewShortcut(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = true,
+                isAltPressed = false,
+                gating = overlayGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
 
         // Closing the world overlay (or switching away from the world screen) restores shortcuts.
         controller.overlayOpen = false
@@ -2672,12 +2851,24 @@ class DesktopChromeModelTest {
             ),
         )
         assertEquals(
-            ShellPreviewShortcutOutcome.CyclePersistentSidePane,
+            ShellPreviewShortcutOutcome.DispatchDesktopAction(DesktopMenuAction.OpenCommandPalette),
             resolveShellPreviewShortcut(
                 key = Key.K,
                 type = KeyEventType.KeyDown,
                 isCtrlPressed = true,
                 isShiftPressed = false,
+                isAltPressed = false,
+                gating = restoredGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+        assertEquals(
+            ShellPreviewShortcutOutcome.CyclePersistentSidePane,
+            resolveShellPreviewShortcut(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = true,
                 isAltPressed = false,
                 gating = restoredGating,
                 isPersistentRadarMapVisible = true,
@@ -2700,7 +2891,8 @@ class DesktopChromeModelTest {
             Triple(Key.Q, false, "action:${DesktopMenuAction.Logout}"),
             Triple(Key.H, true, "action:${DesktopMenuAction.TeleportHome}"),
             Triple(Key.M, false, "action:${DesktopMenuAction.ToggleWorldMap}"),
-            Triple(Key.K, false, "cycle"),
+            Triple(Key.K, false, "action:${DesktopMenuAction.OpenCommandPalette}"),
+            Triple(Key.K, true, "cycle"),
         )
 
         val blockingCombinations = listOf(
