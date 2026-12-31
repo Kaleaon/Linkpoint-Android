@@ -96,6 +96,7 @@ fun BuildMarqueeOverlay(
     copySelectionEnabled: Boolean,
     selectedCount: Int,
     modifier: Modifier = Modifier,
+    horizontalAnchor: HingeSafeOverlayHorizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
 ) {
     if (!boxSelectEnabled && !copySelectionEnabled && marqueeRect == null) return
     val cs = MaterialTheme.colorScheme
@@ -183,6 +184,7 @@ fun BuildMarqueeOverlay(
         if (pillText != null) {
             HingeSafeOverlayFrame(
                 verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                horizontalAnchor = horizontalAnchor,
                 paneContentAlignment = Alignment.TopCenter,
                 paneTestTag = "build_selection_mode_pill_hinge_pane",
                 modifier = Modifier.fillMaxSize(),

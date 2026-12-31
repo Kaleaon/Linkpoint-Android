@@ -387,6 +387,9 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                 }
             }
         },
+        onFlushPendingDigests = {
+            backgroundNotifications.flushPendingGroupDigestsAndAwaitIpc()
+        },
     )
     connectivityObserver?.onDozeExit = { dozeExitCoordinator.onDozeExited() }
     registerExactAlarmPermissionReceiver()
