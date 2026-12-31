@@ -33,7 +33,6 @@ internal class InventoryActionSheetUiState(
     val isConnected: Boolean,
     val isOpenSimGrid: Boolean,
     val suitcaseFolderId: UUID?,
-    val sceneStructuralRevision: Long,
     val wornWearables: Map<WearableType, List<WornWearable>>,
     val wornAttachmentIds: Set<UUID>,
     val activeGestures: List<ActiveGesture>,
@@ -98,7 +97,6 @@ internal fun rememberInventoryActionSheetUiState(
     val suitcaseFolderId = remember(inv, isOpenSimGrid) {
         if (isOpenSimGrid) inv.suitcaseFolderId() else null
     }
-    val sceneStructuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
     val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
     val activeGestures by host.session.activeGestures.collectAsStateWithLifecycle()
@@ -250,7 +248,6 @@ internal fun rememberInventoryActionSheetUiState(
         isConnected = isConnected,
         isOpenSimGrid = isOpenSimGrid,
         suitcaseFolderId = suitcaseFolderId,
-        sceneStructuralRevision = sceneStructuralRevision,
         wornWearables = wornWearables,
         wornAttachmentIds = wornAttachmentIds,
         activeGestures = activeGestures,

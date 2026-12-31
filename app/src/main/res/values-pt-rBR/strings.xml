@@ -1412,6 +1412,7 @@
     <string name="snapshot_preview_dest_profile_feed">Feed do perfil</string>
     <string name="snapshot_preview_dest_profile_feed_name">Feed do perfil do Second Life</string>
     <string name="snapshot_preview_destination">Destino: %1$s</string>
+    <string name="snapshot_preview_destination_group_label">Destino da exportação</string>
     <string name="snapshot_preview_dimensions_summary">%1$d × %2$d · JPEG2000 (envio SL)  ·  %3$d × %4$d · %5$s</string>
     <string name="snapshot_preview_encoding_quote">Codificação JPEG2000 &amp; solicitação de taxa de cotação…</string>
     <string name="snapshot_preview_fee_free">Taxa: Grátis</string>
@@ -1462,6 +1463,8 @@
     <string name="snapshot_preview_flickr_verifier_placeholder">123–456–789</string>
     <string name="snapshot_preview_flickr_verifier_required">Digite o código de verificação do Flickr.</string>
     <string name="snapshot_preview_flickr_verify_action">Concluir login</string>
+    <string name="snapshot_preview_format_group_label">Formato da imagem</string>
+    <string name="snapshot_preview_framing_group_label">Enquadramento da imagem</string>
     <string name="snapshot_preview_freeze_frame_label">Congelar quadro</string>
     <string name="snapshot_preview_freeze_frame_summary">Pausa avatares locais, partículas, água e clima durante o enquadramento</string>
     <string name="snapshot_preview_image_cd">Visualização de 3D congelada.</string>
@@ -1473,6 +1476,8 @@
     <string name="snapshot_preview_include_photographer_summary">Adicionar o nome do seu avatar aos metadados e ao selo de cartão-postal</string>
     <string name="snapshot_preview_loop_badge">Ciclo</string>
     <string name="snapshot_preview_motion_badge">Movimento</string>
+    <string name="snapshot_preview_motion_photo_disabled_animated_webp">Indisponível enquanto WebP animado estiver ativado</string>
+    <string name="snapshot_preview_motion_photo_disabled_png">Indisponível para PNG; escolha JPEG ou Ultra HDR</string>
     <string name="snapshot_preview_motion_photo_label">Foto em movimento</string>
     <string name="snapshot_preview_motion_photo_summary">Anexar clipe de replay recente para Google Fotos e Galeria</string>
     <string name="snapshot_preview_name_label">Nome do Instantâneo</string>
@@ -1508,6 +1513,7 @@
     <string name="snapshot_preview_profile_unavailable_disconnected">Entre em uma região do Second Life para publicar no seu feed do perfil.</string>
     <string name="snapshot_preview_profile_unavailable_grid">A publicação no feed do perfil não está disponível nesta grade.</string>
     <string name="snapshot_preview_quoting">Citando…</string>
+    <string name="snapshot_preview_resolution_group_label">Resolução da captura</string>
     <string name="snapshot_preview_retake">Retomar</string>
     <string name="snapshot_preview_save_device">Salvar para o dispositivo</string>
     <string name="snapshot_preview_share">Compartilhar</string>

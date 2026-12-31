@@ -1571,6 +1571,7 @@
     <string name="snapshot_preview_dest_profile_feed">موجز الملف الشخصي</string>
     <string name="snapshot_preview_dest_profile_feed_name">موجز ملف Second Life الشخصي</string>
     <string name="snapshot_preview_destination">الوجهة: %1$s</string>
+    <string name="snapshot_preview_destination_group_label">وجهة التصدير</string>
     <string name="snapshot_preview_dimensions_summary">&#x2066;%1$d × %2$d&#x2069; · JPEG2000 (عالم SL)  ·  &#x2066;%3$d × %4$d&#x2069; · %5$s</string>
     <string name="snapshot_preview_encoding_quote">جارٍ ترميز JPEG2000 وطلب تسعيرة الرسوم…</string>
     <string name="snapshot_preview_fee_free">الرسوم: مجانية</string>
@@ -1621,6 +1622,8 @@
     <string name="snapshot_preview_flickr_verifier_placeholder">&#x2066;123–456–789&#x2069;</string>
     <string name="snapshot_preview_flickr_verifier_required">أدخل رمز التحقق من Flickr.</string>
     <string name="snapshot_preview_flickr_verify_action">إكمال تسجيل الدخول</string>
+    <string name="snapshot_preview_format_group_label">تنسيق الصورة</string>
+    <string name="snapshot_preview_framing_group_label">تأطير الصورة</string>
     <string name="snapshot_preview_freeze_frame_label">تجميد الإطار</string>
     <string name="snapshot_preview_freeze_frame_summary">إيقاف حركة الصور الرمزية المحلية والجسيمات والمياه والطقس أثناء التأطير</string>
     <string name="snapshot_preview_image_cd">مشاهده من طراز Frozen</string>
@@ -1632,6 +1635,8 @@
     <string name="snapshot_preview_include_photographer_summary">إضافة اسم الأفاتار إلى بيانات الصورة وشارة البطاقة البريدية</string>
     <string name="snapshot_preview_loop_badge">حلقة</string>
     <string name="snapshot_preview_motion_badge">متحركة</string>
+    <string name="snapshot_preview_motion_photo_disabled_animated_webp">غير متاح أثناء تفعيل WebP المتحرك</string>
+    <string name="snapshot_preview_motion_photo_disabled_png">غير متاح لصيغة PNG؛ اختر JPEG أو Ultra HDR</string>
     <string name="snapshot_preview_motion_photo_label">صورة متحركة</string>
     <string name="snapshot_preview_motion_photo_summary">إرفاق مقطع إعادة قصير لصور Google والمعرض</string>
     <string name="snapshot_preview_name_label">اسم الناصور</string>
@@ -1667,6 +1672,7 @@
     <string name="snapshot_preview_profile_unavailable_disconnected">سجّل الدخول إلى منطقة Second Life للنشر في موجز ملفك الشخصي.</string>
     <string name="snapshot_preview_profile_unavailable_grid">النشر في موجز الملف الشخصي غير متاح على هذه الشبكة.</string>
     <string name="snapshot_preview_quoting">جارٍ طلب السعر…</string>
+    <string name="snapshot_preview_resolution_group_label">دقة اللقطة</string>
     <string name="snapshot_preview_retake">إعادة الالتقاط</string>
     <string name="snapshot_preview_save_device">حفظ على الجهاز</string>
     <string name="snapshot_preview_share">مشاركة</string>

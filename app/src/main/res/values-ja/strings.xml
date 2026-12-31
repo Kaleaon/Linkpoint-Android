@@ -1306,6 +1306,7 @@
     <string name="snapshot_preview_dest_profile_feed">プロフィールフィード</string>
     <string name="snapshot_preview_dest_profile_feed_name">Second Life プロフィールフィード</string>
     <string name="snapshot_preview_destination">宛先: %1$s</string>
+    <string name="snapshot_preview_destination_group_label">書き出し先</string>
     <string name="snapshot_preview_dimensions_summary">%1$d × %2$d · JPEG2000 (SL送信用)  ·  %3$d × %4$d · %5$s</string>
     <string name="snapshot_preview_encoding_quote">JPEG2000 のリクエストと手数料の見積りをエンコードする…</string>
     <string name="snapshot_preview_fee_free">料金:無料</string>
@@ -1356,6 +1357,8 @@
     <string name="snapshot_preview_flickr_verifier_placeholder">123–456–789</string>
     <string name="snapshot_preview_flickr_verifier_required">Flickr の確認コードを入力してください。</string>
     <string name="snapshot_preview_flickr_verify_action">サインインを完了</string>
+    <string name="snapshot_preview_format_group_label">画像形式</string>
+    <string name="snapshot_preview_framing_group_label">フレーミング</string>
     <string name="snapshot_preview_freeze_frame_label">フリーズフレーム</string>
     <string name="snapshot_preview_freeze_frame_summary">構図調整中に周囲のアバター、パーティクル、水面、天候を一時停止します</string>
     <string name="snapshot_preview_image_cd">冷凍3Dビューポートスナップショットプレビュー</string>
@@ -1367,6 +1370,8 @@
     <string name="snapshot_preview_include_photographer_summary">写真のメタデータとポストカードバッジにアバター名を追加します</string>
     <string name="snapshot_preview_loop_badge">ループ</string>
     <string name="snapshot_preview_motion_badge">モーション</string>
+    <string name="snapshot_preview_motion_photo_disabled_animated_webp">アニメーション WebP が有効な間は利用できません</string>
+    <string name="snapshot_preview_motion_photo_disabled_png">PNG では利用できないため、JPEG または Ultra HDR を選択してください</string>
     <string name="snapshot_preview_motion_photo_label">モーションフォト</string>
     <string name="snapshot_preview_motion_photo_summary">Google フォトやギャラリー用に直前のリプレイクリップを添付</string>
     <string name="snapshot_preview_name_label">スナップショット名</string>
@@ -1402,6 +1407,7 @@
     <string name="snapshot_preview_profile_unavailable_disconnected">プロフィールフィードに投稿するには Second Life リージョンにサインインしてください。</string>
     <string name="snapshot_preview_profile_unavailable_grid">このグリッドではプロフィールフィード投稿を利用できません。</string>
     <string name="snapshot_preview_quoting">キュート…</string>
+    <string name="snapshot_preview_resolution_group_label">スナップショット解像度</string>
     <string name="snapshot_preview_retake">リテーク</string>
     <string name="snapshot_preview_save_device">デバイスに保存</string>
     <string name="snapshot_preview_share">共有</string>
