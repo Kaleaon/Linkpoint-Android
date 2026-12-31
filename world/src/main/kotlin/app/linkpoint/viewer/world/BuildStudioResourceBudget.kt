@@ -177,6 +177,10 @@ internal fun resolveBuildStudioExtendedPbrPlan(
     val iridKhr = if (iridId != null) pbr.transforms[TextureSlot.IRIDESCENCE] else null
     val iridThickId = pbr.textures[TextureSlot.IRIDESCENCE_THICKNESS]?.takeUnless { it == FaceAppearance.NULL_ID }
     val iridThickKhr = if (iridThickId != null) pbr.transforms[TextureSlot.IRIDESCENCE_THICKNESS] else null
+    val dtId = pbr.textures[TextureSlot.DIFFUSE_TRANSMISSION]?.takeUnless { it == FaceAppearance.NULL_ID }
+    val dtKhr = if (dtId != null) pbr.transforms[TextureSlot.DIFFUSE_TRANSMISSION] else null
+    val dtColorId = pbr.textures[TextureSlot.DIFFUSE_TRANSMISSION_COLOR]?.takeUnless { it == FaceAppearance.NULL_ID }
+    val dtColorKhr = if (dtColorId != null) pbr.transforms[TextureSlot.DIFFUSE_TRANSMISSION_COLOR] else null
     return ExtendedPbrPlan(
         clearcoatId = clearcoatId,
         clearcoatKhr = clearcoatKhr,
@@ -193,6 +197,10 @@ internal fun resolveBuildStudioExtendedPbrPlan(
         iridescenceKhr = iridKhr,
         iridescenceThicknessId = iridThickId,
         iridescenceThicknessKhr = iridThickKhr,
+        diffuseTransmissionId = dtId,
+        diffuseTransmissionKhr = dtKhr,
+        diffuseTransmissionColorId = dtColorId,
+        diffuseTransmissionColorKhr = dtColorKhr,
     )
 }
 
@@ -223,7 +231,9 @@ internal fun buildStudioColorSpaceForPbrSlot(
         TextureSlot.OCCLUSION,
         -> TextureColorSpace.LINEAR
 
-        TextureSlot.SHEEN_COLOR -> if (extendedEnabled) TextureColorSpace.SRGB else null
+        TextureSlot.SHEEN_COLOR,
+        TextureSlot.DIFFUSE_TRANSMISSION_COLOR,
+        -> if (extendedEnabled) TextureColorSpace.SRGB else null
 
         TextureSlot.CLEARCOAT,
         TextureSlot.CLEARCOAT_ROUGHNESS,
@@ -232,12 +242,10 @@ internal fun buildStudioColorSpaceForPbrSlot(
         TextureSlot.ANISOTROPY,
         TextureSlot.IRIDESCENCE,
         TextureSlot.IRIDESCENCE_THICKNESS,
+        TextureSlot.DIFFUSE_TRANSMISSION,
         -> if (extendedEnabled) TextureColorSpace.LINEAR else null
 
-        TextureSlot.SPECULAR,
-        TextureSlot.DIFFUSE_TRANSMISSION,
-        TextureSlot.DIFFUSE_TRANSMISSION_COLOR,
-        -> null
+        TextureSlot.SPECULAR -> null
     }
 }
 
@@ -361,6 +369,8 @@ internal fun collectActiveBuildStudioTextureColorSpaces(
                         record(extPlan.anisotropyId, TextureColorSpace.LINEAR)
                         record(extPlan.iridescenceId, TextureColorSpace.LINEAR)
                         record(extPlan.iridescenceThicknessId, TextureColorSpace.LINEAR)
+                        record(extPlan.diffuseTransmissionId, TextureColorSpace.LINEAR)
+                        record(extPlan.diffuseTransmissionColorId, TextureColorSpace.SRGB)
                     }
                 }
             }

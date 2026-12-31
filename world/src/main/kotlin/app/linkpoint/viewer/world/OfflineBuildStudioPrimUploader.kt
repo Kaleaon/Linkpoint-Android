@@ -470,6 +470,8 @@ internal fun OfflineBuildStudioRenderer.buildMaterialInstance(
             anisotropyKhr = extendedPbr.anisotropyKhr,
             iridescenceKhr = extendedPbr.iridescenceKhr,
             iridescenceChannelMask = extendedPbr.iridescenceChannelMask,
+            diffuseTransmissionKhr = extendedPbr.diffuseTransmissionKhr,
+            diffuseTransmissionChannelMask = extendedPbr.diffuseTransmissionChannelMask,
         )
 
     WorldRenderOptimization.FilamentFaceShader.BLEND_LIT ->
@@ -503,6 +505,8 @@ internal fun OfflineBuildStudioRenderer.buildMaterialInstance(
             anisotropyKhr = extendedPbr.anisotropyKhr,
             iridescenceKhr = extendedPbr.iridescenceKhr,
             iridescenceChannelMask = extendedPbr.iridescenceChannelMask,
+            diffuseTransmissionKhr = extendedPbr.diffuseTransmissionKhr,
+            diffuseTransmissionChannelMask = extendedPbr.diffuseTransmissionChannelMask,
         )
 
     WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT ->
@@ -576,6 +580,8 @@ internal fun OfflineBuildStudioRenderer.buildMaterialInstance(
             anisotropyKhr = extendedPbr.anisotropyKhr,
             iridescenceKhr = extendedPbr.iridescenceKhr,
             iridescenceChannelMask = extendedPbr.iridescenceChannelMask,
+            diffuseTransmissionKhr = extendedPbr.diffuseTransmissionKhr,
+            diffuseTransmissionChannelMask = extendedPbr.diffuseTransmissionChannelMask,
         )
 
     WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK,

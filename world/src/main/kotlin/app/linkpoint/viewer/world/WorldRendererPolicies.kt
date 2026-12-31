@@ -1182,6 +1182,10 @@ internal data class ExtendedPbrPlan(
     val iridescenceKhr: TextureTransform? = null,
     val iridescenceThicknessId: UUID? = null,
     val iridescenceThicknessKhr: TextureTransform? = null,
+    val diffuseTransmissionId: UUID? = null,
+    val diffuseTransmissionKhr: TextureTransform? = null,
+    val diffuseTransmissionColorId: UUID? = null,
+    val diffuseTransmissionColorKhr: TextureTransform? = null,
 ) {
     val hasAnyId: Boolean
         get() = clearcoatId != null ||
@@ -1189,7 +1193,9 @@ internal data class ExtendedPbrPlan(
             sheenId != null ||
             anisotropyId != null ||
             iridescenceId != null ||
-            iridescenceThicknessId != null
+            iridescenceThicknessId != null ||
+            diffuseTransmissionId != null ||
+            diffuseTransmissionColorId != null
 }
 
 internal data class ResolvedExtendedPbrTextures(
@@ -1209,6 +1215,11 @@ internal data class ResolvedExtendedPbrTextures(
     val clearcoatIridescencePacked: Boolean = false,
     val iridescenceRawTex: GpuTexture? = null,
     val iridescenceThicknessRawTex: GpuTexture? = null,
+    val diffuseTransmissionKhr: TextureTransform? = null,
+    val diffuseTransmissionChannelMask: Float = 0f,
+    val diffuseTransmissionPacked: Boolean = false,
+    val diffuseTransmissionRawTex: GpuTexture? = null,
+    val diffuseTransmissionColorRawTex: GpuTexture? = null,
 ) {
     val hasAnyTexture: Boolean
         get() = clearcoatTex != null || clearcoatNormalTex != null || sheenTex != null || anisotropyTex != null
@@ -1219,7 +1230,9 @@ internal data class ResolvedExtendedPbrTextures(
             sheenTex?.isPreviewMip == true ||
             anisotropyTex?.isPreviewMip == true ||
             iridescenceRawTex?.isPreviewMip == true ||
-            iridescenceThicknessRawTex?.isPreviewMip == true
+            iridescenceThicknessRawTex?.isPreviewMip == true ||
+            diffuseTransmissionRawTex?.isPreviewMip == true ||
+            diffuseTransmissionColorRawTex?.isPreviewMip == true
 }
 
 /**

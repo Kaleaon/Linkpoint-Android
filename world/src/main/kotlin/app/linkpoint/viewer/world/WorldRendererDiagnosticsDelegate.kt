@@ -148,6 +148,9 @@ internal class WorldRendererDiagnosticsDelegate(
             if (clearcoatIridescenceGpuCacheLazy.isInitialized()) {
                 clearcoatIridescenceGpuCache.trimMemory(aggressive)
             }
+            if (diffuseTransmissionGpuCacheLazy.isInitialized()) {
+                diffuseTransmissionGpuCache.trimMemory(aggressive)
+            }
             terrainCoordinator.trimMemory(tier)
             materials.trimCaches(aggressive)
             preparedStaticCandidateCache.clear()
@@ -472,6 +475,12 @@ internal class WorldRendererDiagnosticsDelegate(
                     newMaxBytes = budget.gpuOrmRepackCacheBytes,
                 )
             }
+            if (diffuseTransmissionGpuCacheLazy.isInitialized()) {
+                diffuseTransmissionGpuCache.resize(
+                    newMaxEntries = budget.gpuSplitSpecularCacheEntries,
+                    newMaxBytes = budget.gpuSplitSpecularCacheBytes,
+                )
+            }
             val tierPolicy = RenderTierPolicy.forTier(deviceTier)
             materials.resizeCaches(
                 maxUnlit = minOf(budget.maxUnlitMaterials, tierPolicy.maxUnlitMaterialInstances),
@@ -620,6 +629,9 @@ internal class WorldRendererDiagnosticsDelegate(
                 if (clearcoatIridescenceGpuCacheLazy.isInitialized()) {
                     clearcoatIridescenceGpuCache.clear()
                 }
+                if (diffuseTransmissionGpuCacheLazy.isInitialized()) {
+                    diffuseTransmissionGpuCache.clear()
+                }
                 terrainCoordinator.resetPbrCaches()
                 terrainCoordinator.updateDeviceTier(deviceTier, effectiveTerrainMaxTextureDimension())
             }
@@ -690,6 +702,9 @@ internal class WorldRendererDiagnosticsDelegate(
             }
             if (clearcoatIridescenceGpuCacheLazy.isInitialized()) {
                 clearcoatIridescenceGpuCache.clear()
+            }
+            if (diffuseTransmissionGpuCacheLazy.isInitialized()) {
+                diffuseTransmissionGpuCache.clear()
             }
             val activeFaces = collectActiveGpuFaces()
             val activeMorphBuffers = collectActiveMorphTargetBuffers()

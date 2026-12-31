@@ -36,8 +36,11 @@ import app.linkpoint.core.scene.selectNearbyLights
 import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.world.shared.ClearcoatIridescenceChannelMask
 import app.linkpoint.viewer.world.shared.ClearcoatIridescencePackKey
+import app.linkpoint.viewer.world.shared.DiffuseTransmissionChannelMask
+import app.linkpoint.viewer.world.shared.DiffuseTransmissionPackKey
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.resolveProgressiveClearcoatIridescence
+import app.linkpoint.viewer.world.shared.resolveProgressiveSheenOrDiffuseTransmission
 import com.google.android.filament.Texture
 import kotlinx.coroutines.CancellationException
 import java.util.UUID
@@ -552,6 +555,8 @@ internal data class BuildStudioExtendedPbrBinding<T>(
     val anisotropyKhr: TextureTransform? = null,
     val iridescenceKhr: TextureTransform? = null,
     val iridescenceChannelMask: Float = ClearcoatIridescenceChannelMask.NONE,
+    val diffuseTransmissionKhr: TextureTransform? = null,
+    val diffuseTransmissionChannelMask: Float = DiffuseTransmissionChannelMask.NONE,
 )
 
 internal fun <T : Any> resolveBuildStudioExtendedPbrBinding(
@@ -563,6 +568,7 @@ internal fun <T : Any> resolveBuildStudioExtendedPbrBinding(
     colorTexture: (UUID) -> T?,
     linearTexture: (UUID) -> T?,
     packedClearcoatIridescence: ((ClearcoatIridescencePackKey) -> Pair<T, TextureTransform>?)? = null,
+    packedDiffuseTransmission: ((DiffuseTransmissionPackKey) -> Pair<T, TextureTransform>?)? = null,
 ): BuildStudioExtendedPbrBinding<T> {
     if (!plan.hasAnyId ||
         !isBuildStudioExtendedPbrEnabled(deviceTier = deviceTier, allowLit = allowLit) ||
@@ -591,12 +597,35 @@ internal fun <T : Any> resolveBuildStudioExtendedPbrBinding(
     )
     val clearcoatNormalTex = plan.clearcoatNormalId?.let(linearTexture)
     val clearcoatNormalKhr = clearcoatNormalTex?.let { plan.clearcoatNormalKhr }
-    val sheenTex = plan.sheenId?.let { id ->
+    val rawSheenTex = plan.sheenId?.let { id ->
         if (plan.sheenUsesSrgb) colorTexture(id) else linearTexture(id)
     }
-    val sheenKhr = sheenTex?.let { plan.sheenKhr }
-    val sheenChannelMask = if (sheenTex != null) plan.sheenChannelMask else 0f
-    val sheenNeedsSrgbDecode = sheenTex != null && plan.sheenUsesSrgb && colorRequiresShaderSrgbDecode
+    val rawDtColorTex = plan.diffuseTransmissionColorId?.let(colorTexture)
+    val rawDtTex = plan.diffuseTransmissionId?.let { id ->
+        if (id == plan.diffuseTransmissionColorId && plan.diffuseTransmissionKhr == plan.diffuseTransmissionColorKhr) {
+            rawDtColorTex ?: linearTexture(id)
+        } else {
+            linearTexture(id)
+        }
+    }
+    val dtPackKey = plan.buildDiffuseTransmissionPackKey(targetDim = 512)
+    val dtPacked = if (dtPackKey != null) packedDiffuseTransmission?.invoke(dtPackKey) else null
+    val sheenDtSel = resolveProgressiveSheenOrDiffuseTransmission(
+        sheenId = plan.sheenId,
+        sheenTransform = plan.sheenKhr ?: TextureTransform(),
+        sheenChannelMask = plan.sheenChannelMask,
+        sheenUsesSrgb = plan.sheenUsesSrgb,
+        sheenTexture = rawSheenTex,
+        diffuseTransmissionId = plan.diffuseTransmissionId,
+        diffuseTransmissionTransform = plan.diffuseTransmissionKhr ?: TextureTransform(),
+        diffuseTransmissionTexture = rawDtTex,
+        diffuseTransmissionColorId = plan.diffuseTransmissionColorId,
+        diffuseTransmissionColorTransform = plan.diffuseTransmissionColorKhr ?: TextureTransform(),
+        diffuseTransmissionColorTexture = rawDtColorTex,
+        packedTexture = dtPacked?.first,
+        packedTransform = dtPacked?.second,
+    )
+    val sheenNeedsSrgbDecode = sheenDtSel.texture != null && sheenDtSel.usesSrgb && colorRequiresShaderSrgbDecode
     val anisotropyTex = plan.anisotropyId?.let(linearTexture)
     val anisotropyKhr = anisotropyTex?.let { plan.anisotropyKhr }
     return BuildStudioExtendedPbrBinding(
@@ -605,9 +634,13 @@ internal fun <T : Any> resolveBuildStudioExtendedPbrBinding(
         clearcoatChannelMask = ccIridSel.clearcoatChannelMask,
         clearcoatNormalTexture = clearcoatNormalTex,
         clearcoatNormalKhr = clearcoatNormalKhr,
-        sheenTexture = sheenTex,
-        sheenKhr = sheenKhr,
-        sheenChannelMask = sheenChannelMask,
+        sheenTexture = sheenDtSel.texture,
+        sheenKhr = if (sheenDtSel.texture != null && sheenDtSel.sheenChannelMask > 0.5f) {
+            sheenDtSel.sheenTransform
+        } else {
+            null
+        },
+        sheenChannelMask = sheenDtSel.sheenChannelMask,
         sheenTextureRequiresShaderSrgbDecode = sheenNeedsSrgbDecode,
         anisotropyTexture = anisotropyTex,
         anisotropyKhr = anisotropyKhr,
@@ -617,6 +650,12 @@ internal fun <T : Any> resolveBuildStudioExtendedPbrBinding(
             null
         },
         iridescenceChannelMask = ccIridSel.iridescenceChannelMask,
+        diffuseTransmissionKhr = if (sheenDtSel.texture != null && sheenDtSel.diffuseTransmissionChannelMask > 0.5f) {
+            sheenDtSel.diffuseTransmissionTransform
+        } else {
+            null
+        },
+        diffuseTransmissionChannelMask = sheenDtSel.diffuseTransmissionChannelMask,
     )
 }
 

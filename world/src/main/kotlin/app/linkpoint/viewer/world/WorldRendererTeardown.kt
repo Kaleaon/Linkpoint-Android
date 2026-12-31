@@ -203,6 +203,10 @@ internal fun WorldRenderer.destroyWorldRenderer() {
                 clearcoatIridescenceGpuCache.onBeforeDestroyTexture = null
                 clearcoatIridescenceGpuCache.destroy()
             }
+            if (diffuseTransmissionGpuCacheLazy.isInitialized()) {
+                diffuseTransmissionGpuCache.onBeforeDestroyTexture = null
+                diffuseTransmissionGpuCache.destroy()
+            }
             planarMirrorPass.destroy()
             waterPlanarReflectionPass.destroy()
             projectorShadowPass.destroy()
