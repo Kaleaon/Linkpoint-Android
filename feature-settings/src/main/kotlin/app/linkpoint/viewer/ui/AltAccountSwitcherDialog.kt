@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,7 +20,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -55,6 +53,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSectionHeaderRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.feature.settings.R as FeatureSettingsR
@@ -160,27 +159,24 @@ fun AltAccountSwitcherDialog(
             verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
         ) {
             item(key = "alt_dialog_presence_header") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = controlExtraSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    ThemedSectionTitle(stringResource(FeatureSettingsR.string.social_presence_status_section))
-                    ThemedButton(
-                        onClick = {
-                            onDismiss()
-                            onOpenPresenceSettings()
-                        },
-                        modifier = Modifier.testTag("alt_dialog_edit_autoreply"),
-                        variant = ThemedButtonVariant.TEXT,
-                    ) {
-                        Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(look.densityTokens.microSpacing))
-                        Text(stringResource(FeatureSettingsR.string.social_presence_and_logs_auto_reply))
-                    }
-                }
+                ThemedSectionHeaderRow(
+                    title = stringResource(FeatureSettingsR.string.social_presence_status_section),
+                    modifier = Modifier.padding(bottom = controlExtraSpacing),
+                    trailingAction = {
+                        ThemedButton(
+                            onClick = {
+                                onDismiss()
+                                onOpenPresenceSettings()
+                            },
+                            modifier = Modifier.testTag("alt_dialog_edit_autoreply"),
+                            variant = ThemedButtonVariant.TEXT,
+                        ) {
+                            Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(look.densityTokens.microSpacing))
+                            Text(stringResource(FeatureSettingsR.string.social_presence_and_logs_auto_reply))
+                        }
+                    },
+                )
             }
 
             item(key = "alt_dialog_presence_chips") {

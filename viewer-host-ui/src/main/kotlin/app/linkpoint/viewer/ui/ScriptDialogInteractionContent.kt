@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptDialogMacroHaltReason
@@ -44,6 +45,7 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -76,6 +78,30 @@ data class ScriptTextBoxByteState(
 object ScriptDialogLayoutLogic {
     const val GRID_COLUMNS = 3
     val NARROW_PINNED_GRID_BREAKPOINT = 320.dp
+    val SINGLE_COLUMN_PINNED_LARGE_FONT_BREAKPOINT = 400.dp
+    val SINGLE_COLUMN_PINNED_ULTRA_NARROW_BREAKPOINT = 260.dp
+    val TWO_COLUMN_PINNED_LARGE_FONT_BREAKPOINT = 520.dp
+
+    fun resolveColumnsPerRow(
+        maxWidth: Dp,
+        fontScale: Float,
+        hasPinAction: Boolean,
+    ): Int {
+        if (!hasPinAction) {
+            return if (fontScale >= 1.8f && maxWidth < NARROW_PINNED_GRID_BREAKPOINT) {
+                2
+            } else {
+                GRID_COLUMNS
+            }
+        }
+        return when {
+            maxWidth < SINGLE_COLUMN_PINNED_ULTRA_NARROW_BREAKPOINT -> 1
+            fontScale >= 1.5f && maxWidth < SINGLE_COLUMN_PINNED_LARGE_FONT_BREAKPOINT -> 1
+            maxWidth < NARROW_PINNED_GRID_BREAKPOINT -> 2
+            fontScale >= 1.5f && maxWidth < TWO_COLUMN_PINNED_LARGE_FONT_BREAKPOINT -> 2
+            else -> GRID_COLUMNS
+        }
+    }
 
     /**
      * Arrange visible `llDialog` buttons into rows of up to [GRID_COLUMNS] columns ordered
@@ -280,9 +306,13 @@ fun ScriptDialogInteractionContent(
             }
 
             val pinnedIndicatorCd = stringResource(UiComponentsR.string.script_dialog_pinned_indicator_cd)
+            val fontScale = currentEffectiveFontScale()
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val isNarrowGrid = maxWidth < ScriptDialogLayoutLogic.NARROW_PINNED_GRID_BREAKPOINT
-                val columnsPerRow = if (isNarrowGrid && onTogglePin != null) 2 else ScriptDialogLayoutLogic.GRID_COLUMNS
+                val columnsPerRow = ScriptDialogLayoutLogic.resolveColumnsPerRow(
+                    maxWidth = maxWidth,
+                    fontScale = fontScale,
+                    hasPinAction = onTogglePin != null,
+                )
                 val rows = remember(dialog, columnsPerRow) {
                     val baseRows = ScriptDialogLayoutLogic.buildButtonRows(dialog)
                     if (columnsPerRow < ScriptDialogLayoutLogic.GRID_COLUMNS) {

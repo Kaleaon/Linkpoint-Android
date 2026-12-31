@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "source": "app/build/test-results/testDebugUnitTest",
-  "classCount": 1067,
-  "totalSeconds": 3277.347,
+  "classCount": 1068,
+  "totalSeconds": 3300.596,
   "classTimingsSeconds": {
     "app/linkpoint/viewer/ActivityConfigChangesRobolectricTest": 0.83,
     "app/linkpoint/viewer/Android10BaselineGuardrailTest": 0.055,
@@ -343,6 +343,7 @@
     "app/linkpoint/viewer/ui/DefaultCreationPermissionsDialogComposeRobolectricTest": 1.7,
     "app/linkpoint/viewer/ui/DesktopCameraHudAndFloaterKeyboardTest": 0.38,
     "app/linkpoint/viewer/ui/DesktopCameraHudComposeRobolectricTest": 8.0,
+    "app/linkpoint/viewer/ui/DesktopCameraHudRtlObstacleRobolectricTest": 23.249,
     "app/linkpoint/viewer/ui/DesktopChromeComposeRobolectricTest": 26.3,
     "app/linkpoint/viewer/ui/DesktopChromeModelTest": 2.6,
     "app/linkpoint/viewer/ui/DesktopFloaterFocusComposeRobolectricTest": 3.2,

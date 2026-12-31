@@ -35,7 +35,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSectionHeaderRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.resolveAdaptiveEditorLineBounds
 import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
@@ -407,32 +407,28 @@ fun NotecardEditorDialog(
                         .testTag("notecard_editor_attachments_section"),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ThemedSectionTitle(
-                            title = stringResource(ViewerResourceBridge.stringResByName("notecard_embedded_items_header"), attachments.size),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("notecard_editor_attachments_header"),
-                        )
-                        if (!isTaskEdit) {
-                            ThemedButton(
-                                onClick = { showAttachPicker = true },
-                                enabled = !saving,
-                                variant = ThemedButtonVariant.OUTLINED,
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("notecard_editor_attach_button"),
-                            ) {
-                                Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(stringResource(FeatureInventoryR.string.notecard_editor_attach_item))
+                    ThemedSectionHeaderRow(
+                        title = stringResource(ViewerResourceBridge.stringResByName("notecard_embedded_items_header"), attachments.size),
+                        titleModifier = Modifier.testTag("notecard_editor_attachments_header"),
+                        trailingAction = if (!isTaskEdit) {
+                            {
+                                ThemedButton(
+                                    onClick = { showAttachPicker = true },
+                                    enabled = !saving,
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("notecard_editor_attach_button"),
+                                ) {
+                                    Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(stringResource(FeatureInventoryR.string.notecard_editor_attach_item))
+                                }
                             }
-                        }
-                    }
+                        } else {
+                            null
+                        },
+                    )
                     if (attachments.isNotEmpty()) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
