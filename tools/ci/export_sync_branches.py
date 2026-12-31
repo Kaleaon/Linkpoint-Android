@@ -77,6 +77,7 @@ REQUIRED_IMPORT_BUILD_FILES: tuple[str, ...] = (
     "viewer-theme/build.gradle.kts",
     "viewer-ui-state/build.gradle.kts",
     "viewer-ui-components/build.gradle.kts",
+    "viewer-host-ui/build.gradle.kts",
     "feature-build-studio/build.gradle.kts",
     "feature-settings/build.gradle.kts",
     "app/build.gradle.kts",
@@ -111,6 +112,7 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "viewer-theme/src/test/",
     "viewer-ui-state/src/test/",
     "viewer-ui-components/src/test/",
+    "viewer-host-ui/src/test/",
     "feature-build-studio/src/test/",
     "feature-settings/src/test/",
     "viewer-ui-state/src/testFixtures/",
@@ -331,7 +333,7 @@ def directory_bucket(rel_path: str) -> str:
     if len(parts) == 1:
         return "<root>"
     if (
-        parts[0] in {"app", "core", "media-audio", "viewer-contracts", "viewer-data", "viewer-host", "viewer-theme", "viewer-ui-state", "viewer-ui-components", "feature-build-studio", "feature-settings", "wear", "wear-contract", "world"}
+        parts[0] in {"app", "core", "media-audio", "viewer-contracts", "viewer-data", "viewer-host", "viewer-theme", "viewer-ui-state", "viewer-ui-components", "viewer-host-ui", "feature-build-studio", "feature-settings", "wear", "wear-contract", "world"}
         and len(parts) >= 3
         and parts[1] == "src"
     ):
