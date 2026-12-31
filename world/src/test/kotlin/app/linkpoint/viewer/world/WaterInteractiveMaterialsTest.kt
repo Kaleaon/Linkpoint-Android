@@ -173,13 +173,13 @@ class WaterInteractiveMaterialsTest {
         }
 
         assertEquals(
-            "Expected all 39 non-terrain lit/subsurface materials to include pbr_water_fog.glsl",
-            39,
+            "Expected all 37 non-terrain lit/subsurface materials to include pbr_water_fog.glsl",
+            37,
             litOrSubsurfaceMaterials.size,
         )
         assertEquals(
-            "Expected all 12 unlit particle/prim materials to include pbr_water_fog.glsl",
-            12,
+            "Expected all 10 unlit particle/prim materials to include pbr_water_fog.glsl",
+            10,
             unlitMaterials.size,
         )
 

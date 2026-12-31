@@ -23,6 +23,7 @@ import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -32,6 +33,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
@@ -73,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookComparisonState
+import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.LiveSplitWipeAvailability
 import app.linkpoint.core.scene.LiveSplitWipeFallbackReason
 import app.linkpoint.viewer.R
@@ -90,6 +93,7 @@ import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.viewportDualToneStrokeColors
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.SliderHapticTracker
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -104,6 +108,7 @@ import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveHairlineChipTabTokens
+import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.world.DisplayPowerTelemetry
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.RenderBackendProbe
@@ -114,6 +119,8 @@ import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -1051,8 +1058,11 @@ internal fun PhototoolsLookCompareBarHost(
     backendCapability: PhototoolsBackendCapability,
     liveSplitAvailability: LiveSplitWipeAvailability,
     currentFilterLabel: String,
+    snackbarHostState: SnackbarHostState? = LocalSnackbarHostState.current,
+    snackbarScope: CoroutineScope = rememberCoroutineScope(),
 ) {
     val comparison by host.cinematicLookComparison.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current
     PhototoolsLookCompareBar(
         comparison = comparison,
         compareEnabled = backendCapability.mode != PhototoolsCapabilityMode.GLES2_DIRECT,
@@ -1067,8 +1077,18 @@ internal fun PhototoolsLookCompareBarHost(
             }
         },
         onResetLook = {
+            val previous = host.cinematicLook.value
             host.setCinematicLookBypass(false)
             host.auroraWeather.resetCinematicLook()
+            if (snackbarHostState != null && previous != CinematicLookSettings.DEFAULT) {
+                val msg = ctx.getString(R.string.world_phototools_reset_look_undo)
+                val undoLabel = ctx.getString(R.string.shell_undo_action)
+                val _ = snackbarScope.launch {
+                    val _ = showUndoSnackbar(snackbarHostState, msg, undoLabel) {
+                        host.auroraWeather.updateCinematicLook(previous)
+                    }
+                }
+            }
         },
     )
 }

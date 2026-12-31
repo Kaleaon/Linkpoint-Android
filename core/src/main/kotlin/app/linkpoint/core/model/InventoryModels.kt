@@ -626,6 +626,7 @@ data class BulkInventoryResult(
     val failedIds: Set<UUID> = emptySet(),
     val errors: List<String> = emptyList(),
     val outfitFailures: List<OutfitActionResult> = emptyList(),
+    val succeededIds: Set<UUID> = emptySet(),
 ) {
     val total: Int get() = succeeded + failed
     val allSucceeded: Boolean get() = failed == 0 && succeeded > 0

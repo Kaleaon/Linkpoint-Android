@@ -519,40 +519,21 @@ internal fun ViewerSession.updateTypingSettingsImpl(
  * lock-guarded state.
  */
 internal fun ViewerSession.updateTypingSettingsImpl(settings: OutgoingTypingSettings) {
-    var sendStopLocalChat = false
-    var typingStateChanged = false
-    var animToStop: Pair<UUID, Boolean>? = null
     var imPeersToStop: List<UUID> = emptyList()
     synchronized(outgoingTypingLock) {
         typingSettingsBacking = settings
-        if (!settings.sendLocalTypingIndicators && localTypingIndicatorSent) {
-            localTypingIndicatorSent = false
-            updateTypingAgentStateLocked(false)
-            sendStopLocalChat = true
-            typingStateChanged = true
-        }
-        if (!settings.playTypingAnimation) {
-            activeTypingAnimationId?.let { prevAnim ->
-                activeTypingAnimationId = null
-                animToStop = prevAnim to false
-            }
-        }
         if (!settings.sendImTypingIndicators && outgoingImTypingPeers.isNotEmpty()) {
             imPeersToStop = outgoingImTypingPeers.toList()
             outgoingImTypingPeers.clear()
         }
     }
+    if (!settings.sendLocalTypingIndicators || !settings.playTypingAnimation) {
+        stopOutgoingLocalTyping(
+            stopIndicator = !settings.sendLocalTypingIndicators,
+            stopAnimation = !settings.playTypingAnimation,
+        )
+    }
     val c = circuit ?: return
-    if (sendStopLocalChat && rlva.canSendChat(0)) {
-        c.send(Messages.chatFromViewer(agentId, sessionId, "", ChatType.STOP_TYPING, 0))
-    }
-    animToStop?.let { anim ->
-        localAnimationTracker.recordUpdate(anim.first, anim.second)
-        c.send(Messages.agentAnimations(agentId, sessionId, listOf(anim)))
-    }
-    if (typingStateChanged) {
-        sendAgentUpdate()
-    }
     if (imPeersToStop.isNotEmpty()) {
         val fromName = login?.fullName
         if (fromName != null) {
@@ -844,6 +825,8 @@ internal fun ViewerSession.resetPresenceState() {
 }
 
 internal fun ViewerSession.resetSessionState() {
+    val originBeforeReset = inventoryOriginScope ?: snapshotCurrentOriginScope()
+    inventoryOriginScope = null
     resetEnvironmentState()
     _viewerTime.value = null
     cancelProfileWaits()
@@ -865,7 +848,7 @@ internal fun ViewerSession.resetSessionState() {
     resetPresenceState()
     val snapshotBeforeReset = _inventory.value
     if (snapshotBeforeReset.folders.isNotEmpty() || snapshotBeforeReset.items.isNotEmpty()) {
-        onBeforeInventoryReset?.invoke(snapshotBeforeReset)
+        onBeforeInventoryReset?.invoke(InventoryResetSnapshot(snapshotBeforeReset, originBeforeReset))
     }
     updateInventoryState { _, index ->
         index.clear()

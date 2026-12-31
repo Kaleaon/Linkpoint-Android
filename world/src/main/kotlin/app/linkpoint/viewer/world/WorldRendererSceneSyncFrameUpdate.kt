@@ -304,6 +304,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             sceneVersionChanged = structuralChanged,
             forceSync = forceSync ||
                 geometryWorker.hasReady() ||
+                geometryWorker.hasPendingRiggedMeshFailures() ||
                 cubemapCapture.needsSceneSync(activeFrameCubemapToken) ||
                 materialChanged ||
                 (anyPendingStreams && now - lastSync > syncIntervalNs),
@@ -368,10 +369,15 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
         val lookSnap = cinematicLook
         val powerPolicy = currentPowerLoadPolicy()
         val effectsBudget = resolveEffectsBudget()
+        val studioLocalLightBudget = if (effectsBudget.maxFilamentLocalLights == 0) {
+            effectsBudget.maxFilamentStudioLocalLights
+        } else {
+            effectsBudget.maxFilamentLocalLights
+        }
         val remainingWorldLocalLights = syncStudioLight(
             state = lookSnap.studioLight,
             pose = pose,
-            maxFilamentLocalLights = effectsBudget.maxFilamentLocalLights,
+            maxFilamentLocalLights = studioLocalLightBudget,
             powerPolicy = powerPolicy,
         )
         syncLights(
@@ -380,7 +386,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             regionHandle = regionHandleForFrame,
             nowNanos = now,
             effectsBudget = effectsBudget,
-            maxWorldLocalLights = remainingWorldLocalLights,
+            maxWorldLocalLights = minOf(remainingWorldLocalLights, effectsBudget.maxFilamentLocalLights),
         )
         val region = session.region.value
         if (region != null && region.handle != 0L) {
