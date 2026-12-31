@@ -712,19 +712,31 @@ internal fun McpSessionBridgeImpl.searchSceneObjects(arguments: JsonObject): Mcp
 }
 
 internal fun McpSessionBridgeImpl.buildRecentChatJson(limit: Int): String {
-    val entries = host.session.chat.value.takeLast(limit)
+    val session = host.session
+    val privacy = RlvaPrivacyRedactor.resolve(host.rlvaEnabled.value, session.rlva)
+    val selfId = session.selfId
+    val regionName = session.region.value?.name
+    val parcelName = session.parcel.value?.name
+    val entries = session.chat.value.takeLast(limit)
     return buildJsonObject {
         put("count", entries.size)
         put(
             "messages",
             buildJsonArray {
                 for (c in entries) {
+                    val redacted = RlvaPrivacyRedactor.redactChatEntry(
+                        entry = c,
+                        policy = privacy,
+                        selfId = selfId,
+                        regionName = regionName,
+                        parcelName = parcelName,
+                    )
                     add(
                         buildJsonObject {
-                            put("from", c.fromName)
-                            put("text", c.text)
-                            put("kind", c.kind.name)
-                            put("timeMs", c.timestampMs)
+                            put("from", redacted.from)
+                            put("text", redacted.text)
+                            put("kind", redacted.kind.name)
+                            put("timeMs", redacted.timestampMs)
                         },
                     )
                 }

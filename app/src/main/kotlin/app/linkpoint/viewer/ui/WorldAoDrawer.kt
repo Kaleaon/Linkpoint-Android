@@ -42,6 +42,7 @@ import app.linkpoint.core.tools.AoSlotConfig
 import app.linkpoint.core.tools.AoStepDirection
 import app.linkpoint.core.tools.ZhaoAoImportResult
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.RlvaPrivacyRedactor
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.input.WorldInputController
@@ -120,7 +121,12 @@ fun WorldAoDrawer(
     val beatClock by host.beatClock.collectAsStateWithLifecycle()
     val danceDeck by host.danceDeckState.collectAsStateWithLifecycle()
     val syncedDance by host.syncedGroupDanceState.collectAsStateWithLifecycle()
-    val nearbyAvatars by host.session.nearby.collectAsStateWithLifecycle()
+    val nearbyAvatars by host.visibleNearby.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val privacyPolicy = remember(rlvaEnabled, rlvaRestrictions) {
+        RlvaPrivacyRedactor.resolve(rlvaEnabled, host.session.rlva)
+    }
     val appearanceRevision by host.session.scene.appearanceRevision.collectAsStateWithLifecycle()
     val inv by host.session.inventory.collectAsStateWithLifecycle()
     val crawlProgress by host.session.inventoryCrawlProgress.collectAsStateWithLifecycle()
@@ -560,6 +566,7 @@ fun WorldAoDrawer(
             nearbyAvatars = nearbyAvatars,
             selfId = host.session.selfId,
             alreadyJoinedIds = syncedDance.participants.map { it.agentId }.toSet(),
+            canShowNames = privacyPolicy.canShowNames,
             onInvite = host.danceDeck::inviteNearbyToSyncedDance,
             onDismiss = { showInviteNearbyDialog = false },
         )
