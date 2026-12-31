@@ -29,6 +29,26 @@ class ViewportOverlayRoleScannerTest {
     }
 
     @Test
+    fun migratedFloatingOverlayFilesAreMonitoredWithZeroCeiling() {
+        val expectedZeroCeilingFiles = listOf(
+            "MapInspectorUi.kt",
+            "MaterialEditorDialog.kt",
+            "NotificationCenterUi.kt",
+            "PlacesDrawerModalOverlay.kt",
+            "WardrobeHygieneDrawer.kt",
+            "WorldTouchCockpit.kt",
+            "WorldTouchCockpitTrackpad.kt",
+        )
+        for (fileName in expectedZeroCeilingFiles) {
+            assertEquals(
+                "Expected $fileName to be monitored with zero non-overlay ceiling",
+                0,
+                ViewportOverlayRoleScanner.MONITORED_FILES_ALLOWLIST[fileName],
+            )
+        }
+    }
+
+    @Test
     fun outerColorCaptureScannerRejectsSimulatedViolationsAndAllowsInnerCalibratedReads() {
         val sample =
             """

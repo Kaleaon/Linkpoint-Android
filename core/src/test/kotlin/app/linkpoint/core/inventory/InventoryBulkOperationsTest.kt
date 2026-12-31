@@ -2595,4 +2595,104 @@ class InventoryBulkOperationsTest {
             }
         }
     }
+
+    @Test
+    fun bulkTrashAndMovePopulateSucceededIdsExcludingFailedParentsAndPrunedDescendantsInAisAndUdpPaths() = runBlocking {
+        for (useAis in listOf(true, false)) {
+            FakeSim().use { sim ->
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val baseHttp = buildTestHttp(calls)
+                val http = object : Http {
+                    override suspend fun get(
+                        url: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun post(
+                        url: String,
+                        body: ByteArray,
+                        contentType: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        if (!useAis && url == "https://sim.test/seed") {
+                            val caps = mapOf("FetchInventoryDescendents2" to "https://sim.test/inv")
+                            return HttpResponse(200, Llsd.toXml(caps).toByteArray())
+                        }
+                        return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    }
+                }
+
+                val scope = liveIoTestScope()
+                try {
+                    val session = ViewerSession(
+                        scope = scope,
+                        http = http,
+                        endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                    )
+                    session.connect(buildLogin(sim, "https://sim.test/seed"))
+                    val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
+                    if (useAis) {
+                        val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+                    }
+                    session.fetchInventoryFolder(parentFolderId)
+                    session.fetchInventoryFolder(childFolderId)
+                    session.fetchInventoryFolder(siblingFolderId)
+
+                    // Protect parentFolderId so bulk trash fails on the parent while its selected
+                    // descendants (childFolderId, parentCopyItemId, childNoCopyItemId) are pruned.
+                    session.setUserProtectedFolderIds(setOf(parentFolderId))
+
+                    // 1. Total failure: failed parent + pruned descendants -> succeeded == 0, succeededIds empty.
+                    val allFailed = session.trashInventoryTargetsBulkAsync(
+                        folderIds = listOf(parentFolderId, childFolderId),
+                        itemIds = listOf(parentCopyItemId, childNoCopyItemId),
+                    )
+                    assertEquals("useAis=$useAis", 0, allFailed.succeeded)
+                    assertEquals("useAis=$useAis", 1, allFailed.failed)
+                    assertEquals("useAis=$useAis", emptySet<UUID>(), allFailed.succeededIds)
+                    assertEquals("useAis=$useAis", setOf(parentFolderId), allFailed.failedIds)
+
+                    // 2. Partial success: failed parent + pruned descendants + succeeding sibling ->
+                    //    succeededIds contains only the sibling, never the pruned descendants.
+                    val partial = session.trashInventoryTargetsBulkAsync(
+                        folderIds = listOf(parentFolderId, childFolderId, siblingFolderId),
+                        itemIds = listOf(parentCopyItemId, childNoCopyItemId),
+                    )
+                    assertEquals("useAis=$useAis", 1, partial.succeeded)
+                    assertEquals("useAis=$useAis", 1, partial.failed)
+                    assertEquals("useAis=$useAis", setOf(siblingFolderId), partial.succeededIds)
+                    assertEquals("useAis=$useAis", setOf(parentFolderId), partial.failedIds)
+
+                    // 3. Full success with pruned descendants: unprotect parent and bulk move parent + descendants ->
+                    //    succeededIds contains only the top-level parent, excluding pruned descendants.
+                    session.setUserProtectedFolderIds(emptySet())
+                    val fullSuccess = session.moveInventoryTargetsBulkAsync(
+                        folderIds = listOf(parentFolderId, childFolderId),
+                        itemIds = listOf(parentCopyItemId, childNoCopyItemId),
+                        destinationFolderId = destFolderId,
+                    )
+                    assertEquals("useAis=$useAis", 1, fullSuccess.succeeded)
+                    assertEquals("useAis=$useAis", 0, fullSuccess.failed)
+                    assertEquals("useAis=$useAis", setOf(parentFolderId), fullSuccess.succeededIds)
+                    assertEquals("useAis=$useAis", emptySet<UUID>(), fullSuccess.failedIds)
+                } finally {
+                    scope.cancel()
+                }
+            }
+        }
+    }
 }

@@ -82,7 +82,7 @@ class NavigationRecoveryComposeRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
                 MoreScreen(
                     host = app.host,
-                    visibleNavDestinations = NavDestination.COMPACT_ITEMS,
+                    visibleNavDestinations = NavDestination.COMPACT_ITEMS + NavDestination.INVENTORY,
                 )
             }
         }
