@@ -687,21 +687,29 @@ internal fun GroupDetailView(
                         },
                     )
 
+                    val detailLook = LocalLinkpointLook.current
+                    val inlineHeaderExtraBottomSpace = (detailLook.densityTokens.listSpacing - detailLook.cardStackSpacing).coerceAtLeast(0.dp)
                     LazyColumn(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
                             .testTag("group_detail_list"),
                         contentPadding = if (foldBottomActionsIntoList) {
-                            LocalLinkpointLook.current.densityTokens.screenContentPadding.withShellOverlayBottom()
+                            detailLook.densityTokens.screenContentPadding.withShellOverlayBottom()
                         } else {
-                            LocalLinkpointLook.current.densityTokens.screenContentPadding
+                            detailLook.densityTokens.screenContentPadding
                         },
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(detailLook.cardStackSpacing),
                     ) {
                         if (shellHeaderController == null && foldBottomActionsIntoList) {
                             item(key = "group_detail_inline_header") {
-                                inlineHeaderContent()
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = inlineHeaderExtraBottomSpace),
+                                ) {
+                                    inlineHeaderContent()
+                                }
                             }
                         }
                         when (activeTab) {

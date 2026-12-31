@@ -418,6 +418,7 @@ internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     drawn.clear()
     neighborDrawn.clear()
     neighborTrimCooldown.clear()
+    neighborSceneStructuralVersions.clear()
     ownedDrawnGeometryTracker.clear()
     frameCounters.reset()
     offscreenFrameCounters.reset()

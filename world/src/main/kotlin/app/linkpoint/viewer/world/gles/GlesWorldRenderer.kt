@@ -270,6 +270,7 @@ class GlesWorldRenderer(
     internal val drawn = HashMap<Long, GlesDrawnObject>()
     internal val neighborDrawn = HashMap<app.linkpoint.viewer.world.shared.RegionObjectKey, GlesDrawnObject>()
     internal val neighborTrimCooldown = app.linkpoint.viewer.world.shared.NeighborTrimCooldown()
+    internal val neighborSceneStructuralVersions = HashMap<Long, Long>()
     internal val dynamicDrawnIndex = GlesDynamicDrawnIndex()
     internal val animatedDrawnIds: MutableSet<Long> get() = dynamicDrawnIndex.animatedDrawnIds
     internal val flexDrawnIds: MutableSet<Long> get() = dynamicDrawnIndex.flexDrawnIds
