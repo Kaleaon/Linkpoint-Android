@@ -1037,6 +1037,76 @@ class BenchmarkWorkloadServerTest {
         socket.send(DatagramPacket(encoded, encoded.size, address, port))
     }
 
+    @Test
+    fun explicitAssetNamespaceReusesIdenticalAssetUuidsAndWarmHelpersConfirmArrivalWithoutRepeatAssetFetches() {
+        val sharedNamespace = UUID.fromString("11111111-2222-4333-8444-555555555555")
+        BenchmarkWorkloadServer(
+            workload = BenchmarkWorkload.DENSE_PBR,
+            regionCountOverride = 2,
+            assetNamespace = sharedNamespace,
+        ).start().use { first ->
+            BenchmarkWorkloadServer(
+                workload = BenchmarkWorkload.DENSE_PBR,
+                regionCountOverride = 2,
+                assetNamespace = sharedNamespace,
+            ).start().use { second ->
+                assertEquals(sharedNamespace, first.assetNamespace)
+                assertEquals(sharedNamespace, second.assetNamespace)
+                assertEquals(first.regions.first().primTextureIds, second.regions.first().primTextureIds)
+                assertEquals(first.regions.first().staticMeshAssetIds, second.regions.first().staticMeshAssetIds)
+                assertEquals(first.regions.first().pbrMaterialIds, second.regions.first().pbrMaterialIds)
+                assertEquals(first.regions.first().legacyMaterialIds, second.regions.first().legacyMaterialIds)
+
+                // Warm login arrival succeeds via /seed + CompleteAgentMovement with zero HTTP asset fetches.
+                assertEquals(200, httpGet("${second.baseUrl}/seed?region=0").first)
+                val address = InetAddress.getByName("127.0.0.1")
+                DatagramSocket().use { socket ->
+                    val complete = Messages.completeAgentMovement(second.agentId, second.sessionId, second.circuitCode)
+                    sendUdpPacket(socket, address, second.regionUdpPort(0), 1, complete.id, complete.body)
+                    assertTrue(
+                        "Expected warm login arrival without repeat texture/mesh fetches",
+                        second.waitForWarmLoginArrival(expectedRegionIndex = 0, minSeedCount = 1, timeoutMs = 3_000L),
+                    )
+                    assertEquals(0, second.totalAssetFetchCount)
+
+                    // Warm teleport transition confirms seed + teleport completion with zero repeat asset fetches.
+                    val tpReq = Messages.teleportLocationRequest(
+                        second.agentId,
+                        second.sessionId,
+                        second.regions[1].regionHandle,
+                        128f,
+                        128f,
+                        25f,
+                    )
+                    sendUdpPacket(socket, address, second.regionUdpPort(0), 2, tpReq.id, tpReq.body)
+                    assertEquals(200, httpGet("${second.baseUrl}/seed?region=1").first)
+                    sendUdpPacket(socket, address, second.regionUdpPort(1), 3, complete.id, complete.body)
+                    assertTrue(
+                        "Expected warm teleport transition without repeat texture/mesh fetches",
+                        second.waitForWarmRegionTransition(
+                            expectedRegionIndex = 1,
+                            minSeedCount = 2,
+                            minCompletedTeleports = 1,
+                            timeoutMs = 3_000L,
+                        ),
+                    )
+                    assertEquals(0, second.textureFetchCountForRegion(1))
+                    assertEquals(0, second.meshFetchCountForRegion(1))
+                    assertEquals(0, second.assetFetchCountForRegion(1))
+                    assertFalse(
+                        "Cold waitForRegionTransition must still require texture and mesh fetches",
+                        second.waitForRegionTransition(
+                            expectedRegionIndex = 1,
+                            minSeedCount = 2,
+                            minCompletedTeleports = 1,
+                            timeoutMs = 150L,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
     private fun httpGet(url: String): Pair<Int, ByteArray> {
         val conn = URI(url).toURL().openConnection() as HttpURLConnection
         return try {
