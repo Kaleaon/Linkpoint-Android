@@ -313,9 +313,9 @@ fun BuildStudioRepeatsPerMeterRow(
     enabled: Boolean,
     helperText: String?,
     onApply: () -> Unit,
+    modifier: Modifier = Modifier,
     worldInput: WorldInputController? = null,
     focusKey: String? = null,
-    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens

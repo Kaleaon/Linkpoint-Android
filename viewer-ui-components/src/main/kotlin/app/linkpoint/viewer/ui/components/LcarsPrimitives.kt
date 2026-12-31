@@ -1154,6 +1154,16 @@ fun resolveLcarsPanelSpineGeometry(
     }
 }
 
+/** Test tag attached to [LcarsPanelSpine] with cleared TalkBack semantics. */
+const val LCARS_PANEL_SPINE_TAG = "lcars_panel_spine"
+
+/**
+ * Non-spoken semantics metadata key recording the [Dp] header-matched top sweep bar height passed
+ * to [LcarsPanelSpine] (or `null` when using the compact fallback stub).
+ */
+val LcarsPanelSpineTopSweepBarHeightKey: SemanticsPropertyKey<Dp?> =
+    SemanticsPropertyKey("LcarsPanelSpineTopSweepBarHeight")
+
 /**
  * Tokenized LCARS vertical panel spine using height-adaptive [Canvas] rendering: short or
  * collapsed panels draw a single clean LCARS rounded cap, while taller panels draw authentic
@@ -1175,7 +1185,11 @@ fun LcarsPanelSpine(
     Canvas(
         modifier = modifier
             .width(tokens.panelSpineTotalWidth)
-            .fillMaxHeight(),
+            .fillMaxHeight()
+            .clearAndSetSemantics {
+                testTag = LCARS_PANEL_SPINE_TAG
+                this[LcarsPanelSpineTopSweepBarHeightKey] = topSweepBarHeight
+            },
     ) {
         val isRtl = layoutDirection == LayoutDirection.Rtl
         val geometry = resolveLcarsPanelSpineGeometry(
