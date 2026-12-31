@@ -77,7 +77,8 @@ internal suspend fun ViewerHost.switchActiveGridCacheLocked(
 ) {
     val _ = advanceCacheTopologyEpoch()
     val targetKey = GridCacheKey.fromGrid(grid)
-    val effectiveClearUntilRelog = clearUntilRelogGroupSnoozes || targetKey != caches.activeGridKey()
+    val outgoingKey = caches.activeGridKey()
+    val effectiveClearUntilRelog = clearUntilRelogGroupSnoozes || targetKey != outgoingKey
     prefs.activeGridCacheKey = targetKey
     if (updateLindenSession) {
         session.setActiveGrid(grid)
@@ -105,10 +106,9 @@ internal suspend fun ViewerHost.switchActiveGridCacheLocked(
         }
         return
     }
-    val outgoingKey = caches.activeGridKey()
     cancelPendingAppSearchSyncsForGrid(outgoingKey)
     cancelPendingLookbookWritesForGrid(outgoingKey)
-    cancelPendingInventorySnapshotWritesForGrid(outgoingKey)
+    cancelPendingInventorySnapshotWritesForGrid(outgoingKey, includeClosingSnapshots = false)
     cancelPendingGroupNoticeDigestWritesForGrid(outgoingKey)
     outboundChatQueue.clear()
     clearSessionNotifications()
