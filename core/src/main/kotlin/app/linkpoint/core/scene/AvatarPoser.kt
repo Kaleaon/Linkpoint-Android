@@ -155,12 +155,53 @@ enum class PoseBoneGroup(
     HANDS(
         label = "Bento Hands",
         joints = listOf(
-            PoseJointSpec("mHandIndex1Left", "L Index Finger", "mHandIndex1Right"),
-            PoseJointSpec("mHandThumb1Left", "L Thumb", "mHandThumb1Right"),
-            PoseJointSpec("mHandIndex1Right", "R Index Finger", "mHandIndex1Left"),
-            PoseJointSpec("mHandThumb1Right", "R Thumb", "mHandThumb1Left"),
+            PoseJointSpec("mHandThumb1Left", "L Thumb Base", "mHandThumb1Right"),
+            PoseJointSpec("mHandThumb2Left", "L Thumb Mid", "mHandThumb2Right"),
+            PoseJointSpec("mHandThumb3Left", "L Thumb Tip", "mHandThumb3Right"),
+            PoseJointSpec("mHandIndex1Left", "L Index Base", "mHandIndex1Right"),
+            PoseJointSpec("mHandIndex2Left", "L Index Mid", "mHandIndex2Right"),
+            PoseJointSpec("mHandIndex3Left", "L Index Tip", "mHandIndex3Right"),
+            PoseJointSpec("mHandMiddle1Left", "L Middle Base", "mHandMiddle1Right"),
+            PoseJointSpec("mHandMiddle2Left", "L Middle Mid", "mHandMiddle2Right"),
+            PoseJointSpec("mHandMiddle3Left", "L Middle Tip", "mHandMiddle3Right"),
+            PoseJointSpec("mHandRing1Left", "L Ring Base", "mHandRing1Right"),
+            PoseJointSpec("mHandRing2Left", "L Ring Mid", "mHandRing2Right"),
+            PoseJointSpec("mHandRing3Left", "L Ring Tip", "mHandRing3Right"),
+            PoseJointSpec("mHandPinky1Left", "L Pinky Base", "mHandPinky1Right"),
+            PoseJointSpec("mHandPinky2Left", "L Pinky Mid", "mHandPinky2Right"),
+            PoseJointSpec("mHandPinky3Left", "L Pinky Tip", "mHandPinky3Right"),
+            PoseJointSpec("mHandThumb1Right", "R Thumb Base", "mHandThumb1Left"),
+            PoseJointSpec("mHandThumb2Right", "R Thumb Mid", "mHandThumb2Left"),
+            PoseJointSpec("mHandThumb3Right", "R Thumb Tip", "mHandThumb3Left"),
+            PoseJointSpec("mHandIndex1Right", "R Index Base", "mHandIndex1Left"),
+            PoseJointSpec("mHandIndex2Right", "R Index Mid", "mHandIndex2Left"),
+            PoseJointSpec("mHandIndex3Right", "R Index Tip", "mHandIndex3Left"),
+            PoseJointSpec("mHandMiddle1Right", "R Middle Base", "mHandMiddle1Left"),
+            PoseJointSpec("mHandMiddle2Right", "R Middle Mid", "mHandMiddle2Left"),
+            PoseJointSpec("mHandMiddle3Right", "R Middle Tip", "mHandMiddle3Left"),
+            PoseJointSpec("mHandRing1Right", "R Ring Base", "mHandRing1Left"),
+            PoseJointSpec("mHandRing2Right", "R Ring Mid", "mHandRing2Left"),
+            PoseJointSpec("mHandRing3Right", "R Ring Tip", "mHandRing3Left"),
+            PoseJointSpec("mHandPinky1Right", "R Pinky Base", "mHandPinky1Left"),
+            PoseJointSpec("mHandPinky2Right", "R Pinky Mid", "mHandPinky2Left"),
+            PoseJointSpec("mHandPinky3Right", "R Pinky Tip", "mHandPinky3Left"),
         ),
     ),
+    ;
+
+    companion object {
+        private val groupByBone: Map<String, PoseBoneGroup> = entries
+            .flatMap { group -> group.joints.map { it.boneName to group } }
+            .toMap()
+
+        private val specByBone: Map<String, PoseJointSpec> = entries
+            .flatMap { group -> group.joints.map { it.boneName to it } }
+            .toMap()
+
+        fun findGroupForBone(boneName: String): PoseBoneGroup? = groupByBone[boneName]
+
+        fun findJointSpec(boneName: String): PoseJointSpec? = specByBone[boneName]
+    }
 }
 
 /** Named Avatar Poser preset persisted locally or bundled out of the box. */
@@ -437,6 +478,40 @@ object AvatarPoser {
                     rollDeg = -clamped.rollDeg,
                 )
                 if (mirrored.isZero) next.remove(twin) else next[twin] = mirrored
+            }
+        }
+        return state.copy(enabled = true, rotations = next, activePresetName = null)
+    }
+
+    fun withBoneRotations(
+        state: AvatarPoseState,
+        rotations: Map<String, BoneRotationDeg>,
+        applyMirror: Boolean = state.mirrorSymmetry,
+    ): AvatarPoseState {
+        if (rotations.isEmpty()) return state
+        val next = HashMap(state.rotations)
+        for ((boneName, rotation) in rotations) {
+            val clamped = rotation.clamped()
+            if (clamped.isZero) {
+                val _ = next.remove(boneName)
+            } else {
+                next[boneName] = clamped
+            }
+            if (applyMirror) {
+                mirrorPairs[boneName]?.let { twin ->
+                    if (twin !in rotations) {
+                        val mirrored = BoneRotationDeg(
+                            pitchDeg = clamped.pitchDeg,
+                            yawDeg = -clamped.yawDeg,
+                            rollDeg = -clamped.rollDeg,
+                        )
+                        if (mirrored.isZero) {
+                            val _ = next.remove(twin)
+                        } else {
+                            next[twin] = mirrored
+                        }
+                    }
+                }
             }
         }
         return state.copy(enabled = true, rotations = next, activePresetName = null)

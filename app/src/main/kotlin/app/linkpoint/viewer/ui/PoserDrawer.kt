@@ -43,6 +43,7 @@ import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.AvatarSpatialOffset
 import app.linkpoint.core.scene.BodyLandmark3D
 import app.linkpoint.core.scene.BodyLandmarkType
+import app.linkpoint.core.scene.BonePositionOffset
 import app.linkpoint.core.scene.BoneRotationDeg
 import app.linkpoint.core.scene.BvhToAnimEncoder
 import app.linkpoint.core.scene.CompiledPoseAnim
@@ -88,6 +89,7 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.poser.PoseCaptureDialog
 import app.linkpoint.viewer.ui.poser.PoserPublishActions
 import app.linkpoint.viewer.ui.poser.PoserPublishDialog
+import app.linkpoint.viewer.ui.poser.PoserSilhouettePickerSection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -123,6 +125,8 @@ fun PoserDrawer(
     onSelectGroupOverride: ((PoseBoneGroup) -> Unit)? = null,
     selectedBoneOverride: String? = null,
     onSelectBoneOverride: ((String) -> Unit)? = null,
+    ikModeOverride: Boolean? = null,
+    onIkModeChangeOverride: ((Boolean) -> Unit)? = null,
     nearbyAvatarsOverride: List<NearbyAvatar>? = null,
     nearbyComplexityOverride: Map<UUID, AvatarComplexityReport>? = null,
 ) {
@@ -135,6 +139,7 @@ fun PoserDrawer(
     val timelineState by host.avatarPoseTimelineState.collectAsStateWithLifecycle()
     val canUndoPose by host.avatarPoser.canUndo.collectAsStateWithLifecycle()
     val canRedoPose by host.avatarPoser.canRedo.collectAsStateWithLifecycle()
+    val groundedFeet by host.avatarPoser.groundedFeet.collectAsStateWithLifecycle()
     val customPresets by host.customPosePresets.collectAsStateWithLifecycle()
     val customGroupPresets by host.customGroupPosePresets.collectAsStateWithLifecycle()
     val liveNearbyAvatars by host.visibleNearby.collectAsStateWithLifecycle()
@@ -182,8 +187,29 @@ fun PoserDrawer(
 
     var localSelectedGroup by remember { mutableStateOf(PoseBoneGroup.HEAD_SPINE) }
     var localSelectedBone by remember { mutableStateOf(localSelectedGroup.joints.first().boneName) }
+    var localIkMode by rememberSaveable { mutableStateOf(false) }
     val selectedGroup = selectedGroupOverride ?: localSelectedGroup
     val selectedBone = selectedBoneOverride ?: localSelectedBone
+    val ikMode = ikModeOverride ?: localIkMode
+    val selectBoneAndGroup: (String, PoseBoneGroup) -> Unit = { boneName, group ->
+        if (onSelectGroupOverride != null) {
+            onSelectGroupOverride(group)
+        } else {
+            localSelectedGroup = group
+        }
+        if (onSelectBoneOverride != null) {
+            onSelectBoneOverride(boneName)
+        } else {
+            localSelectedBone = boneName
+        }
+    }
+    val setIkMode: (Boolean) -> Unit = { enabled ->
+        if (onIkModeChangeOverride != null) {
+            onIkModeChangeOverride(enabled)
+        } else {
+            localIkMode = enabled
+        }
+    }
     var saveName by remember { mutableStateOf("") }
     var groupSaveName by remember { mutableStateOf("") }
     var pendingDeletePreset by remember { mutableStateOf<PosePreset?>(null) }
@@ -475,6 +501,30 @@ fun PoserDrawer(
                         }
                     }
                 },
+            )
+
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            PoserSilhouettePickerSection(
+                poseState = poseState,
+                selectedBone = activeJoint.boneName,
+                ikMode = ikMode,
+                groundedFeet = groundedFeet,
+                onIkModeChange = setIkMode,
+                onToggleFootGrounded = { limb, grounded ->
+                    host.avatarPoser.setFootGrounded(limb = limb, grounded = grounded)
+                },
+                onSelectBoneAndGroup = selectBoneAndGroup,
+                onApplyBoneRotations = { rotations ->
+                    host.avatarPoser.setAvatarPoseBones(rotations)
+                },
+                onPelvisHeightChange = { heightMeters ->
+                    val existing = poseState.positions["mPelvis"] ?: BonePositionOffset.ZERO
+                    host.avatarPoser.setAvatarPoseBonePosition(
+                        boneName = "mPelvis",
+                        offset = existing.copy(z = heightMeters),
+                    )
+                },
+                onCommitPoseEdit = { host.avatarPoser.commitAvatarPoseEdit() },
             )
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)

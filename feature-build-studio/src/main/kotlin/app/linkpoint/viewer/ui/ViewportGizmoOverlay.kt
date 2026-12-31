@@ -59,6 +59,7 @@ import app.linkpoint.viewer.world.shared.ProjectedAxisHandle
 import app.linkpoint.viewer.world.shared.ProjectedClearanceSpan
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.ProjectedHiddenSelectionOutline
+import app.linkpoint.viewer.world.shared.ProjectedIkEffector
 import app.linkpoint.viewer.world.shared.ProjectedJointPin
 import app.linkpoint.viewer.world.shared.ProjectedLightRadiusSphere
 import app.linkpoint.viewer.world.shared.ProjectedMeasurePin
@@ -389,6 +390,21 @@ fun ViewportGizmoOverlay(
                             haloColor = haloColor,
                             pinRadiusPx = pinRadiusPx,
                             selectedPinRadiusPx = selectedPinRadiusPx,
+                        )
+                    }
+                    val activeIkLimb = (state.activeHandle as? GizmoHandleId.IkEffector)?.limb
+                    val hoveredIkLimb = (state.hoveredHandle as? GizmoHandleId.IkEffector)?.limb
+                    for (effector in state.ikEffectors) {
+                        drawProjectedIkEffector(
+                            effector = effector,
+                            isActive = activeIkLimb == effector.limb,
+                            isHovered = hoveredIkLimb == effector.limb,
+                            activeColor = highlightColor,
+                            selectedColor = selectedPinColor,
+                            groundedColor = cs.tertiary,
+                            idleColor = cs.secondary,
+                            haloColor = haloColor,
+                            radiusPx = selectedPinRadiusPx * 1.45f,
                         )
                     }
                 } else {
@@ -1255,6 +1271,52 @@ private fun DrawScope.drawProjectedJointPin(
         radius = radius,
         center = center,
     )
+}
+
+private fun DrawScope.drawProjectedIkEffector(
+    effector: ProjectedIkEffector,
+    isActive: Boolean,
+    isHovered: Boolean,
+    activeColor: Color,
+    selectedColor: Color,
+    groundedColor: Color,
+    idleColor: Color,
+    haloColor: Color,
+    radiusPx: Float,
+) {
+    val center = Offset(effector.screenX, effector.screenY)
+    val r = when {
+        isActive -> radiusPx * 1.25f
+        isHovered -> radiusPx * 1.12f
+        else -> radiusPx
+    }
+    val fillColor = when {
+        isActive -> activeColor
+        effector.grounded -> groundedColor
+        effector.selected || isHovered -> selectedColor
+        else -> idleColor
+    }
+    val diamond = Path().apply {
+        moveTo(center.x, center.y - r)
+        lineTo(center.x + r, center.y)
+        lineTo(center.x, center.y + r)
+        lineTo(center.x - r, center.y)
+        close()
+    }
+    drawPath(
+        path = diamond,
+        color = haloColor.copy(alpha = 0.92f),
+        style = Stroke(width = 4.5f, join = StrokeJoin.Round),
+    )
+    drawPath(path = diamond, color = fillColor)
+    if (effector.grounded) {
+        drawCircle(
+            color = groundedColor,
+            radius = r + 5f,
+            center = center,
+            style = Stroke(width = 2.5f),
+        )
+    }
 }
 
 private fun resolveLightSphereTintColor(

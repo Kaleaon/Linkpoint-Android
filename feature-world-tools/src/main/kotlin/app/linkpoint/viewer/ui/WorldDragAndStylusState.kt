@@ -76,6 +76,8 @@ class WorldDragAndStylusState {
 
                 is GizmoHandleId.JointPin -> gizmoHit.displayName
 
+                is GizmoHandleId.IkEffector -> gizmoHit.displayName
+
                 is GizmoHandleId.MeasurePin -> when (gizmoHit.pin) {
                     MeasurePinId.POINT_A -> "A"
                     MeasurePinId.POINT_B -> "B"
