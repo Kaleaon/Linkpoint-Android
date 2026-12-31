@@ -3,7 +3,7 @@
   "source": "https://github.com/Kaleaon/linkpoint-design",
   "schemaVersion": 7,
   "sourceCommit": "35617e794f0e59e721aa9e4d888f4266fefcd711",
-  "contentHash": "sha256:840c0fc5fc12bfc30ece93b83dbf69ddec3d82566a2cadd35b5ac7ad859660b2",
+  "contentHash": "sha256:8c67ec6c9e4b8973b6d6306d374ddb164869cd52c703bbcba3175296acc3ffa5",
   "desktopAdaptation": {
     "windowChrome": {
       "titleBarHeightDp": 26,
@@ -1141,7 +1141,101 @@
       "cornerProfile": "SHARP",
       "densityProfile": "COMPACT",
       "motionProfile": "EXPRESSIVE",
-      "shadowPolicy": "ELEVATED"
+      "shadowPolicy": "ELEVATED",
+      "desktopAdaptation": {
+        "windowChrome": {
+          "titleBarHeightDp": 26,
+          "headerStyle": "STARGATE_TACTICAL",
+          "cornerStyle": "SHARP",
+          "panelRadiusDp": 6,
+          "controlRadiusDp": 4,
+          "borderWidthDp": 1,
+          "shadow": {
+            "enabled": true,
+            "offsetXDp": 0,
+            "offsetYDp": 14,
+            "blurRadiusDp": 36,
+            "color": "#00000080"
+          }
+        },
+        "menuBar": {
+          "heightDp": 28,
+          "fontSizeSp": 11,
+          "letterSpacingEm": 0.08,
+          "textTransform": "UPPERCASE",
+          "dropdownRadiusDp": 6,
+          "dropdownShadow": {
+            "enabled": true,
+            "offsetXDp": 0,
+            "offsetYDp": 12,
+            "blurRadiusDp": 28,
+            "color": "#00000066"
+          }
+        },
+        "taskbar": {
+          "heightDp": 40,
+          "buttonRadiusDp": 4,
+          "dockAlignment": "LEFT",
+          "quickChatBorderRadiusDp": 4
+        },
+        "cameraHud": {
+          "panelRadiusDp": 6,
+          "buttonRadiusDp": 4,
+          "shadow": {
+            "enabled": true,
+            "offsetXDp": 0,
+            "offsetYDp": 8,
+            "blurRadiusDp": 20,
+            "color": "#0000004D"
+          }
+        },
+        "sweep": {
+          "elbowWidthDp": 30,
+          "titleCapRadiusDp": 4,
+          "accentBand": "PRIMARY",
+          "showElbowBar": false
+        }
+      },
+      "stargateTelemetry": {
+        "chevronCount": 7,
+        "chevronNarrowWidthThresholdDp": 140,
+        "chevronFullPreferredGapDp": 6,
+        "chevronNarrowMinGapDp": 2,
+        "chevronNarrowMaxGapDp": 3,
+        "chevronTipMaxWidthRatio": 0.22,
+        "chevronTipMaxHeightRatio": 0.4,
+        "chevronMaxTipDp": 4,
+        "chevronMinStripHeightDp": 10,
+        "chevronAccentPreferredGapDp": 4,
+        "chevronAccentMaxTipDp": 2.5,
+        "chevronAccentTipMaxWidthRatio": 0.25,
+        "notchCount": 3,
+        "notchMinSurfaceWidthDp": 64,
+        "notchMinSurfaceHeightDp": 20,
+        "notchWidthDp": 8,
+        "notchHeightDp": 2.5,
+        "notchGapDp": 4,
+        "notchTipInsetDp": 2,
+        "notchCenterAlpha": 1.0,
+        "notchSideAlpha": 0.72,
+        "headerCompactInlineMinWidthDp": 480,
+        "headerCompactInlineWideWidthDp": 600,
+        "headerCompactInlineStripWideWidthDp": 112,
+        "headerCompactInlineStripCompactWidthDp": 92,
+        "headerCompactInlineStripHeightDp": 10,
+        "headerCompactInlineReadoutMaxWidthDp": 56,
+        "headerCompactHairlineStripMaxWidthDp": 112,
+        "headerCompactHairlineStripHeightDp": 6,
+        "headerFullStripMaxWidthDp": 168,
+        "headerFullStripHeightDp": 10,
+        "desktopMenuStripWideWidthDp": 96,
+        "desktopMenuReadoutBreakpointDp": 960,
+        "desktopMenuMediumBreakpointDp": 700,
+        "desktopMenuStripMinBreakpointDp": 560,
+        "desktopMenuStripMediumWidthDp": 76,
+        "desktopMenuStripCompactWidthDp": 64,
+        "desktopMenuReadoutMaxWidthDp": 224
+      }
     },
     {
       "canonicalId": "winamp",
@@ -5540,7 +5634,7 @@
       "colors": {
         "bg": "#1A2525",
         "surf": "#293434",
-        "surf2": "#414F4E",
+        "surf2": "#354444",
         "ink": "#EBF4F4",
         "ink2": "#C1D4D2",
         "muted": "#6F8AAC",
@@ -6083,7 +6177,7 @@
     {
       "canonicalId": "lcars_tng",
       "androidKey": "lcars_tng",
-      "name": "LCARS — TNG",
+      "name": "LCARS \u2014 TNG",
       "light": false,
       "note": "lcars-tng, canonical TNG Okuda palette on pure black",
       "family": "CONSOLE_AMBER",
@@ -6382,10 +6476,10 @@
       "desktopAdaptation": {
         "windowChrome": {
           "titleBarHeightDp": 26,
-          "headerStyle": "GLASS",
-          "cornerStyle": "ROUNDED",
-          "panelRadiusDp": 16,
-          "controlRadiusDp": 14,
+          "headerStyle": "STANDARD",
+          "cornerStyle": "SHARP",
+          "panelRadiusDp": 6,
+          "controlRadiusDp": 4,
           "borderWidthDp": 1,
           "shadow": {
             "enabled": true,
@@ -6501,9 +6595,9 @@
         "windowChrome": {
           "titleBarHeightDp": 26,
           "headerStyle": "STANDARD",
-          "cornerStyle": "ROUNDED",
-          "panelRadiusDp": 10,
-          "controlRadiusDp": 8,
+          "cornerStyle": "SHARP",
+          "panelRadiusDp": 6,
+          "controlRadiusDp": 4,
           "borderWidthDp": 1,
           "shadow": {
             "enabled": true,
@@ -8248,7 +8342,7 @@
     {
       "canonicalId": "lcars_picard",
       "androidKey": "lcars_picard",
-      "name": "LCARS — Picard",
+      "name": "LCARS \u2014 Picard",
       "light": false,
       "note": "lcars-picard, warm Starfleet coral-gold and periwinkle on pure black",
       "family": "CONSOLE_AMBER",
@@ -8420,9 +8514,9 @@
         "windowChrome": {
           "titleBarHeightDp": 28,
           "headerStyle": "STANDARD",
-          "cornerStyle": "ROUNDED",
-          "panelRadiusDp": 10,
-          "controlRadiusDp": 8,
+          "cornerStyle": "SHARP",
+          "panelRadiusDp": 6,
+          "controlRadiusDp": 4,
           "borderWidthDp": 1,
           "shadow": {
             "enabled": true,

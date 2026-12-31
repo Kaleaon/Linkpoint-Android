@@ -314,3 +314,104 @@ fun ThemedToggleChip(
         labelMaxLines = labelMaxLines,
     )
 }
+
+/**
+ * Shared stateless one-shot action chip omitting `selected` and `checked` state.
+ *
+ * Delegates directly to [ThemedChip] with `selected = null`, `checked = null`, and
+ * `role = Role.Button` while enforcing [AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT]
+ * so TalkBack announces a stateless button without a spurious "not selected" state
+ * (WCAG 2.2 SC 4.1.2).
+ */
+@Composable
+fun ThemedActionChip(
+    onClick: () -> Unit,
+    label: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    shape: Shape? = null,
+    playInteractionSound: Boolean = true,
+    respectLookChips: Boolean = false,
+    compactHairline: Boolean = false,
+    interactionSource: MutableInteractionSource? = null,
+    accent: Color? = null,
+    contentDescription: String? = null,
+    stateDescription: String? = null,
+    accessibilityLabel: String? = null,
+    trailingContent: (@Composable RowScope.() -> Unit)? = null,
+    onClickLabel: String? = null,
+) {
+    ThemedChip(
+        onClick = onClick,
+        label = label,
+        modifier = Modifier
+            .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+            .then(modifier),
+        selected = null,
+        enabled = enabled,
+        leadingIcon = leadingIcon,
+        shape = shape,
+        playInteractionSound = playInteractionSound,
+        respectLookChips = respectLookChips,
+        compactHairline = compactHairline,
+        interactionSource = interactionSource,
+        checked = null,
+        role = Role.Button,
+        accent = accent,
+        contentDescription = contentDescription,
+        stateDescription = stateDescription,
+        accessibilityLabel = accessibilityLabel,
+        trailingContent = trailingContent,
+        onClickLabel = onClickLabel,
+    )
+}
+
+/**
+ * String-label overload of [ThemedActionChip] for stateless one-shot actions.
+ */
+@Composable
+fun ThemedActionChip(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    accent: Color? = null,
+    enabled: Boolean = true,
+    contentDescription: String? = null,
+    stateDescription: String? = null,
+    accessibilityLabel: String? = null,
+    playInteractionSound: Boolean = true,
+    shape: Shape? = null,
+    respectLookChips: Boolean = false,
+    interactionSource: MutableInteractionSource? = null,
+    trailingContent: (@Composable RowScope.() -> Unit)? = null,
+    leadingContent: (@Composable () -> Unit)? = null,
+    onClickLabel: String? = null,
+    labelMaxLines: Int = 1,
+) {
+    ThemedChip(
+        label = label,
+        onClick = onClick,
+        modifier = Modifier
+            .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+            .then(modifier),
+        icon = icon,
+        accent = accent,
+        role = Role.Button,
+        selected = null,
+        checked = null,
+        enabled = enabled,
+        contentDescription = contentDescription,
+        stateDescription = stateDescription,
+        accessibilityLabel = accessibilityLabel,
+        playInteractionSound = playInteractionSound,
+        shape = shape,
+        respectLookChips = respectLookChips,
+        interactionSource = interactionSource,
+        trailingContent = trailingContent,
+        leadingContent = leadingContent,
+        onClickLabel = onClickLabel,
+        labelMaxLines = labelMaxLines,
+    )
+}

@@ -142,6 +142,7 @@ class MetroShellCompactChromeRobolectricTest {
         subscreenHeader: ShellSubscreenHeader? = null,
         viewportWidthDp: Dp? = null,
         splitMode: SplitCockpitMode = SplitCockpitMode.NONE,
+        navLayout: NavigationLayoutProjection = NavigationLayoutProjection.DEFAULT,
     ): ShellChromeState = ShellChromeState(
         title = "Welcome Island",
         subtitle = "Welcome Island · 128,128",
@@ -158,6 +159,7 @@ class MetroShellCompactChromeRobolectricTest {
         onLogout = onLogout,
         selectedDestination = selected,
         onSelectDestination = onSelect,
+        navLayout = navLayout,
         layout = LocalLinkpointLayout.current,
         look = LocalLinkpointLook.current,
         renderedNavChromeMode = renderedNavChromeMode,
@@ -1290,6 +1292,148 @@ class MetroShellCompactChromeRobolectricTest {
         } finally {
             host.setPocketModeEnabled(false)
             host.setPrivacyShieldManualEnabled(false)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dp_defaultPivotUsesFullDestinationLabelsInAppBarStatusAndOverflow() {
+        val compactPivotLayout = NavigationLayoutProjection(
+            pivotItems = NavDestination.COMPACT_PIVOT_ITEMS,
+        )
+        var selected by mutableStateOf(NavDestination.INVENTORY)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("metro")) {
+                Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.TOP_PIVOT,
+                        state = makeState(
+                            isWide = false,
+                            selected = selected,
+                            onSelect = { selected = it },
+                            navLayout = compactPivotLayout,
+                        ),
+                    ) {
+                        Text("Metro 360dp default pivot content")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Default COMPACT_PIVOT_ITEMS includes INVENTORY, FRIENDS, and CHAT; app bar status must
+        // render full localized destination labels rather than abbreviated compactShortLabelRes ("items").
+        assertEquals("inventory", metroAppBarStatusText())
+
+        composeRule.runOnUiThread { selected = NavDestination.FRIENDS }
+        composeRule.waitForIdle()
+        assertEquals("people", metroAppBarStatusText())
+
+        composeRule.runOnUiThread { selected = NavDestination.CHAT }
+        composeRule.waitForIdle()
+        assertEquals("chat", metroAppBarStatusText())
+
+        // Selecting an overflow destination (MAP) renders its full label in status and TalkBack stateDescription.
+        composeRule.runOnUiThread { selected = NavDestination.MAP }
+        composeRule.waitForIdle()
+        assertEquals("map", metroAppBarStatusText())
+        val mapOverflowStateDesc = composeRule.onNodeWithTag("metro_appbar_more_button")
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.StateDescription)
+        assertEquals("Map", mapOverflowStateDesc)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dp_overflowDestinationsUseFullLabelsInMenuStatusAndTalkBackStateDescription() {
+        val customPivot = listOf(
+            NavDestination.WORLD,
+            NavDestination.MAP,
+            NavDestination.GROUPS,
+            NavDestination.OUTFITS,
+        )
+        val customOverflow = listOf(
+            NavDestination.INVENTORY,
+            NavDestination.FRIENDS,
+            NavDestination.CHAT,
+            NavDestination.MORE,
+        )
+        val customLayout = NavigationLayoutProjection(
+            pivotItems = customPivot,
+            overflowItems = customOverflow,
+        )
+        var selected by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("metro")) {
+                Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.TOP_PIVOT,
+                        state = makeState(
+                            isWide = false,
+                            selected = selected,
+                            onSelect = { selected = it },
+                            navLayout = customLayout,
+                        ),
+                    ) {
+                        Text("Metro 360dp custom overflow content")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Open the overflow menu and verify INVENTORY, FRIENDS, and CHAT render full lowercase names
+        // rather than abbreviated compactShortLabelRes strings such as "items".
+        val _ = composeRule.onNodeWithTag("metro_appbar_more_button").performClick()
+        composeRule.waitForIdle()
+
+        val expectedOverflowMenuLabels = mapOf(
+            NavDestination.INVENTORY to "inventory",
+            NavDestination.FRIENDS to "people",
+            NavDestination.CHAT to "chat",
+        )
+        for ((dest, expectedLabel) in expectedOverflowMenuLabels) {
+            val menuText = composeRule.onNodeWithTag("metro_appbar_dest_${dest.testTagKey}")
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.Text]
+                .joinToString(separator = "") { it.text }
+            assertEquals(
+                "Expected metro_appbar_dest_${dest.testTagKey} to render full label '$expectedLabel'",
+                expectedLabel,
+                menuText,
+            )
+        }
+
+        // Dismiss the menu before verifying active overflow destination status text and TalkBack stateDescription.
+        val _ = composeRule.onNodeWithTag("metro_appbar_more_button").performClick()
+        composeRule.waitForIdle()
+
+        val expectedActiveOverflowLabels = listOf(
+            Triple(NavDestination.INVENTORY, "inventory", "Inventory"),
+            Triple(NavDestination.FRIENDS, "people", "People"),
+            Triple(NavDestination.CHAT, "chat", "Chat"),
+        )
+        for ((dest, expectedStatusLabel, expectedStateDescription) in expectedActiveOverflowLabels) {
+            composeRule.runOnUiThread { selected = dest }
+            composeRule.waitForIdle()
+
+            assertEquals(
+                "Expected metro_appbar_status_text for ${dest.name} to use full label",
+                expectedStatusLabel,
+                metroAppBarStatusText(),
+            )
+            val stateDesc = composeRule.onNodeWithTag("metro_appbar_more_button")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.StateDescription)
+            assertEquals(
+                "Expected metro_appbar_more_button TalkBack stateDescription for ${dest.name} to use full label",
+                expectedStateDescription,
+                stateDesc,
+            )
         }
     }
 }

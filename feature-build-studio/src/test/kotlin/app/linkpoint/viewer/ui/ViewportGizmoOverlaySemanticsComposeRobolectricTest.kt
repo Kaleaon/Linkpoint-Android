@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -16,6 +18,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -37,10 +40,12 @@ import app.linkpoint.viewer.world.shared.ProjectedMeasureRuler
 import app.linkpoint.viewer.world.shared.ProjectedMeasureState
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 
 @RunWith(RobolectricTestRunner::class)
 class ViewportGizmoOverlaySemanticsComposeRobolectricTest {
@@ -365,5 +370,95 @@ class ViewportGizmoOverlaySemanticsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("viewport_gizmo_avatar_badge")
             .assertIsDisplayed()
             .assert(hasLiveRegion(LiveRegionMode.Polite))
+    }
+
+    @Test
+    fun modeBarClearsOrbitalCanopyAndParcelAudioBarOnIntersectingWidths() {
+        RuntimeEnvironment.setQualifiers("w960dp-h600dp-land")
+        val stateFlow = MutableStateFlow(
+            ProjectedGizmoState(
+                active = true,
+                isPoserMode = false,
+                pivotScreenX = 480f,
+                pivotScreenY = 300f,
+            ),
+        )
+        val clearance = ShellTopLeadingClearance(
+            heightDp = 128.dp,
+            occupiedWidthDp = 446.dp,
+            contentStartOffsetDp = 74.dp,
+            includesTopSafeArea = true,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { it.light }) {
+                CompositionLocalProvider(LocalShellTopLeadingClearance provides clearance) {
+                    Box(modifier = Modifier.size(960.dp, 600.dp)) {
+                        ViewportGizmoOverlay(
+                            stateFlow = stateFlow,
+                            visible = true,
+                            safeDrawingInsets = WindowInsets(top = 24.dp),
+                            topHudClearance = 66.dp,
+                            onModeChange = {},
+                            onCoordFrameToggle = {},
+                            onSnapToggle = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val bounds = composeRule.onNodeWithTag("viewport_gizmo_mode_bar").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected intersecting viewport_gizmo_mode_bar top (${bounds.top}) to clear ParcelAudioBar bottom (128.dp)",
+            bounds.top.value >= 128f,
+        )
+    }
+
+    @Test
+    fun modeBarKeepsBaselineTopClearanceWhenNonIntersectingOnWideViewport() {
+        RuntimeEnvironment.setQualifiers("w1280dp-h800dp-land")
+        val stateFlow = MutableStateFlow(
+            ProjectedGizmoState(
+                active = true,
+                isPoserMode = false,
+                pivotScreenX = 640f,
+                pivotScreenY = 400f,
+            ),
+        )
+        val clearance = ShellTopLeadingClearance(
+            heightDp = 128.dp,
+            occupiedWidthDp = 360.dp,
+            contentStartOffsetDp = 74.dp,
+            includesTopSafeArea = true,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { it.light }) {
+                CompositionLocalProvider(LocalShellTopLeadingClearance provides clearance) {
+                    Box(modifier = Modifier.size(1280.dp, 800.dp)) {
+                        ViewportGizmoOverlay(
+                            stateFlow = stateFlow,
+                            visible = true,
+                            safeDrawingInsets = WindowInsets(top = 24.dp),
+                            topHudClearance = 66.dp,
+                            onModeChange = {},
+                            onCoordFrameToggle = {},
+                            onSnapToggle = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val bounds = composeRule.onNodeWithTag("viewport_gizmo_mode_bar").getUnclippedBoundsInRoot()
+        assertEquals(
+            "Expected non-intersecting viewport_gizmo_mode_bar to stay at 24dp status + 66dp baseline = 90dp",
+            90f,
+            bounds.top.value,
+            2f,
+        )
     }
 }

@@ -329,6 +329,13 @@ internal fun InventoryContextualActionSheetHost(
                     }
                 },
                 onNewScript = { folderId ->
+                    if (!InventoryMutationGateState(
+                            isConnected = host.session.state.value == ConnectionState.CONNECTED,
+                            isBusy = mutationBusy,
+                        ).canMutate
+                    ) {
+                        return@InventoryActionBottomSheet
+                    }
                     activeSheetTarget = null
                     runMutation("create script") {
                         val created = host.session.createScriptAsync(folderId = folderId)
@@ -726,6 +733,13 @@ internal fun InventoryContextualActionSheetHost(
                     linkingTarget = item
                 },
                 onRestoreFromTrash = { t ->
+                    if (!InventoryMutationGateState(
+                            isConnected = host.session.state.value == ConnectionState.CONNECTED,
+                            isBusy = mutationBusy,
+                        ).canMutate
+                    ) {
+                        return@InventoryActionBottomSheet
+                    }
                     activeSheetTarget = null
                     runMutation("restore from Trash") {
                         val destId = when (t) {

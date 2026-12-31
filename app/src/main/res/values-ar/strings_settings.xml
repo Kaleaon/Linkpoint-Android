@@ -104,6 +104,10 @@
     <string name="enum_action_category_interaction">التفاعل</string>
     <string name="enum_action_category_interface">الواجهة</string>
     <string name="enum_action_category_movement">الحركة</string>
+    <string name="enum_action_wheel_mode_hold">اضغط مطولًا للفتح</string>
+    <string name="enum_action_wheel_mode_hold_summary">اضغط مطولًا على زر التفعيل للفتح، ووجّه بالعصا اليمنى، ثم حرّر للتأكيد.</string>
+    <string name="enum_action_wheel_mode_toggle">اضغط للتبديل</string>
+    <string name="enum_action_wheel_mode_toggle_summary">اضغط مرة للفتح، ووجّه بالعصا اليمنى أو لوحة الاتجاهات، واضغط A للتأكيد أو B للإلغاء.</string>
     <string name="enum_anti_aliasing_mode_fxaa">FXAA</string>
     <string name="enum_anti_aliasing_mode_fxaa_short_label">FXAA</string>
     <string name="enum_anti_aliasing_mode_msaa_4x">MSAA 4x</string>
@@ -229,6 +233,7 @@
     <string name="enum_world_action_jump_fly_up">قفز / طيران للأعلى</string>
     <string name="enum_world_action_move_backward">تحرك للخلف</string>
     <string name="enum_world_action_move_forward">تحرك للأمام</string>
+    <string name="enum_world_action_open_action_wheel">عجلة الإجراءات</string>
     <string name="enum_world_action_open_quick_menu">فتح القائمة السريعة</string>
     <string name="enum_world_action_orbit_down">تدوير الكاميرا للأسفل</string>
     <string name="enum_world_action_orbit_left">تدوير الكاميرا لليسار</string>
@@ -285,7 +290,7 @@
     <string name="region_debug_console_copy_error_line">[%1$s] خطأ: %2$s</string>
     <string name="region_debug_console_copy_region_divider">— تم الدخول إلى %1$s —</string>
     <string name="region_debug_console_error_badge">خطأ</string>
-    <string name="region_debug_console_error_capability_unavailable">لا يعلن المحاكي عن SimConsoleAsync أو SimConsole.</string>
+    <string name="region_debug_console_error_capability_unavailable">لا تدعم هذه المنطقة وحدة تحكم التصحيح.</string>
     <string name="region_debug_console_error_http">فشلت %1$s (HTTP %2$d).</string>
     <string name="region_debug_console_error_not_connected">غير متصل بمحاكي.</string>
     <string name="region_debug_console_error_permission_denied">يلزم توفر صلاحيات مدير العقار أو مالك المنطقة.</string>
@@ -1099,6 +1104,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">الشريط السفلي والشريط الجانبي</string>
     <string name="settings_nav_layout_status_bottom_bar_only">الشريط السفلي فقط</string>
     <string name="settings_nav_layout_status_compact_bar">الشريط المضغوط والشريط الجانبي</string>
+    <string name="settings_nav_layout_status_compact_bar_only">الشريط المضغوط فقط</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">المحوري العلوي والسفلي والجانبي</string>
     <string name="settings_nav_layout_status_dual_bars_only">الشريط المحوري العلوي والسفلي</string>
     <string name="settings_nav_layout_status_more_hub">مركز المزيد</string>
@@ -1108,6 +1114,7 @@
     <string name="settings_nav_layout_status_protected">مطلوب · متاح للوصول دائماً</string>
     <string name="settings_nav_layout_status_rail_only">الشريط الجانبي العريض وقائمة الفائض</string>
     <string name="settings_nav_layout_status_saved_compact_bar">محفوظ · الشريط المضغوط والجانبي</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">محفوظ · الشريط المضغوط فقط</string>
     <string name="settings_nav_layout_status_saved_more_hub">محفوظ · مركز المزيد</string>
     <string name="settings_nav_layout_status_saved_wide_rail">محفوظ · الشريط الجانبي العريض</string>
     <string name="settings_nav_layout_status_swap_source">محدد للتبديل · اختر وجهة أخرى</string>

@@ -26,6 +26,7 @@ import app.linkpoint.core.scene.MeshLodSourceMode
 import app.linkpoint.core.scene.MeshLodTier
 import app.linkpoint.core.scene.MeshPhysicsSource
 import app.linkpoint.core.scene.MeshUploadOptions
+import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.PendingInboundUpload
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -34,6 +35,7 @@ import app.linkpoint.viewer.data.SafPendingActionStore
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.world.ArSpatialInspectorSubject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -55,6 +57,7 @@ internal class AssetUploadUiState(
     initialPermCopy: Boolean,
     initialPermTransfer: Boolean,
     useCurrentFolderState: MutableState<Boolean>,
+    private val transcodeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     var kind by mutableStateOf(UploadAssetKind.MESH)
     var fileName by mutableStateOf("")
@@ -344,7 +347,7 @@ internal class AssetUploadUiState(
                     )
                 } finally {
                     deleteFileAfterRead?.let { staged ->
-                        val _ = runCatching { staged.delete() }
+                        val _ = runCatchingCancellable { staged.delete() }
                     }
                 }
             }
@@ -463,7 +466,7 @@ internal class AssetUploadUiState(
                         UploadAssetKind.MATERIAL -> {
                             meshStage = MeshConversionStage.NO_FILE
                             val res = withContext(Dispatchers.Default) {
-                                runCatching { AssetUploadLogic.inspectMaterial(bytes) }
+                                runCatchingCancellable { AssetUploadLogic.inspectMaterial(bytes) }
                             }
                             res.onSuccess { inspection = it }
                                 .onFailure { err ->
@@ -547,17 +550,20 @@ internal class AssetUploadUiState(
         resetBeforePbrStaging()
         scope.launch {
             transcodingBusy = true
-            val maxDim = host.session.localTextures.maxDimension
-            val staged = withContext(Dispatchers.Default) {
-                runCatching {
-                    PbrPackUploadSession.fromSynthesizedMaps(
-                        packName = displayName,
-                        maps = maps,
-                        maxDimension = maxDim,
-                    )
+            val staged = try {
+                val maxDim = host.session.localTextures.maxDimension
+                withContext(transcodeDispatcher) {
+                    runCatchingCancellable {
+                        PbrPackUploadSession.fromSynthesizedMaps(
+                            packName = displayName,
+                            maps = maps,
+                            maxDimension = maxDim,
+                        )
+                    }
                 }
+            } finally {
+                transcodingBusy = false
             }
-            transcodingBusy = false
             applyStagedPbrPack(staged)
         }
     }
@@ -579,20 +585,23 @@ internal class AssetUploadUiState(
         invalidateQuote()
         scope.launch {
             transcodingBusy = true
-            val imageOpts = J2kEncodeOptions(maxDimension = host.session.localTextures.maxDimension)
-            val encodedResult = withContext(Dispatchers.Default) {
-                runCatching {
-                    decodeAndEncodeImageForUpload(
-                        pngBytes,
-                        displayName,
-                        options = imageOpts,
-                        decodeImageError = { name ->
-                            ctx.getString(R.string.commerce_upload_error_decode_image_file, name)
-                        },
-                    )
+            val encodedResult = try {
+                val imageOpts = J2kEncodeOptions(maxDimension = host.session.localTextures.maxDimension)
+                withContext(transcodeDispatcher) {
+                    runCatchingCancellable {
+                        decodeAndEncodeImageForUpload(
+                            pngBytes,
+                            displayName,
+                            options = imageOpts,
+                            decodeImageError = { name ->
+                                ctx.getString(R.string.commerce_upload_error_decode_image_file, name)
+                            },
+                        )
+                    }
                 }
+            } finally {
+                transcodingBusy = false
             }
-            transcodingBusy = false
             encodedResult.onSuccess { (info, preview) ->
                 kind = UploadAssetKind.IMAGE
                 fileName = displayName
@@ -716,10 +725,13 @@ internal class AssetUploadUiState(
             is PendingInboundUpload.LocalPbrMaterialPromotion -> {
                 resetBeforePbrStaging()
                 transcodingBusy = true
-                val encodedPack = withContext(Dispatchers.Default) {
-                    runCatching { PbrPackUploadCoordinator.stageLocalPbrMaterial(host, pending.localMaterialId) }
+                val encodedPack = try {
+                    withContext(transcodeDispatcher) {
+                        runCatchingCancellable { PbrPackUploadCoordinator.stageLocalPbrMaterial(host, pending.localMaterialId) }
+                    }
+                } finally {
+                    transcodingBusy = false
                 }
-                transcodingBusy = false
                 applyStagedPbrPack(encodedPack)
             }
 

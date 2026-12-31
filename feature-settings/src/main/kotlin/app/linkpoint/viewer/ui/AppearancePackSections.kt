@@ -622,7 +622,7 @@ fun AppearanceColourPackSection(
                                 family = group,
                                 count = palettesInGroup.size,
                                 expanded = isExpanded,
-                                activePresetName = if (containsActive) activePalette.name else null,
+                                activePresetName = if (containsActive) activePalette.localizedName() else null,
                                 previewColors = previewSwatches,
                                 modifier = Modifier.testTag("preset_group_header_${group.name.lowercase()}"),
                             )

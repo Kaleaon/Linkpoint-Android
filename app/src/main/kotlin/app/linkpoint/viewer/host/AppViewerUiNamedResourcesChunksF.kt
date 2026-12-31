@@ -2,6 +2,7 @@ package app.linkpoint.viewer.host
 
 import androidx.annotation.StringRes
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.uicomponents.R as ViewerUiComponentsR
 
 /**
  * Named-resource lookup chunk 38: resources referenced from extracted feature
@@ -33,6 +34,10 @@ internal fun resolveStringResChunk38(name: String): Int = when (name) {
     "settings_parcel_admin_show_others" -> R.string.settings_parcel_admin_show_others
     "settings_parcel_admin_show_owner" -> R.string.settings_parcel_admin_show_owner
     "settings_parcel_admin_show_owner_cd" -> R.string.settings_parcel_admin_show_owner_cd
+    "shell_stargate_sector_armory" -> ViewerUiComponentsR.string.shell_stargate_sector_armory
+    "shell_stargate_sector_comms" -> ViewerUiComponentsR.string.shell_stargate_sector_comms
+    "shell_stargate_sector_contacts" -> ViewerUiComponentsR.string.shell_stargate_sector_contacts
+    "shell_stargate_sector_gate_room" -> ViewerUiComponentsR.string.shell_stargate_sector_gate_room
     "world_cam_reset_pill_flycam" -> R.string.world_cam_reset_pill_flycam
     "world_cam_state_flycam" -> R.string.world_cam_state_flycam
     "world_chat_error_rez_platform_failed" -> R.string.world_chat_error_rez_platform_failed

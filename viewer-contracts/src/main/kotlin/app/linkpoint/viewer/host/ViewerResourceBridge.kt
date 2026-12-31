@@ -158,7 +158,8 @@ object ViewerResourceBridge {
         ensureDiscovered()
         val provider = namedStringProviderImpl
         if (provider != null) {
-            return provider(name)
+            val id = provider(name)
+            if (id != 0) return id
         }
         val id = namedStringFallbackIds.getOrPut(name) { FALLBACK_NAMED_STRING_ID_BASE + namedStringNextId.getAndIncrement() }
         namedStringFallbackTextById[id] = fallbackText.ifEmpty { name }
@@ -174,7 +175,8 @@ object ViewerResourceBridge {
         ensureDiscovered()
         val provider = namedPluralProviderImpl
         if (provider != null) {
-            return provider(name)
+            val id = provider(name)
+            if (id != 0) return id
         }
         val id = namedPluralFallbackIds.getOrPut(name) { FALLBACK_NAMED_PLURAL_ID_BASE + namedPluralNextId.getAndIncrement() }
         namedPluralFallbackTextById[id] = fallbackOne.ifEmpty { name } to fallbackOther.ifEmpty { fallbackOne.ifEmpty { name } }
@@ -186,7 +188,8 @@ object ViewerResourceBridge {
         ensureDiscovered()
         val provider = namedDrawableProviderImpl
         if (provider != null) {
-            return provider(name)
+            val id = provider(name)
+            if (id != 0) return id
         }
         return namedDrawableFallbackIds.getOrPut(name) { FALLBACK_NAMED_DRAWABLE_ID_BASE + namedDrawableNextId.getAndIncrement() }
     }
@@ -196,7 +199,8 @@ object ViewerResourceBridge {
         ensureDiscovered()
         val provider = namedMipmapProviderImpl
         if (provider != null) {
-            return provider(name)
+            val id = provider(name)
+            if (id != 0) return id
         }
         return namedMipmapFallbackIds.getOrPut(name) { FALLBACK_NAMED_MIPMAP_ID_BASE + namedMipmapNextId.getAndIncrement() }
     }

@@ -2659,6 +2659,10 @@ def check_repo(
         violations.extend(find_material_icon_family_and_direction_violations(source, rel_ui))
         violations.extend(find_local_config_screen_dimension_violations(source, rel_ui))
         violations.extend(find_unconfigured_search_text_field_violations(source, rel_repo))
+        if ui_rel_path.as_posix() in RAW_RUN_CATCHING_UI_COROUTINE_ROOTS:
+            violations.extend(
+                find_raw_run_catching_in_ui_coroutines_violations(source, rel_repo)
+            )
         raw_icon_violations, raw_icon_count = find_raw_material_icons_violations(
             source,
             rel_repo,
@@ -3071,6 +3075,69 @@ def find_nearby_count_leaf_isolation_violations(
             line_no = source.count("\n", 0, body_start) + 1
             violations.append(
                 f"{rel_path}:{line_no}: {fun_name} must delegate nearby count reads to {required_delegate.rstrip('(')}"
+            )
+    return violations
+
+
+RAW_RUN_CATCHING_UI_COROUTINE_ROOTS: frozenset[str] = frozenset(
+    {
+        "app/src/main/kotlin/app/linkpoint/viewer/ui",
+        "feature-social/src/main/kotlin/app/linkpoint/viewer/ui",
+        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui",
+    }
+)
+
+_UI_COROUTINE_BLOCK_RE = re.compile(
+    r"\b(?:[A-Za-z_]\w*Scope|scope)\s*\.\s*launch\b|\bwithContext\b"
+)
+_RAW_RUN_CATCHING_RE = re.compile(r"\brunCatching\b(?:\s*<[^>\n]+>)?\s*\{")
+
+
+def find_raw_run_catching_in_ui_coroutines_violations(
+    source: str,
+    rel_repo: str,
+) -> list[str]:
+    """Flag raw Kotlin runCatching { ... } inside scope.launch or withContext blocks in UI modules."""
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "runCatching" not in masked:
+        return []
+    length = len(masked)
+    coroutine_spans: list[tuple[int, int]] = []
+    for match in _UI_COROUTINE_BLOCK_RE.finditer(masked):
+        idx = match.end()
+        while idx < length and masked[idx].isspace():
+            idx += 1
+        if idx < length and masked[idx] == "(":
+            end_paren = _skip_balanced_parens(masked, idx)
+            if end_paren < 0:
+                continue
+            idx = end_paren
+            while idx < length and masked[idx].isspace():
+                idx += 1
+        if idx < length and masked[idx] == "{":
+            depth = 0
+            cursor = idx
+            while cursor < length:
+                ch = masked[cursor]
+                if ch == "{":
+                    depth += 1
+                elif ch == "}":
+                    depth -= 1
+                    if depth == 0:
+                        coroutine_spans.append((idx, cursor))
+                        break
+                cursor += 1
+    if not coroutine_spans:
+        return []
+
+    violations: list[str] = []
+    for rc_match in _RAW_RUN_CATCHING_RE.finditer(masked):
+        pos = rc_match.start()
+        if any(start <= pos <= end for start, end in coroutine_spans):
+            line_no = source.count("\n", 0, pos) + 1
+            violations.append(
+                f"{rel_repo}:{line_no}: raw runCatching inside coroutine launch/withContext block "
+                "swallows CancellationException (use app.linkpoint.core.util.runCatchingCancellable instead)"
             )
     return violations
 
