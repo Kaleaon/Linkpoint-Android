@@ -341,9 +341,14 @@ fun PhototoolsDrawer(
     val turnaroundThermalFallback =
         backendCapability.mode == PhototoolsCapabilityMode.BATTERY_SAVER ||
             backendCapability.mode == PhototoolsCapabilityMode.THERMAL_THROTTLING
-    val effectiveTurnaroundPreset = remember(selectedTurnaroundPreset, turnaroundThermalFallback) {
+    val effectiveTurnaroundPreset = remember(
+        selectedTurnaroundPreset,
+        deviceTier,
+        turnaroundThermalFallback,
+    ) {
         TurnaroundCapture.resolveEffectivePreset(
             requested = selectedTurnaroundPreset,
+            deviceTier = deviceTier,
             batterySaverEnabled = turnaroundThermalFallback,
             thermalProtectionActive = turnaroundThermalFallback,
         )

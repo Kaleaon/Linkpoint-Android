@@ -96,17 +96,70 @@ class OfflineBuildStudioControllerTest {
         filesDir: File = tempFilesDir,
         assetStore: StudioLocalAssetStore = newAssetStore(),
         debounceMs: Long = 50L,
+        formatError: ((Throwable) -> String)? = null,
     ): OfflineBuildStudioController {
         val testDispatcher = StandardTestDispatcher(testScheduler)
-        return OfflineBuildStudioController(
-            filesDir = filesDir,
-            studioLocalAssetStore = assetStore,
-            tierDefaultsProvider = { DeviceTierDefaults.STANDARD },
-            scope = backgroundScope,
-            ioDispatcher = testDispatcher,
-            mainDispatcher = testDispatcher,
-            autosaveDebounceMs = debounceMs,
+        return if (formatError != null) {
+            OfflineBuildStudioController(
+                filesDir = filesDir,
+                studioLocalAssetStore = assetStore,
+                tierDefaultsProvider = { DeviceTierDefaults.STANDARD },
+                scope = backgroundScope,
+                ioDispatcher = testDispatcher,
+                mainDispatcher = testDispatcher,
+                autosaveDebounceMs = debounceMs,
+                formatError = formatError,
+            )
+        } else {
+            OfflineBuildStudioController(
+                filesDir = filesDir,
+                studioLocalAssetStore = assetStore,
+                tierDefaultsProvider = { DeviceTierDefaults.STANDARD },
+                scope = backgroundScope,
+                ioDispatcher = testDispatcher,
+                mainDispatcher = testDispatcher,
+                autosaveDebounceMs = debounceMs,
+            )
+        }
+    }
+
+    @Test
+    fun importPfsRoutesSaveFailureThroughInjectedFormatErrorWithoutLeakingRawMessage() = runTest {
+        val failingFilesDir = File(tempFilesDir, "failing-localized-import").apply { val _ = mkdirs() }
+        val projectDirPath = OfflineBuildStudioController.projectDir(failingFilesDir)
+        val _ = projectDirPath.parentFile?.mkdirs()
+        projectDirPath.writeText("blocker")
+
+        val project = app.linkpoint.core.sim.PrimforgeProject(
+            manifest = app.linkpoint.core.sim.PfsManifest(projectId = "proj-localized-err", projectName = "Blocked Save"),
+            prims = listOf(
+                app.linkpoint.core.sim.LocalScenePrim(
+                    localId = 1L,
+                    name = "Imported Cube",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                ),
+            ),
         )
+        val bytes = ByteArrayOutputStream().also { app.linkpoint.core.sim.PrimforgeProjectCodec.write(project, it) }.toByteArray()
+
+        var captured: Throwable? = null
+        val controller = newController(
+            filesDir = failingFilesDir,
+            debounceMs = 60_000L,
+            formatError = { err ->
+                captured = err
+                "Erreur localisée de sauvegarde"
+            },
+        )
+        val _ = controller.importPfs(ByteArrayInputStream(bytes))
+
+        assertNotNull("Expected save failure to be routed to formatError", captured)
+        assertEquals("Erreur localisée de sauvegarde", controller.persistenceState.value.lastErrorMessage)
     }
 
     @Test

@@ -82,6 +82,7 @@
         <item quantity="other">%1$d개 프레임을 Pictures/Linkpoint에 저장했습니다</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">컨택트 시트 저장됨: %1$s</string>
+    <string name="contact_sheet_status_trimmed_memory">메모리를 확보하기 위해 콘택트 시트 스튜디오를 닫았습니다.</string>
     <string name="contact_sheet_status_upload_unavailable">SL 사진 앨범에 업로드하려면 업로드 기능을 지원하는 그리드에 연결하세요.</string>
     <string name="contact_sheet_status_uploaded_sl">컨택트 시트를 SL 사진 앨범에 업로드했습니다.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
@@ -420,6 +421,35 @@
     <string name="hud_toolbar_button_style_label">버튼 스타일</string>
     <string name="hud_toolbar_style_icons_and_labels">아이콘 및 라벨</string>
     <string name="hud_toolbar_style_icons_only">아이콘만</string>
+    <string name="im_merchant_context_collapse_cd">구매자 구매 내역 접기</string>
+    <string name="im_merchant_context_expand_cd">구매자 구매 내역 펼치기</string>
+    <string name="im_merchant_purchase_fallback_description">결제 수신됨</string>
+    <string name="im_merchant_purchases_show_all">모두 보기 (%1$d)</string>
+    <string name="im_merchant_purchases_show_less">간략히 보기</string>
+    <plurals name="im_merchant_purchases_summary">
+        <item quantity="other">구매 %1$d건 · 최근 %2$s</item>
+    </plurals>
+    <string name="im_merchant_redeliver_action">재전송</string>
+    <string name="im_merchant_redeliver_cd">%1$s 재전송</string>
+    <string name="im_merchant_template_body_hint">답장 메시지</string>
+    <string name="im_merchant_template_delete_cd">템플릿 %1$s 삭제</string>
+    <string name="im_merchant_template_edit_cd">템플릿 %1$s 편집</string>
+    <string name="im_merchant_template_insert_cd">템플릿 %1$s 삽입</string>
+    <string name="im_merchant_template_item_fallback">구매 항목</string>
+    <string name="im_merchant_template_label_hint">템플릿 이름</string>
+    <string name="im_merchant_template_move_down_cd">템플릿 %1$s 아래로 이동</string>
+    <string name="im_merchant_template_move_up_cd">템플릿 %1$s 위로 이동</string>
+    <string name="im_merchant_template_placeholders_hint">탭하여 삽입: {buyer}, {item}, {amount}</string>
+    <string name="im_merchant_templates_add_action">템플릿 추가</string>
+    <string name="im_merchant_templates_close_cd">답장 템플릿 닫기</string>
+    <string name="im_merchant_templates_edit_heading">답장 템플릿 편집</string>
+    <string name="im_merchant_templates_empty_hint">저장된 답장 템플릿이 아직 없습니다.</string>
+    <string name="im_merchant_templates_heading">답장 템플릿</string>
+    <string name="im_merchant_templates_manage_action">관리</string>
+    <string name="im_merchant_templates_manager_title">판매자 답장 템플릿</string>
+    <string name="im_merchant_templates_new_heading">새 답장 템플릿</string>
+    <string name="im_merchant_templates_toggle_cd">판매자 답장 템플릿 전환</string>
+    <string name="im_merchant_templates_update_action">변경사항 저장</string>
     <plurals name="inbound_share_batch_skipped_oversized">
         <item quantity="other">%2$d MB를 초과하는 이미지 %1$d개를 건너뛰었습니다.</item>
     </plurals>
@@ -710,6 +740,7 @@
     <string name="inventory_share_picker_item_confirm_body">\"%1$s\" 항목을 %2$s님에게 보낼까요?</string>
     <string name="inventory_share_picker_open_cd">%1$s님과 인벤토리 공유</string>
     <string name="inventory_share_picker_title">%1$s님과 공유</string>
+    <string name="inventory_share_quick_access_heading">빠른 액세스</string>
     <string name="inventory_share_search_placeholder">필터 친구 또는 인근 …</string>
     <string name="inventory_share_subtree_load_failed">모든 하위 폴더 내용을 불러오지 못했습니다. 공유하기 전에 다시 시도하세요.</string>
     <string name="inventory_share_success">%2$s에 \"%1$s\"를 제공했습니다.</string>
@@ -1031,6 +1062,7 @@
     <string name="phototools_turnaround_action_cancel">시트 취소</string>
     <string name="phototools_turnaround_action_capture">시트 촬영</string>
     <string name="phototools_turnaround_backdrop_title">스튜디오 배경</string>
+    <string name="phototools_turnaround_constrained_cap">제한된 기기 — 낮춘 타일 해상도의 4각도 룩북으로 제한됩니다.</string>
     <string name="phototools_turnaround_preset_4">4각도 룩북 (2×2)</string>
     <string name="phototools_turnaround_preset_6">6각도 벤더 (3×2)</string>
     <string name="phototools_turnaround_preset_8">8각도 360° (4×2)</string>

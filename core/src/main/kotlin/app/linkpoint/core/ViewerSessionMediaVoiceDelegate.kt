@@ -8,6 +8,7 @@ import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrameEvent
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState
+import app.linkpoint.core.scene.ObjectMediaPlayback.ParcelVideoFrameEvent
 import app.linkpoint.core.scene.SimObject
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -60,6 +61,15 @@ internal class ViewerSessionMediaVoiceDelegate(
     override fun submitMediaFrame(objectId: UUID, faceIndex: Int, frame: MediaFrame): Boolean = with(session) { submitMediaFrameImpl(objectId, faceIndex, frame) }
     override fun drainMediaFrames(): List<MediaFrameEvent> = with(session) { drainMediaFramesImpl() }
     override fun markMediaTextureCreated(objectId: UUID, faceIndex: Int) = with(session) { markMediaTextureCreatedImpl(objectId, faceIndex) }
+    override fun submitParcelVideoFrame(
+        mediaId: UUID,
+        frame: MediaFrame,
+        clearFirst: Boolean,
+        backgroundColorArgb: Int,
+    ): Boolean = with(session) { submitParcelVideoFrameImpl(mediaId, frame, clearFirst, backgroundColorArgb) }
+    override fun drainParcelVideoFrames(): List<ParcelVideoFrameEvent> = with(session) { drainParcelVideoFramesImpl() }
+    override fun requestParcelVideoEviction(mediaId: UUID) = with(session) { requestParcelVideoEvictionImpl(mediaId) }
+    override fun drainParcelVideoEvictions(): Set<UUID> = with(session) { drainParcelVideoEvictionsImpl() }
     override fun playObjectMedia(objectId: UUID, faceIndex: Int) = with(session) { updateMediaImpl(objectId, faceIndex, ObjectMediaPlayback::play) }
     override fun pauseObjectMedia(objectId: UUID, faceIndex: Int) = with(session) { updateMediaImpl(objectId, faceIndex, ObjectMediaPlayback::pause) }
     override fun stopObjectMedia(objectId: UUID, faceIndex: Int) = with(session) { updateMediaImpl(objectId, faceIndex, ObjectMediaPlayback::stop) }

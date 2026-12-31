@@ -31,6 +31,7 @@ import app.linkpoint.core.model.GridSearchTab
 import app.linkpoint.core.model.GroupProfile
 import app.linkpoint.core.model.MaturityRating
 import app.linkpoint.core.model.ParcelDirectoryInfo
+import app.linkpoint.core.tools.SecondLifeTime
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.calendar.CalendarEventDraft
@@ -62,7 +63,7 @@ import java.util.UUID
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
-val SECOND_LIFE_TIME_ZONE: ZoneId = ZoneId.of("America/Los_Angeles")
+val SECOND_LIFE_TIME_ZONE: ZoneId = SecondLifeTime.ZONE
 
 fun stepEventDayOffset(currentOffset: Int, deltaDays: Int): Int = (currentOffset + deltaDays).coerceIn(
     GridSearchFilter.EVENT_DAY_OFFSET_MIN,

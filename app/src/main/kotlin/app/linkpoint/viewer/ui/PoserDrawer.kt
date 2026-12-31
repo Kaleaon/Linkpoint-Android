@@ -1,6 +1,9 @@
 package app.linkpoint.viewer.ui
 
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,6 +12,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -29,6 +33,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AssetUploadQuote
@@ -41,6 +46,7 @@ import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.AvatarSpatialOffset
 import app.linkpoint.core.scene.BodyLandmark3D
 import app.linkpoint.core.scene.BodyLandmarkType
+import app.linkpoint.core.scene.BonePositionOffset
 import app.linkpoint.core.scene.BoneRotationDeg
 import app.linkpoint.core.scene.BvhToAnimEncoder
 import app.linkpoint.core.scene.CompiledPoseAnim
@@ -49,6 +55,7 @@ import app.linkpoint.core.scene.FaceRetargetOptions
 import app.linkpoint.core.scene.GroupPosePreset
 import app.linkpoint.core.scene.PoseAnimExportOptions
 import app.linkpoint.core.scene.PoseBoneGroup
+import app.linkpoint.core.scene.PoseFileCodec
 import app.linkpoint.core.scene.PosePreset
 import app.linkpoint.core.scene.PoseRetargetOptions
 import app.linkpoint.core.scene.Quat
@@ -58,6 +65,8 @@ import app.linkpoint.viewer.RlvaPrivacyPolicy
 import app.linkpoint.viewer.RlvaPrivacyRedactor
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.SafDocumentReadResult
+import app.linkpoint.viewer.data.SafDocumentReader
 import app.linkpoint.viewer.data.SafPendingActionStore
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -67,6 +76,7 @@ import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -76,6 +86,8 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -211,6 +223,8 @@ fun PoserDrawer(
 
     val activeJoint = selectedGroup.joints.firstOrNull { it.boneName == selectedBone } ?: selectedGroup.joints.first()
     val currentRot = poseState.rotations[activeJoint.boneName] ?: BoneRotationDeg.ZERO
+    val currentPos = poseState.positions[activeJoint.boneName] ?: BonePositionOffset.ZERO
+    var transformMode by rememberSaveable { mutableStateOf(PoserTransformMode.ROTATION) }
 
     var localCollapsed by rememberSaveable { mutableStateOf(false) }
     var publishCaptureExpanded by rememberSaveable {
@@ -311,6 +325,43 @@ fun PoserDrawer(
                 onCheckedChange = { host.avatarPoser.setAvatarPoserMirror(it) },
                 modifier = Modifier.testTag("poser_mirror_switch"),
             )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ThemedChip(
+                    label = stringResource(R.string.world_poser_flip_pose_chip),
+                    onClick = { host.avatarPoser.flipAvatarPose() },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("poser_flip_pose_chip"),
+                )
+                ThemedChip(
+                    label = stringResource(R.string.world_poser_flip_joint_chip),
+                    onClick = { host.avatarPoser.flipAvatarPoseBone(activeJoint.boneName) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("poser_flip_joint_chip"),
+                )
+                ThemedChip(
+                    label = stringResource(R.string.world_poser_symmetrize_lr_chip),
+                    onClick = { host.avatarPoser.symmetrizeAvatarPose(leftToRight = true) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("poser_symmetrize_lr_chip"),
+                )
+                ThemedChip(
+                    label = stringResource(R.string.world_poser_symmetrize_rl_chip),
+                    onClick = { host.avatarPoser.symmetrizeAvatarPose(leftToRight = false) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("poser_symmetrize_rl_chip"),
+                )
+            }
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedSectionTitle(stringResource(R.string.world_poser_section_quick_presets))
@@ -433,48 +484,130 @@ fun PoserDrawer(
             }
 
             val activeJointLabel = stringResource(activeJoint.labelRes())
-            ThemedLabeledSlider(
-                label = stringResource(R.string.world_poser_joint_pitch, activeJointLabel),
-                value = currentRot.pitchDeg,
-                onValueChange = { host.avatarPoser.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(pitchDeg = it)) },
-                onValueChangeFinished = { host.avatarPoser.commitAvatarPoseEdit() },
-                valueRange = -120f..120f,
-                unit = SliderValueUnit.DEGREES,
-                precisionStep = 1f,
-                defaultValue = 0f,
-                allowDirectInput = true,
-                worldInput = host.worldInput,
-                testTagPrefix = "poser_pitch",
-                sliderModifier = Modifier.testTag("poser_pitch_slider"),
+            ThemedSegmentedSelector(
+                options = listOf(
+                    ThemedSegmentedOption(
+                        value = PoserTransformMode.ROTATION,
+                        label = stringResource(R.string.world_poser_transform_rotation),
+                        testTag = "poser_transform_mode_rotation",
+                    ),
+                    ThemedSegmentedOption(
+                        value = PoserTransformMode.POSITION,
+                        label = stringResource(R.string.world_poser_transform_position),
+                        testTag = "poser_transform_mode_position",
+                    ),
+                ),
+                selectedValue = transformMode,
+                onSelect = { transformMode = it },
+                role = Role.Tab,
+                compact = true,
+                minTouchTargetHeight = 48.dp,
+                containerTestTag = "poser_transform_mode_toggle",
+                modifier = Modifier.fillMaxWidth(),
             )
-            ThemedLabeledSlider(
-                label = stringResource(R.string.world_poser_joint_yaw, activeJointLabel),
-                value = currentRot.yawDeg,
-                onValueChange = { host.avatarPoser.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(yawDeg = it)) },
-                onValueChangeFinished = { host.avatarPoser.commitAvatarPoseEdit() },
-                valueRange = -120f..120f,
-                unit = SliderValueUnit.DEGREES,
-                precisionStep = 1f,
-                defaultValue = 0f,
-                allowDirectInput = true,
-                worldInput = host.worldInput,
-                testTagPrefix = "poser_yaw",
-                sliderModifier = Modifier.testTag("poser_yaw_slider"),
-            )
-            ThemedLabeledSlider(
-                label = stringResource(R.string.world_poser_joint_roll, activeJointLabel),
-                value = currentRot.rollDeg,
-                onValueChange = { host.avatarPoser.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(rollDeg = it)) },
-                onValueChangeFinished = { host.avatarPoser.commitAvatarPoseEdit() },
-                valueRange = -120f..120f,
-                unit = SliderValueUnit.DEGREES,
-                precisionStep = 1f,
-                defaultValue = 0f,
-                allowDirectInput = true,
-                worldInput = host.worldInput,
-                testTagPrefix = "poser_roll",
-                sliderModifier = Modifier.testTag("poser_roll_slider"),
-            )
+            if (transformMode == PoserTransformMode.ROTATION) {
+                ThemedLabeledSlider(
+                    label = stringResource(R.string.world_poser_joint_pitch, activeJointLabel),
+                    value = currentRot.pitchDeg,
+                    onValueChange = { host.avatarPoser.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(pitchDeg = it)) },
+                    onValueChangeFinished = { host.avatarPoser.commitAvatarPoseEdit() },
+                    valueRange = -120f..120f,
+                    unit = SliderValueUnit.DEGREES,
+                    precisionStep = 1f,
+                    defaultValue = 0f,
+                    allowDirectInput = true,
+                    worldInput = host.worldInput,
+                    testTagPrefix = "poser_pitch",
+                    sliderModifier = Modifier.testTag("poser_pitch_slider"),
+                )
+                ThemedLabeledSlider(
+                    label = stringResource(R.string.world_poser_joint_yaw, activeJointLabel),
+                    value = currentRot.yawDeg,
+                    onValueChange = { host.avatarPoser.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(yawDeg = it)) },
+                    onValueChangeFinished = { host.avatarPoser.commitAvatarPoseEdit() },
+                    valueRange = -120f..120f,
+                    unit = SliderValueUnit.DEGREES,
+                    precisionStep = 1f,
+                    defaultValue = 0f,
+                    allowDirectInput = true,
+                    worldInput = host.worldInput,
+                    testTagPrefix = "poser_yaw",
+                    sliderModifier = Modifier.testTag("poser_yaw_slider"),
+                )
+                ThemedLabeledSlider(
+                    label = stringResource(R.string.world_poser_joint_roll, activeJointLabel),
+                    value = currentRot.rollDeg,
+                    onValueChange = { host.avatarPoser.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(rollDeg = it)) },
+                    onValueChangeFinished = { host.avatarPoser.commitAvatarPoseEdit() },
+                    valueRange = -120f..120f,
+                    unit = SliderValueUnit.DEGREES,
+                    precisionStep = 1f,
+                    defaultValue = 0f,
+                    allowDirectInput = true,
+                    worldInput = host.worldInput,
+                    testTagPrefix = "poser_roll",
+                    sliderModifier = Modifier.testTag("poser_roll_slider"),
+                )
+            } else {
+                val maxOffsetMm = BonePositionOffset.maxOffsetMetersForBone(activeJoint.boneName) * 1000f
+                ThemedLabeledSlider(
+                    label = stringResource(R.string.world_poser_joint_pos_x, activeJointLabel),
+                    value = currentPos.x * 1000f,
+                    onValueChange = {
+                        host.avatarPoser.setAvatarPoseBonePosition(
+                            activeJoint.boneName,
+                            currentPos.copy(x = it / 1000f),
+                        )
+                    },
+                    onValueChangeFinished = { host.avatarPoser.commitAvatarPoseEdit() },
+                    valueRange = -maxOffsetMm..maxOffsetMm,
+                    unit = SliderValueUnit.MILLIMETERS,
+                    precisionStep = 1f,
+                    defaultValue = 0f,
+                    allowDirectInput = true,
+                    worldInput = host.worldInput,
+                    testTagPrefix = "poser_pos_x",
+                    sliderModifier = Modifier.testTag("poser_pos_x_slider"),
+                )
+                ThemedLabeledSlider(
+                    label = stringResource(R.string.world_poser_joint_pos_y, activeJointLabel),
+                    value = currentPos.y * 1000f,
+                    onValueChange = {
+                        host.avatarPoser.setAvatarPoseBonePosition(
+                            activeJoint.boneName,
+                            currentPos.copy(y = it / 1000f),
+                        )
+                    },
+                    onValueChangeFinished = { host.avatarPoser.commitAvatarPoseEdit() },
+                    valueRange = -maxOffsetMm..maxOffsetMm,
+                    unit = SliderValueUnit.MILLIMETERS,
+                    precisionStep = 1f,
+                    defaultValue = 0f,
+                    allowDirectInput = true,
+                    worldInput = host.worldInput,
+                    testTagPrefix = "poser_pos_y",
+                    sliderModifier = Modifier.testTag("poser_pos_y_slider"),
+                )
+                ThemedLabeledSlider(
+                    label = stringResource(R.string.world_poser_joint_pos_z, activeJointLabel),
+                    value = currentPos.z * 1000f,
+                    onValueChange = {
+                        host.avatarPoser.setAvatarPoseBonePosition(
+                            activeJoint.boneName,
+                            currentPos.copy(z = it / 1000f),
+                        )
+                    },
+                    onValueChangeFinished = { host.avatarPoser.commitAvatarPoseEdit() },
+                    valueRange = -maxOffsetMm..maxOffsetMm,
+                    unit = SliderValueUnit.MILLIMETERS,
+                    precisionStep = 1f,
+                    defaultValue = 0f,
+                    allowDirectInput = true,
+                    worldInput = host.worldInput,
+                    testTagPrefix = "poser_pos_z",
+                    sliderModifier = Modifier.testTag("poser_pos_z_slider"),
+                )
+            }
 
             ThemedFlowActionRow(
                 horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
@@ -790,6 +923,11 @@ fun PoserDrawer(
             confirmTestTag = "poser_delete_group_preset_confirm",
         )
     }
+}
+
+private enum class PoserTransformMode {
+    ROTATION,
+    POSITION,
 }
 
 private const val POSER_SPATIAL_TRANSLATION_STEP_M = 0.1f
@@ -1139,6 +1277,124 @@ private fun PoserPublishAndCaptureSection(
 
     val showPublishDialog = rememberSaveable { mutableStateOf(false) }
     val showCaptureDialog = rememberSaveable { mutableStateOf(false) }
+    val showExportPoseFormatDialog = rememberSaveable { mutableStateOf(false) }
+
+    val handlePoseExportCreated: (Uri, String?, String?) -> Unit = { uri, token, metadata ->
+        val boneCount = metadata?.toIntOrNull() ?: 0
+        val _ = scope.launch {
+            val writeResult = withContext(Dispatchers.IO) {
+                SafPendingActionStore.writeStagedPayloadToUri(
+                    context = ctx,
+                    uri = uri,
+                    token = token,
+                    openErrorMessage = ctx.getString(R.string.world_poser_export_open_failed),
+                )
+            }
+            if (snack != null) {
+                val msg = writeResult.fold(
+                    onSuccess = {
+                        ctx.resources.getQuantityString(
+                            R.plurals.world_poser_export_pose_success,
+                            boneCount,
+                            boneCount,
+                        )
+                    },
+                    onFailure = { err ->
+                        ctx.getString(
+                            R.string.world_poser_export_pose_failed,
+                            err.toUserFacingError(ctx, R.string.world_poser_export_io_error, logTag = "PoserDrawer"),
+                        )
+                    },
+                )
+                val _ = snack.showSnackbar(msg)
+            }
+        }
+    }
+
+    val exportPoseJsonLauncher = rememberSafPendingCreateDocumentLauncher(
+        mimeType = "application/json",
+        onDocumentCreated = handlePoseExportCreated,
+    )
+    val exportPoseXmlLauncher = rememberSafPendingCreateDocumentLauncher(
+        mimeType = "application/xml",
+        onDocumentCreated = handlePoseExportCreated,
+    )
+
+    val importPoseLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val _ = scope.launch {
+            val readResult = withContext(Dispatchers.IO) {
+                SafDocumentReader.readDocument(
+                    context = ctx,
+                    uri = uri,
+                    maxBytes = PoseFileCodec.MAX_POSE_FILE_BYTES,
+                )
+            }
+            when (readResult) {
+                is SafDocumentReadResult.TooLarge -> {
+                    if (snack != null) {
+                        val _ = snack.showSnackbar(ctx.getString(R.string.world_poser_import_pose_too_large))
+                    }
+                }
+
+                is SafDocumentReadResult.Unreadable -> {
+                    if (snack != null) {
+                        val _ = snack.showSnackbar(
+                            ctx.getString(R.string.world_poser_import_pose_failed, readResult.message),
+                        )
+                    }
+                }
+
+                is SafDocumentReadResult.Success -> {
+                    val decodedResult = withContext(Dispatchers.IO) {
+                        PoseFileCodec.decode(
+                            raw = readResult.bytes.toString(Charsets.UTF_8),
+                            fallbackName = readResult.displayName,
+                        )
+                    }
+                    decodedResult.fold(
+                        onSuccess = { decoded ->
+                            host.avatarPoser.importAvatarPose(
+                                rotations = decoded.rotations,
+                                positions = decoded.positions,
+                                presetName = decoded.name,
+                            )
+                            if (snack != null) {
+                                val loadedCount = decoded.activeBoneCount
+                                val msg = if (decoded.skippedBoneCount > 0) {
+                                    ctx.resources.getQuantityString(
+                                        R.plurals.world_poser_import_pose_success_skipped,
+                                        loadedCount,
+                                        loadedCount,
+                                        decoded.skippedBoneCount,
+                                    )
+                                } else {
+                                    ctx.resources.getQuantityString(
+                                        R.plurals.world_poser_import_pose_success,
+                                        loadedCount,
+                                        loadedCount,
+                                    )
+                                }
+                                val _ = snack.showSnackbar(msg)
+                            }
+                        },
+                        onFailure = { err ->
+                            if (snack != null) {
+                                val _ = snack.showSnackbar(
+                                    ctx.getString(
+                                        R.string.world_poser_import_pose_failed,
+                                        err.toUserFacingError(ctx, R.string.world_poser_invalid_pose, logTag = "PoserDrawer"),
+                                    ),
+                                )
+                            }
+                        },
+                    )
+                }
+            }
+        }
+    }
 
     val exportAnimLauncher = rememberSafPendingCreateDocumentLauncher(
         mimeType = "application/octet-stream",
@@ -1273,6 +1529,133 @@ private fun PoserPublishAndCaptureSection(
             Spacer(Modifier.width(6.dp))
             Text(stringResource(R.string.world_poser_export_anim_action))
         }
+        ThemedButton(
+            onClick = {
+                val _ = importPoseLauncher.safeLaunch(
+                    arrayOf("application/json", "application/xml", "text/xml", "text/plain", "*/*"),
+                ) {
+                    if (snack != null) {
+                        scope.launch {
+                            val _ = snack.showSnackbar(ctx.getString(R.string.picker_file_unavailable))
+                        }
+                    }
+                }
+            },
+            variant = ThemedButtonVariant.OUTLINED,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("poser_import_pose_button"),
+        ) {
+            Icon(LinkpointIcons.Action.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
+            Text(stringResource(R.string.world_poser_import_pose_action))
+        }
+        ThemedButton(
+            onClick = { showExportPoseFormatDialog.value = true },
+            enabled = poseState.activeBoneCount > 0,
+            variant = ThemedButtonVariant.OUTLINED,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("poser_export_pose_button"),
+        ) {
+            Icon(LinkpointIcons.Action.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
+            Text(stringResource(R.string.world_poser_export_pose_action))
+        }
+    }
+
+    if (showExportPoseFormatDialog.value) {
+        val baseName = suggestedFileBaseName
+            .trim()
+            .replace(Regex("[^A-Za-z0-9_-]+"), "_")
+            .trim('_')
+            .ifBlank { "custom_pose" }
+        val onPoseStageFailed: (Throwable) -> Unit = { err ->
+            if (snack != null) {
+                val _ = scope.launch {
+                    val _ = snack.showSnackbar(
+                        ctx.getString(
+                            R.string.world_poser_export_pose_failed,
+                            err.toUserFacingError(ctx, R.string.world_poser_export_io_error, logTag = "PoserDrawer"),
+                        ),
+                    )
+                }
+            }
+        }
+        val onPosePickerUnavailable: () -> Unit = {
+            if (snack != null) {
+                val _ = scope.launch {
+                    val _ = snack.showSnackbar(ctx.getString(R.string.picker_file_unavailable))
+                }
+            }
+        }
+        ThemedAlertDialog(
+            onDismissRequest = { showExportPoseFormatDialog.value = false },
+            title = { Text(stringResource(R.string.world_poser_export_pose_dialog_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                    Text(stringResource(R.string.world_poser_export_pose_dialog_body))
+                    ThemedButton(
+                        onClick = {
+                            showExportPoseFormatDialog.value = false
+                            val preset = PosePreset(
+                                id = UUID.randomUUID().toString().take(8),
+                                name = suggestedName,
+                                rotations = poseState.rotations,
+                                positions = poseState.positions,
+                            )
+                            exportPoseJsonLauncher.launchWithStagedText(
+                                suggestedFileName = "$baseName.json",
+                                content = PoseFileCodec.encodeJson(preset),
+                                metadata = poseState.activeBoneCount.toString(),
+                                onStageFailed = onPoseStageFailed,
+                                onUnavailable = { onPosePickerUnavailable() },
+                            )
+                        },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("poser_export_pose_format_json"),
+                    ) {
+                        Text(stringResource(R.string.world_poser_export_pose_format_json))
+                    }
+                    ThemedButton(
+                        onClick = {
+                            showExportPoseFormatDialog.value = false
+                            val xml = PoseFileCodec.encodeFirestormXml(
+                                name = suggestedName,
+                                rotations = poseState.rotations,
+                                positions = poseState.positions,
+                            )
+                            exportPoseXmlLauncher.launchWithStagedText(
+                                suggestedFileName = "$baseName.xml",
+                                content = xml,
+                                metadata = poseState.activeBoneCount.toString(),
+                                onStageFailed = onPoseStageFailed,
+                                onUnavailable = { onPosePickerUnavailable() },
+                            )
+                        },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("poser_export_pose_format_xml"),
+                    ) {
+                        Text(stringResource(R.string.world_poser_export_pose_format_xml))
+                    }
+                }
+            },
+            confirmButton = {
+                ThemedButton(
+                    onClick = { showExportPoseFormatDialog.value = false },
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text(stringResource(R.string.commerce_grid_search_cancel))
+                }
+            },
+        )
     }
 
     if (showPublishDialog.value) {
