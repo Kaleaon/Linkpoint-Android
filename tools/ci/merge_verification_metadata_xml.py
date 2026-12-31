@@ -28,15 +28,27 @@ input file, or conflicting root/section wrapper edits.
 
 from __future__ import annotations
 
-import argparse
 from dataclasses import dataclass
 import re
-import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-DEFAULT_MARKER_SIZE = 7
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from xml_merge_common import (  # noqa: E402
+    DEFAULT_MARKER_SIZE,
+    fallback_git_merge_file,
+    format_conflict,
+    merge_keyed_blocks,
+    merge_scalar,
+    normalize_newlines,
+    read_merge_inputs,
+    run_merge_driver_cli,
+)
+
 CONFIG_SCALAR_TAGS = ("verify-metadata", "verify-signatures", "key-servers")
 ALLOWED_CONFIG_TAGS = frozenset((*CONFIG_SCALAR_TAGS, "ignored-keys", "trusted-keys"))
 ALLOWED_ARTIFACT_CHECK_TAGS = frozenset(("sha256", "pgp"))
@@ -103,10 +115,6 @@ class ParsedMetadata:
     components_open: str
     components_close: str
     components: dict[tuple[str, str, str], str]
-
-
-def _normalize_newlines(text: str) -> str:
-    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def _local_tag(tag: str) -> str:
@@ -302,7 +310,7 @@ def _parse_verification_metadata(
     Raises `ValueError` on malformed XML, unsupported tags, missing required
     attributes, or duplicate component/key id-and-scope coordinates in one file.
     """
-    normalized = _normalize_newlines(raw_text)
+    normalized = normalize_newlines(raw_text)
     if allow_empty and normalized == "":
         return None
 
@@ -423,88 +431,6 @@ def _parse_verification_metadata(
     )
 
 
-def _merge_scalar(base: str | None, ours: str, theirs: str) -> str | None:
-    if ours == theirs:
-        return ours
-    if base is None:
-        return None
-    if ours == base:
-        return theirs
-    if theirs == base:
-        return ours
-    return None
-
-
-def _format_conflict(
-    ours_block: str | None,
-    theirs_block: str | None,
-    marker_size: int,
-) -> str:
-    lines = [f"{'<' * marker_size} ours"]
-    if ours_block is not None:
-        lines.append(ours_block)
-    lines.append("=" * marker_size)
-    if theirs_block is not None:
-        lines.append(theirs_block)
-    lines.append(f"{'>' * marker_size} theirs")
-    return "\n".join(lines)
-
-
-def _merge_keyed_blocks(
-    base_map: dict,
-    ours_map: dict,
-    theirs_map: dict,
-    marker_size: int,
-) -> tuple[list[str], bool]:
-    all_keys = sorted(base_map.keys() | ours_map.keys() | theirs_map.keys())
-    merged_blocks: list[str] = []
-    has_conflict = False
-
-    for key in all_keys:
-        b = base_map.get(key)
-        o = ours_map.get(key)
-        t = theirs_map.get(key)
-
-        if o == t:
-            if o is not None:
-                merged_blocks.append(o)
-        elif o == b:
-            if t is not None:
-                merged_blocks.append(t)
-        elif t == b:
-            if o is not None:
-                merged_blocks.append(o)
-        else:
-            has_conflict = True
-            merged_blocks.append(_format_conflict(o, t, marker_size))
-
-    return merged_blocks, has_conflict
-
-
-def _fallback_git_merge_file(
-    base_path: Path,
-    ours_path: Path,
-    theirs_path: Path,
-    marker_size: int,
-) -> int:
-    cmd = [
-        "git",
-        "merge-file",
-        f"--marker-size={marker_size}",
-        "-L",
-        "ours",
-        "-L",
-        "base",
-        "-L",
-        "theirs",
-        str(ours_path),
-        str(base_path),
-        str(theirs_path),
-    ]
-    result = subprocess.run(cmd, check=False)
-    return result.returncode
-
-
 def merge_verification_metadata(
     base_path: Path,
     ours_path: Path,
@@ -517,51 +443,48 @@ def merge_verification_metadata(
     Returns `0` on clean merge, `1` on conflict, or the exit code of
     `git merge-file` on fallback.
     """
-    if marker_size < 1:
-        marker_size = DEFAULT_MARKER_SIZE
-
-    try:
-        base_raw = base_path.read_text(encoding="utf-8")
-        ours_raw = ours_path.read_text(encoding="utf-8")
-        theirs_raw = theirs_path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        return _fallback_git_merge_file(base_path, ours_path, theirs_path, marker_size)
+    marker_size, raw_inputs = read_merge_inputs(
+        base_path, ours_path, theirs_path, marker_size=marker_size
+    )
+    if raw_inputs is None:
+        return fallback_git_merge_file(base_path, ours_path, theirs_path, marker_size)
+    base_raw, ours_raw, theirs_raw = raw_inputs
 
     try:
         base_doc = _parse_verification_metadata(base_raw, base_path, allow_empty=True)
         ours_doc = _parse_verification_metadata(ours_raw, ours_path)
         theirs_doc = _parse_verification_metadata(theirs_raw, theirs_path)
     except ValueError:
-        return _fallback_git_merge_file(base_path, ours_path, theirs_path, marker_size)
+        return fallback_git_merge_file(base_path, ours_path, theirs_path, marker_size)
 
     assert ours_doc is not None and theirs_doc is not None
 
-    merged_prefix = _merge_scalar(
+    merged_prefix = merge_scalar(
         base_doc.prefix if base_doc is not None else None,
         ours_doc.prefix,
         theirs_doc.prefix,
     )
-    merged_suffix = _merge_scalar(
+    merged_suffix = merge_scalar(
         base_doc.suffix if base_doc is not None else None,
         ours_doc.suffix,
         theirs_doc.suffix,
     )
-    merged_config_open = _merge_scalar(
+    merged_config_open = merge_scalar(
         base_doc.config_open if base_doc is not None else None,
         ours_doc.config_open,
         theirs_doc.config_open,
     )
-    merged_config_close = _merge_scalar(
+    merged_config_close = merge_scalar(
         base_doc.config_close if base_doc is not None else None,
         ours_doc.config_close,
         theirs_doc.config_close,
     )
-    merged_components_open = _merge_scalar(
+    merged_components_open = merge_scalar(
         base_doc.components_open if base_doc is not None else None,
         ours_doc.components_open,
         theirs_doc.components_open,
     )
-    merged_components_close = _merge_scalar(
+    merged_components_close = merge_scalar(
         base_doc.components_close if base_doc is not None else None,
         ours_doc.components_close,
         theirs_doc.components_close,
@@ -574,7 +497,7 @@ def merge_verification_metadata(
         or merged_components_open is None
         or merged_components_close is None
     ):
-        return _fallback_git_merge_file(base_path, ours_path, theirs_path, marker_size)
+        return fallback_git_merge_file(base_path, ours_path, theirs_path, marker_size)
 
     has_conflict = False
     config_lines: list[str] = [merged_config_open]
@@ -589,11 +512,11 @@ def merge_verification_metadata(
                 config_lines.append(o_val)
         else:
             has_conflict = True
-            config_lines.append(_format_conflict(o_val, t_val, marker_size))
+            config_lines.append(format_conflict(o_val, t_val, marker_size))
 
     # Merge <ignored-keys>
     base_ik = base_doc.ignored_keys if base_doc is not None else {}
-    merged_ik, ik_conflict = _merge_keyed_blocks(
+    merged_ik, ik_conflict = merge_keyed_blocks(
         base_ik, ours_doc.ignored_keys, theirs_doc.ignored_keys, marker_size
     )
     has_conflict = has_conflict or ik_conflict
@@ -606,7 +529,7 @@ def merge_verification_metadata(
 
     # Merge <trusted-keys>
     base_tk = base_doc.trusted_keys if base_doc is not None else {}
-    merged_tk, tk_conflict = _merge_keyed_blocks(
+    merged_tk, tk_conflict = merge_keyed_blocks(
         base_tk, ours_doc.trusted_keys, theirs_doc.trusted_keys, marker_size
     )
     has_conflict = has_conflict or tk_conflict
@@ -621,7 +544,7 @@ def merge_verification_metadata(
 
     # Merge <components>
     base_comp = base_doc.components if base_doc is not None else {}
-    merged_comp, comp_conflict = _merge_keyed_blocks(
+    merged_comp, comp_conflict = merge_keyed_blocks(
         base_comp, ours_doc.components, theirs_doc.components, marker_size
     )
     has_conflict = has_conflict or comp_conflict
@@ -636,37 +559,11 @@ def merge_verification_metadata(
     return 1 if has_conflict else 0
 
 
-def _parse_marker_size(raw: str | None) -> int:
-    if raw is None:
-        return DEFAULT_MARKER_SIZE
-    try:
-        parsed = int(raw)
-    except ValueError:
-        return DEFAULT_MARKER_SIZE
-    return parsed if parsed >= 1 else DEFAULT_MARKER_SIZE
-
-
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Git three-way component-level XML merge driver for Gradle verification metadata."
-    )
-    parser.add_argument("base", type=Path, help="Path to common ancestor version (%%O).")
-    parser.add_argument(
-        "ours", type=Path, help="Path to current/ours version (%%A), overwritten in place."
-    )
-    parser.add_argument("theirs", type=Path, help="Path to other/theirs version (%%B).")
-    parser.add_argument(
-        "marker_size",
-        nargs="?",
-        default=None,
-        help="Optional conflict marker length (%%L, default: 7).",
-    )
-    args = parser.parse_args(argv)
-    return merge_verification_metadata(
-        args.base,
-        args.ours,
-        args.theirs,
-        marker_size=_parse_marker_size(args.marker_size),
+    return run_merge_driver_cli(
+        description="Git three-way component-level XML merge driver for Gradle verification metadata.",
+        merge_fn=merge_verification_metadata,
+        argv=argv,
     )
 
 

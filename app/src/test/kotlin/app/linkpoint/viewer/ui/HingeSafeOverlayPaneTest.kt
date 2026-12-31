@@ -749,4 +749,16 @@ class HingeSafeOverlayPaneTest {
         assertEquals(HingeSafeOverlayHorizontalAnchor.LEADING, actionStart.horizontalAnchor)
         assertEquals(HingeSafeOverlayHorizontalAnchor.TRAILING, actionEnd.horizontalAnchor)
     }
+
+    @Test
+    fun resolveWorldOverlayHorizontalAnchorSwitchesToLeadingWhenDockedDrawerActive() {
+        assertEquals(
+            HingeSafeOverlayHorizontalAnchor.LEADING,
+            resolveWorldOverlayHorizontalAnchor(dockedTrailingDrawerActive = true),
+        )
+        assertEquals(
+            HingeSafeOverlayHorizontalAnchor.TRAILING,
+            resolveWorldOverlayHorizontalAnchor(dockedTrailingDrawerActive = false),
+        )
+    }
 }

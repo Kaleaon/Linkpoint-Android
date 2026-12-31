@@ -456,7 +456,12 @@ class ThemedModalChromeContractTest {
 
                 CardStyle.CHAMFER -> {
                     assertTrue("${pack.key} must use CutCornerShape", shape is CutCornerShape)
-                    assertEquals("${pack.key} must use chamfered bar handle", SheetDragHandleStyle.CHAMFERED_BAR, handle)
+                    val expectedHandle = if (pack.navChrome == NavChrome.STARGATE_COMMAND) {
+                        SheetDragHandleStyle.STARGATE_CHEVRON_HANDLE
+                    } else {
+                        SheetDragHandleStyle.CHAMFERED_BAR
+                    }
+                    assertEquals("${pack.key} drag handle must match Stargate vs Cyberpunk", expectedHandle, handle)
                 }
 
                 CardStyle.FLAT -> {
@@ -982,8 +987,82 @@ class ThemedModalChromeContractTest {
         assertEquals(Color.Transparent, cyberpunkFooterChrome.backgroundColor)
         assertEquals(2.dp, cyberpunkFooterChrome.horizontalInsetOffset)
 
+        val stargatePalette = Palettes.byKey("stargate_atlantis")
+        val stargateCs = buildLinkpointColorScheme(stargatePalette, LayoutPacks.STARGATE)
+        val stargateExtra = buildLinkpointExtraColors(stargatePalette, LayoutPacks.STARGATE)
+        val stargateLook = LookResolver.resolve(LayoutPacks.STARGATE, stargateCs, stargateExtra)
+        val stargateFooterChrome = resolveThemedDialogFooterChrome(
+            tokens = stargateLook.dialogFooterChrome,
+            colorScheme = stargateCs,
+            chromeProfile = stargateLook.chromeProfile,
+        )
+        assertTrue(stargateFooterChrome.showDivider)
+        assertEquals(THEMED_DIALOG_STARGATE_FOOTER_DIVIDER_TAG, stargateFooterChrome.dividerTestTag)
+        assertEquals(Color.Transparent, stargateFooterChrome.backgroundColor)
+        assertEquals(2.dp, stargateFooterChrome.horizontalInsetOffset)
+
         assertTrue(sheetTopShapeFor(LayoutPacks.PRESS) is RoundedCornerShape)
         assertTrue(sheetLeadingEdgeShapeFor(LayoutPacks.PRESS) is RoundedCornerShape)
+    }
+
+    @Test
+    fun stargateChevronDragHandleContractAndContrastAcrossAllPalettes() {
+        assertEquals(SheetDragHandleStyle.STARGATE_CHEVRON_HANDLE, sheetDragHandleStyleFor(LayoutPacks.STARGATE))
+        assertEquals(SheetDragHandleStyle.CHAMFERED_BAR, sheetDragHandleStyleFor(LayoutPacks.CYBERPUNK))
+
+        val typography = Typography()
+        val cyberpunkPalette = Palettes.byKey("cyber_ice")
+        val cyberpunkCs = buildLinkpointColorScheme(cyberpunkPalette, LayoutPacks.CYBERPUNK)
+        val cyberpunkExtra = buildLinkpointExtraColors(cyberpunkPalette, LayoutPacks.CYBERPUNK)
+        val cyberpunkLook = LookResolver.resolve(LayoutPacks.CYBERPUNK, cyberpunkCs, cyberpunkExtra)
+        assertEquals(
+            LookResolver.sheetChamferDragHandleShapeFor(cyberpunkLook),
+            sheetDragHandleShapeFor(SheetDragHandleStyle.CHAMFERED_BAR, cyberpunkLook),
+        )
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.STARGATE)
+            for (highContrast in listOf(false, true)) {
+                val look = LookResolver.resolve(
+                    layout = LayoutPacks.STARGATE,
+                    colorScheme = cs,
+                    extra = extra,
+                    highContrast = highContrast,
+                )
+                assertNull(
+                    "${palette.key} (hc=$highContrast) STARGATE_CHEVRON_HANDLE must resolve null clip shape",
+                    sheetDragHandleShapeFor(SheetDragHandleStyle.STARGATE_CHEVRON_HANDLE, look),
+                )
+                val tokens = modalChromeTokens(
+                    pack = LayoutPacks.STARGATE,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typography,
+                    extra = extra,
+                    resolvedLook = look,
+                )
+                val tactical = stargateTacticalColors(
+                    colorScheme = cs,
+                    accentColor = tokens.dragHandleColor,
+                    surfaceBackground = tokens.opaqueSurfaceRef,
+                    highContrast = highContrast,
+                )
+                val floor = ColorContrast.chromeFloor(highContrast)
+                assertMinContrast(
+                    "${palette.key} (hc=$highContrast) Stargate chevronActive vs opaqueSurfaceRef",
+                    tactical.chevronActive,
+                    tokens.opaqueSurfaceRef,
+                    floor,
+                )
+                assertMinContrast(
+                    "${palette.key} (hc=$highContrast) Stargate chevronIdle vs opaqueSurfaceRef",
+                    tactical.chevronIdle,
+                    tokens.opaqueSurfaceRef,
+                    floor,
+                )
+            }
+        }
     }
 
     @Test

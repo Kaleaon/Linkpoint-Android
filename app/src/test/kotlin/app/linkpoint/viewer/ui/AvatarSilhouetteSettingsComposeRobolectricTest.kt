@@ -6,12 +6,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
@@ -52,10 +53,11 @@ class AvatarSilhouetteSettingsComposeRobolectricTest {
         }
 
         // Switch to the Mesh & Avatars tab.
-        val avatarsTab = composeRule.onNodeWithText("Mesh & Avatars")
+        val avatarsTab = composeRule.onNodeWithTag("settings_graphics_tab_mesh_avatars")
         val _ = avatarsTab.performScrollTo()
-        val _ = avatarsTab.performClick()
+        val _ = avatarsTab.performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
+        val _ = avatarsTab.assertIsSelected()
 
         // Default is FRESNEL_REVEAL.
         val fresnelNode = composeRule.onNodeWithTag("settings_avatar_silhouette_fresnel_reveal")

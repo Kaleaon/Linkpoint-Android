@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,9 +36,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
@@ -53,6 +52,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import java.util.UUID
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 /**
  * Shared horizontal Material Swatch Tray rendered in [BuildStudioTextureTab] above the Legacy
@@ -104,7 +104,7 @@ fun BuildStudioMaterialSwatchTray(
                 verticalSpacing = densityTokens.itemSpacing,
                 title = {
                     Text(
-                        text = viewerStringResource("world_build_studio_swatch_tray_title", "Material Swatches"),
+                        text = stringResource(BuildStudioR.string.world_build_studio_swatch_tray_title),
                         style = MaterialTheme.typography.titleMedium,
                         color = contentCs.onSurface,
                         maxLines = 1,
@@ -132,7 +132,7 @@ fun BuildStudioMaterialSwatchTray(
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Text(
-                                    text = viewerStringResource("world_build_studio_swatch_pick_face", "Pick Face"),
+                                    text = stringResource(BuildStudioR.string.world_build_studio_swatch_pick_face),
                                     modifier = Modifier.padding(start = densityTokens.compactSpacing),
                                 )
                             }
@@ -144,7 +144,7 @@ fun BuildStudioMaterialSwatchTray(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("build_swatch_save_current"),
                         ) {
-                            Text(text = viewerStringResource("world_build_studio_swatch_save", "Save"))
+                            Text(text = stringResource(BuildStudioR.string.world_build_studio_swatch_save))
                         }
                     }
                 },
@@ -153,7 +153,7 @@ fun BuildStudioMaterialSwatchTray(
             // Horizontal Swatch Strip (or empty state hint)
             if (swatches.isEmpty()) {
                 Text(
-                    text = viewerStringResource("world_build_studio_swatch_empty_hint", "Tap Pick Face or Save to store up to 12 reusable materials"),
+                    text = stringResource(BuildStudioR.string.world_build_studio_swatch_empty_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("build_swatch_empty_hint"),
@@ -215,9 +215,9 @@ fun BuildStudioMaterialSwatchTray(
                                         imageVector = LinkpointIcons.Action.Pin,
                                         contentDescription = stringResource(
                                             if (activeSwatch.pinned) {
-                                                ViewerResourceBridge.stringResByName("world_build_studio_swatch_unpin_cd", "Unpin swatch")
+                                                BuildStudioR.string.world_build_studio_swatch_unpin_cd
                                             } else {
-                                                ViewerResourceBridge.stringResByName("world_build_studio_swatch_pin_cd", "Pin swatch")
+                                                BuildStudioR.string.world_build_studio_swatch_pin_cd
                                             },
                                         ),
                                         modifier = Modifier.size(18.dp),
@@ -231,7 +231,7 @@ fun BuildStudioMaterialSwatchTray(
                                 ) {
                                     Icon(
                                         imageVector = LinkpointIcons.Action.Trash,
-                                        contentDescription = viewerStringResource("world_build_studio_swatch_delete_cd", "Delete swatch"),
+                                        contentDescription = stringResource(BuildStudioR.string.world_build_studio_swatch_delete_cd),
                                         modifier = Modifier.size(18.dp),
                                     )
                                 }
@@ -243,7 +243,7 @@ fun BuildStudioMaterialSwatchTray(
                                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                             .testTag("build_swatch_clear"),
                                     ) {
-                                        Text(text = viewerStringResource("world_build_studio_swatch_clear", "Clear"))
+                                        Text(text = stringResource(BuildStudioR.string.world_build_studio_swatch_clear))
                                     }
                                 }
                             }
@@ -261,25 +261,25 @@ fun BuildStudioMaterialSwatchTray(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 SwatchChannelFilterChip(
-                    label = viewerStringResource("world_build_studio_swatch_channel_pbr", "PBR Material"),
+                    label = stringResource(BuildStudioR.string.world_build_studio_swatch_channel_pbr),
                     selected = channels.pbrMaterial,
                     onClick = { onChannelsChange(channels.copy(pbrMaterial = !channels.pbrMaterial)) },
                     testTag = "build_swatch_chip_pbr",
                 )
                 SwatchChannelFilterChip(
-                    label = viewerStringResource("world_build_studio_swatch_channel_diffuse", "Diffuse"),
+                    label = stringResource(BuildStudioR.string.world_build_studio_swatch_channel_diffuse),
                     selected = channels.diffuse,
                     onClick = { onChannelsChange(channels.copy(diffuse = !channels.diffuse)) },
                     testTag = "build_swatch_chip_diffuse",
                 )
                 SwatchChannelFilterChip(
-                    label = viewerStringResource("world_build_studio_swatch_channel_blinn_phong", "Blinn-Phong"),
+                    label = stringResource(BuildStudioR.string.world_build_studio_swatch_channel_blinn_phong),
                     selected = channels.blinnPhong,
                     onClick = { onChannelsChange(channels.copy(blinnPhong = !channels.blinnPhong)) },
                     testTag = "build_swatch_chip_blinn_phong",
                 )
                 SwatchChannelFilterChip(
-                    label = viewerStringResource("world_build_studio_swatch_channel_uv_scale", "UV / Scale"),
+                    label = stringResource(BuildStudioR.string.world_build_studio_swatch_channel_uv_scale),
                     selected = channels.uvScale,
                     onClick = { onChannelsChange(channels.copy(uvScale = !channels.uvScale)) },
                     testTag = "build_swatch_chip_uv_scale",
@@ -351,9 +351,9 @@ private fun MaterialSwatchTile(
     }
     val modeBadgeText = stringResource(
         if (swatch.hasPbr) {
-            ViewerResourceBridge.stringResByName("world_build_studio_mode_pbr", "PBR Material")
+            BuildStudioR.string.world_build_studio_mode_pbr
         } else {
-            ViewerResourceBridge.stringResByName("world_build_studio_mode_legacy", "Legacy")
+            BuildStudioR.string.world_build_studio_mode_legacy
         },
     )
     val displayLabel = swatch.label.ifBlank {
@@ -362,12 +362,10 @@ private fun MaterialSwatchTile(
             (swatch.sourceFaceIndex ?: 0).coerceAtLeast(0),
         )
     }
-    val tileCd = viewerStringResource(
-        "world_build_studio_swatch_tile_cd",
-        "%1\$s (%2\$s)",
-        displayLabel,
-        modeBadgeText,
-    )
+    val tileCd = stringResource(BuildStudioR.string.world_build_studio_swatch_tile_cd, displayLabel, modeBadgeText)
+
+    val fontScale = currentEffectiveFontScale().coerceIn(1f, 2f)
+    val tileWidth = (128f * fontScale).dp
 
     ThemedSurface(
         onClick = onClick,
@@ -377,7 +375,7 @@ private fun MaterialSwatchTile(
         border = border,
         enabled = enabled,
         modifier = modifier
-            .width(96.dp)
+            .width(tileWidth)
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clip(look.tileShape)
             .semantics {
@@ -394,7 +392,7 @@ private fun MaterialSwatchTile(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(1f)
+                    .heightIn(min = 80.dp, max = 80.dp)
                     .clip(look.tileShape)
                     .background(contentCs.surfaceContainerLowest),
             ) {
@@ -548,7 +546,7 @@ fun BuildStudioFaceDropperBar(
                 modifier = Modifier.size(18.dp),
             )
             Text(
-                text = viewerStringResource("world_build_studio_face_dropper_prompt", "Tap any face to sample material"),
+                text = stringResource(BuildStudioR.string.world_build_studio_face_dropper_prompt),
                 style = MaterialTheme.typography.bodyMedium,
                 color = contentCs.onSurface,
                 maxLines = 1,
@@ -563,7 +561,7 @@ fun BuildStudioFaceDropperBar(
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Action.Close,
-                    contentDescription = viewerStringResource("world_build_studio_face_dropper_cancel_cd", "Cancel face sampling"),
+                    contentDescription = stringResource(BuildStudioR.string.world_build_studio_face_dropper_cancel_cd),
                     tint = contentCs.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
                 )

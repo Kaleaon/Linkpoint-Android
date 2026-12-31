@@ -86,10 +86,19 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.ParcelAudioBarContent
+import app.linkpoint.viewer.ui.components.SheetDragHandleStyle
 import app.linkpoint.viewer.ui.components.StargateTacticalColors
 import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
+import app.linkpoint.viewer.ui.components.THEMED_DIALOG_CYBERPUNK_FOOTER_DIVIDER_TAG
+import app.linkpoint.viewer.ui.components.THEMED_DIALOG_FOOTER_ACTION_ROW_TAG
+import app.linkpoint.viewer.ui.components.THEMED_DIALOG_STARGATE_FOOTER_DIVIDER_TAG
+import app.linkpoint.viewer.ui.components.THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG
+import app.linkpoint.viewer.ui.components.THEMED_SHEET_STARGATE_DRAG_HANDLE_TAG
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
+import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
@@ -111,6 +120,8 @@ import app.linkpoint.viewer.ui.components.resolveStargateChevronSegments
 import app.linkpoint.viewer.ui.components.resolveStargateCornerChamfers
 import app.linkpoint.viewer.ui.components.resolveStargateTacticalFrameColors
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
+import app.linkpoint.viewer.ui.components.sheetDragHandleShapeFor
+import app.linkpoint.viewer.ui.components.sheetDragHandleStyleFor
 import app.linkpoint.viewer.ui.components.sheetLeadingEdgeShapeFor
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
 import app.linkpoint.viewer.ui.components.shouldUseStargateViewportOverlayTacticalFrame
@@ -232,6 +243,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                     colorScheme = cs,
                     accentColor = cs.primary,
                     surfaceBackground = opaqueBg,
+                    highContrast = false,
                 )
                 assertTrue(
                     "Border contrast < 3.0:1 for palette=${palette.key}",
@@ -304,6 +316,7 @@ class StargateTacticalFramingComposeRobolectricTest {
             val stripColors = resolveStargateChevronStripColors(
                 colorScheme = colorScheme,
                 surfaceBackground = colorScheme.surfaceContainerLow,
+                highContrast = false,
             )
             val stripActiveRatio = ColorContrast.contrastRatio(stripColors.active, refBg)
             val stripEngagedRatio = ColorContrast.contrastRatio(stripColors.engaged, refBg)
@@ -324,6 +337,7 @@ class StargateTacticalFramingComposeRobolectricTest {
             val loginColors = stargateTacticalColors(
                 colorScheme = colorScheme,
                 surfaceBackground = colorScheme.surfaceContainerLow,
+                highContrast = false,
             )
             val loginActiveRatio = ColorContrast.contrastRatio(loginColors.chevronActive, refBg)
             val loginIdleRatio = ColorContrast.contrastRatio(loginColors.chevronIdle, refBg)
@@ -452,6 +466,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                     colorScheme = cs,
                     accentColor = cs.secondary,
                     surfaceBackground = surfaceConfig.containerColor,
+                    highContrast = false,
                 )
                 WorldChatBar(
                     host = app.host,
@@ -657,6 +672,7 @@ class StargateTacticalFramingComposeRobolectricTest {
             colorScheme = stargateCs,
             accentColor = stargateCs.primary,
             surfaceBackground = stargateCs.background,
+            highContrast = false,
         )
         val backdropColor = Color(0xFFFF00FF)
 
@@ -1115,6 +1131,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                     colorScheme = cs,
                     accentColor = cs.primary,
                     surfaceBackground = look.panelSurface.copy(alpha = pillAlpha),
+                    highContrast = look.highContrast,
                 )
                 NearbyChatOverlayStrip(
                     toasts = listOf(sampleToast),
@@ -1222,6 +1239,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                     colorScheme = cs,
                     accentColor = cs.primary,
                     surfaceBackground = cardColor,
+                    highContrast = false,
                 )
                 Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
                     LiveDesignPreviewCard(
@@ -1382,11 +1400,13 @@ class StargateTacticalFramingComposeRobolectricTest {
                     colorScheme = cs,
                     accentColor = cs.primary,
                     surfaceBackground = hubChrome.profileSurfaceColor,
+                    highContrast = false,
                 )
                 expectedTileTactical = stargateTacticalColors(
                     colorScheme = cs,
                     accentColor = cs.primary,
                     surfaceBackground = hubChrome.tileSurfaceColor,
+                    highContrast = false,
                 )
                 Box(modifier = Modifier.fillMaxSize()) {
                     MoreScreen(host = app.host)
@@ -1462,6 +1482,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                         containerColor = bottomBg,
                         colorScheme = cs,
                         topSurfaceColor = chrome.titleBarBackground,
+                        highContrast = false,
                     )
 
                     val topBorderRatio = ColorContrast.contrastRatio(frameColors.topBorderColor, titleBarBg)
@@ -1695,6 +1716,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                 colorScheme = stargateCs,
                 accentColor = stargateCs.primary,
                 surfaceBackground = stargateLook.cardSurface,
+                highContrast = stargateLook.highContrast,
             )
             val opaqueCardBg = stargateLook.cardSurface.copy(alpha = 1f)
             assertTrue(
@@ -1783,6 +1805,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                     colorScheme = cs,
                     accentColor = cs.primary,
                     surfaceBackground = look.panelSurface,
+                    highContrast = look.highContrast,
                 )
                 WorldChatBar(
                     host = app.host,
@@ -2299,6 +2322,7 @@ class StargateTacticalFramingComposeRobolectricTest {
             colorScheme = cs,
             accentColor = cs.primary,
             surfaceBackground = cs.surfaceContainerLow,
+            highContrast = false,
         ).chevronActive.toArgb()
 
         var showDragHandle by mutableStateOf(true)
@@ -2374,6 +2398,144 @@ class StargateTacticalFramingComposeRobolectricTest {
             expectedChevronArgb,
             sampleTopCenterNotchPixel(),
         )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun stargateChevronDragHandleRendersThreeSymmetricChevronsAndRespectsPackSwitchingAndHighContrast() {
+        val palette = Palettes.byKey("stargate")
+        val cs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
+        val extra = buildLinkpointExtraColors(palette, LayoutPacks.STARGATE)
+        val typography = Typography()
+
+        assertEquals(SheetDragHandleStyle.STARGATE_CHEVRON_HANDLE, sheetDragHandleStyleFor(LayoutPacks.STARGATE))
+        assertEquals(SheetDragHandleStyle.CHAMFERED_BAR, sheetDragHandleStyleFor(LayoutPacks.CYBERPUNK))
+        assertNull(
+            sheetDragHandleShapeFor(
+                SheetDragHandleStyle.STARGATE_CHEVRON_HANDLE,
+                LookResolver.resolve(LayoutPacks.STARGATE, cs, extra),
+            ),
+        )
+
+        var activePack by mutableStateOf(LayoutPacks.STARGATE)
+        var showDragHandle by mutableStateOf(true)
+        var highContrast by mutableStateOf(false)
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        var rootView: View? = null
+        var density: Density? = null
+        var activeColorScheme = cs
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            density = LocalDensity.current
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = activePack,
+                    highContrastOverride = highContrast,
+                ) {
+                    activeColorScheme = MaterialTheme.colorScheme
+                    ThemedDockedSheetSurface(
+                        modifier = Modifier.testTag("stargate_chevron_handle_sheet"),
+                        showDragHandle = showDragHandle,
+                        applyNavigationBarsPadding = false,
+                        applyImePadding = false,
+                    ) {
+                        Box(modifier = Modifier.size(width = 240.dp, height = 80.dp))
+                    }
+                }
+            }
+        }
+
+        fun expectedTactical(hc: Boolean): StargateTacticalColors {
+            val activeCs = activeColorScheme
+            val look = LookResolver.resolve(LayoutPacks.STARGATE, activeCs, extra, highContrast = hc)
+            val tokens = modalChromeTokens(
+                pack = LayoutPacks.STARGATE,
+                accentColor = activeCs.primary,
+                colorScheme = activeCs,
+                typography = typography,
+                extra = extra,
+                resolvedLook = look,
+            )
+            return stargateTacticalColors(
+                colorScheme = activeCs,
+                accentColor = tokens.dragHandleColor,
+                surfaceBackground = tokens.opaqueSurfaceRef,
+                highContrast = hc,
+            )
+        }
+
+        fun assertThreeSymmetricChevronPixels(hc: Boolean, label: String) {
+            composeRule.waitForIdle()
+            val handleNode = composeRule.onNodeWithTag(THEMED_SHEET_STARGATE_DRAG_HANDLE_TAG)
+            val _ = handleNode.assertIsDisplayed()
+            val handleBounds = handleNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "$label drag handle height (${handleBounds.height}) must stay <= 8.dp",
+                handleBounds.height <= 8.dp,
+            )
+
+            val view = requireNotNull(rootView)
+            val currentDensity = requireNotNull(density)
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap))
+
+            val rawBounds = handleNode.fetchSemanticsNode().boundsInRoot
+            val cx = (rawBounds.left + rawBounds.right) * 0.5f
+            val cy = ((rawBounds.top + rawBounds.bottom) * 0.5f).roundToInt().coerceIn(0, bitmap.height - 1)
+            val flankCenterOffsetPx = with(currentDensity) { (9.dp + 4.dp + 6.dp).toPx() }
+            val leftX = (cx - flankCenterOffsetPx).roundToInt().coerceIn(0, bitmap.width - 1)
+            val midX = cx.roundToInt().coerceIn(0, bitmap.width - 1)
+            val rightX = (cx + flankCenterOffsetPx).roundToInt().coerceIn(0, bitmap.width - 1)
+
+            val tactical = expectedTactical(hc)
+            assertEquals(
+                "$label center chevron pixel must use chevronActive",
+                tactical.chevronActive.toArgb(),
+                bitmap.getPixel(midX, cy),
+            )
+            assertEquals(
+                "$label left flanking chevron pixel must use chevronIdle",
+                tactical.chevronIdle.toArgb(),
+                bitmap.getPixel(leftX, cy),
+            )
+            assertEquals(
+                "$label right flanking chevron pixel must use chevronIdle",
+                tactical.chevronIdle.toArgb(),
+                bitmap.getPixel(rightX, cy),
+            )
+        }
+
+        // Standard Stargate Command LTR
+        assertThreeSymmetricChevronPixels(hc = false, label = "Stargate LTR")
+
+        // Stargate Command RTL must be pixel-identical and symmetric
+        composeRule.runOnIdle { layoutDirection = LayoutDirection.Rtl }
+        assertThreeSymmetricChevronPixels(hc = false, label = "Stargate RTL")
+
+        // High-contrast Stargate Command must use elevated contrast tactical colors
+        composeRule.runOnIdle {
+            layoutDirection = LayoutDirection.Ltr
+            highContrast = true
+        }
+        assertThreeSymmetricChevronPixels(hc = true, label = "Stargate High-Contrast")
+
+        // Cyberpunk retains CHAMFERED_BAR and must not render Stargate chevron handle
+        composeRule.runOnIdle {
+            highContrast = false
+            activePack = LayoutPacks.CYBERPUNK
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(THEMED_SHEET_STARGATE_DRAG_HANDLE_TAG).assertDoesNotExist()
+
+        // Handleless Stargate docked sheet must not render chevron drag handle
+        composeRule.runOnIdle {
+            activePack = LayoutPacks.STARGATE
+            showDragHandle = false
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(THEMED_SHEET_STARGATE_DRAG_HANDLE_TAG).assertDoesNotExist()
     }
 
     @Test
@@ -2464,11 +2626,13 @@ class StargateTacticalFramingComposeRobolectricTest {
             containerColor = darkContainer,
             colorScheme = cs,
             topSurfaceColor = brightTopSurface,
+            highContrast = false,
         )
         val bottomOnly = stargateTacticalColors(
             colorScheme = cs,
             accentColor = accentColor,
             surfaceBackground = darkContainer,
+            highContrast = false,
         )
         assertNotEquals(
             "Test fixture requires topSurfaceColor to resolve a distinct chevron color from darkContainer",
@@ -2553,11 +2717,13 @@ class StargateTacticalFramingComposeRobolectricTest {
             containerColor = darkContainer,
             colorScheme = cs,
             topSurfaceColor = brightTopSurface,
+            highContrast = false,
         )
         val bottomOnly = stargateTacticalColors(
             colorScheme = cs,
             accentColor = accentColor,
             surfaceBackground = darkContainer,
+            highContrast = false,
         )
         assertNotEquals(
             "Test fixture requires topSurfaceColor to resolve a distinct top border color from darkContainer",
@@ -2674,6 +2840,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                     containerColor = resolvedLook.panelSurface,
                     colorScheme = cs,
                     topSurfaceColor = headerTopSurface,
+                    highContrast = resolvedLook.highContrast,
                 )
                 compositedHeaderBg = if (headerTopSurface != null) {
                     ColorContrast.compositeOver(
@@ -2771,6 +2938,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                     containerColor = tokens.opaqueSurfaceRef,
                     colorScheme = cs,
                     topSurfaceColor = headerTopSurface,
+                    highContrast = false,
                 )
                 compositedHeaderBg = if (headerTopSurface != null) {
                     ColorContrast.compositeOver(
@@ -3139,6 +3307,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                         accentColor = cs.primary,
                         containerColor = look.segInactiveContainer.copy(alpha = 1f),
                         colorScheme = cs,
+                        highContrast = look.highContrast,
                     ).bottomBorderColor
                     Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
                         ThemedSegmentedSelector(
@@ -3277,5 +3446,128 @@ class StargateTacticalFramingComposeRobolectricTest {
         composeRule.onNodeWithTag("seg_alpha_stargate_chevron_lock", useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithTag("seg_beta_stargate_chevron_lock", useUnmergedTree = true).assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("seg_alpha").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun stargateModalDialogsRenderTacticalChevronFooterRuleAcrossVariantsHighContrastAndRtl() {
+        var activePack by mutableStateOf(LayoutPacks.STARGATE)
+        var highContrast by mutableStateOf(false)
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        var dialogMode by mutableStateOf("dialog")
+        var includeFooter by mutableStateOf(true)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                LinkpointTheme(
+                    palette = stargatePalettes.first(),
+                    layout = activePack,
+                    highContrastOverride = highContrast,
+                ) {
+                    when (dialogMode) {
+                        "alert" -> ThemedAlertDialog(
+                            onDismissRequest = {},
+                            title = { Text("Iris Clearance") },
+                            text = { Text("Confirm outbound gate lock.") },
+                            confirmButton = {
+                                ThemedButton(onClick = {}, playInteractionSound = false) {
+                                    Text("Engage")
+                                }
+                            },
+                            dismissButton = {
+                                ThemedButton(onClick = {}, playInteractionSound = false) {
+                                    Text("Cancel")
+                                }
+                            },
+                            playTransitionSound = false,
+                        )
+
+                        "destructive" -> ConfirmDestructiveDialog(
+                            title = "Close Wormhole",
+                            message = "Terminate the active gate connection?",
+                            confirmLabel = "Shutdown",
+                            onConfirm = {},
+                            onDismiss = {},
+                        )
+
+                        else -> ThemedDialog(
+                            onDismissRequest = {},
+                            title = "Gate Dialing Protocol",
+                            playTransitionSound = false,
+                            confirmButton = if (includeFooter) {
+                                {
+                                    ThemedButton(onClick = {}, playInteractionSound = false) {
+                                        Text("Engage")
+                                    }
+                                }
+                            } else {
+                                null
+                            },
+                        ) {
+                            Text("Confirm iris telemetry clearance.")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Standard Stargate ThemedDialog renders Stargate tactical chevron footer rule above action row.
+        val dividerBounds = composeRule
+            .onNodeWithTag(THEMED_DIALOG_STARGATE_FOOTER_DIVIDER_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val actionRowBounds = composeRule
+            .onNodeWithTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Stargate footer divider bottom (${dividerBounds.bottom}) must sit above action row top (${actionRowBounds.top})",
+            dividerBounds.bottom <= actionRowBounds.top + 0.5.dp,
+        )
+        composeRule.onNodeWithTag(THEMED_DIALOG_CYBERPUNK_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+
+        // 2. High contrast + RTL + ThemedAlertDialog delegation preserves the Stargate footer rule.
+        composeRule.runOnIdle {
+            highContrast = true
+            layoutDirection = LayoutDirection.Rtl
+            dialogMode = "alert"
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(THEMED_DIALOG_STARGATE_FOOTER_DIVIDER_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG).assertIsDisplayed()
+
+        // 3. ConfirmDestructiveDialog inherits the Stargate footer rule automatically.
+        composeRule.runOnIdle {
+            dialogMode = "destructive"
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(THEMED_DIALOG_STARGATE_FOOTER_DIVIDER_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG).assertIsDisplayed()
+
+        // 4. Footerless ThemedDialog omits the Stargate footer rule.
+        composeRule.runOnIdle {
+            dialogMode = "dialog"
+            includeFooter = false
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(THEMED_DIALOG_STARGATE_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+
+        // 5. Sibling packs omit the Stargate footer rule.
+        composeRule.runOnIdle {
+            includeFooter = true
+            highContrast = false
+            layoutDirection = LayoutDirection.Ltr
+            activePack = LayoutPacks.SWISS
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(THEMED_DIALOG_STARGATE_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+
+        composeRule.runOnIdle {
+            activePack = LayoutPacks.DEFAULT
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(THEMED_DIALOG_STARGATE_FOOTER_DIVIDER_TAG).assertDoesNotExist()
     }
 }

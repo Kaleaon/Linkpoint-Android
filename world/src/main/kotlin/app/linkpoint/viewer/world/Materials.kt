@@ -392,6 +392,7 @@ class Materials(
     internal val retiredAvatarSkinSssMaskInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     internal val retiredUnlitInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     internal val retiredMirrorInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
+    internal val retiredTerrainInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     internal val staticBatchLitInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     internal val staticBatchUnlitInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     internal val particleInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
@@ -522,20 +523,20 @@ class Materials(
         replacementIsRg8: Boolean = false,
     ) = onBeforeDestroyTextureImpl(oldTexture, replacement, replacementRequiresShaderSrgbDecode, replacementIsRg8)
 
-    internal var terrainInstance: MaterialInstance? = null
-    internal var unlitTerrainInstance: MaterialInstance? = null
+    internal val terrainInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
+    internal val unlitTerrainInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
 
-    /** Shared lit terrain [MaterialInstance], or null when terrain is unlit or unregistered. */
-    val terrainMaterialInstance: MaterialInstance? get() = terrainInstance
+    /** All registered lit terrain [MaterialInstance]s across the main and neighbor regions. */
+    val terrainMaterialInstances: Set<MaterialInstance> get() = terrainInstances
 
     /**
-     * Register the shared lit terrain [MaterialInstance] so [reproject], [reamblit], [refog],
-     * and [onBeforeDestroyTexture] keep terrain projector, amblit, and underwater-fog uniforms
-     * synchronized with the rest of the lit world.
+     * Register a lit terrain [MaterialInstance] so [reproject], [reamblit], [refog],
+     * [reaerialFog], and [onBeforeDestroyTexture] keep terrain projector, amblit, and fog
+     * uniforms synchronized with the rest of the lit world.
      */
     fun registerTerrainInstance(mi: MaterialInstance) = registerTerrainInstanceImpl(mi)
 
-    /** Unregister the terrain [MaterialInstance] prior to destroying it. */
+    /** Unregister a lit terrain [MaterialInstance] prior to destroying it. */
     fun unregisterTerrainInstance(mi: MaterialInstance) = unregisterTerrainInstanceImpl(mi)
 
     /**
@@ -562,8 +563,18 @@ class Materials(
     /** Register a caller-owned unlit terrain [MaterialInstance] so [relight], [refog], and [reaerialFog] keep it in sync. */
     fun registerUnlitTerrainInstance(mi: MaterialInstance) = registerUnlitTerrainInstanceImpl(mi)
 
+    /** True when one or more retired terrain [MaterialInstance]s are awaiting reclamation. */
+    val hasRetiredTerrainInstances: Boolean get() = retiredTerrainInstances.isNotEmpty()
+
     /** Unregister the caller-owned unlit terrain [MaterialInstance] prior to destroying it. */
     fun unregisterUnlitTerrainInstance(mi: MaterialInstance) = unregisterUnlitTerrainInstanceImpl(mi)
+
+    /**
+     * Unregister a caller-owned unlit terrain [MaterialInstance] and enqueue it in
+     * [retiredInstances] so [reclaimUnusedRetired] destroys it safely once detached from all
+     * terrain chunks during live neighbor eviction.
+     */
+    fun retireUnlitTerrainInstance(mi: MaterialInstance) = retireUnlitTerrainInstanceImpl(mi)
 
     /**
      * Duplicate [template] for static hardware instancing with per-instance tinting enabled,
@@ -709,9 +720,11 @@ class Materials(
         sheenTextureRequiresShaderSrgbDecode: Boolean = false,
         anisotropyTexture: Texture? = null,
         anisotropyKhr: TextureTransform? = null,
+        iridescenceKhr: TextureTransform? = null,
+        iridescenceChannelMask: Float = 0f,
         stripTint: Boolean = false,
         localProbeId: Long = 0L,
-    ): MaterialInstance = faceLitImpl(app, texture, pbr, khr, normalTexture, normalKhr, mrTexture, mrKhr, emissiveTexture, emissiveKhr, emissiveMask, legacyNormalUv, normalMapIsRg8, baseTextureRequiresShaderSrgbDecode, emissiveTextureRequiresShaderSrgbDecode, isolationKey, occlusionTexture, occlusionKhr, specularTexture, specularKhr, specularTextureRequiresShaderSrgbDecode, specularChannelMask, clearcoatTexture, clearcoatKhr, clearcoatChannelMask, clearcoatNormalTexture, clearcoatNormalKhr, clearcoatNormalMapIsRg8, sheenTexture, sheenKhr, sheenChannelMask, sheenTextureRequiresShaderSrgbDecode, anisotropyTexture, anisotropyKhr, stripTint, localProbeId)
+    ): MaterialInstance = faceLitImpl(app, texture, pbr, khr, normalTexture, normalKhr, mrTexture, mrKhr, emissiveTexture, emissiveKhr, emissiveMask, legacyNormalUv, normalMapIsRg8, baseTextureRequiresShaderSrgbDecode, emissiveTextureRequiresShaderSrgbDecode, isolationKey, occlusionTexture, occlusionKhr, specularTexture, specularKhr, specularTextureRequiresShaderSrgbDecode, specularChannelMask, clearcoatTexture, clearcoatKhr, clearcoatChannelMask, clearcoatNormalTexture, clearcoatNormalKhr, clearcoatNormalMapIsRg8, sheenTexture, sheenKhr, sheenChannelMask, sheenTextureRequiresShaderSrgbDecode, anisotropyTexture, anisotropyKhr, iridescenceKhr, iridescenceChannelMask, stripTint, localProbeId)
 
     /**
      * A shared MASKED lit material instance (design §6, step 6): the same
@@ -760,9 +773,11 @@ class Materials(
         sheenTextureRequiresShaderSrgbDecode: Boolean = false,
         anisotropyTexture: Texture? = null,
         anisotropyKhr: TextureTransform? = null,
+        iridescenceKhr: TextureTransform? = null,
+        iridescenceChannelMask: Float = 0f,
         stripTint: Boolean = false,
         localProbeId: Long = 0L,
-    ): MaterialInstance = faceLitMaskedImpl(app, texture, pbr, khr, normalTexture, normalKhr, mrTexture, mrKhr, emissiveTexture, emissiveKhr, cutoff, emissiveMask, legacyNormalUv, normalMapIsRg8, baseTextureRequiresShaderSrgbDecode, emissiveTextureRequiresShaderSrgbDecode, isolationKey, occlusionTexture, occlusionKhr, specularTexture, specularKhr, specularTextureRequiresShaderSrgbDecode, specularChannelMask, clearcoatTexture, clearcoatKhr, clearcoatChannelMask, clearcoatNormalTexture, clearcoatNormalKhr, clearcoatNormalMapIsRg8, sheenTexture, sheenKhr, sheenChannelMask, sheenTextureRequiresShaderSrgbDecode, anisotropyTexture, anisotropyKhr, stripTint, localProbeId)
+    ): MaterialInstance = faceLitMaskedImpl(app, texture, pbr, khr, normalTexture, normalKhr, mrTexture, mrKhr, emissiveTexture, emissiveKhr, cutoff, emissiveMask, legacyNormalUv, normalMapIsRg8, baseTextureRequiresShaderSrgbDecode, emissiveTextureRequiresShaderSrgbDecode, isolationKey, occlusionTexture, occlusionKhr, specularTexture, specularKhr, specularTextureRequiresShaderSrgbDecode, specularChannelMask, clearcoatTexture, clearcoatKhr, clearcoatChannelMask, clearcoatNormalTexture, clearcoatNormalKhr, clearcoatNormalMapIsRg8, sheenTexture, sheenKhr, sheenChannelMask, sheenTextureRequiresShaderSrgbDecode, anisotropyTexture, anisotropyKhr, iridescenceKhr, iridescenceChannelMask, stripTint, localProbeId)
 
     /**
      * A shared transparent lit material instance backed by `prim_lit_blend.filamat` for
@@ -806,9 +821,11 @@ class Materials(
         sheenTextureRequiresShaderSrgbDecode: Boolean = false,
         anisotropyTexture: Texture? = null,
         anisotropyKhr: TextureTransform? = null,
+        iridescenceKhr: TextureTransform? = null,
+        iridescenceChannelMask: Float = 0f,
         stripTint: Boolean = false,
         localProbeId: Long = 0L,
-    ): MaterialInstance = faceLitBlendImpl(app, texture, pbr, khr, normalTexture, normalKhr, mrTexture, mrKhr, emissiveTexture, emissiveKhr, emissiveMask, legacyNormalUv, normalMapIsRg8, baseTextureRequiresShaderSrgbDecode, emissiveTextureRequiresShaderSrgbDecode, isolationKey, occlusionTexture, occlusionKhr, allowTwoPassBlend, specularTexture, specularKhr, specularTextureRequiresShaderSrgbDecode, specularChannelMask, clearcoatTexture, clearcoatKhr, clearcoatChannelMask, clearcoatNormalTexture, clearcoatNormalKhr, clearcoatNormalMapIsRg8, sheenTexture, sheenKhr, sheenChannelMask, sheenTextureRequiresShaderSrgbDecode, anisotropyTexture, anisotropyKhr, stripTint, localProbeId)
+    ): MaterialInstance = faceLitBlendImpl(app, texture, pbr, khr, normalTexture, normalKhr, mrTexture, mrKhr, emissiveTexture, emissiveKhr, emissiveMask, legacyNormalUv, normalMapIsRg8, baseTextureRequiresShaderSrgbDecode, emissiveTextureRequiresShaderSrgbDecode, isolationKey, occlusionTexture, occlusionKhr, allowTwoPassBlend, specularTexture, specularKhr, specularTextureRequiresShaderSrgbDecode, specularChannelMask, clearcoatTexture, clearcoatKhr, clearcoatChannelMask, clearcoatNormalTexture, clearcoatNormalKhr, clearcoatNormalMapIsRg8, sheenTexture, sheenKhr, sheenChannelMask, sheenTextureRequiresShaderSrgbDecode, anisotropyTexture, anisotropyKhr, iridescenceKhr, iridescenceChannelMask, stripTint, localProbeId)
 
     /**
      * A shared refractive lit material instance backed by `prim_lit_refract.filamat` for

@@ -60,6 +60,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LcarsPillCap
 import app.linkpoint.viewer.ui.components.LcarsSweepBar
@@ -72,11 +73,15 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.Win95HudTitlebarBand
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.desktopShadow
+import app.linkpoint.viewer.ui.components.isWin95SharpBevelChrome
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolveSharpBevelFrameInset
+import app.linkpoint.viewer.ui.components.sharpBevelFrameInset
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 
 /**
@@ -110,6 +115,7 @@ internal fun resolveStargateCameraHudChevronActiveIndex(camMode: CameraMode): In
     CameraMode.MOUSELOOK -> 5
     CameraMode.FOCUS -> 4
     CameraMode.FREE_PAN -> 6
+    CameraMode.FLYCAM -> 3
 }
 
 /**
@@ -144,6 +150,12 @@ internal fun DesktopCameraHud(
     val performHaptic = rememberHapticPerformer()
     val performUiAudio = rememberUiAudioPerformer()
     val isSharpBevel = LookResolver.isSharpBevel(layout)
+    val sharpBevelInset = resolveSharpBevelFrameInset(
+        look = look,
+        layout = layout,
+        isSharpBevel = isSharpBevel,
+    )
+    val isWin95SharpBevel = isWin95SharpBevelChrome(look = look, layout = layout)
     val isChamfer = look.look.card == CardStyle.CHAMFER
     val hudChrome = LookResolver.resolveDesktopCameraHudChrome(
         desktopAdaptation = look.desktopAdaptation,
@@ -159,6 +171,7 @@ internal fun DesktopCameraHud(
     }
     val isMacAqua = layout.navChrome == NavChrome.MAC_AQUA
     val isStargateCommand = layout.navChrome == NavChrome.STARGATE_COMMAND
+    val isArtDeco = layout.navChrome == NavChrome.LEFT_RAIL
     val showLcarsSweep = hudChrome.showElbowBar
     val lcarsSweepColors = if (showLcarsSweep) {
         resolveLcarsDesktopSweepColors(
@@ -174,6 +187,7 @@ internal fun DesktopCameraHud(
         stargateTacticalColors(
             colorScheme = MaterialTheme.colorScheme,
             surfaceBackground = look.viewportOverlaySurface,
+            highContrast = look.highContrast,
         )
     } else {
         null
@@ -204,9 +218,9 @@ internal fun DesktopCameraHud(
     val scaledMinWidth = resolveDesktopCameraHudMinWidth(
         gridSpacing = gridSpacing,
         hudScale = clampedHudScale,
-        horizontalPadding = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+        horizontalPadding = LocalLinkpointDensity.current.textButtonHorizontalPadding + sharpBevelInset,
     )
-    val hardMinWidth = LocalLinkpointDensity.current.textButtonHorizontalPadding * 2 +
+    val hardMinWidth = (LocalLinkpointDensity.current.textButtonHorizontalPadding + sharpBevelInset) * 2 +
         HUD_MIN_TOUCH_TARGET * 3 + gridSpacing * 2 + 2.dp
     val effectiveMaxWidth = if (maxWidthDp.isSpecified) {
         maxOf(maxWidthDp, hardMinWidth)
@@ -258,98 +272,135 @@ internal fun DesktopCameraHud(
         shadowElevationOverride = 0.dp,
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (isMacAqua) Modifier.macAquaPinstripe() else Modifier)
-                    .padding(
-                        start = if (isMacAqua) 4.dp else LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                        top = if (isMacAqua) 4.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
-                        end = LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                        bottom = if (isMacAqua) 4.dp else 0.dp,
-                    ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(
-                    if (isMacAqua) {
-                        look.densityTokens.compactSpacing
-                    } else {
-                        gridSpacing
-                    },
+            modifier = Modifier
+                .fillMaxWidth()
+                .sharpBevelFrameInset(
+                    look = look,
+                    layout = layout,
+                    isSharpBevel = isSharpBevel,
                 ),
-            ) {
-                if (isMacAqua) {
-                    MacAquaTrafficLightOrbButton(
-                        dotColor = MaterialTheme.colorScheme.error,
-                        rimBackground = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentDescription = stringResource(R.string.desktop_camera_hud_close_cd),
-                        onClick = {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            onClose()
-                        },
-                        modifier = Modifier.testTag("desktop_camera_hud_close"),
-                        minWidth = buttonMinSize,
-                        minHeight = buttonMinSize,
-                        chromeTestTag = "desktop_camera_hud_close_orb",
-                        sound = UiInteractionSound.DRAWER_CLOSE,
-                        glyph = MacAquaTrafficLightGlyph.CLOSE,
-                    )
-                }
-                if (lcarsSweepColors != null) {
-                    val hudCapWidth = (hudChrome.elbowWidth * 0.5f)
-                        .coerceIn(look.lcars.sectionCapWidth, hudChrome.elbowWidth.coerceAtLeast(look.lcars.sectionCapWidth))
-                    LcarsPillCap(
-                        color = lcarsSweepColors.capColor,
-                        width = hudCapWidth,
-                        height = look.lcars.settingsCapHeight,
-                        shape = hudChrome.titleCapShape,
-                        modifier = Modifier.clearAndSetSemantics {
-                            testTag = "desktop_camera_hud_lcars_pill_cap"
-                        },
-                    )
-                }
-                val cs = MaterialTheme.colorScheme
-                val pinstripeTitleColor = if (isMacAqua) {
-                    ColorContrast.bestOnMacAquaPinstripeColor(
-                        base = cs.surfaceContainerHigh,
-                        stripeColor = cs.onSurface,
-                        preferred = cs.onSurface,
-                        alternate = cs.onBackground,
-                        minRatio = look.textFloor,
-                    )
-                } else {
-                    Color.Unspecified
-                }
-                Text(
-                    text = if (layout.uppercaseHeaders) hudTitle.uppercase() else hudTitle,
-                    style = labelSmallStyle,
-                    fontFamily = layout.displayFontFamily,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = layout.headerLetterSpacing.sp,
-                    color = pinstripeTitleColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("desktop_camera_hud_title"),
+        ) {
+            if (isWin95SharpBevel) {
+                Win95HudTitlebarBand(
+                    title = if (layout.uppercaseHeaders) hudTitle.uppercase() else hudTitle,
+                    titleStyle = labelSmallStyle.copy(
+                        fontFamily = layout.displayFontFamily,
+                        letterSpacing = layout.headerLetterSpacing.sp,
+                    ),
+                    titleModifier = Modifier.testTag("desktop_camera_hud_title"),
+                    horizontalArrangement = Arrangement.spacedBy(gridSpacing),
+                    trailingContent = {
+                        ThemedIconButton(
+                            onClick = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                onClose()
+                            },
+                            sound = UiInteractionSound.DRAWER_CLOSE,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
+                                .testTag("desktop_camera_hud_close"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Close,
+                                contentDescription = stringResource(R.string.desktop_camera_hud_close_cd),
+                                modifier = Modifier.size(closeIconSize),
+                            )
+                        }
+                    },
+                    modifier = Modifier.testTag("desktop_camera_hud_win95_titlebar"),
                 )
-                if (!isMacAqua) {
-                    ThemedIconButton(
-                        onClick = {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            onClose()
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (isMacAqua) Modifier.macAquaPinstripe() else Modifier)
+                        .padding(
+                            start = if (isMacAqua) 4.dp else LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                            top = if (isMacAqua) 4.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
+                            end = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                            bottom = if (isMacAqua) 4.dp else 0.dp,
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(
+                        if (isMacAqua) {
+                            look.densityTokens.compactSpacing
+                        } else {
+                            gridSpacing
                         },
-                        sound = UiInteractionSound.DRAWER_CLOSE,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
-                            .testTag("desktop_camera_hud_close"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Close,
+                    ),
+                ) {
+                    if (isMacAqua) {
+                        MacAquaTrafficLightOrbButton(
+                            dotColor = MaterialTheme.colorScheme.error,
+                            rimBackground = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentDescription = stringResource(R.string.desktop_camera_hud_close_cd),
-                            modifier = Modifier.size(closeIconSize),
+                            onClick = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                onClose()
+                            },
+                            modifier = Modifier.testTag("desktop_camera_hud_close"),
+                            minWidth = buttonMinSize,
+                            minHeight = buttonMinSize,
+                            chromeTestTag = "desktop_camera_hud_close_orb",
+                            sound = UiInteractionSound.DRAWER_CLOSE,
+                            glyph = MacAquaTrafficLightGlyph.CLOSE,
                         )
+                    }
+                    if (lcarsSweepColors != null) {
+                        val hudCapWidth = (hudChrome.elbowWidth * 0.5f)
+                            .coerceIn(look.lcars.sectionCapWidth, hudChrome.elbowWidth.coerceAtLeast(look.lcars.sectionCapWidth))
+                        LcarsPillCap(
+                            color = lcarsSweepColors.capColor,
+                            width = hudCapWidth,
+                            height = look.lcars.settingsCapHeight,
+                            shape = hudChrome.titleCapShape,
+                            modifier = Modifier.clearAndSetSemantics {
+                                testTag = "desktop_camera_hud_lcars_pill_cap"
+                            },
+                        )
+                    }
+                    val cs = MaterialTheme.colorScheme
+                    val pinstripeTitleColor = if (isMacAqua) {
+                        ColorContrast.bestOnMacAquaPinstripeColor(
+                            base = cs.surfaceContainerHigh,
+                            stripeColor = cs.onSurface,
+                            preferred = cs.onSurface,
+                            alternate = cs.onBackground,
+                            minRatio = look.textFloor,
+                        )
+                    } else {
+                        Color.Unspecified
+                    }
+                    Text(
+                        text = if (layout.uppercaseHeaders) hudTitle.uppercase() else hudTitle,
+                        style = labelSmallStyle,
+                        fontFamily = layout.displayFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = layout.headerLetterSpacing.sp,
+                        color = pinstripeTitleColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("desktop_camera_hud_title"),
+                    )
+                    if (!isMacAqua) {
+                        ThemedIconButton(
+                            onClick = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                onClose()
+                            },
+                            sound = UiInteractionSound.DRAWER_CLOSE,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
+                                .testTag("desktop_camera_hud_close"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Close,
+                                contentDescription = stringResource(R.string.desktop_camera_hud_close_cd),
+                                modifier = Modifier.size(closeIconSize),
+                            )
+                        }
                     }
                 }
             }
@@ -393,6 +444,13 @@ internal fun DesktopCameraHud(
                     thickness = resolveShellRuleWidth(layout.borderWidth),
                     color = stargateColors.divider,
                     modifier = Modifier.testTag("desktop_camera_hud_stargate_divider"),
+                )
+            } else if (isArtDeco) {
+                ArtDecoRuleHeaderDivider(
+                    fallbackAccent = MaterialTheme.colorScheme.primary,
+                    showSteppedTicks = true,
+                    surfaceBackground = look.viewportOverlaySurface,
+                    modifier = Modifier.testTag("desktop_camera_hud_art_deco_divider"),
                 )
             }
 

@@ -212,12 +212,17 @@ jobs:
             :viewer-host-ui:compileDebugUnitTestKotlin \
             :feature-build-studio:compileDebugUnitTestKotlin \
             :feature-settings:compileDebugUnitTestKotlin \
+            :feature-inventory:compileDebugUnitTestKotlin \
+            :feature-social:compileDebugUnitTestKotlin \
+            :feature-world-tools:compileDebugUnitTestKotlin \
             :viewer-ui-state:compileReleaseKotlin \
             :viewer-ui-components:compileReleaseKotlin \
             :viewer-host-ui:compileReleaseKotlin \
             :feature-build-studio:compileReleaseKotlin \
             :feature-settings:compileReleaseKotlin \
-            :app:verifyDesignTokensParity \
+            :feature-inventory:compileReleaseKotlin \
+            :feature-social:compileReleaseKotlin \
+            :feature-world-tools:compileReleaseKotlin \
             :app:checkDebugAarMetadata \
             :app:checkReleaseAarMetadata \
             :app:compileDebugUnitTestKotlin \
@@ -291,12 +296,17 @@ jobs:
             :viewer-host-ui:compileDebugUnitTestKotlin \
             :feature-build-studio:compileDebugUnitTestKotlin \
             :feature-settings:compileDebugUnitTestKotlin \
+            :feature-inventory:compileDebugUnitTestKotlin \
+            :feature-social:compileDebugUnitTestKotlin \
+            :feature-world-tools:compileDebugUnitTestKotlin \
             :viewer-ui-state:compileReleaseKotlin \
             :viewer-ui-components:compileReleaseKotlin \
             :viewer-host-ui:compileReleaseKotlin \
             :feature-build-studio:compileReleaseKotlin \
             :feature-settings:compileReleaseKotlin \
-            :app:verifyDesignTokensParity \
+            :feature-inventory:compileReleaseKotlin \
+            :feature-social:compileReleaseKotlin \
+            :feature-world-tools:compileReleaseKotlin \
             :app:checkDebugAarMetadata \
             :app:checkReleaseAarMetadata \
             :app:compileDebugUnitTestKotlin \

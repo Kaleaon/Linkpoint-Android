@@ -17,6 +17,7 @@ import app.linkpoint.viewer.world.Materials.Companion.NO_WATER_FOG_HEIGHT
 import app.linkpoint.viewer.world.Materials.Companion.buildLitBlendUnlitFallbackArgs
 import app.linkpoint.viewer.world.Materials.Companion.resolveUnlitFullbright
 import app.linkpoint.viewer.world.Materials.Companion.shouldUsePlanarMirror
+import app.linkpoint.viewer.world.shared.ClearcoatIridescenceChannelMask
 import com.google.android.filament.Material
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.Texture
@@ -226,6 +227,8 @@ internal fun Materials.faceLitBlendImpl(
     sheenTextureRequiresShaderSrgbDecode: Boolean,
     anisotropyTexture: Texture?,
     anisotropyKhr: TextureTransform?,
+    iridescenceKhr: TextureTransform?,
+    iridescenceChannelMask: Float,
     stripTint: Boolean,
     localProbeId: Long,
 ): MaterialInstance {
@@ -309,6 +312,8 @@ internal fun Materials.faceLitBlendImpl(
         sheenTextureRequiresShaderSrgbDecode = sheenTextureRequiresShaderSrgbDecode,
         anisotropyTexture = anisotropyTexture,
         anisotropyKhr = anisotropyKhr,
+        iridescenceKhr = iridescenceKhr,
+        iridescenceChannelMask = iridescenceChannelMask,
         useTwoPass = useTwoPass,
         stripTint = stripTint,
         localProbeId = localProbeId,
@@ -750,6 +755,8 @@ internal fun Materials.resolveLitFaceInstance(
     sheenTextureRequiresShaderSrgbDecode: Boolean = false,
     anisotropyTexture: Texture? = null,
     anisotropyKhr: TextureTransform? = null,
+    iridescenceKhr: TextureTransform? = null,
+    iridescenceChannelMask: Float = 0f,
     transmissionThicknessTexture: Texture? = null,
     transmissionKhr: TextureTransform? = null,
     thicknessKhr: TextureTransform? = null,
@@ -830,6 +837,7 @@ internal fun Materials.resolveLitFaceInstance(
     val kccn = clearcoatNormalKhr ?: TextureTransform()
     val ksh = sheenKhr ?: TextureTransform()
     val kan = anisotropyKhr ?: TextureTransform()
+    val kir = iridescenceKhr ?: TextureTransform()
     val isRefract = cacheKind == CacheKind.LIT_REFRACT || cacheKind == CacheKind.LIT_REFRACT_THIN
     val ktr = if (isRefract) transmissionKhr ?: TextureTransform() else TextureTransform()
     val kth = if (isRefract) thicknessKhr ?: TextureTransform() else TextureTransform()
@@ -841,6 +849,7 @@ internal fun Materials.resolveLitFaceInstance(
     val sheenNeedsSrgbDecode = useExtendedPbr && validSheen != null && sheenTextureRequiresShaderSrgbDecode
     val effectiveSpecularChannelMask = if (validSpecular != null) specularChannelMask else 0f
     val effectiveClearcoatChannelMask = if (useExtendedPbr && validClearcoat != null) clearcoatChannelMask else 0f
+    val effectiveIridescenceChannelMask = if (useExtendedPbr && validClearcoat != null) iridescenceChannelMask else 0f
     val effectiveSheenChannelMask = if (useExtendedPbr && validSheen != null) sheenChannelMask else 0f
     val effectiveTransmissionThicknessMask =
         if (isRefract && validTransmissionThickness != null) transmissionThicknessChannelMask else 0f
@@ -895,6 +904,8 @@ internal fun Materials.resolveLitFaceInstance(
             sheenTextureRequiresShaderSrgbDecode = sheenNeedsSrgbDecode,
             anisotropyNative = anisotropyNative,
             khrAnisotropy = kan,
+            khrIridescence = kir,
+            iridescenceChannelMask = effectiveIridescenceChannelMask,
             stripTint = effectiveStripTint,
             instancedTint = useInstancedTint,
             localProbeId = effectiveLocalProbeId,
@@ -940,6 +951,8 @@ internal fun Materials.resolveLitFaceInstance(
             sheenTextureRequiresShaderSrgbDecode = sheenNeedsSrgbDecode,
             anisotropyNative = anisotropyNative,
             khrAnisotropy = kan,
+            khrIridescence = kir,
+            iridescenceChannelMask = effectiveIridescenceChannelMask,
             stripTint = effectiveStripTint,
             instancedTint = useInstancedTint,
             localProbeId = effectiveLocalProbeId,
@@ -985,6 +998,8 @@ internal fun Materials.resolveLitFaceInstance(
             sheenTextureRequiresShaderSrgbDecode = sheenNeedsSrgbDecode,
             anisotropyNative = anisotropyNative,
             khrAnisotropy = kan,
+            khrIridescence = kir,
+            iridescenceChannelMask = effectiveIridescenceChannelMask,
             stripTint = effectiveStripTint,
             instancedTint = useInstancedTint,
             localProbeId = effectiveLocalProbeId,
@@ -1121,6 +1136,8 @@ internal fun Materials.resolveLitFaceInstance(
                 sheenTextureRequiresShaderSrgbDecode = sheenNeedsSrgbDecode,
                 anisotropyTexture = if (useExtendedPbr) validAnisotropy else null,
                 kan = kan,
+                kir = kir,
+                iridescenceChannelMask = effectiveIridescenceChannelMask,
                 transmissionThicknessTexture = if (isRefract) validTransmissionThickness else null,
                 ktr = ktr,
                 kth = kth,
@@ -1206,6 +1223,8 @@ internal fun Materials.applyLitParams(
     sheenTextureRequiresShaderSrgbDecode: Boolean = false,
     anisotropyTexture: Texture? = null,
     kan: TextureTransform = TextureTransform(),
+    kir: TextureTransform = TextureTransform(),
+    iridescenceChannelMask: Float = 0f,
     transmissionThicknessTexture: Texture? = null,
     ktr: TextureTransform = TextureTransform(),
     kth: TextureTransform = TextureTransform(),
@@ -1330,9 +1349,15 @@ internal fun Materials.applyLitParams(
         kotlin.math.sin(anisoRot).toFloat(),
         0f,
     )
+    val boundClearcoat = if (useExtendedPbr && legacySpec == null) clearcoatTexture else null
+    val effectiveIridMask = if (boundClearcoat != null) iridescenceChannelMask else 0f
+    val hasBoundIridThickness = ClearcoatIridescenceChannelMask.hasThickness(effectiveIridMask)
     mi.setParameter("uIridescenceFactor", resolveIridescenceFactor(resolved))
     mi.setParameter("uIridescenceIor", resolveIridescenceIor(resolved))
-    mi.setParameter("uIridescenceThickness", resolveIridescenceThickness(resolved))
+    mi.setParameter(
+        "uIridescenceThickness",
+        resolveIridescenceThickness(resolved, hasBoundThicknessTexture = hasBoundIridThickness),
+    )
     mi.setParameter("uDiffuseTransmissionFactor", resolveDiffuseTransmissionFactor(resolved))
     mi.setParameter(
         "uDiffuseTransmissionColor",
@@ -1341,13 +1366,16 @@ internal fun Materials.applyLitParams(
         resolveDiffuseTransmissionColorChannel(resolved, 2),
     )
     if (useExtendedPbr) {
-        val boundClearcoat = if (legacySpec != null) null else clearcoatTexture
         mi.setParameter("uUseClearcoatMap", if (boundClearcoat != null) 1f else 0f)
         mi.setParameter("uClearcoatChannelMask", if (boundClearcoat != null) clearcoatChannelMask else 0f)
         mi.setParameter("uKhrClearcoatXform", kcc.offsetU, kcc.offsetV, kcc.scaleU, kcc.scaleV)
         mi.setParameter("uKhrClearcoatRotation", kcc.rotation)
         mi.setParameter("uClearcoatMap", boundClearcoat ?: white, sampler)
         trackTextureBinding(boundClearcoat, mi, cacheKind, cacheKey, "uClearcoatMap", "uUseClearcoatMap")
+        mi.setParameter("uIridescenceThicknessMin", resolveIridescenceThicknessMin(resolved))
+        mi.setParameter("uIridescenceChannelMask", effectiveIridMask)
+        mi.setParameter("uKhrIridescenceXform", kir.offsetU, kir.offsetV, kir.scaleU, kir.scaleV)
+        mi.setParameter("uKhrIridescenceRotation", kir.rotation)
 
         val boundClearcoatNormal = if (legacySpec != null) null else clearcoatNormalTexture
         val ccNormalModeFlag = when {
@@ -1628,18 +1656,23 @@ internal fun resolveIridescenceFactor(resolved: ResolvedPbr): Float = resolved.i
 
 internal fun resolveIridescenceIor(resolved: ResolvedPbr): Float = resolved.iridescenceIor.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: GltfMaterial.DEFAULT_IRIDESCENCE_IOR
 
-internal fun resolveIridescenceThickness(resolved: ResolvedPbr): Float {
+internal fun resolveIridescenceThicknessMin(resolved: ResolvedPbr): Float = resolved.iridescenceThicknessMinimum
+    .takeIf { it.isFinite() }
+    ?.coerceAtLeast(0f)
+    ?: GltfMaterial.DEFAULT_IRIDESCENCE_THICKNESS_MINIMUM
+
+internal fun resolveIridescenceThickness(
+    resolved: ResolvedPbr,
+    hasBoundThicknessTexture: Boolean = false,
+): Float {
     val maxNm = resolved.iridescenceThicknessMaximum
         .takeIf { it.isFinite() }
         ?.coerceAtLeast(0f)
         ?: GltfMaterial.DEFAULT_IRIDESCENCE_THICKNESS_MAXIMUM
-    if (TextureSlot.IRIDESCENCE_THICKNESS !in resolved.textures) {
+    if (hasBoundThicknessTexture || TextureSlot.IRIDESCENCE_THICKNESS !in resolved.textures) {
         return maxNm
     }
-    val minNm = resolved.iridescenceThicknessMinimum
-        .takeIf { it.isFinite() }
-        ?.coerceAtLeast(0f)
-        ?: GltfMaterial.DEFAULT_IRIDESCENCE_THICKNESS_MINIMUM
+    val minNm = resolveIridescenceThicknessMin(resolved)
     return 0.5f * (minNm + maxNm)
 }
 

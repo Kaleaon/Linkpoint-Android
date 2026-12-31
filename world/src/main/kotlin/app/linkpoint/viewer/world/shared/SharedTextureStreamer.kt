@@ -10,6 +10,7 @@ import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.PredictiveTextureUsageHint
 import app.linkpoint.viewer.world.NativeBufferPool
+import app.linkpoint.viewer.world.ThermalHeadroomTier
 import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -130,16 +131,14 @@ class SharedTextureStreamer internal constructor(
     fun currentFilamentPreparationConfig(): FilamentPreparationConfig = filamentPrepConfig
 
     /**
-     * Dynamically resize the owned worker pool when the active [DeviceTier] changes.
+     * Dynamically resize the owned worker pool to [maxWorkers] (clamped to
+     * [MIN_WORKER_THREADS]..[MAX_WORKER_THREADS]).
      * No-op when an external [workerExecutor] was injected (`ownsExecutor == false`).
      */
-    internal fun updateWorkerConcurrency(
-        deviceTier: DeviceTier,
-        availableProcessors: Int = Runtime.getRuntime().availableProcessors(),
-    ) {
+    internal fun updateWorkerCount(maxWorkers: Int) {
         if (!ownsExecutor) return
         val poolExecutor = workerExecutor as? ThreadPoolExecutor ?: return
-        val targetWorkers = workerCountForDeviceTier(deviceTier, availableProcessors)
+        val targetWorkers = maxWorkers.coerceIn(MIN_WORKER_THREADS, MAX_WORKER_THREADS)
         synchronized(workerPoolResizeLock) {
             if (poolExecutor.isShutdown) return
             if (targetWorkers > poolExecutor.maximumPoolSize) {
@@ -150,6 +149,38 @@ class SharedTextureStreamer internal constructor(
                 poolExecutor.maximumPoolSize = targetWorkers
             }
         }
+    }
+
+    /**
+     * Dynamically resize the owned worker pool when the active [DeviceTier] changes.
+     * No-op when an external [workerExecutor] was injected (`ownsExecutor == false`).
+     */
+    internal fun updateWorkerConcurrency(
+        deviceTier: DeviceTier,
+        availableProcessors: Int = Runtime.getRuntime().availableProcessors(),
+    ) {
+        updateWorkerCount(workerCountForDeviceTier(deviceTier, availableProcessors))
+    }
+
+    /**
+     * Dynamically resize the owned worker pool from [deviceTier], [thermalTier], and
+     * [effectiveBatterySaver].
+     * No-op when an external [workerExecutor] was injected (`ownsExecutor == false`).
+     */
+    internal fun updateWorkerConcurrency(
+        deviceTier: DeviceTier,
+        thermalTier: ThermalHeadroomTier,
+        effectiveBatterySaver: Boolean,
+        availableProcessors: Int = Runtime.getRuntime().availableProcessors(),
+    ) {
+        updateWorkerCount(
+            SharedFramePacingCoordinator.resolveMaxBackgroundWorkers(
+                deviceTier = deviceTier,
+                thermalTier = thermalTier,
+                effectiveBatterySaver = effectiveBatterySaver,
+                availableProcessors = availableProcessors,
+            ),
+        )
     }
 
     internal fun currentWorkerPoolCoreSize(): Int = (workerExecutor as? ThreadPoolExecutor)?.corePoolSize ?: 0
@@ -870,14 +901,10 @@ class SharedTextureStreamer internal constructor(
         internal fun workerCountForDeviceTier(
             deviceTier: DeviceTier,
             availableProcessors: Int = Runtime.getRuntime().availableProcessors(),
-        ): Int {
-            val processors = availableProcessors.coerceAtLeast(1)
-            return when (deviceTier) {
-                DeviceTier.CONSTRAINED -> 1
-                DeviceTier.STANDARD -> minOf(2, maxOf(1, processors / 2))
-                DeviceTier.HIGH_END -> (processors / 2).coerceIn(2, MAX_WORKER_THREADS)
-            }
-        }
+        ): Int = SharedFramePacingCoordinator.workerCountForDeviceTier(
+            deviceTier = deviceTier,
+            availableProcessors = availableProcessors,
+        )
 
         internal fun createWorkerExecutor(workerCount: Int): ThreadPoolExecutor {
             val safeWorkers = workerCount.coerceIn(MIN_WORKER_THREADS, MAX_WORKER_THREADS)

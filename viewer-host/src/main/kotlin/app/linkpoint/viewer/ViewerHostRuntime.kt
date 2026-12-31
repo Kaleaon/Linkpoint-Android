@@ -65,6 +65,7 @@ import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.host.ViewerHostBridge
+import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.media.ActiveExoPlayerRegistry
 import app.linkpoint.viewer.media.CastSessionCoordinator
 import app.linkpoint.viewer.media.MediaPlayerFactory
@@ -88,8 +89,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -542,6 +541,9 @@ internal class ViewerHostRuntime(
     @Volatile
     internal var hypergridPassportStoreRef: HypergridPassportStore? = null
 
+    @Volatile
+    internal var regionTrackerStoreRef: RegionTrackerStore? = null
+
     internal val inventorySmartCollectionStore: InventorySmartCollectionStore = InventorySmartCollectionStore(app)
 
     internal val inventoryItemTagStore: InventoryItemTagStore = InventoryItemTagStore(app)
@@ -833,6 +835,13 @@ internal class ViewerHostRuntime(
 
     internal val tryOnSandboxController = TryOnSandboxController(
         gateway = object : TryOnSandboxGateway {
+            override fun isCrowdDietActive(): Boolean = if (isHostInitialized) host.crowdDietState.value.active else false
+
+            override fun crowdDietActiveNotice(): String = ViewerHostBridge.getString(
+                LocalizedContextProvider.wrap(app),
+                ViewerHostStringKey.TRY_ON_NOTICE_CROWD_DIET_ACTIVE,
+            )
+
             override fun captureSnapshot(): app.linkpoint.core.TryOnOutfitSnapshot = session.captureTryOnSnapshot(host.resolveSelfAvatarComplexity())
 
             override fun computeDiff(

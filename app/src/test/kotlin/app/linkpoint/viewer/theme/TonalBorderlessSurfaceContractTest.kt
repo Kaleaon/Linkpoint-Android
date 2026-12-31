@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.NotificationAlertSeverity
 import app.linkpoint.viewer.ui.components.ChromeElevation
+import app.linkpoint.viewer.ui.components.HeaderSoundState
 import app.linkpoint.viewer.ui.components.PanelDividerStyle
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
@@ -42,6 +43,8 @@ import app.linkpoint.viewer.ui.components.resolveTeleportHistoryTriggerBorder
 import app.linkpoint.viewer.ui.components.resolveThemedAccordionCountBadgeColors
 import app.linkpoint.viewer.ui.components.resolveThemedAccordionHeaderContainerColor
 import app.linkpoint.viewer.ui.components.resolveThemedAccordionHeaderShape
+import app.linkpoint.viewer.ui.components.resolveThemedBorderSpec
+import app.linkpoint.viewer.ui.components.resolveThemedBorderStroke
 import app.linkpoint.viewer.ui.components.resolveThemedCardSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedClickableSurfaceColors
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
@@ -62,6 +65,7 @@ import app.linkpoint.viewer.ui.resolveAutopilotStripBorderColor
 import app.linkpoint.viewer.ui.resolveCommandPaletteSearchBarBorder
 import app.linkpoint.viewer.ui.resolveDesktopBarBorder
 import app.linkpoint.viewer.ui.resolveDesktopCameraHudBorder
+import app.linkpoint.viewer.ui.resolveHeaderSoundContainerColor
 import app.linkpoint.viewer.ui.resolveLayoutPackTileBorder
 import app.linkpoint.viewer.ui.resolveM3ExpressivePortraitNavTopDividerThickness
 import app.linkpoint.viewer.ui.resolveM3ExpressiveSelectedNavLabelColor
@@ -2875,6 +2879,107 @@ class TonalBorderlessSurfaceContractTest {
                     }
                 }
             }
+        }
+    }
+
+    @Test
+    fun themedBorderSpecAndStrokeSuppressSolidBordersOnTonalNormalContrastWithOptInAndHighContrastPreservation() {
+        val palette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL) {
+            val stdScheme = buildLinkpointColorScheme(palette, pack, highContrast = false)
+            val stdExtra = buildLinkpointExtraColors(palette, pack)
+            val stdLook = LookResolver.resolve(pack, stdScheme, stdExtra, highContrast = false)
+
+            val hcScheme = buildLinkpointColorScheme(palette, pack, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, pack)
+            val hcLook = LookResolver.resolve(pack, hcScheme, hcExtra, highContrast = true)
+
+            val solidStroke = BorderStroke(1.5.dp, stdScheme.outlineVariant)
+            val hcSolidStroke = BorderStroke(1.5.dp, hcScheme.outlineVariant)
+            val gradientStroke = BorderStroke(1.5.dp, Brush.linearGradient(listOf(stdScheme.primary, stdScheme.secondary)))
+
+            val stdSpec = resolveThemedBorderSpec(stdLook, color = stdScheme.outlineVariant, width = 1.5.dp)
+            val stdStroke = resolveThemedBorderStroke(stdLook, solidStroke)
+            val stdGradient = resolveThemedBorderStroke(stdLook, gradientStroke)
+
+            val expectSuppressed = stdLook.usesRetroBevelChrome() || pack.look.card == CardStyle.TONAL
+            if (expectSuppressed) {
+                assertEquals("${pack.key} normal-contrast spec width must be suppressed", 0.dp, stdSpec.width)
+                assertNull("${pack.key} normal-contrast solid stroke must be suppressed", stdStroke)
+            } else {
+                assertEquals("${pack.key} non-tonal spec width must be preserved", 1.5.dp, stdSpec.width)
+                assertNotNull("${pack.key} non-tonal solid stroke must be preserved", stdStroke)
+            }
+            assertNotNull("${pack.key} non-solid gradient brush must never be suppressed", stdGradient)
+
+            if (pack.look.card == CardStyle.TONAL) {
+                val optInSpec = resolveThemedBorderSpec(
+                    look = stdLook,
+                    color = stdScheme.outlineVariant,
+                    width = 1.5.dp,
+                    allowOnTonal = true,
+                )
+                val optInStroke = resolveThemedBorderStroke(
+                    look = stdLook,
+                    border = solidStroke,
+                    allowOnTonal = true,
+                )
+                assertEquals("${pack.key} allowOnTonal=true must restore spec width", 1.5.dp, optInSpec.width)
+                assertNotNull("${pack.key} allowOnTonal=true must restore solid stroke", optInStroke)
+                assertEquals("${pack.key} allowOnTonal=true stroke width", 1.5.dp, optInStroke!!.width)
+
+                val hcSpec = resolveThemedBorderSpec(hcLook, color = hcScheme.outlineVariant, width = 1.dp)
+                val hcStroke = resolveThemedBorderStroke(hcLook, hcSolidStroke)
+                assertTrue(
+                    "${pack.key} high-contrast spec width must meet controlBorderWidth floor",
+                    hcSpec.width >= hcLook.controlBorderWidth,
+                )
+                assertNotNull("${pack.key} high-contrast solid stroke must be preserved", hcStroke)
+                assertTrue(
+                    "${pack.key} high-contrast stroke width must meet controlBorderWidth floor",
+                    hcStroke!!.width >= hcLook.controlBorderWidth,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun headerSoundIdleContainerColorUsesSurfaceContainerHighForTonalNormalContrast() {
+        val palette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL) {
+            val stdScheme = buildLinkpointColorScheme(palette, pack, highContrast = false)
+            val stdExtra = buildLinkpointExtraColors(palette, pack)
+            val stdLook = LookResolver.resolve(pack, stdScheme, stdExtra, highContrast = false)
+
+            val hcScheme = buildLinkpointColorScheme(palette, pack, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, pack)
+            val hcLook = LookResolver.resolve(pack, hcScheme, hcExtra, highContrast = true)
+
+            val expectedStdIdle = if (pack.look.card == CardStyle.TONAL) {
+                stdScheme.surfaceContainerHigh
+            } else {
+                stdScheme.surface
+            }
+            assertEquals(
+                "${pack.key} IDLE sound container color",
+                expectedStdIdle,
+                resolveHeaderSoundContainerColor(HeaderSoundState.IDLE, stdLook, stdScheme),
+            )
+            assertEquals(
+                "${pack.key} high-contrast IDLE sound container color",
+                hcScheme.surface,
+                resolveHeaderSoundContainerColor(HeaderSoundState.IDLE, hcLook, hcScheme),
+            )
+            assertEquals(
+                "${pack.key} VOICE_LIVE sound container color",
+                stdScheme.primaryContainer,
+                resolveHeaderSoundContainerColor(HeaderSoundState.VOICE_LIVE, stdLook, stdScheme),
+            )
+            assertEquals(
+                "${pack.key} MASTER_MUTED sound container color",
+                stdScheme.errorContainer,
+                resolveHeaderSoundContainerColor(HeaderSoundState.MASTER_MUTED, stdLook, stdScheme),
+            )
         }
     }
 }

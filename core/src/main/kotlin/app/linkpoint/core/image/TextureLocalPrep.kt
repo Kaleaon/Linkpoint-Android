@@ -173,7 +173,7 @@ private fun TextureFetcher.downsampleLocalTexture(
         usage = usage,
     )
     val levels = if (generateCpuMipChain) {
-        TextureOps.mipChain(downsampled.data, downsampled.width, downsampled.height)
+        TextureOps.mipChain(downsampled.data, downsampled.width, downsampled.height, usage)
     } else {
         listOf(downsampled.data)
     }

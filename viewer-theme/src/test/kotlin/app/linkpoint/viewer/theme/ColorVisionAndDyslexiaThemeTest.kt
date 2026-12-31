@@ -1,8 +1,11 @@
 package app.linkpoint.viewer.theme
 
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.isSpecified
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,11 +26,136 @@ class ColorVisionAndDyslexiaThemeTest {
 
     @Test
     fun cvdPalettesMaintainWcagContrastAndSimulatedSeparationAcrossLightAndDark() {
-        val samplePalettes = listOf(
-            Palettes.byKey("dark"),
-            Palettes.byKey("light"),
-            Palettes.byKey("amoled"),
-            Palettes.byKey("solarized_light"),
+        assertEquals("Expected exhaustive 64-palette canonical sweep", 64, Palettes.ALL.size)
+        val cvdModes = listOf(
+            ColorVisionMode.PROTANOPIA,
+            ColorVisionMode.DEUTERANOPIA,
+            ColorVisionMode.TRITANOPIA,
+        )
+
+        for (highContrast in listOf(false, true)) {
+            for (palette in Palettes.ALL) {
+                for (mode in cvdModes) {
+                    val label = "${palette.key}/$mode/hc=$highContrast"
+                    val cs = buildLinkpointColorScheme(
+                        palette = palette,
+                        layout = LayoutPacks.DEFAULT,
+                        highContrast = highContrast,
+                        colorVisionMode = mode,
+                    )
+                    val extra = buildLinkpointExtraColors(
+                        palette = palette,
+                        layout = LayoutPacks.DEFAULT,
+                        scheme = cs,
+                        highContrast = highContrast,
+                        colorVisionMode = mode,
+                    )
+
+                    // WCAG text contrast for on-status pairs and semantic accents on primary surfaces.
+                    assertTrue(
+                        "Expected onErrorContainer/errorContainer >= 4.5 for $label",
+                        ColorContrast.contrastRatio(cs.onErrorContainer, cs.errorContainer) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                    assertTrue(
+                        "Expected onError/error >= 4.5 for $label",
+                        ColorContrast.contrastRatio(cs.onError, cs.error) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                    assertTrue(
+                        "Expected onOk/ok >= 4.5 for $label",
+                        ColorContrast.contrastRatio(extra.onOk, extra.ok) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                    assertTrue(
+                        "Expected onWarn/warn >= 4.5 for $label",
+                        ColorContrast.contrastRatio(extra.onWarn, extra.warn) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                    for ((tokenName, tokenColor) in listOf(
+                        "ok" to extra.ok,
+                        "warn" to extra.warn,
+                        "error" to cs.error,
+                        "info" to extra.info,
+                    )) {
+                        for ((surfName, surfColor) in listOf(
+                            "background" to cs.background,
+                            "surface" to cs.surface,
+                            "surfaceContainer" to cs.surfaceContainer,
+                            "surfaceContainerHigh" to cs.surfaceContainerHigh,
+                        )) {
+                            val ratio = ColorContrast.contrastRatio(tokenColor, surfColor)
+                            assertTrue(
+                                "Expected $tokenName on $surfName >= 4.5 for $label, got $ratio",
+                                ratio >= ColorContrast.WCAG_AA_TEXT,
+                            )
+                        }
+                    }
+
+                    // Under highContrast = true, never collapse two or more status tokens to pure white/black.
+                    if (highContrast) {
+                        val neutralCollapsed = listOf(extra.ok, extra.warn, cs.error)
+                            .count { it == Color.White || it == Color.Black }
+                        assertTrue(
+                            "Expected no status tokens collapsed to #FFFFFF/#000000 for $label, got $neutralCollapsed",
+                            neutralCollapsed == 0,
+                        )
+                    }
+
+                    // Under CVD simulation, all three status pairs must stay separated >= 0.20 and hue/lum distinct.
+                    val simOk = ColorVisionPalette.simulateCvd(extra.ok, mode)
+                    val simWarn = ColorVisionPalette.simulateCvd(extra.warn, mode)
+                    val simError = ColorVisionPalette.simulateCvd(cs.error, mode)
+
+                    val distOkError = rgbDistance(simOk, simError)
+                    val distWarnError = rgbDistance(simWarn, simError)
+                    val distOkWarn = rgbDistance(simOk, simWarn)
+
+                    assertTrue(
+                        "Expected simulated ok vs error >= 0.20 for $label, got $distOkError",
+                        distOkError >= 0.20f,
+                    )
+                    assertTrue(
+                        "Expected simulated warn vs error >= 0.20 for $label, got $distWarnError",
+                        distWarnError >= 0.20f,
+                    )
+                    assertTrue(
+                        "Expected simulated ok vs warn >= 0.20 for $label, got $distOkWarn",
+                        distOkWarn >= 0.20f,
+                    )
+                    assertTrue(
+                        "Expected simulated ok vs error hue/lum distinct for $label",
+                        ColorContrast.isCvdStatusPairDistinct(
+                            a = extra.ok,
+                            b = cs.error,
+                            mode = mode,
+                            minHueDeg = ColorContrast.STATUS_OK_ERR_MIN_HUE_DEG,
+                        ),
+                    )
+                    assertTrue(
+                        "Expected simulated warn vs error hue/lum distinct for $label",
+                        ColorContrast.isCvdStatusPairDistinct(
+                            a = extra.warn,
+                            b = cs.error,
+                            mode = mode,
+                            minHueDeg = ColorContrast.STATUS_WARN_PAIR_MIN_HUE_DEG,
+                        ),
+                    )
+                    assertTrue(
+                        "Expected simulated ok vs warn hue/lum distinct for $label",
+                        ColorContrast.isCvdStatusPairDistinct(
+                            a = extra.ok,
+                            b = extra.warn,
+                            mode = mode,
+                            minHueDeg = ColorContrast.STATUS_WARN_PAIR_MIN_HUE_DEG,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun dynamicSchemeCvdTriadMaintainsSeparationAndOnStatusContrast() {
+        val dynamicCases = listOf(
+            "dynamic_dark" to (false to darkColorScheme()),
+            "dynamic_light" to (true to lightColorScheme()),
         )
         val cvdModes = listOf(
             ColorVisionMode.PROTANOPIA,
@@ -35,52 +163,68 @@ class ColorVisionAndDyslexiaThemeTest {
             ColorVisionMode.TRITANOPIA,
         )
 
-        for (palette in samplePalettes) {
-            for (mode in cvdModes) {
-                val cs = buildLinkpointColorScheme(
-                    palette = palette,
-                    layout = LayoutPacks.DEFAULT,
-                    highContrast = false,
-                    colorVisionMode = mode,
-                )
-                val extra = buildLinkpointExtraColors(
-                    palette = palette,
-                    layout = LayoutPacks.DEFAULT,
-                    scheme = cs,
-                    highContrast = false,
-                    colorVisionMode = mode,
-                )
+        for ((name, pair) in dynamicCases) {
+            val (isLight, rawScheme) = pair
+            val offScheme = buildLinkpointColorScheme(
+                dynamicScheme = rawScheme,
+                isLight = isLight,
+                colorVisionMode = ColorVisionMode.OFF,
+            )
+            val offExtra = buildLinkpointExtraColors(
+                dynamicScheme = rawScheme,
+                isLight = isLight,
+                scheme = offScheme,
+                colorVisionMode = ColorVisionMode.OFF,
+            )
 
-                // Text contrast >= 4.5:1 for onErrorContainer/errorContainer and semantic accents on surface.
-                assertTrue(
-                    "Expected errorContainer contrast >= 4.5 for ${palette.key}/$mode",
-                    ColorContrast.contrastRatio(cs.onErrorContainer, cs.errorContainer) >= ColorContrast.WCAG_AA_TEXT,
-                )
-                assertTrue(
-                    "Expected ok on surface >= 3.0 for ${palette.key}/$mode",
-                    ColorContrast.contrastRatio(extra.ok, cs.surface) >= ColorContrast.WCAG_AA_CHROME,
-                )
-                assertTrue(
-                    "Expected warn on surface >= 3.0 for ${palette.key}/$mode",
-                    ColorContrast.contrastRatio(extra.warn, cs.surface) >= ColorContrast.WCAG_AA_CHROME,
-                )
-                assertTrue(
-                    "Expected info on surface >= 3.0 for ${palette.key}/$mode",
-                    ColorContrast.contrastRatio(extra.info, cs.surface) >= ColorContrast.WCAG_AA_CHROME,
-                )
-                assertTrue(
-                    "Expected error on surface >= 3.0 for ${palette.key}/$mode",
-                    ColorContrast.contrastRatio(cs.error, cs.surface) >= ColorContrast.WCAG_AA_CHROME,
-                )
+            for (highContrast in listOf(false, true)) {
+                for (mode in cvdModes) {
+                    val label = "$name/$mode/hc=$highContrast"
+                    val cs = buildLinkpointColorScheme(
+                        dynamicScheme = rawScheme,
+                        isLight = isLight,
+                        highContrast = highContrast,
+                        colorVisionMode = mode,
+                    )
+                    val extra = buildLinkpointExtraColors(
+                        dynamicScheme = rawScheme,
+                        isLight = isLight,
+                        scheme = cs,
+                        highContrast = highContrast,
+                        colorVisionMode = mode,
+                    )
 
-                // Under CVD simulation, ok and error must remain clearly distinct.
-                val simOk = ColorVisionPalette.simulateCvd(extra.ok, mode)
-                val simError = ColorVisionPalette.simulateCvd(cs.error, mode)
-                val distOkError = rgbDistance(simOk, simError)
-                assertTrue(
-                    "Expected simulated ok vs error separation >= 0.20 for ${palette.key}/$mode, got $distOkError",
-                    distOkError >= 0.20f,
-                )
+                    assertTrue(
+                        "Expected dynamic onOk/ok >= 4.5 for $label",
+                        ColorContrast.contrastRatio(extra.onOk, extra.ok) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                    assertTrue(
+                        "Expected dynamic onWarn/warn >= 4.5 for $label",
+                        ColorContrast.contrastRatio(extra.onWarn, extra.warn) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                    assertTrue(
+                        "Expected dynamic onError/error >= 4.5 for $label",
+                        ColorContrast.contrastRatio(cs.onError, cs.error) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                    assertTrue(
+                        "Expected dynamic ok vs error distinct for $label",
+                        ColorContrast.isCvdStatusPairDistinct(extra.ok, cs.error, mode, ColorContrast.STATUS_OK_ERR_MIN_HUE_DEG),
+                    )
+                    assertTrue(
+                        "Expected dynamic warn vs error distinct for $label",
+                        ColorContrast.isCvdStatusPairDistinct(extra.warn, cs.error, mode, ColorContrast.STATUS_WARN_PAIR_MIN_HUE_DEG),
+                    )
+                    assertTrue(
+                        "Expected dynamic ok vs warn distinct for $label",
+                        ColorContrast.isCvdStatusPairDistinct(extra.ok, extra.warn, mode, ColorContrast.STATUS_WARN_PAIR_MIN_HUE_DEG),
+                    )
+                    if (!highContrast) {
+                        assertFalse(
+                            "Expected active CVD dynamic scheme to remap at least one status token vs OFF for $label",
+                            extra.ok == offExtra.ok && extra.warn == offExtra.warn && cs.error == offScheme.error,
+                        )
+                    }
+                }
             }
         }
     }

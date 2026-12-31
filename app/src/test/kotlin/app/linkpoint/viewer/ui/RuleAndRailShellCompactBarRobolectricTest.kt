@@ -73,11 +73,13 @@ class RuleAndRailShellCompactBarRobolectricTest {
     private fun makeState(
         selectedDestination: NavDestination = NavDestination.WORLD,
         viewportWidthDp: Dp = 360.dp,
+        isWide: Boolean = false,
+        navLayout: NavigationLayoutProjection = NavigationLayoutProjection.DEFAULT,
     ): ShellChromeState = ShellChromeState(
         title = "Ahern",
         subtitle = "Resident",
         balance = "L$ 1,200",
-        isWide = false,
+        isWide = isWide,
         viewportWidthDp = viewportWidthDp,
         snack = SnackbarHostState(),
         host = testHost(),
@@ -90,12 +92,14 @@ class RuleAndRailShellCompactBarRobolectricTest {
         layout = LocalLinkpointLayout.current,
         look = LocalLinkpointLook.current,
         telemetry = null,
+        navLayout = navLayout,
     )
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun compact360dpDefaultFontScale_keepsEqualWeightSlotsWithoutOverflowScroll() {
         RuntimeEnvironment.setFontScale(1.0f)
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val palette = Palettes.ALL.first { it.key == "deco" }
 
         composeRule.setContent {
@@ -121,6 +125,17 @@ class RuleAndRailShellCompactBarRobolectricTest {
         val _ = composeRule.onNodeWithTag("shell_rule_rail_bar").assertIsDisplayed()
         composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertDoesNotExist()
         composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertDoesNotExist()
+
+        val inventoryTag = "nav_tab_${NavDestination.INVENTORY.testTagKey}"
+        val inventoryNode = composeRule.onNodeWithTag(inventoryTag).fetchSemanticsNode()
+        assertEquals(
+            listOf(context.getString(R.string.tab_inventory_compact).uppercase()),
+            inventoryNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
+        )
+        assertEquals(
+            listOf(context.getString(R.string.tab_inventory)),
+            inventoryNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
 
         val defaultCompactItems = NavigationLayoutProjection.DEFAULT.compactItems
         val tabWidths = defaultCompactItems.map { dest ->
@@ -198,10 +213,14 @@ class RuleAndRailShellCompactBarRobolectricTest {
         val getLayoutAction = inventoryTextNode.fetchSemanticsNode().config
             .getOrNull(SemanticsActions.GetTextLayoutResult)?.action
         assertTrue(getLayoutAction?.invoke(textLayouts) == true)
-        assertEquals(TextOverflow.Clip, textLayouts.first().layoutInput.overflow)
+        val layout = textLayouts.first()
+        assertEquals(TextOverflow.Clip, layout.layoutInput.overflow)
         assertFalse(
-            "Scrollable uppercase tab label must not visually overflow or clip",
-            textLayouts.first().hasVisualOverflow,
+            "Scrollable uppercase tab label must not visually overflow or clip " +
+                "(didOverflowWidth=${layout.didOverflowWidth}, didOverflowHeight=${layout.didOverflowHeight}, " +
+                "size=${layout.size}, para=${layout.multiParagraph.width}x${layout.multiParagraph.height}, " +
+                "constraints=${layout.layoutInput.constraints}, style=${layout.layoutInput.style})",
+            layout.hasVisualOverflow,
         )
 
         val rootView = requireNotNull(hostView) { "Compose host view must be attached" }
@@ -241,6 +260,139 @@ class RuleAndRailShellCompactBarRobolectricTest {
             "Selected off-screen tab ($lastTabBounds) must be brought into view inside compact bar ($barBounds)",
             lastTabBounds.left >= barBounds.left - 1.dp && lastTabBounds.right <= barBounds.right + 1.dp,
         )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun wideRail104dp_englishTransactionsAndMuteList_doNotBreakSingleWordsMidWord() {
+        verifyWideRailSingleWordLabelsIntact(
+            localeQualifiers = "w1024dp-h1080dp-land",
+            expectedSingleWordLabels = mapOf(
+                NavDestination.TRANSACTIONS to "TRANSACTIONS",
+                NavDestination.INVENTORY to "INVENTORY",
+            ),
+            expectedMultiWordLabel = NavDestination.MUTE_LIST to "MUTE LIST",
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun wideRail104dp_germanTransaktionen_doesNotBreakMidWord() {
+        verifyWideRailSingleWordLabelsIntact(
+            localeQualifiers = "de-w1024dp-h1080dp-land",
+            expectedSingleWordLabels = mapOf(
+                NavDestination.TRANSACTIONS to "TRANSAKTIONEN",
+            ),
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun wideRail104dp_spanishTransacciones_doesNotBreakMidWord() {
+        verifyWideRailSingleWordLabelsIntact(
+            localeQualifiers = "es-w1024dp-h1080dp-land",
+            expectedSingleWordLabels = mapOf(
+                NavDestination.TRANSACTIONS to "TRANSACCIONES",
+            ),
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun wideRail104dp_italianAbbigliamento_doesNotBreakMidWord() {
+        verifyWideRailSingleWordLabelsIntact(
+            localeQualifiers = "it-w1024dp-h1080dp-land",
+            expectedSingleWordLabels = mapOf(
+                NavDestination.OUTFITS to "ABBIGLIAMENTO",
+            ),
+        )
+    }
+
+    private fun verifyWideRailSingleWordLabelsIntact(
+        localeQualifiers: String,
+        expectedSingleWordLabels: Map<NavDestination, String>,
+        expectedMultiWordLabel: Pair<NavDestination, String>? = null,
+    ) {
+        RuntimeEnvironment.setQualifiers(localeQualifiers)
+        RuntimeEnvironment.setFontScale(1.0f)
+        val palette = Palettes.ALL.first { it.key == "deco" }
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 1.0f)) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = LayoutPacks.RULE_RAIL,
+                ) {
+                    Box(Modifier.size(width = 1024.dp, height = 1080.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.LEFT_RAIL,
+                            state = makeState(
+                                selectedDestination = NavDestination.INVENTORY,
+                                viewportWidthDp = 1024.dp,
+                                isWide = true,
+                                navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
+                            ),
+                        ) {
+                            Text("RuleAndRail Wide Rail")
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val railBounds = composeRule.onNodeWithTag("shell_rule_rail_rail").getUnclippedBoundsInRoot()
+        assertEquals(
+            "Art Deco wide rail must preserve 104.dp base width",
+            104f,
+            railBounds.width.value,
+            1.5f,
+        )
+
+        for ((dest, expectedText) in expectedSingleWordLabels) {
+            val labelNode = composeRule.onNodeWithTag(
+                "nav_tab_label_${dest.testTagKey}",
+                useUnmergedTree = true,
+            ).fetchSemanticsNode()
+            val textLayouts = mutableListOf<TextLayoutResult>()
+            val getLayoutAction = labelNode.config
+                .getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+            assertTrue("Expected TextLayoutResult action for ${dest.testTagKey}", getLayoutAction?.invoke(textLayouts) == true)
+            val layoutResult = textLayouts.first()
+            assertEquals(expectedText, layoutResult.layoutInput.text.text)
+            assertEquals(
+                "Single-word wide-rail label '$expectedText' must stay on 1 line without mid-word breaks",
+                1,
+                layoutResult.lineCount,
+            )
+            assertFalse(
+                "Single-word wide-rail label '$expectedText' must fit inside 104.dp rail without overflow or ellipsis",
+                layoutResult.hasVisualOverflow,
+            )
+        }
+
+        if (expectedMultiWordLabel != null) {
+            val (dest, expectedText) = expectedMultiWordLabel
+            val labelNode = composeRule.onNodeWithTag(
+                "nav_tab_label_${dest.testTagKey}",
+                useUnmergedTree = true,
+            ).fetchSemanticsNode()
+            val textLayouts = mutableListOf<TextLayoutResult>()
+            val getLayoutAction = labelNode.config
+                .getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+            assertTrue("Expected TextLayoutResult action for ${dest.testTagKey}", getLayoutAction?.invoke(textLayouts) == true)
+            val layoutResult = textLayouts.first()
+            assertEquals(expectedText, layoutResult.layoutInput.text.text)
+            assertFalse(
+                "Multi-word wide-rail label '$expectedText' must fit within 2 lines without visual overflow",
+                layoutResult.hasVisualOverflow,
+            )
+            assertTrue(
+                "Multi-word wide-rail label '$expectedText' must allow 2-line wrapping",
+                layoutResult.layoutInput.maxLines == 2,
+            )
+        }
     }
 
     private fun colorDistance(a: Color, b: Color): Float {

@@ -40,18 +40,19 @@ object LocaleRefreshCoordinator {
      * tiles, and refreshes dynamic and pinned launcher shortcuts.
      */
     fun refresh(context: Context) {
-        refreshObserverForTest?.invoke(context)
-        val appContext = context.applicationContext ?: context
+        val localizedContext = LocalizedContextProvider.wrap(context)
+        refreshObserverForTest?.invoke(localizedContext)
+        val appContext = localizedContext.applicationContext ?: localizedContext
         val activeHost = ViewerHostBridge.hostOrNull(appContext)
         refreshInternal(
             refreshBackgroundNotifications = {
                 val manager = activeHost?.backgroundNotifications
                 if (manager != null) {
-                    manager.ensureChannelsRegistered(context)
+                    manager.ensureChannelsRegistered(localizedContext)
                 } else {
                     val prefs = Prefs(appContext)
                     AndroidBackgroundNotificationPoster(
-                        context = context,
+                        context = localizedContext,
                         channelConfigProvider = backgroundNotificationChannelConfigProvider(prefs),
                         onChannelRevisionUpdated = { channel, nextRevision ->
                             prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
@@ -60,12 +61,12 @@ object LocaleRefreshCoordinator {
                 }
             },
             refreshVoiceCallNotifications = {
-                val nm = context.getSystemService(NotificationManager::class.java)
+                val nm = localizedContext.getSystemService(NotificationManager::class.java)
                 if (nm != null) {
                     val host = activeHost
                     if (host != null) {
                         VoiceCallNotifications.ensureChannels(
-                            context = context,
+                            context = localizedContext,
                             nm = nm,
                             incomingRevision = host.incomingVoiceCallChannelRevision.value,
                             incomingToneUri = host.incomingVoiceCallRingtoneUri.value,
@@ -73,99 +74,99 @@ object LocaleRefreshCoordinator {
                             missedToneUri = host.missedVoiceCallToneUri.value,
                         )
                     } else {
-                        VoiceCallNotifications.ensureChannels(context, nm)
+                        VoiceCallNotifications.ensureChannels(localizedContext, nm)
                     }
                 }
-                VoiceCallNotifications.refreshActiveNotifications(context)
+                VoiceCallNotifications.refreshActiveNotifications(localizedContext)
             },
             refreshMcpApprovalNotifications = {
                 val host = activeHost
-                host?.mcpApprovalNotifications?.refreshActiveNotification(context)
+                host?.mcpApprovalNotifications?.refreshActiveNotification(localizedContext)
             },
             refreshUpdateNotifications = {
                 val host = activeHost
                 if (host != null) {
                     UpdateNotifications.ensureChannel(
-                        context = context,
+                        context = localizedContext,
                         revision = host.appUpdatesChannelRevision.value,
                         toneUri = host.appUpdatesToneUri.value,
                     )
                 } else {
-                    UpdateNotifications.ensureChannel(context)
+                    UpdateNotifications.ensureChannel(localizedContext)
                 }
-                UpdateNotifications.refreshActiveNotification(context)
+                UpdateNotifications.refreshActiveNotification(localizedContext)
             },
             refreshViewerService = {
                 ViewerService.invalidateNotificationChannelCache()
-                ViewerService.ensureNotificationChannel(context)
-                ViewerService.refreshActiveNotification(context)
+                ViewerService.ensureNotificationChannel(localizedContext)
+                ViewerService.refreshActiveNotification(localizedContext)
             },
             refreshParcelAudioMedia = {
                 val host = activeHost
-                val _ = runCatching { host?.refreshParcelAudioLocale(context) }
-                ParcelAudioMediaLibraryService.refreshActiveLocale(context)
+                val _ = runCatching { host?.refreshParcelAudioLocale(localizedContext) }
+                ParcelAudioMediaLibraryService.refreshActiveLocale(localizedContext)
             },
             refreshVoiceLiveCaptions = {
                 val host = activeHost
-                host?.refreshVoiceLiveCaptionsLocale(context)
+                host?.refreshVoiceLiveCaptionsLocale(localizedContext)
             },
             refreshChatTranslationTarget = {
                 val host = activeHost
-                host?.refreshChatTranslationTargetLocale(context)
+                host?.refreshChatTranslationTargetLocale(localizedContext)
             },
             refreshSpokenReadout = {
                 val host = activeHost
-                host?.refreshSpokenReadoutLocale(context)
+                host?.refreshSpokenReadoutLocale(localizedContext)
             },
             refreshVoiceTelecom = {
                 val host = activeHost
-                host?.refreshVoiceTelecomLocale(context)
+                host?.refreshVoiceTelecomLocale(localizedContext)
             },
             refreshRentReminders = {
                 val host = activeHost
                 if (host != null) {
-                    host.refreshRentRemindersLocale(context)
+                    host.refreshRentRemindersLocale(localizedContext)
                 } else {
                     refreshPersistedRentRemindersLocale(
-                        context = context,
+                        context = localizedContext,
                         appContext = appContext,
                     )
                 }
             },
             refreshLocalGridService = {
-                LocalGridService.ensureNotificationChannel(context)
-                LocalGridService.refreshActiveNotification(context)
+                LocalGridService.ensureNotificationChannel(localizedContext)
+                LocalGridService.refreshActiveNotification(localizedContext)
             },
             refreshMcpBridgeService = {
-                McpBridgeService.ensureNotificationChannel(context)
-                McpBridgeService.refreshActiveNotification(context)
+                McpBridgeService.ensureNotificationChannel(localizedContext)
+                McpBridgeService.refreshActiveNotification(localizedContext)
             },
             refreshPresenceWidget = {
-                ViewerHostBridge.pushPresenceWidgetUpdate(context)
+                ViewerHostBridge.pushPresenceWidgetUpdate(localizedContext)
             },
             refreshQuickSettingsTiles = {
-                requestQuickSettingsTilesRefresh(context)
+                requestQuickSettingsTilesRefresh(localizedContext)
             },
             refreshLauncherShortcuts = {
                 val host = activeHost
                 if (host != null) {
                     LauncherShortcutPublisher.publish(
-                        context = context,
+                        context = localizedContext,
                         savedAccounts = host.savedAccounts.value,
                         favoriteLandmarks = host.session.favoriteLandmarks.value,
                     )
                     LauncherShortcutPublisher.refreshLocalizedLabels(
-                        context = context,
+                        context = localizedContext,
                         includeDynamic = false,
                         includePinned = true,
                     )
                 } else {
-                    LauncherShortcutPublisher.refreshLocalizedLabels(context)
+                    LauncherShortcutPublisher.refreshLocalizedLabels(localizedContext)
                 }
             },
             refreshPresenceConfig = {
                 val host = activeHost
-                host?.refreshPresenceConfigForLocale(context)
+                host?.refreshPresenceConfigForLocale(localizedContext)
             },
             refreshWearLocale = {
                 val _ = WearPresencePublisher.publishLocaleUpdate(appContext)

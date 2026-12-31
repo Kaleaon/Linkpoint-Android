@@ -95,6 +95,19 @@ internal fun ViewerSession.trimNavigationCachesImpl(tier: MemoryTrimTier) {
     trimAuxiliarySessionCaches(tier, protectedGroupIds, activeTaskIds)
     trimMetadataAndNameCaches(tier, protectedGroupIds, activeTaskIds)
     trimServerDmCaches(tier)
+    val (refX, refY) = currentNeighborReferencePosition()
+    val trimmedNeighborHandles = worldRegions.trimMemory(
+        tier = tier,
+        rootHandle = activeRegionHandle ?: 0L,
+        refX = refX,
+        refY = refY,
+    )
+    if (trimmedNeighborHandles.isNotEmpty()) {
+        sendMutedChildAgentUpdates(
+            handles = trimmedNeighborHandles,
+            rootHandle = activeRegionHandle ?: 0L,
+        )
+    }
 }
 
 internal fun ViewerSession.collectProtectedResidentIds(): Set<UUID> = run {

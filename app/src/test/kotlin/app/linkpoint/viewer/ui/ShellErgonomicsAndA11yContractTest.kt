@@ -45,9 +45,13 @@ class ShellErgonomicsAndA11yContractTest {
         return File(".")
     }
 
-    private fun uiFile(name: String): String = File(repoRoot(), "app/src/main/kotlin/app/linkpoint/viewer/ui/$name").readText()
+    private fun uiFile(name: String): String = KotlinPackageSourceLookup.readAppSource("app/linkpoint/viewer/ui/$name", repoRoot())
 
-    private fun uiSymbolSource(symbolName: String): String = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", symbolName)
+    private fun uiSymbolSource(symbolName: String): String = try {
+        KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", symbolName)
+    } catch (e: IllegalStateException) {
+        KotlinPackageSourceLookup.readSymbolSourceAcrossModules("app.linkpoint.viewer.ui", symbolName)
+    }
 
     private fun designPackSources(): String = listOf(
         "PipBoyConsoleShell",
@@ -1661,6 +1665,52 @@ class ShellErgonomicsAndA11yContractTest {
                 "${palette.key}: Metro compact app bar overflow chevron must satisfy WCAG_AA_CHROME against cs.surfaceContainerLow",
                 ColorContrast.contrastRatio(appBarChevronTint, cs.surfaceContainerLow) >= ColorContrast.WCAG_AA_CHROME,
             )
+        }
+    }
+
+    @Test
+    fun winampClassicShell_passesMatchingOverflowFadeColorAndEnforcesWcagChevronContrast() {
+        val winampSrc = uiFile("ClassicWinampShell.kt")
+        val winampBody = sliceFunction(winampSrc, "internal fun WinampClassicShell(")
+
+        val dockNavBarMatch = Regex(
+            """shell_winamp_dock[\s\S]*?AdaptiveCompactNavBar\s*\([\s\S]*?overflowFadeColor\s*=\s*cs\.surfaceContainerHigh\b""",
+        ).find(winampBody)
+        assertTrue(
+            "WinampClassicShell shell_winamp_dock AdaptiveCompactNavBar must pass overflowFadeColor = cs.surfaceContainerHigh",
+            dockNavBarMatch != null,
+        )
+
+        val winampPalette = Palettes.byKey("winamp_classic")
+        val winampCs = buildLinkpointColorScheme(winampPalette, LayoutPacks.WINAMP)
+        assertTrue(
+            "winamp_classic surfaceContainerHigh must differ from surface so matching overflowFadeColor prevents a dark chevron patch",
+            winampCs.surfaceContainerHigh != winampCs.surface,
+        )
+
+        for (palette in Palettes.ALL) {
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.WINAMP, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, LayoutPacks.WINAMP, highContrast = highContrast)
+                val look = LookResolver.resolve(LayoutPacks.WINAMP, cs, extra, highContrast = highContrast)
+                val expectedFloor = if (highContrast) {
+                    LookResolver.HIGH_CONTRAST_CHROME_FLOOR
+                } else {
+                    ColorContrast.WCAG_AA_CHROME
+                }
+                val chevronTint = resolveAdaptiveNavOverflowChevronTint(
+                    colorScheme = cs,
+                    look = look,
+                    surfaceTreatment = look.surfaceTreatment,
+                    fadeColor = cs.surfaceContainerHigh,
+                    glassEnabled = true,
+                )
+                val ratio = ColorContrast.contrastRatio(chevronTint, cs.surfaceContainerHigh.copy(alpha = 1f))
+                assertTrue(
+                    "${palette.key} (highContrast=$highContrast): Winamp compact dock overflow chevron must satisfy >= $expectedFloor against cs.surfaceContainerHigh, got $ratio",
+                    ratio >= expectedFloor,
+                )
+            }
         }
     }
 }

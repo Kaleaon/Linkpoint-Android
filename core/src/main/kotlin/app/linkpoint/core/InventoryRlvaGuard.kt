@@ -30,6 +30,7 @@ class InventoryRlvaGuard(
         DELETE("deleted"),
         PURGE("emptied"),
         SHARE("shared"),
+        UPDATE_THUMBNAIL("updated"),
     }
 
     enum class ItemMutationAction(val verb: String) {
@@ -38,7 +39,9 @@ class InventoryRlvaGuard(
         TRASH("moved to Trash"),
         DELETE("deleted"),
         SHARE("shared"),
+        ADD_TO_OBJECT("added to an object"),
         REZ("rezzed"),
+        UPDATE_THUMBNAIL("updated"),
     }
 
     sealed class Decision {
@@ -349,6 +352,29 @@ class InventoryRlvaGuard(
     }
 
     /**
+     * Evaluate whether adding [itemId] to an in-world object's contents is allowed under `#RLV`
+     * folder locks.
+     *
+     * Adding a copyable item leaves the original intact in `#RLV` and is allowed when `@rez` and
+     * `@edit`/`@share` permit; adding a no-copy item removes it from inventory and is blocked if
+     * its `#RLV` folder is locked.
+     */
+    fun canAddToObjectItem(
+        inv: InventoryState,
+        itemId: UUID,
+        item: InventoryItem? = inv.findItem(itemId),
+    ): Decision {
+        if (!rlva.enabled) return Decision.Allowed
+        if (item == null || item.canOwnerCopy) return Decision.Allowed
+        return canMutateItem(
+            inv = inv,
+            itemId = itemId,
+            item = item,
+            action = ItemMutationAction.ADD_TO_OBJECT,
+        )
+    }
+
+    /**
      * Evaluate whether rezzing or restoring [itemId] to world is allowed under `#RLV` folder locks.
      *
      * Rezzing a copyable item leaves the original intact in `#RLV` and is allowed when `@rez`
@@ -369,6 +395,20 @@ class InventoryRlvaGuard(
             action = ItemMutationAction.REZ,
         )
     }
+
+    /**
+     * Evaluate whether dropping [itemId] into an in-world object's task inventory is allowed under
+     * `#RLV` folder locks.
+     *
+     * Dropping a copyable item leaves the original intact in `#RLV` and is allowed when `@edit`
+     * and `@rez` permit; dropping a no-copy item removes it from inventory and is blocked if its
+     * `#RLV` folder is locked.
+     */
+    fun canDropItemToTask(
+        inv: InventoryState,
+        itemId: UUID,
+        item: InventoryItem? = inv.findItem(itemId),
+    ): Decision = canAddToObjectItem(inv = inv, itemId = itemId, item = item)
 
     /**
      * Evaluate whether sharing [folderId] is allowed under `#RLV` folder locks.
@@ -493,6 +533,13 @@ class RlvaInventoryMutationGate(
         enforce(guard.canMutateFolder(inv, uuid, InventoryRlvaGuard.FolderMutationAction.RENAME))
     }
 
+    override fun requireUpdateCategoryThumbnailAllowed(folderId: String) {
+        val uuid = parseUuid(folderId) ?: return
+        val inv = inventoryProvider()
+        if (inv.isCurrentOutfitFolder(uuid)) return
+        enforce(guard.canMutateFolder(inv, uuid, InventoryRlvaGuard.FolderMutationAction.UPDATE_THUMBNAIL))
+    }
+
     override fun requireMoveFolderAllowed(folderId: String, targetFolderId: String) {
         val uuid = parseUuid(folderId) ?: return
         val targetUuid = parseUuid(targetFolderId)
@@ -535,6 +582,21 @@ class RlvaInventoryMutationGate(
                 item = item,
                 action = InventoryRlvaGuard.ItemMutationAction.RENAME,
                 parentFolderId = folderUuid,
+            ),
+        )
+    }
+
+    override fun requireUpdateItemThumbnailAllowed(itemId: String) {
+        val uuid = parseUuid(itemId) ?: return
+        val inv = inventoryProvider()
+        val item = inv.findItem(uuid)
+        if (item != null && inv.isItemInCurrentOutfit(item)) return
+        enforce(
+            guard.canMutateItem(
+                inv = inv,
+                itemId = uuid,
+                item = item,
+                action = InventoryRlvaGuard.ItemMutationAction.UPDATE_THUMBNAIL,
             ),
         )
     }
@@ -782,26 +844,6 @@ internal fun ViewerSession.requireRlvaUpdateItemPropertiesAllowed(
         itemId = itemId,
         currentItem = currentItem,
         update = update,
-    )
-    if (decision is InventoryRlvaGuard.Decision.Blocked) {
-        val _ = _notices.tryEmit(
-            ViewerNotice.Error(
-                text = decision.reason,
-                typedReason = decision.typedReason,
-            ),
-        )
-        throw InventoryGuardException(decision.typedReason, decision.reason)
-    }
-}
-
-internal fun ViewerSession.requireRlvaShareItemAllowed(
-    itemId: UUID,
-    item: InventoryItem?,
-) {
-    val decision = inventoryRlvaGuard.canShareItem(
-        inv = _inventory.value,
-        itemId = itemId,
-        item = item,
     )
     if (decision is InventoryRlvaGuard.Decision.Blocked) {
         val _ = _notices.tryEmit(

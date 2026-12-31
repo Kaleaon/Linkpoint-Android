@@ -182,7 +182,7 @@ fun hasBlockingDesktopShortcutOverlay(
 
 /**
  * Live gating state controlling whether global desktop shortcuts and persistent pane cycling
- * (`Ctrl+K`) are suppressed.
+ * (`Ctrl+Shift+K`) are suppressed.
  */
 @Immutable
 data class DesktopShortcutGatingState(
@@ -203,7 +203,7 @@ data class DesktopShortcutGatingState(
 
 /**
  * Outcome of resolving a shell-level preview hardware key event across persistent pane cycling
- * (`Ctrl+K`) and global desktop shortcuts.
+ * (`Ctrl+Shift+K`) and global desktop shortcuts.
  */
 sealed interface ShellPreviewShortcutOutcome {
     data object CyclePersistentSidePane : ShellPreviewShortcutOutcome
@@ -650,6 +650,7 @@ object DesktopMenuNavigationReducer {
         canUndo: Boolean = true,
         canRedo: Boolean = true,
         isConnected: Boolean = true,
+        isRtl: Boolean = false,
     ): DesktopMenuKeyResult {
         val openMenu = state.openMenu
         return if (openMenu == null) {
@@ -660,6 +661,7 @@ object DesktopMenuNavigationReducer {
                 canUndo = canUndo,
                 canRedo = canRedo,
                 isConnected = isConnected,
+                isRtl = isRtl,
             )
         } else {
             handleDropdownKeyDown(
@@ -670,6 +672,7 @@ object DesktopMenuNavigationReducer {
                 canUndo = canUndo,
                 canRedo = canRedo,
                 isConnected = isConnected,
+                isRtl = isRtl,
             )
         }
     }
@@ -681,9 +684,11 @@ object DesktopMenuNavigationReducer {
         canUndo: Boolean,
         canRedo: Boolean,
         isConnected: Boolean,
+        isRtl: Boolean,
     ): DesktopMenuKeyResult = when (key) {
         Key.DirectionRight -> {
-            val nextFocused = (state.focusedMenuIndex + 1).floorMod(menus.size)
+            val step = if (isRtl) -1 else 1
+            val nextFocused = (state.focusedMenuIndex + step).floorMod(menus.size)
             DesktopMenuKeyResult(
                 state = state.copy(
                     focusedMenuIndex = nextFocused,
@@ -695,7 +700,8 @@ object DesktopMenuNavigationReducer {
         }
 
         Key.DirectionLeft -> {
-            val nextFocused = (state.focusedMenuIndex - 1).floorMod(menus.size)
+            val step = if (isRtl) 1 else -1
+            val nextFocused = (state.focusedMenuIndex + step).floorMod(menus.size)
             DesktopMenuKeyResult(
                 state = state.copy(
                     focusedMenuIndex = nextFocused,
@@ -768,6 +774,7 @@ object DesktopMenuNavigationReducer {
         canUndo: Boolean,
         canRedo: Boolean,
         isConnected: Boolean,
+        isRtl: Boolean,
     ): DesktopMenuKeyResult {
         val items = buildDesktopMenuItems(
             openMenu,
@@ -778,8 +785,9 @@ object DesktopMenuNavigationReducer {
         )
         return when (key) {
             Key.DirectionRight -> {
+                val step = if (isRtl) -1 else 1
                 val nextState = openMenu(
-                    state.focusedMenuIndex + 1,
+                    state.focusedMenuIndex + step,
                     floaters,
                     focusLast = false,
                     canUndo = canUndo,
@@ -794,8 +802,9 @@ object DesktopMenuNavigationReducer {
             }
 
             Key.DirectionLeft -> {
+                val step = if (isRtl) 1 else -1
                 val nextState = openMenu(
-                    state.focusedMenuIndex - 1,
+                    state.focusedMenuIndex + step,
                     floaters,
                     focusLast = false,
                     canUndo = canUndo,
@@ -1033,7 +1042,7 @@ fun shouldReleaseMenuFocusAfterAction(
 
 /**
  * Single blocking predicate combining shell modal state and active world overlay state
- * (`host.worldInput.overlayOpen`) for global desktop shortcuts and `Ctrl+K` side-pane cycling.
+ * (`host.worldInput.overlayOpen`) for global desktop shortcuts and `Ctrl+Shift+K` side-pane cycling.
  */
 fun hasBlockingShortcutOverlay(
     hasOpenShellModal: Boolean,
@@ -1137,7 +1146,7 @@ fun dispatchRootBubbleKeyEvent(
 
 /**
  * Unified shell preview key-event resolver shared by `Root.kt` for persistent pane cycling
- * (`Ctrl+K`) and global desktop shortcuts, gated on combined shell modal, world overlay, and
+ * (`Ctrl+Shift+K`) and global desktop shortcuts, gated on combined shell modal, world overlay, and
  * text-input focus state in [gating].
  */
 fun resolveShellPreviewShortcut(
@@ -1155,6 +1164,8 @@ fun resolveShellPreviewShortcut(
             key = key,
             type = type,
             isCtrlPressed = isCtrlPressed,
+            isShiftPressed = isShiftPressed,
+            isAltPressed = isAltPressed,
             textInputFocused = gating.textInputFocused,
             hasOpenModal = hasBlockingOverlay,
             isPersistentRadarMapVisible = isPersistentRadarMapVisible,

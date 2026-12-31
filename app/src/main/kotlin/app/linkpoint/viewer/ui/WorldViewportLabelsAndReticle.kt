@@ -31,15 +31,16 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.RadialHudStyle
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.themedBorder
-import app.linkpoint.viewer.world.shared.GizmoCoordFrame
 import kotlinx.coroutines.flow.StateFlow
 
 @Composable
 internal fun WorldScreenState.WorldViewportLabelsAndReticle(
     boxScope: BoxScope,
+    dockedTrailingDrawerActive: Boolean = false,
 ) {
     with(boxScope) {
         val isolationState = viewportOverlayIsolationState
@@ -136,13 +137,15 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
                     ),
             onModeChange = { gizmoMode = it },
             onCoordFrameToggle = {
-                gizmoCoordFrame = if (gizmoCoordFrame == GizmoCoordFrame.WORLD) {
-                    GizmoCoordFrame.LOCAL
-                } else {
-                    GizmoCoordFrame.WORLD
+                host.updateBuildGridSettings { current ->
+                    current.copy(frame = current.frame.next())
                 }
             },
-            onSnapToggle = { gizmoSnapEnabled = !gizmoSnapEnabled },
+            onSnapToggle = {
+                host.updateBuildGridSettings { current ->
+                    current.copy(snapEnabled = !current.snapEnabled)
+                }
+            },
             onMeasureReset = ::resetMeasurePins,
             onMeasureSwapPins = ::swapMeasurePins,
             onMeasureAvatarSilhouetteToggle = {
@@ -150,6 +153,7 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
             },
             onMeasureAvatarHeightCycle = ::cycleMeasureAvatarHeight,
             topHudClearance = hudTopClearance,
+            horizontalAnchor = resolveWorldOverlayHorizontalAnchor(dockedTrailingDrawerActive),
         )
 
         if (activeTool == ActiveWorldTool.TERRAIN_SCULPT && !zenMode && !capturing360 && !anyOverlayOpen) {
@@ -160,43 +164,57 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
                 region = terrainRegion,
             )
             val regionBlocksTerraform = terrainRegion?.blockTerraform == true
-            TerrainSculptTopStatusPill(
-                elevationMeters = terrainSculptLiveElevation,
-                lockedHeightMeters = if (terrainSculptAction == app.linkpoint.core.model.TerraformAction.FLATTEN) {
-                    terrainSculptLockedHeight
+            val screenPadding = LocalLinkpointDensity.current.screenPadding
+            HingeSafeOverlayFrame(
+                verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                horizontalAnchor = resolveWorldOverlayHorizontalAnchor(dockedTrailingDrawerActive),
+                paneContentAlignment = Alignment.TopCenter,
+                paneTestTag = "terrain_sculpt_top_pill_hinge_pane",
+                modifier = Modifier.fillMaxSize(),
+            ) { overlayMetrics ->
+                val maxPillWidth = if (overlayMetrics.isConstrained) {
+                    minOf(420.dp, (overlayMetrics.paneWidthDp - screenPadding * 2).coerceAtLeast(0.dp))
                 } else {
-                    null
-                },
-                stylusPressure = terrainSculptStylusPressure,
-                strengthFraction = terrainSculptStrength,
-                canTerraform = terrainCanTerraform,
-                regionBlocksTerraform = regionBlocksTerraform,
-                isConnected = isConnected,
-                undoFeedback = terrainSculptUndoFeedback,
-                onUndo = {
-                    val result = runCatching { host.session.undoTerraform() }
-                    terrainSculptUndoFeedback = if (result.isSuccess) {
-                        performHaptic(app.linkpoint.viewer.ui.components.HapticEffect.CONFIRM)
-                        ctx.getString(R.string.world_terrain_sculpt_undo_sent)
+                    420.dp
+                }
+                TerrainSculptTopStatusPill(
+                    elevationMeters = terrainSculptLiveElevation,
+                    lockedHeightMeters = if (terrainSculptAction == app.linkpoint.core.model.TerraformAction.FLATTEN) {
+                        terrainSculptLockedHeight
                     } else {
-                        performHaptic(app.linkpoint.viewer.ui.components.HapticEffect.REJECT)
-                        ctx.getString(R.string.shell_reconnecting_action_unavailable)
-                    }
-                },
-                onClose = {
-                    terrainSculptSampleMode = false
-                    activeTool = ActiveWorldTool.NONE
-                },
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(
-                        top = hudTopClearance,
-                        start = LocalLinkpointDensity.current.screenPadding,
-                        end = LocalLinkpointDensity.current.screenPadding,
-                    )
-                    .widthIn(max = 420.dp),
-            )
+                        null
+                    },
+                    stylusPressure = terrainSculptStylusPressure,
+                    strengthFraction = terrainSculptStrength,
+                    canTerraform = terrainCanTerraform,
+                    regionBlocksTerraform = regionBlocksTerraform,
+                    isConnected = isConnected,
+                    undoFeedback = terrainSculptUndoFeedback,
+                    onUndo = {
+                        val result = runCatching { host.session.undoTerraform() }
+                        terrainSculptUndoFeedback = if (result.isSuccess) {
+                            performHaptic(app.linkpoint.viewer.ui.components.HapticEffect.CONFIRM)
+                            ctx.getString(R.string.world_terrain_sculpt_undo_sent)
+                        } else {
+                            performHaptic(app.linkpoint.viewer.ui.components.HapticEffect.REJECT)
+                            ctx.getString(R.string.shell_reconnecting_action_unavailable)
+                        }
+                    },
+                    onClose = {
+                        terrainSculptSampleMode = false
+                        activeTool = ActiveWorldTool.NONE
+                    },
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .padding(
+                            top = hudTopClearance,
+                            start = screenPadding,
+                            end = screenPadding,
+                        )
+                        .widthIn(max = maxPillWidth),
+                )
+            }
         }
 
         dragAndStylusState.activeWorldDropPreview?.let { preview ->
@@ -302,14 +320,24 @@ private fun BoxScope.WorldCenterReticle(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .size(20.dp)
-                    .themedBorder(color = lp.reticleHalo, width = 2.dp, shape = CircleShape)
+                    .themedBorder(
+                        color = lp.reticleHalo,
+                        width = 2.dp,
+                        shape = CircleShape,
+                        allowOnTonal = true,
+                    )
                     .testTag("world_mouselook_reticle"),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
                     modifier = Modifier
                         .size(16.dp)
-                        .themedBorder(color = cs.primary, width = 1.5.dp, shape = CircleShape),
+                        .themedBorder(
+                            color = cs.primary,
+                            width = 1.5.dp,
+                            shape = CircleShape,
+                            allowOnTonal = true,
+                        ),
                 )
             }
         }
@@ -317,34 +345,51 @@ private fun BoxScope.WorldCenterReticle(
 }
 
 @Composable
-private fun BoxScope.MouselookRecaptureHint(
+internal fun BoxScope.MouselookRecaptureHint(
     visible: Boolean,
 ) {
     if (!visible) return
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    ThemedSurface(
-        role = ThemedSurfaceRole.BADGE,
-        shape = look.badgeShape,
-        containerColor = look.viewportOverlaySurface,
-        contentColor = cs.onSurface,
-        border = look.viewportOverlayBorder,
-        useDefaultBorder = false,
-        contentPadding = PaddingValues(
-            horizontal = LocalLinkpointDensity.current.screenPadding,
-            vertical = LocalLinkpointDensity.current.compactSpacing,
-        ),
-        modifier = Modifier
-            .align(Alignment.Center)
-            .padding(top = LocalLinkpointDensity.current.minTouchTarget + LocalLinkpointDensity.current.sectionSpacing)
-            .testTag("world_mouselook_recapture_hint"),
-    ) {
-        val contentCs = MaterialTheme.colorScheme
-        Text(
-            text = stringResource(R.string.world_mouselook_click_to_recapture),
-            style = MaterialTheme.typography.labelMedium,
-            color = contentCs.onSurface,
-        )
+    val densitySpacing = LocalLinkpointDensity.current
+    HingeSafeOverlayFrame(
+        verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+        horizontalAnchor = HingeSafeOverlayHorizontalAnchor.LEADING,
+        paneContentAlignment = Alignment.Center,
+        paneTestTag = "world_mouselook_recapture_hint_hinge_pane",
+        modifier = Modifier.fillMaxSize(),
+    ) { overlayMetrics ->
+        val constrainedModifier = if (overlayMetrics.isConstrained) {
+            Modifier
+                .padding(horizontal = densitySpacing.screenPadding)
+                .widthIn(max = (overlayMetrics.paneWidthDp - densitySpacing.screenPadding * 2).coerceAtLeast(0.dp))
+        } else {
+            Modifier
+        }
+        ThemedSurface(
+            role = ThemedSurfaceRole.BADGE,
+            shape = look.badgeShape,
+            containerColor = look.viewportOverlaySurface,
+            contentColor = cs.onSurface,
+            border = look.viewportOverlayBorder,
+            useDefaultBorder = false,
+            contentPadding = PaddingValues(
+                horizontal = densitySpacing.screenPadding,
+                vertical = densitySpacing.compactSpacing,
+            ),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(top = densitySpacing.minTouchTarget + densitySpacing.sectionSpacing)
+                .then(constrainedModifier)
+                .testTag("world_mouselook_recapture_hint"),
+        ) {
+            val contentCs = MaterialTheme.colorScheme
+            Text(
+                text = stringResource(R.string.world_mouselook_click_to_recapture),
+                style = MaterialTheme.typography.labelMedium,
+                color = contentCs.onSurface,
+            )
+        }
     }
 }
 

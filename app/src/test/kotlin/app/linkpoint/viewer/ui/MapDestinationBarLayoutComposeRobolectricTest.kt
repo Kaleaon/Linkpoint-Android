@@ -24,7 +24,6 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.tools.SlurlParser
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme

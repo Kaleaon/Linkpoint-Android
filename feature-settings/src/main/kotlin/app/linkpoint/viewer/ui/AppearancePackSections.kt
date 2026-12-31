@@ -61,6 +61,7 @@ import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @Composable
 fun rememberMaterialYouPreviewSwatches(): List<Color> {
@@ -111,7 +112,7 @@ fun FeaturedDesignCombosStrip(
     val materialYouSwatches = rememberMaterialYouPreviewSwatches()
 
     Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
-        ThemedSectionTitle(viewerStringResource("settings_appearance_featured_combos_title", "Featured Design Combos"))
+        ThemedSectionTitle(stringResource(FeatureSettingsR.string.settings_appearance_featured_combos_title))
         FocusableHorizontalStrip(
             modifier = Modifier
                 .fillMaxWidth()
@@ -146,9 +147,10 @@ fun FeaturedDesignCombosStrip(
                     border = if (isArtDecoStepped) {
                         null
                     } else {
-                        LocalLinkpointLook.current.borderStroke(
+                        val look = LocalLinkpointLook.current
+                        look.borderStroke(
                             color = chipColors.borderColor,
-                            width = if (isSelected) 1.5.dp else 1.dp,
+                            width = if (isSelected) look.emphasisBorderWidth(1.5.dp) else 1.dp,
                         )
                     },
                     useDefaultBorder = !isArtDecoStepped,
@@ -187,7 +189,12 @@ fun FeaturedDesignCombosStrip(
                                         .size(10.dp)
                                         .clip(LocalLinkpointLook.current.badgeShape)
                                         .background(swatch)
-                                        .themedBorder(color = cs.outlineVariant, width = 0.5.dp, shape = LocalLinkpointLook.current.badgeShape),
+                                        .themedBorder(
+                                            color = cs.outlineVariant,
+                                            width = 0.5.dp,
+                                            shape = LocalLinkpointLook.current.badgeShape,
+                                            allowOnTonal = true,
+                                        ),
                                 )
                             }
                         }
@@ -229,21 +236,21 @@ fun AppearanceLayoutPackSection(
     val isPipBoy = activeChrome == NavChrome.PIP_BOY
     val supportsGlass = activeChrome.supportsGlassEffects()
     val crtPausedNoteRes = when {
-        crtPausedByPowerPolicy -> ViewerResourceBridge.stringResByName("settings_appearance_effects_paused_note", "Paused while Battery Saver or thermal protection is active")
+        crtPausedByPowerPolicy -> FeatureSettingsR.string.settings_appearance_effects_paused_note
         crtEffectsEnabled && (highContrast || reducedMotion) -> ViewerResourceBridge.stringResByName("settings_appearance_crt_accessibility_paused_note", "Paused while High Contrast or reduced motion is active")
         else -> null
     }
     val glassPausedNoteRes = when {
-        glassPausedByPowerPolicy -> ViewerResourceBridge.stringResByName("settings_appearance_effects_paused_note", "Paused while Battery Saver or thermal protection is active")
+        glassPausedByPowerPolicy -> FeatureSettingsR.string.settings_appearance_effects_paused_note
         glassEffectsEnabled && highContrast -> ViewerResourceBridge.stringResByName("settings_appearance_glass_high_contrast_paused_note", "Paused while High Contrast is active")
         else -> null
     }
 
     val motion = rememberEffectiveLinkpointMotion()
     Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
-        ThemedSectionTitle(viewerStringResource("settings_appearance_layout_pack_title", "Layout Pack (%1\$d)", LayoutPacks.ALL.size))
+        ThemedSectionTitle(stringResource(FeatureSettingsR.string.settings_appearance_layout_pack_title, LayoutPacks.ALL.size))
         Text(
-            text = viewerStringResource("settings_appearance_picker_structural_geometry_framing_typography_a", "Structural geometry, framing, typography and navigation chrome — pairs independently with any of the %1\$s colour presets.", Palettes.ALL.size),
+            text = stringResource(FeatureSettingsR.string.settings_appearance_picker_structural_geometry_framing_typography_a, Palettes.ALL.size),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -261,8 +268,8 @@ fun AppearanceLayoutPackSection(
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         ThemedSwitchRow(
-                            title = viewerStringResource("settings_appearance_crt_title", "CRT scanlines & phosphor vignette"),
-                            summary = viewerStringResource("settings_appearance_crt_summary", "Subtle retro CRT texture over Pip-Boy chrome"),
+                            title = stringResource(FeatureSettingsR.string.settings_appearance_crt_title),
+                            summary = stringResource(FeatureSettingsR.string.settings_appearance_crt_summary),
                             checked = crtEffectsEnabled,
                             onCheckedChange = {
                                 performHaptic(HapticEffect.CHIP_TAP)
@@ -300,8 +307,8 @@ fun AppearanceLayoutPackSection(
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         ThemedSwitchRow(
-                            title = viewerStringResource("settings_appearance_glass_title", "Refractive glass & specular blur"),
-                            summary = viewerStringResource("settings_appearance_glass_summary", "AGSL fluid refraction on Android 13+ with crisp specular glass fallback"),
+                            title = stringResource(FeatureSettingsR.string.settings_appearance_glass_title),
+                            summary = stringResource(FeatureSettingsR.string.settings_appearance_glass_summary),
                             checked = glassEffectsEnabled,
                             onCheckedChange = {
                                 performHaptic(HapticEffect.CHIP_TAP)
@@ -406,7 +413,7 @@ fun AppearanceColourPackSection(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             ThemedSectionTitle(
-                title = viewerStringResource("settings_appearance_colour_presets_title", "Colour Presets (%1\$d)", Palettes.ALL.size),
+                title = stringResource(FeatureSettingsR.string.settings_appearance_colour_presets_title, Palettes.ALL.size),
                 modifier = Modifier.weight(1f),
             )
             ThemedButton(
@@ -426,9 +433,9 @@ fun AppearanceColourPackSection(
                 Text(
                     text = stringResource(
                         if (allVisibleExpanded) {
-                            ViewerResourceBridge.stringResByName("settings_appearance_minimize_all", "Minimize all")
+                            FeatureSettingsR.string.settings_appearance_minimize_all
                         } else {
-                            ViewerResourceBridge.stringResByName("settings_appearance_expand_all", "Expand all")
+                            FeatureSettingsR.string.settings_appearance_expand_all
                         },
                     ),
                     style = MaterialTheme.typography.labelMedium,
@@ -464,7 +471,12 @@ fun AppearanceColourPackSection(
                                 .size(14.dp)
                                 .clip(LocalLinkpointLook.current.badgeShape)
                                 .background(swatch)
-                                .themedBorder(color = contentCs.outlineVariant, width = 0.75.dp, shape = LocalLinkpointLook.current.badgeShape),
+                                .themedBorder(
+                                    color = contentCs.outlineVariant,
+                                    width = 0.75.dp,
+                                    shape = LocalLinkpointLook.current.badgeShape,
+                                    allowOnTonal = true,
+                                ),
                         )
                     }
                 }
@@ -490,11 +502,11 @@ fun AppearanceColourPackSection(
                                 if (isDynamicColorSupported()) {
                                     ViewerResourceBridge.stringResByName("settings_theme_palette_material_you_note", "Dynamic wallpaper colors following system dark mode")
                                 } else {
-                                    ViewerResourceBridge.stringResByName("settings_theme_palette_material_you_fallback_note", "Dynamic color requires Android 12+ (uses Material Design fallback)")
+                                    FeatureSettingsR.string.settings_theme_palette_material_you_fallback_note
                                 },
                             )
                         } else {
-                            viewerStringResource("settings_appearance_picker_tap_any_preset_group_below", "%1\$s · Tap any preset group below to expand", stringResource(activeGroup.labelRes))
+                            stringResource(FeatureSettingsR.string.settings_appearance_picker_tap_any_preset_group_below, stringResource(activeGroup.labelRes))
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = contentCs.onSurfaceVariant,
@@ -565,14 +577,14 @@ fun AppearanceColourPackSection(
                     Column(Modifier.fillMaxWidth()) {
                         val groupLabel = stringResource(group.labelRes)
                         val groupClickLabel = if (isExpanded) {
-                            viewerStringResource("settings_appearance_minimize_group_action", "Minimize %1\$s", groupLabel)
+                            stringResource(FeatureSettingsR.string.settings_appearance_minimize_group_action, groupLabel)
                         } else {
-                            viewerStringResource("settings_appearance_expand_group_action", "Expand %1\$s", groupLabel)
+                            stringResource(FeatureSettingsR.string.settings_appearance_expand_group_action, groupLabel)
                         }
                         val groupStateDescription = if (isExpanded) {
                             viewerStringResource("settings_panel_state_expanded", "Expanded")
                         } else {
-                            viewerStringResource("settings_panel_state_minimized", "Minimized")
+                            stringResource(FeatureSettingsR.string.settings_panel_state_minimized)
                         }
                         val groupInteractionSource = remember { MutableInteractionSource() }
                         val groupHeaderShape = if (isExpanded) RectangleShape else groupLook.cardShape
@@ -735,7 +747,11 @@ fun resolveLayoutPackTileBorder(
 ): BorderStroke? = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
     null
 } else {
-    val borderColor = if (selected) colorScheme.primary else colorScheme.outlineVariant
+    val borderColor = if (selected || look.chromeProfile == ChromeProfile.TERMINAL_CRT) {
+        colorScheme.primary
+    } else {
+        colorScheme.outlineVariant
+    }
     look.borderStroke(borderColor, width = layoutPackTileBorderWidth(activeLayout, selected))
 }
 
@@ -746,10 +762,14 @@ fun resolveMaterialYouPaletteTileBorder(
 ): BorderStroke? = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
     null
 } else {
-    val borderColor = if (selected) colorScheme.primary else colorScheme.outlineVariant
+    val borderColor = if (selected || look.chromeProfile == ChromeProfile.TERMINAL_CRT) {
+        colorScheme.primary
+    } else {
+        colorScheme.outlineVariant
+    }
     look.borderStroke(
         color = borderColor,
-        width = if (selected) 2.dp else 1.dp,
+        width = if (selected) look.emphasisBorderWidth(2.dp) else 1.dp,
     )
 }
 

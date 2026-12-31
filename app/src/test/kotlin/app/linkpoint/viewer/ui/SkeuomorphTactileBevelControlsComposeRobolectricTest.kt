@@ -17,6 +17,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -1068,13 +1069,21 @@ class SkeuomorphTactileBevelControlsComposeRobolectricTest {
             assertEquals("WIN95 topbar_sound_button must attach one Bevel3DFrameElement", 1, win95Mods.filterIsInstance<Bevel3DFrameElement>().size)
             assertTrue("WIN95 topbar_sound_button must install zero RoundedTactileBevelElements", win95Mods.none { it is RoundedTactileBevelElement })
 
-            // Flat pack (DEFAULT) preserves flat border and installs zero bevel elements.
+            // Tonal pack (DEFAULT = M3_EXPRESSIVE) suppresses flat borders in normal contrast and installs zero bevel elements.
             composeRule.runOnUiThread { pack = LayoutPacks.DEFAULT }
             composeRule.waitForIdle()
             val defaultMods = composeRule.onNodeWithTag("topbar_sound_button", useUnmergedTree = true).fetchSemanticsNode().layoutInfo.getModifierInfo().map { it.modifier }
             assertTrue("DEFAULT topbar_sound_button must install zero RoundedTactileBevelElements", defaultMods.none { it is RoundedTactileBevelElement })
             assertTrue("DEFAULT topbar_sound_button must install zero Bevel3DFrameElements", defaultMods.none { it is Bevel3DFrameElement })
-            assertTrue("DEFAULT topbar_sound_button must keep a flat Border modifier", defaultMods.any { it.javaClass.simpleName.contains("Border") })
+            assertTrue("DEFAULT (M3_EXPRESSIVE) topbar_sound_button must suppress flat Border modifier in normal contrast", defaultMods.none { it.javaClass.simpleName.contains("Border") })
+
+            // Non-tonal pack (POLISHED) preserves flat border and installs zero bevel elements.
+            composeRule.runOnUiThread { pack = LayoutPacks.POLISHED }
+            composeRule.waitForIdle()
+            val nonTonalMods = composeRule.onNodeWithTag("topbar_sound_button", useUnmergedTree = true).fetchSemanticsNode().layoutInfo.getModifierInfo().map { it.modifier }
+            assertTrue("Non-tonal topbar_sound_button must install zero RoundedTactileBevelElements", nonTonalMods.none { it is RoundedTactileBevelElement })
+            assertTrue("Non-tonal topbar_sound_button must install zero Bevel3DFrameElements", nonTonalMods.none { it is Bevel3DFrameElement })
+            assertTrue("Non-tonal topbar_sound_button must keep a flat Border modifier", nonTonalMods.any { it.javaClass.simpleName.contains("Border") })
         } finally {
             setVoiceStateForTest(host.session.voice, initialVoiceState)
             if (host.audioSettings.value.masterMuted != initialMuted) {
@@ -1867,7 +1876,7 @@ class SkeuomorphTactileBevelControlsComposeRobolectricTest {
         var useLight by mutableStateOf(true)
         var activePack by mutableStateOf<LayoutPack>(LayoutPacks.SKEUOMORPH)
         var highContrast by mutableStateOf(true)
-        var sliderValue by mutableStateOf(0.5f)
+        var sliderValue by mutableFloatStateOf(0.5f)
         var textValue by mutableStateOf("High contrast")
 
         fun hasNonZeroShadow(modifiers: List<ModifierInfo>): Boolean = modifiers.any { info ->

@@ -31,6 +31,7 @@ enum class WorldAction(
     TOGGLE_RUN("Toggle Always Run", ActionCategory.MOVEMENT, labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_WORLD_ACTION_TOGGLE_RUN)),
 
     TOGGLE_MOUSELOOK("Toggle Mouselook", ActionCategory.CAMERA, labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_WORLD_ACTION_TOGGLE_MOUSELOOK)),
+    TOGGLE_FLYCAM("Toggle Flycam", ActionCategory.CAMERA, labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_WORLD_ACTION_TOGGLE_FLYCAM)),
     RESET_CAMERA("Reset Camera", ActionCategory.CAMERA, labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_WORLD_ACTION_RESET_CAMERA)),
     ZOOM_IN("Zoom In", ActionCategory.CAMERA, isHold = true, labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_WORLD_ACTION_ZOOM_IN)),
     ZOOM_OUT("Zoom Out", ActionCategory.CAMERA, isHold = true, labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_WORLD_ACTION_ZOOM_OUT)),

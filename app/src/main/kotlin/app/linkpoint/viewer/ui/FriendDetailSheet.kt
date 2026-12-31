@@ -7,7 +7,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.net.Messages
@@ -138,7 +137,6 @@ internal fun FriendDetailSheetContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .compactChromeAdaptiveVerticalScroll(),
-            verticalSpacing = 10.dp,
         ) {
             LinkpointInlineStatusBanner(
                 feedback = friendShareFeedback,

@@ -2,6 +2,7 @@ package app.linkpoint.viewer.data
 
 import android.content.Context
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.RegionRatingKind
@@ -217,8 +218,14 @@ object RegionTrackerReducer {
  */
 open class RegionTrackerStore(
     private val storageDir: File,
+    maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
 ) {
     constructor(context: Context) : this(File(context.filesDir, DIRECTORY_NAME))
+
+    @Volatile
+    private var effectiveMaxTotalBytes: Long = maxTotalBytes.coerceAtLeast(0L)
+
+    val maxTotalBytes: Long get() = effectiveMaxTotalBytes
 
     private val lock = Any()
 
@@ -240,11 +247,19 @@ open class RegionTrackerStore(
                 return
             }
             val encoded = encode(snapshot).toByteArray(Charsets.UTF_8)
-            val _ = AccountGridStorageHelper.writeAtomically(
+            val wrote = AccountGridStorageHelper.writeAtomically(
                 target = target,
                 bytes = encoded,
                 fallbackToDirectWrite = true,
             )
+            if (wrote) {
+                val _ = AccountGridStorageHelper.enforceGlobalByteCap(
+                    rootDir = storageDir,
+                    maxTotalBytes = effectiveMaxTotalBytes,
+                    protectedDir = target.parentFile,
+                    allowProtectedEviction = false,
+                )
+            }
         }
     }
 
@@ -272,6 +287,46 @@ open class RegionTrackerStore(
         }
     }
 
+    /** Per-grid tracker bytes across canonical `<storageDir>/<gridCacheKey>/<accountHash>/tracked_regions.json` files. */
+    fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+        AccountGridStorageHelper.perCanonicalGridBytesOnDisk(
+            rootDir = storageDir,
+            targetFileName = TRACKER_FILENAME,
+        )
+    }
+
+    /** Total bytes occupied by non-canonical fallback directories and stray files under [storageDir]. */
+    fun sharedLegacyBytesOnDisk(): Long = synchronized(lock) {
+        AccountGridStorageHelper.sharedLegacyBytesOnDisk(storageDir)
+    }
+
+    /** Total bytes occupied by all persisted tracked region files across canonical and fallback locations. */
+    fun totalBytesOnDisk(): Long = synchronized(lock) {
+        perGridBytesOnDisk().values.sum() + sharedLegacyBytesOnDisk()
+    }
+
+    /**
+     * Tier 4 emergency reclamation freeing at least [bytesToFree] bytes by evicting oldest
+     * inactive account tracker files first and protecting [activeAccountScope] until inactive
+     * scopes are exhausted.
+     */
+    fun reclaimBytes(
+        bytesToFree: Long,
+        activeAccountScope: String? = null,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        return synchronized(lock) {
+            AccountGridStorageHelper.reclaimAccountDirsPrioritizingInactive(
+                rootDir = storageDir,
+                bytesToFree = bytesToFree,
+                protectedDir = activeAccountScope
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { AccountGridStorageHelper.resolveAccountKey(storageDir, it)?.dir },
+                allowProtectedFallback = true,
+            )
+        }
+    }
+
     internal fun fileForAccount(accountScope: String): File? = AccountGridStorageHelper
         .resolveAccountKey(storageDir, accountScope)
         ?.let { File(it.dir, TRACKER_FILENAME) }
@@ -295,6 +350,7 @@ open class RegionTrackerStore(
     companion object {
         private const val DIRECTORY_NAME = "region_tracker"
         const val TRACKER_FILENAME = "tracked_regions.json"
+        const val DEFAULT_MAX_TOTAL_BYTES: Long = 2L * 1024L * 1024L
         const val CURRENT_SCHEMA_VERSION: Int = 1
 
         /** Returns true if [accountScope] belongs to [gridCacheKey]. */

@@ -25,7 +25,6 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.PhotoLookFilter
 import app.linkpoint.core.scene.ToneMapperCurve
-import app.linkpoint.viewer.PhototoolsSkyState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.UnifiedPresetClampReason
@@ -216,7 +215,7 @@ class UnifiedVisualPresetHostAndUiComposeTest {
         assertEquals(SsaoQuality.HIGH, host.ssaoQuality.value)
         assertEquals(35f, rig.fovDegrees, 0.01f)
 
-        // 2. RLVa environment lock skips SKY only, while applying LOOK and QUALITY, and null cameraRig skips CAMERA without error.
+        // 2. RLVa environment lock skips SKY and LOOK, while applying QUALITY, and null cameraRig skips CAMERA without error.
         host.setRlvaEnabled(true)
         val _ = host.session.rlva.processCommand(
             objectId = java.util.UUID.randomUUID(),
@@ -229,11 +228,12 @@ class UnifiedVisualPresetHostAndUiComposeTest {
             cameraRig = null,
         )
         assertEquals(UnifiedPresetSkipReason.RLVA_ENVIRONMENT_LOCKED, rlvaResult.skippedDomains[UnifiedPresetDomain.SKY])
+        assertEquals(UnifiedPresetSkipReason.RLVA_ENVIRONMENT_LOCKED, rlvaResult.skippedDomains[UnifiedPresetDomain.LOOK])
         assertEquals(UnifiedPresetSkipReason.CAMERA_RIG_UNAVAILABLE, rlvaResult.skippedDomains[UnifiedPresetDomain.CAMERA])
-        assertTrue(UnifiedPresetDomain.LOOK in rlvaResult.appliedDomains)
+        assertFalse(UnifiedPresetDomain.LOOK in rlvaResult.appliedDomains)
         assertTrue(UnifiedPresetDomain.QUALITY in rlvaResult.appliedDomains)
         assertEquals("Region", host.phototoolsSkyState.value.activePreset)
-        assertEquals(PhotoLookFilter.GOLDEN_FILM, host.cinematicLook.value.lookFilter)
+        assertEquals(PhotoLookFilter.NEUTRAL, host.cinematicLook.value.lookFilter)
 
         // 3. Battery saver skips LOOK only.
         host.setRlvaEnabled(false)

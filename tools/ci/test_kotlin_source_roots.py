@@ -158,12 +158,7 @@ class SyntheticKotlinSourceRootDiscoveryTest(unittest.TestCase):
             # 1. File size guardrail picks up newmodule/src/main/kotlin without settings.gradle.kts.
             oversized = "\n".join(f"// line {i}" for i in range(1, 25)) + "\n"
             _write(root, "newmodule/src/main/kotlin/app/linkpoint/newmodule/Big.kt", oversized)
-            _write(
-                root,
-                check_kotlin_file_size.ALLOWLIST_REL_PATH.as_posix(),
-                check_kotlin_file_size.ALLOWLIST_HEADER,
-            )
-            size_violations, size_count, _ = check_kotlin_file_size.check_kotlin_file_sizes(
+            size_violations, size_count = check_kotlin_file_size.check_kotlin_file_sizes(
                 root, max_lines=10
             )
             self.assertEqual(size_count, 1)

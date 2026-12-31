@@ -43,6 +43,7 @@ import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
 import app.linkpoint.viewer.ui.ModalSoftKeyBar
 import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
+import app.linkpoint.viewer.ui.SoftKeyPriority
 import app.linkpoint.viewer.ui.dispatchComposeKeyEvent
 import app.linkpoint.viewer.ui.rememberImeVisible
 import app.linkpoint.viewer.ui.safeAreaChromePadding
@@ -111,6 +112,7 @@ fun AccessibleModalOverlayHost(
         SoftKeyAction(
             label = defaultOverlayCloseLabel,
             sound = null,
+            allowDuringTextInput = true,
             onInvoke = handleDismiss,
         )
     } else {
@@ -141,6 +143,7 @@ fun AccessibleModalOverlayHost(
             left = softKeyLeft,
             center = softKeyCenter,
             right = resolvedSoftKeyRight,
+            priority = SoftKeyPriority.MODAL,
         )
         SyncDialogWindowSystemBars()
         SyncDialogWindowDimBehind(dimBehind = false)
@@ -150,6 +153,8 @@ fun AccessibleModalOverlayHost(
             LocalDensity provides hostDensity,
             LocalDpadCaptureCoordinator provides dpadCaptureCoordinator,
             LocalInsideModalWindow provides true,
+            LocalEmbeddedInPanelSpine provides false,
+            LocalPanelSpineHeaderHeightReporter provides null,
             dialogBackOwner?.let { LocalOnBackPressedDispatcherOwner provides it },
         ).toTypedArray()
         CompositionLocalProvider(*providedLocals) {
