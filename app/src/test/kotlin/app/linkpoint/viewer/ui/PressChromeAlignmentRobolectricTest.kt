@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -14,6 +15,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -22,6 +24,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -109,6 +112,7 @@ class PressChromeAlignmentRobolectricTest {
         host: ViewerHost,
         isWide: Boolean,
         selected: NavDestination,
+        subscreenHeader: ShellSubscreenHeader? = null,
     ): ShellChromeState = ShellChromeState(
         title = "Local Chat",
         subtitle = "Welcome Island · 128,128",
@@ -124,6 +128,7 @@ class PressChromeAlignmentRobolectricTest {
         onSelectDestination = {},
         layout = LocalLinkpointLayout.current,
         look = LocalLinkpointLook.current,
+        subscreenHeader = subscreenHeader,
     )
 
     private fun extractFontFamilies(node: SemanticsNode): List<FontFamily?> {
@@ -2236,5 +2241,159 @@ class PressChromeAlignmentRobolectricTest {
         assertFalse(resolveDesktopMoreModalApplyReadingMeasure(MoreScreen.INVENTORY))
         assertFalse(resolveDesktopMoreModalApplyReadingMeasure(MoreScreen.OUTFITS))
         assertFalse(resolveDesktopMoreModalApplyReadingMeasure(MoreScreen.PERFORMANCE_DECK))
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun pressShellHeaderRendersHairlineReturnToTabActionAndNavigatesBack() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        var returnedTo: NavDestination? = null
+        var returnDestination by mutableStateOf<NavDestination?>(NavDestination.WORLD)
+
+        composeRule.setContent {
+            val controller = remember { ShellSubscreenHeaderController() }
+            val moreHeaderHostCallback: (ShellSubscreenHeader?) -> Unit = remember(controller) {
+                { header -> controller.set("more_subscreen", header) }
+            }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
+                CompositionLocalProvider(
+                    LocalShellSubscreenHeaderController provides controller,
+                    LocalMoreSubscreenHeaderHost provides moreHeaderHostCallback,
+                ) {
+                    Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_EDITORIAL,
+                            state = makePressShellState(
+                                host = host,
+                                isWide = false,
+                                selected = NavDestination.MORE,
+                                subscreenHeader = controller.activeHeader,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize()) {
+                                MoreScreen(
+                                    host = host,
+                                    returnDestination = returnDestination,
+                                    onReturnToDestination = { returnedTo = it },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        try {
+            composeRule.runOnUiThread {
+                val _ = host.requestAppNavigation(moreScreen = MoreScreen.SETTINGS.name)
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onAllNodesWithTag("more_return_tab_chip").assertCountEquals(1)
+            val chipBounds = composeRule.onNodeWithTag("more_return_tab_chip")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .getUnclippedBoundsInRoot()
+            val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot")
+                .getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "Press shell return-to-tab chip width (${chipBounds.width}) must stay within 176.dp cap",
+                chipBounds.width <= 176.dp + 1.dp,
+            )
+            assertTrue(
+                "Press shell return-to-tab chip (${chipBounds.left}) must not overlap title slot (${titleSlotBounds.right})",
+                titleSlotBounds.right <= chipBounds.left + 1.dp,
+            )
+            assertTrue(
+                "Press shell return-to-tab chip (${chipBounds.right}) must stay within 360.dp viewport",
+                chipBounds.right <= 361.dp,
+            )
+
+            val _ = composeRule.onNodeWithTag("more_return_tab_chip").performClick()
+            composeRule.waitForIdle()
+            assertEquals(NavDestination.WORLD, returnedTo)
+
+            composeRule.runOnUiThread {
+                returnDestination = null
+                val _ = host.requestAppNavigation(moreScreen = MoreScreen.SETTINGS.name)
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("more_return_tab_chip").assertDoesNotExist()
+        } finally {
+            host.pendingMoreNavigation.value = null
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun pressInlineSubscreenHeaderRendersHairlineReturnToTabActionAtLargeFontScale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        var returnedTo: NavDestination? = null
+        var returnDestination by mutableStateOf<NavDestination?>(NavDestination.INVENTORY)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.5f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
+                    Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                        MoreScreen(
+                            host = host,
+                            returnDestination = returnDestination,
+                            onReturnToDestination = { returnedTo = it },
+                        )
+                    }
+                }
+            }
+        }
+
+        try {
+            composeRule.runOnUiThread {
+                val _ = host.requestAppNavigation(moreScreen = MoreScreen.AVATAR_RENDER_SETTINGS.name)
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onAllNodesWithTag("more_return_tab_chip").assertCountEquals(1)
+            val titleBounds = composeRule.onNodeWithTag("more_subscreen_title")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val chipBounds = composeRule.onNodeWithTag("more_return_tab_chip")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "Press inline return-to-tab chip width (${chipBounds.width}) must stay within 176.dp cap",
+                chipBounds.width <= 176.dp + 1.dp,
+            )
+            assertTrue(
+                "Press inline return-to-tab chip (${chipBounds.left}) must not overlap title (${titleBounds.right})",
+                titleBounds.right <= chipBounds.left + 1.dp,
+            )
+            assertTrue(
+                "Press inline return-to-tab chip (${chipBounds.right}) must stay within 360.dp viewport",
+                chipBounds.right <= 361.dp,
+            )
+
+            val _ = composeRule.onNodeWithTag("more_return_tab_chip").performClick()
+            composeRule.waitForIdle()
+            assertEquals(NavDestination.INVENTORY, returnedTo)
+
+            composeRule.runOnUiThread {
+                returnDestination = null
+                val _ = host.requestAppNavigation(moreScreen = MoreScreen.AVATAR_RENDER_SETTINGS.name)
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("more_return_tab_chip").assertDoesNotExist()
+        } finally {
+            host.pendingMoreNavigation.value = null
+        }
     }
 }
