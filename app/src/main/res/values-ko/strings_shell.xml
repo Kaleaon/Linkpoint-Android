@@ -122,6 +122,7 @@
     <string name="event_reminder_permission_denied_notice">Android 설정에서 알림이 비활성화되어 있습니다. 알림은 저장되었지만 권한을 허용해야 표시됩니다.</string>
     <string name="event_reminder_scheduled_approximate_feedback">텔레포트 알림이 대략적인 시간으로 저장되었습니다. 정확한 알림을 받으려면 Android 설정에서 알람 및 리마인더를 허용하세요.</string>
     <string name="event_reminder_scheduled_feedback">텔레포트 알림이 예약되었습니다.</string>
+    <string name="event_reminder_synced_with_grid">그리드와 동기화됨</string>
     <string name="experiences_detail_slurl_label">SLURL: %1$s</string>
     <string name="experiences_detail_title">익스피리언스 세부정보</string>
     <string name="experiences_detail_uuid_label">UUID: %1$s</string>

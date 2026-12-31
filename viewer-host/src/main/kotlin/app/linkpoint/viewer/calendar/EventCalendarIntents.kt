@@ -45,6 +45,8 @@ data class CalendarEventDraft(
     val webSlurl: String,
     val rawLocation: String = "",
     val gridScope: String = "",
+    val gridEventId: Long? = null,
+    val syncState: EventReminderSyncState = EventReminderSyncState.LOCAL_ONLY,
 ) {
     /** Human-readable region and coordinate label for calendar `EVENT_LOCATION` and UI cards. */
     fun locationLabel(): String = when {
@@ -301,6 +303,7 @@ object EventCalendarIntents {
             slurl = slurl,
             webSlurl = webSlurl,
             gridScope = normalizedScope,
+            gridEventId = info.eventId.takeIf { it > 0L },
         )
     }
 
@@ -618,6 +621,8 @@ object EventCalendarIntents {
             webSlurl = webSlurl,
             rawLocation = reminder.rawLocation,
             gridScope = reminder.gridScope,
+            gridEventId = reminder.gridEventId,
+            syncState = reminder.syncState,
         )
     }
 

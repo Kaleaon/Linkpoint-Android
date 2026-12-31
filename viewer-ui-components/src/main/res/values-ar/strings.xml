@@ -841,6 +841,7 @@
     <string name="commerce_grid_search_clear">مسح البحث</string>
     <string name="commerce_grid_search_confirm_join_l">تأكيد الانضمام (&#x2066;L$%1$s&#x2069;)</string>
     <string name="commerce_grid_search_could_not_join_group">تعذر الانضمام إلى %1$s</string>
+    <string name="commerce_grid_search_create_landmark">إنشاء معلم</string>
     <string name="commerce_grid_search_creator_profile">موجز للمبتكرين</string>
     <string name="commerce_grid_search_duration_minutes">%1$s دقيقة</string>
     <string name="commerce_grid_search_fallback_classified">إعلان مبوّب</string>
@@ -856,6 +857,7 @@
     <string name="commerce_grid_search_joining_has_a_membership_fee">يتطلب الانضمام إلى %1$s رسوم عضوية قدرها &#x2066;L$%2$s&#x2069;. اضغط على تأكيد الانضمام للمتابعة.</string>
     <string name="commerce_grid_search_land_type_estate">ملكية خاصة</string>
     <string name="commerce_grid_search_land_type_mainland">البر الرئيسي</string>
+    <string name="commerce_grid_search_landmark_offline_hint">اتصل بالشبكة لإنشاء معلم.</string>
     <string name="commerce_grid_search_meta_auction">مزاد #%1$s</string>
     <string name="commerce_grid_search_meta_cover">رسوم الدخول: %1$s</string>
     <string name="commerce_grid_search_meta_fee">الرسوم: %1$s</string>
@@ -865,6 +867,9 @@
     <string name="commerce_grid_search_no_description">لا يوجد وصف.</string>
     <string name="commerce_grid_search_no_group_charter">لم يتم تقديم ميثاق للمجموعة.</string>
     <string name="commerce_grid_search_open_enrollment">الانضمام مفتوح</string>
+    <string name="commerce_grid_search_reminder_local_status">التذكير نشط (قبل %1$d دقيقة)</string>
+    <string name="commerce_grid_search_reminder_synced_short">التذكير نشط · متزامن مع الشبكة</string>
+    <string name="commerce_grid_search_reminder_synced_status">التذكير نشط · متزامن مع الشبكة (قبل %1$d دقيقة)</string>
     <plurals name="commerce_grid_search_roles_count">
         <item quantity="zero">%1$s دور</item>
         <item quantity="one">دور واحد (%1$s)</item>

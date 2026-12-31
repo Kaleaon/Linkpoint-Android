@@ -122,6 +122,7 @@
     <string name="event_reminder_permission_denied_notice">Android 设置中已禁用通知。提醒已保存，但在允许通知前不会弹出提示。</string>
     <string name="event_reminder_scheduled_approximate_feedback">传送提醒已按大致时间保存。请在 Android 设置中允许闹钟和提醒以接收准时通知。</string>
     <string name="event_reminder_scheduled_feedback">已安排传送提醒。</string>
+    <string name="event_reminder_synced_with_grid">已与网格同步</string>
     <string name="experiences_detail_slurl_label">SLURL：%1$s</string>
     <string name="experiences_detail_title">体验详情</string>
     <string name="experiences_detail_uuid_label">UUID：%1$s</string>

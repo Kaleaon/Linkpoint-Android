@@ -796,6 +796,7 @@
     <string name="commerce_grid_search_clear">검색 지우기</string>
     <string name="commerce_grid_search_confirm_join_l">로그인 (L$%1$s)</string>
     <string name="commerce_grid_search_could_not_join_group">%1$s에 가입하지 못했습니다</string>
+    <string name="commerce_grid_search_create_landmark">랜드마크 만들기</string>
     <string name="commerce_grid_search_creator_profile">Creator 프로필</string>
     <string name="commerce_grid_search_duration_minutes">%1$s분</string>
     <string name="commerce_grid_search_fallback_classified">분류 광고</string>
@@ -811,6 +812,7 @@
     <string name="commerce_grid_search_joining_has_a_membership_fee">%1$s에 가입하면 L$%2$s의 멤버십 수수료가 있습니다. 탭이 진행될 수 있도록 확인해주세요.</string>
     <string name="commerce_grid_search_land_type_estate">에스테이트</string>
     <string name="commerce_grid_search_land_type_mainland">메인랜드</string>
+    <string name="commerce_grid_search_landmark_offline_hint">랜드마크를 만들려면 그리드에 연결하세요.</string>
     <string name="commerce_grid_search_meta_auction">경매 #%1$s</string>
     <string name="commerce_grid_search_meta_cover">입장료: %1$s</string>
     <string name="commerce_grid_search_meta_fee">가입비: %1$s</string>
@@ -820,6 +822,9 @@
     <string name="commerce_grid_search_no_description">설명이 없습니다.</string>
     <string name="commerce_grid_search_no_group_charter">그룹 헌장이 등록되어 있지 않습니다.</string>
     <string name="commerce_grid_search_open_enrollment">자유 가입</string>
+    <string name="commerce_grid_search_reminder_local_status">알림 활성 (%1$d분 전)</string>
+    <string name="commerce_grid_search_reminder_synced_short">알림 활성 · 그리드와 동기화됨</string>
+    <string name="commerce_grid_search_reminder_synced_status">알림 활성 · 그리드와 동기화됨 (%1$d분 전)</string>
     <plurals name="commerce_grid_search_roles_count">
         <item quantity="other">역할 %1$s개</item>
     </plurals>

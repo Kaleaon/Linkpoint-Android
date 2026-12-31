@@ -4,6 +4,7 @@ import app.linkpoint.core.env.EnvironmentSelection
 import app.linkpoint.core.env.ParcelEnvironmentTracker
 import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.land.LandHoldingsController
+import app.linkpoint.core.login.LoginEventNotification
 import app.linkpoint.core.model.*
 import app.linkpoint.core.model.CategoryDefaultPermissions
 import app.linkpoint.core.model.PrimPreset
@@ -108,6 +109,8 @@ internal class ViewerSessionWorldState(
     val _nearby = MutableStateFlow<List<NearbyAvatar>>(emptyList())
     val _region = MutableStateFlow<RegionInfo?>(null)
     val _accountMaturity = MutableStateFlow(AccountMaturityState())
+    val _subscribedEventNotifications = MutableStateFlow<List<LoginEventNotification>>(emptyList())
+    val _eventNotificationsSupported = MutableStateFlow(false)
     val _userInfo = MutableStateFlow(UserInfoState())
     val _objectOwners = MutableStateFlow<Map<UUID, UUID>>(emptyMap())
 

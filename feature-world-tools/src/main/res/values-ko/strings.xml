@@ -170,6 +170,8 @@
     <string name="commerce_grid_search_idle_people">이름으로 주민을 검색해 프로필을 확인하거나 IM을 보내세요.</string>
     <string name="commerce_grid_search_idle_places">키워드를 입력하고 찾기를 탭하여 그리드 장소를 검색하세요.</string>
     <string name="commerce_grid_search_land_type">토지 유형</string>
+    <string name="commerce_grid_search_landmark_failed">랜드마크를 만들려면 그리드에 연결하세요.</string>
+    <string name="commerce_grid_search_landmark_saved">랜드마크가 랜드마크 폴더에 저장되었습니다.</string>
     <string name="commerce_grid_search_listing_fee">등록 수수료: %1$s</string>
     <string name="commerce_grid_search_loading">로딩 중</string>
     <string name="commerce_grid_search_maturity_adult">성인 (A)</string>

@@ -178,6 +178,8 @@
     <string name="commerce_grid_search_idle_people">Busca residentes por nombre para ver perfiles o enviar mensajes instantáneos.</string>
     <string name="commerce_grid_search_idle_places">Introduce una palabra clave y toca Buscar para encontrar lugares en la cuadrícula.</string>
     <string name="commerce_grid_search_land_type">Tipo de terreno</string>
+    <string name="commerce_grid_search_landmark_failed">Conéctate a la red para crear un hito.</string>
+    <string name="commerce_grid_search_landmark_saved">Hito guardado en la carpeta Hitos.</string>
     <string name="commerce_grid_search_listing_fee">Tarifa de publicación: %1$s</string>
     <string name="commerce_grid_search_loading">Cargando</string>
     <string name="commerce_grid_search_maturity_adult">Adulto (A)</string>

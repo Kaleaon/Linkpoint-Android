@@ -178,6 +178,8 @@
     <string name="commerce_grid_search_idle_people">Recherchez des résidents par nom pour consulter leurs profils ou envoyer des messages instantanés.</string>
     <string name="commerce_grid_search_idle_places">Saisissez un mot-clé et touchez Rechercher pour trouver des lieux sur la grille.</string>
     <string name="commerce_grid_search_land_type">Type de terrain</string>
+    <string name="commerce_grid_search_landmark_failed">Connectez-vous à la grille pour créer un repère.</string>
+    <string name="commerce_grid_search_landmark_saved">Repère enregistré dans le dossier Repères.</string>
     <string name="commerce_grid_search_listing_fee">Frais d\'annonce : %1$s</string>
     <string name="commerce_grid_search_loading">Chargement</string>
     <string name="commerce_grid_search_maturity_adult">Adulte (A)</string>

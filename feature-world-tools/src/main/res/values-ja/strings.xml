@@ -170,6 +170,8 @@
     <string name="commerce_grid_search_idle_people">名前で住民を検索し、プロフィールの確認や IM 送信を行います。</string>
     <string name="commerce_grid_search_idle_places">キーワードを入力して検索をタップすると、グリッドの場所を検索できます。</string>
     <string name="commerce_grid_search_land_type">土地の種類</string>
+    <string name="commerce_grid_search_landmark_failed">ランドマークを作成するにはグリッドに接続してください。</string>
+    <string name="commerce_grid_search_landmark_saved">ランドマークを「ランドマーク」フォルダーに保存しました。</string>
     <string name="commerce_grid_search_listing_fee">掲載料: %1$s</string>
     <string name="commerce_grid_search_loading">読み込み中</string>
     <string name="commerce_grid_search_maturity_adult">アダルト (A)</string>

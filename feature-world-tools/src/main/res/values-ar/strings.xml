@@ -190,6 +190,8 @@
     <string name="commerce_grid_search_idle_people">ابحث عن المقيمين بالاسم لعرض الملفات الشخصية أو إرسال رسائل فورية.</string>
     <string name="commerce_grid_search_idle_places">أدخل كلمة مفتاحية واضغط على بحث للبحث في أماكن الشبكة.</string>
     <string name="commerce_grid_search_land_type">نوع الأرض</string>
+    <string name="commerce_grid_search_landmark_failed">اتصل بالشبكة لإنشاء معلم.</string>
+    <string name="commerce_grid_search_landmark_saved">تم حفظ المعلم في مجلد المعالم.</string>
     <string name="commerce_grid_search_listing_fee">رسوم الإدراج: %1$s</string>
     <string name="commerce_grid_search_loading">جارٍ التحميل</string>
     <string name="commerce_grid_search_maturity_adult">للبالغين (A)</string>

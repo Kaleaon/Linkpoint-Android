@@ -6,6 +6,7 @@ import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.env.Sky
 import app.linkpoint.core.env.Water
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.LoginEventNotification
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.*
 import app.linkpoint.core.model.ParcelOverlayGrid
@@ -34,6 +35,8 @@ internal class ViewerSessionWorldDelegate(
     override val maxBandwidthKbps: StateFlow<Int> get() = with(session) { _maxBandwidthKbps }
     override val eventQueueLatencyMs: Long? get() = with(session) { eventQueueTelemetry.lastLatencyMs }
     override val state: StateFlow<ConnectionState> get() = with(session) { _state }
+    override val subscribedEventNotifications: StateFlow<List<LoginEventNotification>> get() = with(session) { _subscribedEventNotifications.asStateFlow() }
+    override val eventNotificationsSupported: StateFlow<Boolean> get() = with(session) { _eventNotificationsSupported.asStateFlow() }
     override val unreadImCounts: StateFlow<Map<UUID, Int>> get() = with(session) { _unreadImCounts }
     override val nearby: StateFlow<List<NearbyAvatar>> get() = with(session) { _nearby }
     override val region: StateFlow<RegionInfo?> get() = with(session) { _region }
@@ -402,6 +405,18 @@ internal class ViewerSessionWorldDelegate(
         teleportToParcelImpl(parcel)
     }
     override suspend fun requestEventInfo(eventId: Long): EventDirectoryInfo? = with(session) { requestEventInfoImpl(eventId) }
+    override fun subscribeEventNotification(
+        eventId: Long,
+        eventName: String,
+        eventDateUtc: Long,
+        eventDate: String,
+    ): Boolean = with(session) { subscribeEventNotificationImpl(eventId, eventName, eventDateUtc, eventDate) }
+    override fun unsubscribeEventNotification(eventId: Long): Boolean = with(session) { unsubscribeEventNotificationImpl(eventId) }
+    override fun createLandmarkForEvent(
+        eventId: Long,
+        name: String,
+        targetFolderId: UUID?,
+    ): Boolean = with(session) { createLandmarkForEventImpl(eventId, name, targetFolderId) }
     override suspend fun resolveRegionNameByGridCoords(gridX: Int, gridY: Int, timeoutMs: Long): String? = with(session) { resolveRegionNameByGridCoordsImpl(gridX, gridY, timeoutMs) }
     override fun flushPendingMapState() = with(session) { flushPendingMapStateImpl() }
     override suspend fun requestAvatarNotes(avatarId: UUID): String? = with(session) { requestAvatarNotesImpl(avatarId) }
