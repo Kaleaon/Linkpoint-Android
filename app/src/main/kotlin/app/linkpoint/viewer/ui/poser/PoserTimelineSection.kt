@@ -23,6 +23,7 @@ import app.linkpoint.core.scene.BvhToAnimEncoder
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -40,6 +41,7 @@ internal fun PoserTimelineSection(
     onDeleteKeyframe: (String) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val inlineSpacing = LocalLinkpointDensity.current.compactSpacing
     val keyframes = timelineState.keyframes
     val selectedKf = timelineState.selectedKeyframe
     val durationSec = timelineState.durationSec
@@ -79,7 +81,7 @@ internal fun PoserTimelineSection(
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(inlineSpacing))
                 Text(
                     stringResource(
                         if (timelineState.isPlaying) {
@@ -98,7 +100,7 @@ internal fun PoserTimelineSection(
                     .testTag("poser_timeline_add_keyframe_button"),
             ) {
                 Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(inlineSpacing))
                 Text(stringResource(R.string.world_poser_timeline_add_keyframe))
             }
             ThemedButton(
@@ -110,7 +112,7 @@ internal fun PoserTimelineSection(
                     .testTag("poser_timeline_duplicate_keyframe_button"),
             ) {
                 Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(inlineSpacing))
                 Text(stringResource(R.string.world_poser_timeline_duplicate_keyframe))
             }
             if (selectedKf != null) {
@@ -123,7 +125,7 @@ internal fun PoserTimelineSection(
                         .testTag("poser_timeline_delete_keyframe_button"),
                 ) {
                     Icon(LinkpointIcons.Action.Trash, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(inlineSpacing))
                     Text(stringResource(R.string.world_poser_timeline_delete_keyframe))
                 }
             }
