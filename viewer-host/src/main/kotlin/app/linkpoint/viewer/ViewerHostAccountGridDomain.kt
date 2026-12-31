@@ -797,6 +797,7 @@ internal class ViewerHostAccountGridDomainImpl(
     /** Open the unified full-screen resident profile for [id]. */
     override fun openProfile(id: UUID, name: String) {
         with(host) {
+            if (isGuestHandoffActive) return
             profileTarget.value = id to name.ifBlank { session.knownName(id) ?: "Resident" }
             notificationDrawerOpen.value = false
             placesDrawerOpen.value = false
@@ -813,6 +814,7 @@ internal class ViewerHostAccountGridDomainImpl(
     /** Open the signed-in resident's own unified full-screen profile. */
     override fun openOwnProfile() {
         with(host) {
+            if (isGuestHandoffActive) return
             val self = session.selfId ?: return
             val label = session.selfName?.takeIf { it.isNotBlank() } ?: session.knownName(self) ?: localizedHostString(ViewerHostBridge.stringRes(ViewerHostStringKey.MORE_PROFILE_LABEL))
             openProfile(self, label)

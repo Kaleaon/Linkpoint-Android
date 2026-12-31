@@ -57,6 +57,7 @@ internal class ViewerSessionWorldState(
     val _inForeground = MutableStateFlow(true)
     val _agentPaused = MutableStateFlow(false)
     val _pocketModeEnabled = MutableStateFlow(false)
+    val _guestHandoffActive = MutableStateFlow(false)
     val watchdogWake = Channel<Unit>(Channel.CONFLATED)
     val _watchdogWakeCount = MutableStateFlow(0L)
     val watchdogWakeCount: StateFlow<Long> = _watchdogWakeCount
@@ -306,6 +307,7 @@ internal val ViewerSession.pauseSerial get() = worldState.pauseSerial
 internal val ViewerSession.pauseLock get() = worldState.pauseLock
 internal val ViewerSession._inForeground get() = worldState._inForeground
 internal val ViewerSession._pocketModeEnabled get() = worldState._pocketModeEnabled
+internal val ViewerSession._guestHandoffActive get() = worldState._guestHandoffActive
 internal val ViewerSession.watchdogWake get() = worldState.watchdogWake
 internal val ViewerSession._watchdogWakeCount get() = worldState._watchdogWakeCount
 internal val ViewerSession.watchdogWakeCount get() = worldState.watchdogWakeCount
