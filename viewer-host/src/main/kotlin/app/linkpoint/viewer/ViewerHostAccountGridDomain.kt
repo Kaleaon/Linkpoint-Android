@@ -705,7 +705,7 @@ internal class ViewerHostAccountGridDomainImpl(
             audioSettings.value = updatedAudio
             uiSounds.onSettingsChanged(updatedAudio)
             reloadPersistedGroupChatSilence(targetKey, clearUntilRelog = clearUntilRelogGroupSnoozes)
-            val reloadedRlvaOwners = prefs.loadRlvaTrustedOwners(targetKey)
+            val reloadedRlvaOwners = prefs.loadRlvaTrustedOwnersForAccount(activeAccountKey(), targetKey)
             rlvaTrustedOwners.value = reloadedRlvaOwners
             val reloadedRlvaPolicy = prefs.loadRlvaTrustPolicy(targetKey)
             rlvaTrustPolicy.value = reloadedRlvaPolicy

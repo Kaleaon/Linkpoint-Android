@@ -1175,14 +1175,14 @@ internal class ViewerHostChatDomainImpl(
 
     override fun setChatAutoReplaceEnabled(on: Boolean) {
         with(host) {
-            prefs.chatAutoReplaceEnabled = on
+            prefs.setChatAutoReplaceEnabledForAccount(activeAccountKey(), on)
             chatAutoReplaceEnabled.value = on
         }
     }
 
     override fun setChatAutoReplaceLists(lists: List<AutoReplaceList>) {
         with(host) {
-            prefs.saveChatAutoReplaceLists(lists)
+            prefs.saveChatAutoReplaceLists(lists, activeAccountKey())
             chatAutoReplaceLists.value = lists
         }
     }

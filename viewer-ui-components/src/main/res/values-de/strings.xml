@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_dpad_capture_active">Steuerelement erfasst. Mit Pfeiltasten anpassen, mit Zurück beenden.</string>
+    <string name="account_scope_grid_subtitle">%1$s · Änderungen gelten nur für dieses Konto</string>
+    <string name="account_scope_reset_action">Für dieses Konto zurücksetzen</string>
+    <string name="account_scope_saved_for">Gespeichert für %1$s</string>
     <string name="alpha_body_map_action_next_zone">Nächste Körperzone</string>
     <string name="alpha_body_map_action_previous_zone">Vorherige Körperzone</string>
     <string name="alpha_body_map_action_toggle_zone">%1$s umschalten</string>

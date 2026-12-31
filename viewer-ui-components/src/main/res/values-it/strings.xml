@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_dpad_capture_active">Controllo acquisito. Usa le frecce per regolare e Indietro per uscire.</string>
+    <string name="account_scope_grid_subtitle">%1$s · Le modifiche si applicano solo a questo account</string>
+    <string name="account_scope_reset_action">Ripristina per questo account</string>
+    <string name="account_scope_saved_for">Salvato per %1$s</string>
     <string name="alpha_body_map_action_next_zone">Zona corporea successiva</string>
     <string name="alpha_body_map_action_previous_zone">Zona corporea precedente</string>
     <string name="alpha_body_map_action_toggle_zone">Attiva o disattiva %1$s</string>

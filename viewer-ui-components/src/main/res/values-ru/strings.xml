@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_dpad_capture_active">Элемент управления захвачен. Используйте стрелки для настройки и «Назад» для выхода.</string>
+    <string name="account_scope_grid_subtitle">%1$s · Изменения применяются только к этому аккаунту</string>
+    <string name="account_scope_reset_action">Сбросить для этого аккаунта</string>
+    <string name="account_scope_saved_for">Сохранено для %1$s</string>
     <string name="alpha_body_map_action_next_zone">Следующая зона тела</string>
     <string name="alpha_body_map_action_previous_zone">Предыдущая зона тела</string>
     <string name="alpha_body_map_action_toggle_zone">Переключить: %1$s</string>
