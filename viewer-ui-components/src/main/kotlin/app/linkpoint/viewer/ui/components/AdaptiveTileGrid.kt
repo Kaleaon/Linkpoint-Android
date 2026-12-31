@@ -80,6 +80,13 @@ fun <T> AdaptiveTileGrid(
 }
 
 /**
+ * Column cap for full-width [PanelContentWidthPolicy.WIDE_GRID] galleries (Inventory, Outfits,
+ * Starters, and Offline Companion Hub) so tablet viewports scale up to 6–8 columns instead of
+ * stretching tile cards past 280dp.
+ */
+const val WIDE_GRID_MAX_COLUMNS = 8
+
+/**
  * Shared lazy width-driven adaptive tile grid scaling from `1` up to [maxColumns] columns based
  * on available container width minus horizontal [contentPadding] and [minColumnWidth], collapsing
  * to a single vertical column on narrow widths or when [currentEffectiveFontScale] reaches

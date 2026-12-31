@@ -70,6 +70,8 @@ import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.WIDE_GRID_MAX_COLUMNS
+import app.linkpoint.viewer.ui.components.adaptiveGridMinCellSize
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -403,8 +405,8 @@ internal fun OutfitsStartersSubView(
         contentAlignment = Alignment.TopCenter,
     ) {
         ResponsiveLazyTileGrid(
-            minColumnWidth = 180.dp,
-            maxColumns = 4,
+            minColumnWidth = adaptiveGridMinCellSize(180.dp),
+            maxColumns = WIDE_GRID_MAX_COLUMNS,
             state = gridState,
             modifier = Modifier
                 .then(if (effectiveMaxWidth != Dp.Unspecified) Modifier.widthIn(max = effectiveMaxWidth) else Modifier)

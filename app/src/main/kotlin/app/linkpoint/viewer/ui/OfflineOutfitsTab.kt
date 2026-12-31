@@ -76,6 +76,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.WIDE_GRID_MAX_COLUMNS
 import app.linkpoint.viewer.ui.components.adaptiveGridMinCellSize
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -329,7 +330,7 @@ internal fun OfflineOutfitsTab(
         ) {
             ResponsiveLazyTileGrid(
                 minColumnWidth = adaptiveGridMinCellSize(156.dp),
-                maxColumns = 4,
+                maxColumns = WIDE_GRID_MAX_COLUMNS,
                 state = gridState,
                 modifier = Modifier.fillMaxSize(),
                 gridModifier = Modifier.testTag("offline_hub_outfits_grid"),
@@ -432,7 +433,7 @@ internal fun OfflineOutfitsTab(
                 else -> {
                     ResponsiveLazyTileGrid(
                         minColumnWidth = adaptiveGridMinCellSize(156.dp),
-                        maxColumns = 4,
+                        maxColumns = WIDE_GRID_MAX_COLUMNS,
                         state = gridState,
                         modifier = Modifier
                             .fillMaxWidth()

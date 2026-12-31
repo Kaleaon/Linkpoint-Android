@@ -49,6 +49,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.WIDE_GRID_MAX_COLUMNS
 import app.linkpoint.viewer.ui.components.adaptiveGridMinCellSize
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import kotlinx.coroutines.CancellationException
@@ -370,7 +371,7 @@ internal fun OutfitsSavedSubView(
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             ResponsiveLazyTileGrid(
                 minColumnWidth = adaptiveGridMinCellSize(156.dp),
-                maxColumns = 4,
+                maxColumns = WIDE_GRID_MAX_COLUMNS,
                 modifier = Modifier
                     .then(if (effectiveMaxWidth != Dp.Unspecified) Modifier.widthIn(max = effectiveMaxWidth) else Modifier)
                     .fillMaxWidth()
