@@ -827,7 +827,7 @@ private fun TouchCockpitHeader(
                 }
             }
             val hudToggleInteractionSource = remember { MutableInteractionSource() }
-            ThemedSurface(
+            ThemedSurface( // guardrail-allow-non-overlay-surface: inner HUD toggle tile inside TouchCockpitHeader
                 role = ThemedSurfaceRole.TILE,
                 shape = look.chipShape,
                 containerColor = contentCs.surfaceContainerHigh,
