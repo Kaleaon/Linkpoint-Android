@@ -1,2 +1,0 @@
-buy_land_modal|overlay_matrix_flip_phone_sc3218_320dp_font_scale_2.0x|text_mid_word_wrap|text='Current Balance'
-buy_land_modal|overlay_matrix_font_scale_2.0x_320dp|text_mid_word_wrap|text='Current Balance'

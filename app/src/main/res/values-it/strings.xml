@@ -363,6 +363,7 @@
     <string name="core_notice_ancestor_contains_worn_item_add_object">La cartella %1$s contiene l\'oggetto indossato non copiabile %2$s e non può essere aggiunta a un oggetto. Toglilo o staccalo prima.</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">La cartella %1$s contiene l\'elemento indossato %2$s e non può essere eliminata. Toglilo o staccalo prima.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">La cartella %1$s contiene l\'elemento indossato %2$s e non può essere svuotata. Toglilo o staccalo prima.</string>
+    <string name="core_notice_ancestor_contains_worn_item_rez">La cartella %1$s contiene l\'oggetto indossato non copiabile %2$s e non può essere rezzata. Toglilo o staccalo prima.</string>
     <string name="core_notice_ancestor_contains_worn_item_share">La cartella %1$s contiene l\'oggetto indossato non copiabile %2$s e non può essere condivisa. Toglilo o staccalo prima.</string>
     <string name="core_notice_attachment_limit_reached">Limite allegati raggiunto (%1$d / %2$d). Scollega un elemento prima di aggiungerne un altro.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
@@ -611,6 +612,8 @@
     <string name="core_notice_worn_item_cannot_add_object_generic">Gli oggetti indossati non copiabili non possono essere aggiunti a un oggetto. Togli o stacca prima l\'oggetto indossato.</string>
     <string name="core_notice_worn_item_cannot_delete">%1$s è attualmente indossato e non può essere eliminato. Toglilo o staccalo prima.</string>
     <string name="core_notice_worn_item_cannot_delete_generic">Gli elementi indossati non possono essere eliminati. Toglili o staccali prima.</string>
+    <string name="core_notice_worn_item_cannot_rez">%1$s è attualmente indossato e non può essere rezzato senza permesso di copia. Toglilo o staccalo prima.</string>
+    <string name="core_notice_worn_item_cannot_rez_generic">Gli oggetti indossati non copiabili non possono essere rezzati. Togli o stacca prima l\'oggetto indossato.</string>
     <string name="core_notice_worn_item_cannot_share">%1$s è attualmente indossato e non può essere condiviso senza permesso di copia. Toglilo o staccalo prima.</string>
     <string name="core_notice_worn_item_cannot_share_generic">Gli oggetti indossati non copiabili non possono essere condivisi. Togli o stacca prima l\'oggetto indossato.</string>
     <string name="core_notice_worn_item_cannot_trash">%1$s è attualmente indossato e non può essere spostato nel Cestino. Toglilo o staccalo prima.</string>

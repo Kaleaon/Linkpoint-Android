@@ -78,6 +78,7 @@ import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
 import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
 import app.linkpoint.viewer.ui.SoftKeyHost
+import app.linkpoint.viewer.ui.SoftKeyPriority
 import app.linkpoint.viewer.ui.dispatchComposeKeyEvent
 import app.linkpoint.viewer.ui.rememberImeVisible
 /**
@@ -461,6 +462,7 @@ private fun PopupOverlaySoftKeyHost(
             null
         },
         enabled = enabled,
+        priority = SoftKeyPriority.MODAL,
     )
     CompositionLocalProvider(LocalDpadCaptureCoordinator provides dpadCaptureCoordinator) {
         content()
