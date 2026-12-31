@@ -1063,6 +1063,27 @@ internal fun WorldScreenState.WorldHudTopOverlay(
 
                                 else -> perfLagLayout.maxHeightDp
                             }
+                            val mobileHealthState = if (perfMonitorEnabled) {
+                                val trafficSnapshot by host.meteredTrafficSnapshot.collectAsStateWithLifecycle()
+                                val thermalState by host.thermalPresetState.collectAsStateWithLifecycle()
+                                val savedPreset by host.cellularDataSaverPreset.collectAsStateWithLifecycle()
+                                val effectivePreset by host.effectiveCellularDataSaverPreset.collectAsStateWithLifecycle()
+                                val thermalAutoEnabled by host.cellularThermalCoordinationEnabled.collectAsStateWithLifecycle()
+                                val topSubsystem = trafficSnapshot.breakdown.topSubsystem
+                                MobileHealthOverlayState(
+                                    thermalHealthLevel = thermalState.healthLevel,
+                                    thermalStepDownActive = thermalState.thermalStepDownActive,
+                                    effectivePreset = effectivePreset,
+                                    savedPreset = savedPreset,
+                                    thermalCoordinationEnabled = thermalAutoEnabled,
+                                    topSubsystem = topSubsystem,
+                                    topSubsystemBytes = topSubsystem?.let { trafficSnapshot.breakdown.bytesFor(it) } ?: 0L,
+                                    hourlyForecastMbPerHour = trafficSnapshot.forecast.mbPerHour,
+                                    meteredSessionBytes = trafficSnapshot.sessionBytes,
+                                )
+                            } else {
+                                null
+                            }
                             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                                 WorldStatsAndPerformanceOverlay(
                                     perfMonitorEnabled = perfMonitorEnabled,
@@ -1087,6 +1108,9 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     maxOverlayHeight = effectiveMaxHeightDp,
                                     telemetryVerbosity = telemetryVerbosity,
                                     onOpenTextureConsole = { showTextureConsoleSheet = true },
+                                    mobileHealthState = mobileHealthState,
+                                    onSelectDataSaverPreset = host::setCellularDataSaverPreset,
+                                    onToggleThermalCoordination = host::setCellularThermalCoordinationEnabled,
                                 )
                             }
                             if (showTextureConsoleSheet) {

@@ -465,6 +465,7 @@ class ViewerHost private constructor(
     internal fun resolveRoleplayAvatarId(): UUID? = runtime.resolveRoleplayAvatarId()
 
     internal val _cellularBudgetWarningActive get() = cacheLifecycleDomain._cellularBudgetWarningActive
+    internal val _cellularHourlyBudgetWarningActive get() = cacheLifecycleDomain._cellularHourlyBudgetWarningActive
     internal val _proxyConfig get() = cacheLifecycleDomain._proxyConfig
     internal fun commitProxyConfig(config: ProxyConfig): Pair<ProxyConfig, ProxyConfig> = cacheLifecycleDomain.commitProxyConfig(config)
     internal fun advanceCacheTopologyEpoch(): Long = cacheLifecycleDomain.advanceCacheTopologyEpoch()

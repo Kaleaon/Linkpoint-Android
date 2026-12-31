@@ -543,6 +543,8 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_CELLULAR_DATA_SAVER_MODE, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_CELLULAR_DATA_SAVER_PRESET, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_CELLULAR_DATA_BUDGET_MB, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.INT))
+        add(ExactPrefKeySpec(Prefs.KEY_CELLULAR_HOURLY_DATA_BUDGET_MB, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.INT))
+        add(ExactPrefKeySpec(Prefs.KEY_CELLULAR_THERMAL_COORDINATION_ENABLED, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(ProxyPrefs.KEY_PROXY_HTTP_ENABLED, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(ProxyPrefs.KEY_PROXY_HTTP_HOST, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING))
         add(ExactPrefKeySpec(ProxyPrefs.KEY_PROXY_HTTP_PORT, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.INT))

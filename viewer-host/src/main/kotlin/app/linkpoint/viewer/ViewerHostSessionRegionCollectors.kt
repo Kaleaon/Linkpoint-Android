@@ -524,31 +524,64 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             networkMonitor.isMetered,
             cellularDataSaverMode,
             cellularDataSaverPreset,
-        ) { metered, mode, preset ->
-            Triple(metered, mode, preset)
-        }.collect { (metered, _, _) ->
+            cellularThermalCoordinationEnabled,
+        ) { metered, mode, preset, thermalEnabled ->
+            Pair(metered, Triple(mode, preset, thermalEnabled))
+        }.collect { (metered, _) ->
             syncCellularDataSaverRuntime()
-            val bytes = meteredTrafficTracker.sample(isMeteredNow = metered)
+            voiceEngine.refreshTransportStats()
+            val bytes = meteredTrafficTracker.sample(
+                isMeteredNow = metered,
+                sessionBudgetMb = cellularDataBudgetMb.value,
+                hourlyBudgetMb = cellularHourlyDataBudgetMb.value,
+            )
             _cellularBudgetWarningActive.value = CellularDataSaverPolicy.isBudgetExceeded(
                 meteredSessionBytes = bytes,
                 budgetMb = cellularDataBudgetMb.value,
             )
+            _cellularHourlyBudgetWarningActive.value =
+                meteredTrafficTracker.meteredTrafficSnapshot.value.forecast.projectedHourlyExceedsTarget
         }
     }
+    scope.launch {
+        latestWorldStats
+            .map { it.thermalGovernor }
+            .distinctUntilChanged()
+            .collect {
+                syncCellularDataSaverRuntime()
+            }
+    }
+    val effectiveBackgroundBudgetMb = kotlinx.coroutines.flow.combine(
+        cellularDataBudgetMb,
+        cellularHourlyDataBudgetMb,
+    ) { sessionMb, hourlyMb ->
+        maxOf(sessionMb, hourlyMb)
+    }.stateIn(
+        scope = scope,
+        started = kotlinx.coroutines.flow.SharingStarted.Eagerly,
+        initialValue = maxOf(cellularDataBudgetMb.value, cellularHourlyDataBudgetMb.value),
+    )
     scope.launch {
         runMeteredTrafficPollingScheduler(
             isMetered = networkMonitor.isMetered,
             connectionState = session.state,
             appInForeground = appInForeground,
-            budgetMb = cellularDataBudgetMb,
+            budgetMb = effectiveBackgroundBudgetMb,
             foregroundIntervalMs = METERED_TRAFFIC_FOREGROUND_POLL_INTERVAL_MS,
             backgroundIntervalMs = METERED_TRAFFIC_BACKGROUND_POLL_INTERVAL_MS,
         ) {
-            val bytes = meteredTrafficTracker.sample(isMeteredNow = true)
+            voiceEngine.refreshTransportStats()
+            val bytes = meteredTrafficTracker.sample(
+                isMeteredNow = true,
+                sessionBudgetMb = cellularDataBudgetMb.value,
+                hourlyBudgetMb = cellularHourlyDataBudgetMb.value,
+            )
             _cellularBudgetWarningActive.value = CellularDataSaverPolicy.isBudgetExceeded(
                 meteredSessionBytes = bytes,
                 budgetMb = cellularDataBudgetMb.value,
             )
+            _cellularHourlyBudgetWarningActive.value =
+                meteredTrafficTracker.meteredTrafficSnapshot.value.forecast.projectedHourlyExceedsTarget
         }
     }
     scope.launch {
