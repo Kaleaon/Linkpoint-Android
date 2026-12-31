@@ -1000,6 +1000,12 @@ internal fun GlesWorldRenderer.syncVSyncAndDisplayInfo() {
     if (syncResult.budgetTierChanged) {
         forceSync = true
     }
+    SharedFramePacingCoordinator.applyWorkerConcurrencyUpdate(
+        dirty = syncResult.workerConcurrencyDirty,
+        maxBackgroundWorkers = syncResult.maxBackgroundWorkers,
+        powerConstrained = syncResult.workerConcurrencyConstrained,
+        sharedPool = sharedPool,
+    )
     lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
         previousEffectiveCeiling = previousEffectiveArc,
         userMaxAvatarComplexity = avatarTracker.maxAvatarComplexity,
