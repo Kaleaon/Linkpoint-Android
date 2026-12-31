@@ -3858,6 +3858,7 @@
     <string name="theme_studio_error_unable_open_selected">تعذر فتح الملف المحدد.</string>
     <string name="theme_studio_error_unable_read_file">تعذر قراءة الملف.</string>
     <string name="theme_studio_error_unsupported_version">إصدار السمة غير مدعوم: %1$s. الإصدار %2$d فقط مدعوم.</string>
+    <string name="theme_studio_low_contrast_adjusted_note">يقوم Linkpoint بضبط الألوان المعروضة لحماية التباين.</string>
     <string name="theme_studio_low_contrast_title">تباين منخفض</string>
     <string name="theme_studio_name_label">اسم السمة</string>
     <string name="theme_studio_name_placeholder">سمتي في Linkpoint</string>
