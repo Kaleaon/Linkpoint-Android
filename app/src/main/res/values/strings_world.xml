@@ -2286,6 +2286,10 @@
         <item quantity="other">Media updates failed on %1$d prims.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">Run reconcile again to retry unfinished updates.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_flag_finalizations">
+        <item quantity="one">Physics/temporary flags were skipped on %1$d prim.</item>
+        <item quantity="other">Physics/temporary flags were skipped on %1$d prims.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="one">%1$d linkset was skipped because a prim is still linked to another root.</item>
         <item quantity="other">%1$d linksets were skipped because a prim is still linked to another root.</item>

@@ -2743,6 +2743,14 @@
         <item quantity="other">فشلت تحديثات الوسائط على %1$d كائن.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">شغّل المزامنة مجددًا لإعادة محاولة التحديثات غير المكتملة.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_flag_finalizations">
+        <item quantity="zero">تم تخطي علامات الفيزياء والعناصر المؤقتة على %1$d كائن.</item>
+        <item quantity="one">تم تخطي علامات الفيزياء والعناصر المؤقتة على كائن واحد (%1$d).</item>
+        <item quantity="two">تم تخطي علامات الفيزياء والعناصر المؤقتة على كائنين (%1$d).</item>
+        <item quantity="few">تم تخطي علامات الفيزياء والعناصر المؤقتة على %1$d كائنات.</item>
+        <item quantity="many">تم تخطي علامات الفيزياء والعناصر المؤقتة على %1$d كائنًا.</item>
+        <item quantity="other">تم تخطي علامات الفيزياء والعناصر المؤقتة على %1$d كائن.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="zero">تم تخطي %1$d مجموعة مرتبطة لأن أحد الكائنات لا يزال مرتبطًا بجذر آخر.</item>
         <item quantity="one">تم تخطي مجموعة مرتبطة واحدة (%1$d) لأن أحد الكائنات لا يزال مرتبطًا بجذر آخر.</item>

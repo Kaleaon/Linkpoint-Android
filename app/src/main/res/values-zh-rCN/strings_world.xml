@@ -2158,6 +2158,9 @@
         <item quantity="other">%1$d 个图元的媒体更新失败。</item>
     </plurals>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">请再次运行同步以重试未完成的更新。</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_flag_finalizations">
+        <item quantity="other">已跳过 %1$d 个图元的物理/临时标志。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="other">因有图元仍链接到其他根图元，已跳过 %1$d 个链接集。</item>
     </plurals>
